@@ -407,11 +407,12 @@ fn switch(
     look.set_if_neq(Look { quality: Quality::Medium, ..*look });
     without.set_if_neq(change.without);
     water.set_if_neq(KeepEveryPixel(change.sea_keeps_pixels));
-    work.set_if_neq(change.sea);
+    // Without the sea nobody asks where its waves are, so they aren't worked out either. Nor what mirrors in it, below.
+    work.set_if_neq(SeaWork { frozen: change.sea.frozen || change.without_sea, ..change.sea });
     noise.set_if_neq(change.surface_noise);
     share.set_if_neq(DrawnShare(change.share));
     coarsest.set_if_neq(WithoutCoarsest(change.without_coarsest));
-    if let Some(on) = change.mirror
+    if let Some(on) = change.mirror.map(|on| on && !change.without_sea)
         && mirror.0 != on
     {
         mirror.0 = on;

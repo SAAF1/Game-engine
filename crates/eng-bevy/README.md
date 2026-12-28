@@ -56,7 +56,7 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
   `Wetness`, add to them. Wetness never makes a scene drier than it asks to be.
 - **Rain is one number**, from 0 to 1 (`cinema/rain.rs`): 0.2 is a light drizzle, 1 a heavy storm. It sets how many drops there are, how large they
   are and how fast they fall. Drops have places in the world, so a moving camera passes them, and streaks are as long as a
-  drop moves past the camera while a shutter is open. Farther than about 60 m they are veils. Both take their light from the sky
+  drop moves past the camera while a shutter is open. Farther than about 60 m they are an even veil, as bright as the sky behind it. Both take their light from the sky
   behind them and from the sun. Dry, under water, or with `rain: Off` in a quality step, it draws nothing.
 - **Where drops land** they splash: within 14 m of the eye on decks, roofs, sea and beach. They also leave rings on water and in puddles (`drops.wesl`), and farther out
   small white spots. Clothes, hair and skin get as wet as everything else. Only `rain: Full` has the rings.

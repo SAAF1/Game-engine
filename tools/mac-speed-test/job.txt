@@ -1,5 +1,9 @@
-job 32-shore-and-breeze
-commit 194f301542d36677bf19c411e0f53735df9995ae
-note What the new foam, wet ground and noise at the shore cost (target_storm was about 32 ms), and the breeze once more, because job 31's times jumped between 16 and 22 ms.
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test b
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test b
+job 36-again-after-the-restart
+commit a320486adca07f2479ae5c03fc31b163a909d421
+note The Mac was restarted, says the owner. What filled its memory was found: only the test "waves standing still" right after "rays to the sea" can do it, and no part below has it. Parts 1 and 2: the spyglass was 37.9 and 29.8 ms. Part 3: does breeze still jump from 17 to 22 ms after about 2.5 minutes, and what do reflections on the wet deck cost now (2.3 ms before)? Part 4: four ships were 22.4 to 22.9 ms. Parts 5 and 6: as wide as the whole screen, for the owner's question about full screen. If the first window stays blank, stop the test, write it down and don't go on with the others.
+scenarios/storm_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
+scenarios/storm_wide_spyglass.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test n
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --wet 1 --mac-test n
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 3456x1944 --minutes 2 --mac-test b
+scenarios/breeze.scenario.ron --quality medium --mirror --size 3456x1944 --minutes 2 --mac-test b

@@ -109,6 +109,7 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 | – a quarter of the pixels (half of each side) | 18–28 ms | 75% of the pixels | 36% of the thin rope pixels break up, against 23% at 44% of the pixels and 14% at all of them | dropped until the rigging is widened to a drawn pixel |
 | **The open sea is a mesh, not a ray followed for each pixel** | – | the reason why the four-ship storm draws in 34 ms at all; the sea is now 5.7 of 33 ms on the card | none found: within gate 5's limits, which @saaf1 loosened for far water | kept, default. `--sea-rays` brings rays back |
 | – also through a spyglass, with up to 3.6 million corners | rays took **250 ms of 304** in a storm at 5°, and the card hung once (job 22) | not timed yet | none seen: gate 5 passes at 2.5° and 5°, in the storm too | kept, `--sea-rays` brings rays back |
+| – its waves kept through a lens too (`water/kept.rs`) | the first mark of a spyglass is **11.6 ms** on the Mac, 3.0 in an ordinary storm (job 28) | counted, not timed: per picture at 15° 1,080,000 points and 1023 moments of tiles, 8.2 million wave sums, not 242 million; at 5° 1,055,000 points, 1718 moments, 14 million, not 236. Views of 28 and 40° had run out of room in a storm and added everything up as well: 10 million, not 261 | gate 5 passes: at most 90% of the limit at 2.5° (88% before), 83% at 5° or more in a wind. Through lenses under 8.6° the moments are up to twice as close. `spyglass-kept-waves.jpg`: before above, after below, 0.4 of 255 apart | kept, to be measured |
 | – each pixel of the water gets its color once (`water/once.rs`) | part of 18 ms in the breeze seen from above | **4.4 ms of 29.3** (24.7–25.8 left) | same contrast as with rays (16.50 against 16.49 of 255) | kept, `color_on_mesh` brings the old way back |
 | – pixels look only at the pieces of a wake that matter there | – | to be timed | none | kept, `whole_wakes` |
 | – mesh left out of the depth pass, nothing past 1.5 km, no holes, one shadow sample | 1–2 ms | nothing certain | – | dropped |
@@ -312,10 +313,19 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 
 **Step 5, softer puddles and curtains of rain.** Pictures, both the same camera before and after: [`5-puddles.jpg`](../../docs/pictures/2026-12-27-night/rain/5-puddles.jpg), [`5-curtains.jpg`](../../docs/pictures/2026-12-27-night/rain/5-curtains.jpg).
 - **Puddles** are round pools, longer along the boards, and get deeper over about a hand's width. Reflections grow with that depth, are blurred, and fade with the distance to what they mirror, so a red bulwark no longer looks like spilled blood.
-- **Curtains** of heavy showers hang about a kilometre off (`curtain` in `cinema/rain.wesl`). They slant and drift with the rain. Drizzle has hardly any.
-- **Cost:** in puddles the mirror now looks along three ways with 28 steps instead of one, up to 84 reads of the depth, on about a tenth of a level floor. The curtains are two smooth noises for each pixel of the veil. **Not measured.**
-- **Off switch:** as before, `wet_mirror: false`, and `rain: Few` has no curtains.
+- **Curtains** of heavy showers a kilometre off: taken out again in step 6.
+- **Cost:** in puddles the mirror now looks along three ways with 28 steps instead of one, up to 84 reads of the depth, on about a tenth of a level floor. **Not measured.**
+- **Off switch:** as before, `wet_mirror: false`.
 - **Left:** puddles don't know the deck's camber, only that a place is level. The blur of a reflection is always the same, it doesn't follow single rings.
+
+**Step 6, far rain is an even, pale veil.** `@saaf1`: "Rain hangs in the sky like dark curtains." Pictures, before on the left: [`6-calm.jpg`](../../docs/pictures/2026-12-27-night/rain/6-calm.jpg) (rain 1, then drizzle), [`6-elsewhere.jpg`](../../docs/pictures/2026-12-27-night/rain/6-elsewhere.jpg) (storm, shore, low sun, deck).
+- **Gone:** the curtains, the long streaks in the veils, and the shade that made far rain darker than the sky.
+- **Now** far rain has exactly the light of the blurred sky behind it, hides more with every metre, and is at most 30% thicker or thinner over a few hundred metres (`UNEVEN` and `SHOWERS` in `cinema/rain.rs`).
+- **Cheaper far rain:** its light and thickness are worked out in a picture of 144 lines. A full-size pixel reads that once and works out how much of it is before its depth. Before, each pixel also looked up the sky, the glow of the sun and three matrices.
+- **Cheaper drops:** four corners each instead of six, those beside the picture stop before they look for a roof or the sky, and a pixel of a streak reads no depths where it is too faint to see. Tried and taken back: four depths instead of nine made drops flicker beside ropes.
+- **Test:** `far_rain_is_as_bright_as_the_sky_and_hides_more_with_distance` fails with the old curtains.
+- **Not measured on a Mac.** The tests of the grey and the drops that job 26 ran show what it saves. `rain: Few` is evenly thick, `Off` draws nothing.
+- **Still bad:** hard rain hides the clouds, so the sky above it is plain. The bright band below the horizon of the calm sea is the water's own, and rain only softens it.
 
 ### Look
 **Step 1, fog.** Pictures: [`fog.jpg`](../../docs/pictures/2026-12-27-night/look/fog.jpg), [`thick-fog.jpg`](../../docs/pictures/2026-12-27-night/look/thick-fog.jpg), [`storm.jpg`](../../docs/pictures/2026-12-27-night/look/storm.jpg). They were taken just before the last change, so they still show a faint line at the horizon that should be gone now.
@@ -435,6 +445,17 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **Nothing in the code keeps large waves down** below about 690 km at 20 m/s, where the wind can raise them no further.
 - **Two new cameras in all four `seas_*` scenes:** `low` (3 m above the ship's height, on open water, 30 s) and `beside` (62 m from the ship, 31 s). In both, the new storm's crests stand above the horizon.
 - **The ship, `cargo xtask sim --soak` (10 minutes), old storm and new:** worst heel 33.7 and 30.6 degrees, worst error in height 3.4 and 5.8 m, 2.2 ms a step in both, the man stays aboard.
+- **Other scenes, only observed:** temporary copies of `storm`, `battle` and `target_storm` with 330 km of wind. The scenes themselves keep their seas, and no physics was changed.
+
+| Scene | Worst heel, as it is | In the high sea | Water over the rail | Water over the deck's edge |
+|---|---|---|---|---|
+| `storm`, 600 s | 25° | 32° | 4 and 7 times | 31 and 26 times |
+| `battle`, 420 s, first ship | 26° | 24° | 5 and 5 times | 25 and 28 times |
+| `battle`, second ship | 28° | 23° | 6 and 7 times | 34 and 21 times |
+| `target_storm`, its own 60 s | 8° | 12° | never | not measured |
+| `target_storm`, run on to 180 s | 20° | **118°, she goes over** | 0 and 9 times | 1 and 9 times |
+
+  Every man (100 in `battle`) and all 40 crates stay on board. In `target_storm` she reaches the shallows at about 85 s in both seas. In the high one waves throw her onto the shore and she lies on her side from 130 s. The same sea without the shore heels her 25° at most. Two things the simulation leaves out: water that comes aboard has no weight, and it doesn't wash men away.
 - **Accuracy (gate 5):** the new test `open_water_in_a_high_storm_is_right` uses this sea: at worst 86% of the limit, the same as `storm.sea.ron`. That one and `drawn_height_matches_in_other_winds` pass too.
 - **Cost:** no shader change. The picture has slightly fewer triangles than before (`low` 711,000 against 738,000, `out` 674,000 against 695,000), but these scenes were and are over the budget of 650,000. Not timed on a real card.
 - **Also run:** clippy on `eng-bevy` and `eng-ocean`, `cargo xtask check` (without `--all`) and `cargo xtask sim` on the four scenes. **Not run:** the other slow water tests. The new test adds a few minutes to them.

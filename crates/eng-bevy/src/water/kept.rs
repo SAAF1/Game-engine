@@ -21,8 +21,8 @@ const CELLS: i32 = 8;
 const NODES: u64 = 81;
 /// Two moments of six numbers. The shader has the same.
 const NODE_BYTES: u64 = 48;
-/// The GPU's buffer has room for this many tiles, 64 MB.
-const MOST_TILES: usize = 16384;
+/// The GPU's buffer has room for this many tiles, 96 MB. The shader has the same. Lenses of 25 to 45 degrees need the most, 18000.
+const MOST_TILES: usize = 24576;
 /// Nodes this many radians of a wave apart no longer hold it. Three quarters of that is where it starts to blur.
 const SHORTEST: f32 = 3.0;
 /// The time between two moments, in radians of a level's fastest wave. A straight line between them is off by at
@@ -34,8 +34,8 @@ const PATIENCE: f32 = 0.4;
 const FINER: [f32; 2] = [1.0, 0.25];
 /// Where that changes, in metres.
 const NEAR: f32 = 160.0;
-/// Narrower lenses show even the furthest water so large that these nodes aren't exact enough, in radians.
-const NARROWEST: f32 = 0.45;
+/// Through narrower lenses, in radians, water looks so large that the moments are up to twice as close together.
+const NARROW: f32 = 0.15;
 /// How many pictures a tile out of view is kept for.
 const LINGER: u32 = 20;
 
@@ -200,9 +200,9 @@ impl Kept {
     }
 
     /// `eye` is above this place of the world, and `origin` is Bevy's (0, 0, 0). `waves` belong to the same `time`.
-    /// `None` if so much water is in view that there isn't room for it, or if this isn't exact enough for the lens.
+    /// `None` if so much water is in view that there isn't room for it.
     pub fn plan(&mut self, reach: &Reach, eye: DVec3, origin: DVec3, waves: &[WaveTerm], time: f64) -> Option<Plan> {
-        if self.terms.sharp == 0.0 || reach.lens < NARROWEST {
+        if self.terms.sharp == 0.0 {
             return None;
         }
         self.pictures += 1;
@@ -213,6 +213,7 @@ impl Kept {
             *term = waves[*i];
         }
         let ends = self.ends(reach);
+        let patience = f64::from(reach.lens / NARROW).clamp(0.5, 1.0);
         let mut plan = Plan { number: self.number, fresh, ..default() };
         let mut jobs = Vec::new();
         let mut start = 0.0;
@@ -239,7 +240,7 @@ impl Kept {
             terms.levels[i].table = UVec3::new(base as u32, size.x, size.y);
             plan.table.resize(base + (size.x * size.y) as usize, UVec4::MAX);
             for place in wanted {
-                let tile = self.keep(i, place, &level, time, &mut |slot, moment, at: f64| {
+                let tile = self.keep(i, place, patience * level.period, time, &mut |slot, moment, at: f64| {
                     let corner = DVec3::new(f64::from(place.x) * side, 0.0, f64::from(place.y) * side) - origin;
                     let corner = corner.as_vec3().xz();
                     jobs.push(UVec4::new(slot * 2 + moment, i as u32, 0, 0));
@@ -290,7 +291,7 @@ impl Kept {
         &mut self,
         level: usize,
         place: IVec2,
-        Level { period, .. }: &Level,
+        period: f64,
         time: f64,
         work: &mut dyn FnMut(u32, u32, f64),
     ) -> Option<Tile> {
@@ -381,7 +382,7 @@ mod tests {
 
     fn grid(swell: &Swell, spacings: &Spacings, fov: f32, height: f32, turn: f32) -> GridTerms {
         let lens = PerspectiveProjection { fov: fov.to_radians(), aspect_ratio: 16.0 / 9.0, ..default() };
-        let ahead = Vec3::new(turn.sin(), -0.1, -turn.cos());
+        let ahead = Vec3::new(turn.sin(), if fov < 20.0 { -0.01 } else { -0.1 }, -turn.cos());
         let place = Transform::from_xyz(5.0, height, 7.0).looking_to(ahead, Vec3::Y);
         GridTerms::new(&View::new(&place, &Projection::Perspective(lens), 0.0), swell, spacings, 1440.0)
     }
@@ -395,13 +396,24 @@ mod tests {
         {
             let swell = Swell::new(&SeaState::from_ron(sea).unwrap());
             let spacings = Spacings::new(&swell);
-            for (fov, height) in [(50.0, 6.0), (50.0, 40.0), (90.0, 3.0), (30.0, 18.0)] {
+            for (fov, height) in [
+                (50.0, 6.0),
+                (50.0, 40.0),
+                (90.0, 3.0),
+                (40.0, 6.0),
+                (30.0, 18.0),
+                (28.0, 11.0),
+                (15.0, 11.0),
+                (5.0, 11.0),
+            ] {
                 let mut kept = Kept::new(&swell);
                 let (mut work, mut before) = (0, 0);
                 for picture in 0..120 {
                     let time = 100.0 + f64::from(picture) / 60.0;
                     let origin = DVec3::new(3000.0, 0.0, -7000.0 + f64::from(picture) * 0.1);
-                    let grid = grid(&swell, &spacings, fov, height, picture as f32 * 0.005);
+                    // Nobody turns a spyglass as fast as their head.
+                    let turn = picture as f32 * 0.005 * f32::min(fov / 30.0, 1.0);
+                    let grid = grid(&swell, &spacings, fov, height, turn);
                     let waves = swell.terms(origin, time);
                     let plan = grid.plan(&mut kept, origin, &waves, time, fov.to_radians()).expect("too little room");
                     for (at, r) in grid.places(23, 17) {
@@ -431,8 +443,10 @@ mod tests {
                 }
                 let less = before as f32 / work as f32;
                 println!("{fov} degrees, {height} m up: {} tiles, {less:.0} times less work", kept.tiles.len());
+                // The narrowest lenses need every moment twice as often.
+                let enough = if fov < 10.0 { 10.0 } else { 15.0 };
                 assert!(
-                    less > 15.0 || grid(&swell, &spacings, fov, height, 0.0).count() < 10_000,
+                    less > enough || grid(&swell, &spacings, fov, height, 0.0).count() < 10_000,
                     "only {less:.1} times less work"
                 );
             }
