@@ -20,7 +20,7 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 | `look` | Sun, sky, haze, exposure and the quality presets |
 | `cinema` | The new look: scanned skies, smoothing over frames, film. [Below](#the-new-look) |
 | `capture`, `stats`, `view` | Pictures without a window, what they cost, and a window |
-| `bench` | Frame times of every camera, as a text report |
+| `bench` | Frame times of every camera, as a text report. `bigger` makes a scene heavier first: own models, larger ones, more people |
 
 `water` belongs to the Ocean lane and `character` to the Characters lane.
 
