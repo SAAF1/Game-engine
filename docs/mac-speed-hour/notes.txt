@@ -936,3 +936,76 @@ The ways are one saving after the other, each with those above it. Beads there a
   third of size  rail-near       2   15146   12544   0.08 ±0.00   0.19 ±0.00   0.30 ±0.00   0.22 ±0.00   1.04 ±0.01   1.80 ±0.00   1.34
   third of size   rail-far       2   15146   34112   0.17 ±0.00   0.25 ±0.00   0.18 ±0.00   0.22 ±0.00   1.07 ±0.00   1.87 ±0.00   1.31
 
+
+Job 57, the ride with the new ship (0f3e3500). Both logs, run-1.log and run-2.log, say "newer: ./detailed_ship/detailed_ship.model.ron". Both parts ran to the end, no errors, no hangs, no heat, no swap.
+(So my line about the new ride in job 55 was wrong: that was the old file.)
+
+Part 1, breeze:
+- 13.63 ms in the middle (11.90 to 14.41). Job 55, old file: 12.48 (11.95 to 13.03). Job 53: 13.68 (11.75 to 17.19).
+- She takes MORE water than with the old file in job 55: up to 2.42 m3, against 0.18. It comes from about 108 s on and is gone again at 266 s. Job 53 had up to 19 m3.
+- It still gets slower while the deck is wet, and faster again as it dries: ships, things, sea and sky 5.1 to 5.6 ms until 98 s, 6.3 to 7.8 from 108 to 257 s, 6.0 at the end. So nothing grows without end any more.
+- "Without water on deck" saves nothing (-0.30 ms, -0.51 to 0.17), "without wet places" 1.43 (0.10 to 1.44).
+Part 2, target_storm:
+- 23.08 ms in the middle (21.14 to 30.19). Not to be compared straight with job 49 or 45: other length, no restarts, and she now sails another way, clear of the beach.
+- Water on deck up to 11.84 m3 at 110 s, 1.97 at 176 s. The time does NOT follow it: with the most water it is at its fastest, 12.3 ms for ships, things, sea and sky, 67 pictures. The slow lines are 33 to 72 s and 176 s, 16.7 to 20.7 ms.
+- "Without foam's pattern" saves 1.95 ms (1.03 to 1.95), "without wet places" 1.14 (0.53 to 1.14).
+
+Everything on, scene seconds: m3 on deck, wet places, ms of ships, things, sea and sky, pictures timed. Breeze:
+    5 s: 0.00, 0, 5.08, 113
+    15 s: 0.00, 1, 5.48, 114
+    24 s: 0.00, 1, 5.49, 113
+    33 s: 0.00, 4, 5.61, 112
+    42 s: 0.00, 4, 5.38, 114
+    52 s: 0.00, 4, 5.11, 117
+    61 s: 0.00, 4, 5.54, 112
+    70 s: 0.00, 4, 5.33, 115
+    80 s: 0.00, 4, 5.58, 112
+    89 s: 0.00, 7, 5.49, 112
+    98 s: 0.00, 17, 5.51, 109
+    108 s: 0.01, 17, 6.64, 105
+    117 s: 0.41, 19, 6.28, 106
+    126 s: 1.18, 20, 7.71, 94
+    136 s: 0.00, 21, 6.65, 105
+    145 s: 0.64, 21, 7.77, 96
+    154 s: 1.93, 20, 7.09, 101
+    164 s: 1.25, 20, 6.56, 104
+    173 s: 2.18, 19, 7.36, 99
+    182 s: 2.05, 19, 7.13, 101
+    191 s: 2.00, 19, 7.26, 100
+    201 s: 1.36, 18, 6.89, 101
+    210 s: 2.42, 18, 7.11, 101
+    219 s: 1.64, 16, 7.21, 99
+    229 s: 1.06, 14, 7.04, 100
+    238 s: 0.56, 13, 6.93, 102
+    247 s: 0.30, 13, 6.71, 103
+    257 s: 0.13, 12, 6.81, 103
+    266 s: 0.00, 12, 6.6, 104
+    275 s: 0.01, 10, 6.25, 107
+    285 s: 0.01, 10, 6.04, 108
+Target_storm:
+    5 s: 0.00, 0, 12.35, 66
+    14 s: 0.00, 9, 13.85, 60
+    24 s: 0.81, 20, 15.23, 57
+    33 s: 2.98, 32, 20.74, 46
+    43 s: 2.26, 32, 17.95, 49
+    53 s: 1.62, 32, 17.84, 51
+    62 s: 2.38, 32, 18.02, 52
+    72 s: 1.26, 32, 16.69, 55
+    82 s: 0.65, 32, 13.93, 62
+    91 s: 1.16, 32, 12.82, 65
+    100 s: 4.17, 32, 12.44, 66
+    110 s: 11.84, 32, 12.3, 67
+    119 s: 11.70, 32, 13.17, 64
+    129 s: 7.61, 32, 12.81, 65
+    138 s: 4.47, 32, 12.43, 66
+    148 s: 5.20, 32, 12.68, 66
+    157 s: 3.64, 32, 13.45, 62
+    167 s: 2.77, 32, 14.26, 61
+    176 s: 1.97, 32, 19.5, 48
+
+Does she sit well in the water? (job57-the-new-ride.jpg: breeze after 50, 132 and 295 s; target_storm after 50, 132 and 173 s)
+- Yes, in all of them. In the last picture the whole ship can be seen: level, the hull well out of the water, neither sunk nor floating on top. Heeling a little in the others.
+- New and good: water runs out through the openings in her side, five white streams, and the deck behind them is nearly clear.
+- Breeze: dry deck, then dark wet planks. Believable for a light wind.
+- Still there: pale soft smudges over the sea near the camera (last picture, bottom), like out-of-focus flakes. They don't look like spray.
+- From still pictures I can't judge how she moves.
