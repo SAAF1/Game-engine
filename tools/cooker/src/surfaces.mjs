@@ -19,6 +19,7 @@ const SURFACE = {
   color: [{ tint: [three(0, 10), true], saturation: [number(0, 4), true] }, true],
   roughness: [{ ok: rising, want: 'two rising numbers from 0 to 1' }, true], metal: [share, true],
   look: [{ variation: [share], wear: [share], wearColor: [three(0, 1)], grime: [share], soak: [share], patina: [share], patinaColor: [three(0, 1)], translucent: [share], untile: [{ ok: (v) => typeof v === 'boolean', want: 'true or false' }] }],
+  variants: [{ ok: (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).every((k) => /^\w+$/.test(k)), want: 'names, each with some settings of `look`' }, true],
 };
 
 function check(value, rules, at, fail) {
@@ -41,6 +42,8 @@ export function readSurface(folder, name) {
   let surface;
   try { surface = JSON.parse(readFileSync(path, 'utf8')); } catch (error) { fail(error.message); }
   check(surface, SURFACE, '', fail);
+  // What a variant leaves out is the surface's own.
+  for (const [variant, look] of Object.entries(surface.variants ?? {})) check(look, Object.fromEntries(Object.entries(SURFACE.look[0]).map(([key, [rule]]) => [key, [rule, true]])), `variants.${variant}`, fail);
   return surface;
 }
 
@@ -68,7 +71,7 @@ export async function cookSurfaces(folder, out, { only, zstd = true } = {}) {
   try {
     for (const name of only ?? listSurfaces(folder)) {
       const surface = readSurface(folder, name), size = surface.textureSize ?? 1024;
-      const hash = createHash('sha256').update(JSON.stringify([{ ...surface, about: null, look: null }, zstd, 1]));
+      const hash = createHash('sha256').update(JSON.stringify([{ ...surface, about: null, look: null, variants: null }, zstd, 1]));
       for (const map of ['diff', 'nor', 'arm']) hash.update(existsSync(join(folder, 'scans', `${surface.scan}_${map}.webp`)) ? readFileSync(join(folder, 'scans', `${surface.scan}_${map}.webp`)) : '');
       const made = hash.digest('hex');
       if (before[name]?.made === made && Object.keys(MAPS).every((map) => ['bc7', 'astc'].every((f) => existsSync(join(out, `${name}_${map}.${f}.ktx2`))))) {
@@ -105,7 +108,7 @@ export async function cookSurfaces(folder, out, { only, zstd = true } = {}) {
 }
 
 /** What the engine needs to know: the look, and how many metres one repeat runs along the grain in each texture direction. */
-export const lookOf = ({ look, grain, size }) => ({ ...look, grain: grain === 'v' ? [0, size] : grain === 'u' ? [size, 0] : [0, 0] });
+export const lookOf = ({ look, grain, size, variants }, variant) => ({ ...look, ...variants?.[variant], grain: grain === 'v' ? [0, size] : grain === 'u' ? [size, 0] : [0, 0] });
 
 /**
  * Materials called `surface:<name>`, or `surface:<name>/<variant>`, take their pictures from the library.
@@ -114,18 +117,18 @@ export const lookOf = ({ look, grain, size }) => ({ ...look, grain: grain === 'v
 export function surfaceUses(document, { surfaces, folder }) {
   const uses = [];
   document.getRoot().listMaterials().forEach((material, index) => {
-    const match = /^surface:([\w-]+)/.exec(material.getName());
-    if (match) uses.push({ index, name: match[1] });
+    const match = /^surface:([\w-]+)(?:\/([\w-]+))?/.exec(material.getName());
+    if (match) uses.push({ index, name: match[1], variant: match[2] });
   });
   if (!uses.length) return null;
   if (!surfaces?.from || !surfaces?.link) throw new CookError('materials named `surface:...` need `"surfaces": { "from": folder, "link": path from the cooked model }` in the recipe');
   const library = join(folder, surfaces.from), used = [...new Set(uses.map((u) => u.name))].sort();
-  const looks = Object.fromEntries(used.map((name) => [name, lookOf(readSurface(library, name))]));
-  return { uses, used, looks, link: surfaces.link };
+  for (const use of uses) use.look = lookOf(readSurface(library, use.name), use.variant);
+  return { uses, used, link: surfaces.link };
 }
 
 /** Writes links to the library's files into a finished .glb, which keeps its other pictures inside. */
-export function linkSurfaces(glb, { uses, used, looks, link }, format) {
+export function linkSurfaces(glb, { uses, used, link }, format) {
   const view = new DataView(glb.buffer, glb.byteOffset), length = view.getUint32(12, true), json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + length)));
   for (const key of ['images', 'textures', 'samplers']) json[key] ??= [];
   const sampler = json.samplers.push({ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }) - 1, texture = {};
@@ -133,7 +136,7 @@ export function linkSurfaces(glb, { uses, used, looks, link }, format) {
     const source = json.images.push({ uri: `${link}/${name}_${map}.${format}.ktx2`, mimeType: 'image/ktx2' }) - 1;
     texture[`${name}_${map}`] = json.textures.push({ source, sampler }) - 1;
   }
-  for (const { index, name } of uses) {
+  for (const { index, name, look } of uses) {
     const material = json.materials[index], pbr = material.pbrMetallicRoughness ??= {};
     pbr.baseColorTexture = { index: texture[`${name}_color`] };
     pbr.metallicRoughnessTexture = { index: texture[`${name}_orm`] };
@@ -142,7 +145,7 @@ export function linkSurfaces(glb, { uses, used, looks, link }, format) {
     material.normalTexture = { index: texture[`${name}_normal`], scale: material.extras?.normalScale ?? 1 };
     material.occlusionTexture = { index: texture[`${name}_orm`] };
     // The renderer reads this: how the surface wears, gets dirty and gets wet.
-    material.extras = { ...material.extras, surface: looks[name] };
+    material.extras = { ...material.extras, surface: look };
   }
   const text = Buffer.from(JSON.stringify(json)), padded = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)]);
   const rest = glb.subarray(20 + length), head = Buffer.alloc(20);

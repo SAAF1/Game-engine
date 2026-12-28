@@ -1,7 +1,9 @@
+import super::thin::flatness;
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
     mesh_functions::get_world_from_local,
     pbr_fragment::pbr_input_from_standard_material,
+    mesh_view_bindings::lights,
     pbr_types::PbrInput,
     pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
 };
@@ -127,6 +129,16 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     piece = in.uv_b.x;
     // Above 1 it is the radius of a rope, see `thin.wesl`.
     let look = select(in.uv_b.y, 0.47, in.uv_b.y > 1.0);
+    let flat_rope = flatness(in.world_position.xyz, in.uv_b.y);
+    if flat_rope > 0.0 {
+        // The bumps can't be worked out on triangles thinner than a pixel, so they are left out.
+        // A little upwards, because light aimed exactly at the camera makes Bevy take the root of a number below 0.
+        pbr.N = normalize(mix(pbr.world_normal, normalize(pbr.V + vec3(0.0, 0.25, 0.0)), flat_rope));
+        // A widened rope is wider than what casts its shadow, so it would shade itself in spots. Look from just outside.
+        if lights.n_directional_lights > 0u {
+            pbr.world_position += vec4(lights.directional_lights[0].direction_to_light * 0.2 * flat_rope, 0.0);
+        }
+    }
     edge = saturate(look * 2.0 - 1.0);
     corner = saturate(1.0 - look * 2.0);
 }
@@ -231,9 +243,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         // Cloth is never clean or flat: old stains, thin and thick places, and small folds that catch the light.
         let old = smoothstep(0.46, 0.7, rough_noise(at * 0.75 + 12.0, pixel * 0.75));
         let damp = smoothstep(0.52, 0.62, rough_noise(at * vec3(2.4, 1.1, 2.4) + 50.0, pixel * 2.4));
-        color *= mix(vec3(1.04), vec3(0.6, 0.55, 0.49), old) * mix(1.0, 0.82, damp);
+        color *= mix(vec3(1.02), vec3(0.8, 0.75, 0.68), old) * mix(1.0, 0.92, damp);
         // Two layers of cloth, sewn: thread, shadow and dirt make a seam darker from the lit side too.
-        color *= 1.0 - 0.4 * smoothstep(0.3, 0.7, corner);
+        color *= 1.0 - 0.22 * smoothstep(0.3, 0.7, corner);
         pbr.material.diffuse_transmission *= 0.72 + 0.56 * patches - 0.2 * old;
         let h = folds(at, pixel);
         let slope = vec3(folds(at + vec3(0.03, 0.0, 0.0), pixel), folds(at + vec3(0.0, 0.03, 0.0), pixel), folds(at + vec3(0.0, 0.0, 0.03), pixel)) - h;
@@ -243,7 +255,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Seams and reef bands are two layers of cloth.
     pbr.material.diffuse_transmission *= max(0.0, 1.0 - 1.3 * corner);
 
-    pbr.material.base_color = vec4(max(color, vec3(0.0)), pbr.material.base_color.a);
+    // Nothing real gives back more light than this, however bright the tint and the tone of a piece are together.
+    pbr.material.base_color = vec4(clamp(color, vec3(0.0), vec3(0.9)), pbr.material.base_color.a);
     pbr.material.perceptual_roughness = clamp(rough, 0.04, 1.0);
 
     var out: FragmentOutput;

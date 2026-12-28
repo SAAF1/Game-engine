@@ -25,10 +25,10 @@ export class Parts {
     return this.parts.get(material);
   }
   surface(material) { return readSurface(this.library, /^surface:([\w-]+)/.exec(material)[1]); }
-  /** Builds something in its own axes: `x` and `z` are where those point, `scale` its size. Scans keep their real size. */
-  at(origin, x, scale, build) {
-    const side = unit(x), ahead = cross(side, Y), before = this.place;
-    const turn = (v) => add(add(add([0, 0, 0], side, v[0]), Y, v[1]), ahead, v[2]);
+  /** Builds something in its own axes: `x` and `up` are where its x and y point, `scale` its size. Scans keep their real size. */
+  at(origin, x, scale, build, up = Y) {
+    const side = unit(x), ahead = cross(side, up), before = this.place;
+    const turn = (v) => add(add(add([0, 0, 0], side, v[0]), up, v[1]), ahead, v[2]);
     this.place = { point: (p) => add(origin, turn(p), scale), turn, scale };
     try { build(); } finally { this.place = before; }
   }
@@ -160,7 +160,7 @@ export class Parts {
     const real = r * (this.place?.scale ?? 1);
     if (real < 0.0065) r *= 1.4;
     if (level || plain || real < 0.0065) return void this.tube(material, resample(points, r * [5, 14, 30][level]), r, { sides: [5, 4, 3][level], id, look: 0.47 });
-    const line = resample(points, r * 1.8), pitch = r * 7.5;
+    const line = resample(points, r * 2.4), pitch = r * 7.5;
     let up = null, far = 0;
     const frames = line.map((p, i) => {
       const along = unit(sub(line[Math.min(line.length - 1, i + 1)], line[Math.max(0, i - 1)]));
@@ -336,9 +336,9 @@ export function buildFittings(m, mast) {
 
 /** Colors of the variants of a surface. */
 const TINTS = {
-  'deck/below': [0.22, 0.2, 0.18], 'painted/below': [0.22, 0.2, 0.17], 'spar/below': [0.25, 0.23, 0.2],
-  'stone/grey': [1.0, 0.98, 0.97], 'stone/tan': [1.0, 0.86, 0.7], 'stone/dark': [0.5, 0.48, 0.5], 'stone/wall': [0.43, 0.41, 0.36], 'stone/mortar': [0.3, 0.27, 0.22], 'spar/side': [0.74, 0.65, 0.5], 'spar/mast': [0.56, 0.44, 0.31], 'turf/gorse': [0.62, 0.7, 0.42], 'turf/heather': [0.8, 0.6, 0.55], 'turf/blade': [0.95, 0.9, 0.5], 'turf/dry': [1.0, 0.78, 0.42], 'turf/weed': [0.16, 0.12, 0.05], 'rope/net': [0.32, 0.24, 0.16], 'painted/blue': [0.13, 0.24, 0.32], 'painted/door': [0.17, 0.26, 0.22],
-  'iron/glass': [0.25, 0.32, 0.36], 'canvas/red': [0.55, 0.06, 0.05], 'painted/ochre': [0.6, 0.39, 0.15], 'painted/lime': [0.8, 0.76, 0.66], 'painted/red': [0.4, 0.085, 0.06], 'rope/tarred': [0.16, 0.12, 0.09] };
+  'deck/below': [0.22, 0.2, 0.18], 'painted/below': [0.22, 0.2, 0.17], 'spar/below': [0.155, 0.15, 0.143],
+  'stone/grey': [1.0, 0.98, 0.97], 'stone/tan': [1.0, 0.86, 0.7], 'stone/dark': [0.5, 0.48, 0.5], 'stone/wall': [0.43, 0.41, 0.36], 'stone/mortar': [0.3, 0.27, 0.22], spar: [0.62, 0.65, 0.71], 'spar/side': [0.8, 0.62, 0.34], 'spar/mast': [0.88, 0.6, 0.32], 'turf/gorse': [0.62, 0.7, 0.42], 'turf/heather': [0.8, 0.6, 0.55], 'turf/blade': [0.95, 0.9, 0.5], 'turf/dry': [1.0, 0.78, 0.42], 'turf/weed': [0.16, 0.12, 0.05], 'rope/net': [0.32, 0.24, 0.16], 'painted/blue': [0.13, 0.24, 0.32], 'painted/door': [0.17, 0.26, 0.22],
+  'iron/glass': [0.25, 0.32, 0.36], 'canvas/red': [0.51, 0.058, 0.052], 'painted/ochre': [0.6, 0.39, 0.15], 'painted/lime': [0.8, 0.76, 0.66], 'painted/red': [0.4, 0.085, 0.06], 'rope/tarred': [0.16, 0.12, 0.09] };
 
 /** Turns every triangle to face the way its normals point, whichever way round a board was given. */
 function faceOutward({ p, n, index }) {

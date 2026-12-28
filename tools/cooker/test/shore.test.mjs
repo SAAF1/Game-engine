@@ -42,11 +42,14 @@ test('people stand on the ground they see, all over the shore', async () => {
   const [x0, z0] = [ground.at[0] - ((info.width - 1) * ground.spacing) / 2, ground.at[2] - ((info.height - 1) * ground.spacing) / 2], high = (i, j) => ground.low + (grey[j * info.width + i] / 65535) * (ground.high - ground.low);
   // The same triangles as the engine's: each cell is cut from its low corner to its high one.
   const stand = (x, z) => { const [a, b] = [(x - x0) / ground.spacing, (z - z0) / ground.spacing], [i, j] = [Math.floor(a), Math.floor(b)], [u, v] = [a - i, b - j]; return u > v ? high(i, j) * (1 - u) + high(i + 1, j) * (u - v) + high(i + 1, j + 1) * v : high(i, j) * (1 - v) + high(i, j + 1) * (v - u) + high(i + 1, j + 1) * u; };
-  const off = { near: [0], hill: [0], slip: [0] };
+  const off = { near: [0], hill: [0], slip: [0] }, steep = [], gap = (x, z) => Math.abs(stand(x, z) - drawn(x, z));
   for (let x = -369.3; x < -26.5; x += 0.83) for (let z = -259.3; z < 259.5; z += 1.13) {
     const where = x > -80 && x < -64 && Math.abs(z - HOUSE[2]) < 4 ? 'slip' : x > -100 ? 'near' : 'hill';
-    off[where].push(Math.abs(stand(x, z) - drawn(x, z)));
+    off[where].push(gap(x, z));
+    if (where === 'hill' && gap(x, z) > 0.1) steep.push([x, z]);
   }
+  // The worst place is rarely on that grid, so look closely round the bad ones.
+  for (const [x, z] of steep) for (let a = -0.6; a <= 0.6; a += 0.1) for (let b = -0.6; b <= 0.6; b += 0.1) if (x + a > -369.9) off.hill[0] = Math.max(off.hill[0], gap(x + a, z + b));
   const worst = Object.fromEntries(Object.entries(off).map(([where, list]) => [where, list.reduce((a, b) => Math.max(a, b))]));
   const share = off.hill.filter((d) => d > 0.1).length / off.hill.length;
   // Sharp edges between the drawn triangles fall between the points of the map.
@@ -69,9 +72,12 @@ test('a rock is as solid as it is drawn', () => {
 
 /** The triangles of one material at the finest level. */
 async function triangles(model, material) {
-  const node = (await (await newIO()).readBinary(made.models[model])).getRoot().listNodes().find((n) => n.getName().replace('_LOD0', '') === material), [part] = node.getMesh().listPrimitives();
-  const p = part.getAttribute('POSITION').getArray(), index = part.getIndices().getArray();
-  return Array.from({ length: index.length / 3 }, (_, t) => [0, 1, 2].map((k) => { const i = index[t * 3 + k] * 3; return [p[i], p[i + 1], p[i + 2]]; }));
+  const nodes = (await (await newIO()).readBinary(made.models[model])).getRoot().listNodes().filter((n) => n.getName().replace(/_(LOD0|south|north|near|inland)$/, '') === material);
+  assert.ok(nodes.length, `${model} has no ${material}`);
+  return nodes.flatMap((node) => {
+    const [part] = node.getMesh().listPrimitives(), p = part.getAttribute('POSITION').getArray(), index = part.getIndices().getArray();
+    return Array.from({ length: index.length / 3 }, (_, t) => [0, 1, 2].map((k) => { const i = index[t * 3 + k] * 3; return [p[i], p[i + 1], p[i + 2]]; }));
+  });
 }
 
 test('the drawn ground has no slits, and rocks and bushes stand on it', async () => {
@@ -125,10 +131,12 @@ test('a height map that the engine would refuse is refused here', async (t) => {
   writeFileSync(join(at, 'shore.glb'), made.models.shore);
   writeFileSync(join(at, ground.file), png);
   await sharp({ create: { width: 8, height: 8, channels: 3, background: 'red' } }).png().toFile(join(at, 'color.png'));
+  writeFileSync(join(at, 'cut.png'), png.subarray(0, png.length / 2));
+  await sharp(new Uint16Array(4), { raw: { width: 2, height: 2, channels: 1 } }).toColourspace('grey16').png().toFile(join(at, 'tiny.png'));
   const recipe = (change, more) => ({ ...shoreRecipe('shore', made), ground: { ...ground, ...change }, source: join(at, 'shore.glb'), folder: at, surfaces: { from: relative(at, library), link: '../surfaces' }, ...more });
   const { outputs } = await cook(recipe(), join(at, 'out'));
   assert.ok(Buffer.from(outputs.get(ground.file)).equals(png));
   assert.match(new TextDecoder().decode(outputs.get('shore.model.ron')), /ground: \(file: "shore\.ground\.png", spacing: 0\.5, /);
-  for (const [change, reason] of [[{ file: 'color.png' }, /16 bits/], [{ file: 'gone.png' }, /gone\.png/], [{ file: '../a.png' }, /beside the recipe/], [{ spacing: 0 }, /spacing/], [{ low: 99 }, /low below high/], [{ at: [0, 0] }, /middle/], [{ size: 3 }, /unknown setting size/]]) await assert.rejects(cook(recipe(change), join(at, 'out2')), reason);
+  for (const [change, reason] of [[{ file: 'color.png' }, /16 bits/], [{ file: 'gone.png' }, /gone\.png/], [{ file: '../a.png' }, /beside the recipe/], [{ spacing: 0 }, /spacing/], [{ low: 99 }, /low below high/], [{ at: [0, 0] }, /middle/], [{ spacing: 0.001 }, /at least 0.01/], [{ spacing: 20 }, /too wide/], [{ file: 'cut.png' }, /damaged/], [{ file: 'tiny.png' }, /4 to 8192/], [{ size: 3 }, /unknown setting size/]]) await assert.rejects(cook(recipe(change), join(at, 'out2')), reason);
   await assert.rejects(cook(recipe({}, { ship: { hull: ['x'] } }), join(at, 'out2')), /stand still/);
 });

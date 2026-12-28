@@ -12,9 +12,9 @@
   "textureSize": 2048,
   "color": {
     "tint": [
-      0.92,
-      0.88,
-      0.7
+      1.5,
+      1.35,
+      0.98
     ],
     "saturation": 0.42
   },
@@ -41,5 +41,11 @@
     ],
     "translucent": 0,
     "untile": false
+  },
+  "variants": {
+    "side": {
+      "variation": 0.26,
+      "grime": 0.4
+    }
   }
 }
