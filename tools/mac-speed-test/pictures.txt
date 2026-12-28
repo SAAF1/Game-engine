@@ -1,3 +1,4 @@
-pictures climb-2
-shot scenarios/storm_loose.scenario.ron --loose --film port --fps 8 --start 67.5 --seconds 2 --quality medium --mirror --width 1280 --height 720
-shot scenarios/storm_loose.scenario.ron --loose --film outside --fps 8 --start 67.5 --seconds 2 --quality medium --mirror --width 1280 --height 720
+pictures climb-3
+shot scenarios/storm_loose.scenario.ron --loose --film port --fps 8 --start 68 --seconds 1.5 --quality medium --mirror --width 1280 --height 720
+shot scenarios/storm_loose.scenario.ron --loose --film outside --fps 8 --start 68 --seconds 1.5 --quality medium --mirror --width 1280 --height 720
+shot scenarios/storm_loose.scenario.ron --loose --film rail --fps 8 --start 68 --seconds 1.5 --quality medium --mirror --width 1280 --height 720

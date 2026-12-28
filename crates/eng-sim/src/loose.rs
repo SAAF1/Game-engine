@@ -390,9 +390,10 @@ fn climb(tank: &mut Tank, door: usize, climbs: f32, fastest: f32, inward: Vec3, 
     let up = |over: f32| (over + double * deep).max(0.0).sqrt();
     let most = up((fastest * fastest - double * climbs).clamp(0.0, double * (top - edge).max(0.0)));
     let least = up(CLIMBS * CLIMBS).min(most);
-    // Close to the side.
-    let place = (beside + 0.25 * size * inward.normalize_or_zero()).with_y(edge - deep);
-    let half = Vec3::splat(0.45 * size) * (Vec3::ONE - inward.normalize_or_zero().abs() * 0.6).with_y(0.0);
+    // Close to the side, but planks can stand out from their cells by half a cell.
+    let into = inward.normalize_or_zero();
+    let place = (beside - 0.4 * size * into).with_y(edge - deep);
+    let half = Vec3::splat(0.45 * size) * (Vec3::ONE - into.abs() * 0.3).with_y(0.0);
     let speed = Vec3::Y * (least + (most - least) * (1.0 - UNEVEN) * gust);
     let faster = Vec3::Y * (most - least) * UNEVEN;
     tank.climb(&Climb { place, half, speed, faster, edge, inward, amount, air: BREAKS }, DT as f32);
