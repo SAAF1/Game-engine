@@ -137,6 +137,10 @@ struct Door {
     foam: f64,
     /// What came in, m²/s.
     comes: f32,
+    /// How much of the wall's push it takes away, m³/s², and how much of the edge it lies open for. None while no water
+    /// reaches it.
+    yields: f32,
+    wide: f32,
 }
 
 /// How many squares are worked out at once. Loops over so many copied numbers are ones that compilers turn into a few
@@ -471,10 +475,16 @@ impl Line {
             let share = door.share as f32 * if water.abs() > most { most / water.abs() } else { 1.0 };
             let water = water * share;
             self.water[edge] += way * water;
-            let pushes = if door.after { &mut self.push_before } else { &mut self.push_after };
-            pushes[edge] += way * (push - wall) * share;
+            (door.yields, door.wide) = (way * (push - wall) * share, share);
             door.comes = (-water).max(0.0);
             flows[door.number] -= f64::from(water) * weight;
+        }
+        // Holes that lie above each other are in one piece of wall, which can only be taken away once.
+        for door in &self.doors {
+            let here = self.doors.iter().filter(|other| other.edge == door.edge);
+            let wide = here.map(|other| other.wide).sum::<f32>().max(1.0);
+            let pushes = if door.after { &mut self.push_before } else { &mut self.push_after };
+            pushes[door.edge] += door.yields / wide;
         }
     }
 
@@ -761,6 +771,8 @@ impl Basin {
                     speed: [outside.speed[runs], outside.speed[sides]],
                     foam: outside.foam,
                     comes: 0.0,
+                    yields: 0.0,
+                    wide: 0.0,
                 });
             }
             for (k, i) in squares.clone().enumerate() {
