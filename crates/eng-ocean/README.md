@@ -9,6 +9,7 @@ Waves (`WaterSurface`) and `buoyancy`, as pure math. Knows nothing about physics
 | The forces on a hull for one step | `buoyancy` |
 | Columns for a box-like hull | `HullFloat::box_columns` |
 | Where calm water should reach on the hull | `HullFloat::waterline` |
+| Loose water in anything that moves: on a deck, in a hold, a pool, a bucket | `basin::Basin`. `Basin::add` pours some in, `Felt` says what the holder feels, `Basin::show` fills `basin::Held` for whoever draws it |
 | A wave's direction, wavenumber and frequency, for the shader | Methods on `Wave` |
 
 - The wave formula is shared with the water shader. It is in the [interfaces](../../docs/specs/M1-INTERFACES.md#eng-ocean).
@@ -17,6 +18,7 @@ Waves (`WaterSurface`) and `buoyancy`, as pure math. Knows nothing about physics
 - Drag fades in over the first tenth of a column, so touching the water doesn't jerk the hull.
 - Columns are lines without width, so a hull lying at exactly 90° gets or loses each column's lift in one jump.
 - `drag_vertical` is also what damps rolling. Too little makes a hull roll hard in waves near its own rhythm.
+- **Loose water** (`basin`) is the full shallow water equations at second order. [Its tests](tests/basin.rs) compare it with known answers: a swing takes the right time within 0.1%, a burst dam runs right within 2%. It is one layer: it can't fold over or leave the floor.
 - `cargo bench -p eng-ocean` times the work for a 60-column hull.
 
 ## A sea made by a wind

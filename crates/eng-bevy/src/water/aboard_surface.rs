@@ -1,6 +1,6 @@
 //! The water that lies and runs on a ship's deck, as a surface with a height.
 //!
-//! What it does is worked out elsewhere and arrives as [`Pool`], squares seen from above in the ship's own space. Here a
+//! What it does is worked out elsewhere and arrives as [`Held`], squares seen from above in the ship's own space. Here a
 //! mesh is laid over them, as high as floor + depth. It cuts through whatever stands on deck, so the depth test draws
 //! the waterline. Its light is that of the sea outside, see `aboard_surface.wesl`.
 
@@ -28,44 +28,19 @@ use bevy::{
     shader::ShaderRef,
 };
 use eng_assets::MaskMesh;
+use eng_ocean::basin::{Held, SOLID};
 
-/// Water on one deck between two steps of a calculation, seen from above in the ship's own space. Squares go across
-/// first, then along her.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Pool {
-    /// The outer corner of the first square, as (x, z).
-    pub corner: Vec2,
-    /// Of a square, metres.
-    pub side: f32,
-    /// How many squares there are across and along.
-    pub size: UVec2,
-    /// How high the deck is in each square. At least [`WALL`] where there is none.
-    pub floor: Vec<f32>,
-    /// The last two steps, the older one first.
-    pub steps: [Step; 2],
-    /// How far now is from the first to the second, 0 to 1.
-    pub part: f32,
-}
-
-/// One value for each square.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Step {
-    /// Metres of water.
-    pub depth: Vec<f32>,
-    /// 0 to 1.
-    pub foam: Vec<f32>,
-    /// Metres per second across and along her.
-    pub speed: Vec<Vec2>,
-}
-
-/// Higher than any deck.
-pub const WALL: f32 = 1.0e6;
 /// Water thinner than this only wets the wood, metres.
 const DRY: f32 = 0.002;
+/// What fits in the packed number, m/s.
+const FASTEST: f32 = 3.9;
 /// A floor so much higher than the water beside it is a wall, metres. Water stands against it. Lower ones are beaches.
 const STEP: f32 = 0.12;
 /// Squares around the water into which its level is carried on.
 const MARGIN: usize = 3;
+/// Squares over which speeds are evened out, twice. Foam that rides on neighbors of very different speed is drawn out into
+/// threads.
+const EVEN: i32 = 4;
 /// Metres from the eye beyond which no deck gets a surface.
 const SEEN: f32 = 120.0;
 /// Up to here every square has four corners of the mesh, further away one.
@@ -75,7 +50,7 @@ const AFTER_FILMS: f32 = 1.0e4;
 
 /// What lies on each deck now, by the ship's name. No entry, or one without water, costs nothing.
 #[derive(Resource, Default)]
-pub struct Pools(pub HashMap<String, Pool>);
+pub struct Pools(pub HashMap<String, Held>);
 
 /// Ships whose water is drawn here now. The film on their decks shows wet wood only.
 #[derive(Resource, Default)]
@@ -206,25 +181,24 @@ pub struct Refreshed;
 /// deep the water is (less than 0 beside its edge), how much of it is foam, and its speed packed into one number.
 ///
 /// `None` if all is dry.
-fn squares(pool: &Pool) -> Option<Vec<[f32; 4]>> {
-    let count = (pool.size.x * pool.size.y) as usize;
-    let [a, b] = &pool.steps;
-    let part = pool.part.clamp(0.0, 1.0);
-    let complete = |step: &Step| [step.depth.len(), step.foam.len(), step.speed.len()] == [count; 3];
-    if count == 0 || pool.floor.len() != count || !complete(a) || !complete(b) {
+fn squares(held: &Held, time: f64) -> Option<Vec<[f32; 4]>> {
+    let count = held.squares.len();
+    if held.volume <= 0.0 || count == 0 || [held.floor.len(), held.steps[0].len(), held.steps[1].len()] != [count; 3] {
         return None;
     }
-    let mut depth: Vec<f32> = a.depth.iter().zip(&b.depth).map(|(a, b)| a + (b - a) * part).collect();
+    let now: Vec<_> = (0..count).map(|i| held.at(i, time)).collect();
+    let mut depth: Vec<f32> = now.iter().map(|water| water.depth).collect();
     let mut known: Vec<bool> =
-        depth.iter().zip(&pool.floor).map(|(depth, floor)| *depth > DRY && *floor < WALL).collect();
+        depth.iter().zip(&held.floor).map(|(depth, floor)| *depth > DRY && *floor < SOLID).collect();
     if !known.contains(&true) {
         return None;
     }
-    let mut level: Vec<f32> = pool.floor.iter().zip(&depth).map(|(floor, depth)| floor + depth).collect();
-    let mut foam: Vec<f32> = a.foam.iter().zip(&b.foam).map(|(a, b)| a + (b - a) * part).collect();
-    let mut speed: Vec<Vec2> = a.speed.iter().zip(&b.speed).map(|(a, b)| a.lerp(*b, part)).collect();
-    let (across, along) = (pool.size.x as i32, pool.size.y as i32);
-    for _ in 0..MARGIN {
+    let mut level: Vec<f32> = held.floor.iter().zip(&depth).map(|(floor, depth)| floor + depth).collect();
+    let mut foam: Vec<f32> = now.iter().map(|water| water.foam).collect();
+    let [across, along] = held.squares.count.map(|n| n as i32);
+    let speeds = now.iter().map(|water| Vec2::from(water.speed).clamp_length_max(FASTEST));
+    let mut speed = even(speeds.collect(), &known, [across, along]);
+    for ring in 0..MARGIN {
         let before = known.clone();
         for i in (0..count).filter(|i| !before[*i]) {
             let (x, z) = (i as i32 % across, i as i32 / across);
@@ -248,14 +222,14 @@ fn squares(pool: &Pool) -> Option<Vec<[f32; 4]>> {
                 continue;
             }
             let there = sum.2 / sum.0;
-            let above = sum.1 / sum.0 - pool.floor[i];
+            let above = sum.1 / sum.0 - held.floor[i];
             if above < -STEP {
-                // Against a wall, which hides this part.
-                (level[i], depth[i]) = (sum.1 / sum.0, there);
+                // Against a wall, whose face lies somewhere in the first square. Behind it there may be a hole.
+                (level[i], depth[i]) = (sum.1 / sum.0, if ring == 0 { there } else { -there.abs().max(0.03) });
             } else {
                 // Its edge lies between here and there.
                 depth[i] = above.min(-0.6 * there.abs().max(0.01));
-                level[i] = pool.floor[i] + depth[i];
+                level[i] = held.floor[i] + depth[i];
             }
             foam[i] = sum.3 / sum.0;
             speed[i] = sum.4 / sum.0;
@@ -266,26 +240,51 @@ fn squares(pool: &Pool) -> Option<Vec<[f32; 4]>> {
         if known[i] {
             [level[i], depth[i], foam[i], super::aboard::pack_speed(speed[i])]
         } else {
-            let floor = if pool.floor[i] < WALL { pool.floor[i] } else { 0.0 };
+            let floor = if held.floor[i] < SOLID { held.floor[i] } else { 0.0 };
             [floor - 0.5, -0.5, 0.0, super::aboard::pack_speed(Vec2::ZERO)]
         }
     };
     Some((0..count).map(row).collect())
 }
 
+/// Every speed becomes the mean of those around it, where there is water.
+fn even(mut speed: Vec<Vec2>, wet: &[bool], [across, along]: [i32; 2]) -> Vec<Vec2> {
+    for (count, step, lines) in [(across, 1, along), (along, across, across)].repeat(2) {
+        let first = if step == 1 { across } else { 1 };
+        let before = speed.clone();
+        for line in 0..lines {
+            // Sums of a window that moves along the line.
+            let (mut sum, mut n) = (Vec2::ZERO, 0.0);
+            let at = |i: i32| (line * first + i * step) as usize;
+            for i in -EVEN..count {
+                if i + EVEN < count && wet[at(i + EVEN)] {
+                    (sum, n) = (sum + before[at(i + EVEN)], n + 1.0);
+                }
+                if i > EVEN && wet[at(i - EVEN - 1)] {
+                    (sum, n) = (sum - before[at(i - EVEN - 1)], n - 1.0);
+                }
+                if i >= 0 && wet[at(i)] {
+                    speed[at(i)] = sum / n;
+                }
+            }
+        }
+    }
+    speed
+}
+
 /// For every row of squares: how far the inside of the ship reaches to both sides at the height of a hand above her
 /// deck, and how high her sides are there.
-fn rails(pool: &Pool, mask: &MaskMesh) -> Vec<[f32; 4]> {
-    let across = pool.size.x as usize;
-    (0..pool.size.y as usize)
+fn rails(held: &Held, mask: &MaskMesh) -> Vec<[f32; 4]> {
+    let across = held.squares.count[0];
+    (0..held.squares.count[1])
         .map(|z| {
-            let floors = pool.floor[z * across..(z + 1) * across].iter().copied().filter(|y| *y < WALL);
+            let floors = held.floor[z * across..(z + 1) * across].iter().copied().filter(|y| *y < SOLID);
             let Some(floor) = floors.reduce(f32::max) else { return [0.0; 4] };
-            let z = pool.corner.y + (z as f32 + 0.5) * pool.side;
-            let wide = pool.size.x as f32 * pool.side;
+            let z = held.squares.middle(0, z)[1];
+            let wide = across as f32 * held.squares.size;
             let steps = (wide / 0.05) as usize;
             let inside = |x: f32, y: f32| mask.contains(Vec3::new(x, y, z));
-            let mut at = (0..=steps).map(|i| pool.corner.x + i as f32 * 0.05).filter(|x| inside(*x, floor + 0.2));
+            let mut at = (0..=steps).map(|i| held.squares.corner[0] + i as f32 * 0.05).filter(|x| inside(*x, floor + 0.2));
             let Some(left) = at.next() else { return [0.0; 4] };
             let right = at.last().unwrap_or(left);
             let high = |x: f32| (0..40).map(|i| floor + 0.1 * i as f32).take_while(|y| inside(x, *y)).last();
@@ -296,11 +295,11 @@ fn rails(pool: &Pool, mask: &MaskMesh) -> Vec<[f32; 4]> {
 }
 
 /// Corners on the deck's squares, with room for the shader to raise them.
-fn mesh(pool: &Pool, finer: u32) -> Mesh {
-    let cells = pool.size * finer;
-    let step = pool.side / finer as f32;
+fn mesh(held: &Held, finer: u32) -> Mesh {
+    let cells = UVec2::from(held.squares.count.map(|n| n as u32)) * finer;
+    let step = held.squares.size / finer as f32;
     let corners = (0..=cells.y).flat_map(|z| {
-        (0..=cells.x).map(move |x| [pool.corner.x + x as f32 * step, 0.0, pool.corner.y + z as f32 * step])
+        (0..=cells.x).map(move |x| [held.squares.corner[0] + x as f32 * step, 0.0, held.squares.corner[1] + z as f32 * step])
     });
     let row = cells.x + 1;
     let indices = (0..cells.y).flat_map(|z| {
@@ -334,13 +333,13 @@ fn lay(
     let (Ok(eye), Some(sea)) = (camera.single(), sea) else { return };
     let low_quality = look.is_some_and(|look| look.quality == Quality::Low);
     let mut wanted: HashMap<&str, (Vec<[f32; 4]>, f32)> = HashMap::new();
-    for (name, pool) in &pools.0 {
+    for (name, held) in &pools.0 {
         let Some(ship) = frame.0.objects.iter().find(|o| o.name == *name) else { continue };
         let far = to_render(ship.value.position, &origin).distance(eye.translation);
         if low_quality || far > SEEN {
             continue;
         }
-        if let Some(now) = squares(pool) {
+        if let Some(now) = squares(held, frame.0.time) {
             wanted.insert(name, (now, far));
         }
     }
@@ -353,23 +352,24 @@ fn lay(
         }
     }
     for (name, (mut now, far)) in wanted {
-        let pool = &pools.0[name];
+        let held = &pools.0[name];
+        let size = UVec2::from(held.squares.count.map(|n| n as u32));
         let ship = frame.0.objects.iter().find(|o| o.name == name).expect("looked up above");
         let terms = DeckTerms {
             ship_from_render: super::aboard::ship_from_render(&ship.value, &origin),
-            corner: pool.corner,
-            side: pool.side,
+            corner: held.squares.corner.into(),
+            side: held.squares.size,
             time: frame.0.time.rem_euclid(3600.0) as f32,
-            size: pool.size,
+            size,
             large: FlatsNear::default(),
         };
-        if surfaces.0.get(name).is_none_or(|drawn| drawn.size != pool.size) {
+        if surfaces.0.get(name).is_none_or(|drawn| drawn.size != size) {
             let on = things.iter().find(|(_, thing)| matches!(thing, Thing::Object(on) if on == name));
             let (Some((on, _)), Some(mask)) = (on, prepared.masks.get(name)) else { continue };
             if let Some(old) = surfaces.0.remove(name) {
                 commands.entity(old.entity).despawn();
             }
-            let rails = rails(pool, mask);
+            let rails = rails(held, mask);
             let mut first = now.clone();
             first.extend(&rails);
             let squares = buffers.add(ShaderBuffer::new(first, RenderAssetUsages::all()));
@@ -384,13 +384,13 @@ fn lay(
                 deck: terms.clone(),
                 squares: squares.clone(),
             });
-            let both = [2, 1].map(|finer| meshes.add(mesh(pool, finer)));
+            let both = [2, 1].map(|finer| meshes.add(mesh(held, finer)));
             // The shader raises the corners, so Bevy is told how far they reach.
-            let floors = pool.floor.iter().copied().filter(|y| *y < WALL);
+            let floors = held.floor.iter().copied().filter(|y| *y < SOLID);
             let (low, high) = floors.fold((f32::MAX, f32::MIN), |(low, high), y| (low.min(y), high.max(y)));
-            let far_corner = pool.corner + pool.size.as_vec2() * pool.side;
+            let far_corner = terms.corner + size.as_vec2() * terms.side;
             let bounds = Aabb::from_min_max(
-                Vec3::new(pool.corner.x, low - 0.5, pool.corner.y),
+                Vec3::new(terms.corner.x, low - 0.5, terms.corner.y),
                 Vec3::new(far_corner.x, high + 2.5, far_corner.y),
             );
             let entity = commands
@@ -403,7 +403,7 @@ fn lay(
                     ChildOf(on),
                 ))
                 .id();
-            let drawn = Drawn { entity, material, squares, meshes: both, size: pool.size, rails, shown: true };
+            let drawn = Drawn { entity, material, squares, meshes: both, size, rails, shown: true };
             surfaces.0.insert(name.to_owned(), drawn);
         }
         let drawn = surfaces.0.get_mut(name).expect("just added");
@@ -436,120 +436,101 @@ fn mirror(surfaces: Res<Surfaces>, large: Res<FlatsNear>, mut materials: ResMut<
     }
 }
 
-/// Stands in until the calculation is there: a level that swings from side to side, and one rolling front.
-/// Only with `ENG_SLOSH` set.
+/// Stands in until ships have water of their own: every six seconds seven tons fall on deck at one side. Only with
+/// `ENG_SLOSH` set.
 fn made_up(
     prepared: Res<Prepared>,
     frame: Res<CurrentFrame>,
+    trails: Res<crate::play::Trails>,
     wetted: Res<super::aboard::Wetted>,
     mut pools: ResMut<Pools>,
+    mut basins: Local<HashMap<String, (eng_ocean::basin::Basin, u64)>>,
 ) {
-    const SIDE: f32 = 0.2;
-    /// Metres of water if it lay everywhere.
-    const MEAN: f32 = 0.05;
+    use eng_core::DT;
+    use eng_ocean::basin::{Basin, Felt, Squares};
+    let now = (frame.0.time / DT).round() as u64;
     for (name, [low, high]) in &prepared.floating {
         let (Some(mask), Some(ship)) =
             (prepared.masks.get(name), frame.0.objects.iter().find(|o| o.name == *name))
         else {
             continue;
         };
-        let pool = pools.0.entry(name.clone()).or_default();
-        if pool.floor.is_empty() {
-            let size = ((*high - *low) / SIDE).ceil();
-            pool.corner = Vec2::new(low.x, low.z);
-            pool.side = SIDE;
-            pool.size = UVec2::new(size.x as u32, size.z as u32);
-            let squares = (0..pool.size.y).flat_map(|z| (0..pool.size.x).map(move |x| UVec2::new(x, z)));
-            pool.floor = squares
-                .map(|at| {
-                    let at = pool.corner + (at.as_vec2() + 0.5) * SIDE;
-                    let floor = wetted.near(name, at.as_dvec2(), [*low, *high]);
-                    let floor = floor.map(|y| y as f32);
-                    floor.filter(|y| mask.contains(Vec3::new(at.x, y + 0.2, at.y))).unwrap_or(WALL)
+        if basins.get(name).is_none_or(|(_, done)| *done > now) {
+            let size = 0.2;
+            let count = [high.x - low.x, high.z - low.z].map(|wide| (wide / size).ceil() as usize);
+            let squares = Squares { count, size, corner: [low.x, low.z] };
+            let mut floor: Vec<f32> = (0..squares.len())
+                .map(|i| {
+                    let [x, z] = squares.middle(i % count[0], i / count[0]);
+                    let floor = wetted.near(name, Vec2::new(x, z).as_dvec2(), [*low, *high]).map(|y| y as f32);
+                    floor.filter(|y| mask.contains(Vec3::new(x, y + 0.2, z))).unwrap_or(SOLID)
                 })
                 .collect();
             // No water in the hatches.
-            for row in pool.floor.chunks_mut(pool.size.x as usize) {
-                let mut high: Vec<f32> = row.iter().copied().filter(|y| *y < WALL).collect();
+            for row in floor.chunks_mut(count[0]) {
+                let mut high: Vec<f32> = row.iter().copied().filter(|y| *y < SOLID).collect();
                 high.sort_by(f32::total_cmp);
                 let usual = high.get(high.len() / 2).copied().unwrap_or(0.0);
-                row.iter_mut().filter(|y| **y < usual - 0.3).for_each(|y| *y = WALL);
+                row.iter_mut().filter(|y| **y < usual - 0.3).for_each(|y| *y = SOLID);
             }
-            if pool.floor.iter().all(|y| *y >= WALL) {
+            if floor.iter().all(|y| *y >= SOLID) {
                 // The deck isn't known yet.
-                *pool = Pool::default();
                 continue;
             }
+            let start = now.saturating_sub((8.0 / DT) as u64);
+            basins.insert(name.clone(), (Basin::new(squares, &floor, Vec::new()), start));
+            pools.0.insert(name.clone(), Held::dry(squares, floor, start as f64 * DT));
         }
-        // The water stays in the lowest part of the deck.
-        let mut floors: Vec<f32> = pool.floor.iter().copied().filter(|y| *y < WALL).collect();
-        floors.sort_by(f32::total_cmp);
-        let lowest = floors[floors.len() / 10];
-        let smooth = |x: f32| x.clamp(0.0, 1.0).powi(2) * (3.0 - 2.0 * x.clamp(0.0, 1.0));
-        let step = |time: f64| {
-            let up = ship.value.rotation.inverse() * eng_core::DVec3::Y;
-            let tilt = (up.x / up.y) as f32 * 0.5 + 0.07 * (time * 0.9).sin() as f32;
-            let at = |i: usize| {
-                pool.corner + (Vec2::new((i as u32 % pool.size.x) as f32, (i as u32 / pool.size.x) as f32) + 0.5) * SIDE
-            };
-            let half = pool.size.x as f32 * SIDE / 2.0;
-            let level = |i: usize, base: f32| {
-                let p = at(i);
-                let still = base - tilt * p.x - 0.01 * p.y;
-                // It runs across her in 2.6 seconds, a little bent.
-                let run = (time / 2.6).fract() as f32 * 2.0 * half * 1.5;
-                let behind = run - (p.x + half) - 0.5 * (p.y * 0.7).sin() - 0.25 * (p.y * 1.9 + 1.0).sin();
-                let rises = (behind / 0.45).clamp(0.0, 1.0);
-                let front = smooth(rises) * (-(behind - 0.45).max(0.0) / 1.3).exp();
-                // A thin film runs ahead of it.
-                let ahead = 0.02 * smooth(1.0 + behind / (1.2 + 0.6 * (p.y * 1.3).sin()));
-                (still + 0.24 * front, front, if behind < 0.45 { ahead } else { 0.0 })
-            };
-            // The same amount at all times.
-            let wanted = MEAN * floors.len() as f32;
-            let (mut from, mut to) = (lowest - 2.0, lowest + 2.0);
-            for _ in 0..18 {
-                let base = (from + to) / 2.0;
-                let all = (0..pool.floor.len()).filter(|i| pool.floor[*i] < lowest + 0.5);
-                let holds: f32 = all.map(|i| (level(i, base).0 - pool.floor[i]).max(0.0)).sum();
-                if holds > wanted { to = base } else { from = base }
+        let (Some((basin, done)), Some(held)) = (basins.get_mut(name), pools.0.get_mut(name)) else { continue };
+        while *done < now {
+            *done += 1;
+            let time = *done as f64 * DT;
+            let trail = trails.0.get(name).and_then(|trail| trail.iter().find(|point| point.time >= time));
+            let turned = trail.map_or(ship.value.rotation, |point| point.pose.rotation);
+            let part = time % 6.0;
+            if part < 0.6 {
+                let [across, along] = held.squares.count;
+                // Amidships, a hand's breadth inside of the lower side.
+                let down = (turned.inverse() * eng_core::DVec3::Y).x < 0.0;
+                for z in along * 3 / 10..along * 5 / 10 {
+                    let row = &held.floor[z * across..(z + 1) * across];
+                    let edge = if down { row.iter().rposition(|y| *y < SOLID) } else { row.iter().position(|y| *y < SOLID) };
+                    let inward = if down { -1.0 } else { 1.0 };
+                    let Some(x) = edge else { continue };
+                    for i in 0..4 {
+                        let x = if down { x.saturating_sub(i) } else { x + i };
+                        let share = 7.0 * DT / 0.6 / ((along * 2 / 10) * 4) as f64;
+                        basin.add(z * across + x, share, [inward * 3.0, 0.0], 0.8);
+                    }
+                }
             }
-            let mut out = Step::default();
-            for (i, floor) in pool.floor.iter().enumerate() {
-                let (level, front, ahead) = level(i, from);
-                let depth = if *floor < lowest + 0.5 { (level - floor).max(ahead) } else { 0.0 };
-                out.depth.push(depth);
-                out.foam.push((0.12 + 1.1 * front * front).min(1.0));
-                out.speed.push(Vec2::new(0.4 * (time * 0.9).cos() as f32 + 2.2 * front, 0.0));
-            }
-            out
-        };
-        let steps = frame.0.time * 30.0;
-        pool.steps = [step(steps.floor() / 30.0), step((steps.floor() + 1.0) / 30.0)];
-        pool.part = steps.fract() as f32;
+            basin.step(&Felt::still(turned), &[], DT);
+            basin.show(held, time);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eng_ocean::basin::{Square, Squares};
 
-    fn pool(floor: Vec<f32>, depth: Vec<f32>) -> Pool {
-        let count = floor.len();
-        let step = Step { depth, foam: vec![0.0; count], speed: vec![Vec2::ZERO; count] };
-        let steps = [step.clone(), step];
-        Pool { corner: Vec2::ZERO, side: 0.2, size: UVec2::new(count as u32, 1), floor, steps, part: 0.5 }
+    fn row(floor: Vec<f32>, depth: Vec<f32>) -> Held {
+        let squares = Squares { count: [floor.len(), 1], size: 0.2, corner: [0.0; 2] };
+        let step: Vec<_> = depth.iter().map(|depth| Square { depth: *depth, ..Square::default() }).collect();
+        Held { steps: [step.clone(), step], volume: depth.iter().sum::<f32>().into(), ..Held::dry(squares, floor, 0.0) }
     }
 
     #[test]
     fn a_dry_deck_has_no_surface() {
-        assert!(squares(&pool(vec![0.0; 5], vec![0.0; 5])).is_none());
-        assert!(squares(&Pool::default()).is_none());
+        assert!(squares(&row(vec![0.0; 5], vec![0.0; 5]), 0.0).is_none());
+        assert!(squares(&row(vec![], vec![]), 0.0).is_none());
     }
 
     #[test]
     fn water_stands_level_against_a_wall_and_thins_out_on_a_deck() {
-        let water = squares(&pool(vec![WALL, 0.0, 0.0, 0.0, 0.0], vec![0.0, 0.3, 0.3, 0.0, 0.0])).unwrap();
+        let held = row(vec![SOLID, 0.0, 0.0, 0.0, 0.0], vec![0.0, 0.3, 0.3, 0.0, 0.0]);
+        let water = squares(&held, 0.0).unwrap();
         assert_eq!(water[0][..2], [0.3, 0.3]);
         assert_eq!(water[1][..2], [0.3, 0.3]);
         assert!(water[3][1] < 0.0 && water[3][0] < 0.0, "the edge is before the first dry square");
@@ -557,9 +538,19 @@ mod tests {
 
     #[test]
     fn it_is_between_its_two_steps() {
-        let mut pool = pool(vec![1.0; 3], vec![0.2; 3]);
-        pool.steps[1].depth = vec![0.4; 3];
-        pool.part = 0.25;
-        assert!((squares(&pool).unwrap()[1][0] - 1.25).abs() < 1e-5);
+        let mut held = row(vec![1.0; 3], vec![0.2; 3]);
+        held.steps[1].iter_mut().for_each(|water| water.depth = 0.4);
+        held.times = [1.0, 2.0];
+        assert!((squares(&held, 1.25).unwrap()[1][0] - 1.25).abs() < 1e-5);
+    }
+
+    #[test]
+    fn speeds_are_evened_out_over_water_only() {
+        let speed = (0..9).map(|i| Vec2::X * if i < 4 { 1.0 } else { 3.0 }).collect();
+        let mut wet = [true; 9];
+        assert!(even(vec![Vec2::ONE; 9], &wet, [3, 3]).iter().all(|v| v.distance(Vec2::ONE) < 1e-5));
+        wet[4..].fill(false);
+        let evened = even(speed, &wet, [9, 1]);
+        assert!(evened[..4].iter().all(|v| v.distance(Vec2::X) < 1e-5), "{evened:?}");
     }
 }

@@ -153,7 +153,8 @@ fn fragment(in: Seen) -> @location(0) vec4<f32> {
     let rim = (1.0 - smoothstep(0.008, 0.05, thin)) * (0.38 + 0.3 * min(fast, 1.5));
     let face = smoothstep(0.35, 0.9, steep) * smoothstep(0.3, 1.2, fast);
     // Between the lumps of a tumbling front one sees into the water.
-    let tumbles = in.deep.y * (0.95 + 0.45 * in.lump);
+    // A thin sheet carries only threads.
+    let tumbles = in.deep.y * (0.95 + 0.45 * in.lump) * mix(0.42, 1.0, max(smoothstep(0.06, 0.3, in.deep.x), smoothstep(0.25, 0.8, steep)));
     let amount = saturate(max(tumbles, max(rim, 0.8 * face)));
 
     // Ripples and foam ride on the water. A steep front has as much of them down its face as on level water.
