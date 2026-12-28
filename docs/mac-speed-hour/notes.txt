@@ -662,3 +662,13 @@ Job 49, does it stay fast (15b7bb9b)
 - Starting every round at the same moment works very well: the three rounds agree within a few tenths. And they show the beach climb belongs to the scene, not to the Mac: ships, things, sea and sky goes 12.6 to about 22 ms within 62 s, falls back to 12.6 at the restart, and climbs the same again, three times. Without the sea it is 7.4 at 57 s, so about 14 ms of it is the sea there. Depth and normals also doubles, 2.2 to 4.2, and is 0.5 without the sea.
 - That corrects my guess in job 45, that half of the beach's climb may be the water on deck. These rounds point at the sea near the shore. Not checked: whether it is the shore coming nearer in the picture, or more waves breaking there.
 - Pictures (job49-does-it-stay-fast.jpg; early left, late right): breeze still goes from a dry deck to waist-deep, and the hatch is still a dry hole with water around it. In the two beach pictures the missing sea is only the test's switches.
+
+Job 50, breeze without the flood (9c9f86ec)
+- One part, ran to the end. No errors, no hangs, no heat, no swap.
+- Does it still climb? Yes, but less, and from a lower start. 15.29 ms in the middle (13.50 to 19.34); job 49 had 16.61 (13.54 to 19.70), same scene, test and length.
+- "Ships, things, sea and sky", everything on, averaged over four equal stretches: 6.83, 6.86, 7.98, 9.01 ms. Job 49: 7.26, 7.66, 9.98, 9.91. The first two stretches are level now.
+- The climb starts at about 150 s. My pictures show a dry deck at 132 s and water on it at 213 s, so it goes together with water coming aboard. But "without water on deck" saves nothing (-0.14 ms, -0.63 to 1.28), so I can't say the water causes it. Worth checking: does that switch really take the new water out of the picture?
+- Looking only at near wet places: the card saves 0.73 ms, in all five rounds (0.27 to 1.83). That gain is real.
+- Pictures (job50-breeze-without-the-flood.jpg; about 50, 132, 213 and 295 s): much better. Dry, dry, a thin clear sheet with the planks showing through, then about ankle to knee deep. The thin water looks right. Still too much for a light breeze at the end, and it is still rising. The hatch: water now runs in at one corner, but most of its edge still holds it back.
+
+For whoever writes job.txt: the owner lets the loop run until 6:30 in the morning (New York time). To end it earlier, put "job stop" into tools/mac-speed-test/job.txt; the Mac then goes to sleep.
