@@ -928,6 +928,7 @@ fn update(
     (mut sea_meshes, mut meshes, mut told): (ResMut<SeaMeshes>, ResMut<Assets<Mesh>>, ResMut<SeaDrawn>),
     mut last: Local<Option<f64>>,
 ) {
+    let _time = crate::stats::time(2);
     let before = last.replace(frame.0.time).unwrap_or(frame.0.time);
     let Some((place, lens, camera, knows_water, msaa)) = camera.iter().next() else { return };
     let mut view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
@@ -1117,6 +1118,7 @@ struct SmallWaves(Vec<(Handle<Image>, Task<Vec<u8>>)>);
 
 /// Runs in the main thread, so that waiting never holds up a thread that has the work to do.
 fn show_small_waves(mut done: ResMut<SmallWaves>, mut images: ResMut<Assets<Image>>, _: NonSendMarker) {
+    let _time = crate::stats::time(3);
     for (picture, data) in done.0.drain(..) {
         let data = block_on(data);
         if let Some(mut image) = images.get_mut(&picture) {

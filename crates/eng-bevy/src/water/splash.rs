@@ -536,6 +536,7 @@ fn throw(
     mut materials: ResMut<Assets<DropsMaterial>>,
     mut marks: ResMut<Marks>,
 ) {
+    let _time = crate::stats::time(4);
     let Ok(eye) = camera.single() else { return };
     let (now, wind) = (frame.0.time, wind_over(&data));
     let recent = || trails.1.iter().filter(|at| !off.0 && at.time <= now);

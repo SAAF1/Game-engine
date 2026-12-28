@@ -1,6 +1,10 @@
-//! Plays a man's clips. He follows the simulation's clock, so the same moment always gives the same picture.
+//! Plays a man's clips. He follows the simulation's clock, so the same moment always gives the same picture, but for men
+//! too small to tell: they take turns, see [`turns`].
 
-use crate::scene::{CurrentFrame, SceneSet, place_things};
+use crate::{
+    models::{CameraCut, Model},
+    scene::{Crowd, CurrentFrame, SceneSet, place_things},
+};
 use bevy::{ecs::system::SystemParam, gltf::Gltf, prelude::*, world_serialization::WorldAssetRoot};
 
 /// Which clip a man plays, over and over. Put it on the entity of his [`Model`](crate::models::Model).
@@ -28,6 +32,18 @@ pub(super) struct Playing {
     graph: Handle<AnimationGraph>,
     node: AnimationNodeIndex,
     seconds: f64,
+    /// How often he moves, and which time this is.
+    turn: (Option<f64>, i64),
+}
+
+/// How often a man this small moves, if not in every picture. A hand goes about his height in a second, so what it skips
+/// is a pixel or two at 1440 lines. Moving all sixty joints of hundreds of men is most of what they cost the processor.
+fn turns(height: f32) -> Option<f64> {
+    match height {
+        _ if height > 0.05 => None,
+        _ if height > 0.02 => Some(30.0),
+        _ => Some(15.0),
+    }
 }
 
 /// A man that nobody sees: whoever places him has hidden him. He stands still until he is seen again.
@@ -78,7 +94,14 @@ pub(super) fn choose(
         player.play(node).pause();
         commands.entity(part).insert((
             AnimationGraphHandle(graph.clone()),
-            Playing { man, clip: moves.clip.clone(), graph, node, seconds: f64::from(clip.duration()).max(1e-3) },
+            Playing {
+                man,
+                clip: moves.clip.clone(),
+                graph,
+                node,
+                seconds: f64::from(clip.duration()).max(1e-3),
+                turn: (None, 0),
+            },
         ));
     }
 }
@@ -86,25 +109,78 @@ pub(super) fn choose(
 fn keep_time(
     mut commands: Commands,
     frame: Res<CurrentFrame>,
-    men: Query<&Moves>,
+    (crowd, cut): (Option<Res<Crowd>>, Option<Res<CameraCut>>),
+    men: Query<(&Moves, Option<&Model>)>,
     out_of_view: OutOfView,
-    mut players: Query<(Entity, &mut AnimationPlayer, &Playing, Has<AnimationGraphHandle>)>,
+    mut players: Query<(Entity, &mut AnimationPlayer, &mut Playing, Option<&mut AnimationGraphHandle>)>,
 ) {
-    for (part, mut player, playing, moving) in &mut players {
+    let all = crowd.is_some_and(|crowd| *crowd != Crowd::OnlySeen) || cut.is_some_and(|cut| cut.0);
+    for (part, mut player, mut playing, graph) in &mut players {
         // Without its graph a player costs nothing.
         if out_of_view.has(playing.man) {
-            if moving {
+            if graph.is_some() {
                 commands.entity(part).remove::<AnimationGraphHandle>();
             }
             continue;
         }
-        if !moving {
-            commands.entity(part).insert(AnimationGraphHandle(playing.graph.clone()));
+        let Ok((moves, model)) = men.get(playing.man) else { continue };
+        // Neighbours take turns.
+        let often = model.and_then(Model::height).filter(|_| !all).and_then(turns);
+        let own = f64::from(part.index_u32() % 16) / 16.0;
+        let turn = (often, often.map_or(0, |often| (frame.0.time * often + own).floor() as i64));
+        let same = std::mem::replace(&mut playing.turn, turn) == turn;
+        match graph {
+            None => _ = commands.entity(part).insert(AnimationGraphHandle(playing.graph.clone())),
+            // Without the real one he stays as he is.
+            Some(graph) if often.is_some() && same => {
+                _ = graph.map_unchanged(|graph| &mut graph.0).set_if_neq(Handle::default());
+                continue;
+            }
+            Some(graph) => _ = graph.map_unchanged(|graph| &mut graph.0).set_if_neq(playing.graph.clone()),
         }
-        let Ok(moves) = men.get(playing.man) else { continue };
         if let Some(active) = player.animation_mut(playing.node) {
             let at = (moves.start + frame.0.time * moves.speed).rem_euclid(playing.seconds);
             active.seek_to(at as f32);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+
+    /// In how many of 60 pictures in a second a man of this height in the picture moves.
+    fn moved(height: f32, crowd: Crowd) -> usize {
+        let mut world = World::new();
+        world.insert_resource(crowd);
+        let above = world.spawn(Visibility::Inherited).id();
+        let man = world.spawn((Moves::new("stand"), Model::of_height(height), ChildOf(above))).id();
+        let graph = Handle::from(bevy::asset::uuid::Uuid::from_u128(1));
+        let node = AnimationNodeIndex::new(1);
+        let playing = Playing { man, clip: "stand".into(), graph: graph.clone(), node, seconds: 5.0, turn: (None, 0) };
+        let mut player = AnimationPlayer::default();
+        player.play(node).pause();
+        let part = world.spawn((player, playing, AnimationGraphHandle(graph.clone()))).id();
+        let moves = |picture: usize| {
+            let time = picture as f64 / 60.0;
+            world.insert_resource(CurrentFrame(eng_sim::Frame { time, ..default() }));
+            world.run_system_once(keep_time).unwrap();
+            let on = world.get::<AnimationGraphHandle>(part).unwrap().0 == graph;
+            if on {
+                let at = world.get::<AnimationPlayer>(part).unwrap().animation(node).unwrap().seek_time();
+                assert!((f64::from(at) - time).abs() < 1e-3, "he is where he is due when he moves");
+            }
+            on
+        };
+        (0..60).map(moves).filter(|moves| *moves).count()
+    }
+
+    #[test]
+    fn men_too_small_to_tell_take_turns() {
+        assert_eq!(moved(0.3, Crowd::OnlySeen), 60);
+        assert!((29..=32).contains(&moved(0.04, Crowd::OnlySeen)));
+        assert!((14..=17).contains(&moved(0.01, Crowd::OnlySeen)));
+        assert_eq!(moved(0.01, Crowd::SmallToo), 60);
     }
 }

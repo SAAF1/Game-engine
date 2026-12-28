@@ -286,6 +286,7 @@ fn soak(
     mut pasts: Local<HashMap<String, Past>>,
     (mut bursts, blows, off): (ResMut<Bursts>, Res<Blows>, Res<NoSplashes>),
 ) {
+    let _time = crate::stats::time(6);
     let Ok(eye) = camera.single() else { return };
     let mut thrown: Vec<(f32, Burst)> = Vec::new();
     let mut bows: Vec<(f32, Bow)> = Vec::new();
