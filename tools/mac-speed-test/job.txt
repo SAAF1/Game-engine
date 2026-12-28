@@ -1,6 +1,5 @@
-job 45-cheaper-last-steps
-commit 5aeb680c8c80410f3df01d4b1b0f9a6406ce2a95
-note Job 44 measured almost nothing: the shader of the water on deck didn't fit the others and was refused (fixed). So: what each piece of the beach's color costs; then glow, tones and sharpness done while the small pictures are joined: is that faster on a real card? Then which savings at the beach count.
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 8 --mac-test l
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test s
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 7 --mac-test m
+job 46-does-it-still-climb
+commit b62521e33cb27dbc2b2f73d2a21b24acc1ba09d9
+note Water that had left the deck was still kept, counted and drawn inside the ship's sides; that is mended and the old thin pools are gone. Does a picture still take longer after five minutes than at first?
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test u
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test u
