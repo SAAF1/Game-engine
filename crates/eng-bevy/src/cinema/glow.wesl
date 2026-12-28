@@ -1,6 +1,6 @@
 // Bevy 0.20.1's own `bloom.wesl` (MIT or Apache-2.0), put in its place by `replaced.rs`. Changed: spreading the light out
 // again reads four times between texels instead of nine times. The last step does it for every pixel of the screen.
-// Bevy's pipelines stay as they are.
+// Bevy's pipelines stay as they are. It can also read the pictures that `join.wesl` keeps, whose bright pixels are dimmed.
 
 //! Bloom works by creating an intermediate texture with a bunch of mip levels, each half the size of the previous.
 //! You then downsample each mip (starting with the original texture) to the lower resolution mip under it, going in order.
@@ -21,6 +21,9 @@ struct BloomUniforms {
 @group(0) @binding(1) var s: sampler;
 
 @group(0) @binding(2) var<uniform> uniforms: BloomUniforms;
+
+@if(DIMMED)
+fn undim(color: vec3<f32>) -> vec3<f32> { return color / max(1.0 - max(color.r, max(color.g, color.b)), 1e-3); }
 
 @if(FIRST_DOWNSAMPLE)
 /// https://catlikecoding.com/unity/tutorials/advanced-rendering/bloom/#3.4
@@ -112,6 +115,22 @@ fn sample_input_13_tap(uv: vec2<f32>) -> vec3<f32> {
     k = textureSample(input_texture, s, uv + vec2<f32>(ps.x, ps.y)).rgb;
     l = textureSample(input_texture, s, uv + vec2<f32>(ns.x, ns.y)).rgb;
     m = textureSample(input_texture, s, uv + vec2<f32>(ps.x, ns.y)).rgb;
+}
+
+@if(DIMMED) {
+    a = undim(a);
+    b = undim(b);
+    c = undim(c);
+    d = undim(d);
+    e = undim(e);
+    f = undim(f);
+    g = undim(g);
+    h = undim(h);
+    i = undim(i);
+    j = undim(j);
+    k = undim(k);
+    l = undim(l);
+    m = undim(m);
 }
 
 @if(FIRST_DOWNSAMPLE) {

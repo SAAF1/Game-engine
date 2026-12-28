@@ -1,5 +1,6 @@
-job 43-new-water-on-deck
-commit 4f502096e7beaeddd2db01f8eaf64ce298215657
-note New: the water on deck is really calculated now, one body in each ship, and drawn by a new surface. The old thin water still runs beside it. Questions: does it still get slower with time, and what does it cost when much of the deck is awash? If you can, a few pictures of the deck in the storm with water running over it, about a second apart, and look for flicker, seams or squares in it.
-scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test u
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test u
+job 45-cheaper-last-steps
+commit 5aeb680c8c80410f3df01d4b1b0f9a6406ce2a95
+note Job 44 measured almost nothing: the shader of the water on deck didn't fit the others and was refused (fixed). So: what each piece of the beach's color costs; then glow, tones and sharpness done while the small pictures are joined: is that faster on a real card? Then which savings at the beach count.
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 8 --mac-test l
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test s
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 7 --mac-test m

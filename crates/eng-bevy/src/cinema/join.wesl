@@ -1,5 +1,6 @@
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
-@if(RAIN) import super::rain::veil_before;
+@if(RAIN) import super::rain::{Veil, veil_at, veiled};
+@if(TONES) import super::tones::glowing;
 
 /// Builds a full-size picture out of smaller ones. Each small one is shifted by part of a pixel, so together they hold
 /// more detail than any of them. `history` is the picture so far, and its alpha says how much has gone into each pixel.
@@ -26,6 +27,7 @@ struct Join {
 @group(1) @binding(7) var depth_sampler: sampler;
 
 struct Output {
+    /// To look at. The rest is for the next picture.
     @location(0) picture: vec4<f32>,
     @location(1) history: vec4<f32>,
     @location(2) nearest: vec2<f32>,
@@ -39,6 +41,8 @@ const REACH: f32 = 0.5;
 /// How fast the colors around a pixel count less with their distance in small pixels, where the history is compared with
 /// them, and where there is none.
 const NEARNESS: f32 = 2.3;
+/// Samples farther away than this (squared, in small pixels) say neither what may be here nor how it moves.
+const BESIDE: f32 = 1.3;
 /// How far the history may be from those colors, in standard deviations: where it shows the same thing, beside an edge, and
 /// on restless water.
 const FAR: f32 = 1.5;
@@ -93,18 +97,16 @@ fn same_place(a: f32, b: f32) -> bool {
     return abs(a - b) <= 0.04 * max(a, b) + 1e-7;
 }
 
-/// The depth at this pixel, and those of the nearest and the farthest thing around it, for the rain.
-@if(RAIN) var<private> codes: vec3<f32>;
+/// The rain far off in this direction. It goes over each sample as far away as that is. Laid over the finished picture it
+/// would cut ropes out of the sky along the edges of the small pixels, because only this picture's depths are known.
+@if(RAIN) var<private> veil: Veil;
 
-@fragment
-fn fragment(in: FullscreenVertexOutput) -> Output {
-    var out = joined(in);
-    @if(RAIN) {
-        // Not in the history, or it would be smeared.
-        let veil = veil_before(in.uv, codes.x, codes.y, codes.z);
-        out.picture = vec4(mix(out.picture.rgb, veil.rgb, veil.a), 1.0);
-    }
-    return out;
+/// The light, or its tones if nothing works them out later.
+fn shown(light: vec3<f32>, then: vec2<f32>) -> vec4<f32> {
+@if(TONES)
+    return vec4(glowing(light, then), 1.0);
+@else
+    return vec4(light, 1.0);
 }
 
 /// What the samples around a pixel add up to.
@@ -120,11 +122,12 @@ struct Around {
     nearest_alpha: f32,
 }
 
-/// Returns the sample's alpha.
+/// `behind` is how much of it is behind far rain. Returns the sample's alpha.
 fn add(
     around: ptr<function, Around>,
     at: vec2<i32>,
     depth: f32,
+    behind: f32,
     weights: vec2<f32>,
     nears: vec2<f32>,
     far: f32,
@@ -133,15 +136,19 @@ fn add(
     let sample = textureLoad(picture, texel, 0);
     // Its depth still counts.
     let sound = select(1.0, 0.0, broken(sample));
-    let color = to_tones(dim(select(sample.rgb, vec3(0.0), sound == 0.0)));
+    var light = select(sample.rgb, vec3(0.0), sound == 0.0);
+    @if(RAIN) light = mix(light, veil.light, behind);
+    let color = to_tones(dim(light));
     let weight = sound * weights.x * weights.y;
     (*around).sum += color * weight;
     (*around).total += weight;
-    let near = sound * nears.x * nears.y;
+    // A thin dark rope whose color counts here but whose motion doesn't leaves a shadow beside it.
+    let beside = far <= BESIDE;
+    let near = select(0.0, sound * nears.x * nears.y, beside);
     (*around).mean += color * near;
     (*around).squares += color * color * near;
     (*around).counted += near;
-    if depth > (*around).nearest && far <= 1.0 {
+    if depth > (*around).nearest && beside {
         (*around).nearest = depth;
         (*around).nearest_at = texel;
         (*around).nearest_alpha = sample.a;
@@ -149,7 +156,9 @@ fn add(
     return sample.a;
 }
 
-fn joined(in: FullscreenVertexOutput) -> Output {
+@fragment
+fn fragment(in: FullscreenVertexOutput) -> Output {
+    @if(RAIN) veil = veil_at(in.uv);
     let last = vec2<i32>(join.small) - 1;
     // Where this pixel is in the small picture, and the sample next to it.
     let at = in.uv * join.small;
@@ -159,8 +168,9 @@ fn joined(in: FullscreenVertexOutput) -> Output {
     let own_at = clamp(vec2<i32>(middle), vec2(0), last);
     var out: Output;
     if join.stretched != 0.0 {
-        out.picture = vec4(textureLoad(picture, own_at, 0).rgb, 1.0);
-        @if(RAIN) codes = vec3(textureLoad(depths, own_at, 0));
+        var light = textureLoad(picture, own_at, 0).rgb;
+        @if(RAIN) light = mix(light, veil.light, veiled(veil, vec4(textureLoad(depths, own_at, 0))).x);
+        out.picture = shown(light, in.uv);
         return out;
     }
 
@@ -184,13 +194,9 @@ fn joined(in: FullscreenVertexOutput) -> Output {
     let d = textureGather(depths, depth_sampler, after_it);
     let lowest = min(min(a, b), min(c, d));
     let farthest = min(min(lowest.x, lowest.y), min(lowest.z, lowest.w));
-    @if(RAIN) {
-        let highest = max(max(a, b), max(c, d));
-        codes = vec3(a.y, max(max(highest.x, highest.y), max(highest.z, highest.w)), farthest);
-    }
 
     // The colors of the sample itself, its four sides and the one corner on this pixel's side. The other corners are so far
-    // away that they would count for nearly nothing, and are never the nearest thing.
+    // away that they would count for nearly nothing.
     let to_right = aside_x.y <= 0.0;
     let to_below = aside_y.y <= 0.0;
     let corner_at = select(vec2(-1), vec2(1), vec2(to_right, to_below));
@@ -199,19 +205,27 @@ fn joined(in: FullscreenVertexOutput) -> Output {
     let corner_far = select(far_x.x, far_x.z, to_right) + select(far_y.x, far_y.z, to_below);
     let corner_depth = select(select(a.w, b.z, to_right), select(c.x, d.y, to_right), to_below);
 
+    // For the sample itself with those left, right and above, and for the two others.
+    var rain_first = vec4(0.0);
+    var rain_last = vec4(0.0);
+    @if(RAIN) {
+        rain_first = veiled(veil, vec4(a.y, a.x, b.y, a.z));
+        rain_last = veiled(veil, vec4(c.y, corner_depth, 0.0, 0.0));
+    }
+
     var around: Around;
     around.nearest = -1.0;
     let own = vec2<i32>(middle);
-    let own_alpha = add(&around, own, a.y, vec2(weights_x.y, weights_y.y), vec2(nears_x.y, nears_y.y), 0.0);
-    add(&around, own + vec2(-1, 0), a.x,
+    let own_alpha = add(&around, own, a.y, rain_first.x, vec2(weights_x.y, weights_y.y), vec2(nears_x.y, nears_y.y), 0.0);
+    add(&around, own + vec2(-1, 0), a.x, rain_first.y,
         vec2(weights_x.x, weights_y.y), vec2(nears_x.x, nears_y.y), far_x.x + far_y.y);
-    add(&around, own + vec2(1, 0), b.y,
+    add(&around, own + vec2(1, 0), b.y, rain_first.z,
         vec2(weights_x.z, weights_y.y), vec2(nears_x.z, nears_y.y), far_x.z + far_y.y);
-    add(&around, own + vec2(0, -1), a.z,
+    add(&around, own + vec2(0, -1), a.z, rain_first.w,
         vec2(weights_x.y, weights_y.x), vec2(nears_x.y, nears_y.x), far_x.y + far_y.x);
-    add(&around, own + vec2(0, 1), c.y,
+    add(&around, own + vec2(0, 1), c.y, rain_last.x,
         vec2(weights_x.y, weights_y.z), vec2(nears_x.y, nears_y.z), far_x.y + far_y.z);
-    add(&around, own + corner_at, corner_depth, corner_weights, corner_nears, corner_far);
+    add(&around, own + corner_at, corner_depth, rain_last.y, corner_weights, corner_nears, corner_far);
     let nearest = around.nearest;
     let counted = max(around.counted, 1e-9);
     let mean = around.mean / counted;
@@ -236,7 +250,7 @@ fn joined(in: FullscreenVertexOutput) -> Output {
     let from_uv = in.uv - motion;
     let inside = all(from_uv == saturate(from_uv));
     if join.fresh != 0.0 || !inside {
-        out.picture = vec4(undim(from_tones(soft)), 1.0);
+        out.picture = shown(undim(from_tones(soft)), in.uv);
         out.history = vec4(from_tones(soft), 0.3);
         out.nearest = vec2(nearest, farthest);
         return out;
@@ -283,7 +297,7 @@ fn joined(in: FullscreenVertexOutput) -> Output {
     let share = min(around.total, 1.0);
     let both = mix(held, color, share / max(so_far + share, 1e-6));
     out.history = vec4(max(from_tones(both), vec3(0.0)), so_far + share);
-    out.picture = vec4(undim(out.history.rgb), 1.0);
+    out.picture = shown(undim(out.history.rgb), from_uv);
     out.nearest = vec2(nearest, farthest);
     return out;
 }

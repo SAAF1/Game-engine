@@ -1599,6 +1599,8 @@ struct Surface {
     behind: f32,
     /// How much of the sky ripples leave free here: less than 1 between them, more on their tops, 1 on average.
     open: f32,
+    /// The slope of the ripples alone.
+    chop: vec2<f32>,
     /// Slope variance of the shortest ripples, which nobody ever sees one by one.
     rough: f32,
 }
@@ -1607,8 +1609,13 @@ struct Surface {
 /// below that, and the water there lies like glass between ruffled patches.
 const LULL: vec2<f32> = vec2(1.4, 2.6);
 
-/// How much darker it is between ripples: they hide the sky from each other.
-const HOLLOW: f32 = 1.6;
+/// How strong the finest ripples are, and up to which size of a pixel in metres they are worked out.
+const FINEST: f32 = 0.6;
+const FINEST_ENDS: f32 = 0.03;
+
+/// How much darker the sides of small waves are that face the eye, and how much paler the others. A side mirrors little
+/// of what it faces and hides the bright sky low behind it, so this is what draws small waves under an even grey sky.
+const FACES: f32 = 4.0;
 
 /// How much more sky far water mirrors than its slopes alone say. Seen from a ship it is paler than the water below her.
 const FAR_LIGHT: f32 = 1.8;
@@ -1626,7 +1633,7 @@ const CAPS: f32 = 0.93;
 const FAR_CAPS: f32 = 1.6;
 
 /// Tint of murky northern water.
-const SLATE: vec3<f32> = vec3(0.96, 1.0, 0.97);
+const SLATE: vec3<f32> = vec3(0.93, 0.96, 0.985);
 
 /// `dx` and `dy` are how far one pixel reaches over the water, `away` how far it is from the eye. `start` holds what
 /// is already known of the real waves.
@@ -1693,7 +1700,6 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
         out.behind = 3.5 * dot(out.slope, FOAM_LONG * sea.foam_grid.zw) / max(sea.steepest, 1e-3);
         var ripples = vec2(0.0);
         var bunched = 0.0;
-        var short = 0.0;
         var long = 0.0;
         let raised = smoothstep(LULL.x, LULL.y, gusts * sea.wind);
         out.rough *= max(raised * raised, 0.02);
@@ -1713,9 +1719,6 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
             if i == 0u {
                 long = gusts * ripple.w;
             }
-            if i == 1u || i == 2u {
-                short += gusts * ripple.w;
-            }
             ripples += gusts * ripple.xy;
             bunched += gusts * ripple.w;
             let lost = max(ripple.z - dot(ripple.xy, ripple.xy), 0.0);
@@ -1725,20 +1728,34 @@ fn surface(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, away: f32, start: Surf
                 out.unseen += lost / (sea.bunching * sea.bunching);
             }
         }
+        @if(!SEA_NO_FINEST) {
+            let near = 1.0 - smoothstep(0.4 * FINEST_ENDS, FINEST_ENDS, sqrt(length(dx) * length(dy)));
+            if sea.windy == 2u && near > 0.0 {
+                let fine = FINEST * near * raised * gusts * finest(rest, dx, dy);
+                ripples += fine.xy;
+                bunched += fine.w;
+                // What is seen one by one no longer blurs the rest.
+                out.hidden -= 0.5 * near * out.rough;
+            }
+        }
         // Water bunches up at crests, which makes them sharp and troughs flat. This is exact for waves that
         // all run one way.
-        out.slope += ripples / max(1.0 - bunched, 0.35);
+        out.chop = ripples / max(1.0 - bunched, 0.35);
+        out.slope += out.chop;
         // Far away the ripples between which it is dark can't be seen one by one. There whole waves do it: their tops see
         // the open sky, their hollows less. `coarse` is how much of that a pixel holds.
         let coarse = smoothstep(0.02, 0.3, sqrt(length(dx) * length(dy)));
         let wave = 1.6 * long + 1.4 * crest / max(sea.steepest, HIDES);
         let far_light = mix(1.0, FAR_LIGHT, saturate(sea.steepest / HIDES));
-        // Rounded off, or a strong wind's hollows were soft black smudges.
-        let hollow = HOLLOW * short / (1.0 + 2.5 * abs(HOLLOW * short));
-        out.open = clamp(mix(0.9, far_light, coarse) + hollow + coarse * wave, 0.3, mix(1.1, 2.8, coarse));
+        out.open = clamp(mix(0.9, far_light, coarse) + coarse * wave, 0.3, mix(1.1, 2.8, coarse));
     }
     out.crest = clamp(crest / max(select(steepest, sea.steepest, windy), 1e-6), -1.0, 1.0);
     return out;
+}
+
+/// How rough the wind makes the sea: 0.2 in a calm, 1 from about 10 m/s on. Then waves hide the sky from each other.
+fn rough_share() -> f32 {
+    return min(sea.roughness / 0.011, 1.0);
 }
 
 /// Average slope of the ripples in one pixel, and of its square. `ripples.rs` lays the tiles out.
@@ -1756,6 +1773,16 @@ fn tile(i: u32, rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
         case 4u: { return textureSampleGrad(streaks, ripple_sampler, at, turn * dx, turn * dy); }
         default: { return textureSampleGrad(ripples_2, ripple_sampler, at, turn * dx, turn * dy); }
     }
+}
+
+/// The shortest ripples, of 2 to 9 cm: the last tile again, five times as small and turned. Whole numbers, so that it
+/// still fits together where the tile repeats.
+fn finest(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
+    let t = sea.tiles[3];
+    let turn = mat2x2(vec2(t.w, -t.z), vec2(t.z, t.w));
+    let again = mat2x2(vec2(4.0, -3.0), vec2(3.0, 4.0));
+    let ripple = textureSampleGrad(ripples_3, ripple_sampler, again * (turn * rest + t.xy), again * turn * dx, again * turn * dy);
+    return vec4(transpose(again) * ripple.xy / 5.0, ripple.zw);
 }
 
 /// How much of a wave is left after averaging it over one pixel. Picking a single point instead would
@@ -2516,7 +2543,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         picture.color = vec4(vec3(0.02, 0.05, 0.06) * view.exposure * 1000.0, solid());
         return picture;
     }
-    var start = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, sea.roughness);
+    var start = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, vec2(0.0), sea.roughness);
     @if(GRID && !TRACED && !FROM_DEPTH)
     let hit = place_in_grid(in.world, in.rest);
     @if(GRID) {
@@ -2525,7 +2552,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         start.hidden = mixed.hidden;
         start.crest = mixed.crest;
     }
-    let water = surface(in.rest, dx, dy, distance(in.world, view.world_position), start);
+    var water = surface(in.rest, dx, dy, distance(in.world, view.world_position), start);
     let pixel = sqrt(length(dx) * length(dy));
     @if(!SEA_NO_WAKES)
     var passed = wakes(in.world.xz, ships.distance, dx, dy);
@@ -2545,6 +2572,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let to_eye = calculate_view(vec4(in.world, 1.0), false);
     let windy = sea.windy != 0u;
     if windy {
+        water.open = max(water.open + FACES * rough_share() * dot(water.chop, to_eye.xz), 0.2);
         slope -= unseen_tilt(0.5 * (water.rough + water.hidden), to_eye);
     }
     @if(!SEA_NO_SHORE)
@@ -2733,7 +2761,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let thin = max(smoothstep(-0.2, 1.0, crest) * (1.0 - 0.7 * abs(to_eye.y)), fall.lip);
     // Beside a hull less light gets in: she covers half of the sky, and shades the water under her.
     let lit = mix(0.35, 1.0, smoothstep(0.0, 6.0, ships.distance));
-    let clear = lit * mix(vec3(0.004, 0.015, 0.016), vec3(0.012, 0.048, 0.044), thin * 0.5);
+    let clear = lit * mix(vec3(0.004, 0.0145, 0.017), vec3(0.012, 0.045, 0.044), thin * 0.5);
     // Over pale ground more light comes back, and what is left of it is green.
     // Northern water is murky, so it is a dull green and not a bright one.
     let shoal = mix(clear, vec3(0.022, 0.06, 0.05), ground.share * exp(-0.25 * max(depth, 0.0)));
