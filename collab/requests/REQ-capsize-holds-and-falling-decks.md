@@ -21,7 +21,7 @@ Three more from [round 19](../../docs/research/round19/3-capsize.md), which also
 7. **Water can't get in, so she can't sink.** `buoyancy.rs`: hulls are sealed. Hatches and gun ports under water should let it in, and the air out. Not a mistake but missing. Water that comes over the rail has no weight either and washes nobody away.
 8. **People stand on wet decks up to 50° of heel.** Boots on wet oak slip at about 22 to 32°.
 
-9. **The detailed ship turns over sooner than a real one.** Found on `night/hull`: in calm water her righting arm is at most 0.25 m, at 30° of heel, and gone at 52°, where round 19 names 95 to 120° for a real ship. Her float ends at the deck, so bulwarks and deckhouses lift nothing. It belongs in the ship's file: ballast lower, or more hull above the deck.
+9. **Done: the detailed ship turned over sooner than a real one.** Her righting arm was gone at 52°. With her float up to the deck as it lies and lower ballast, both in her own file, it now lasts to 97°. See [how far she can lean](../../sandboxes/naval/README.md#how-far-she-can-lean).
 
 The other finding of round 17, other bits on other computers, is [REQ-same-bits-on-other-processors](./REQ-same-bits-on-other-processors.md).
 

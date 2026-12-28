@@ -345,8 +345,20 @@ function post({ foot, head, radius }) {
   })) };
 }
 
-/** Vertical columns that together push like the hull, and the fine ones they are made from. */
-function columns(triangles, form, top, waterline, [across, along]) {
+/** How high the deck lies at any (x, z). Hatches count as shut, and beyond its edges it goes on as at the nearest one. */
+function deckOver(triangles, half, [z0, z1]) {
+  const cell = 0.125, over = new Raster([z0, z1, cell], [-half, half, cell]);
+  for (const t of triangles) over.triangle(...t.map(([x, y, z]) => [z, x, y]));
+  const nearest = (values, at, known) => values.reduce((best, v, k) => (known(v) && !(Math.abs(k - at) >= Math.abs(best - at)) ? k : best), NaN);
+  const rows = Array.from({ length: over.nu }, (_, i) => Array.from(over.data.subarray(i * over.nv, (i + 1) * over.nv)));
+  const full = rows.map((row) => row.map((_, j) => row[nearest(row, j, Number.isFinite)]));
+  const lines = full.map((_, i) => full[nearest(full, i, (row) => row[0] !== undefined)]);
+  const index = (v, from, count) => Math.max(0, Math.min(count - 1, Math.round((v - from) / cell)));
+  return (x, z) => lines[index(z, z0, over.nu)][index(x, -half, over.nv)];
+}
+
+/** Vertical columns that together push like the hull, and the fine ones they are made from. `topAt` is where they end. */
+function columns(triangles, form, topAt, waterline, [across, along]) {
   const fine = 0.125, [z0, z1] = form.ends, half = Math.max(...form.stations.map((s) => Math.max(...s.widths)));
   const cells = new Map(), all = [], nx = Math.ceil((2 * half) / fine), nz = Math.ceil((z1 - z0) / fine), dx = (2 * half) / nx, dz = (z1 - z0) / nz;
   // The planking seen from below: its lowest point over every (x, z), in the middle of each cell.
@@ -354,27 +366,28 @@ function columns(triangles, form, top, waterline, [across, along]) {
   for (const t of triangles) below.triangle(...t.map(([x, y, z]) => [x, z, -y]));
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
     const bottom = -below.data[i * below.nv + j];
+    const x = -half + (i + 0.5) * dx, z = z0 + (j + 0.5) * dz, top = topAt(x, z);
     if (!(bottom < top)) continue;
-    const column = { x: -half + (i + 0.5) * dx, z: z0 + (j + 0.5) * dz, bottom, area: dx * dz }, key = `${Math.floor((i * across) / nx)} ${Math.floor((j * along) / nz)}`;
+    const column = { x, z, bottom, top, area: dx * dz }, key = `${Math.floor((i * across) / nx)} ${Math.floor((j * along) / nz)}`;
     all.push(column);
     cells.set(key, [...(cells.get(key) ?? []), column]);
   }
   const coarse = [...cells.values()].map((group) => {
     const area = group.reduce((s, c) => s + c.area, 0), mean = (k) => group.reduce((s, c) => s + c[k] * c.area, 0) / area;
-    return { x: mean('x'), z: mean('z'), bottom: mean('bottom'), area };
+    return { x: mean('x'), z: mean('z'), bottom: mean('bottom'), top: mean('top'), area };
   // A sliver at the edge would count as much as the others in the drag.
   }).filter((c) => c.area > 0.02 * ((2 * half) / across) * ((z1 - z0) / along));
   // Averages lose a little of the rounding. Make up for it, so she floats where she is drawn.
-  const loss = displaced(all, waterline, top).volume / displaced(coarse, waterline, top).volume;
+  const loss = displaced(all, waterline).volume / displaced(coarse, waterline).volume;
   for (const c of coarse) c.area *= loss || 1;
   return { fine: all, coarse };
 }
 
 /** Volume under water and where it is, for a flat sea at `level`. */
-function displaced(list, level, top) {
+function displaced(list, level) {
   let volume = 0, x2 = 0, y = 0, z = 0;
   for (const c of list) {
-    const deep = Math.min(level, top) - c.bottom;
+    const deep = Math.min(level, c.top) - c.bottom;
     if (deep <= 0) continue;
     const v = deep * c.area;
     volume += v; y += v * (c.bottom + deep / 2); z += v * c.z; x2 += c.x * c.x * c.area;
@@ -382,27 +395,32 @@ function displaced(list, level, top) {
   return { volume, center: [0, y / volume, z / volume], metacentricRadius: x2 / volume };
 }
 
-function levelFor(list, volume, top) {
-  let [low, high] = [Math.min(...list.map((c) => c.bottom)), top];
-  if (displaced(list, high, top).volume < volume) return null;
-  for (let i = 0; i < 60; i++) { const mid = (low + high) / 2; if (displaced(list, mid, top).volume < volume) low = mid; else high = mid; }
+function levelFor(list, volume) {
+  let [low, high] = [Math.min(...list.map((c) => c.bottom)), Math.max(...list.map((c) => c.top))];
+  if (displaced(list, high).volume < volume) return null;
+  for (let i = 0; i < 60; i++) { const mid = (low + high) / 2; if (displaced(list, mid).volume < volume) low = mid; else high = mid; }
   return (low + high) / 2;
 }
 
 /** Sideways distance between weight and lift when she heels: positive brings her back up. */
-function rightingArm(list, volume, top, center, degrees) {
+export function rightingArm(list, volume, center, degrees) {
   const a = (degrees * Math.PI) / 180, [sin, cos] = [Math.sin(a), Math.cos(a)];
   // In world space the point (x, y) of the hull is at (x cos + y sin, y cos - x sin): starboard goes down.
-  const wet = (c, level) => { const from = Math.min(top, (level + c.x * sin) / cos); return Math.max(0, from - c.bottom); };
+  const up = (c, y) => y * cos - c.x * sin;
+  /** From where to where a column is wet. Past 90 degrees its bottom is the drier end. */
+  const wet = (c, level) => {
+    const [a, b] = [up(c, c.bottom), up(c, c.top)], cut = c.bottom + ((c.top - c.bottom) * (level - a)) / (b - a);
+    return a < level ? [c.bottom, b < level ? c.top : cut] : [b < level ? cut : c.top, c.top];
+  };
   let [low, high] = [-50, 50];
   for (let i = 0; i < 60; i++) {
     const level = (low + high) / 2;
-    if (list.reduce((s, c) => s + wet(c, level) * c.area, 0) < volume) low = level; else high = level;
+    if (list.reduce((s, c) => { const [from, to] = wet(c, level); return s + (to - from) * c.area; }, 0) < volume) low = level; else high = level;
   }
   let push = 0, total = 0;
   for (const c of list) {
-    const deep = wet(c, high), v = deep * c.area;
-    total += v; push += v * (c.x * cos + (c.bottom + deep / 2) * sin);
+    const [from, to] = wet(c, high), v = (to - from) * c.area;
+    total += v; push += v * (c.x * cos + ((from + to) / 2) * sin);
   }
   return push / total - center[1] * sin;
 }
@@ -526,15 +544,16 @@ export function buildShip(recipe, parts, turn) {
   const shapes = all.filter((p) => thickness(p.points) >= 1e-3);
 
   // Balance.
-  const top = s.floatTop ?? Math.min(...form.stations.map((st) => form.top(st)));
-  const { fine, coarse } = columns(planking, form, top, s.waterline, s.columns);
-  const drawn = displaced(fine, s.waterline, top), mass = s.mass ?? drawn.volume * DENSITY, volume = mass / DENSITY;
-  const level = levelFor(coarse, volume, top);
-  if (level === null) throw new CookError(`ship: ${Math.round(mass / 1000)} t would sink her; the hull up to ${top} m carries less`);
-  const wet = displaced(coarse, level, top);
+  const lowest = Math.min(...form.stations.map((st) => form.top(st))), top = s.floatTop ?? lowest;
+  const topAt = typeof top === 'number' ? () => top : deckOver(named([top], 'floatTop').flatMap((p) => p.triangles), Math.max(...form.stations.map((st) => Math.max(...st.widths))), form.ends);
+  const { fine, coarse } = columns(planking, form, topAt, s.waterline, s.columns);
+  const drawn = displaced(fine, s.waterline), mass = s.mass ?? drawn.volume * DENSITY, volume = mass / DENSITY;
+  const level = levelFor(coarse, volume);
+  if (level === null) throw new CookError(`ship: ${Math.round(mass / 1000)} t would sink her; the hull up to ${typeof top === 'number' ? `${top} m` : top} carries less`);
+  const wet = displaced(coarse, level);
   const metacentre = wet.center[1] + wet.metacentricRadius;
   const center = s.centerOfMass ? turn(s.centerOfMass) : [0, metacentre - s.metacentricHeight, wet.center[2]];
-  const arms = Object.fromEntries([10, 20, 30, 40].map((d) => [d, rightingArm(coarse, volume, top, center, d)]));
+  const arms = Object.fromEntries([10, 20, 30, 40].map((d) => [d, rightingArm(coarse, volume, center, d)]));
   if (!(drawn.volume > 0)) throw new CookError('ship: nothing of the hull is under the waterline; list the nodes of her bottom under `hull` too');
   if (!(arms[20] > 0)) throw new CookError('ship: she would not come back from a 20 degree heel; raise metacentricHeight or floatTop');
 
@@ -543,7 +562,7 @@ export function buildShip(recipe, parts, turn) {
   const dry = mask(form, Number.isFinite(floor) ? floor : -Infinity, s), count = (kind) => shapes.filter((p) => p.kind === kind).length;
   return {
     shapes, center,
-    float: { drag_vertical: s.dragVertical, drag_horizontal: s.dragHorizontal, slices: s.slices ? { bow: form.ends[0], stern: form.ends[1], count: s.columns[1] } : null, columns: coarse.map((c) => ({ bottom: [c.x, c.bottom, c.z], height: top - c.bottom, area: c.area })) },
+    float: { drag_vertical: s.dragVertical, drag_horizontal: s.dragHorizontal, slices: s.slices ? { bow: form.ends[0], stern: form.ends[1], count: s.columns[1] } : null, columns: coarse.map((c) => ({ bottom: [c.x, c.bottom, c.z], height: c.top - c.bottom, area: c.area })) },
     mask: dry,
     sockets: s.sockets.map(({ name, at, facing }) => ({ name, at: turn(at), rotation: facingRotation(facing ? turn(facing) : [0, 0, -1]) })),
     form,
