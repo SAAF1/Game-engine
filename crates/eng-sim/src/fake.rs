@@ -2,6 +2,7 @@
 
 use crate::facing::Facing;
 use crate::*;
+use eng_ocean::pieces::Tank;
 use std::collections::BTreeMap;
 
 /// Plays any scenario with made-up motion: hulls rock, bob and keep the speed they start with, everything else rides
@@ -127,6 +128,22 @@ impl SimApi for FakeSim {
 
     fn sea(&self) -> Option<&SeaState> {
         self.sea.as_ref()
+    }
+
+    fn loose(&self, _object: &str) -> Option<&Tank> {
+        None
+    }
+
+    fn came(&self, _object: &str) -> &[Came] {
+        &[]
+    }
+
+    fn rises(&self, _object: &str) -> &[Rise] {
+        &[]
+    }
+
+    fn flying(&self) -> &[Flying] {
+        &[]
     }
 
     fn step(&mut self) -> Result<(), SimError> {

@@ -3,8 +3,8 @@
 //! While one picture is drawn, the steps for the next are already worked out. The frames are the same as without it.
 
 use eng_assets::AssetManifest;
-use eng_ocean::SeaState;
-use eng_sim::{Frame, Scenario, SimApi, SimError};
+use eng_ocean::{SeaState, pieces::Tank};
+use eng_sim::{Came, Flying, Frame, Rise, Scenario, SimApi, SimError};
 use std::{
     collections::HashMap,
     marker::PhantomData,
@@ -71,6 +71,19 @@ impl<S: SimApi + Send + 'static> SimApi for Ahead<S> {
     }
     fn frame(&self) -> &Frame {
         &self.frame
+    }
+    // A picture needs the water as it was at its own step, which the thread has left behind.
+    fn loose(&self, _object: &str) -> Option<&Tank> {
+        None
+    }
+    fn came(&self, _object: &str) -> &[Came] {
+        &[]
+    }
+    fn rises(&self, _object: &str) -> &[Rise] {
+        &[]
+    }
+    fn flying(&self) -> &[Flying] {
+        &[]
     }
 }
 

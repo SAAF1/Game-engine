@@ -3,7 +3,7 @@
 use eng_assets::AssetManifest;
 use eng_core::DVec3;
 use eng_ocean::{SeaState, pieces::Tank};
-use eng_sim::{Came, Follow, Frame, Scenario, SimApi, SimError};
+use eng_sim::{Came, Flying, Follow, Frame, Rise, Scenario, SimApi, SimError};
 use std::path::Path;
 
 pub struct Shifted<S> {
@@ -11,6 +11,7 @@ pub struct Shifted<S> {
     by: DVec3,
     scenario: Scenario,
     frame: Frame,
+    flying: Vec<Flying>,
 }
 
 impl<S: SimApi> Shifted<S> {
@@ -24,7 +25,7 @@ impl<S: SimApi> Shifted<S> {
                 key.look_at += by;
             }
         }
-        let mut shifted = Self { sim, by, scenario, frame: Frame::default() };
+        let mut shifted = Self { sim, by, scenario, frame: Frame::default(), flying: Vec::new() };
         shifted.move_frame();
         shifted
     }
@@ -36,6 +37,8 @@ impl<S: SimApi> Shifted<S> {
         projectiles.iter_mut().for_each(|ball| ball.position += self.by);
         impacts.iter_mut().for_each(|impact| impact.point += self.by);
         splashes.iter_mut().for_each(|splash| splash.point += self.by);
+        self.flying.clear();
+        self.flying.extend(self.sim.flying().iter().map(|piece| Flying { place: piece.place + self.by, ..*piece }));
     }
 }
 
@@ -57,6 +60,12 @@ impl<S: SimApi> SimApi for Shifted<S> {
     }
     fn came(&self, object: &str) -> &[Came] {
         self.sim.came(object)
+    }
+    fn rises(&self, object: &str) -> &[Rise] {
+        self.sim.rises(object)
+    }
+    fn flying(&self) -> &[Flying] {
+        &self.flying
     }
     fn step(&mut self) -> Result<(), SimError> {
         self.sim.step()?;

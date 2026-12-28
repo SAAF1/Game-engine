@@ -259,3 +259,26 @@ fn what_leaps_over_comes_up_the_side() {
     println!("{climbed} of {} got in, from {lowest} m up", seen.len());
     assert!(climbed * 10 > seen.len() * 6 && climbed > 5);
 }
+
+#[test]
+fn waves_climb_the_side_that_stops_them() {
+    let highest = |sim: &mut Sim, seconds: f64| {
+        let mut highest = 0.0f32;
+        for _ in 0..(seconds / DT) as u32 {
+            sim.step().unwrap();
+            highest = sim.rises("hull").iter().map(|rise| rise.height).fold(highest, f32::max);
+        }
+        highest
+    };
+    let mut calm = ship("climbs_in_calm", "calm.sea.ron", 0.0, "loose: ()");
+    run(&mut calm, 20.0);
+    let ripple = highest(&mut calm, 2.0);
+    let mut storm = ship("climbs_in_a_storm", "storm.sea.ron", 0.0, "loose: ()");
+    let climbs = highest(&mut storm, 30.0);
+    println!("{ripple:.2} m in calm water, {climbs:.2} m in a storm");
+    assert!(ripple < 0.05, "{ripple}");
+    assert!((0.5..6.0).contains(&climbs), "{climbs}");
+    // It is told for all of both sides.
+    let rises = storm.rises("hull");
+    assert!(rises.len() > 40 && rises.iter().any(|r| r.place.x > 2.0) && rises.iter().any(|r| r.place.x < -2.0));
+}

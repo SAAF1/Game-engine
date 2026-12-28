@@ -386,19 +386,13 @@ pub trait SimApi: Sized {
     fn step(&mut self) -> Result<(), SimError>;
     fn frame(&self) -> &Frame;
     /// The loose water in an object that has [`Object::loose`]. The box's space is the object's own.
-    fn loose(&self, _object: &str) -> Option<&eng_ocean::pieces::Tank> {
-        None
-    }
+    ///
+    /// None of these four has an answer of its own, so that nothing that wraps a simulation can forget to pass them on.
+    fn loose(&self, object: &str) -> Option<&eng_ocean::pieces::Tank>;
     /// The sea that came into such an object in the last step.
-    fn came(&self, _object: &str) -> &[Came] {
-        &[]
-    }
+    fn came(&self, object: &str) -> &[Came];
     /// How far the sea has climbed up the sides of such an object.
-    fn rises(&self, _object: &str) -> &[Rise] {
-        &[]
-    }
+    fn rises(&self, object: &str) -> &[Rise];
     /// The water that left such an object and hasn't met the sea yet, in the world.
-    fn flying(&self) -> &[Flying] {
-        &[]
-    }
+    fn flying(&self) -> &[Flying];
 }
