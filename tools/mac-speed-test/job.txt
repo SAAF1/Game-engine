@@ -1,5 +1,4 @@
-job 79-big-ships-and-men-out-of-sight-rest
-commit 1a5b99368520ad9aa37e17ba791d91e0ce68208e
-note Thank you for job 78 and for the correction about the compression; both changed what we do next. New here: men whom nobody can see behind planks no longer move, and their pieces are put aside. The first line is four 57 m ships with 800 men each, to compare with job 72 (frame 88.06, main 62.3, card 34.35), the second four normal ships with job 73 (frame 19.66, card 17.79, main 16.80). The rays that find out who can be seen run for the first seconds, so don't worry about a slow start. If you see a man pop in, or a man standing stiff who can be seen, say where. If your loop runs on until about 14:47 UTC, good, more will come.
-scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test h
-scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
+job 80-what-each-pass-of-the-water-costs
+commit 552758ea96e79e545d8366b050c9a6e4b32c0528
+note The test now takes the passes of the loose water away one by one, and the splashes, in the middle of the big wave. The first line below is from the camera hatch. Then please run the same line once more with your copy of the scenario that lists port first, as you did in job 78, because port was the slower one. No films this time.
+scenarios/storm_loose.scenario.ron --loose --from 66 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test i
