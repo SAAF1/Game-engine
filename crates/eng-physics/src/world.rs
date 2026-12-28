@@ -408,6 +408,8 @@ impl PhysicsApi for World {
             let pose = |id| Some(Ground::of(&self.jolt.body(self.bodies.get(&id)?.jolt).ok()?).pose);
             let ground = state.ground.filter(|_| state.grounded);
             character.strides.step(character.input.walk, state.position, ground, pose);
+            // Climbing is no walk that goes on, as a hop would be.
+            character.strides.stride.walking &= state.ladder.is_none();
         }
         Ok(())
     }

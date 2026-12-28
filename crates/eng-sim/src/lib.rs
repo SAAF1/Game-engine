@@ -6,6 +6,7 @@ pub mod fake;
 mod load;
 mod metrics;
 mod players;
+mod save;
 mod sim;
 
 pub use metrics::{
@@ -13,8 +14,10 @@ pub use metrics::{
     ShotsReport, StepTime, play,
 };
 pub use players::replay;
+pub use save::{Controls, Resumed};
 pub use sim::{Buoyancy, Flight, Runner, Sim, Target};
 
+pub(crate) use facing::Facing;
 pub(crate) use load::{load_models, read_ron};
 
 use eng_assets::*;
@@ -206,7 +209,8 @@ pub struct Frame {
     pub projectiles: Vec<Projectile>,
     pub impacts: Vec<Impact>,
     /// What fell out of the world in this step, once each: 50 m below the lowest thing that can't move and, at sea,
-    /// below calm water. Balls are gone then. Objects and people go on falling, and a game decides what to do.
+    /// below calm water. Balls are gone then. Objects and people go on falling, and a game decides
+    /// what to do. Objects start again at the top after 1 km.
     pub lost: Vec<Lost>,
 }
 
@@ -222,6 +226,9 @@ pub enum SimError {
     /// About players, their commands or a recording.
     #[error("{0}")]
     Input(String),
+    /// About a saved game.
+    #[error("{0}")]
+    Save(String),
 }
 
 pub trait SimApi: Sized {

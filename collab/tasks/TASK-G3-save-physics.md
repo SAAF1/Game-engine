@@ -1,16 +1,21 @@
-# G3: Save and restore, the physics half
+# G3: Save and restore
 
-- **Status:** IN REVIEW, branch `m3/g3-save-physics`
+- **Status:** physics half merged (#86), `eng-sim` half IN REVIEW (#127)
 - **Owner:** Physics lane
 - **Reviewer:** a different agent
 - **Gate:** 3 of the [plan for any game](../../docs/specs/SPEC-M3-any-game.md)
-- **Crates touched:** `eng-physics`
+- **Crates touched:** `eng-physics`, `eng-sim`
 - **Depends on:** G4 (PR #40) and the patched `oxijolt` (PR #39)
 
 ## Goal
-A physics world goes into one versioned file, comes back in another process, and goes on as if it had never stopped.
+A whole game state goes into one versioned file, comes back in another process, and goes on as if it had never stopped.
 
-## Where it stands
+## The `eng-sim` half
+`Sim::save` and `Sim::resume` in `crates/eng-sim/src/save.rs`, explained in the [README](../../crates/eng-sim/README.md). Gate 3 passes on land with two players, their keys and a queue, and on `m1.scenario.ron` with a ship, crates and a broadside. Leaving out any part of the state makes a test fail. Linux only.
+
+Not in it: a game's own things (what somebody carries), sounds, and the running fingerprint. Both runs of the gate start a new fingerprint at the save, and also compare the whole state at the end.
+
+## The physics half
 **Gate 3 passes for physics.** 60 s without a break and 30 s + save + new process + 30 s end with exactly the same numbers, in a ship-like scene and on land. Worlds with height maps go on exactly too. Linux only.
 
 Static meshes and height maps stay out of the save. `World::load` asks for them and compares a checksum.
@@ -33,15 +38,4 @@ Static meshes and height maps stay out of the save. `World::load` asks for them 
 6. `export_state` is `unsafe`, because it isn't meant for worlds with vehicles.
 
 ### Next
-For the next speed test: 10 and 100 crates with merged contacts on and off, in `m2/bench-physics`.
-
-## What `eng-sim` must store itself
-- The text from `World::save`, whole.
-- Its step count or time, and the sea with its seed.
-- Nothing for big ground: it hands `World::load` the mesh or height map of a body from the scene file.
-- The ids that `add_body`, `add_character` and `add_ladder` gave, beside the names of things. They stay the same after loading.
-- Whatever decides the next inputs, such as the place in a list of events or a random number. Inputs that were already set are in the physics save.
-- For each person `facings` (`way`, `wanted`, `on`). The body ids in it keep their meaning after loading. The steps they took are in the physics save.
-- `lost_objects` and `lost_people` of #91.
-- For each player `ahead`, `leapt` and the last command, and what `Mapper` and `CommandQueue` of `eng-input` remember (G2).
-- What its fingerprint has hashed so far, or start a new hash at the save in both runs.
+Nothing is open here. The speed test with 10 and 100 crates, merged and unmerged, came with #89.
