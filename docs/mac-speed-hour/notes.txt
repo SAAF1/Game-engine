@@ -452,3 +452,24 @@ THE MAC WAS RESTARTED AT 19:07 AND ITS GRAPHICS WORK AGAIN. JOBS ARE WELCOME.
   Swap 0 MB before and after. The restart cured it, so jobs 34 (parts 2 to 5) and 35 failed because of what part 1 of job 34 left behind.
 - The loop runs again, until 22:00, with one short stop about 21:05. The guard is on: over 20 GB of swap a test is stopped.
 - Please send job 34's questions again, but not test j before "waves standing still" is looked at: it would very likely need another restart.
+
+MAC-LOOP, JOB 36-again-after-the-restart (a320486a)
+- All six parts exit code 0, no crash, no hang in macOS's log. Heat level 0 throughout. Swap 0 MB, the program at most 1.5 GB. The first window drew.
+- "Everything", ms of the frame, middle (lowest to highest):
+    1 storm_spyglass              33.01 (31.61 to 33.72)   was 37.88 in job 27
+    2 storm_wide_spyglass         22.85 (21.76 to 23.25)   was 29.84 in job 28
+    3 breeze                      16.75 (15.74 to 21.15)   first 15.8, was 17.0 to 17.1 in job 33
+    4 four ships, --wet 1         21.29 (20.76 to 23.96)   was 22.4 to 22.9
+    5 four ships, 3456 x 1944     29.73 (28.67 to 32.16)   1.4 times part 4, for 1.8 times the pixels. Part 4 had --wet 1, this one not
+    6 breeze, 3456 x 1944         24.70 (23.85 to 25.34)   2 minutes, so before the slow stretch
+- SPYGLASS: faster, by 4.9 and 7.0 ms. The sea is still nearly all of it: without the sea 25.1 and 14.8 ms less. Depth and normals is the largest step at 5
+  degrees, 14.0 of 33.4 ms. "Without corner shading" is SLOWER again, by 11.5 and 6.1 ms, as in job 28: worth a look, something else must start then.
+- WET REFLECTIONS in breeze: 1.03 ms of the frame (1.02 to 1.10), were 2.26. "Three rays, not one" costs 1.43 more. With four ships 0.2, within the spread.
+- BREEZE STILL SLOWS DOWN, so the kept waves were not the cause. Pictures drawn in each "everything" line, in order:
+    90 91 90 89 84 86 93 89 89 89 85 90 86 81 83 82 79 65 69 69 74 73
+- THIS TIME IT GOT PARTLY BETTER AGAIN, AND SO DID THE DECK. job36-deck-floods-and-drains.jpg, part 3 at 116, 136, 157, 177, 198 s, then part 6 at 112 s:
+  foam on the bow at 136 s, water over most of the deck at 177 s with a splash, and at 198 s much of it has run off. The low of 65 falls at about 170 s
+  and 74, 73 at about 195 s (worked out from the count of lines, not logged). So the slow stretch goes with water on the deck. Still timing, not proof.
+  What would prove it: the same scene with no water let onto the deck, or a line that stops the work of moving it.
+- Four ships: 64 62 65 67 68 67 68 66 65 66 63 64 66 63 65 65 61, no slow stretch in 3 minutes.
+- Looks (job36.jpg): spyglass sea has no holes or bars; hats, clothes and wet deck look right in both sizes.
