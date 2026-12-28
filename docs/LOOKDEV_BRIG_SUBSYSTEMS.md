@@ -109,7 +109,7 @@ Job names are from [Milestone 2](./specs/SPEC-M2-one-breathtaking-scene.md) unle
   * **Dynamic Point-Light Bounce:** Transient fiery orange illumination bouncing off the wet wooden hull, lower sails, and glowing across the rippling sea surface right under the guns.
   * **Blast Shockwave Ripples:** Localized water disturbance rings radiating beneath the muzzle blast.
 * **Engine Subsystems Responsible:**
-  * **GPU Particle & Volumetric VFX System** (soft particles with depth-fade, 6-way lit smoke flipbooks / ray-marched smoke puffs, wind-field advection, spark trails)
+  * **GPU Particle & Volumetric VFX System** (soft particles with depth-fade, 6-way lit smoke flipbooks / ray-marched smoke puffs, wind-field advection, spark trails; candidate offline flipbook baker to evaluate at M5: [Physika](../collab/tasks/TASK-M5-resource-physika.md))
   * **Dynamic Clustered Lighting** (short-lived high-intensity HDR orange point lights spawned by simulation `Fire` events)
   * **Interactive Water Ripple System** (rings drawn as tilted light only, so that drawn and simulated height still agree)
 
