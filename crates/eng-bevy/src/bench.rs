@@ -24,7 +24,7 @@ use bevy::{
     render::{
         RenderApp,
         diagnostic::RenderDiagnosticsPlugin,
-        renderer::{RenderAdapterInfo, RenderGraph, RenderGraphSystems},
+        renderer::{RenderAdapterInfo, RenderDevice, RenderGraph, RenderGraphSystems},
         view::ExtractedWindow,
     },
     time::Real,
@@ -255,6 +255,28 @@ fn count_shown(shown: Res<Shown>, windows: Query<&ExtractedWindow>) {
     }
 }
 
+/// Without a window to wait for, the program runs through thousands of pictures a second that nobody sees. Bevy
+/// prepares a timer for each, faster than the card gives them back, until a Mac has no more of them and gives up.
+fn wait_for_the_window(
+    shown: Res<Shown>,
+    device: Option<Res<RenderDevice>>,
+    mut last: Local<u64>,
+    mut since: Local<Option<Instant>>,
+) {
+    memory::still_alive();
+    let shown = shown.0.load(Ordering::Relaxed);
+    if shown != std::mem::replace(&mut *last, shown) {
+        *since = None;
+    }
+    if since.get_or_insert_with(Instant::now).elapsed().as_secs_f32() > NO_PICTURES {
+        std::thread::sleep(Duration::from_millis(100));
+        // Whatever the card is done with only comes back when someone asks.
+        if let Some(device) = device {
+            let _ = device.poll(wgpu::PollType::Poll);
+        }
+    }
+}
+
 /// Notices when nobody can see the window.
 #[derive(Default)]
 struct Watch {
@@ -368,6 +390,7 @@ pub fn finished(report: &Path) -> Result<(), String> {
 
 impl Plugin for Benchmark {
     fn build(&self, app: &mut App) {
+        memory::guard();
         app.insert_resource(Bench {
             scene: self.scene.clone(),
             report: self.report.clone(),
@@ -393,7 +416,8 @@ impl Plugin for Benchmark {
             again: Vec::new(),
         })
         .add_plugins((RenderDiagnosticsPlugin, GpuTimePlugin, WatchShaders, extra::ExtraPlugin))
-        .add_systems(Update, measure.before(SceneSet::Camera).run_if(not(resource_exists::<extra::Extra>)));
+        .add_systems(Update, measure.before(SceneSet::Camera).run_if(not(resource_exists::<extra::Extra>)))
+        .add_systems(Last, wait_for_the_window);
         let shown = Shown::default();
         app.insert_resource(shown.clone());
         if let Some(render) = app.get_sub_app_mut(RenderApp) {

@@ -58,6 +58,7 @@ export class Parts {
   /**
    * A board through `frames` of { p: its middle, side, up, width }. Its long edges are rounded by `round`, it shows its
    * own strip of a scanned board, and it is most worn along its edges and at its ends. `handled` wears the upper face.
+   * `laid` boards lie side by side on something, with tar between them: the shader knows it by the 0.2 of their sides.
    */
   sweep(material, frames, thick, { round = 0.006, wear = 0.8, handled = 0, sheet = false, laid = false } = {}) {
     // A metal sheet has no edges to round.
@@ -65,7 +66,7 @@ export class Parts {
     const strip = s.boards ? pick(s.boards) : [0, 1], room = ((strip[1] - strip[0]) * s.size) / k, widest = Math.max(...frames.map((f) => f.width));
     const across = Math.min(widest, room * 0.96), start = (strip[0] * s.size) / k + between(0, Math.max(0, room - across));
     const down = between(0, s.size), flip = random() < 0.5 ? -1 : 1, id = random(), t = thick / 2;
-    const r = Math.min(round, thick * 0.45, widest * 0.45), E = 0.5 + wear / 2, D = 0.34, F = 0.5 + handled / 2;
+    const r = Math.min(round, thick * 0.45, widest * 0.45), E = 0.5 + wear / 2, D = laid && !sheet ? 0.2 : 0.34, F = 0.5 + handled / 2;
     // Around the board, for half width w: [across, up, normal across, normal up, look, share of the scanned board].
     const ring = level === 0 ? (w) => {
       const e = Math.max(0, Math.min(0.022 / k, (w - r) * 0.7));
@@ -337,8 +338,8 @@ export function buildFittings(m, mast) {
 /** Colors of the variants of a surface. */
 const TINTS = {
   'deck/below': [0.22, 0.2, 0.18], 'painted/below': [0.22, 0.2, 0.17], 'spar/below': [0.155, 0.15, 0.143],
-  'stone/grey': [1.0, 0.98, 0.97], 'stone/tan': [1.0, 0.86, 0.7], 'stone/dark': [0.5, 0.48, 0.5], 'stone/wall': [0.43, 0.41, 0.36], 'stone/mortar': [0.3, 0.27, 0.22], spar: [0.62, 0.65, 0.71], 'spar/side': [0.8, 0.62, 0.34], 'spar/mast': [0.88, 0.6, 0.32], 'turf/gorse': [0.62, 0.7, 0.42], 'turf/heather': [0.8, 0.6, 0.55], 'turf/blade': [0.95, 0.9, 0.5], 'turf/dry': [1.0, 0.78, 0.42], 'turf/weed': [0.16, 0.12, 0.05], 'rope/net': [0.32, 0.24, 0.16], 'painted/blue': [0.13, 0.24, 0.32], 'painted/door': [0.17, 0.26, 0.22],
-  'iron/glass': [0.25, 0.32, 0.36], 'canvas/red': [0.55, 0.06, 0.05], 'painted/ochre': [0.6, 0.39, 0.15], 'painted/lime': [0.8, 0.76, 0.66], 'painted/red': [0.4, 0.085, 0.06], 'rope/tarred': [0.16, 0.12, 0.09] };
+  'stone/grey': [1.0, 0.98, 0.97], 'stone/tan': [1.0, 0.86, 0.7], 'stone/dark': [0.5, 0.48, 0.5], 'stone/wall': [0.43, 0.41, 0.36], 'stone/mortar': [0.3, 0.27, 0.22], spar: [0.6, 0.61, 0.6], 'spar/side': [0.98, 0.84, 0.56], 'spar/mast': [0.68, 0.61, 0.53], 'turf/gorse': [0.62, 0.7, 0.42], 'turf/heather': [0.8, 0.6, 0.55], 'turf/blade': [0.95, 0.9, 0.5], 'turf/dry': [1.0, 0.78, 0.42], 'turf/weed': [0.16, 0.12, 0.05], 'rope/net': [0.32, 0.24, 0.16], 'painted/blue': [0.13, 0.24, 0.32], 'painted/door': [0.17, 0.26, 0.22],
+  'iron/glass': [0.25, 0.32, 0.36], 'canvas/red': [0.55, 0.06, 0.05], 'painted/ochre': [0.6, 0.39, 0.15], 'painted/lime': [0.8, 0.76, 0.66], 'painted/red': [0.4, 0.085, 0.06], 'rope/tarred': [0.085, 0.077, 0.07] };
 
 /** Turns every triangle to face the way its normals point, whichever way round a board was given. */
 function faceOutward({ p, n, index }) {

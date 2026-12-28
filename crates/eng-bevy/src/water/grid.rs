@@ -192,11 +192,13 @@ pub fn radii(swell: &Swell) -> [Vec4; RINGS / 4] {
     std::array::from_fn(|i| Vec4::from_slice(&radii[i * 4..i * 4 + 4]))
 }
 
-/// Vertices are (spoke, 0, ring). For [`super::corners`].
+/// Vertices are (spoke, 0, ring). For [`super::corners`]. Fewer than two of either have no triangle between them.
 pub fn corner_mesh(rings: u32, spokes: u32) -> Mesh {
     let places = (0..rings).flat_map(|ring| (0..spokes).map(move |s| [s as f32, 0.0, ring as f32]));
     let vertex = |ring: u32, spoke: u32| ring * spokes + spoke;
-    let cells = (0..rings - 1).flat_map(|ring| (0..spokes - 1).map(move |s| (ring, s)));
+    // One less than none would be four billion, and more memory than any machine has.
+    let (across, along) = (spokes.saturating_sub(1), rings.saturating_sub(1));
+    let cells = (0..along).flat_map(|ring| (0..across).map(move |s| (ring, s)));
     // From the eye outwards, so that water behind a crest is hidden before its pixels are worked out.
     let indices = cells.flat_map(|(ring, s)| {
         let (a, b) = (vertex(ring, s), vertex(ring, s + 1));
@@ -269,6 +271,14 @@ fn mesh(corners: Vec<[f32; 3]>, indices: Vec<u32>) -> Mesh {
 mod tests {
     use super::*;
     use eng_ocean::SeaState;
+
+    /// On a Mac this once filled 43 GB before it was stopped.
+    #[test]
+    fn a_mesh_without_corners_is_empty() {
+        for (rings, spokes, triangles) in [(0, 0, 0), (0, 5, 0), (1, 5, 0), (5, 1, 0), (2, 2, 2), (3, 5, 16)] {
+            assert_eq!(corner_mesh(rings, spokes).indices().unwrap().len(), triangles * 3, "{rings} by {spokes}");
+        }
+    }
 
     fn view(fov_deg: f32, look: Vec3) -> View {
         let lens = Projection::Perspective(PerspectiveProjection { fov: fov_deg.to_radians(), ..default() });

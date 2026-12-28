@@ -480,6 +480,12 @@ impl ViewGrid {
         }
     }
 
+    /// Whether what was last worked out can be drawn this way: by rays or not, and on the mesh of [`super::corners`] or
+    /// not.
+    pub fn is_for(&self, traced: bool, cornered: bool) -> bool {
+        self.place.exists() && self.traced == traced && (self.place.corners.rings > 0) == cornered
+    }
+
     /// Whether the last plan was not carried out. Asks only once.
     pub fn missed(&self) -> bool {
         self.missed.swap(false, Relaxed)

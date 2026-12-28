@@ -518,15 +518,26 @@ type Surface = (
 struct SeaMeshes {
     /// See [`Rings`]. Also a ball around the eye for traced water.
     rings: Handle<Mesh>,
-    /// For [`corners`], by how many rings and spokes they have.
-    corners: HashMap<UVec2, Handle<Mesh>>,
+    /// For [`corners`], by how many rings and spokes they have. The one used last comes last.
+    corners: Vec<(UVec2, Handle<Mesh>)>,
 }
 
+/// Meshes that aren't used now are kept up to this many corners in all, at 48 bytes each. A new one takes a moment.
+const CORNERS_KEPT: u32 = 6_000_000;
+
 impl SeaMeshes {
-    /// One with at least this many rings and spokes. There are only a few sizes, so that new ones are rare.
+    /// One with at least this many rings and spokes. They grow in steps, so that new ones are rare.
     fn corners(&mut self, terms: &CornerTerms, meshes: &mut Assets<Mesh>) -> Handle<Mesh> {
         let size = UVec2::new(terms.rings, terms.spokes).map(|n| 1.2f32.powf((n as f32).log(1.2).ceil()).ceil() as u32);
-        self.corners.entry(size).or_insert_with(|| meshes.add(grid::corner_mesh(size.x, size.y))).clone()
+        let used = match self.corners.iter().position(|(other, _)| *other == size) {
+            Some(place) => self.corners.remove(place),
+            None => (size, meshes.add(grid::corner_mesh(size.x, size.y))),
+        };
+        while self.corners.iter().map(|(size, _)| size.element_product()).sum::<u32>() > CORNERS_KEPT {
+            self.corners.remove(0);
+        }
+        self.corners.push(used.clone());
+        used.1
     }
 }
 
@@ -884,8 +895,14 @@ fn update(
         info!("the sea is drawn as: {kind}");
         told.0 = kind;
     }
+    let missed = view_grid.missed();
+    if missed || work.added_up {
+        kept.forget();
+    }
+    // Rays and the mesh need different things from it, in the same buffers.
+    let there = !missed && view_grid.is_for(terms.pixel > 0.0, cornered);
     view_grid.traced = terms.pixel > 0.0;
-    view_grid.worked_out = !windy || (work.frozen && view_grid.place.exists()) || (work.added_up_per_pixel && meshed);
+    view_grid.worked_out = !windy || (work.frozen && there) || (work.added_up_per_pixel && meshed);
     if !view_grid.worked_out {
         let lines = camera.physical_target_size().map_or(1080.0, |size| size.y as f32);
         view_grid.place = GridTerms::new(&view, &prepared.swell, &prepared.spacings, lines);
@@ -904,9 +921,6 @@ fn update(
             .place
             .see(eye.y >= water, prepared.swell.chop.as_ref().map_or(0.0, |c| chop::highest(c, frame.0.time)));
         view_grid.waves = terms.waves;
-        if view_grid.missed() || work.added_up {
-            kept.forget();
-        }
         let plan = || view_grid.place.plan(&mut kept, origin.0, &terms.waves, frame.0.time, view.pixel * 1080.0);
         view_grid.plan = (!work.added_up).then(plan).flatten().map(Arc::new);
     }

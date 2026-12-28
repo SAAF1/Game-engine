@@ -143,6 +143,8 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 
 The others with one last step, which is off since. So 60 pictures a second (16.7 ms) hold in the calm and the breeze, not yet in a battle.
 
+**Mac job 34 hung the owner's Mac.** Part `j` lets the waves stand still right after rays. Rays leave no corners behind, so the mesh's list of corners ran to 4 billion entries (103 GB asked for at once, seen here too). Only the measuring program can let waves stand still. Fixed, with a test. The program now also ends itself above 8 GB of memory, when the Mac has to put 4 GB more away than at the start, or when a picture takes over 30 seconds, and it waits while no window shows its pictures.
+
 **A budget for the full battle:** 14 ms on the card at 2560×1440, `Max`. A plan, not a measurement; the last column says what makes the part fit.
 
 | Part | ms | What makes it fit |
@@ -266,6 +268,14 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **The copy stays.** A shader can't read the picture it is writing, and the mirror reads it wherever it finds something on screen. The wet pixels could go to a second picture and be blended in, but that loads and stores the whole picture too, so I expect no gain. Dry pixels already stop after one read.
 - **For the Mac:** please time "three rays for that, not one" beside the wet mirror itself. Nothing here is measured on a graphics card.
 
+**Step 14, done: the color of the wood.** Pictures: `splash/15-deck-before.jpg` and `15-deck-after.jpg`, `15-ship-before.jpg` and `15-ship-after.jpg`, the same moments at noon. Chosen by eye beside Gemini's `j/01` to `j/03`, at noon, at sunset and in rain.
+- **To see it, make the ship again:** `npm run detailed-ship` in `tools/cooker`, about two minutes. The boathouse and beach use the same spar wood: `npm run shore`. I haven't looked at those.
+- Masts, yards, rail and hatch were orange and shiny; now they are gray-brown and dull. The band along the hull is oak, no longer honey. Tarred ropes are nearly black. Spars darken more when wet.
+- Old wood went peach where it should go gray. It now grays plank by plank and in streaks along the grain, planks differ more in color and in gloss, and black tar lies in the seams of deck, bulwark and hull.
+- Gemini's numbers made masts and rail pink, and my second try made them green. What is in the files lies between.
+- **Where:** `spar` and `deck` in `assets/surfaces/`, the tints in `tools/cooker/src/detail.mjs`, the wood lines in `surface/surface.wesl`. Tone, contrast, exposure and clouds are untouched. No texture read more than before, so I expect no cost. No off switch: it is the color of the material.
+- **Left:** in low sun the red bulwark still glows orange; most of that is the light. A mast close by is smoother than a real one, without cracks. Worn paths wait, as agreed.
+
 ### Rain (`night/rain`)
 **Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.
 - **Use it:** `Rain(0.0..=1.0)`, `--rain 0.7` for `shot`, `snap` and the viewer, `rain:` for a light in a look file. The old name `drizzle:` still works there, so no look file changed. `xtask snap` also takes `--wet`.
@@ -319,9 +329,11 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **Now** far rain has exactly the light of the blurred sky behind it, hides more with every metre, and is at most 30% thicker or thinner over a few hundred metres (`UNEVEN` and `SHOWERS` in `cinema/rain.rs`).
 - **Cheaper far rain:** its light and thickness are worked out in a picture of 144 lines. A full-size pixel reads that once and works out how much of it is before its depth. Before, each pixel also looked up the sky, the glow of the sun and three matrices.
 - **Cheaper drops:** four corners each instead of six, those beside the picture stop before they look for a roof or the sky, and a pixel of a streak reads no depths where it is too faint to see. Tried and taken back: four depths instead of nine made drops flicker beside ropes.
+- **In a commit of its own, so it can be measured alone:** the join hands the veil three depths (own, nearest, farthest) instead of a copy of nine. Only pixels at an edge read the others again.
 - **Test:** `far_rain_is_as_bright_as_the_sky_and_hides_more_with_distance` fails with the old curtains.
+- **Hook in Join's file:** `cinema/join.rs` loads `rain.wesl` itself. It was loaded in dry scenes too since the grey moved into the join, and `cargo xtask shaders` failed for it.
 - **Not measured on a Mac.** The tests of the grey and the drops that job 26 ran show what it saves. `rain: Few` is evenly thick, `Off` draws nothing.
-- **Still bad:** hard rain hides the clouds, so the sky above it is plain. The bright band below the horizon of the calm sea is the water's own, and rain only softens it.
+- **Still bad:** hard rain hides the clouds, so the sky above it is plain. The pictures were taken before the merge with the newer calm sea, which no longer has the bright band below the horizon.
 
 ### Look
 **Step 1, fog.** Pictures: [`fog.jpg`](../../docs/pictures/2026-12-27-night/look/fog.jpg), [`thick-fog.jpg`](../../docs/pictures/2026-12-27-night/look/thick-fog.jpg), [`storm.jpg`](../../docs/pictures/2026-12-27-night/look/storm.jpg). They were taken just before the last change, so they still show a faint line at the horizon that should be gone now.

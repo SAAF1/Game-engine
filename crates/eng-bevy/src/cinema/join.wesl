@@ -93,15 +93,15 @@ fn same_place(a: f32, b: f32) -> bool {
     return abs(a - b) <= 0.04 * max(a, b) + 1e-7;
 }
 
-/// The depths around this pixel, for the rain.
-@if(RAIN) var<private> codes: array<f32, 9>;
+/// The depth at this pixel, and those of the nearest and the farthest thing around it, for the rain.
+@if(RAIN) var<private> codes: vec3<f32>;
 
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> Output {
     var out = joined(in);
     @if(RAIN) {
         // Not in the history, or it would be smeared.
-        let veil = veil_before(in.uv, codes);
+        let veil = veil_before(in.uv, codes.x, codes.y, codes.z);
         out.picture = vec4(mix(out.picture.rgb, veil.rgb, veil.a), 1.0);
     }
     return out;
@@ -160,10 +160,7 @@ fn joined(in: FullscreenVertexOutput) -> Output {
     var out: Output;
     if join.stretched != 0.0 {
         out.picture = vec4(textureLoad(picture, own_at, 0).rgb, 1.0);
-        @if(RAIN) {
-            let code = textureLoad(depths, own_at, 0);
-            codes = array(code, code, code, code, code, code, code, code, code);
-        }
+        @if(RAIN) codes = vec3(textureLoad(depths, own_at, 0));
         return out;
     }
 
@@ -185,9 +182,12 @@ fn joined(in: FullscreenVertexOutput) -> Output {
     let b = textureGather(depths, depth_sampler, vec2(after_it.x, before_it.y));
     let c = textureGather(depths, depth_sampler, vec2(before_it.x, after_it.y));
     let d = textureGather(depths, depth_sampler, after_it);
-    @if(RAIN) codes = array(a.w, a.z, b.z, a.x, a.y, b.y, c.x, c.y, d.y);
     let lowest = min(min(a, b), min(c, d));
     let farthest = min(min(lowest.x, lowest.y), min(lowest.z, lowest.w));
+    @if(RAIN) {
+        let highest = max(max(a, b), max(c, d));
+        codes = vec3(a.y, max(max(highest.x, highest.y), max(highest.z, highest.w)), farthest);
+    }
 
     // The colors of the sample itself, its four sides and the one corner on this pixel's side. The other corners are so far
     // away that they would count for nearly nothing, and are never the nearest thing.

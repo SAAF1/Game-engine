@@ -433,8 +433,8 @@ fn veiled(seen: f32, thick: f32) -> f32 {
 }
 
 /// All drops too far away to see one by one: their light, and how much of it is before what else there is at `uv`.
-/// `codes` are the depths around it: row by row, those of the pixel that it is in and of the eight beside that.
-fn veil_before(uv: vec2<f32>, codes: array<f32, 9>) -> vec4<f32> {
+/// `own` is the depth of the pixel that it is in, and `nearest` and `farthest` are those of the nine around it.
+fn veil_before(uv: vec2<f32>, own: f32, nearest: f32, farthest: f32) -> vec4<f32> {
     let rain_there = textureSampleLevel(far_rain, sky_sampler, uv, 0.0);
     let spot = in_clip(uv);
     // As the camera sees it, one metre ahead.
@@ -445,23 +445,16 @@ fn veil_before(uv: vec2<f32>, codes: array<f32, 9>) -> vec4<f32> {
     let most = min(900.0 / max(rise, 0.01), 20000.0);
     // Metres that a depth of 1 stands for in this direction.
     let far = view.clip_from_view[3][2] * long;
-    let a = vec4(codes[0], codes[1], codes[2], codes[3]);
-    let b = vec4(codes[5], codes[6], codes[7], codes[8]);
-    let high = max(a, b);
-    let low = min(a, b);
-    let nearest = max(max(max(high.x, high.y), max(high.z, high.w)), codes[4]);
-    let farthest = min(min(min(low.x, low.y), min(low.z, low.w)), codes[4]);
     var veil = 0.0;
     if nearest - farthest <= 0.03 * nearest {
         // No edge here, as nearly everywhere.
-        veil = veiled(min(far / max(codes[4], 1e-9), most), rain_there.a);
+        veil = veiled(min(far / max(own, 1e-9), most), rain_there.a);
     } else {
         let place = shown_at(steady(spot));
         let middle = vec2<i32>(floor(place));
-        var each = codes;
         for (var i = 0; i < 9; i++) {
-            let weight = counts(middle + vec2(i % 3 - 1, i / 3 - 1), place);
-            veil += weight * veiled(min(far / max(each[i], 1e-9), most), rain_there.a);
+            let at = middle + vec2(i % 3 - 1, i / 3 - 1);
+            veil += counts(at, place) * veiled(min(far / max(depth_at(at), 1e-9), most), rain_there.a);
         }
     }
     return vec4(rain_there.rgb, veil);
@@ -476,9 +469,12 @@ fn shown_at(still: vec2<f32>) -> vec2<f32> {
 @fragment
 fn rain_veil(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let middle = vec2<i32>(floor(shown_at(steady(in_clip(in.uv)))));
-    var codes: array<f32, 9>;
+    var nearest = 0.0;
+    var farthest = 1.0;
     for (var i = 0; i < 9; i++) {
-        codes[i] = depth_at(middle + vec2(i % 3 - 1, i / 3 - 1));
+        let code = depth_at(middle + vec2(i % 3 - 1, i / 3 - 1));
+        nearest = max(nearest, code);
+        farthest = min(farthest, code);
     }
-    return veil_before(in.uv, codes);
+    return veil_before(in.uv, depth_at(middle), nearest, farthest);
 }
