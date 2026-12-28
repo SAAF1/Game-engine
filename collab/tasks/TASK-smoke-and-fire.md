@@ -9,7 +9,7 @@ One ship fires one broadside, gun after gun. In the picture: a tongue of fire at
 What it should look like, invented pictures on branch `gemini/pictures`, `docs/research/pictures/`: `b/01-gunsmoke-*.jpg` (0.1 s to 90 s of one gun) and `e/01-broadside-line.jpg`, `e/02-smoke-bank-flash.jpg` (a battle). Put ours beside them.
 
 ## Smoke is carried by air that is really computed
-Changed 2026-12-28, after the first picture. The first plan played stored pictures of smoke on cards and remembered nothing. `@saaf1` stopped it: fake effects are what went wrong with the water, smoke should be particles that move by physics and group and ungroup, cheaply. Commit a5d82af0 on `night/smoke` holds that version, only to compare with.
+Changed 2026-12-28, after the first picture. The first plan played stored pictures of smoke on cards and remembered nothing. `@saaf1` asked whether that repeats the fake effects that failed with the water, and whether particles moved by physics, grouping and ungrouping, can be cheap enough. The lead agreed and stopped it. Commit a5d82af0 on `night/smoke` holds that version, only to compare with.
 
 **One system with two halves that need each other:**
 
