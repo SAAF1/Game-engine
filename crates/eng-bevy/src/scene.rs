@@ -315,14 +315,16 @@ pub(crate) fn place_things(
     mut things: Query<(&Thing, &mut Transform, &mut Visibility, Has<LeftOut>)>,
     cameras: Query<(&Transform, &Projection), (With<SceneCamera>, Without<Thing>)>,
     suns: Query<&GlobalTransform, With<DirectionalLight>>,
-    lamps: Query<(), Or<(With<PointLight>, With<SpotLight>)>>,
+    lamps: Query<&PointLight>,
+    spots: Query<(), With<SpotLight>>,
 ) {
     let objects: HashMap<_, _> = frame.0.objects.iter().map(|now| (&now.name, now.value)).collect();
     let people: HashMap<_, _> = frame.0.characters.iter().map(|now| (&now.name, now.value)).collect();
-    // A lamp throws shadows any way, and a model is only complete once it has loaded.
+    // Such a lamp throws shadows any way, and a model is only complete once it has loaded.
+    let any_way = !spots.is_empty() || lamps.iter().any(|lamp| lamp.shadow_maps_enabled);
     let view = match cameras.single() {
         Ok((eye, Projection::Perspective(lens)))
-            if lamps.is_empty() && *status == SceneStatus::Ready && *crowd == Crowd::OnlySeen =>
+            if !any_way && *status == SceneStatus::Ready && *crowd == Crowd::OnlySeen =>
         {
             Some((eye.translation, Slice::new(&(*eye).into(), lens, 0.0, HORIZON)))
         }

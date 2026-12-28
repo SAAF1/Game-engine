@@ -371,6 +371,28 @@ fn a_wall_with_openings_that_is_a_square_thick_keeps_nothing() {
     assert!(thin.iter().zip(&thick).all(|(a, b)| (a - b).abs() < 1e-3), "the same with a wall as with the rim");
 }
 
+/// Two that each took the whole push of the wall away made what stood there shoot out ever faster.
+#[test]
+fn holes_above_each_other_pull_no_harder_than_one() {
+    let squares = squares(20, 5);
+    let floor = vec![0.0; squares.len()];
+    let holes = [(0.0, 0.2), (0.08, 0.6), (0.9, f32::INFINITY)];
+    let at = |(sill, lid)| Opening { square: squares.index(19, 2), out: [1, 0], sill, lid, share: 1.0 };
+    let mut basin = Basin::new(squares, &floor, holes.map(at).to_vec());
+    for step in 0..(60.0 / DT) as usize {
+        let t = step as f64 * DT;
+        for z in 0..5 {
+            basin.add(squares.index(2, z), 0.004, [0.0; 2], 0.0);
+        }
+        basin.step(&Felt::still(turned(0.0, 0.0, 0.1 * (1.5 * t).sin())), &[], DT);
+        for square in shown(&basin, &floor).steps[1].iter().filter(|square| square.depth > 0.004) {
+            let speed = square.speed[0].hypot(square.speed[1]);
+            assert!(speed < 5.0, "{speed} m/s, {} m deep at {t} s", square.depth);
+        }
+    }
+    assert!(basin.book().left > 10.0, "{:?}", basin.book());
+}
+
 #[test]
 fn small_holes_drain_it_unless_the_water_outside_stands_as_high() {
     let still = Felt::still(DQuat::IDENTITY);

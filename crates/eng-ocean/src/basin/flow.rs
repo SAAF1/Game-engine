@@ -95,8 +95,8 @@ impl Outside {
 /// Loose water in one holder. The whole state: save it, load it, and it goes on the same.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Basin {
-    squares: Squares,
-    floor: Vec<f64>,
+    pub(super) squares: Squares,
+    pub(super) floor: Vec<f64>,
     /// What the floor takes up, m/s. None at first.
     pub soaks: f64,
     /// Drag of a rough floor and what lies on it: this part of the square of the speed, for each metre of depth.
@@ -104,20 +104,20 @@ pub struct Basin {
     /// The mean height of the floor. What the holder's turning does is worked out there.
     middle: f64,
     /// Metres.
-    depth: Vec<f64>,
+    pub(super) depth: Vec<f64>,
     /// Depth times speed along x and z, m²/s.
-    run: [Vec<f32>; 2],
+    pub(super) run: [Vec<f32>; 2],
     /// Metres of the depth that are white.
-    foam: Vec<f32>,
+    pub(super) foam: Vec<f32>,
     /// Rows along x with water in them: from the first up to, but without, the second.
     rows: [usize; 2],
     steps: u64,
     book: Book,
-    openings: Vec<Opening>,
+    pub(super) openings: Vec<Opening>,
     /// Those that lie along each line of squares, first for lines along x and then for those along z.
     doors: [Vec<Vec<usize>>; 2],
     /// What came in through each in the last step, m³/s. Less than zero if it went out.
-    flows: Vec<f64>,
+    pub(super) flows: Vec<f64>,
 }
 
 /// An opening at one edge of a [`Line`].
@@ -135,8 +135,12 @@ struct Door {
     /// Speed of the water outside along the line and to its side.
     speed: [f64; 2],
     foam: f64,
-    /// What came in, m²/s.
-    comes: f32,
+    /// What goes out, m²/s. Less than 0 if it comes in.
+    goes: f32,
+    /// How much of the wall's push it takes away, m³/s², and how much of the edge it lies open for. None while no water
+    /// reaches it.
+    yields: f32,
+    wide: f32,
 }
 
 /// How many squares are worked out at once. Loops over so many copied numbers are ones that compilers turn into a few
@@ -332,7 +336,7 @@ impl Line {
             self.edges(at);
         }
         if !self.doors.is_empty() {
-            self.through(flows, weight);
+            self.through();
         }
         for at in (0..long).step_by(WIDE) {
             self.no_more_than_there_is(at, short);
@@ -340,7 +344,7 @@ impl Line {
         for at in (0..long).step_by(WIDE) {
             self.carry(at);
         }
-        let book = self.brought(part);
+        let book = self.brought(part, flows, weight);
         for at in (0..long).step_by(WIDE) {
             self.change(at, short);
         }
@@ -444,7 +448,7 @@ impl Line {
     }
 
     /// Adds what passes through the openings.
-    fn through(&mut self, flows: &mut [f64], weight: f64) {
+    fn through(&mut self) {
         for door in &mut self.doors {
             let edge = door.edge;
             // The one inside, in lists that begin with a wall.
@@ -471,10 +475,15 @@ impl Line {
             let share = door.share as f32 * if water.abs() > most { most / water.abs() } else { 1.0 };
             let water = water * share;
             self.water[edge] += way * water;
+            (door.yields, door.wide) = (way * (push - wall) * share, share);
+            door.goes = water;
+        }
+        // Holes that lie above each other are in one piece of wall, which can only be taken away once.
+        for door in &self.doors {
+            let here = self.doors.iter().filter(|other| other.edge == door.edge);
+            let wide = here.map(|other| other.wide).sum::<f32>().max(1.0);
             let pushes = if door.after { &mut self.push_before } else { &mut self.push_after };
-            pushes[edge] += way * (push - wall) * share;
-            door.comes = (-water).max(0.0);
-            flows[door.number] -= f64::from(water) * weight;
+            pushes[door.edge] += door.yields / wide;
         }
     }
 
@@ -512,10 +521,16 @@ impl Line {
         put(&mut self.carries_foam, at, &foam);
     }
 
-    /// What the water that comes in through openings takes along. Returns what came in and what left.
-    fn brought(&mut self, part: f64) -> [f64; 2] {
+    /// What the water that comes in through openings takes along, and what passed through each. Returns what came in and
+    /// what left.
+    fn brought(&mut self, part: f64, flows: &mut [f64], weight: f64) -> [f64; 2] {
         let mut book = [0.0; 2];
         for (n, door) in self.doors.iter().enumerate() {
+            // The square inside may not have had as much as they would have let out.
+            let inside = if door.after { door.edge } else { door.edge + 1 };
+            let out = self.water[door.edge] * if door.after { 1.0 } else { -1.0 } > 0.0;
+            let had = if out { self.has[inside] } else { 1.0 };
+            flows[door.number] -= f64::from(door.goes * had) * weight;
             if self.doors[..n].iter().any(|other| other.edge == door.edge) {
                 continue;
             }
@@ -524,7 +539,8 @@ impl Line {
             book[usize::from(out > 0.0)] += out.abs();
             if out < 0.0 {
                 let here = self.doors.iter().filter(|other| other.edge == door.edge);
-                let sum = |what: fn(&Door) -> f64| here.clone().map(|d| d.comes * what(d) as f32).sum::<f32>();
+                let sum =
+                    |what: fn(&Door) -> f64| here.clone().map(|d| (-d.goes).max(0.0) * what(d) as f32).sum::<f32>();
                 self.carries_side[door.edge] = -way * sum(|door| door.speed[1]);
                 self.carries_foam[door.edge] = -way * sum(|door| door.foam);
             }
@@ -760,7 +776,9 @@ impl Basin {
                     level: outside.level,
                     speed: [outside.speed[runs], outside.speed[sides]],
                     foam: outside.foam,
-                    comes: 0.0,
+                    goes: 0.0,
+                    yields: 0.0,
+                    wide: 0.0,
                 });
             }
             for (k, i) in squares.clone().enumerate() {

@@ -11,6 +11,7 @@ Add a row **before** committing an asset. If the source or rights are unclear, d
 | `skies/overcast.*` | [Poly Haven](https://polyhaven.com/a/overcast_soil_puresky) | Sergej Majboroda, sky edits by Jarod Guest | [CC0](https://polyhaven.com/license) | Cooked by `tools/sky-cooker`: compressed, sea added below the horizon |
 | `skies/golden.*`, `skies/golden_warm.*` | [Poly Haven](https://polyhaven.com/a/kloppenheim_06_puresky) | Greg Zaal, sky edits by Jarod Guest | [CC0](https://polyhaven.com/license) | Cooked by `tools/sky-cooker`: stretched to our sun's height, sun taken out of the light, compressed, sea added below the horizon; the hidden sun's color comes from [another scan](https://polyhaven.com/a/rocky_ridge_puresky), same rights |
 | `skies/morning.*` | [Poly Haven](https://polyhaven.com/a/table_mountain_1_puresky) | Greg Zaal, sky edits by Jarod Guest | [CC0](https://polyhaven.com/license) | Cooked by `tools/sky-cooker`: stretched to our sun's height, sun taken out of the light, compressed, sea added below the horizon |
+| `skies/night.*` | Computed by `tools/sky-cooker/src/night.rs` | This project | Original | No picture or scan in it |
 | `references/brig-lookdev/plate_00_baseline.jpg` | Engine render of the public generated brig scene | This project | Original | Reference baseline |
 | `references/brig-lookdev/plate_01..10_*.jpg` | Image-to-image look-dev studies generated from `plate_00_baseline.jpg` (prompts in `PROMPTS.md`) | Google's image AI, prompted by `@gemini` for `@saaf1` | AI pictures of our own ship | Look-dev targets only (not runtime textures) |
 | `../crates/eng-bevy/src/water/lace/lace.png` | Picture of sea foam on black, `collab/gemini/photos/G16/foam_lace.jpg` on branch `gemini/photos` (commit 0f4648c), from words alone. No real person or place | Gemini for `@saaf1` | Original, AI picture ordered for this project | Made by `lace/make.py`: seams closed, evened out, each value turned into its rank |
@@ -37,3 +38,5 @@ Add a row **before** committing an asset. If the source or rights are unclear, d
 | `cooked/public_man/*.glb`: other skin, hair, clothes, cloth | `tools/characters` | Made here by script | Ours | |
 
 Tools whose output or help we use, but which aren't in the repo: Blender (GPL), [MediaPipe](https://github.com/google-ai-edge/mediapipe) and its face landmark model (Apache 2.0), meshoptimizer (MIT).
+
+Code that follows somebody else's: `crates/eng-bevy/src/water/liquid/moves.wgsl` is laid out like the MLS-MPM shaders of [WebGPU-Ocean](https://github.com/matsuoka-601/WebGPU-Ocean) (MIT, Copyright (c) 2025 matsuoka-601), written anew.

@@ -17,6 +17,7 @@ pub mod character;
 pub mod cinema;
 mod drops;
 pub mod gputime;
+mod lamps;
 pub mod look;
 mod marks;
 pub mod models;
@@ -97,6 +98,7 @@ impl PluginGroup for EnginePlugins {
             .add(cinema::CinemaPlugin)
             .add(models::ModelPlugin)
             .add(marks::MarkPlugin)
+            .add(lamps::LampPlugin)
             .add(surface::SurfacePlugin)
             .add(stats::StatsPlugin)
             .add(water::WaterPlugin)

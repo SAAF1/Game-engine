@@ -16,7 +16,7 @@ pub struct Scene {
     /// low or medium
     #[arg(long, default_value = "medium")]
     pub quality: String,
-    /// noon, morning, sunset or overcast, instead of the scenario's own light
+    /// noon, morning, sunset, overcast or night, instead of the scenario's own light
     #[arg(long)]
     pub light: Option<String>,
     /// A `*.look.ron`, instead of the scenario's own look.
