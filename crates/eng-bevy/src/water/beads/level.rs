@@ -2,6 +2,7 @@
 
 use super::field::Field;
 use half::f16;
+use std::collections::BTreeMap;
 
 /// Bytes of a square, see `level.wgsl`.
 pub const SQUARE: u64 = 80;
@@ -70,13 +71,39 @@ fn stands(field: &Field) -> (Vec<Stand>, Vec<usize>) {
     (all, first)
 }
 
+/// The dry floor around the waters, over which they become thinner until they end.
+fn shores(field: &Field, all: &[Stand], first: &[usize]) -> Vec<Stand> {
+    let (solid, cell) = (&field.room.solid, field.room.cell);
+    let [nx, ny, nz] = field.room.cells.to_array().map(|n| n as i32);
+    let mut out = BTreeMap::new();
+    for own in all.iter().filter(|stand| stand.rests > LIES) {
+        let (x, z) = (own.column as i32 % nx, own.column as i32 / nx);
+        let level = ((own.floor / cell).round() as i32).clamp(1, ny - 1);
+        for i in 0..9 {
+            let (x, z) = (x + i % 3 - 1, z + i / 3 - 1);
+            if x < 0 || z < 0 || x >= nx || z >= nz {
+                continue;
+            }
+            let column = (x + nx * z) as usize;
+            let at = |y: i32| (x + nx * (y + ny * z)) as usize;
+            let near = |stand: &Stand| (stand.top - own.top).abs() < 0.6 && stand.rests > LIES;
+            if solid[at(level)] || !solid[at(level - 1)] || all[first[column]..first[column + 1]].iter().any(near) {
+                continue;
+            }
+            out.entry((column, level)).or_insert(Stand { column, top: own.floor, rests: 0.0, ..*own });
+        }
+    }
+    out.into_values().collect()
+}
+
 /// As the shader reads them. Neighbours agree on what lies between them, so there are no gaps.
 pub fn squares(field: &Field) -> Vec<u8> {
     let (all, first) = stands(field);
     let (solid, cell) = (&field.room.solid, field.room.cell);
     let [nx, ny, nz] = field.room.cells.to_array().map(|n| n as i32);
     let mut out = Vec::with_capacity(all.len() * SQUARE as usize);
-    for own in all.iter().filter(|stand| stand.rests > LIES) {
+    let edge = shores(field, &all, &first);
+    for own in all.iter().filter(|stand| stand.rests > LIES).chain(&edge) {
         let (x, z) = (own.column as i32 % nx, own.column as i32 / nx);
         // Height, depth, how much it lies, air, how many there are and speed, for the columns around.
         let mut around = [[0.0f32; 7]; 9];
