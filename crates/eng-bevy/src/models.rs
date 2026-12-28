@@ -2,7 +2,7 @@
 
 use crate::{
     look::{Look, Quality},
-    scene::{Crowd, SceneCamera, SceneSet},
+    scene::{Crowd, SceneCamera, SceneSet, Thing},
 };
 use bevy::{
     asset::{AssetPath, RecursiveDependencyLoadState, RenderAssetUsages, UntypedAssetLoadFailedEvent},
@@ -63,10 +63,19 @@ impl Model {
         self.parts.as_ref().map(|parts| parts.height)
     }
 
+    pub(crate) fn file(&self) -> AssetId<Gltf> {
+        self.file.id()
+    }
+
+    /// Metres from its middle to its farthest corner, once it has loaded.
+    pub(crate) fn radius(&self) -> Option<f32> {
+        self.parts.as_ref().map(|parts| parts.radius)
+    }
+
     #[cfg(test)]
     pub(crate) fn of_height(height: f32) -> Self {
         let (center, radius) = (Vec3::ZERO, 1.0);
-        let parts = Parts { meshes: Vec::new(), center, radius, level: None, ready: None, drawn: 0, height };
+        let parts = Parts { meshes: Vec::new(), center, radius, level: None, ready: None, drawn: u8::MAX, height };
         Self { file: Handle::default(), lods: Vec::new(), parts: Some(parts) }
     }
 }
@@ -214,7 +223,8 @@ pub struct ModelPlugin;
 
 impl Plugin for ModelPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<SceneStatus>()
+        app.add_plugins(crate::walls::plugin)
+            .init_resource::<SceneStatus>()
             .add_observer(find_parts)
             .init_resource::<CameraCut>()
             .init_resource::<WithoutCoarsest>()
@@ -353,11 +363,12 @@ fn find_parts(
         boxes.iter().fold((Vec3::MAX, Vec3::MIN), |(low, high), &corner| (low.min(corner), high.max(corner)));
     let (center, radius) =
         if boxes.is_empty() { (Vec3::ZERO, 1.0) } else { ((low + high) / 2.0, (high - low).length() / 2.0) };
-    model.parts = Some(Parts { meshes, center, radius, level: None, ready: None, drawn: 0, height: f32::INFINITY });
+    model.parts =
+        Some(Parts { meshes, center, radius, level: None, ready: None, drawn: u8::MAX, height: f32::INFINITY });
 }
 
 /// A person has about ninety meshes for all his detail levels, and Bevy keeps every one of them up to date in every
-/// picture. Those that nothing draws are put aside until [`choose_levels`] wants them.
+/// picture. Those that nothing draws, and all of a hidden person's, are put aside until [`choose_levels`] wants them.
 #[allow(clippy::type_complexity)]
 fn rest(
     mut commands: Commands,
@@ -380,10 +391,10 @@ fn rest(
 }
 
 fn choose_levels(
-    camera: Query<(&Transform, &Projection), With<SceneCamera>>,
-    places: TransformHelper,
-    mut models: Query<(Entity, &mut Model)>,
-    mut cut: ResMut<CameraCut>,
+    (camera, places): (Query<(&Transform, &Projection), With<SceneCamera>>, TransformHelper),
+    mut models: Query<(Entity, &mut Model, Option<&ChildOf>)>,
+    placed: Query<&Visibility, With<Thing>>,
+    (mut cut, crowd): (ResMut<CameraCut>, Res<Crowd>),
     (suns, lamps): (Query<&CascadeShadowConfig>, Query<&PointLight>),
     (look, without, other, less): (Option<Res<Look>>, Res<WithoutCoarsest>, Res<OtherLimits>, Res<LessInShadows>),
     mut commands: Commands,
@@ -394,8 +405,20 @@ fn choose_levels(
     let fov = if let Projection::Perspective(lens) = projection { lens.fov } else { 1.0 };
     let cut = std::mem::take(&mut cut.0);
     let lamps = lamps.iter().any(|lamp| lamp.shadow_maps_enabled);
-    for (entity, mut model) in &mut models {
+    let all = matches!(*crowd, Crowd::HiddenUpToDate | Crowd::AllUpToDate);
+    for (entity, mut model, above) in &mut models {
         let Model { lods, parts: Some(parts), .. } = &mut *model else { continue };
+        // Whoever placed him has hidden him, so he needs no level until he is seen again, and then the right one at once.
+        if !all && above.and_then(|above| placed.get(above.parent()).ok()).is_some_and(|v| *v == Visibility::Hidden) {
+            if parts.drawn != 0 {
+                (parts.level, parts.ready, parts.drawn) = (None, None, 0);
+                for (mesh, _, by_lamp) in &parts.meshes {
+                    let none = Detail { levels: 0, seen: 0, last: 0, small: true, speck: true, by_lamp: *by_lamp };
+                    commands.entity(*mesh).insert((Visibility::Hidden, none));
+                }
+            }
+            continue;
+        }
         let Ok(place) = places.compute_global_transform(entity) else { continue };
         let distance = place.transform_point(parts.center).distance(eye.translation);
         let radius = parts.radius * place.scale().max_element();
@@ -595,6 +618,41 @@ mod tests {
         assert!(!far.reached(Vec3::new(0.0, -500.0, -60.0), 1.0, steep), "under it");
         assert!(!far.reached(Vec3::new(300.0, 0.0, -60.0), 1.0, steep), "beside it");
         assert!(!far.reached(Vec3::new(0.0, 0.0, -250.0), 1.0, steep), "behind it");
+    }
+
+    /// In the same picture in which he comes into sight, he has the level for where he is by then.
+    #[test]
+    fn nothing_of_a_hidden_man_is_kept_up_to_date_until_he_is_seen_again() {
+        let mut world = World::new();
+        world.init_resource::<CameraCut>();
+        world.init_resource::<Crowd>();
+        world.init_resource::<WithoutCoarsest>();
+        world.init_resource::<OtherLimits>();
+        world.init_resource::<LessInShadows>();
+        let eye = world.spawn((SceneCamera, Transform::from_xyz(0.0, 0.0, 3.0), Projection::default())).id();
+        let place = world.spawn((Thing::Character("man".into()), Transform::default(), Visibility::Hidden)).id();
+        let meshes =
+            [0; 3].map(|_| world.spawn((Transform::default(), Visibility::default(), SkinnedMesh::default())).id());
+        let mut model = Model::of_height(1.0);
+        model.lods = [0.2, 0.02, 0.0].map(|min_screen_height| Lod { nodes: Vec::new(), min_screen_height }).into();
+        let own = |level: usize| (0..3).map(|i| i == level).collect();
+        model.parts.as_mut().unwrap().meshes = (0..3).map(|level| (meshes[level], own(level), true)).collect();
+        world.spawn((model, Transform::default(), Visibility::Hidden, ChildOf(place)));
+        let mut schedule = Schedule::default();
+        schedule.add_systems((rest, choose_levels).chain());
+        // Which meshes are kept up to date after some pictures.
+        let mut kept = |shown: Visibility, eye_at: f32, pictures: usize| {
+            world.entity_mut(place).insert(shown);
+            world.entity_mut(eye).insert(Transform::from_xyz(0.0, 0.0, eye_at));
+            for _ in 0..pictures {
+                schedule.run(&mut world);
+            }
+            meshes.map(|mesh| world.get::<Disabled>(mesh).is_none())
+        };
+        assert_eq!(kept(Visibility::Hidden, 3.0, 3), [false; 3], "never seen yet");
+        assert!(kept(Visibility::Inherited, 3.0, 1)[0]);
+        assert_eq!(kept(Visibility::Hidden, 3.0, 3), [false; 3]);
+        assert_eq!(kept(Visibility::Inherited, 1000.0, 1), [false, false, true], "far away by now");
     }
 
     #[test]

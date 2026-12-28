@@ -114,7 +114,8 @@ fn keep_time(
     out_of_view: OutOfView,
     mut players: Query<(Entity, &mut AnimationPlayer, &mut Playing, Option<&mut AnimationGraphHandle>)>,
 ) {
-    let all = crowd.is_some_and(|crowd| *crowd != Crowd::OnlySeen) || cut.is_some_and(|cut| cut.0);
+    let all = crowd.is_some_and(|crowd| matches!(*crowd, Crowd::SmallToo | Crowd::AllUpToDate))
+        || cut.is_some_and(|cut| cut.0);
     for (part, mut player, mut playing, graph) in &mut players {
         // Without its graph a player costs nothing.
         if out_of_view.has(playing.man) {
@@ -182,5 +183,27 @@ mod tests {
         assert!((29..=32).contains(&moved(0.04, Crowd::OnlySeen)));
         assert!((14..=17).contains(&moved(0.01, Crowd::OnlySeen)));
         assert_eq!(moved(0.01, Crowd::SmallToo), 60);
+    }
+
+    /// He stood still behind planks for four seconds. In the picture that shows him again he is where he is due.
+    #[test]
+    fn whoever_comes_into_sight_has_the_right_pose_at_once() {
+        let mut world = World::new();
+        let above = world.spawn(Visibility::Inherited).id();
+        let man = world.spawn((Moves::new("stand"), Model::of_height(0.01), ChildOf(above))).id();
+        let graph = Handle::from(bevy::asset::uuid::Uuid::from_u128(1));
+        let node = AnimationNodeIndex::new(1);
+        let playing = Playing { man, clip: "stand".into(), graph: graph.clone(), node, seconds: 5.0, turn: (None, 0) };
+        let mut player = AnimationPlayer::default();
+        player.play(node).pause();
+        let part = world.spawn((player, playing, AnimationGraphHandle(graph.clone()))).id();
+        for (shown, time) in [(true, 0.0), (false, 0.1), (false, 4.0), (true, 4.1)] {
+            world.entity_mut(above).insert(if shown { Visibility::Inherited } else { Visibility::Hidden });
+            world.insert_resource(CurrentFrame(eng_sim::Frame { time, ..default() }));
+            world.run_system_once(keep_time).unwrap();
+            assert_eq!(world.get::<AnimationGraphHandle>(part).is_some_and(|now| now.0 == graph), shown, "at {time}");
+            let at = world.get::<AnimationPlayer>(part).unwrap().animation(node).unwrap().seek_time();
+            assert!(!shown || (f64::from(at) - time).abs() < 1e-3, "at {time} he is as he was at {at}");
+        }
     }
 }

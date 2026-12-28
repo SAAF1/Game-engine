@@ -117,6 +117,12 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             }),
         ],
         Part::H => vec![
+            ("men behind planks move too (below zero is what leaving them out saves)", |change| {
+                change.crowd = Crowd::BehindPlanksToo;
+            }),
+            ("meshes of men nobody sees kept up to date (below zero is what putting them aside saves)", |change| {
+                change.crowd = Crowd::HiddenUpToDate;
+            }),
             ("men too small to tell move in every picture too (below zero is what turns save)", |change| {
                 change.crowd = Crowd::SmallToo;
             }),

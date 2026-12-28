@@ -416,7 +416,7 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 | | Outside the view |
 |---|---|
 | Meshes, and the points of the sea | Not drawn. The sea's points cover only the view |
-| A man's bones | Rest, unless his shadow can fall into the view (`place_things` in `scene.rs`) |
+| A man's bones | Rest, unless his shadow can fall into the view (`place_things` in `scene.rs`). Since 28 December also behind planks |
 | **The same, with a lamp in the scene** | **All men are kept moving:** one lamp anywhere turns the rule off. To do before cannons flash |
 | Shadows into the view | Drawn, as they must be |
 | The mirror on the water | Has its own view. Whether a resting man is missing from it isn't checked |
@@ -587,6 +587,24 @@ The simulation ran on one core of a slower machine than the Mac, without anythin
 - **Different ships cost memory, hardly any draws.** Four sets of pictures are 250 MB more, the whole battle about 500 MB.
 - **Larger hulls alone cost next to nothing** in triangles, draws or simulation. What a longer hull adds is work for each square: 0.2 m squares of floors and basins on deck (`water/floors.rs`), about 3 times as many; the mesh of the water on deck (0.12 m, `water/aboard_surface.rs`), the same. The rest has a fixed size, so it gets coarser and not slower: roofs and light from above (256 across, four ships at most), wet film (32 places along), the hull's lists for leaving out the sea inside it (48 squares along), squares of loose water in `water/aboard.rs` (16 by 64).
 - **More than eight hulls don't fit** (`MAX_HULLS`): the nearest eight in view are used, the others get sea inside, no foam and no spray of their own.
+
+**The larger ships again, now that they stay upright** ([job 72](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/72-large-ships-where-the-time-goes)): 88 ms a picture, main thread 62, card 34. A quarter of the pixels saves only 3, so this one waits for the processor. The men cost 32.6 of the main thread's 62: 15.9 for their poses, 10.6 for where everything then is, 6.1 for the rest. The loose water costs 9.6.
+
+**Men behind planks rest** (`walls.rs`). Most of the 3,200 stand on two floors inside the hulls, where nobody sees them, yet 2,847 of them moved. Now a man rests if planks lie between him and the camera, and between him and any light that could throw his shadow into the picture. Nobody marks rooms: rays through the ship's own finest triangles say how far one sees from each half metre where a man stands, so an open hatch or gun port counts as what it is.
+
+| Camera, larger ships | Men who moved | Now |
+|---|---|---|
+| Beside a ship | 799 | 132 |
+| On deck, a hatch in view | 2,847 | 806 |
+
+- [The pictures are the same](pictures/2026-12-27-night/speed/men-behind-planks.jpg) (left before, right now) but for a few hundred dots of sea and rain, no more than differ anyway. The men seen down the hatch are there in both.
+- **What it can miss:** in 18,000 looks from outside at men below deck, 499 truly showed some part of a man. 4 of those were missed: a sliver of him, through a small opening far from him.
+- Working out a place takes about 35 ms on one core here, beside the pictures, and lasts for all ships of one model. Until then the man moves. For 700 places that is some seconds after the start, on four cores.
+- It doesn't hold while a lamp shines, like the rule for men outside the view.
+
+**No meshes for men nobody sees** (`choose_levels` in `models.rs`). Bevy went on keeping boxes and visibility for every mesh of a hidden man. Now they are all put aside, and are back in the picture in which he comes into sight, at the detail level for where he is by then.
+
+What both save on the Mac isn't measured yet. `--mac-test h` has a line for each.
 
 ## Fourteenth round, and every idea read again
 `@saaf1`, 2026-12-27: go through all of Gemini's ideas again with what we know now. Its [fourteenth round](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND14.md) and the sixteen files before it were read in full by three readers, each with the Mac's numbers beside them. Claims about our code were checked in `night/speed` (3def1d62).

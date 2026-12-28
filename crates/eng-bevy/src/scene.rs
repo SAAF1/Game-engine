@@ -4,6 +4,7 @@ use crate::{
     character::Person,
     models::{Model, SceneStatus, Slice},
     shapes,
+    walls::{self, Hides, Hulls},
 };
 use bevy::image::{CompressedImageFormatSupport, CompressedImageFormats};
 use bevy::platform::collections::HashMap;
@@ -298,6 +299,10 @@ const HORIZON: f32 = 100_000.0;
 pub enum Crowd {
     #[default]
     OnlySeen,
+    /// Only those seen move, but Bevy keeps all meshes of the others up to date. To measure the difference.
+    HiddenUpToDate,
+    /// Those whom a ship's planks hide move as well, see [`crate::walls`]. To measure the difference.
+    BehindPlanksToo,
     /// Those in view too small to tell move in every picture as well. To measure the difference.
     SmallToo,
     /// Every man moves, with all his detail levels, as it was until 27 December 2026. To measure the difference.
@@ -309,8 +314,9 @@ pub enum Crowd {
 pub(crate) struct LeftOut;
 
 /// Hides people while neither they nor their shadows can be in the picture, and leaves them where they are: everything
-/// that moves with a man, about sixty bones, then costs nothing. The view is taken a little wider, so that he is in
-/// place and moving before he comes into it.
+/// that moves with a man, about sixty bones, then costs nothing. The planks of a ship
+/// hide him too, see [`crate::walls`]. The view is taken a little wider, so that he is in place and moving before he
+/// comes into it.
 #[allow(clippy::type_complexity)]
 pub(crate) fn place_things(
     (frame, origin, status, crowd): (Res<CurrentFrame>, Res<Origin>, Res<SceneStatus>, Res<Crowd>),
@@ -319,6 +325,7 @@ pub(crate) fn place_things(
     suns: Query<&GlobalTransform, With<DirectionalLight>>,
     lamps: Query<&PointLight>,
     spots: Query<(), With<SpotLight>>,
+    (hiding, mut hulls): (Query<(&Thing, &Hides), Without<LeftOut>>, Option<ResMut<Hulls>>),
 ) {
     let _time = crate::stats::time(0);
     let objects: HashMap<_, _> = frame.0.objects.iter().map(|now| (&now.name, now.value)).collect();
@@ -333,10 +340,20 @@ pub(crate) fn place_things(
         }
         _ => None,
     };
-    let seen = |feet: Vec3| {
+    let ships = hiding.iter().filter_map(|(thing, hides)| {
+        let Thing::Object(name) = thing else { return None };
+        let now = objects.get(name)?;
+        Some((hides, to_render(now.position, &origin), now.rotation.as_quat()))
+    });
+    let planks = view.is_some() && matches!(*crowd, Crowd::OnlySeen | Crowd::HiddenUpToDate | Crowd::SmallToo);
+    let mut around = hulls.as_mut().filter(|_| planks).map(|hulls| hulls.around(ships)).unwrap_or_default();
+    let mut seen = |feet: Vec3, turned: Quat| {
         let Some((eye, view)) = &view else { return true };
         let (middle, radius) = (feet + Vec3::Y * 0.9, 2.5 + 0.1 * eye.distance(feet));
-        view.reached(middle, radius, Vec3::ZERO) || suns.iter().any(|sun| view.reached(middle, radius, *sun.forward()))
+        let inside = view.reached(middle, radius, Vec3::ZERO);
+        let shadows = suns.iter().map(|sun| *sun.forward()).filter(|light| view.reached(middle, radius, *light));
+        (inside || shadows.clone().next().is_some())
+            && !walls::hidden(&mut around, feet, turned, inside.then_some(*eye), shadows)
     };
     for (thing, mut transform, mut shown, left_out) in &mut things {
         let (now, person) = match thing {
@@ -345,7 +362,7 @@ pub(crate) fn place_things(
         };
         let Some(now) = now else { continue };
         let place = to_render(now.position, &origin);
-        if left_out || person && !seen(place) {
+        if left_out || person && !seen(place, now.rotation.as_quat()) {
             shown.set_if_neq(Visibility::Hidden);
             continue;
         }
