@@ -1,0 +1,65 @@
+{
+  "name": "boat_hook",
+  "source": {
+    "file": "boat_hook.glb",
+    "bytes": 90000,
+    "unzippedBytes": 90000,
+    "nodes": 6,
+    "meshes": 6,
+    "vertices": 1799,
+    "triangles": 1950,
+    "attributes": 24,
+    "materials": 2,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "boat_hook.glb": {
+      "bytes": 90264,
+      "sha256": "4ef554541ba077648d008a243539ea8659124e5771e4ae78c295dad390ba4413"
+    },
+    "boat_hook.astc.glb": {
+      "bytes": 90268,
+      "sha256": "926daf85c28f69987fc0dc54471e42b12358fb25ef23a7efe4b9f1081944c530"
+    },
+    "boat_hook.model.ron": {
+      "bytes": 500,
+      "sha256": "8c7157cd186907b8b6bba1bb29bea69b8771e4128f847eb6f108c72f8977f329"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 2,
+      "minScreenHeight": 0.28
+    },
+    {
+      "nodes": 2,
+      "minScreenHeight": 0.09
+    },
+    {
+      "nodes": 2,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "iron",
+    "spar"
+  ],
+  "warnings": []
+}

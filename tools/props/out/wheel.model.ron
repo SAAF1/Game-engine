@@ -1,0 +1,16 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the recipe, not this file.
+(
+    gltf_path: "wheel.glb",
+    gltf_path_astc: "wheel.astc.glb",
+    lods: [
+        (nodes: ["copper_brass_LOD0", "iron_LOD0", "rope_LOD0", "spar_dark_LOD0", "spar_LOD0"], min_screen_height: 0.35),
+        (nodes: ["copper_brass_LOD1", "iron_LOD1", "rope_LOD1", "spar_dark_LOD1", "spar_LOD1"], min_screen_height: 0.12),
+        (nodes: ["copper_brass_LOD2", "iron_LOD2", "rope_LOD2", "spar_dark_LOD2", "spar_LOD2"], min_screen_height: 0.0),
+    ],
+    colliders: None,
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)

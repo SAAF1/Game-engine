@@ -1,0 +1,67 @@
+{
+  "name": "binnacle",
+  "source": {
+    "file": "binnacle.glb",
+    "bytes": 167576,
+    "unzippedBytes": 167576,
+    "nodes": 18,
+    "meshes": 18,
+    "vertices": 3283,
+    "triangles": 3040,
+    "attributes": 72,
+    "materials": 6,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "binnacle.glb": {
+      "bytes": 167712,
+      "sha256": "a939f373ff7f055afe7ec7866d7916eeafe7c16b1079311b756118e0d20e10eb"
+    },
+    "binnacle.astc.glb": {
+      "bytes": 167724,
+      "sha256": "e642951989fbcc85d89f13b9c68d1017c11b45825323b53fa3ddae7f5f65339a"
+    },
+    "binnacle.model.ron": {
+      "bytes": 717,
+      "sha256": "15ce22425956ee785e2b62f5a98f84dda1f142e93dacb58a24ff5e7392bdad21"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 6,
+      "minScreenHeight": 0.35
+    },
+    {
+      "nodes": 6,
+      "minScreenHeight": 0.12
+    },
+    {
+      "nodes": 6,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "canvas",
+    "copper",
+    "iron",
+    "spar"
+  ],
+  "warnings": []
+}

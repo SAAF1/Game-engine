@@ -1,0 +1,14 @@
+{
+  "source": "../../../../../../../../../tmp/props-ship-raw/pump.glb",
+  "name": "pump",
+  "forward": "-Z",
+  "lodScreenHeights": [
+    0.35,
+    0.12,
+    0.0
+  ],
+  "surfaces": {
+    "from": "../../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}

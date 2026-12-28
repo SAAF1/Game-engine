@@ -1,0 +1,67 @@
+{
+  "name": "wheel",
+  "source": {
+    "file": "wheel.glb",
+    "bytes": 228160,
+    "unzippedBytes": 228160,
+    "nodes": 15,
+    "meshes": 15,
+    "vertices": 4479,
+    "triangles": 5540,
+    "attributes": 60,
+    "materials": 5,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "wheel.glb": {
+      "bytes": 228320,
+      "sha256": "0d4160c14f3f077d0c1117c178aca98fe64d48c58b228fb0025077f8d766823f"
+    },
+    "wheel.astc.glb": {
+      "bytes": 228332,
+      "sha256": "bc7f42ebaa7a0ea61454c7ceb79085e1fd078914feecd7e628ef9159352f9dbc"
+    },
+    "wheel.model.ron": {
+      "bytes": 648,
+      "sha256": "a64d6c5179c041876c801fce16dc984cac18418a2be64bb785425b425141120d"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 5,
+      "minScreenHeight": 0.35
+    },
+    {
+      "nodes": 5,
+      "minScreenHeight": 0.12
+    },
+    {
+      "nodes": 5,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "copper",
+    "iron",
+    "rope",
+    "spar"
+  ],
+  "warnings": []
+}

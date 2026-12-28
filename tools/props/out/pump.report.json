@@ -1,0 +1,66 @@
+{
+  "name": "pump",
+  "source": {
+    "file": "pump.glb",
+    "bytes": 162584,
+    "unzippedBytes": 162584,
+    "nodes": 12,
+    "meshes": 12,
+    "vertices": 3219,
+    "triangles": 3574,
+    "attributes": 48,
+    "materials": 4,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "pump.glb": {
+      "bytes": 162732,
+      "sha256": "92b115a5d36c9545e4419c0e1997d5ab1c5b79c8aa01005010a8637dfe1a99da"
+    },
+    "pump.astc.glb": {
+      "bytes": 162740,
+      "sha256": "0d5301205396b3895e242ebee1636136f50f1fe07b3dec3431494d5353daedc9"
+    },
+    "pump.model.ron": {
+      "bytes": 583,
+      "sha256": "0bc12270a107d1fbea7f3ef82ff9fd63ad8dd32ccdc917fd2dbc4d2e74776676"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 4,
+      "minScreenHeight": 0.35
+    },
+    {
+      "nodes": 4,
+      "minScreenHeight": 0.12
+    },
+    {
+      "nodes": 4,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "deck",
+    "iron",
+    "spar"
+  ],
+  "warnings": []
+}

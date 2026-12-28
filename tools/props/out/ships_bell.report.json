@@ -1,0 +1,67 @@
+{
+  "name": "ships_bell",
+  "source": {
+    "file": "ships_bell.glb",
+    "bytes": 190064,
+    "unzippedBytes": 190064,
+    "nodes": 15,
+    "meshes": 15,
+    "vertices": 3666,
+    "triangles": 4598,
+    "attributes": 60,
+    "materials": 5,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "ships_bell.glb": {
+      "bytes": 190224,
+      "sha256": "503629c5b57547e7ca9c896caa086e891c4b41787a9b1c2647e683e8522a6b9f"
+    },
+    "ships_bell.astc.glb": {
+      "bytes": 190236,
+      "sha256": "d7f930f4f0ff007958f1603cb049857da7cd533ca9e22deafa6900bb2d6795f5"
+    },
+    "ships_bell.model.ron": {
+      "bytes": 661,
+      "sha256": "e8fc511692bd683e9680e7b0f72ffa7d219ffa36f6a8ab39f19b0f69fe0aed0e"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 5,
+      "minScreenHeight": 0.35
+    },
+    {
+      "nodes": 5,
+      "minScreenHeight": 0.12
+    },
+    {
+      "nodes": 5,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "copper",
+    "iron",
+    "rope",
+    "spar"
+  ],
+  "warnings": []
+}
