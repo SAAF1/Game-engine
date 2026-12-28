@@ -1,0 +1,63 @@
+# One water: a trial
+
+**State:** trial, begun 2026-12-28. Nothing here replaces [WATER-ABOARD](./WATER-ABOARD.md) until the trial has been measured on the Mac, seen in motion and accepted by `@saaf1`.
+
+`@saaf1`, 2026-12-28: "It feels like the water is a mishmash of different systems that haven't been well integrated. I expected a giant vat of individual pieces of liquid that can be pulled apart, in which case they start acting like individual particles: turned into foam or spray, or residue on walls or rocks or deck, thrown in the air when the forces of nature dictate that. Instead: a sheet that moves up and down, some of its pixels turned white, then another system slapped on for occasional spray. The foam is not even 3D."
+
+That is what the code does. Sea, foam's pattern, spray, sheet over the rail, water on deck and wet film each decide alone what to show. They only look at the same waves.
+
+## The idea
+**Water is one stuff with an amount, a speed and some air in it. It changes its form, it is never made up.** What enters one form has left another, with its speed. One book is kept for all of it.
+
+`@saaf1`, the same day: "Calculate when forces would cause particles to separate from the sheet and render just those? Dynamically add and subtract from the sheet? ... mega molecules that dynamically break into those thousand pieces when visible ... mega batch calculations ... alter how often you calculate different parts ... predictions, work done seconds in advance in batches."
+
+[Chentanez and Müller (2010)](https://matthias-research.github.io/pages/publications/hfFluid.pdf) did the first part in real time: what a sheet can't show (breaking waves, waterfalls, splashes) turns into pieces, and both sides trade mass and momentum.
+
+| Size | What it is | Worked out |
+|---|---|---|
+| **Sheet** | All water that hangs together: the sea, and the water on a deck (`Basin`) | By formula (sea), in fixed steps (deck) |
+| **Loose layer** | The top few centimetres of the sheet, near things that matter: loose water, air, speed for each place. Where foam lives and where all pieces are born and die | Few times a second far off, 30 near |
+| **Lump** | 0.1 to 1 m³ torn off at once, with one path, one spin, one amount of air. **The truth**: the same whether somebody looks or not | A few hundred at most, in one batch |
+| **Pieces** | What a lump looks like up close: 10 to 1,000 for each, by how large it is on screen. They spread, thin into threads and drops, and always add up to their lump | On the graphics card, from the lump and the time alone. Nothing kept |
+| **Liquid** | Pieces that push on each other | Only in blocks of about 1 m that are awake: dense water that is no longer a sheet, near the eye (over the rail, against a mast, down a hatch) |
+| **Film** | What is too thin for any of these | On surfaces |
+
+### When water tears off
+Never "because it's windy". Each has a number behind it:
+- **A crest breaks** when water at its top runs at over about 0.85 of the crest's own speed ([Barthelemy and others](https://arxiv.org/abs/1508.06002), measured for deep water).
+- **It is thrown** when a hull, rock or falling thing meets the surface faster than the water can get out of the way. How much: the water that was in the way.
+- **It falls** when there is nothing under it: past a rail, a hatch's edge, a scupper.
+- **Wind takes it** off a thin crest when its push beats the pull of the surface.
+
+What tears off is **taken out of the sheet**: the crest is lower there, by a dent laid over the waves. Where it lands, the sheet gets it back, with a ring, and its air becomes foam. The dent of open sea may fill up by itself within seconds; on a deck every liter is counted.
+
+### Why it can be cheap
+1. **Water in the air needs no calculation of its pushes.** Drops hardly touch each other, so a lump's path is worked out once, when it is born, and the card finds any moment of it from a formula.
+2. **We know the sea ahead.** Its waves are formulas, so where and when crests will break can be found seconds early, a bit in each picture. For ships about a second ahead (`blows.rs` does this today), corrected as they move.
+3. **Everything sleeps** until something tears.
+4. **Each at its own pace.** Lumps are born at 30 looks a second and drawn at every picture. Loose layer far off: 5 a second. Deck water: 30 when shallow and slow, if one sees no difference. The big sheet gains little from this: on the Mac its cost is coloring it, not moving it.
+5. **Finer only where seen.** Pieces and liquid follow the camera. Lumps, amounts and pushes never do, or a man would be knocked over only when somebody looks.
+
+## Who builds what
+One plain struct joins them, written first: **`Lump`** (place, speed, spin, amount, air, born when, from what). It belongs to `eng-ocean`, which doesn't know Bevy.
+
+| | Thread | First result |
+|---|---|---|
+| **Tearing, landing and the book** | Swell | A crest that breaks at sea: water leaves the sheet, flies, lands and leaves foam. With a test that the book balances |
+| **Close up** | Liquid | The box of pushing pieces, as begun. Then only the blocks that are awake, fed by lumps and giving back lumps |
+| **On deck** | Splash, after the flood | `Basin` takes lumps in, and gives them out at rails, hatches and scuppers |
+| **What stays behind** | Deck | The film, fed by all of these |
+
+**The same rules everywhere:** today's spray, splashes, bow wave, sheet over the rail and foam's pattern each go out as this takes their place. No sixth system beside five others.
+
+## The trial: one crest and one wave
+Storm. A crest breaks beside the ship, and a wave comes over the rail, crosses the deck round the mast, and pours down the hatch. 10 s, one film.
+
+**On the Mac:** the whole of it, and pushing pieces alone at 50,000, 100,000 and 200,000.
+
+**Accepted if:** it costs at most 3 ms at 2560 × 1440 on the M1 Pro after taking away what it replaces, holds for 10 minutes without gaining or losing water on deck, and `@saaf1` sees the film and finds it liquid. **If pushing pieces cost too much,** lumps with their pieces go on without them.
+
+## Rules
+- Plain inputs: walls, sea level and speed at the border, pull and turning, water poured in. It knows neither ship nor weather. A waterfall, a bucket or a giant's splash uses the same thing.
+- What physics and the game need to know (weight aboard, push on a man) may not wait for the graphics card. The trial says where it comes from: `Basin` as now, or numbers read back a few pictures late.
+- Off by default. Nothing that works today is removed before the decision.

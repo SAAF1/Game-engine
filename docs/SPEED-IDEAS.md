@@ -452,6 +452,8 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 - **The sea of four ships, piece by piece** ([job 42](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/42-four-ships-and-their-sea), 3 rounds): without it the picture takes 5.3 ms less. Waves standing still save 2.9, half of that in the depth pass; one flat color 2.1; no holes under the ships 0.5. So what a wave costs for each point of the mesh comes first, then its color. The switch "nothing beyond 1.5 km" drew a gray sheet: its times mean nothing.
 - **The new water on deck** ([job 43](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/43-new-water-on-deck)): times still climb over five minutes, from 14.0 to 19.7 ms in `breeze` and from 16.3 to 20.2 in `storm`. Leaving out the old wet film gives back 1.3 and 2.3 of it, so most of the climb has another cause: the new surface or damp planks. Splash has since taken out the old pools and made water that left really go away. To be timed again.
 - **Job 44 measured almost nothing**: after a merge one water shader was refused, so whatever left a piece out never got ready. Draw one picture and look for refused shaders before sending a job.
+- **The beach with water on deck** ([job 45](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/45-cheaper-last-steps)): 23.0 ms at first, 33.9 as the ship nears the land. Foam takes 1.6 to 1.9, light shining through crests up to 2.2, any light 1.8, air 1, everything else under 0.7. The whole sea in one color saves 8.7. Joining or skipping the last steps of finishing the picture is slower here, so both go.
+- **It still climbs** ([job 46](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/46-does-it-still-climb)): over six minutes `breeze` goes from 14.2 to 18.9 ms and `storm` from 17.1 to 19.2. Leaving out deck water, wet hulls, spray, wakes or foam doesn't change that. In the same runs the deck fills with water that shouldn't be there.
 - **The last steps at full width** (same job, `breeze` at 3456×1944): 21.9 ms in all. Glow, tones and sharpness in one step save 0.2 (0.8 of the card), small pictures only stretched and not joined 2.2 (3.1 of the card), no last steps at all 7.0. Joining the pictures is the largest piece.
 - **What made a picture slower with the minutes:** the old water on deck, 0.6 to 5 ms in a storm, 0 to 4.7 in a breeze (jobs 40 and 42). Nothing else grows. The new water replaces it.
 - **Why `breeze` gets slower while it runs:** the old water on deck. It costs 0.0 to 0.5 ms in the first minutes and 4.7 after about five, as much as the whole picture loses (13.9 to 18.7). Wet hulls, spray, wakes and foam don't grow. It is being replaced ([WATER-ABOARD](specs/WATER-ABOARD.md)); what replaces it may cost only what one can see of it.
@@ -614,6 +616,14 @@ So **these two columns can't be compared with runs from before that day**, only 
 | 7, rings of drops | They already end where a pixel is 3 cm wide. The small ones can't be seen from 1.8 cm on, but that is about 26 m away at the Mac's size, farther than one's own deck reaches | Nothing. Built, and taken out again unmeasured |
 
 No saving here was timed on a real graphics card yet.
+
+## Twentieth round: playing at full screen
+At 3456×1944 glow, tones, smooth edges and sharpness take 5.4 to 5.5 ms, whatever share of the dots is drawn ([job 39](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour)).
+
+- **Fewer full-size steps** (`--last-steps`): `apart` has five (joining, glow, tones, sharpness, copy), `in-join` three, `to-screen` two. One is not possible, because sharpness needs the finished colors of the pixels around it. Glow is made from the last joined picture and so comes one picture late.
+- **Measure whole frames.** Straight to the screen, waiting for the screen lands in the last mark. An interface drawn on the same camera would be lost with `to-screen`; there is none yet.
+- **Bench:** parts R (`in-join`) and S (`to-screen`).
+- **Stepped ropes at 25% of the dots** came from far rain, not from the pattern of shifts. The [table of the night task](../collab/tasks/TASK-night-water.md) has numbers and pictures. With every dot drawn, far rain still eats a little of their edges.
 
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
