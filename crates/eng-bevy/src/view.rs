@@ -19,6 +19,7 @@ use crate::{
     water::{LooseWater, Moments, RaysFirst, SeaWork, WaterMirror},
 };
 use bevy::{
+    ecs::system::NonSendMarker,
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
     math::DVec2,
     prelude::*,
@@ -26,7 +27,7 @@ use bevy::{
         CursorGrabMode, CursorOptions, MonitorSelection, PresentMode, PrimaryWindow, WindowMode, WindowPosition,
         WindowResolution,
     },
-    winit::WinitSettings,
+    winit::{WINIT_WINDOWS, WinitSettings},
 };
 use eng_core::{DQuat, DVec3};
 use eng_sim::SimApi;
@@ -72,20 +73,47 @@ fn own_screen() -> Option<(DVec2, f64)> {
     None
 }
 
-/// Puts a window round a place, not on a numbered screen: Bevy makes the first window before it knows any screens, and
-/// then takes the main one.
-fn put_round(window: &mut Window, (middle, scale): (DVec2, f64)) {
+/// Takes the hidden window to a place and shows it there. macOS pulls every window that is made or shown elsewhere back
+/// to the main screen, but not one that was moved while hidden.
+#[derive(Resource)]
+struct Goes {
+    /// Its upper left corner, in pixels.
+    place: IVec2,
+    fills: bool,
+}
+
+/// The upper left corner for a window round a place.
+fn corner_round(window: &Window, (middle, scale): (DVec2, f64)) -> IVec2 {
     let size = DVec2::new(window.width().into(), window.height().into());
     // With a scale of its own the window's size is in pixels already.
     let size = window.resolution.scale_factor_override().map_or(size, |own| size * f64::from(own) / scale);
-    window.position = WindowPosition::At(((middle - size / 2.0) * scale).round().as_ivec2());
+    ((middle - size / 2.0) * scale).round().as_ivec2()
 }
 
-/// Fills the screen the window is on, once it is there.
-fn fill_later(mut window: Single<&mut Window, With<PrimaryWindow>>, mut pictures: Local<u32>) {
+fn go(
+    window: Single<(Entity, &mut Window), With<PrimaryWindow>>,
+    goes: Res<Goes>,
+    mut pictures: Local<u32>,
+    mut exit: MessageWriter<AppExit>,
+    // Only the main thread knows where a window really is.
+    _: NonSendMarker,
+) {
+    let (entity, mut window) = window.into_inner();
     *pictures += 1;
-    if *pictures == 5 {
-        window.mode = WindowMode::BorderlessFullscreen(MonitorSelection::Current);
+    let is_there = || {
+        let place = WINIT_WINDOWS.with_borrow(|all| all.get_window(entity)?.outer_position().ok());
+        place.is_some_and(|place| (IVec2::new(place.x, place.y) - goes.place).abs().max_element() < 200)
+    };
+    match *pictures {
+        2 => window.position = WindowPosition::At(goes.place),
+        5 | 8 if !is_there() => {
+            error!("the window doesn't go to the computer's own screen, so it stays closed");
+            window.visible = false;
+            exit.write(AppExit::error());
+        }
+        5 => window.visible = true,
+        12 if goes.fills => window.mode = WindowMode::BorderlessFullscreen(MonitorSelection::Current),
+        _ => {}
     }
 }
 
@@ -112,11 +140,11 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         // Not the current screen: a window that isn't there yet has none.
         pace.set_up(&mut window, MonitorSelection::Primary);
     }
-    let fills = screen.is_some() && window.mode != WindowMode::Windowed;
-    if let Some(screen) = screen {
-        window.mode = WindowMode::Windowed;
-        put_round(&mut window, screen);
-    }
+    let goes = screen.map(|screen| {
+        window.visible = false;
+        let fills = std::mem::replace(&mut window.mode, WindowMode::Windowed) != WindowMode::Windowed;
+        Goes { place: corner_round(&window, screen), fills }
+    });
     let cinema = cinema(scene.look.as_deref(), path, sim.scenario(), look.light)?;
     let mut app = App::new();
     if let Some(cinema) = cinema {
@@ -146,8 +174,8 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     })
     .insert_resource(Moments(3))
     .insert_resource(data);
-    if fills {
-        app.add_systems(Update, fill_later);
+    if let Some(goes) = goes {
+        app.insert_resource(goes).add_systems(Update, go);
     }
     let time = start.map_or(from, |(time, _)| time);
     if around {
@@ -289,10 +317,8 @@ mod tests {
         // A laptop below a larger screen, both with two pixels to a step.
         let screen = (DVec2::new(1000.0, 1700.0), 2.0);
         let mut window = Window { resolution: WindowResolution::new(1280, 720), ..default() };
-        put_round(&mut window, screen);
-        assert_eq!(window.position, WindowPosition::At(IVec2::new(720, 2680)));
+        assert_eq!(corner_round(&window, screen), IVec2::new(720, 2680));
         window.resolution = WindowResolution::new(2560, 1440).with_scale_factor_override(1.0);
-        put_round(&mut window, screen);
-        assert_eq!(window.position, WindowPosition::At(IVec2::new(720, 2680)));
+        assert_eq!(corner_round(&window, screen), IVec2::new(720, 2680));
     }
 }

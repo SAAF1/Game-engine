@@ -15,7 +15,7 @@ import bevy_pbr::render::{
 };
 import super::splash::{left_by, Left, Mark};
 @if(GRID)
-import super::rise::{Rises, RISE_REACH, STATIONS, rise_at, rise_station};
+import super::rise::{Rises, RISE_REACH, STATIONS, behind_edge, rise_at, rise_station, unevenness};
 @if(!PREPASS_PIPELINE)
 import super::lamplight::lamp_glints;
 import super::breaker::{boil, topple, Curl, LIP, NO_CURL};
@@ -629,7 +629,31 @@ fn risen(at: vec3<f32>) -> f32 {
         let m = u32(there.x);
         highest = max(highest, rise_at(up, grid.rises.each[i].sides[m], grid.rises.each[i].sides[m + 1u], there.y, first, apart));
     }
-    return highest;
+    if highest <= 0.0 {
+        return 0.0;
+    }
+    return highest * unevenness(at.xz);
+}
+
+/// Whether an edge hides raised water: it stands inside of it and no higher.
+@if(GRID)
+fn behind_an_edge(at: vec3<f32>) -> bool {
+    for (var i = 0u; i < grid.rises.count; i++) {
+        let p = (grid.rises.each[i].ship_from_render * vec4(at, 1.0)).xyz;
+        let first = grid.rises.each[i].first;
+        let apart = grid.rises.each[i].apart;
+        if abs(p.x) > grid.rises.each[i].widest || p.z < first || p.z > first + apart * f32(STATIONS - 1u) {
+            continue;
+        }
+        let near = rise_station(p.z, first, apart);
+        let n = u32(near.x);
+        let a = grid.rises.each[i].sides[n];
+        let b = grid.rises.each[i].sides[n + 1u];
+        if behind_edge(p, a, b, grid.rises.each[i].tops[n], grid.rises.each[i].tops[n + 1u], near.y) {
+            return risen(at) > 0.05;
+        }
+    }
+    return false;
 }
 
 @if(CORNERS)
@@ -2805,7 +2829,10 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     if !see_through(seen) {
         discard;
     }
-    if ships.inside || covered_by_patch(in) {
+    var hidden = ships.inside || covered_by_patch(in);
+    @if(GRID && !FROM_DEPTH)
+    hidden = hidden || behind_an_edge(in.world);
+    if hidden {
         @if(!KEEP_EVERY_PIXEL)
         discard;
     }
@@ -3127,7 +3154,8 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     @if(!SEA_NO_SHADOWS)
     pbr.flags = MESH_FLAGS_SHADOW_RECEIVER_BIT;
     // A crest seen edge-on can show a sliver of its back, which isn't a view from under water.
-    if front || to_eye.y > 0.0 {
+    // But a steep back is: that of water which stands higher than the eye against a side.
+    if (front || to_eye.y > 0.0) && dot(normal, to_eye) > -0.15 {
         pbr.world_normal = normal;
         pbr.N = facing(normal, to_eye);
     } else {

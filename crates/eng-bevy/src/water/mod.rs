@@ -699,7 +699,8 @@ impl Plugin for WaterPlugin {
                     .in_set(aboard_surface::Refreshed)
                     .in_set(SceneSet::Draw)
                     .run_if(resource_exists::<Prepared>),
-            );
+            )
+            .add_systems(Update, rise::stand.after(update).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>));
     }
 }
 

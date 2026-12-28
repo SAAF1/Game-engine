@@ -1,6 +1,6 @@
 // Works out a wind's sea once per picture, on spokes around the eye. See `view_grid.rs`.
 
-import super::rise::{Rises, RISE_REACH, STATIONS, rise_at, rise_station};
+import super::rise::{Rises, RISE_REACH, STATIONS, rise_at, rise_station, unevenness};
 
 struct Wave {
     direction: vec2<f32>,
@@ -467,7 +467,10 @@ fn risen(at: vec3<f32>) -> f32 {
         let m = u32(there.x);
         highest = max(highest, rise_at(up, grid.rises.each[i].sides[m], grid.rises.each[i].sides[m + 1u], there.y, first, apart));
     }
-    return highest;
+    if highest <= 0.0 {
+        return 0.0;
+    }
+    return highest * unevenness(at.xz);
 }
 
 @compute @workgroup_size(8, 8)
