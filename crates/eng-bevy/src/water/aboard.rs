@@ -407,6 +407,7 @@ pub fn build(app: &mut App) {
     app.add_plugins(MaterialPlugin::<WetFilm>::default()).init_resource::<Wetted>().init_resource::<WetFilms>();
     app.init_resource::<Poured>();
     super::aboard_surface::build(app);
+    super::over_rail::build(app);
 }
 
 /// Shows the film on ships that have something wet on deck, and only there.

@@ -219,7 +219,7 @@ impl Plugin for SplashPlugin {
 #[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Throw;
 
-fn wind_over(data: &SceneData) -> Vec2 {
+pub(super) fn wind_over(data: &SceneData) -> Vec2 {
     data.sea.as_ref().and_then(|sea| sea.wind.as_ref()).map_or(Vec2::ZERO, |wind| {
         let (sin, cos) = wind.heading_deg.to_radians().sin_cos();
         (DVec2::new(sin, -cos) * wind.wind_speed_10m).as_vec2()

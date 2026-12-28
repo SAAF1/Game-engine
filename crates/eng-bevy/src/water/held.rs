@@ -241,7 +241,7 @@ fn land(basin: &mut Basin, shape: &Shape, pour: &Pour, time: f64) {
 
 /// What a wave that burst against the side throws over the rail. If the sea itself stands above that, it comes in by
 /// itself.
-fn thrown(blow: &Blow, wind: DVec2) -> Option<Pour> {
+pub(super) fn thrown(blow: &Blow, wind: DVec2) -> Option<Pour> {
     let comes = blow.comes(wind).filter(|_| blow.over == 0.0)?;
     // What struck each metre of the side: as high as the sea stood there, as fast as they met, for as long as it presses.
     // It is thrown up more and more slowly, so this part is still fast enough for the rail.
