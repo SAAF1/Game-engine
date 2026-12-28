@@ -256,7 +256,7 @@ type HazeView = (
     &'static DynamicUniformIndex<HazeTerms>,
 );
 
-pub(super) fn draw(
+pub fn draw(
     view: ViewQuery<HazeView>,
     pipelines: Res<PipelineCache>,
     views: Res<ViewUniforms>,

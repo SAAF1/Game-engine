@@ -229,9 +229,12 @@ struct Varyings {
     /// Where the same water was when the last picture was drawn.
     @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
     @location(5) before: vec3<f32>,
-    /// `Floor.share`. Where it is 0 everywhere in a triangle, the ground can't show through.
+    /// `Floor.share`.
     @if(CORNERS)
     @location(6) share: f32,
+    /// See `shows`. Where it is 0 at all corners of a triangle, the depth prepass draws it.
+    @if(CORNERS)
+    @location(7) shows: f32,
 }
 
 @if(!SPRAY)
@@ -278,7 +281,7 @@ fn vertex(in: Vertex) -> Varyings {
             out.place = in.position.xz * SQUARE_CELLS;
             out.cell = out.place;
             @if(PREPASS_PIPELINE)
-            if hidden_from_depth(square_rest(part, in.position.xz)) {
+            if hidden_from_depth(floor_at(square_rest(part, in.position.xz)).share) {
                 out.position = NOWHERE;
                 return out;
             }
@@ -294,7 +297,7 @@ fn vertex(in: Vertex) -> Varyings {
                 return out;
             }
             @if(PREPASS_PIPELINE)
-            if hidden_from_depth(corner_place(u32(in.position.z), u32(in.position.x))) {
+            if hidden_from_depth(shows_at(u32(in.position.z), u32(in.position.x))) {
                 out.position = NOWHERE;
                 return out;
             }
@@ -303,6 +306,7 @@ fn vertex(in: Vertex) -> Varyings {
         out.world = here.world;
         out.rest = here.rest;
         out.share = here.share;
+        out.shows = here.shows;
         out.position = position_world_to_clip(out.world);
         @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
         out.before = here.before;
@@ -367,6 +371,7 @@ struct Corner {
     /// Where the same water was when the last picture was drawn.
     before: vec3<f32>,
     share: f32,
+    shows: f32,
 }
 
 @if(CORNERS)
@@ -390,6 +395,38 @@ fn corner_place(n: u32, spoke: u32) -> vec2<f32> {
     return grid.eye.xz + way.z * way.xy;
 }
 
+/// How much of the ground's light comes through still water, at the slant it is seen from. Waves don't change it, so
+/// nothing flickers while they pass.
+fn comes_through(place: vec2<f32>, ground: Floor) -> f32 {
+    let deep = max(sea.level - ground.height, 0.0);
+    let to_eye = normalize(sea.eye - vec3(place.x, min(sea.level, sea.eye.y - 0.01), place.y));
+    // As for `hides` in `fragment`.
+    let down = sqrt(1.0 - (1.0 - to_eye.y * to_eye.y) / 1.77);
+    return ground.share * exp(-0.9 * deep * (1.0 + 1.0 / down) * 0.5);
+}
+
+/// Water that lets less than this through counts as solid.
+const UNSEEN_GROUND: f32 = 0.01;
+
+/// Above 0 where water has to be drawn over the ground: it shows through, or a wave may curl over.
+@if(CORNERS)
+fn shows(place: vec2<f32>, ground: Floor) -> f32 {
+    @if(SEA_NO_BEACH || SEA_BEACH_OVER) {
+        return ground.share;
+    }
+    // A little further than the squares reach.
+    if ground.share <= 0.0 || distance(place, sea.eye.xz) < sea.shore.curls + 1.0 {
+        return ground.share;
+    }
+    return max(comes_through(place, ground) - UNSEEN_GROUND, 0.0);
+}
+
+@if(CORNERS)
+fn shows_at(n: u32, spoke: u32) -> f32 {
+    let place = corner_place(n, spoke);
+    return shows(place, floor_at(place));
+}
+
 /// Whether the ground can show through any triangle at this corner.
 @if(CORNERS)
 fn shore_beside(n: u32, spoke: u32) -> bool {
@@ -402,13 +439,13 @@ fn shore_beside(n: u32, spoke: u32) -> bool {
     if grid.corners.searched == 0u && far_from_shore(n0, n, s0, spoke) {
         return false;
     }
-    return floor_at(corner_place(n, spoke)).share > 0.0
-        || floor_at(corner_place(n0, spoke)).share > 0.0
-        || floor_at(corner_place(n + 1u, spoke)).share > 0.0
-        || floor_at(corner_place(n, s0)).share > 0.0
-        || floor_at(corner_place(n, spoke + 1u)).share > 0.0
-        || floor_at(corner_place(n0, s0)).share > 0.0
-        || floor_at(corner_place(n + 1u, spoke + 1u)).share > 0.0;
+    return shows_at(n, spoke) > 0.0
+        || shows_at(n0, spoke) > 0.0
+        || shows_at(n + 1u, spoke) > 0.0
+        || shows_at(n, s0) > 0.0
+        || shows_at(n, spoke + 1u) > 0.0
+        || shows_at(n0, s0) > 0.0
+        || shows_at(n + 1u, spoke + 1u) > 0.0;
 }
 
 /// Whether shallow water is further away than any neighbour of a corner. Most of the sea is, and this takes one look
@@ -433,11 +470,11 @@ fn far_from_shore(n0: u32, n: u32, s0: u32, spoke: u32) -> bool {
     return max(max(out.x, out.y), away) > 1.01 * furthest * sea.shore.nodes_per_metre + 0.01;
 }
 
-/// Whether the ground shows through all triangles at a corner that would rest at `rest`: `see_through` then leaves out
-/// each of their pixels, so the prepass has nothing to draw.
+/// Whether `see_through` leaves out each pixel of all triangles at a corner with this `shows`, so that the prepass has
+/// nothing to draw. It has to be the same number as in `Corner`, or neither pass draws the water there.
 @if(CORNERS)
-fn hidden_from_depth(rest: vec2<f32>) -> bool {
-    return grid.corners.twice == 0u && floor_at(rest).share > 0.0;
+fn hidden_from_depth(shows: f32) -> bool {
+    return grid.corners.twice == 0u && shows > 0.0;
 }
 
 /// The water at a corner of the mesh, with the shore's own waves in place of the simulation's where it is shallow. Those
@@ -448,10 +485,10 @@ fn corner(n: u32, spoke: u32) -> Corner {
     let ground = floor_at(at);
     if ground.share >= 1.0 {
         let world = shore_water(at, ground);
-        return Corner(world, at, world, 1.0);
+        return Corner(world, at, world, 1.0, shows(at, ground));
     }
     let hit = sea_at_corner(n, spoke);
-    var here = Corner(hit.world, hit.rest, hit.world, ground.share);
+    var here = Corner(hit.world, hit.rest, hit.world, ground.share, shows(at, ground));
     @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
     here.before = hit.world - sea.since * water_motion(hit);
     if ground.share > 0.0 {
@@ -509,6 +546,7 @@ fn corners_surface(rest: vec2<f32>) -> Corner {
         rest,
         one.before * near + two.before * to_d + three.before * to_third,
         1.0,
+        1.0,
     );
 }
 
@@ -523,7 +561,7 @@ fn square_rest(part: u32, at: vec2<f32>) -> vec2<f32> {
 fn square_corner(part: u32, at: vec2<f32>) -> Corner {
     let rest = square_rest(part, at);
     let ground = floor_at(rest);
-    var here = Corner(shore_water(rest, ground), rest, vec3(0.0), ground.share);
+    var here = Corner(shore_water(rest, ground), rest, vec3(0.0), ground.share, ground.share);
     here.before = here.world;
     if ground.share < 1.0 {
         here.world = mix(raise(rest, SQUARE / SQUARE_CELLS, false), here.world, ground.share);
@@ -708,7 +746,7 @@ fn see_through(in: Varyings) -> bool {
 
 @if(CORNERS)
 fn see_through(in: Varyings) -> bool {
-    return in.share > 0.0;
+    return in.shows > 0.0;
 }
 
 /// Traced water draws all of the sea by itself.
@@ -1165,6 +1203,8 @@ fn from_depth(eye: vec3<f32>, ray: vec3<f32>, pixel: vec4<f32>, turn: f32) -> Hi
     let t = view.clip_from_view[3][2] / max(drawn_before(pixel, 0u), 1e-12) / ahead;
     var water: Look;
     let hit = water_at(eye, ray, t, &water);
+    @if(FROM_DEPTH_ASHORE)
+    lift_ashore(hit, pixel, &water);
     // GPUs put a pixel far from a triangle that is seen edge-on, which shows at crests far away. From there the ray
     // goes on to the water.
     let off = hit.world.y - grid.level - water.height;
@@ -1173,6 +1213,8 @@ fn from_depth(eye: vec3<f32>, ray: vec3<f32>, pixel: vec4<f32>, turn: f32) -> Hi
         return hit;
     }
     let better = water_at(eye, ray, max(t + off / closing, 0.0), &water);
+    @if(FROM_DEPTH_ASHORE)
+    lift_ashore(better, pixel, &water);
     let still_off = better.world.y - grid.level - water.height;
     if abs(still_off) < abs(off) {
         return better;
@@ -1202,6 +1244,28 @@ fn water_at(eye: vec3<f32>, ray: vec3<f32>, t: f32, water: ptr<function, Look>) 
     var drift = vec2(0.0);
     *water = look(cell, eye, ray.xz / flat_part, x, t, &drift, 3);
     return Hit(true, points[0].side >= 0.0, at, at.xz - (*water).moved - drift, (*water).slope, ring, x, cell.turn);
+}
+
+/// Puts the shore's own waves in place of the simulation's, as `corner` does.
+@if(FROM_DEPTH_ASHORE && DEPTH_PREPASS && !PREPASS_PIPELINE)
+fn lift_ashore(hit: Hit, pixel: vec4<f32>, water: ptr<function, Look>) {
+    let ground = floor_at(hit.world.xz);
+    if ground.share <= 0.0 {
+        return;
+    }
+    let own = sea.level + swash(hit.world.xz, ground, 0.0).height - grid.level;
+    (*water).height = mix((*water).height, own, ground.share);
+    (*water).slope = lies(pixel);
+}
+
+/// How the mesh slopes in this pixel, from the depth prepass.
+@if(FROM_DEPTH_ASHORE && DEPTH_PREPASS && !PREPASS_PIPELINE)
+fn lies(pixel: vec4<f32>) -> vec2<f32> {
+    @if(NORMAL_PREPASS && !MULTISAMPLED) {
+        let up = 2.0 * textureLoad(normal_prepass_texture, vec2<i32>(pixel.xy), 0).xyz - 1.0;
+        return -up.xz / max(up.y, 0.05);
+    }
+    return vec2(0.0);
 }
 
 /// Leaves out what lies behind something.
@@ -2539,6 +2603,9 @@ fn spread_in(world: vec3<f32>, normal: vec3<f32>, at: vec4<f32>, body: vec3<f32>
 
 // ---------------------------------------------------------------- Picture
 
+/// What water ashore writes as the alpha of its normal. The texture has two bits for it.
+const ASHORE_MARK: f32 = 1.0 / 3.0;
+
 /// What solid water writes as its alpha, see `specialize` in `mod.rs`. With a shore, blending adds it up.
 @if(!PREPASS_PIPELINE)
 fn solid() -> f32 {
@@ -2583,7 +2650,13 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         return picture;
     }
     @if(FROM_DEPTH && NORMAL_PREPASS && DEPTH_PREPASS && !MULTISAMPLED)
-    if textureLoad(normal_prepass_texture, vec2<i32>(seen.position.xy), 0).a > 0.5 {
+    let marked = textureLoad(normal_prepass_texture, vec2<i32>(seen.position.xy), 0).a;
+    @if(FROM_DEPTH_ASHORE && NORMAL_PREPASS && DEPTH_PREPASS && !MULTISAMPLED)
+    let other = marked < 0.5 * ASHORE_MARK || marked > 0.5;
+    @if(FROM_DEPTH && !FROM_DEPTH_ASHORE && NORMAL_PREPASS && DEPTH_PREPASS && !MULTISAMPLED)
+    let other = marked > 0.5 * ASHORE_MARK;
+    @if(FROM_DEPTH && NORMAL_PREPASS && DEPTH_PREPASS && !MULTISAMPLED)
+    if other {
         discard;
         return picture;
     }
@@ -2594,9 +2667,13 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     @if(TRACED && DEPTH_PREPASS && GRID && !TRACED_TWICE)
     let hit = trace_again(view.world_position, ray, seen.position);
     @if(TRACED || (FROM_DEPTH && DEPTH_PREPASS))
-    let dx = reach(hit, view.world_position, ray, turn_x) * finer;
+    var lying = hit;
+    @if(FROM_DEPTH_ASHORE && DEPTH_PREPASS)
+    lying.slope = lies(seen.position);
     @if(TRACED || (FROM_DEPTH && DEPTH_PREPASS))
-    let dy = reach(hit, view.world_position, ray, turn_y) * finer;
+    let dx = reach(lying, view.world_position, ray, turn_x) * finer;
+    @if(TRACED || (FROM_DEPTH && DEPTH_PREPASS))
+    let dy = reach(lying, view.world_position, ray, turn_y) * finer;
     @if(TRACED) {
         if !hit.found {
             discard;
@@ -2609,6 +2686,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     @if(FROM_DEPTH && DEPTH_PREPASS) {
         in.world = hit.world;
         in.rest = hit.rest;
+        @if(FROM_DEPTH_ASHORE) {
+            in.rest = mix(hit.rest, hit.world.xz, floor_at(hit.world.xz).share);
+        }
         in.position = position_world_to_clip(hit.world);
         in.position = vec4(seen.position.xy, in.position.z / in.position.w, in.position.w);
         front = hit.above;
@@ -2734,9 +2814,14 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         let trail = left * smoothstep(0.62 - 0.45 * left, 0.95 - 0.35 * left, patchy);
         // The first of the water pushes a thick roll of foam up the beach. It stays behind as a thread.
         let climbing = 1.0 - smoothstep(0.6, 1.0, here.since / RISING);
-        roll = (1.0 - smoothstep(0.03, mix(0.06, 0.14, climbing), depth + 0.05 * (noise(in.rest + carried, 2.0) - 0.5))) * mix(0.35, 1.0, climbing) * ground.share;
+        @if(!FROM_DEPTH) {
+            roll = (1.0 - smoothstep(0.03, mix(0.06, 0.14, climbing), depth + 0.05 * (noise(in.rest + carried, 2.0) - 0.5))) * mix(0.35, 1.0, climbing) * ground.share;
+        }
         surf = ground.share * max(here.broken * max(front * (0.7 + 0.3 * noise(in.rest, 0.5)), 0.08 + 0.8 * trail), 0.95 * roll);
+        // Water that is colored from the depth is too deep for a roll or film, and too far away for curls.
+        @if(!FROM_DEPTH)
         fall = falling(in.rest, ground, here);
+        @if(!FROM_DEPTH)
         if any(fall.moved != vec2(0.0)) {
             let at = shore_water(in.rest, ground);
             let to_east = shore_water(in.rest + vec2(step, 0.0), ground_east) - at;
@@ -2783,8 +2868,12 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         slope += rough * (vec2(lumps(place + vec2(lump, 0.0)), lumps(place + vec2(0.0, lump))) - lumps(place)) / lump;
     }
     // A thin film lies as the ground does and follows every pebble, as in `wet.wesl`.
+    @if(!FROM_DEPTH)
     let film = ground.share * (1.0 - smoothstep(0.02, 0.1, depth)) * (1.0 - roll);
+    @if(FROM_DEPTH)
+    let film = 0.0;
     var filled = 0.0;
+    @if(!FROM_DEPTH)
     if film > 0.0 {
         // Where it fills the gaps between them, it is smooth and mirrors the sky.
         filled = filled_at(in.rest + sea.noise_origin);
@@ -2847,7 +2936,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     var froth = Foam(0.0, 0.0, vec2(0.0), 0.0);
     @if(!SEA_NO_FOAM)
     var froth = foam(in.rest + carried + ground.way * fall.longer, max(max(open_sea, surf), passed.foam), old, dx + along * dot(dx, ground.way), dy + along * dot(dy, ground.way));
-    @if(!SEA_NO_FOAM)
+    @if(!SEA_NO_FOAM && !FROM_DEPTH)
     if fall.heap > 0.0 {
         let on_lumps = foam(in.world.xz - downhill * in.world.y, surf, 0.0, across.xz - downhill * across.y, upward.xz - downhill * upward.y);
         let lumpy = smoothstep(0.0, 0.4, fall.heap);
@@ -2887,8 +2976,16 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     // Mostly by how deep it is here without waves: a trough in front of a crest would otherwise look like a hole.
     let usual = max(sea.level - ground.height, 0.0) + 0.1;
     let murk = 1.0 - exp(-0.9 * (mix(max(depth, 0.0), min(usual, 2.5 * max(depth, 0.0)), 0.7) + 5.0 * beyond * smoothstep(0.1, 0.5, usual)) * (1.0 + 1.0 / down) * 0.5);
+    @if(!CORNERS || SEA_BEACH_OVER)
+    let faint = 1.0;
+    // Water that lets even less through is drawn as if it were solid. No edge shows where it begins.
+    @if(CORNERS && !SEA_BEACH_OVER)
+    let faint = smoothstep(1.5 * UNSEEN_GROUND, 4.0 * UNSEEN_GROUND, comes_through(in.rest, ground));
     // Behind a falling sheet lies more water, not the ground.
-    let hides = select(max(max(mix(1.0, murk, ground.share), bubbles), smoothstep(0.0, 0.5, fall.clear + fall.heap)), 1.0, to_eye.y <= 0.0);
+    @if(FROM_DEPTH)
+    let hides = 1.0;
+    @if(!FROM_DEPTH)
+    let hides = select(max(max(1.0 - faint * ground.share * (1.0 - murk), bubbles), smoothstep(0.0, 0.5, fall.clear + fall.heap)), 1.0, to_eye.y <= 0.0);
 
     var pbr = pbr_input_new();
     pbr.frag_coord = in.position;
@@ -3012,13 +3109,22 @@ fn fragment(seen: Varyings) -> PrepassOutput {
     }
     @if(NORMAL_PREPASS)
     // Everything else writes an alpha of 1. So `from_depth` knows what is water.
-    out.normal = vec4(normal * sign(normal.y) * 0.5 + 0.5, 0.0);
+    out.normal = vec4(normal * sign(normal.y) * 0.5 + 0.5, ashore_mark(seen));
     @if(MOTION_VECTOR_PREPASS) {
         let now = view.unjittered_clip_from_world * vec4(in.world, 1.0);
         let before = previous_view_uniforms.unjittered_clip_from_world * vec4(in.before, 1.0);
         out.motion = (now.xy / now.w - before.xy / before.w) * vec2(0.5, -0.5);
     }
     return out;
+}
+
+/// Water with waves of the shore's own has another color shader, see `once.rs`.
+@if(PREPASS_PIPELINE && PREPASS_FRAGMENT)
+fn ashore_mark(in: Varyings) -> f32 {
+    @if(CORNERS && !SEA_NO_BEACH && !SEA_BEACH_OVER) {
+        return select(0.0, ASHORE_MARK, in.share > 0.0);
+    }
+    return 0.0;
 }
 
 /// A hair further away than the picture's own depth, so that rounding never hides water behind itself.

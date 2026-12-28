@@ -1,8 +1,8 @@
 //! How many beads each piece gets: the nearer, the more. Water that lies or can't be seen needs none. The water stays
 //! the same, only its grain changes.
 
-use super::{Moment, drawer::View};
-use bevy::math::UVec3;
+use super::{Moment, field::Field};
+use bevy::math::Vec3;
 use eng_ocean::pieces::Piece;
 
 /// Beads are counted and moved in fours.
@@ -18,35 +18,41 @@ pub struct Without {
     pub hidden: bool,
 }
 
+/// Who gets how many.
+#[derive(Clone, Copy, Debug)]
+pub struct Asks {
+    pub eye: Vec3,
+    /// 1 long.
+    pub ahead: Vec3,
+    pub without: Without,
+    /// How many times as many as usual everyone wishes for.
+    pub wishes: f32,
+    /// About how many there may be in all.
+    pub room: u32,
+}
+
 /// How many a piece would like. It goes on smoothly.
-fn wish(piece: &Piece, eye: View, without: Without) -> f32 {
-    let off = piece.place - eye.eye;
-    let ahead = eye.at - eye.eye;
-    if off.dot(ahead) < -0.3 * ahead.length() {
+fn wish(piece: &Piece, asks: &Asks) -> f32 {
+    let off = piece.place - asks.eye;
+    if off.dot(asks.ahead) < -0.3 {
         return 0.0;
     }
     let near = 4.0 / off.length().max(0.1);
-    let falls = if without.lying { 1.25 * (1.0 - piece.rests) } else { 1.0 - 0.85 * piece.rests };
+    let falls = if asks.without.lying { 1.25 * (1.0 - piece.rests) } else { 1.0 - 0.85 * piece.rests };
     (64.0 * near * near.sqrt()).clamp(2.0, 64.0) * falls.min(1.0)
 }
 
 /// Each entry is four beads: the slot in the low 20 bits, which four in the next 4, how many fours its piece has, less
-/// one, in the next 4. Not more than about `room` beads in all, except that every piece that is seen keeps four.
-pub fn handfuls(
-    moment: &Moment,
-    (cells, cell): (UVec3, f32),
-    view: View,
-    without: Without,
-    wishes: f32,
-    room: u32,
-) -> Vec<u32> {
+/// one, in the next 4. Not more than about `Asks::room` in all, except that every piece that is seen keeps four.
+pub fn handfuls(moment: &Moment, field: &Field, asks: &Asks) -> Vec<u32> {
     const FOURS: f32 = (MOST / HANDFUL) as f32;
+    let Asks { without, room, .. } = *asks;
     let wished: Vec<f32> = (moment.pieces.iter())
         .map(|piece| {
-            let at = (piece.place / cell).as_uvec3();
-            let hidden = without.hidden && moment.waters[(at.x + cells.x * (at.y + cells.y * at.z)) as usize].deep;
-            let wish = if hidden { 0.0 } else { wish(piece, view, without) };
-            if without.lying && wish < 1.0 { 0.0 } else { (wish * wishes / HANDFUL as f32).clamp(1.0, FOURS) }
+            let at = (piece.place / field.room.cell).as_uvec3();
+            let hidden = without.hidden && field.waters[field.room.index(at)].deep;
+            let wish = if hidden { 0.0 } else { wish(piece, asks) };
+            if without.lying && wish < 1.0 { 0.0 } else { (wish * asks.wishes / HANDFUL as f32).clamp(1.0, FOURS) }
         })
         .collect();
     // Everyone keeps one four, and what they want above that is shared out.

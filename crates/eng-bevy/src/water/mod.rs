@@ -77,6 +77,7 @@ use std::sync::Arc;
 use view_grid::{GridTerms, Spacings, TOO_ROUGH, ViewGrid};
 use wake::WakeTerm;
 
+pub use beads::{LooseTrail, LooseWater};
 pub use blows::Moments;
 pub use close_up::CloseUp;
 pub use held::{Below, Down, Loose};
@@ -193,13 +194,12 @@ pub enum SeaPiece {
     Ages,
     /// The shortest ripples, only near the eye.
     Finest,
-    /// The shader of its own that the open sea has, without anything about shores. Without it both have the same one.
-    OwnShader,
+    /// Water at a shore that is too deep for the ground to show is colored by [`once`] too. Without it all of that water
+    /// is drawn over the ground, with triangles.
+    DeepShore,
     /// Like [`Self::Color`], but only the open sea where [`once`] colors it.
     OpenColor,
-    /// Like [`Self::Color`], but only the water that the ground shows through.
-    BeachColor,
-    /// The water that the ground shows through, only on [`corners`]' mesh.
+    /// The water with waves of the shore's own, only on [`corners`]' mesh.
     Beach,
     /// The sun in single points, and all of its path on far water.
     Glints,
@@ -228,7 +228,8 @@ impl SeaPiece {
         (Self::Glints, "SEA_NO_GLINTS"),
     ];
     /// The same for the mesh's corners.
-    const CORNERS: [(Self, &str); 2] = [(Self::Depth, "SEA_NO_DEPTH"), (Self::Beach, "SEA_NO_BEACH")];
+    const CORNERS: [(Self, &str); 3] =
+        [(Self::Depth, "SEA_NO_DEPTH"), (Self::Beach, "SEA_NO_BEACH"), (Self::DeepShore, "SEA_BEACH_OVER")];
     /// Bevy's names for what only its own shader does.
     const BEVYS: [(Self, &str); 2] = [(Self::Sky, "ENVIRONMENT_MAP"), (Self::Air, "DISTANCE_FOG")];
 }
@@ -269,6 +270,8 @@ struct WaterMaterial {
     only_depth: bool,
     /// And this one only after it.
     from_depth: bool,
+    /// Of those, the one for water with waves of the shore's own.
+    ashore: bool,
     #[uniform(0)]
     sea: SeaTerms,
     /// Every ship's interior, see [`hulls`].
@@ -362,6 +365,7 @@ struct WaterKey {
     corners: bool,
     /// Water has its color from what the depth prepass found, see [`once`].
     from_depth: bool,
+    ashore: bool,
     /// Only where there is a shore is water see-through.
     shore: bool,
     /// Everything else is already drawn.
@@ -379,6 +383,7 @@ impl From<&WaterMaterial> for WaterKey {
             grid: material.grid.exists() && !material.added_up_per_pixel,
             corners: material.corners && !material.from_depth,
             from_depth: material.from_depth,
+            ashore: material.ashore,
             // Blending would mix up what the checks measure.
             shore: material.sea.shore.exists() && material.sea.show_depth == 0 && !material.from_depth,
             only_shore: material.sea.shore.exists() && material.only_depth && !material.from_depth,
@@ -485,7 +490,10 @@ impl Material for WaterMaterial {
         {
             fragment.shader_defs.push("WITHOUT_SECOND_LOOK".into());
         }
+        // The ground shows through nothing there. A card keeps room for the longest way through a shader, also where it
+        // takes a short one.
         if !key.bind_group_data.shore
+            && !key.bind_group_data.ashore
             && let Some(fragment) = &mut descriptor.fragment
         {
             fragment.shader_defs.push("SEA_NO_SHORE".into());
@@ -501,7 +509,12 @@ impl Material for WaterMaterial {
             }
         }
         let gone = SeaPiece::CORNERS.iter().filter(|(piece, _)| without & piece.bit() != 0);
-        descriptor.vertex.shader_defs.extend(gone.map(|(_, name)| (*name).into()));
+        for (_, name) in gone {
+            descriptor.vertex.shader_defs.push((*name).into());
+            if let Some(fragment) = &mut descriptor.fragment {
+                fragment.shader_defs.push((*name).into());
+            }
+        }
         // The surface can be seen from below too.
         descriptor.primitive.cull_mode = None;
         // Shallow water lets the ground shine through. Bevy draws materials with holes after all solid ones, so
@@ -519,18 +532,11 @@ impl Material for WaterMaterial {
             };
             target.blend = Some(BlendState { alpha, ..BlendState::PREMULTIPLIED_ALPHA_BLENDING });
         }
-        let WaterKey { traced, grid, corners, from_depth, only_shore, .. } = key.bind_group_data;
+        let WaterKey { traced, grid, corners, from_depth, ashore, only_shore, .. } = key.bind_group_data;
         let colored = !descriptor.label.as_ref().is_some_and(|label| label.contains("prepass"));
-        if let Some(fragment) = descriptor.fragment.as_mut().filter(|_| colored) {
-            let without = |piece: SeaPiece| without & piece.bit() != 0;
-            // The ground shows through nothing there. A card keeps room for the longest way through a shader, also
-            // where it takes a short one.
-            if from_depth && !without(SeaPiece::OwnShader) && key.bind_group_data.shore {
-                fragment.shader_defs.push("SEA_NO_SHORE".into());
-            }
-            if without(if from_depth { SeaPiece::OpenColor } else { SeaPiece::BeachColor }) {
-                fragment.shader_defs.push("SEA_FLAT".into());
-            }
+        let flat = from_depth && !ashore && without & SeaPiece::OpenColor.bit() != 0;
+        if let Some(fragment) = descriptor.fragment.as_mut().filter(|_| colored && flat) {
+            fragment.shader_defs.push("SEA_FLAT".into());
         }
         if from_depth && colored {
             once::over_everything(descriptor);
@@ -540,6 +546,7 @@ impl Material for WaterMaterial {
             ("GRID", grid),
             ("CORNERS", corners),
             ("FROM_DEPTH", from_depth),
+            ("FROM_DEPTH_ASHORE", ashore),
             ("ONLY_SHORE", only_shore && colored),
         ];
         for (name, _) in ways.iter().filter(|(_, wanted)| *wanted) {
@@ -784,6 +791,7 @@ fn spawn(
         corners: false,
         only_depth: false,
         from_depth: false,
+        ashore: false,
         added_up_per_pixel: false,
         mirror,
         ripples_0,
@@ -809,8 +817,10 @@ fn spawn(
     commands.spawn(spray::spray(&mut meshes, &mut sprays, sea, interiors, lace));
     let (sea, patch) = (meshes.add(grid::sea_mesh()), meshes.add(grid::patch_mesh()));
     let through_spyglass = materials.get(&material).expect("just added").clone();
-    let seen = WaterMaterial { from_depth: true, ..materials.get(&material).expect("just added").clone() };
-    once::spawn(&mut commands, &mut meshes, materials.add(seen));
+    for ashore in [false, true].into_iter().take(1 + prepared.floor.is_some() as usize) {
+        let seen = WaterMaterial { from_depth: true, ashore, ..through_spyglass.clone() };
+        once::spawn(&mut commands, &mut meshes, materials.add(seen), ashore);
+    }
     commands.spawn((
         Unseen,
         MeshTag::new(UNSEEN),
@@ -878,6 +888,7 @@ pub struct SeaDrawn(pub &'static str);
 #[derive(Default)]
 struct Drawn {
     pictures: u32,
+    since_start: u32,
     /// The simulated time that the ripples were worked out for.
     ripples_at: Option<f64>,
 }
@@ -1031,16 +1042,22 @@ fn update(
             other.without,
             (other.corners, other.only_depth),
         ) = wanted;
-        let seen = materials.add(WaterMaterial { from_depth: true, ..other.clone() });
-        whole.iter_mut().for_each(|(.., mut material)| material.0 = seen.clone());
+        for (_, part, _, mut material) in &mut whole {
+            material.0 = materials.add(WaterMaterial { from_depth: true, ashore: part.ashore, ..other.clone() });
+        }
         let other = materials.add(other);
         water.iter_mut().for_each(|(.., mut material, _)| material.0 = other.clone());
     }
     *once = Once::default();
-    for (entity, mut visibility, material) in &mut whole {
-        visibility.set_if_neq(if from_depth { Visibility::Inherited } else { Visibility::Hidden });
-        once.color = Some(entity);
-        if from_depth && let Some(mut material) = materials.get_mut(&material.0) {
+    drawn.since_start = drawn.since_start.saturating_add(1);
+    let deep_shore = only_depth && work.without & (SeaPiece::DeepShore.bit() | SeaPiece::Beach.bit()) == 0;
+    // At first also where no shore is in view, so that its shader is ready.
+    let ashore = deep_shore && (shore_in_view || drawn.since_start < SPYGLASS_FIRST);
+    for (entity, part, mut visibility, material) in &mut whole {
+        let shown = if part.ashore { ashore } else { from_depth };
+        visibility.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
+        once.color[part.ashore as usize] = Some(entity);
+        if shown && let Some(mut material) = materials.get_mut(&material.0) {
             material.sea = terms.clone();
             material.grid = view_grid.place;
         }

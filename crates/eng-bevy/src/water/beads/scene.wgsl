@@ -24,3 +24,17 @@ fn wood(corner: Corner) -> @location(0) vec4f {
     color *= 0.5 + 0.6 * max(dot(corner.normal, eye.sun.xyz), 0.0);
     return vec4f(color * select(1.0, 0.5, at.y < 1.79), 1.0);
 }
+
+// Behind all.
+@fragment
+fn heaven(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
+    let size = vec2f(2.0 / (eye.sun.w / eye.at.w) * vec2f(eye.right.w, eye.up.w));
+    return vec4f(sky(normalize(way(eye, (pixel.xy / size * 2.0 - 1.0) * vec2f(1.0, -1.0)))), 1.0);
+}
+
+// A plain one, for trials without an engine.
+fn sky(way: vec3f) -> vec3f {
+    let high = clamp(way.y, 0.0, 1.0);
+    let above = mix(vec3f(0.62, 0.68, 0.72), vec3f(0.22, 0.33, 0.46), pow(high, 0.6));
+    return mix(vec3f(0.08, 0.07, 0.06), above, smoothstep(-0.15, 0.05, way.y));
+}

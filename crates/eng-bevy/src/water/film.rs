@@ -57,6 +57,7 @@ impl Plugin for FilmPlugin {
         embedded_asset!(app, "film.wesl");
         aboard::build(app);
         super::close_up::build(app);
+        super::beads::build(app);
         app.add_plugins(MaterialPlugin::<FilmMaterial>::default())
             .init_resource::<Films>()
             .init_resource::<Blows>()
@@ -69,7 +70,7 @@ impl Plugin for FilmPlugin {
             .init_resource::<Spouts>()
             .add_systems(
                 Update,
-                (dress, blows::feel, soak, held::carry, aboard::wet, aboard::show)
+                (dress, blows::feel, soak, held::carry.run_if(not(super::beads::instead)), aboard::wet, aboard::show)
                     .chain()
                     .in_set(Soak)
                     .in_set(SceneSet::Draw)

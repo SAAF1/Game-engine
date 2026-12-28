@@ -184,7 +184,7 @@ fn motion(before: &Pose, after: &Pose) -> Motion {
 }
 
 /// What was felt in a hull over the steps between two moments, on average.
-fn felt<'a>(path: impl IntoIterator<Item = &'a Arc<Passed>>, name: &str, [from, to]: [f64; 2]) -> Option<Felt> {
+pub fn felt<'a>(path: impl IntoIterator<Item = &'a Arc<Passed>>, name: &str, [from, to]: [f64; 2]) -> Option<Felt> {
     let poses: Vec<Pose> = (path.into_iter())
         .filter(|step| step.time > from - 2.5 * DT && step.time < to + 0.5 * DT)
         .filter_map(|step| step.pose(name))
