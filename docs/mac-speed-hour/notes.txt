@@ -638,3 +638,13 @@ Job 46, does it still climb (b62521e3)
 - Pictures (job46-does-it-still-climb.jpg; left breeze, right storm; about 50 s, 193 s and the end): the water itself looks good now, the best so far. But there is far too much of it in a light breeze: dry at 50 s, waist-deep at 193 s, up to the man's chest or higher at the end, and heaped above the rail. The open hatch stays a dry hole with water standing around it like a wall. At the end of the storm the spray is long white streaks across the picture.
 
 The loop on the Mac ended after job 46, a little after 10 PM as planned. No job is running and no new one will be started until the owner says so.
+
+The loop runs again: started 22:47, for 2 hours.
+
+Job 48, loose water (a6d47363)
+- It ran to the end: exit code 0, no errors, no heat, no swap. No pictures, because it has no window.
+- 3 ms isn't reached by any size measured. The smallest, 50 000 pieces, takes 7.57 ms moved and drawn (6.75 to move when sorted, 0.20 to draw).
+- Worked out, NOT measured: the time grows about evenly, near 0.14 ms for each 1000 pieces on top of 0.51 for the cells alone. So 3 ms would be about 18 000 pieces. A run with 10 000, 20 000 and 30 000 would settle it.
+- Moving is nearly all of it; drawing as plain balls is 0.20 to 1.40 ms. Sorting saves 18 to 25 % against mixed up.
+- The Mac's screen was off and locked during this job. It needs no window, so I don't expect that to matter, but I haven't compared it with the screen on. The screen is on and unlocked again since about 23:00.
+- Waiting for job 47.
