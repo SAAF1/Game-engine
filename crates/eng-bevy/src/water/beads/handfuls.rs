@@ -23,14 +23,14 @@ pub struct Asks {
 }
 
 /// How many a piece would like. It goes on smoothly.
-fn wish(piece: &Piece, asks: &Asks) -> f32 {
+fn wish(piece: &Piece, lies: f32, asks: &Asks) -> f32 {
     let off = piece.place - asks.eye;
     if off.dot(asks.ahead) < -0.3 {
         return 0.0;
     }
     let near = 4.0 / off.length().max(0.1);
     // What lies has a level.
-    (64.0 * near * near.sqrt()).clamp(2.0, 64.0) * (1.25 * (1.0 - piece.rests)).min(1.0)
+    (64.0 * near * near.sqrt()).clamp(2.0, 64.0) * (1.25 * (1.0 - lies)).min(1.0)
 }
 
 /// Each entry is four beads: the slot in the low 20 bits, which four in the next 4, how many fours its piece has, less
@@ -40,9 +40,8 @@ pub fn handfuls(moment: &Moment, field: &Field, asks: &Asks) -> Vec<u32> {
     let room = asks.room;
     let wished: Vec<f32> = (moment.pieces.iter())
         .map(|piece| {
-            let at = (piece.place / field.room.cell).as_uvec3();
-            let inside = field.waters[field.room.index(at)].deep;
-            let wish = if inside { 0.0 } else { wish(piece, asks) };
+            let inside = field.waters[field.cell_of(piece)].deep;
+            let wish = if inside { 0.0 } else { wish(piece, field.lies(piece), asks) };
             if wish < 1.0 { 0.0 } else { (wish * asks.wishes / HANDFUL as f32).clamp(1.0, FOURS) }
         })
         .collect();
