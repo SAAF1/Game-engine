@@ -1,4 +1,4 @@
-job 73-what-the-picture-waits-for
-commit b9b8dfae260ba3334bf80b574686403c8107c6b2
-note Four normal ships, 400 men each. The new thing in the text is what the render thread did and how long the graphics card stood idle between two pictures. No pictures needed.
-scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test h
+job 74-beach-water-only-where-needed
+commit bca5e809b7a9c0183624de8489e14ef937c71ca4
+note Four savings at the beach, each switched off once. Please also look beside the ship at about 37 and 39 s of the ride: the thin slit that was there should be gone.
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test g
