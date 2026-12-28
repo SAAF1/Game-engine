@@ -152,8 +152,6 @@ pub struct SeaWork {
     pub whole_wakes: bool,
     /// The triangles of the mesh go around in whole rings, instead of in strips of [`grid::STRIP`].
     pub whole_rings: bool,
-    /// Waves are added up also for the mesh's spare corners, which lie past the last ring or spoke that is used.
-    pub spare_corners: bool,
     /// Where the ground shows through the water, the mesh is drawn in the depth pass too, which leaves out all of it.
     pub beach_twice: bool,
     /// Every corner of the mesh looks for shallow water around it, instead of only those near some.
@@ -981,7 +979,6 @@ fn update(
             );
             (view_grid.place.corners, view_grid.corners) = (corners, Arc::new(rings));
             let corners = &mut view_grid.place.corners;
-            corners.spare = work.spare_corners as u32;
             (corners.twice, corners.searched) = (work.beach_twice as u32, work.shore_everywhere as u32);
         }
         let eye = view.eye.as_dvec3() + origin.0;

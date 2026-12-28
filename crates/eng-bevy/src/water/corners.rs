@@ -93,8 +93,6 @@ pub struct CornerTerms {
     pub rings: u32,
     /// Corners in each ring.
     pub spokes: u32,
-    /// 1 if waves are added up also for corners past those.
-    pub spare: u32,
     /// 1 if the depth pass draws triangles that the ground shows through, only to leave out each of their pixels.
     pub twice: u32,
     /// 1 if every corner looks for shallow water at all of its neighbours, however far away it is.
@@ -103,7 +101,7 @@ pub struct CornerTerms {
 
 impl Default for CornerTerms {
     fn default() -> Self {
-        Self { turns: [Vec4::ZERO; MOST_SPOKES / 4], rings: 0, spokes: 0, spare: 0, twice: 0, searched: 0 }
+        Self { turns: [Vec4::ZERO; MOST_SPOKES / 4], rings: 0, spokes: 0, twice: 0, searched: 0 }
     }
 }
 

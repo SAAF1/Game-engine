@@ -437,24 +437,25 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 
 ## Four ships and 400 men, on the Mac
 ### Where the time goes, and how to 60 a second
-Goal: 16.7 ms, all 400 men, 2560×1440, best quality. Now **22.4** ([job 53, part 2](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/53-climb-and-larger-ships), middle of three rounds, wet decks with 10 to 34 m³ on them):
+Goal: 16.7 ms, all 400 men, 2560×1440, best quality. Now **19.5** ([job 59](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/59-four-ships-points) and [job 61, part 2](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/61-resting-men), middle of three rounds). It was 22.1 before the two savings below:
 
 | | ms | What we know of it |
 |---|---|---|
-| **Graphics card** | **21.4** | At 1280×720 still 17.6, so pixels are the small part |
-| Ships, men, sea, sky | 9.4 | The new water on deck is in here. In `breeze` this step goes from 5 or 6 dry to 10 with 19 m³ |
-| Depth and normals | 6.7 | Working out the waves is in here |
-| The end: glow, tones, smooth edges, joining, far rain | 3.4 | 1.5 at 1280×720 |
+| **Graphics card** | **18.7** | At 1280×720 still 15.8, so pixels are the small part |
+| Ships, men, sea, sky | 8.3 | The new water on deck is in here. In `breeze` this step goes from 5 or 6 dry to 10 with 19 m³ |
+| Depth and normals | 5.0 | Working out the waves is in here |
+| The end: glow, tones, smooth edges, joining, far rain | 3.5 | 1.5 at 1280×720 |
 | Sky light, reflections, corner shading | 1.1 | |
-| Choosing what is drawn, shadows | 0.5 | |
-| **Main thread** | **15.0** | 10.8 without men. It was 11.5 in job 42; nobody knows yet what grew |
+| Choosing what is drawn, shadows | 1.1 | |
+| **Main thread** | **14.1** | 9.6 without men. It was 11.5 in job 42. See below |
 
-What goes away with a part left out: the sea 5.3 (waves alone about 3), all men 3.1, rain, haze and glow about 0.7 each. The main thread runs beside the card, so it only counts once the card gets below 15.
+What goes away with a part left out: the sea 5.3 (waves alone about 3), all men 1.7, rain, haze and glow about 0.7 each. The main thread runs beside the card, so it only counts once the card gets below 15.
 
-**Three savings that keep the picture. Not yet timed on the Mac;** `--mac-test r` takes each back and then all, with the beach's two below. A card remembers the last few points it worked out, and a triangle that shares them is cheaper:
-1. **The sea's triangles in strips of 8**, not in whole rings of 600 and more. Counted with a memory of 16 points: each is worked out 1.1 times, not twice.
-2. **No waves for the sea mesh's spare corners.** The mesh grows in steps, so it has up to 1.2 times too many each way.
-3. **Triangles of models in a better order** (`reuse.rs`, done while loading). The points of the sailor's face were worked out 4.2 times each, now 1.3. The ship keeps its own order: it would save little, and other drops would fall from it.
+**Two savings that keep the picture: 22.1 → 19.6 ms** ([job 59](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/59-four-ships-points)). `--mac-test r` takes each back and then all, with the beach's two below. A card remembers the last few points it worked out, and a triangle that shares them is cheaper:
+1. **The sea's triangles in strips of 8**, not in whole rings of 600 and more: 1.1 ms of the picture, 0.8 of the card. Counted with a memory of 16 points: each is worked out 1.1 times, not twice.
+2. **Triangles of models in a better order** (`reuse.rs`, done while loading): 1.8 and 1.2 ms. The points of the sailor's face were worked out 4.2 times each, now 1.3. The ship keeps its own order: it would save little, and other drops would fall from it.
+
+Tried and taken out: no waves for the sea mesh's spare corners. It saved nothing, if anything it cost 0.5 ms.
 
 Checked here at 30 s from three cameras: old and new differ only where two runs of the old one do, in the moving sea.
 
@@ -470,7 +471,7 @@ Three views at the beach, old against new: water at most 3 of 255 apart, dry lan
 
 | Scene | Yesterday morning | Now | As wide as the screen, 3456×1944 |
 |---|---|---|---|
-| `battle_four_ships`, 400 men | 37.1 ms | **19.4** | 26.5 (29.7 before the join) |
+| `battle_four_ships`, 400 men | 37.1 ms | **19.5** | 26.5 (29.7 before the join) |
 | `storm`, one ship | 24.8 | **16.9** | not measured |
 | `breeze` | 23.0 | **14.3 to 15.1** | 21.8 (24.7 before) |
 | `live_sunset`, near a shore | 20.5 | **15.6**, 3.9 of it the sea | not measured |
