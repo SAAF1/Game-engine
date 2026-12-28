@@ -4,6 +4,9 @@
 @group(0) @binding(1) var one: texture_2d<f32>;
 @group(0) @binding(2) var two: texture_2d<f32>;
 @group(0) @binding(3) var three: texture_2d<f32>;
+// Speed times how full it is, and that.
+@group(0) @binding(4) var flow: texture_3d<f32>;
+@group(0) @binding(5) var smoothly: sampler;
 
 // The farthest of those it stands for, so that nothing seen is lost.
 @fragment
@@ -108,9 +111,10 @@ fn along(at: vec2i, far: f32, by: vec2i) -> vec3f {
 }
 
 struct Shape {
-    // The normal, and how much of the pixel it covers.
+    // The part of the normal to the right and upward in the picture, how much of the pixel the water covers, and how fast
+    // it goes, see `pattern`.
     @location(0) shape: vec4f,
-    // Metres of water, air, how much it lies.
+    // Metres of water, air, how much it lies, and the other way that it goes.
     @location(1) water: vec4f,
 }
 
@@ -134,5 +138,8 @@ fn shape(@builtin(position) pixel: vec4f) -> Shape {
     let round = normalize(eye.right.xyz * turned.x + eye.up.xyz * turned.y - eye.ahead.xyz * toward);
     normal = normalize(round + 0.9 * (1.0 - lie) * normal);
     let cover = max(smoothstep(0.1, 0.24, skin.x * (1.0 - lie)), min(lying.w * skin.x, 1.0));
-    return Shape(vec4f(normal, cover), vec4f(skin.w, skin.z / skin.x, lie, 0.0));
+    let cell = textureSampleLevel(flow, smoothly, (eye.at.xyz + place(at, far)) / eye.room.xyz, 0.0);
+    let goes = pattern(cell.xyz / max(cell.w, 0.02));
+    let turns = vec2f(dot(normal, eye.right.xyz), dot(normal, eye.up.xyz));
+    return Shape(vec4f(turns, cover, goes.x), vec4f(skin.w, skin.z / skin.x, lie, goes.y));
 }

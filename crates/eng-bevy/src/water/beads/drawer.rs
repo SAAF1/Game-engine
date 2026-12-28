@@ -60,6 +60,8 @@ pub struct Around {
     pub far: TextureView,
     /// See `Shape` in `skin.wgsl`, [`HALF`].
     pub shapes: [TextureView; 2],
+    /// See `open.rs`.
+    pub opens: TextureView,
 }
 
 /// How loose water behaves.
@@ -328,7 +330,7 @@ impl Drawer {
             })
         };
         let written = BufferUsages::STORAGE | BufferUsages::COPY_DST;
-        let eye = empty("eye", 160, BufferUsages::UNIFORM | BufferUsages::COPY_DST);
+        let eye = empty("eye", 176, BufferUsages::UNIFORM | BufferUsages::COPY_DST);
         let rules = empty("rules", 64, BufferUsages::UNIFORM | BufferUsages::COPY_DST);
         let pieces = empty("pieces", slots as u64 * PIECE, written);
         // Every piece may keep four beads however little room there is.
@@ -473,6 +475,16 @@ impl Drawer {
             (4, BindingResource::TextureView(&around.copy)),
             (5, BindingResource::TextureView(&around.sky)),
             (6, BindingResource::Sampler(&self.smoothly)),
+            (7, BindingResource::TextureView(&around.opens)),
+        ];
+        let flow = self.flow.create_view(&Default::default());
+        let shape = vec![
+            (0, self.eye.as_entire_binding()),
+            (1, BindingResource::TextureView(&around.far)),
+            (2, BindingResource::TextureView(one)),
+            (3, BindingResource::TextureView(two)),
+            (4, BindingResource::TextureView(&flow)),
+            (5, BindingResource::Sampler(&self.smoothly)),
         ];
         let groups = Groups {
             smaller: make.filters(&filters.smaller, eye, &[&around.depth]),
@@ -481,7 +493,7 @@ impl Drawer {
             join: make.filters(&filters.join, eye, &[front, one]),
             across: make.filters(&filters.across, eye, &[&around.far, one, two]),
             down: make.filters(&filters.down, eye, &[far, one, two]),
-            shape: make.filters(&filters.shape, eye, &[&around.far, one, two]),
+            shape: make.group(&filters.shape.get_bind_group_layout(0), shape),
             drops: make.group(&self.drops.get_bind_group_layout(0), drops),
         };
         self.around = Some((around, groups));
@@ -496,6 +508,7 @@ impl Drawer {
         let [wide, high] = [clip_from_view.x_axis.x, clip_from_view.y_axis.y].map(|scale| 1.0 / scale);
         let coarse = self.spares.coarse as f32;
         let near = clip_from_view.w_axis.z;
+        let room = self.field.room.cells.as_vec3() * self.field.room.cell;
         let mut numbers = to_clip.to_cols_array().to_vec();
         let pixel = 2.0 * coarse * high / size.y;
         let rest = [
@@ -508,7 +521,11 @@ impl Drawer {
         numbers.extend(rest.iter().flat_map(|v| v.to_array()));
         queue.write_buffer(&self.eye, 0, &bytes(numbers));
         // Smoothing over frames moves the picture by less than a pixel.
-        queue.write_buffer(&self.eye, 148, &bytes([clip_from_view.z_axis.x, clip_from_view.z_axis.y, light]));
+        queue.write_buffer(
+            &self.eye,
+            148,
+            &bytes([clip_from_view.z_axis.x, clip_from_view.z_axis.y, light, room.x, room.y, room.z]),
+        );
     }
 
     fn around(&self) -> &(Around, Groups) {

@@ -4,20 +4,21 @@
 //! measurements run it without Bevy.
 
 mod drawer;
-//mod engine;
+mod engine;
 mod field;
-//mod hand;
+mod hand;
 mod handfuls;
 mod level;
+mod open;
 mod stage;
 #[cfg(test)]
 mod tests;
 pub mod timing;
 mod tray;
 
-//pub(crate) use engine::build;
-//pub use engine::LooseWater;
-//pub use hand::Kept;
+pub use engine::LooseWater;
+pub(crate) use engine::{build, instead};
+pub use hand::LooseTrail;
 
 use bevy::math::Vec3;
 use eng_ocean::pieces::{Piece, Tank, Water};

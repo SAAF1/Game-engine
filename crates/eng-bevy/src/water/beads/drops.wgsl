@@ -8,6 +8,8 @@
 @group(0) @binding(4) var scene: texture_2d<f32>;
 @group(0) @binding(5) var sky: texture_cube<f32>;
 @group(0) @binding(6) var smoothly: sampler;
+// See open.rs.
+@group(0) @binding(7) var opens: texture_3d<f32>;
 
 struct Corner {
     @builtin(position) place: vec4f,
@@ -56,7 +58,8 @@ fn corner(@builtin(vertex_index) which: u32, @builtin(instance_index) i: u32) ->
     let longer = 1.0 + long / size;
     out.shows = vec3f(pow(bead.drop / size, 2.0) / sqrt(longer), unpack4x8snorm(bead.kinds).x, longer);
     out.lies = vec4f(share * vec2f(textureDimensions(scene_depth)), on);
-    out.white = 0.85 * textureSampleLevel(sky, smoothly, vec3f(0.0, 1.0, 0.0), 0.0).rgb * eye.now.w;
+    let open = textureSampleLevel(opens, smoothly, bead.place / eye.room.xyz, 0.0).w;
+    out.white = 0.85 * open * textureSampleLevel(sky, smoothly, vec3f(0.0, 1.0, 0.0), 0.0).rgb * eye.now.w;
     return out;
 }
 

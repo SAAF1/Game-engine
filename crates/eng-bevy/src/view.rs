@@ -16,7 +16,7 @@ use crate::{
     show::{self, Tour},
     sort_lamps,
     surface::Wetness,
-    water::{CloseUp, Moments, RaysFirst, SeaWork, WaterMirror},
+    water::{CloseUp, LooseWater, Moments, RaysFirst, SeaWork, WaterMirror},
 };
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
@@ -73,6 +73,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     .insert_resource(Rain(scene.rain))
     .insert_resource(WaterMirror(scene.mirror))
     .insert_resource(CloseUp(scene.close_up))
+    .insert_resource(LooseWater(scene.loose))
     .insert_resource(scene.overhead)
     .insert_resource(scene.last_steps)
     .insert_resource(SeaWork { rays: scene.sea_rays, coarse_shore: scene.coarse_shore, ..default() })
@@ -104,7 +105,8 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         (None, None) => {}
     }
     let time = start.map_or(0.0, |(time, _)| time);
-    if in_line {
+    // A thread of its own doesn't hand the loose water over.
+    if in_line || scene.loose {
         app.add_plugins(PlayPlugin::new(sim, time).map_err(|e| e.to_string())?);
     } else {
         app.add_plugins(PlayPlugin::new(Ahead::new(sim), time).map_err(|e| e.to_string())?);

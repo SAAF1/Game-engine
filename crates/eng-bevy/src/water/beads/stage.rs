@@ -2,7 +2,7 @@
 
 use super::drawer::{Around, DEPTH, Drawer, FAR, HALF, Look, Maker, Spares, onto, run};
 use crate::water::liquid::{buffer, bytes};
-use bevy::math::{Mat4, UVec2, Vec3, proj};
+use bevy::math::{Mat4, UVec2, UVec3, Vec3, proj};
 use wgpu::*;
 
 const COLORS: TextureFormat = TextureFormat::Rgba8UnormSrgb;
@@ -68,6 +68,10 @@ impl Stage {
         queue.write_texture(cube.as_image_copy(), &[230; 24], layout, cube.size());
         let sky = cube
             .create_view(&TextureViewDescriptor { dimension: Some(TextureViewDimension::Cube), ..Default::default() });
+        let whole = make.texture(TextureFormat::Rgba8Unorm, UVec3::new(1, 1, 2), TextureUsages::COPY_DST);
+        let layout = TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4), rows_per_image: Some(1) };
+        queue.write_texture(whole.as_image_copy(), &[0, 0, 0, 255, 0, 0, 0, 255], layout, whole.size());
+        let opens = whole.create_view(&Default::default());
         let around = Around {
             size,
             color: make.target(HALF, size),
@@ -76,6 +80,7 @@ impl Stage {
             copy: make.target(HALF, small),
             far: make.target(FAR, small),
             shapes: [(); 2].map(|()| make.target(HALF, small)),
+            opens,
         };
         let attributes = [0, 1].map(|i| VertexAttribute {
             format: VertexFormat::Float32x3,

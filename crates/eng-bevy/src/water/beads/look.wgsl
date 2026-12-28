@@ -12,6 +12,8 @@ struct Eye {
     sun: vec4f,
     // Seconds, how far the picture is moved to smooth it over frames, and what it has for a 1 in the light of the sky.
     now: vec4f,
+    // Metres of all the cells together.
+    room: vec4f,
 }
 
 struct Drawn {
@@ -37,6 +39,11 @@ const FASTEST: f32 = 12.0;
 // Of the front, 1 / metres.
 fn nearness(eye: Eye, depth: f32) -> f32 {
     return depth / eye.ahead.w;
+}
+
+// The foam's pattern lies in the water's own space like this, and goes along with it.
+fn pattern(place: vec3f) -> vec2f {
+    return place.xz + vec2f(0.6, 0.35) * place.y;
 }
 
 struct Sums {

@@ -54,10 +54,10 @@ fn color(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
         let w = weights[i] + 1e-4;
         let there = textureLoad(shapes, pixel, 0);
         // Water farther back covers the pixel too, only its shape is another.
-        cover += w * there.a;
+        cover += w * there.z;
         // Lying water keeps its edges, falling water runs together.
         let kind = textureLoad(waters, pixel, 0);
-        let joined = w * (there.a + 1e-3) * mix(1.0, exp(-20.0 * (far[i] - nearest)), kind.z);
+        let joined = w * (there.z + 1e-3) * mix(1.0, exp(-20.0 * (far[i] - nearest)), kind.z);
         shape += joined * there;
         water += joined * kind;
         at += w * min(far[i], nearest + 0.15);
@@ -70,7 +70,8 @@ fn color(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
     if at > wall || cover <= 0.0 {
         return vec4f(back, 1.0);
     }
-    let normal = normalize(shape.xyz);
+    let turns = shape.xy / sum;
+    let normal = normalize(eye.right.xyz * turns.x + eye.up.xyz * turns.y - eye.ahead.xyz * sqrt(max(1.0 - dot(turns, turns), 0.01)));
     let thick = min(water.x, (wall - at) * length(long) + 0.03);
     let facing = max(-dot(normal, ahead), 0.02);
     let mirrors = 0.02 + 0.98 * pow(1.0 - min(facing, 1.0), 5.0);
