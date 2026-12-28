@@ -1,0 +1,48 @@
+Benchmark 3
+scene: battle_four_ships.bigger.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 2560 x 1440 (44% of the dots drawn: 1707 x 960), Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+
+camera deck: 28.9 FPS on average, 724 frames
+  whole frame: median 23.9 ms, 95% 76.3, 99% 92.8, worst 116.0
+  graphics card time: NOT MEASURED, the timer gave no usable times
+  triangles 2662189 + 0 in shadows, draws 278 + 0, textures 444.4 MB
+  kinds of passes Bevy names: 13
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  OVER BUDGET: 2662189 triangles, budget 650000; 278 draws, budget 200
+pace, not waiting, window, 2560 x 1440 (44% of the dots drawn: 1707 x 960): middle 23.9 ms, slowest 1 % from 92.8 ms; of 724 pictures 6 took 1 step of 8.33 ms, 125 took 2, 321 took 3, 43 took 4, 229 more
+  From one picture handed over to the next. When the screen showed it, nobody tells us.
+slowest pictures. The middle one takes 23.9 ms, of which the main thread works 20.7. More than normal, in ms:
+  116 ms at 10.6 s, main thread 34: main thread, scene, people and water +51; steps in the simulation's thread +49; waiting for the simulation's thread +48; render thread, before asking for the window's next picture +24; main thread, what is seen, and the rest +5; render thread, writing down the card's work and handing it over +4
+  107 ms at 9.3 s, main thread 41: steps in the simulation's thread +54; main thread, scene, people and water +42; waiting for the simulation's thread +37; render thread, preparing +12; render thread, writing down the card's work and handing it over +10; main thread, joints of people +10; main thread, where everything is +7; main thread, what is seen, and the rest +3
+  106 ms at 14.4 s, main thread 27: steps in the simulation's thread +66; main thread, scene, people and water +65; render thread, before asking for the window's next picture +62; waiting for the simulation's thread +61; main thread, what is seen, and the rest +6; render thread, writing down the card's work and handing it over +5; render thread, preparing +4
+  98 ms at 13.4 s, main thread 22: main thread, scene, people and water +59; waiting for the simulation's thread +59; steps in the simulation's thread +47; render thread, before asking for the window's next picture +6; render thread, writing down the card's work and handing it over +3
+  98 ms at 14.3 s, main thread 21: main thread, scene, people and water +67; waiting for the simulation's thread +65; steps in the simulation's thread +64; render thread, writing down the card's work and handing it over +6; main thread, joints of people +3
+  96 ms at 2.9 s, main thread 49: steps in the simulation's thread +35; main thread, joints of people +15; main thread, where everything is +9; main thread, what is seen, and the rest +8; render thread, writing down the card's work and handing it over +7; render thread, before asking for the window's next picture +5; main thread, scene, people and water +4
+  95 ms at 13.3 s, main thread 33: main thread, scene, people and water +61; waiting for the simulation's thread +57; steps in the simulation's thread +53; render thread, writing down the card's work and handing it over +5; main thread, where everything is +4
+  93 ms at 13.5 s, main thread 21: main thread, scene, people and water +52; waiting for the simulation's thread +52; steps in the simulation's thread +48; render thread, writing down the card's work and handing it over +6
+  92 ms at 0.1 s, main thread 60: steps in the simulation's thread +38; render thread, before asking for the window's next picture +19; main thread, joints of people +18; main thread, where everything is +10; main thread, what is seen, and the rest +8; render thread, cleaning up +7; main thread, scene, people and water +4
+  91 ms at 12.8 s, main thread 33: main thread, scene, people and water +42; waiting for the simulation's thread +39; steps in the simulation's thread +34; main thread, what is seen, and the rest +4; main thread, joints of people +4
+
+part 4, exit code 0, run as ./eng-view, ended 18:04:20
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 [2m2026-12-28T23:04:20.556648Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(509956229632)
+   1 [2m2026-12-28T23:03:27.418130Z[0m [33m WARN[0m [2meng_bevy::water::beads::engine[0m[2m:[0m loose water needs a scene with a sea and a look
+   1 [2m2026-12-28T23:03:27.324484Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+System-wide memory free percentage: 59%
