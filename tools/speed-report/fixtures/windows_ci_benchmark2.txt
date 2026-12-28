@@ -1,0 +1,43 @@
+Benchmark 2
+scene: benchmark.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: 9265cf882dfaac2cea902f0258373305fbddd440
+system: Windows Server 2025 Datacenter x86_64
+chip: AMD EPYC 9V45 96-Core Processor, 2 cores
+memory: 16.0 GiB
+graphics: Microsoft Basic Render Driver (dx12, Cpu)
+screen: 1024 x 768 at 64 Hz, scale 1
+picture: 1920 x 1080, Low, Noon
+upscaler: Off
+NOT A SPEED MEASUREMENT: this machine draws without a graphics card.
+small textures: BC
+
+camera water: 1.6 FPS on average, 18 frames
+  whole frame: median 942.6 ms, 95% 991.3, 99% 994.6, worst 994.6
+  graphics card: 875.14 ms, median of 1 pictures
+      3.65 choosing what to draw, shadows
+      1.55 depth and normals
+     13.26 sky light, reflections, corner shading
+    540.23 ships, things, sea and sky
+    316.46 glow, tones, smooth edges
+  triangles 151224 + 50384 in shadows, draws 20 + 38, textures 4.6 MB
+  passes 12, pixels shaded outside shadows: this card doesn't count them
+  within budget
+
+camera deck: 1.0 FPS on average, 12 frames
+  whole frame: median 1044.8 ms, 95% 1171.2, 99% 1186.2, worst 1186.2
+  triangles 151176 + 66416 in shadows, draws 20 + 38, textures 4.6 MB
+  passes 19, pixels shaded outside shadows: this card doesn't count them
+  within budget
+
+camera both: 1.0 FPS on average, 11 frames
+  whole frame: median 1078.3 ms, 95% 1169.6, 99% 1169.6, worst 1169.6
+  triangles 151224 + 49512 in shadows, draws 20 + 25, textures 4.6 MB
+  passes 20, pixels shaded outside shadows: this card doesn't count them
+  within budget
+
+camera sea: 1.0 FPS on average, 12 frames
+  whole frame: median 1076.8 ms, 95% 1160.7, 99% 1198.8, worst 1198.8
+  triangles 118016 + 47560 in shadows, draws 1 + 26, textures 4.6 MB
+  passes 20, pixels shaded outside shadows: this card doesn't count them
+  within budget

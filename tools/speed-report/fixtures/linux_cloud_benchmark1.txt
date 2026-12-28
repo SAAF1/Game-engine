@@ -1,0 +1,21 @@
+Benchmark
+commit: c804a86edcf5a1775a7a77fb5f98da124aa0d2b7
+system: linux x86_64
+graphics: llvmpipe (LLVM 20.1.2, 256 bits) (vulkan, Cpu)
+picture: 1920 x 1080, Low, Noon
+NOT A SPEED MEASUREMENT: this machine draws without a graphics card.
+
+camera outside: 2.3 FPS on average, 24 frames
+  frame time: median 451.5 ms, 95% 682.8, 99% 2007.1, worst 2007.1
+  triangles 1218 + 1220 in shadows, draws 18 + 19, textures 4.6 MB
+  within budget
+
+camera deck: 2.2 FPS on average, 23 frames
+  frame time: median 450.3 ms, 95% 478.0, 99% 479.3, worst 479.3
+  triangles 1206 + 2436 in shadows, draws 17 + 36, textures 4.6 MB
+  within budget
+
+camera below: 1.9 FPS on average, 21 frames
+  frame time: median 524.6 ms, 95% 551.6, 99% 552.4, worst 552.4
+  triangles 1206 + 2436 in shadows, draws 17 + 36, textures 4.6 MB
+  within budget

@@ -1,0 +1,46 @@
+Benchmark 3
+scene: benchmark.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: 6ad22d12affe818d89eacf291c93654c712fddf3
+system: macOS 15.8.3 Sequoia aarch64
+chip: Apple M1 (Virtual), 3 cores
+memory: 7.0 GiB
+graphics: Apple Paravirtual device (metal, IntegratedGpu)
+power: charger
+screen: 1024 x 768 at 60 Hz, scale 1
+picture: 1920 x 1080, Low, Noon, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+NOT A SPEED MEASUREMENT: this is a virtual machine's graphics card.
+small textures: BC and ASTC
+graphics card time: this card or driver has no timer
+
+camera water: 21.5 FPS on average, 259 frames
+  whole frame: median 34.5 ms, 95% 104.7, 99% 123.1, worst 142.1
+  note: measured again, because the window was hidden
+  triangles 160680 + 50384 in shadows, draws 21 + 38, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera deck: 21.0 FPS on average, 253 frames
+  whole frame: median 32.4 ms, 95% 111.4, 99% 149.6, worst 207.1
+  MAYBE HELD BACK: this fits the screen's 60 Hz. The machine may be faster
+  triangles 144648 + 66416 in shadows, draws 21 + 38, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera both: 19.7 FPS on average, 237 frames
+  whole frame: median 29.3 ms, 95% 106.7, 99% 152.5, worst 186.5
+  triangles 160680 + 47512 in shadows, draws 21 + 25, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera sea: 22.2 FPS on average, 267 frames
+  whole frame: median 40.2 ms, 95% 101.7, 99% 114.5, worst 185.4
+  triangles 119792 + 47560 in shadows, draws 2 + 26, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget

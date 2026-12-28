@@ -1,0 +1,80 @@
+Benchmark 3
+scene: benchmark.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: 8cd302a000000000000000000000000000000000
+system: macOS 15.8.3 Sequoia aarch64
+chip: Synthetic M1-Class (fixture for bench/extra.rs 8cd302a), 8 cores
+memory: 16.0 GiB
+graphics: Synthetic Metal GPU (metal, IntegratedGpu)
+power: charger
+screen: 2560 x 1600 at 60 Hz, scale 2
+picture: 1920 x 1080, Low, Noon, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+
+camera water: 80.6 FPS on average, 967 frames
+  whole frame: median 12.4 ms, 95% 13.8, 99% 14.9, worst 16.5
+  graphics card: 11.40 ms, median of 20 pictures
+      1.80 choosing what to draw, shadows
+      1.10 depth and normals
+      0.90 sky light, reflections, corner shading
+      5.60 ships, things, sea and sky
+      2.00 glow, tones, smooth edges
+      3.90 of all that is the sea
+  triangles 160680 + 50384 in shadows, draws 21 + 38, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera deck: 84.7 FPS on average, 1016 frames
+  whole frame: median 11.8 ms, 95% 13.1, 99% 14.2, worst 15.8
+  graphics card: 10.60 ms, median of 20 pictures
+      2.10 choosing what to draw, shadows
+      1.20 depth and normals
+      0.85 sky light, reflections, corner shading
+      4.55 ships, things, sea and sky
+      1.90 glow, tones, smooth edges
+      2.60 of all that is the sea
+  triangles 144648 + 66416 in shadows, draws 21 + 38, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera both: 76.3 FPS on average, 916 frames
+  whole frame: median 13.1 ms, 95% 14.6, 99% 15.7, worst 17.2
+  graphics card: 12.10 ms, median of 20 pictures
+      2.00 choosing what to draw, shadows
+      1.30 depth and normals
+      0.95 sky light, reflections, corner shading
+      5.85 ships, things, sea and sky
+      2.00 glow, tones, smooth edges
+      3.70 of all that is the sea
+  triangles 160680 + 47512 in shadows, draws 21 + 25, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera sea: 108.7 FPS on average, 1304 frames
+  whole frame: median 9.2 ms, 95% 10.1, 99% 10.9, worst 12.0
+  graphics card: 8.30 ms, median of 20 pictures
+      0.40 choosing what to draw, shadows
+      0.50 depth and normals
+      0.70 sky light, reflections, corner shading
+      4.80 ships, things, sea and sky
+      1.90 glow, tones, smooth edges
+      4.30 of all that is the sea
+  triangles 119792 + 47560 in shadows, draws 2 + 26, textures 4.6 MB
+  kinds of passes Bevy names: 20
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+
+camera deck again, in Medium. Each line changes one thing against the first:
+  1920 x 1080: frame 15.8 ms, graphics card 14.50 ms, its parts 2.30 1.40 2.10 6.20 2.50
+  2560 x 1600: frame 25.4 ms (+9.6), graphics card 23.80 ms (+9.30), its parts 2.90 2.40 3.60 10.40 4.50. Really 2560 x 1500, the window didn't fit
+  without corner shading (SSAO): frame 13.6 ms (-2.2), graphics card 12.30 ms (-2.20), its parts 2.30 1.40 0.50 5.60 2.50
+  without smooth edges (SMAA): frame 14.9 ms (-0.9), graphics card 13.60 ms (-0.90), its parts 2.30 1.40 2.10 6.20 1.60
+  without sky light: frame 14.7 ms (-1.1), graphics card 13.40 ms (-1.10), its parts 2.30 1.40 1.00 6.20 2.50
+  without shadows: frame 12.9 ms (-2.9), graphics card 11.60 ms (-2.90), its parts 0.30 1.40 2.10 5.30 2.50
+  sea without discard: frame 15.0 ms (-0.8), graphics card 13.70 ms (-0.80), its parts 2.30 1.40 2.10 5.40 2.50
+  like the first again: frame 16.0 ms (+0.2), graphics card 14.65 ms (+0.15), its parts 2.32 1.42 2.12 6.27 2.52
