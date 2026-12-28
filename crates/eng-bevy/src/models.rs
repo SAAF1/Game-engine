@@ -53,6 +53,22 @@ struct Parts {
     ready: Option<usize>,
     /// A bit for each level that the camera or a shadow map draws.
     drawn: u8,
+    /// Of the picture's, in the last one.
+    height: f32,
+}
+
+impl Model {
+    /// Its height as a share of the picture's, in the last one that was drawn.
+    pub(crate) fn height(&self) -> Option<f32> {
+        self.parts.as_ref().map(|parts| parts.height)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn of_height(height: f32) -> Self {
+        let (center, radius) = (Vec3::ZERO, 1.0);
+        let parts = Parts { meshes: Vec::new(), center, radius, level: None, ready: None, drawn: 0, height };
+        Self { file: Handle::default(), lods: Vec::new(), parts: Some(parts) }
+    }
 }
 
 /// On every mesh of a model with detail levels, so that each pass can pick those of its own level.
@@ -337,7 +353,7 @@ fn find_parts(
         boxes.iter().fold((Vec3::MAX, Vec3::MIN), |(low, high), &corner| (low.min(corner), high.max(corner)));
     let (center, radius) =
         if boxes.is_empty() { (Vec3::ZERO, 1.0) } else { ((low + high) / 2.0, (high - low).length() / 2.0) };
-    model.parts = Some(Parts { meshes, center, radius, level: None, ready: None, drawn: 0 });
+    model.parts = Some(Parts { meshes, center, radius, level: None, ready: None, drawn: 0, height: f32::INFINITY });
 }
 
 /// A person has about ninety meshes for all his detail levels, and Bevy keeps every one of them up to date in every
@@ -372,6 +388,7 @@ fn choose_levels(
     (look, without, other, less): (Option<Res<Look>>, Res<WithoutCoarsest>, Res<OtherLimits>, Res<LessInShadows>),
     mut commands: Commands,
 ) {
+    let _time = crate::stats::time(1);
     let quality = look.map(|look| look.quality).unwrap_or_default();
     let Ok((eye, projection)) = camera.single() else { return };
     let fov = if let Projection::Perspective(lens) = projection { lens.fov } else { 1.0 };
@@ -384,6 +401,7 @@ fn choose_levels(
         let radius = parts.radius * place.scale().max_element();
         let small = radius < SMALL;
         let height = screen_height(radius, distance, fov);
+        parts.height = height;
         let mut limits: Vec<f32> = lods.iter().map(|lod| lod.min_screen_height).collect();
         if small {
             limits.iter_mut().zip(other.0).for_each(|(limit, other)| *limit = *other);

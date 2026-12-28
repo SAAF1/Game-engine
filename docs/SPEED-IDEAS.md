@@ -447,7 +447,7 @@ Goal: 16.7 ms, all 400 men, 2560×1440, best quality. Now **19.5** ([job 59](htt
 | The end: glow, tones, smooth edges, joining, far rain | 3.5 | 1.5 at 1280×720 |
 | Sky light, reflections, corner shading | 1.1 | |
 | Choosing what is drawn, shadows | 1.1 | |
-| **Main thread** | **14.1** | 9.6 without men. It was 11.5 in job 42. See below |
+| **Main thread** | **14.1** | 9.6 without men. It was 11.5 in job 42. What grew is below |
 
 What goes away with a part left out: the sea 5.3 (waves alone about 3), all men 1.7, rain, haze and glow about 0.7 each. The main thread runs beside the card, so it only counts once the card gets below 15.
 
@@ -463,7 +463,15 @@ Checked here at 30 s from three cameras: old and new differ only where two runs 
 1. **The depth pass drew the beach's water only to leave out each of its pixels,** with all of its waves. Now those triangles end at their corners.
 2. **Every point of the whole sea looked for shallow water around it, seven times.** Now each spot of the sea floor's map knows how far shallow water is, so most points look once.
 
-Three views at the beach, old against new: water at most 3 of 255 apart, dry land no further apart than two runs of the old one. Not yet timed.
+Three views at the beach, old against new: water at most 3 of 255 apart, dry land no further apart than two runs of the old one. [Job 64](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/64-two-savings-at-the-beach), 26 to 31 ms near the beach: the first saves 0.3 to 0.8 ms, the second nothing one can see in the picture. The better order of the models' triangles doesn't show there either, with one ship.
+
+**The main thread of four ships: 11.5 → 14.1 ms between jobs 42 and 61.** Both versions here with time marks on every system (this machine is slow and plays more steps a picture, so only shares count):
+- **New by name: the loose water aboard.** Moving it 1.5 ms, its surface 1.0. Looking for what is wet aboard fell from 1.3 to nothing. Everything else differs by less than two runs do.
+- **Largest, then and now: the joints of people**, about 13 of 50 ms: 6.7 for their poses, 4.6 for where each joint then is, 1 to 2 for marking what moved.
+
+**Small men take turns** (`character/moves.rs`): a man under a twentieth of the picture's height moves 30 times a second, one under a fiftieth 15 times. He still goes along with his ship in every picture. A hand skips a pixel or two at 1440 lines. Here the poses take 4.4 ms, not 6.7, at the share of turns that 60 pictures a second would give. Where each joint is must still be worked out, because the ships never lie still. Not yet timed on the Mac, and nobody has watched it in a film yet.
+
+Each `--mac-test` now also says what the main thread did, stage by stage, and what our own systems took. `h` has the line for small men.
 
 **Wet places: nothing left to win by looking at fewer.** Each pixel already asks only the places in its own box of the ship (16×4×16). Asking all of them costs 0.6 ms more at most. The 1.1 to 2 ms that go away without wet places are the look of wet wood itself: film, puddles, gloss, mirror.
 

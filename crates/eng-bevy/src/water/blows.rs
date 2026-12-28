@@ -501,6 +501,7 @@ pub fn feel(
     mut hulls: ResMut<Struck>,
     (mut found, off, most): (ResMut<Blows>, Res<NoSplashes>, Res<Moments>),
 ) {
+    let _time = crate::stats::time(5);
     if off.0 {
         if !found.0.is_empty() {
             *found = Blows::default();

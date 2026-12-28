@@ -387,6 +387,7 @@ pub(super) fn carry(
     mut hulls: Local<HashMap<String, Hull>>,
     (mut loose, mut below, mut damp): (ResMut<Loose>, ResMut<Below>, ResMut<Damp>),
 ) {
+    let _time = crate::stats::time(7);
     let Ok(eye) = camera.single() else { return };
     let now = frame.0.time;
     let wind = data.sea.as_ref().and_then(|sea| sea.wind.as_ref()).map_or(DVec2::ZERO, |wind| {

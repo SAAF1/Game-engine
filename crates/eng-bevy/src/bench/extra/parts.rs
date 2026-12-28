@@ -117,6 +117,9 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             }),
         ],
         Part::H => vec![
+            ("men too small to tell move in every picture too (below zero is what turns save)", |change| {
+                change.crowd = Crowd::SmallToo;
+            }),
             ("every man kept up to date, seen or not", |change| change.crowd = Crowd::AllUpToDate),
             ("without men", |change| change.people = Some(0)),
             ("100 men", |change| change.people = Some(100)),

@@ -559,6 +559,7 @@ pub fn wet(
     (parts, surfaces): (Query<(&OnBoard, &ChildOf)>, Query<(), With<MeshMaterial3d<SurfaceMaterial>>>),
     (tells, mut last): (Option<ResMut<Messages<MakeWet>>>, Local<Option<f64>>),
 ) {
+    let _time = crate::stats::time(9);
     let Ok(eye) = camera.single() else { return };
     let now = frame.0.time;
     // After a jump, all that came down in the last half minute.

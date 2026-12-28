@@ -14,7 +14,7 @@ use crate::{
     reuse::TriangleOrder,
     scene::{Crowd, CurrentFrame, LeftOut, SceneCamera, Thing},
     shaders::ShaderProblems,
-    stats::{MainThread, RenderThread},
+    stats::{JOBS, MainThread, RenderThread, STAGES},
     surface::{PlacesSeen, SurfaceNoise, WetPlaces},
     water::{KeepEveryPixel, Loose, LooseWater, Overlay, SeaWork, WaterMirror},
 };
@@ -284,6 +284,8 @@ struct Health {
     aboard: f64,
 }
 
+type MainParts = [f32; STAGES.len() + JOBS.len()];
+
 /// While this exists, the cameras are done.
 #[derive(Resource)]
 pub(super) struct Extra {
@@ -312,6 +314,9 @@ pub(super) struct Extra {
     main: Vec<f32>,
     /// The middle of those for `rounds` that have a time, and how many people were near enough to the picture to move.
     mains: Vec<(usize, f32, usize)>,
+    /// What it did in each frame, and the middle of those, like `mains`.
+    stages: Vec<MainParts>,
+    mains_parts: Vec<(usize, MainParts)>,
     /// The size each of `rounds` that has a time was really drawn at.
     sizes: Vec<(usize, (u32, u32))>,
     /// After each measured line.
@@ -345,6 +350,8 @@ impl Extra {
             parts: Vec::new(),
             main: Vec::new(),
             mains: Vec::new(),
+            stages: Vec::new(),
+            mains_parts: Vec::new(),
             sizes: Vec::new(),
             health: Vec::new(),
             render: Vec::new(),
@@ -369,6 +376,7 @@ impl Extra {
             self.calm = 0.0;
             self.frames.clear();
             self.main.clear();
+            self.stages.clear();
             self.render.clear();
         }
     }
@@ -695,7 +703,8 @@ fn measure(
         }
         Step::Frames => {
             extra.frames.push(frame * 1000.0);
-            extra.main.push(main.0);
+            extra.main.push(main.whole);
+            extra.stages.push(main.parts);
             extra.render.push(render.milliseconds());
             if extra.elapsed < if extra.costs.is_some() { COSTS_FRAMES_SECONDS } else { FRAMES_SECONDS } {
                 return;
@@ -705,6 +714,13 @@ fn measure(
             };
             extra.main.sort_by(f32::total_cmp);
             extra.mains.push((extra.current, share(&extra.main, 0.5), people.iter().filter(moving).count()));
+            let stages = std::mem::take(&mut extra.stages);
+            let each = |stage: usize| {
+                let mut times: Vec<_> = stages.iter().map(|times| times[stage]).collect();
+                times.sort_by(f32::total_cmp);
+                share(&times, 0.5)
+            };
+            extra.mains_parts.push((extra.current, std::array::from_fn(each)));
             extra.render.sort_by(f32::total_cmp);
             extra.renders.push((extra.current, share(&extra.render, 0.5)));
             if gpu.supported() {
@@ -941,6 +957,7 @@ fn itself(extra: &Extra) -> String {
         let moving = extra.mains.iter().filter(|(of, ..)| *of == i).map(|(.., moving)| *moving).max();
         writeln!(text, " | {} men move", moving.unwrap_or(0)).unwrap();
     }
+    text += &main_thread(extra);
     write!(
         text,
         "\nEach line in the order measured, with the card's times ({}), how far the scene was, and whether the card did its work:\n",
@@ -957,6 +974,25 @@ fn itself(extra: &Extra) -> String {
     }
     if let Some(Health { memory, .. }) = extra.health.last() {
         text += &memory.largest;
+    }
+    text
+}
+
+/// What the main thread did in each line, a column a line.
+fn main_thread(extra: &Extra) -> String {
+    let mut text = "\nWhat the main thread did, in ms, for each line above in its order:\n".to_string();
+    for (part, name) in STAGES.iter().chain(&JOBS).enumerate() {
+        if part == STAGES.len() {
+            text += "  within these, partly side by side in several threads:\n";
+        }
+        let of = |line: usize| {
+            let mut times: Vec<f32> =
+                extra.mains_parts.iter().filter(|(of, _)| *of == line).map(|(_, parts)| parts[part]).collect();
+            times.sort_by(f32::total_cmp);
+            if times.is_empty() { "-".into() } else { format!("{:.2}", share(&times, 0.5)) }
+        };
+        let times: Vec<String> = (0..extra.changes.len()).map(of).collect();
+        writeln!(text, "  {name}: {}", times.join(" | ")).unwrap();
     }
     text
 }

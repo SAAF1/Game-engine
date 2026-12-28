@@ -326,6 +326,7 @@ pub(super) fn lay(
     camera: Query<&Transform, With<SceneCamera>>,
     mut drawn_now: Query<(&mut Visibility, &mut Mesh3d)>,
 ) {
+    let _time = crate::stats::time(8);
     if loose.0.is_empty() && surfaces.0.is_empty() {
         return;
     }

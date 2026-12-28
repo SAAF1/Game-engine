@@ -2,6 +2,9 @@
 
 use crate::{look::Quality, scene::SceneCamera};
 use bevy::{
+    app::{AnimationSystems, MainScheduleOrder},
+    camera::visibility::VisibilitySystems,
+    ecs::schedule::ScheduleLabel,
     pbr::RenderMeshInstances,
     platform::collections::HashSet,
     prelude::*,
@@ -14,10 +17,14 @@ use bevy::{
         texture::GpuImage,
         view::{RenderShadowMapVisibleEntities, RenderVisibleEntities},
     },
+    transform::TransformSystems,
 };
 use serde::Serialize;
 use std::{
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Instant,
 };
 
@@ -67,7 +74,73 @@ impl LastStats {
 
 /// Milliseconds that the main thread worked on the last picture, without waiting for the one before to be handed on.
 #[derive(Resource, Default)]
-pub struct MainThread(pub f32, Option<Instant>);
+pub struct MainThread {
+    pub whole: f32,
+    /// For each of [`STAGES`], which come one after another, and for each of [`JOBS`], some of them side by side.
+    pub parts: [f32; STAGES.len() + JOBS.len()],
+    start: Option<Instant>,
+    /// The end of the last stage.
+    mark: Option<Instant>,
+}
+
+/// What makes up the main thread's time. It ends each of these with a mark of [`reached`].
+pub const STAGES: [&str; 6] = [
+    "before the simulation",
+    "handing over the simulation's steps, and what runs once a step",
+    "scene, people and water",
+    "joints of people",
+    "where everything is",
+    "what is seen, and the rest",
+];
+
+/// Work inside the stages that [`time`] measures, in any thread.
+pub const JOBS: [&str; 10] = [
+    "placing things",
+    "people's levels of detail",
+    "wakes and the sea's numbers",
+    "waiting for the smallest waves",
+    "throwing drops",
+    "blows of the sea on hulls",
+    "how wet hulls are",
+    "loose water aboard, moving",
+    "loose water aboard, its surface",
+    "what is wet aboard",
+];
+
+static SPENT: [AtomicU64; JOBS.len()] = [const { AtomicU64::new(0) }; JOBS.len()];
+
+/// Adds the time until it is dropped to one of [`JOBS`].
+pub(crate) struct Timed(usize, Instant);
+
+pub(crate) fn time(job: usize) -> Timed {
+    Timed(job, Instant::now())
+}
+
+impl Drop for Timed {
+    fn drop(&mut self) {
+        SPENT[self.0].fetch_add(self.1.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    }
+}
+
+/// A moment between two of Bevy's own schedules, after the stage of this number.
+#[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
+struct After(usize);
+
+fn reached<const STAGE: usize>(mut main: ResMut<MainThread>) {
+    let before = main.mark.replace(Instant::now());
+    main.parts[STAGE] = before.map_or(0.0, |before| before.elapsed().as_secs_f32() * 1e3);
+}
+
+fn begin(mut main: ResMut<MainThread>) {
+    (main.start, main.mark) = (Some(Instant::now()), Some(Instant::now()));
+}
+
+fn sum_up(mut main: ResMut<MainThread>) {
+    main.whole = main.start.map_or(0.0, |start| start.elapsed().as_secs_f32() * 1e3);
+    for (job, spent) in SPENT.iter().enumerate() {
+        main.parts[STAGES.len() + job] = spent.swap(0, Ordering::Relaxed) as f32 / 1e6;
+    }
+}
 
 /// Milliseconds that the render thread took for the last picture, with waiting for the card and the screen.
 #[derive(Resource, Clone, Default)]
@@ -97,10 +170,24 @@ impl Plugin for StatsPlugin {
         app.insert_resource(stats.clone())
             .insert_resource(thread.clone())
             .init_resource::<MainThread>()
-            .add_systems(First, |mut main: ResMut<MainThread>| main.1 = Some(Instant::now()))
-            .add_systems(Last, |mut main: ResMut<MainThread>| {
-                main.0 = main.1.map_or(0.0, |start| start.elapsed().as_secs_f32() * 1e3);
-            });
+            .add_systems(First, begin)
+            .add_systems(After(0), reached::<0>)
+            .add_systems(After(1), reached::<1>)
+            .add_systems(After(2), reached::<2>)
+            .add_systems(
+                PostUpdate,
+                (
+                    reached::<3>.after(AnimationSystems).before(TransformSystems::Propagate),
+                    reached::<4>.after(TransformSystems::Propagate).before(VisibilitySystems::CheckVisibility),
+                ),
+            )
+            .add_systems(After(5), reached::<5>)
+            .add_systems(Last, sum_up);
+        let mut order = app.world_mut().resource_mut::<MainScheduleOrder>();
+        order.insert_after(PreUpdate, After(0));
+        order.insert_after(RunFixedMainLoop, After(1));
+        order.insert_after(Update, After(2));
+        order.insert_after(PostUpdate, After(5));
         // There is none without graphics, as in tests.
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
         render
