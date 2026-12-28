@@ -1,2 +1,3 @@
 shot 1, exit code 0, 26 s: scenarios/storm_loose.scenario.ron --loose --look assets/looks/golden-dry.look.ron --film hatch --fps 8 --start 79.5 --seconds 1 --quality medium --mirror --width 1280 --height 720
 shot 2, exit code 0, 17 s: scenarios/storm_loose.scenario.ron --loose --look assets/looks/golden-dry.look.ron --film port --fps 1 --start 68 --seconds 4 --quality medium --mirror --width 1280 --height 720
+shot 3, exit code 0, 17 s: scenarios/storm_loose.scenario.ron --loose --loose-without edges --look assets/looks/golden-dry.look.ron --film port --fps 1 --start 68 --seconds 4 --quality medium --mirror --width 1280 --height 720
