@@ -1,0 +1,271 @@
+// Ship sound bank for eng-audio.
+// Every recipe is grounded in published acoustics (see tools/sound-bank/README.md for sources & measured tables).
+(
+  voices: 32,
+  impact_reference: 100.0,
+  impact_least: 2.0,
+  walls: (quieter_db: 14.0, cutoff_hz: 600.0),
+  weather: (wind_db: -34.0, rain_db: -32.0),
+  other_impacts: "step-wood",
+  impacts: [
+    (between: ("wood", "wood"), sound: "step-wood"),
+    (between: ("wood", "wet-wood"), sound: "step-wet-wood"),
+    (between: ("wood", "stone"), sound: "step-stone"),
+    (between: ("wood", "water"), sound: "wave-slap"),
+    (between: ("metal", "water"), sound: "splash"),
+    (between: ("metal", "metal"), sound: "bell"),
+  ],
+  sounds: {
+    // Boot step on dry oak deck plank spanning deck beams.
+    // Orthotropic rectangular oak plank ratios 1.000 : 1.771 : 3.299 (Bucur 2006; Fletcher & Rossing Ch. 3).
+    "step-wood": (
+      loudness_db: -12.0,
+      loudness_spread_db: 0.25,
+      pitch_spread: 0.08,
+      size_m: 0.5,
+      samples: Made(variants: 4, recipe: (
+        seconds: 0.24,
+        modes: [
+          (hz: 155.0, fade: 0.11, level: 1.00),
+          (hz: 274.5, fade: 0.08, level: 0.72),
+          (hz: 511.3, fade: 0.06, level: 0.48),
+        ],
+        noise: [
+          (low_hz: 320.0, high_hz: 2100.0, fade: 0.045, level: 0.26),
+          (low_hz: 1400.0, high_hz: 4000.0, fade: 0.022, level: 0.10),
+        ],
+      )),
+    ),
+
+    // Boot step on wet oak deck: moisture-damped oak plank (~8% lower modes, faster modal decay)
+    // plus thin water squeeze-film splash in 650-9000 Hz.
+    "step-wet-wood": (
+      loudness_db: -11.5,
+      loudness_spread_db: 0.25,
+      pitch_spread: 0.07,
+      size_m: 0.5,
+      samples: Made(variants: 4, recipe: (
+        seconds: 0.26,
+        modes: [
+          (hz: 142.0, fade: 0.09, level: 1.00),
+          (hz: 251.5, fade: 0.065, level: 0.68),
+          (hz: 468.5, fade: 0.05, level: 0.46),
+        ],
+        noise: [
+          (low_hz: 650.0, high_hz: 2400.0, fade: 0.075, level: 0.26),
+          (low_hz: 1800.0, high_hz: 9000.0, fade: 0.095, level: 0.36),
+        ],
+      )),
+    ),
+
+    // Boot step on stone pier/quay: high-impedance substrate suppresses low boom;
+    // crisp boot-heel impact modes and short high-frequency transient click (Visell et al. 2013).
+    "step-stone": (
+      loudness_db: -11.5,
+      loudness_spread_db: 0.20,
+      pitch_spread: 0.06,
+      size_m: 0.5,
+      samples: Made(variants: 4, recipe: (
+        seconds: 0.16,
+        modes: [
+          (hz: 820.0, fade: 0.038, level: 1.00),
+          (hz: 1950.0, fade: 0.026, level: 0.76),
+          (hz: 3180.0, fade: 0.018, level: 0.44),
+        ],
+        noise: [
+          (low_hz: 1200.0, high_hz: 8200.0, fade: 0.034, level: 0.22),
+          (low_hz: 3200.0, high_hz: 9800.0, fade: 0.020, level: 0.12),
+        ],
+      )),
+    ),
+
+    // Tensioned hemp rigging/hawser creaking against cleat or chock (stick-slip fiber friction + taut-rope modes).
+    "rope-creak": (
+      loudness_db: -11.5,
+      loudness_spread_db: 0.8,
+      pitch_spread: 0.08,
+      size_m: 1.0,
+      samples: Made(variants: 4, recipe: (
+        seconds: 1.05,
+        modes: [
+          (hz: 118.0, fade: 0.75, level: 1.00),
+          (hz: 238.0, fade: 0.65, level: 0.82),
+          (hz: 362.0, fade: 0.52, level: 0.55),
+          (hz: 520.0, fade: 0.40, level: 0.32),
+        ],
+        noise: [
+          (low_hz: 160.0, high_hz: 580.0, fade: 0.68, level: 0.28),
+          (low_hz: 550.0, high_hz: 1750.0, fade: 0.54, level: 0.18),
+        ],
+      )),
+    ),
+
+    // Wooden pulley block sheave squeaking on dry pin: harmonic stick-slip series 1 : 2 : 3 : 4 (Akay 2002).
+    "block-squeak": (
+      loudness_db: -13.0,
+      loudness_spread_db: 0.8,
+      pitch_spread: 0.07,
+      size_m: 0.8,
+      samples: Made(variants: 4, recipe: (
+        seconds: 0.75,
+        modes: [
+          (hz: 920.0, fade: 0.48, level: 1.00),
+          (hz: 1840.0, fade: 0.40, level: 0.72),
+          (hz: 2760.0, fade: 0.32, level: 0.46),
+          (hz: 3680.0, fade: 0.22, level: 0.26),
+        ],
+        noise: [
+          (low_hz: 1100.0, high_hz: 4400.0, fade: 0.30, level: 0.14),
+        ],
+      )),
+    ),
+
+    // Heavy flax sail canvas luffing and cracking in wind: membrane billow + sharp fabric snap.
+    "canvas-flap": (
+      loudness_db: -5.5,
+      loudness_spread_db: 0.7,
+      pitch_spread: 0.08,
+      size_m: 2.5,
+      samples: Made(variants: 4, recipe: (
+        seconds: 0.75,
+        modes: [
+          (hz: 62.0, fade: 0.26, level: 1.00),
+          (hz: 118.0, fade: 0.18, level: 0.65),
+        ],
+        noise: [
+          (low_hz: 75.0, high_hz: 420.0, fade: 0.38, level: 0.48),
+          (low_hz: 500.0, high_hz: 2400.0, fade: 0.13, level: 0.30),
+        ],
+      )),
+    ),
+
+    // Heavy oak ship hull timbers flexing in swell: deep orthotropic timber ratios 1.000 : 1.771 : 3.299
+    // plus low-mid structural friction groan.
+    "hull-creak": (
+      loudness_db: -6.5,
+      loudness_spread_db: 0.8,
+      pitch_spread: 0.07,
+      size_m: 3.0,
+      samples: Made(variants: 4, recipe: (
+        seconds: 1.45,
+        modes: [
+          (hz: 58.0, fade: 1.15, level: 1.00),
+          (hz: 102.7, fade: 0.95, level: 0.82),
+          (hz: 191.3, fade: 0.72, level: 0.56),
+          (hz: 275.0, fade: 0.52, level: 0.32),
+        ],
+        noise: [
+          (low_hz: 90.0, high_hz: 520.0, fade: 0.85, level: 0.22),
+        ],
+      )),
+    ),
+
+    // Wave chop slapping wooden hull planking: hollow hull thump + water-wall smack + bubbly spray.
+    "wave-slap": (
+      loudness_db: -5.0,
+      loudness_spread_db: 0.9,
+      pitch_spread: 0.08,
+      size_m: 2.5,
+      samples: Made(variants: 4, recipe: (
+        seconds: 1.05,
+        modes: [
+          (hz: 88.0, fade: 0.22, level: 0.95),
+          (hz: 156.0, fade: 0.15, level: 0.58),
+        ],
+        noise: [
+          (low_hz: 100.0, high_hz: 620.0, fade: 0.32, level: 0.50),
+          (low_hz: 650.0, high_hz: 3600.0, fade: 0.68, level: 0.38),
+        ],
+      )),
+    ),
+
+    // Heavy entry splash: cavity plop + Minnaert bubble spectrum across 350-7500 Hz (Leighton 1994).
+    "splash": (
+      loudness_db: -5.5,
+      loudness_spread_db: 0.9,
+      pitch_spread: 0.09,
+      size_m: 2.0,
+      samples: Made(variants: 4, recipe: (
+        seconds: 1.35,
+        modes: [
+          (hz: 78.0, fade: 0.18, level: 0.72),
+          (hz: 152.0, fade: 0.13, level: 0.44),
+        ],
+        noise: [
+          (low_hz: 55.0, high_hz: 320.0, fade: 0.35, level: 0.52),
+          (low_hz: 360.0, high_hz: 1800.0, fade: 0.75, level: 0.66),
+          (low_hz: 1600.0, high_hz: 7200.0, fade: 1.05, level: 0.58),
+        ],
+      )),
+    ),
+
+    // Nearby naval cannon firing: closed-open bore resonance 1 : 3 (46 & 138 Hz, Kinsler et al. Ch. 9),
+    // sharp supersonic muzzle crack (650-9500 Hz), and deep thunderous blast tail.
+    "cannon-near": (
+      loudness_db: 8.0,
+      loudness_spread_db: 0.8,
+      pitch_spread: 0.05,
+      size_m: 3.0,
+      priority_db: 12.0,
+      samples: Made(variants: 4, recipe: (
+        seconds: 2.20,
+        modes: [
+          (hz: 46.0, fade: 0.75, level: 1.00),
+          (hz: 138.0, fade: 0.35, level: 0.54),
+        ],
+        noise: [
+          (low_hz: 28.0, high_hz: 210.0, fade: 1.55, level: 0.72),
+          (low_hz: 120.0, high_hz: 950.0, fade: 0.55, level: 0.58),
+          (low_hz: 650.0, high_hz: 9500.0, fade: 0.11, level: 0.62),
+        ],
+      )),
+    ),
+
+    // Distant naval cannon: ISO 9613-1 atmospheric absorption removes frequencies above ~300 Hz;
+    // broadened low-frequency rolling thunder tail.
+    "cannon-far": (
+      loudness_db: -2.0,
+      loudness_spread_db: 0.8,
+      pitch_spread: 0.05,
+      size_m: 10.0,
+      priority_db: 6.0,
+      samples: Made(variants: 4, recipe: (
+        seconds: 2.60,
+        modes: [
+          (hz: 38.0, fade: 1.25, level: 1.00),
+          (hz: 76.0, fade: 0.85, level: 0.62),
+        ],
+        noise: [
+          (low_hz: 20.0, high_hz: 130.0, fade: 2.15, level: 0.85),
+          (low_hz: 90.0, high_hz: 260.0, fade: 0.68, level: 0.24),
+        ],
+      )),
+    ),
+
+    // Cast bronze ship's watch bell (f_strike = 660 Hz):
+    // Exact Fletcher & Rossing (1998) Ch. 21 Table 21.1 partial ratios:
+    // Hum 0.500, Prime 1.000, Tierce 1.189, Quint 1.498, Nominal 2.000, Superquint 2.997, Double Octave 4.000.
+    "bell": (
+      loudness_db: -8.0,
+      loudness_spread_db: 0.5,
+      pitch_spread: 0.015,
+      size_m: 1.0,
+      priority_db: 4.0,
+      samples: Made(variants: 4, recipe: (
+        seconds: 4.20,
+        modes: [
+          (hz: 330.0, fade: 4.00, level: 0.72),
+          (hz: 660.0, fade: 3.10, level: 1.00),
+          (hz: 784.9, fade: 2.60, level: 0.78),
+          (hz: 988.9, fade: 2.00, level: 0.54),
+          (hz: 1320.0, fade: 1.60, level: 0.84),
+          (hz: 1977.8, fade: 0.95, level: 0.42),
+          (hz: 2640.0, fade: 0.60, level: 0.28),
+        ],
+        noise: [
+          (low_hz: 2400.0, high_hz: 11500.0, fade: 0.025, level: 0.18),
+        ],
+      )),
+    ),
+  },
+)
