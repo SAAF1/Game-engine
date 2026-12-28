@@ -1,5 +1,4 @@
-job 55-ten-minutes-and-the-new-ride
-commit 73979fa8e40894091f0c8aa79006f53ba6c0a02c
-note Part 1, no window: do Mac and server still agree to the last bit after ten minutes of loose water? The line "Ten minutes of ..." says "the same" or "NOT THE SAME"; please copy it and the whole table. Part 2: the ship rides differently now and should take almost no water over the rail in light wind. Does the time still climb? Please write down how many m3 lie on deck with each time, as in job 53 (13.68 ms in the middle there).
-scenarios/battle_four_ships.scenario.ron --size 2560x1440 --minutes 2 --mac-test y
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test u
+job 56-drawing-the-water-cheaper
+commit 2fcdeadf4e11c201092baae1599b5baf91d73b3b
+note The most important test left tonight: drawing the new water missed its goal of 2.5 ms four to six times over in job 54. Here are five cheaper ways, each on top of the one before. No window. Please copy the whole table, any refused shader word for word, and say which line at 1.1 s (most water in the air) is the cheapest and what each way brings.
+scenarios/battle_rock.scenario.ron --size 2560x1440 --minutes 6 --mac-test z
