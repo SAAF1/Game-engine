@@ -1,12 +1,14 @@
 # One water: the trial
 
-**State: paused by `@saaf1` on 2026-12-28.** They watched it live on the Mac: good enough to stop, not good enough to replace anything. The sea outside is done. Decks keep [today's water](./WATER-ABOARD.md); this one stays switched off (`--loose`) and costs nothing then.
+**State: to be switched on for good.** `@saaf1`, 2026-12-28: "the new version of the water should be accepted as is, but it should be merged into the main engine ... I didn't intend that we should go back to the old way of doing things". So this is the water aboard, with its known faults, and [the old one](./WATER-ABOARD.md) goes. No more work on its looks for now.
+
+Until that change is in, it is only drawn with `--loose`, and the old water still shows. An earlier note here said the new water was "not good enough to replace anything"; that was the agent's reading, not `@saaf1`'s decision.
 
 `@saaf1`: "make this real water particles in a single not hodge podge system ... we don't want to end up back where we are with unreal water and hodge podge of systems duct taped together". Also: "looks like a curtain, not like liquid, especially around the hatch".
 
 Two searches that didn't know of each other came to the same answer: [ours](../research/deep-water/DESIGN.md), with a small prototype and [pictures](../pictures/2026-12-28-one-water), and [Gemini's](../research/round24/1-answer.md).
 
-## Why it was paused, for whoever takes it up again
+## Known faults, for whoever takes it up again
 What `@saaf1` saw: water that clumps and slides about as white puddles, a straight dry edge beside the hatch, water that appears from nowhere on deck, none that spreads, thins out and leaves wet wood behind. The cause is the choice of method, not its tuning:
 - **A piece of 2 litres can't become thin water.** It is a ball of 16 cm, and a puddle of 5 mm would need thousands of far smaller ones. Everything tried in the drawing only hid that.
 - **The cells of 20 cm are coarser than the wood.** The dry strip beside the hatch is most likely wall in the simulation, because the rim's cells are taken as solid all the way out. Not proven: look at `Tank::kind` beside the rim. Two rules of the drawing can add to it: narrow floors get no level (`beads/field.rs`), and `lit.wesl` leaves out lying water without a floor straight below.
