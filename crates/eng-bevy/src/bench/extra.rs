@@ -14,6 +14,7 @@ use crate::{
     reuse::TriangleOrder,
     scene::{Crowd, CurrentFrame, LeftOut, SceneCamera, Thing},
     shaders::ShaderProblems,
+    skins::Bones,
     stats::{JOBS, MainThread, RENDER_STAGES, RenderThread, STAGES},
     surface::{PlacesSeen, SurfaceNoise, WetPlaces},
     water::{KeepEveryPixel, Loose, LooseWater, NoSplashes, Overlay, SeaWork, WaterMirror},
@@ -83,6 +84,7 @@ struct Change {
     join: JoinWork,
     fewer_corner_samples: bool,
     crowd: Crowd,
+    bones: Bones,
     without_overlay: Option<Overlay>,
     without_sky: bool,
     without_tones: bool,
@@ -141,6 +143,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         join: JoinWork::Joined,
         fewer_corner_samples: false,
         crowd: Crowd::default(),
+        bones: Bones::default(),
         without_overlay: None,
         without_sky: false,
         without_tones: false,
@@ -445,10 +448,11 @@ fn switch(
         ResMut<NoSplashes>,
     ),
     (mut limits, mut maps, mut map_size): (ResMut<OtherLimits>, ResMut<WithoutMaps>, ResMut<DirectionalLightShadowMap>),
-    (mut less, mut skip, mut crowd, mut join): (
+    (mut less, mut skip, mut crowd, mut bones, mut join): (
         ResMut<LessInShadows>,
         ResMut<SkipEmptyPass>,
         ResMut<Crowd>,
+        ResMut<Bones>,
         ResMut<JoinWork>,
     ),
     (data, mut own_size): (Res<SceneData>, Local<Option<usize>>),
@@ -512,6 +516,7 @@ fn switch(
     skip.set_if_neq(SkipEmptyPass(change.skip_empty_pass));
     maps.set_if_neq(WithoutMaps(change.without_maps));
     crowd.set_if_neq(change.crowd);
+    bones.set_if_neq(change.bones);
     let scenario = &data.scenario;
     let ships = || scenario.objects.iter().filter(|object| object.body.layer == Layer::Hull);
     for (entity, thing) in &things {

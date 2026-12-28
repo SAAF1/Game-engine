@@ -600,12 +600,22 @@ The simulation ran on one core of a slower machine than the Mac, without anythin
 
 - [The pictures are the same](pictures/2026-12-27-night/speed/men-behind-planks.jpg) (left before, right now) but for a few hundred dots of sea and rain, no more than differ anyway. The men seen down the hatch are there in both.
 - **What it can miss:** in 18,000 looks from outside at men below deck, 499 truly showed some part of a man. 4 of those were missed: a sliver of him, through a small opening far from him.
-- Working out a place takes about 35 ms on one core here, beside the pictures, and lasts for all ships of one model. Until then the man moves. For 700 places that is some seconds after the start, on four cores.
+- Until a man's place is worked out, beside the pictures, he moves. A place lasts, and all ships of one model share it.
+- **It was far too slow at first:** on the Mac 2,527 of 3,200 men still moved at the start and 1,625 after 77 seconds. The larger ships need 2,281 places, because `--stretch` gives each ship files of its own, so nothing is shared. One place took 55 ms, and each batch waited for the next picture. Now it takes 23 ms with the same answers (boxes around the triangles are chosen by how much work they leave a ray), on threads of its own that never wait, half of all cores, and everyone aboard is asked for as soon as a ship is loaded. All 2,281 took 27 seconds here on two threads, with the card's work on the same four cores. **Not timed on the Mac yet.**
 - It doesn't hold while a lamp shines, like the rule for men outside the view.
 
 **No meshes for men nobody sees** (`choose_levels` in `models.rs`). Bevy went on keeping boxes and visibility for every mesh of a hidden man. Now they are all put aside, and are back in the picture in which he comes into sight, at the detail level for where he is by then.
 
-What both save on the Mac isn't measured yet. `--mac-test h` has a line for each.
+**On the Mac** ([job 79](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/79-big-ships-and-men-out-of-sight-rest)), larger ships: 62 ms a picture (46 to 73, fewer men move as the test goes on) against 88, main thread 47 against 62, card 27 against 34. Resting behind planks saves 10 to 31 of that, putting meshes aside 1.4 to 1.8. The ordinary four ships: 19.3 against 19.7, about the same. There resting saves 0.3 to 0.4, and putting meshes aside looks 0.7 to 1.2 slower, not understood yet.
+
+**Only the bones that a mesh hangs on** (`skins.rs`). A man's file gives each of his meshes all 60 bones. The finest man has 18 meshes, so 1,080 matrices a picture, of which 134 are used. Now each mesh keeps only its own and its vertices are renumbered when the file loads. Middle of 20 pictures of `battle_four_ships` here:
+
+| | All bones | Only its own |
+|---|---|---|
+| `extract_skins` | 1.71 ms | 0.89 |
+| `prepare_skins` | 0.81 | 0.31 |
+
+Films from the deck before and after differ less than two films of the same program do. `--mac-test h` has a line for it, **not run on the Mac yet**.
 
 ## Fourteenth round, and every idea read again
 `@saaf1`, 2026-12-27: go through all of Gemini's ideas again with what we know now. Its [fourteenth round](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND14.md) and the sixteen files before it were read in full by three readers, each with the Mac's numbers beside them. Claims about our code were checked in `night/speed` (3def1d62).

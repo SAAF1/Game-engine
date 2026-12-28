@@ -122,6 +122,9 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             }),
         ],
         Part::H => vec![
+            ("all bones for each mesh of a man (below zero is what only his own save)", |change| {
+                change.bones = Bones::All;
+            }),
             ("men behind planks move too (below zero is what leaving them out saves)", |change| {
                 change.crowd = Crowd::BehindPlanksToo;
             }),

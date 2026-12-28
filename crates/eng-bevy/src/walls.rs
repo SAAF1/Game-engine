@@ -11,10 +11,11 @@ use crate::{
     surface::SurfaceMaterial,
 };
 use bevy::{
-    platform::collections::HashMap,
+    math::Vec3A,
+    platform::collections::{HashMap, HashSet},
     prelude::*,
     render::render_resource::Face,
-    tasks::{AsyncComputeTaskPool, Task, block_on, poll_once},
+    tasks::{Task, TaskPool, TaskPoolBuilder, available_parallelism, block_on, poll_once},
 };
 use std::{f32::consts::PI, sync::Arc};
 
@@ -39,9 +40,8 @@ const STARTS: usize = 1024;
 const SMALLEST: f32 = 4.0;
 /// People who lean more than this aren't looked at. A ship leans too, and the body is looked at in its space.
 const UPRIGHT: f32 = 0.8;
-/// Places worked out in one go, and how many goes at a time.
-const TOGETHER: usize = 8;
-const GOES: usize = 4;
+/// This part of all cores works places out, beside the pictures. It takes a few seconds after the start.
+const CORES: f32 = 0.5;
 
 /// Everything about a model that stops a look: triangles in boxes in boxes.
 pub(crate) struct Walls {
@@ -50,16 +50,16 @@ pub(crate) struct Walls {
 }
 
 struct Triangle {
-    corner: Vec3,
-    sides: [Vec3; 2],
+    corner: Vec3A,
+    sides: [Vec3A; 2],
     /// Stops a look at its back too.
     both: bool,
 }
 
 #[derive(Clone, Copy)]
 struct Bounds {
-    low: Vec3,
-    high: Vec3,
+    low: Vec3A,
+    high: Vec3A,
     /// The first triangle and how many, or the second of the two boxes within and 0. The first one comes next.
     first: u32,
     count: u32,
@@ -71,10 +71,51 @@ impl Bounds {
     }
 
     /// How far a ray goes until it is in this box, if it gets there before `most`.
-    fn entered(&self, from: Vec3, over: Vec3, most: f32) -> Option<f32> {
+    fn entered(&self, from: Vec3A, over: Vec3A, most: f32) -> Option<f32> {
         let (a, b) = ((self.low - from) * over, (self.high - from) * over);
         let (into, out) = (a.min(b).max_element().max(0.0), a.max(b).min_element().min(most));
         (into <= out).then_some(into)
+    }
+}
+
+/// Sorts these into two halves, so that a ray has the least to do, and says how many are in the first one. None, if they
+/// are better left together.
+fn split(part: &mut [(Vec3, [Vec3; 3], bool)], wide: Vec3) -> usize {
+    const SLICES: usize = 16;
+    if part.len() <= 2 {
+        return 0;
+    }
+    let area = |wide: Vec3| wide.x * wide.y + wide.y * wide.z + wide.z * wide.x;
+    let (low, high) = Bounds::around(part.iter().map(|(middle, ..)| *middle));
+    let slice = |at: Vec3| ((at - low) / (high - low).max(Vec3::splat(1e-6)) * SLICES as f32).min(Vec3::splat(15.0));
+    let mut slices = [[(Vec3::MAX, Vec3::MIN, 0); SLICES]; 3];
+    for (middle, corners, _) in &*part {
+        let (at, (low, high)) = (slice(*middle), Bounds::around(corners.iter().copied()));
+        for (axis, slices) in slices.iter_mut().enumerate() {
+            let slice = &mut slices[at[axis] as usize];
+            *slice = (slice.0.min(low), slice.1.max(high), slice.2 + 1);
+        }
+    }
+    let both = |a: (Vec3, Vec3, usize), b: &(Vec3, Vec3, usize)| (a.0.min(b.0), a.1.max(b.1), a.2 + b.2);
+    let work = |(low, high, count): (Vec3, Vec3, usize)| area((high - low).max(Vec3::ZERO)) * count as f32;
+    // A box costs about as much as a triangle.
+    let mut best = (area(wide) * (part.len() as f32 - 1.0), None);
+    for (axis, slices) in slices.iter().enumerate() {
+        for at in 1..SLICES {
+            let half = |some: &[_]| some.iter().fold((Vec3::MAX, Vec3::MIN, 0), both);
+            let (a, b) = (half(&slices[..at]), half(&slices[at..]));
+            if a.2 > 0 && b.2 > 0 && work(a) + work(b) < best.0 {
+                best = (work(a) + work(b), Some((axis, at)));
+            }
+        }
+    }
+    match best.1 {
+        Some((axis, at)) => {
+            part.sort_unstable_by_key(|(middle, ..)| slice(*middle)[axis] as usize >= at);
+            part.iter().take_while(|(middle, ..)| (slice(*middle)[axis] as usize) < at).count()
+        }
+        None if part.len() <= 8 => 0,
+        None => part.len() / 2,
     }
 }
 
@@ -93,28 +134,32 @@ impl Walls {
             }
             let part = &mut all[from..to];
             let (low, high) = Bounds::around(part.iter().flat_map(|(_, t, _)| *t));
-            let small = part.len() <= 4;
-            boxes.push(Bounds { low, high, first: from as u32, count: if small { part.len() as u32 } else { 0 } });
-            if !small {
-                let (low, high) = Bounds::around(part.iter().map(|(middle, ..)| *middle));
-                let axis = (high - low).max_position();
-                let half = part.len() / 2;
-                part.select_nth_unstable_by(half, |a, b| a.0[axis].total_cmp(&b.0[axis]));
+            let half = split(part, high - low);
+            boxes.push(Bounds {
+                low: low.into(),
+                high: high.into(),
+                first: from as u32,
+                count: if half == 0 { part.len() as u32 } else { 0 },
+            });
+            if half > 0 {
                 todo.extend([(from + half, to, Some(now)), (from, from + half, None)]);
             }
         }
-        let triangles =
-            all.into_iter().map(|(_, [a, b, c], both)| Triangle { corner: a, sides: [b - a, c - a], both }).collect();
+        let triangles = all
+            .into_iter()
+            .map(|(_, [a, b, c], both)| Triangle { corner: a.into(), sides: [(b - a).into(), (c - a).into()], both })
+            .collect();
         Self { boxes, triangles }
     }
 
     fn holds(&self, at: Vec3) -> bool {
-        self.boxes.first().is_some_and(|all| all.low.cmple(at).all() && all.high.cmpge(at).all())
+        self.boxes.first().is_some_and(|all| all.low.cmple(at.into()).all() && all.high.cmpge(at.into()).all())
     }
 
     /// How far a look gets, from someone out to whoever sees him. The back of a plank drawn only from its front stops
     /// nothing, unless `any`.
     fn reach(&self, from: Vec3, way: Vec3, most: f32, any: bool) -> f32 {
+        let (from, way) = (Vec3A::from(from), Vec3A::from(way));
         let (over, mut most) = (way.recip(), most);
         // The nearer half first, so that a hit there spares the other one. Halves are equal, so 64 are more than enough.
         let (mut todo, mut count) = ([(0_u32, 0.0_f32); 64], 1);
@@ -297,21 +342,24 @@ impl Reach {
     }
 }
 
-type Found = Vec<(IVec3, Reach)>;
-
 /// One model file, for all ships made from it.
 struct Hull {
     walls: Option<Arc<Walls>>,
     building: Option<Task<Walls>>,
     places: HashMap<IVec3, Reach>,
-    wanted: Vec<IVec3>,
-    asked: Vec<IVec3>,
-    going: Vec<Task<Found>>,
+    wanted: HashSet<IVec3>,
+    going: HashMap<IVec3, Task<Reach>>,
+    /// Nobody aboard was asked for yet.
+    new: bool,
 }
 
 /// What hides people, for each model file.
 #[derive(Resource, Default)]
-pub(crate) struct Hulls(HashMap<AssetId<Gltf>, Hull>);
+pub(crate) struct Hulls {
+    each: HashMap<AssetId<Gltf>, Hull>,
+    /// Threads of its own. Bevy's for such work are few, and shaders wait for them too.
+    workers: Option<TaskPool>,
+}
 
 /// On a thing whose planks may hide people.
 #[derive(Component)]
@@ -357,7 +405,7 @@ fn build(
             continue;
         }
         commands.entity(thing).insert(Hides(model.file()));
-        if hulls.0.contains_key(&model.file()) {
+        if hulls.each.contains_key(&model.file()) {
             continue;
         }
         let mut all = Vec::new();
@@ -385,38 +433,46 @@ fn build(
             let both = paint.cull_mode.is_none();
             all.extend(triangles.map(|t| (t.vertices.map(|corner| place.transform_point(corner)), both)));
         }
-        let building = Some(AsyncComputeTaskPool::get().spawn(async move { Walls::new(all) }));
-        let (places, wanted, asked, going) = default();
-        hulls.0.insert(model.file(), Hull { walls: None, building, places, wanted, asked, going });
+        let building = Some(workers(&mut hulls.workers).spawn(async move { Walls::new(all) }));
+        hulls.each.insert(model.file(), Hull { building, ..Hull::new(None) });
     }
 }
 
 /// Works out the places where people stand by now.
 fn look_out(mut hulls: ResMut<Hulls>) {
-    for hull in hulls.0.values_mut() {
+    let hulls = &mut *hulls;
+    for hull in hulls.each.values_mut() {
         if let Some(walls) = hull.building.as_mut().and_then(|building| block_on(poll_once(building))) {
             (hull.walls, hull.building) = (Some(Arc::new(walls)), None);
         }
-        let Hull { walls: Some(walls), places, wanted, asked, going, .. } = hull else { continue };
-        going.retain_mut(|task| {
+        let Hull { walls: Some(walls), places, wanted, going, .. } = hull else { continue };
+        going.retain(|place, task| {
             let found = block_on(poll_once(task));
             let done = found.is_some();
-            for (place, reach) in found.into_iter().flatten() {
-                asked.retain(|asked| *asked != place);
-                places.insert(place, reach);
-            }
+            places.extend(found.map(|reach| (*place, reach)));
             !done
         });
-        wanted.sort_unstable_by_key(|at| at.to_array());
-        wanted.dedup();
-        wanted.retain(|place| !asked.contains(place));
-        for some in wanted.chunks(TOGETHER).take(GOES - going.len()) {
-            let (walls, some) = (walls.clone(), some.to_vec());
-            asked.extend(&some);
-            let look = async move { some.into_iter().map(|place| (place, Reach::new(&walls, place))).collect() };
-            going.push(AsyncComputeTaskPool::get().spawn(look));
+        for place in wanted.drain() {
+            if !going.contains_key(&place) && !places.contains_key(&place) {
+                let walls = walls.clone();
+                let look = async move { Reach::new(&walls, place) };
+                going.insert(place, workers(&mut hulls.workers).spawn(look));
+            }
         }
-        wanted.clear();
+    }
+}
+
+fn workers(now: &mut Option<TaskPool>) -> &TaskPool {
+    now.get_or_insert_with(|| {
+        let threads = (available_parallelism() as f32 * CORES).ceil() as usize;
+        TaskPoolBuilder::new().num_threads(threads).thread_name("Behind planks".into()).build()
+    })
+}
+
+impl Hull {
+    fn new(walls: Option<Arc<Walls>>) -> Self {
+        let (building, places, wanted, going) = default();
+        Self { walls, building, places, wanted, going, new: true }
     }
 }
 
@@ -431,8 +487,23 @@ impl Hulls {
     pub(crate) fn around<'a>(&'a mut self, ships: impl Iterator<Item = (&'a Hides, Vec3, Quat)>) -> Vec<Around<'a>> {
         let mut at: HashMap<AssetId<Gltf>, Vec<(Vec3, Quat)>> = HashMap::default();
         ships.for_each(|(hides, place, turned)| at.entry(hides.0).or_default().push((place, turned)));
-        let ready = self.0.iter_mut().filter(|(_, hull)| hull.walls.is_some());
+        let ready = self.each.iter_mut().filter(|(_, hull)| hull.walls.is_some());
         ready.filter_map(|(file, hull)| Some(Around { hull, ships: at.remove(file)? })).collect()
+    }
+}
+
+/// Has everyone's place worked out ahead, on a ship that was just loaded, in sight or not.
+pub(crate) fn ask_ahead(around: &mut [Around], everyone: impl Iterator<Item = (Vec3, Quat)>) {
+    let mut new: Vec<_> = around
+        .iter_mut()
+        .filter_map(|Around { hull, ships }| {
+            std::mem::take(&mut hull.new).then(|| Around { hull, ships: ships.clone() })
+        })
+        .collect();
+    if !new.is_empty() {
+        everyone.for_each(|(feet, turned)| {
+            hidden(&mut new, feet, turned, None, std::iter::empty());
+        });
     }
 }
 
@@ -455,7 +526,7 @@ pub(crate) fn hidden(
             }
             let place = (own / PLACE).floor().as_ivec3();
             let Some(reach) = places.get(&place) else {
-                wanted.push(place);
+                wanted.insert(place);
                 return false;
             };
             let middle = (place.as_vec3() + 0.5) * PLACE + Vec3::Y * MIDDLE;
@@ -555,12 +626,10 @@ mod tests {
     /// Each man shows at first, until his place is known, and then the ship may turn and move.
     #[test]
     fn planks_hide_people_wherever_the_ship_is() {
-        AsyncComputeTaskPool::get_or_init(default);
         let mut hulls = Hulls::default();
         let file = AssetId::<Gltf>::default();
         let walls = Some(Arc::new(room(0.0, 0.0)));
-        let (building, places, wanted, asked, going) = default();
-        hulls.0.insert(file, Hull { walls, building, places, wanted, asked, going });
+        hulls.each.insert(file, Hull::new(walls));
         let mut world = World::new();
         world.insert_resource(hulls);
         let hides = Hides(file);

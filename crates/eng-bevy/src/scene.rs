@@ -347,6 +347,8 @@ pub(crate) fn place_things(
     });
     let planks = view.is_some() && matches!(*crowd, Crowd::OnlySeen | Crowd::HiddenUpToDate | Crowd::SmallToo);
     let mut around = hulls.as_mut().filter(|_| planks).map(|hulls| hulls.around(ships)).unwrap_or_default();
+    let everyone = frame.0.characters.iter().map(|now| (to_render(now.value.position, &origin), now.value.rotation));
+    walls::ask_ahead(&mut around, everyone.map(|(at, turned)| (at, turned.as_quat())));
     let mut seen = |feet: Vec3, turned: Quat| {
         let Some((eye, view)) = &view else { return true };
         let (middle, radius) = (feet + Vec3::Y * 0.9, 2.5 + 0.1 * eye.distance(feet));
