@@ -178,6 +178,8 @@ pub enum SeaPiece {
     Ages,
     /// The shortest ripples, only near the eye.
     Finest,
+    /// The sun in single points, and all of its path on far water.
+    Glints,
 }
 
 impl SeaPiece {
@@ -186,7 +188,7 @@ impl SeaPiece {
     }
 
     /// Their names in the shader. `None` for what Bevy's own shader does.
-    const NAMES: [(Self, &str); 13] = [
+    const NAMES: [(Self, &str); 14] = [
         (Self::Hulls, "SEA_NO_HULLS"),
         (Self::Wakes, "SEA_NO_WAKES"),
         (Self::Ripples, "SEA_NO_RIPPLES"),
@@ -200,6 +202,7 @@ impl SeaPiece {
         (Self::Shore, "SEA_NO_SHORE"),
         (Self::Color, "SEA_FLAT"),
         (Self::Finest, "SEA_NO_FINEST"),
+        (Self::Glints, "SEA_NO_GLINTS"),
     ];
     /// The same for the mesh's corners.
     const CORNERS: [(Self, &str); 2] = [(Self::Depth, "SEA_NO_DEPTH"), (Self::Far, "SEA_NO_FAR")];
