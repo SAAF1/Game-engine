@@ -9,10 +9,11 @@
 
 use super::{
     Prepared,
-    blows::{Blow, Blows, Moments},
+    blows::{Blow, Blows, CARRIED, Moments},
     film::order,
+    floors::{Found, Shape},
     hulls::MAX_HULLS,
-    pools::{Basin, DRAG, Pools, Pour, Poured, Runs},
+    pools::{Basin, Pools, Pour, Poured, Runs},
     splash::{NoSplashes, thrown_height},
     spouts::{self, Hole, Spouts},
 };
@@ -46,8 +47,6 @@ pub const SQUARES: usize = ACROSS * ALONG;
 pub const DRY: f64 = 34.0;
 /// Seconds in which falling water spreads and soaks in.
 const SOAKS: f64 = 0.4;
-/// How much of the wind's speed drops take on while they fly.
-const CARRIED: f64 = 0.5;
 /// The map of one ship as the shader reads it. All zero if there is none.
 type Rows = [[f32; 4]; 7 + SQUARES];
 
@@ -71,7 +70,7 @@ fn pack(a: f32, b: f32) -> f32 {
 }
 
 /// The same for a speed. The shader knows the largest, m/s.
-fn pack_speed(speed: Vec2) -> f32 {
+pub fn pack_speed(speed: Vec2) -> f32 {
     pack(speed.x / 8.0 + 0.5, speed.y / 8.0 + 0.5)
 }
 
@@ -122,6 +121,9 @@ pub struct Wetted {
     walls: HashMap<String, Vec<[f32; SLICES]>>,
     /// What water runs over, and where it runs out again. Found when it is first needed.
     decks: HashMap<String, (Basin, Vec<Hole>)>,
+    /// The same on smaller squares: what was found so far, and what comes of it.
+    found: HashMap<String, Found>,
+    shapes: HashMap<String, Shape>,
     /// The ships with something wet on them, and whether water still runs there.
     wet: Vec<(String, bool)>,
 }
@@ -156,8 +158,10 @@ impl Wetted {
         let square = Vec2::new((high.x - low.x) / ACROSS as f32, (high.z - low.z) / ALONG as f32);
         let walls = self.walls.entry(name.to_owned()).or_insert_with(|| vec![[0.0; SLICES]; SQUARES]);
         let mut wanted = Vec::new();
+        let found = self.found.entry(name.to_owned()).or_insert_with(|| Found::new(mask, [low, high], water));
         for t in order(mesh, corners.len()).chunks_exact(3) {
             let at = [0, 1, 2].map(|i| place.transform_point(corners[t[i]].into()));
+            found.plank(at);
             let (least, most) = (at[0].min(at[1]).min(at[2]), at[0].max(at[1]).max(at[2]));
             let front = (place.rotation * Vec3::from(normals[t[0]])).normalize_or_zero();
             let ahead = (at[0] + at[1] + at[2]) / 3.0 + front * 0.12;
@@ -170,10 +174,12 @@ impl Wetted {
             let flat = (at[1] - at[0]).cross(at[2] - at[0]);
             if front.y.abs() < 0.5 {
                 wall(walls, at, water, low, square);
+                found.wall(at);
             }
             if front.y < 0.7 || flat.y == 0.0 {
                 continue;
             }
+            found.floor(at);
             let first = ((least.xz() - low.xz()) / square).floor().max(Vec2::ZERO).as_uvec2();
             let last = ((most.xz() - low.xz()) / square).max(Vec2::ZERO).as_uvec2();
             for z in first.y..=last.y.min(ALONG as u32 - 1) {
@@ -191,6 +197,7 @@ impl Wetted {
                 }
             }
         }
+        self.shapes.remove(name);
         if wanted.is_empty() {
             return None;
         }
@@ -216,7 +223,24 @@ impl Wetted {
         let walls = self.walls.get(name);
         let walls: Vec<f32> = (0..SQUARES).map(|i| walls.map_or(0.0, |walls| walls[i][slice(floors[i])])).collect();
         let size = (high - low).xz() / Vec2::new(ACROSS as f32, ALONG as f32);
-        (Basin::new(size, &floors, &walls, holes.iter().map(|hole| inside(hole, sides))), holes)
+        let mut basin = Basin::new(size, &floors, &walls, holes.iter().map(|hole| inside(hole, sides)));
+        let known = floors.iter().filter(|floor| **floor < NO_FLOOR);
+        let level = known.clone().sum::<f32>() / known.count().max(1) as f32;
+        basin.center = ((low + high) / 2.0).with_y(level).as_dvec3();
+        (basin, holes)
+    }
+
+    /// What loose water runs over, once [`Wetted::board`] has seen a mesh of this ship.
+    pub fn shape(&self, name: &str) -> Option<&Shape> {
+        self.shapes.get(name)
+    }
+
+    /// Works out the shapes that aren't known yet, or not any more.
+    pub fn shapes(&mut self, name: &str, mask: &MaskMesh, water: f64, sides: [Vec3; 2]) {
+        if let (Some(found), false) = (self.found.get(name), self.shapes.contains_key(name)) {
+            let holes = spouts::holes(mask, sides[0], sides[1], water, |z, side| self.edge(name, z, side, sides));
+            self.shapes.insert(name.to_owned(), found.shape(mask, &holes));
+        }
     }
 
     fn deck(&self, name: &str, square: usize) -> f32 {
@@ -226,7 +250,7 @@ impl Wetted {
     }
 
     /// How high the deck is at a place in her own space, or beside it if that is on or outside the rail.
-    fn near(&self, name: &str, at: DVec2, [low, high]: [Vec3; 2]) -> Option<f64> {
+    pub fn near(&self, name: &str, at: DVec2, [low, high]: [Vec3; 2]) -> Option<f64> {
         let (low, high) = (low.xz().as_dvec2(), high.xz().as_dvec2());
         let parts = DVec2::new(ACROSS as f64, ALONG as f64);
         let [x, z] = ((at - low) / (high - low) * parts).clamp(DVec2::ZERO, parts - 1.0).as_uvec2().to_array();
@@ -301,6 +325,7 @@ impl WetFilms {
                 ship_from_render: Mat4::IDENTITY,
                 air: Air::default(),
                 soaks: 1.0,
+                stands: 1.0,
                 large: FlatsNear::default(),
             },
             wet_ships: wetted.buffer.clone(),
@@ -316,6 +341,8 @@ struct WetFilmTerms {
     air: Air,
     /// 0 where the surfaces themselves show that they are wet.
     soaks: f32,
+    /// 0 where `aboard_surface.rs` draws the water, so that this is wet wood only.
+    stands: f32,
     /// See [`mirror`].
     large: FlatsNear,
 }
@@ -379,6 +406,7 @@ pub fn build(app: &mut App) {
     app.insert_resource(Shared(shared));
     app.add_plugins(MaterialPlugin::<WetFilm>::default()).init_resource::<Wetted>().init_resource::<WetFilms>();
     app.init_resource::<Poured>();
+    super::aboard_surface::build(app);
 }
 
 /// Shows the film on ships that have something wet on deck, and only there.
@@ -389,6 +417,7 @@ pub fn show(
     air: Res<Air>,
     mut parts: Query<(&OnBoard, &ChildOf, &mut Visibility)>,
     surfaces: Query<(), With<MeshMaterial3d<SurfaceMaterial>>>,
+    surfaces_shown: Res<super::aboard_surface::Surfaces>,
 ) {
     if wetted.wet.is_empty() && !wetted.is_changed() {
         return;
@@ -407,6 +436,7 @@ pub fn show(
                 ship_from_render: ship_from_render(&object.value, &origin),
                 air: *air,
                 soaks: if soaked.contains(name) { 0.0 } else { 1.0 },
+                stands: if surfaces_shown.shows(name) { 0.0 } else { 1.0 },
                 large: film.terms.large,
             };
         }
@@ -425,7 +455,7 @@ pub fn mirror(wetted: Res<Wetted>, large: Res<FlatsNear>, own: Res<WetFilms>, mu
     }
 }
 
-fn ship_from_render(pose: &Pose, origin: &Origin) -> Mat4 {
+pub fn ship_from_render(pose: &Pose, origin: &Origin) -> Mat4 {
     let inverse = pose.rotation.inverse();
     Mat4::from_rotation_translation(inverse.as_quat(), (inverse * (origin.0 - pose.position)).as_vec3())
 }
@@ -438,6 +468,8 @@ impl FromWorld for Wetted {
             floors: HashMap::default(),
             walls: HashMap::default(),
             decks: HashMap::default(),
+            found: HashMap::default(),
+            shapes: HashMap::default(),
             wet: Vec::new(),
         }
     }
@@ -486,7 +518,12 @@ fn from_blow(blow: &Blow, wind: DVec2, now: f64) -> Option<Patch> {
     } else {
         above(blow.height(), blow.rail)?
     };
-    let rises = (2.0 * blow.height() / GRAVITY).sqrt();
+    // What comes over the rail as a whole wets the planks as it runs. This is what flies further.
+    let rises = if blow.over > 0.0 {
+        blow.comes(wind).map_or(0.0, |comes| comes.flight + comes.lasts)
+    } else {
+        (2.0 * blow.height() / GRAVITY).sqrt()
+    };
     let drifts = wind * CARRIED - DVec2::new(blow.velocity.x, blow.velocity.z);
     // Turned into the ship's space by comparing the two outward directions, which are the same one.
     let (there, here) = (blow.outward, blow.faces);
@@ -530,7 +567,7 @@ fn from_splash(at: &Splashed, trail: &[TrailPoint], wind: DVec2, rail: f64, now:
 /// Where water runs to on a deck that lies like this, and how fast in the end, m/s.
 fn downhill(pose: &Pose) -> DVec2 {
     let up = pose.rotation.inverse() * DVec3::Y;
-    -DVec2::new(up.x, up.z) * GRAVITY / DRAG
+    -DVec2::new(up.x, up.z) * GRAVITY / 1.3
 }
 
 /// How a ship moves: her speed, and how she turns.
@@ -548,20 +585,22 @@ fn moves(trail: &[TrailPoint], pose: &Pose, now: f64) -> [DVec3; 2] {
 
 /// What of a wave that hit her runs over the deck. `middle` is that of the ship, seen from above.
 fn pour(blow: &Blow, wind: DVec2, middle: DVec2) -> Option<Pour> {
-    // It has to fall on board first.
-    let (time, landed, thrown_in, deep) = if blow.over > 0.0 {
-        (blow.time + SOAKS, blow.at - blow.faces * 1.2, 2.5, 0.3 * (0.6 + blow.over).min(1.4))
-    } else {
-        // Spray that only just gets over wets the planks. It takes more of it to run.
-        let patch = from_blow(blow, wind, blow.time)?;
-        let inwards = 2.0 * (blow.at - patch.middle).dot(blow.faces);
-        let deep = ((blow.height() - blow.rail - 1.0) / 4.0).clamp(0.0, 1.0) * ((inwards - 0.5) / 2.0).clamp(0.0, 1.0);
-        (blow.time + 2.0 * (2.0 * blow.height() / GRAVITY).sqrt(), patch.middle, 1.5, 0.2 * deep)
-    };
-    let half = DVec2::splat(1.2) + blow.faces.yx().abs() * blow.half * 0.6;
-    let speed = -blow.faces * thrown_in;
-    (deep > 0.01).then(|| Pour { time, middle: landed - middle, half, deep, speed, seed: blow.seed })
+    let comes = blow.comes(wind)?;
+    // Where its drops land, and when.
+    Some(Pour {
+        time: blow.time + comes.after + comes.flight,
+        lasts: comes.lasts,
+        middle: blow.edge() - blow.faces * comes.lands() - middle,
+        moves: DVec2::ZERO,
+        half: blow.faces.abs() * LANDS + blow.faces.yx().abs() * comes.half,
+        deep: comes.much / LANDS,
+        speed: -blow.faces * (comes.inward + 0.8),
+        seed: blow.seed,
+    })
 }
+
+/// Half as wide as the strip on which water that comes over an edge lands, metres.
+const LANDS: f64 = 0.55;
 
 /// Seconds after which water that still runs wets what it has reached since.
 const AGAIN: f64 = 3.0;
@@ -780,12 +819,14 @@ mod tests {
             force,
             slams: 0.0,
             velocity: DVec3::ZERO,
+            flares: 0.0,
             rail: 1.5,
             seed: 0.0,
             at: DVec2::new(3.0, -4.0),
             faces: DVec2::X,
             stood: 0.0,
             over: 0.0,
+            high: 1.0,
         }
     }
 
@@ -833,8 +874,13 @@ mod tests {
         assert_eq!(deep(1.0, onto_her), None);
         assert_eq!(deep(hard, -onto_her), None, "the wind took it away");
         // Far more if the sea itself comes over the rail. It lands inside of it and goes on.
-        let sea = pour(&Blow { over: 0.5, ..blow(2.0) }, DVec2::ZERO, DVec2::new(0.0, 1.0)).unwrap();
-        assert!(sea.deep > 0.3 && sea.speed.x < -2.0 && sea.middle == DVec2::new(1.8, -5.0), "{sea:?}");
+        let high = Blow { over: 0.5, ..blow(2.0) };
+        let sea = pour(&high, DVec2::ZERO, DVec2::new(0.0, 1.0)).unwrap();
+        // Where and when its body is down on the planks.
+        let comes = high.comes(DVec2::ZERO).unwrap();
+        assert_eq!(sea.middle, DVec2::new(3.0 - comes.lands(), -5.0));
+        assert_eq!((sea.time, sea.lasts), (high.time + comes.flight, comes.lasts));
+        assert!(sea.deep > 0.3 && sea.speed.x < -2.0 && (0.5..2.5).contains(&sea.middle.x), "{sea:?}");
     }
 
     #[test]
@@ -910,6 +956,8 @@ mod tests {
             floors: HashMap::default(),
             walls: HashMap::default(),
             decks: HashMap::default(),
+            found: HashMap::default(),
+            shapes: HashMap::default(),
             wet: Vec::new(),
         };
         assert!(wetted.board("ship", &mesh, &Transform::IDENTITY, &mask, -1.5, [LOW, HIGH]).is_some());
@@ -1041,6 +1089,8 @@ mod tests {
         schedule.add_systems(wet);
         let water = |time: f64, x: f64| Pour {
             time,
+            lasts: 0.4,
+            moves: DVec2::ZERO,
             middle: DVec2::new(x, 0.0),
             half: DVec2::splat(2.0),
             deep: 0.3,

@@ -7,6 +7,7 @@ use super::{
     Prepared,
     aboard::{self, WetFilm, Wetted},
     blows::{self, Blow, Blows},
+    held,
     hulls::MAX_HULLS,
     splash::NoSplashes,
     spouts::Spouts,
@@ -57,11 +58,13 @@ impl Plugin for FilmPlugin {
         app.add_plugins(MaterialPlugin::<FilmMaterial>::default())
             .init_resource::<Films>()
             .init_resource::<Blows>()
+            .init_resource::<blows::Struck>()
+            .init_resource::<held::Loose>()
             .init_resource::<blows::Moments>()
             .init_resource::<Spouts>()
             .add_systems(
                 Update,
-                (dress, blows::feel, soak, aboard::wet, aboard::show)
+                (dress, blows::feel, soak, held::carry, aboard::wet, aboard::show)
                     .chain()
                     .in_set(Soak)
                     .in_set(SceneSet::Draw)
