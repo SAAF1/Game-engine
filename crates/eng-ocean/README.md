@@ -6,10 +6,11 @@ Waves (`WaterSurface`) and `buoyancy`, as pure math. Knows nothing about physics
 | Read and check a sea file | `SeaState::from_ron` |
 | A sea made by a wind | `wind` in the sea file, see [below](#a-sea-made-by-a-wind) |
 | Height, normal and velocity of the water anywhere | `GerstnerOcean::sample`, or `FlatWater` in tests |
-| The forces on a hull for one step | `buoyancy` |
+| The forces on a hull for one step | `buoyancy`, and then `hull_water` for a hull with `slices`, see [below](#the-water-around-a-hull) |
 | Columns for a box-like hull | `HullFloat::box_columns` |
 | Where calm water should reach on the hull | `HullFloat::waterline` |
 | Loose water in anything that moves: on a deck, in a hold, a pool, a bucket | `basin::Basin`. `Basin::add` pours some in, `Felt` says what the holder feels, `Basin::show` fills `basin::Held` for whoever draws it |
+| All loose water as pieces of 2 l in a box with walls and openings, in any position. [`eng-sim`](../eng-sim/README.md) gives one to an object that has `loose`. See [One water](../../docs/specs/ONE-WATER.md) | `pieces::Tank`: `put` water in, `step` with a `Felt`, read `pieces`, `left`, `wet`, `at`, `push` and the `book`. `waters` gives level, fill, speed and air of each cell with water, `down` which way is down. `stand` tells it what stands outside one of its `doors` |
 | Water torn off and flying, from anything to anything, and the book of it | `lumps::Lumps`: `tear` takes it out of a `Form`, `land` gives all or part of it to another, `Lump::at` is its path, for shaders too |
 | A wave's direction, wavenumber and frequency, for the shader | Methods on `Wave` |
 
@@ -18,9 +19,31 @@ Waves (`WaterSurface`) and `buoyancy`, as pure math. Knows nothing about physics
 - **Waves push along the slope of their pressure,** not only up, and less the deeper a column reaches (`WaterSurface::below`). Pushed only upwards, ships rolled about 2.5 times too far. The hull itself still doesn't disturb the waves.
 - Drag fades in over the first tenth of a column, so touching the water doesn't jerk the hull.
 - Columns are lines without width, so a hull lying at exactly 90° gets or loses each column's lift in one jump.
-- `drag_vertical` is also what damps rolling. Too little makes a hull roll hard in waves near its own rhythm.
+- Without `slices`, a hull has only `drag_vertical` and `drag_horizontal`, the same in all directions and growing with speed, not with its square. `drag_vertical` then also damps rolling. From `DRAG_LIMIT` on, files are refused.
 - **Loose water** (`basin`) is the full shallow water equations at second order. [Its tests](tests/basin.rs) compare it with known answers: a swing takes the right time within 0.1%, a burst dam runs right within 2%. It is one layer: it can't fold over or leave the floor.
+- **Pieces** (`pieces`) are FLIP with a pressure that only pushes. [Its tests](tests/pieces.rs): not a millilitre is lost in ten minutes of rolling, it lies level within 2 cm upright, at 60 degrees and upside down, weighs what it should within 5%, and gives the same number on every run. Over a broken dam comes 88 to 105% of what Ritter's solution says. `eng-view --mac-test y` times it.
+  - Its limits: a hole of a single 20 cm cell lets through three quarters of what it should, one of two cells nine tenths. Pieces in a cell that isn't full lie low in it, up to 10 cm under the level that `at` gives, so draw still water by `at`.
+  - The sea outside a door is a height, not pieces: it holds back what is inside, comes in by the usual weir formula where it stands higher, and takes away for good what runs out.
 - `cargo bench -p eng-ocean` times the work for a 60-column hull.
+
+## The water around a hull
+`HullFloat::slices` says where the hull begins and ends and in how many slices to cut her. `hull_water` does the rest from her columns: nothing is tuned for a ship or a scene, so a boat and a big ship use the same numbers. The cooker writes it for every ship.
+
+| What the water does | From |
+|---|---|
+| Grips her sideways, and where she heaves and rolls, with the square of the speed | Cross-flow drag of each slice, 1.0: Hoerner, *Fluid-Dynamic Drag*, 1965 |
+| Lifts her aside like a wing when she goes ahead at an angle, up to her biggest slice | Slender bodies: Jones 1946 |
+| Holds her back ahead | Friction by the ITTC 1957 line, for rough planks, and a wave resistance that grows steeply with speed, shaped like Froude's towing of HMS Greyhound, 1874 |
+| Is carried along when she speeds up in heave, sway, pitch and yaw | Half a plate's circle of water per slice: Lewis 1929, Newman, *Marine Hydrodynamics*, 1977. Ahead: Lamb, *Hydrodynamics*, 1932 |
+| Pushes her with it when the waves speed it up | The same water |
+| Takes away the waves she makes when she heaves and pitches | Yamamoto, Fujino and Fukasawa 1980 |
+| Holds back rolling, more than a steady flow would | Keulegan and Carpenter 1958, Graham 1980. The number, 2.0, was chosen within their range so that a 29 m hull loses 2 to 10% of critical |
+
+- The sources are from memory, because their pages couldn't be opened. [How her movements die out](../../sandboxes/naval/README.md#how-movements-die-out-in-calm-water) is measured against ranges for a real ship.
+- **The water she carries weighs about as much as she does,** so it is sped up in the same step, in one 6 by 6 system. For that `hull_water` has to come after everything else that pushes her. It doesn't know about people, cargo and the ground: those feel her without that water.
+- She can capsize, and nothing helps her back: [`tests/hull.rs`](tests/hull.rs).
+- **Cost for one step and hull,** 60 columns in 12 slices, `cargo bench` on a shared cloud machine: 83 µs before and 104 µs with it in three waves, 1.99 ms and 2.16 ms in 112.
+- **Left out:** the bow slamming down on the water, the waves she makes by rolling and by sliding aside, the small forces from turning several ways at once, and shallow water. One look at the waves per slice, so waves shorter than she is wide count as slopes.
 
 ## A sea made by a wind
 A sea file holds either `waves`, written by hand, or `wind`. [`m2.sea.ron`](../../scenarios/m2.sea.ron) is the example. Wrong values are refused with a reason. A trial for job L7 of the proposed Milestone 2 plan.

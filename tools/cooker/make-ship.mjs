@@ -148,6 +148,8 @@ export async function makeShip() {
     source: 'test_ship.glb',
     ship: {
       hull: ['hull'], decks: ['deck_*'], floatTop: MAIN, metacentricHeight: 0.9,
+      // The scenes and limits made with her are for a ship that one drag holds back.
+      slices: false, dragVertical: 0.8, dragHorizontal: 0.15,
       hatches: [], ladders: [ladder], posts: masts, blocks: [house],
       sockets: [...guns, { name: 'helm', at: [0, mainAt(station(11.5), 0), 11.5], facing: [0, 0, -1] }],
     },

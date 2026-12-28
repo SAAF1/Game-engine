@@ -295,6 +295,13 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **Hooks in files of others:** in Deck's `aboard_surface.rs` an unused function removed, one lint allowed, and `DeckWater` renamed `LooseWater`, because `cargo xtask check` allows no such word in a public name. **Off switch:** `NoSplashes`; `Low` doesn't draw it. **Cost:** nothing on a dry hull. 35 by 125 squares with 15 m³ take 0.32 ms a step on the shared cloud machine, 1 step in 100 above 0.57. Not measured on a Mac.
 - **Left:** A3 waits for the lead. The sea that comes over an edge follows the simulation's sea, without the pile-up against the side.
 
+**Steps 16 and 17, UNFINISHED, paused by the lead.**
+- **Works, the flood (16):** water from a blow is what the bow really pushes above the rail, and a wave that strikes the same place again within 0.9 s counts only for the time since. Films stopped early: breeze to 122 s, at most 0.92 m³ aboard (156 before); storm to 87 s, 22.7 m³ came, at most 13.9 aboard, 0.93 m deep at that moment.
+- **Works, on deck (17):** `Basin::catch` and `Spills` in `eng_ocean::basin::trade` turn lumps into water aboard and back. `water/falling.rs` plays them with each hull: `Falling` is what falls off it, `Flung` takes water in the air from any source. Nobody draws or fills them yet.
+- **One test is red:** `what_flies_in_lands_runs_and_falls_out_again` wants 80 % to fall out again, 64 % did (1.30 of 2.04 m³). Probably the planks soak up the rest, as in the test with poured water (0.71 m³). Not checked. The other 5 of `water::held` pass.
+- **Not run on this state:** `cargo xtask check`, lint, step time, pictures. After a minute 9 % of the water is still aboard in the box test, not 1 %.
+- **Next, if the plan stands:** settle that test, checks and step time, let blows throw lumps instead of `Pour`s, share lumps with Swell, then A3.
+
 ### Rain (`night/rain`)
 **Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.
 - **Use it:** `Rain(0.0..=1.0)`, `--rain 0.7` for `shot`, `snap` and the viewer, `rain:` for a light in a look file. The old name `drizzle:` still works there, so no look file changed. `xtask snap` also takes `--wet`.
@@ -493,6 +500,27 @@ Pictures: [`ship.jpg`](../../docs/pictures/2026-12-27-night/moon/ship.jpg), [`de
 - To make such pictures: `cargo xtask snap` with a studio on `scenarios/seas_<calm|breeze|strong|storm>.scenario.ron` and `assets/looks/golden-left.look.ron`, `--camera <out|down|deck|ship> --light <overcast|noon|sunset> --at 30 --size 1280x720 --rain 0 --wet 0.2`.
 - Left: `FAR_GLITTER` was chosen by eye to go on from Bevy's light, not worked out.
 
+**Step 9, clean low clouds.** Picture: [`clouds-clean.jpg`](../../docs/pictures/2026-12-27-night/look/clouds-clean.jpg) (breeze under an overcast sky with `golden`, and the target scene at sunset; left before, right after).
+- Under a closed grey sky the low clouds had yellow heads and purple bellies, like stickers: their colors were fixed numbers made for the evening. Now only sunlight in the air (`glow`) gives warm heads. Without it they are grey rags, a little darker than the sky behind.
+- In the evening the bellies were the warm horizon times a dark blue, so pink-brown. Now they take only its brightness and are cool. The lit heads are as before, a little less yellow.
+- `low_clouds()` in `haze.wesl` only: no change to the tone, the exposure or the sky. Test: `low_clouds_are_only_warm_when_the_sun_is_out`. The clouds were 1.34 times as warm as the overcast sky, now 0.99.
+- Cost: none, no new lookups. **Off:** as before, `low_clouds: 0` in a look, or `Quality::Low`.
+- Tried without success: weaker heads (1.95, 1.72, 1.45) made the evening's clouds pale.
+
+**Step 10, dry overcast in light winds.** Picture: [`dry-breeze.jpg`](../../docs/pictures/2026-12-27-night/look/dry-breeze.jpg) (deck of `breeze`, left with the drizzle, right without).
+- `flat_calm`, `breeze` and `breeze_from_above` now use the new `golden-dry.look.ron`: `golden.look.ron` without its `drizzle: 0.35`. The sky gets its shape back, and the deck and sails their colors. All else, such as the slight damp, is the same.
+- Storm, battles and `m2_overcast` keep the rain, and so do all other looks. Why a second file: rain belongs to a look, not to a scene, and eleven storm scenes share `golden`.
+- **These scenes are for measuring**, so their times no longer compare with older ones: the rain was about 1.5 ms on the Mac by the lead's numbers. For the old scene: `--look assets/looks/golden.look.ron`.
+- `cargo xtask snap --rain 0` replaces a look's rain, so the sheets of the four seas were dry all along.
+
+**Step 11, no hard dots in the light's path.** Picture: [`path-no-dots.jpg`](../../docs/pictures/2026-12-27-night/look/path-no-dots.jpg) (`seas_storm`, deck, 30 s, moon and sunset; the last pair is out of a film at 640 pixels of width, stretched).
+- Cause: step 8 let 85% of the unseen ripples lean alike in every pixel, also where a pixel holds many square metres of sea, so one pixel was up to seven times as bright as the average. In a storm the path is wide, and its thin edge became dots over the whole sea. They were as hard at 1920x1080.
+- Now that share falls with the water a pixel holds: 85% for a speck, about half at 15 cm, 12% far away (`GLINTS_FAR`, `HOLDS_MANY`). The rest widens the path. It also falls to nothing away from the middle of the path (`GLINTS_END`, 8 before, now 3). The average brightness is the same. It works for light 0, sun or moon.
+- Motion, moon, 3 s at 44% of 960x540, smoothed, jumps from picture to picture before and after: at the horizon 13.8 and 8.8, below it 15.4 and 11.4, in the middle 13.5 and 12.9, near 12.3 and 13.0.
+- Cost: no new lookups, and fewer pixels make the three of step 8. **Off:** as in step 8.
+- Left: at so few pixels a film still has some grain near the ship. The far path in a strong wind is closer to a solid sheet again than after step 8, but still has grain. Not looked at: calm and breeze by moonlight (Rain checks all four seas).
+- **Not started:** calm from above is blurry, breeze's glints from above look like scratches, green light through crests at sunset, crests that shade the trough behind them.
+
 **A rock in the test scene hid the open sea from two tests.** `far_water_and_waterlines_are_right_in_a_wind` and `water_beside_a_hull_is_exact_in_a_wind` failed (0.17 and 0.29 m off, 0.05 allowed) since `c82d80a4` put a rock into `fake.scenario.ron`. With any ground, a wind's sea is drawn on its coarser mesh, a gap that [`REQ-gate-5-water.md`](../requests/REQ-gate-5-water.md) knows. The two tests now leave the ground out, as before the rock, with the same limits, and are 0.01 m off. The gap itself is still there: in a scene with a shore, the sea at a hull can be 0.29 m off the simulation's.
 
 ### Swell
@@ -657,3 +685,20 @@ Pictures: [`ship.jpg`](../../docs/pictures/2026-12-27-night/moon/ship.jpg), [`de
 - Also looked at 5 and 10 m/s.
 - Left: that film and ground meet without a step was only checked by eye. A test would need water without foam.
 - Tried without success: the ground's own formula for the film's reflection. It makes a dark film with a hard edge, because the sea's shader also turns its reflectance down for the sun's glitter.
+
+**Pieces, the truth of [One water](../../docs/specs/ONE-WATER.md): `eng_ocean::pieces`, in a hull if a scenario says `loose: ()`, drawn by nobody yet.** What it does, its tests and its limits: [README of eng-ocean](../../crates/eng-ocean/README.md). The unfinished wiring of `lumps` stays in commit 05e891a5.
+- Tests 3, 6 (weight of still water only, no man) and 7 of the table pass. For 5, ten minutes give `da088a529e89c2aa` on a server with an x86 processor: `cargo test -p eng-ocean --test pieces -- --include-ignored`. `--mac-test y` rolls 5 m³ for ten minutes too: `4d48501e735b2156` on the Mac and on the server, so test 5 is met (job 55).
+- Test 2 on that server, ms a step: 2.4 for 9,400 pieces in a tray, 6.4 for 60 m³ in a room (goal 5), 2.5 to 2.7 for four trays at once. With cells of 25 cm and pieces of 4 l the room takes 3.3. A room also comes to rest with 30 steps a second, which halves it again.
+- Tried and left out: larger pieces deep down. Such rooms are only 3 to 4 cells deep, so few pieces would go, and coarse cells do the same without splitting and joining.
+- Found by a test: a hole let through only a third to two thirds of its water, for the still faces of the wall around it held it up. The dam's floor rubbed twice as much as planks do.
+- The dam is checked against Ritter's solution. The measurements of Martin and Moyce 1952 couldn't be read from here.
+- **Test 2 is met on the Mac** (job 54), ms a step: tray 1.89 (goal 3.5), full room 4.74 (5), four trays 1.88, four rooms 4.94 (6). With 25 cm cells 0.98 and 2.42.
+- **In a real hull** (`Object::loose` in [eng-sim](../../crates/eng-sim/README.md), off by default). On the test ship: 5 m³ in the hold weigh 50.2 kN, which is exact, and press her down 2.6 cm. Let go with the rail under water she takes 7 m³. `storm` throws 0.8 m³ on board in a minute, `seas_storm` 4.7 m³. Without water she moves the same to the last bit as without the setting. `buoyancy.rs` needed no change.
+- **How much a storm throws over** was set by running today's `held.rs` over the same two runs for a minute each: 2.1 and 2.2 m³. Only roughly the same, and matched to today's look, not to a measured ship. It is sensitive: a sixth more push (`PRESSES` in eng-sim's `loose.rs`) gives 1.6 to 2.3 times the water.
+- **What today's water aboard does that the pieces don't yet**, before the old files can go:
+  - scuppers and gun ports are found in the drawn planks; the pieces need them written as `holes`, for the collision shape has none
+  - the floor is the drawn planks; the pieces' floor is up to 10 cm off
+  - what leaves falls as drops and rejoins the sea (`trade.rs`); the pieces only hand it over in `Tank::left`
+  - thin water soaks into the planks and vanishes, and leaves them wet (`Damp`); the pieces keep a `wet` map that nobody draws
+  - only the four nearest hulls within 300 m are worked out; every object with `loose` always is
+  - time can jump back and the deck is emptied; a `Tank` can be cloned for that, but nobody keeps old ones

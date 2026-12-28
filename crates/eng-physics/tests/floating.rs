@@ -65,7 +65,7 @@ impl Voyage {
         Self {
             world,
             sea: Box::new(GerstnerOcean::new(sea).unwrap()),
-            float: HullFloat { columns, drag_vertical: 0.8, drag_horizontal: 0.15 },
+            float: HullFloat { columns, drag_vertical: 0.8, drag_horizontal: 0.15, slices: None },
             hull,
             crates,
             person,
@@ -171,7 +171,7 @@ fn nothing_creeps_on_a_calm_ship() {
             world.add_body(&body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), place, 20.0)).unwrap()
         });
         let columns = HullFloat::box_columns(DVec3::new(-7.0, -9.0, -28.0), DVec3::new(7.0, 0.0, 28.0), 4, 15);
-        let float = HullFloat { columns, drag_vertical: 0.8, drag_horizontal: 0.15 };
+        let float = HullFloat { columns, drag_vertical: 0.8, drag_horizontal: 0.15, slices: None };
         let sea = GerstnerOcean::new(SeaState::default()).unwrap();
         let float_for = |world: &mut World, seconds| {
             for _ in 0..ticks(seconds) {

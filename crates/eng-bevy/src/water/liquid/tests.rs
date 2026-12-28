@@ -37,7 +37,7 @@ impl Trial {
             device.poll(PollType::wait_indefinitely()).unwrap();
         }
         let pieces = self.liquid.read(device, queue);
-        assert_eq!(pieces.len(), self.liquid.count() as usize);
+        assert_eq!(pieces.len(), self.liquid.room() as usize);
         assert!(pieces.iter().all(|p| p.place.is_finite() && p.speed.is_finite()));
         pieces
     }
@@ -116,7 +116,7 @@ fn no_piece_passes_a_wall_or_is_lost() {
     let water =
         |at: Vec3| at.cmpgt(Vec3::new(EDGE, 0.56, EDGE)).all() && at.z < size.z - EDGE && at.x < 0.9 && at.y < 1.5;
     let mut trial = Trial::new(size, |at| post(at).min(slab(at)), water);
-    let started = trial.liquid.count();
+    let started = trial.liquid.room();
     // Thrown about hard: up, to every side, and turning.
     for (pull, turning) in [
         (Vec3::new(0.0, -9.81, 0.0), Vec3::ZERO),
@@ -145,4 +145,72 @@ fn film_of_the_box() {
     let piece = std::env::var("LIQUID_PIECE").map_or(0.08, |piece| piece.parse().expect("metres"));
     let pieces = trial::film((&CARD.0, &CARD.1), out.as_ref(), (piece, 5.0, 24), (640, 360)).unwrap();
     println!("{} pieces, {} of them under the floor", pieces.len(), pieces.iter().filter(|p| p.place.y < 1.0).count());
+}
+
+/// Pieces that are born stay as many as they were, those that go too far are gone, and where a map says that there is
+/// water, pieces come until it is as much, run as fast, and leave when it is dry again.
+#[test]
+fn pieces_follow_a_map_and_come_and_go() {
+    use following::{Born, Following, Map, NO_FLOOR, Softly};
+    let (device, queue) = &*CARD;
+    let space = Space::around(Vec3::new(3.0, 1.8, 2.4), CELL);
+    // The floor ends at 2 m.
+    let floor = |at: Vec3| if at.x < 2.0 { at.y - 0.8 } else { Vec2::new(at.x - 2.0, (at.y - 0.8).max(0.0)).length() };
+    let liquid = Liquid::with_room(device, space, NATURE, &[], 12_000, &space.walls(floor));
+    liquid.feel(queue, Feels { pull: Vec3::NEG_Y * GRAVITY, ..Default::default() });
+    assert!(liquid.read(device, queue).is_empty());
+    let map = Map { count: [10, 10], side: 0.2, corner: Vec2::new(0.2, 0.2) };
+    let inside = [Vec3::splat(3.0 * CELL), space.size() - 3.0 * CELL];
+    let mut following = Following::new(device, &liquid, map, inside);
+    let mut go = |pictures: u32, deep: f32, born: &[Born], softly: Softly| {
+        for picture in 0..pictures {
+            let told = |i: usize| {
+                let (x, z) = (i % 10, i / 10);
+                if x >= 9 {
+                    Vec4::new(NO_FLOOR, 0.0, 0.0, 0.0)
+                } else {
+                    Vec4::new(0.8, if z < 5 { deep } else { 0.0 }, 0.0, 0.5)
+                }
+            };
+            let told: Vec<Vec4> = (0..100).map(told).collect();
+            following.tell(queue, &told, if picture == 0 { born } else { &[] }, 1.0 / 60.0, softly);
+            let mut encoder = device.create_command_encoder(&Default::default());
+            following.renew(&mut encoder, &liquid);
+            liquid.move_on(&mut encoder, 8);
+            queue.submit([encoder.finish()]);
+            device.poll(PollType::wait_indefinitely()).unwrap();
+        }
+        liquid.read(device, queue)
+    };
+    let never = Softly { comes: 1e9, leaves: 1e9, speed: 1e9, air: 1e9 };
+    let born: Vec<Born> = (0..500)
+        .map(|i| Born {
+            place: Vec3::new(
+                1.0 + 0.05 * (i % 10) as f32,
+                1.0 + 0.05 * (i / 100) as f32,
+                1.0 + 0.05 * (i / 10 % 10) as f32,
+            ),
+            speed: Vec3::ZERO,
+            air: 0.5,
+        })
+        .collect();
+    let here = go(6, 0.0, &born, never);
+    assert_eq!(here.len(), 500);
+    assert!(here.iter().all(|piece| piece.air > 0.49 && piece.place.is_finite()));
+    // Dry again at once.
+    assert_eq!(go(2, 0.0, &[], Softly { leaves: 0.0, ..never }).len(), 0);
+    // Half of the floor 30 cm deep: 0.54 m³.
+    let fast = Softly { comes: 0.05, leaves: 0.1, speed: 0.05, air: 1.0 };
+    let here = go(20, 0.3, &[], fast);
+    let volume = here.len() as f32 * NATURE.piece.powi(3);
+    let along = here.iter().map(|piece| piece.speed.z).sum::<f32>() / here.len() as f32;
+    println!("{volume} m³ of 0.54 at {along} m/s");
+    assert!((volume - 0.54).abs() < 0.08 && (0.3..0.8).contains(&along), "{volume} m³ at {along} m/s");
+    // Off the edge of the floor, down and gone.
+    let falls: Vec<Born> = born.iter().map(|b| Born { place: b.place + Vec3::X * 1.4, ..*b }).collect();
+    let before = go(1, 0.0, &[], Softly { leaves: 0.0, ..never }).len();
+    let over = |here: &[Piece]| here.iter().filter(|piece| piece.place.x > 2.1).count();
+    let here = go(1, 0.0, &falls, never);
+    assert!(here.len() == before + 500 && over(&here) >= 500);
+    assert!(over(&go(45, 0.0, &[], never)) < 5);
 }

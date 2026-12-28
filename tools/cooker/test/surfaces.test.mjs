@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import sharp from 'sharp';
 import { detailedRecipe, makeDetailedShip } from '../make-detailed-ship.mjs';
+import { rightingArm } from '../src/ship.mjs';
 import { makeShip } from '../make-ship.mjs';
 import { cook } from '../src/cook.mjs';
 import { newIO } from '../src/read.mjs';
@@ -69,8 +70,20 @@ test('the detailed ship is sound, floats like the plain one, and links to the sh
   writeFileSync(join(at, 'test_ship.glb'), plain.bytes);
   writeFileSync(join(at, 'detailed_ship.glb'), bytes);
   const { outputs } = await cook({ ...detailedRecipe(plain.recipe), source: join(at, 'detailed_ship.glb'), folder: at, surfaces: { from: relative(at, library), link: '../surfaces' } }, join(at, 'out'));
+  // Only the water and the balance differ: it works on the shape of this one, and she is closed up to her deck, with more ballast.
+  const committed = readFileSync(new URL('../../../assets/cooked/test_ship/test_ship.model.ron', import.meta.url), 'utf8');
+  const drag = 'drag_vertical: 0.8, drag_horizontal: 0.15,\n', shape = 'drag_vertical: 0.0, drag_horizontal: 0.0,\n        slices: (bow: -14.999, stern: 14.999, count: 24),\n';
+  assert.equal(committed.split(drag).length, 2);
   const physics = (text) => text.slice(text.indexOf('colliders:'));
-  assert.equal(physics(new TextDecoder().decode(outputs.get('detailed_ship.model.ron'))), physics(readFileSync(new URL('../../../assets/cooked/test_ship/test_ship.model.ron', import.meta.url), 'utf8')));
+  const own = new TextDecoder().decode(outputs.get('detailed_ship.model.ron')), center = /center_of_mass: \(([^)]*)\)/, high = / height: [\d.]+, area: [\d.]+/g;
+  assert.equal(physics(own).replace(center, '').replace(high, ''), physics(committed.replace(drag, shape)).replace(center, '').replace(high, ''));
+  // Real sailing ships right themselves from 90 to 120 degrees. Past that she has to stay over.
+  const columns = [...own.matchAll(/bottom: \(([^)]*)\), height: ([\d.]+), area: ([\d.]+)/g)].map(([, at, height, area]) => { const [x, bottom, z] = at.split(',').map(Number); return { x, z, bottom, top: bottom + Number(height), area: Number(area) }; });
+  const arm = (degrees) => rightingArm(columns, 344_723 / 1025, own.match(center)[1].split(',').map(Number), degrees);
+  assert.equal(columns.length, 136);
+  // Not at 90 exactly, where whole rows of columns lie level with the water.
+  for (let heel = 5; heel <= 95; heel += 6) assert.ok(arm(heel) > 0, `no way back from ${heel} degrees`);
+  for (let heel = 110; heel < 180; heel += 10) assert.ok(arm(heel) < 0, `she can't stay over at ${heel} degrees`);
   // Every plank and cloth has a tone of its own, from a number on its corners. The far level keeps them, or the ship changes color as it comes closer.
   const tones = (node) => new Set(document.getRoot().listNodes().find((n) => n.getName() === node).getMesh().listPrimitives()[0].getAttribute('TEXCOORD_1').getArray().filter((_, i) => i % 2 === 0));
   for (const part of ['canvas', 'spar_side', 'deck']) {

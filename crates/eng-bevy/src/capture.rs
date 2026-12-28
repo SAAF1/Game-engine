@@ -14,7 +14,7 @@ use crate::{
     sort_lamps,
     stats::{LastStats, Stats},
     surface::Wetness,
-    water::{SeaWork, WaterMirror},
+    water::{CloseUp, SeaWork, WaterMirror},
 };
 use bevy::{
     app::ScheduleRunnerPlugin,
@@ -58,6 +58,8 @@ pub struct CaptureSettings {
     pub rain: f32,
     /// See [`WaterMirror`].
     pub mirror: bool,
+    /// See [`CloseUp`].
+    pub close_up: bool,
     /// See [`DrawnShare`].
     pub share: f32,
     /// See [`SeaWork::rays`].
@@ -95,6 +97,7 @@ impl Default for CaptureSettings {
             wetness: 0.0,
             rain: 0.0,
             mirror: false,
+            close_up: false,
             share: 1.0,
             sea_rays: false,
             coarse_shore: false,
@@ -132,11 +135,11 @@ pub enum From {
     Eye(Eye),
 }
 
-/// Every picture of a film, `file_00000.png` onwards.
-pub fn film(camera: &str, fps: u32, seconds: f64) -> Vec<Take> {
+/// Every picture of a film that starts at `start`, `film_00000.png` onwards.
+pub fn film(camera: &str, fps: u32, start: f64, seconds: f64) -> Vec<Take> {
     (0..(seconds * fps as f64).round() as u32)
         .map(|i| Take {
-            at: i as f64 / fps as f64,
+            at: start + i as f64 / fps as f64,
             from: From::Camera(camera.into()),
             file: format!("film_{i:05}.png"),
         })
@@ -358,6 +361,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         .insert_resource(Wetness(settings.wetness))
         .insert_resource(Rain(settings.rain))
         .insert_resource(WaterMirror(settings.mirror))
+        .insert_resource(CloseUp(settings.close_up))
         .insert_resource(DrawnShare(settings.share))
         .insert_resource(settings.overhead)
         .insert_resource(settings.last_steps)

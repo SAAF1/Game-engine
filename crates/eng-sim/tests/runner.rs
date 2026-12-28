@@ -212,6 +212,9 @@ impl PhysicsApi for TestWorld {
     fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError> {
         self.inner.body(id)
     }
+    fn inverse_inertia(&self, id: BodyId) -> Result<DMat3, PhysicsError> {
+        self.inner.inverse_inertia(id)
+    }
     fn set_pose(&mut self, id: BodyId, pose: Pose) -> Result<(), PhysicsError> {
         self.inner.set_pose(id, pose)
     }
@@ -594,6 +597,8 @@ fn numbers_that_physics_would_refuse_are_refused_with_their_line() {
     for (from, to, field) in [
         ("friction: 0.8", "friction: inf", "`friction`"),
         ("drag_vertical: 0.8", "drag_vertical: inf", "drag"),
+        ("drag_vertical: 0.8", "drag_vertical: 120.0", "drag"),
+        ("drag_vertical: 0.8", "slices: (bow: 5.0, stern: -5.0, count: 4), drag_vertical: 0.8", "slices"),
         ("restitution: 0.0", "restitution: inf", "restitution"),
         ("restitution: 0.0", "restitution: 5.0", "restitution"),
         ("restitution: 0.0", "restitution: -0.1", "restitution"),

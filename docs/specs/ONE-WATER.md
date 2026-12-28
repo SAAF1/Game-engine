@@ -28,6 +28,7 @@ Two searches that didn't know of each other came to the same answer: [ours](../r
 | Pressure | "No cell fuller than full, never pull", as in the prototype, then a second round for crowding | The book balanced over 150 s and 72 m³; a longer run (216 s) didn't blow up, but its book was not checked |
 | Merging pieces | Only in flooded holds, 8 l, by place, never by camera. Later | Gemini tried it for the whole ship and dropped it: a deck wave has no deep water |
 | Beads | Set on the water level read from the cells where water lies; carried by the cells' speed where it flies | The first turned pebbles into water in our pictures. The second is Gemini's cure for upright streaks |
+| **Groups that carry drops** (`@saaf1`'s idea, [written up by Gemini](../research/round24/4-rescue-notes-for-claude.md), section 9) | Taken for how water moves in detail: a piece also carries its **stretch and spin** (3 × 3 numbers the cells give for nearly nothing), its beads ride on them and on the pieces around it, as skin rides on bones, and **let go** when it is pulled too far, hits hard or meets the wind. In open air and at sea a piece may be far bigger | One shared speed per piece made the upright streaks. Not taken: a few hundred big groups on deck too. They can't lie level as a puddle, part round a mast or run through a scupper; there water must press on water, which the cells do |
 | Tearing | From where the pieces are. **No cut-out pattern** over a finished sheet until everything else has failed | A pattern of holes is the old fault again: paint instead of water |
 | More cores | Several for one ship only if one is too slow | Simpler |
 
@@ -42,6 +43,13 @@ Two searches that didn't know of each other came to the same answer: [ours](../r
 | 6 | **Push on hull and men** | Weight within 5% of amount times density | Pieces |
 | 7 | **Steep**: 60 degrees, then over | No leaks, level stays flat | Pieces |
 | 8 | **Swap and delete**, storm and battle | At most 3 ms net, the old files gone, `@saaf1` has seen the film | Lead |
+
+**Where it stands, 05:45 UTC 28 December** (Mac jobs 52 to 54):
+- **2: passed on the Mac.** Deck 1.89 ms, full hold 4.74, four decks 1.88, four full holds 4.94. With stretch and spin 1.98, 5.09 (just over), 2.04, 5.40.
+- **3: passed on the server.** 10 minutes of rolling, 0 ml lost, level again within 2 cm. A broken dam lets through 88 to 105% of Ritter's solution.
+- **5: passed.** Same bits on Mac and server after 10 minutes.
+- **7, the water's part: passed on the server** at 60, 120 and 180 degrees.
+- **1: fast enough, not good enough yet.** Drawing with at most 150,000 beads near by went from 16.3 to 3.0 ms on the Mac, 2.4 to 2.8 with 75,000 at the hardest moment, under 2.1 when most of it lies. The card now hides covered beads, and lying water is drawn from the level. The sea's own color is still missing and will cost more. Looks: falling water is gray smoke, drops are soap bubbles.
 
 If 1 fails after honest tuning, draw the falling part from a small 3D grid of density; the truth stays as it is. If 2 fails by more than two times, stop and think again.
 

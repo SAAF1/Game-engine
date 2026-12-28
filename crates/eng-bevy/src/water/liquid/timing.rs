@@ -16,7 +16,7 @@ const NATURE: Nature = Nature { piece: 0.1, step: 1.0 / 240.0, sound: 16.0, thic
 const CELL: f32 = 0.18;
 /// Steps for a picture, at 60 pictures a second.
 const STEPS: u32 = 4;
-const COUNTS: [u32; 4] = [50_000, 100_000, 200_000, 400_000];
+const COUNTS: [u32; 4] = [25_000, 50_000, 100_000, 200_000];
 /// The first number of pieces that costs too much ends the list, so that no card is kept busy for minutes.
 const TOO_SLOW: Duration = Duration::from_millis(250);
 
@@ -63,7 +63,7 @@ impl<'a> Trial<'a> {
                 self.pictures += 1;
             }
             if draws {
-                self.balls.draw(&mut encoder, self.liquid.count());
+                self.balls.draw(&mut encoder, self.liquid.room());
             }
             self.queue.submit([encoder.finish()]);
         }
@@ -86,7 +86,7 @@ impl<'a> Trial<'a> {
 
     /// Puts pieces of the same cell side by side. On the processor, only to see what it would bring.
     fn sort(&self) {
-        let data = super::read(self.device, self.queue, &self.liquid.pieces, self.liquid.count() as u64 * PIECE as u64);
+        let data = super::read(self.device, self.queue, &self.liquid.pieces, self.liquid.room() as u64 * PIECE as u64);
         let mut pieces: Vec<&[u8]> = data.chunks_exact(PIECE).collect();
         pieces.sort_by_cached_key(|piece| {
             let at = |i: usize| f32::from_ne_bytes(piece[i * 4..][..4].try_into().expect("four bytes"));
@@ -144,7 +144,7 @@ pub fn measure(size: (u32, u32), minutes: f32, mut line: impl FnMut(String)) -> 
         times.push(trial.time(false, true));
         times.push(trial.time(true, true));
         let times: String = times.iter().map(|(middle, spread)| format!(" {middle:>9.2} ±{spread:>4.2}")).collect();
-        line(format!("{:>8}{times}", trial.liquid.count()));
+        line(format!("{:>8}{times}", trial.liquid.room()));
         if let Some(trouble) = trial.trouble() {
             line(trouble);
         }

@@ -136,7 +136,13 @@ fn low_clouds(away: vec3<f32>, low_sky: vec3<f32>) -> vec4<f32> {
     let side = vec2(-way.y, way.x);
     let nearer = normalize(way + 0.012 * clamp(3.0 * dot(side, terms.air.sun.xz), -1.0, 1.0) * side);
     let bright = smoothstep(0.0, 1.0, 0.5 + 2.8 * (billow - billows(nearer, up + 0.12, row, stretch)) + (up - 0.3) - 0.8 * thick);
-    let color = low_sky * mix(vec3(0.52, 0.55, 0.68), vec3(2.6, 1.95, 1.3), bright);
+    // Only what the sun reaches takes the horizon's color. The rest is lit by the sky above. Without any sun, clouds this
+    // low are grey rags, a little darker than the closed sky behind them.
+    let light = dot(low_sky, vec3(0.2126, 0.7152, 0.0722));
+    let sunny = any(terms.air.glow > vec3(0.0));
+    let belly = light * select(vec3(0.62, 0.66, 0.72), vec3(0.56, 0.65, 0.84), sunny);
+    let head = select(light * vec3(0.98, 1.0, 1.03), low_sky * vec3(2.6, 2.05, 1.5), sunny);
+    let color = mix(belly, head, bright);
     let covers = 0.92 * smoothstep(0.0, 0.13, thick) * smoothstep(0.01, 0.06, steep) * (1.0 - smoothstep(0.17, HIGHEST, steep));
     return vec4(color * covers, covers);
 }

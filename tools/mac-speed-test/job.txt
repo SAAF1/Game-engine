@@ -1,7 +1,4 @@
-job 51-bigger-ships
-commit 5fa88682d50219918ce96e17983721e92b911ed9
-note What ships of Victory's size with their own files and 800 men each cost. First today's battle, to compare. In the last part, please also note whether the men move in slow motion.
-scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
-scenarios/battle_four_ships.scenario.ron --own-models --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
-scenarios/battle_four_ships.scenario.ron --stretch 1.78 --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
-scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
+job 58-where-a-storm-costs
+commit 7a5c7991589750767da01a8364f0aa8d8268cb15
+note One ship in a storm still takes 23 ms, and between 33 and 72 s it is far slower than later (20 against 12 ms for ships, things, sea and sky), though more water lies on deck later. What is in those pictures? Please compare the parts of those seconds with the parts from 91 to 157 s, and say which one grows. One part, 9 minutes.
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test b

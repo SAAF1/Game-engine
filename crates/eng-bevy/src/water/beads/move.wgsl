@@ -1,0 +1,268 @@
+// Moves the beads with their pieces and the water around them, and gives each its shape.
+
+struct Rules {
+    cells: vec3u,
+    beads: u32,
+    pull: vec3f,
+    seconds: f32,
+    cell: f32,
+    step: u32,
+    // How fast loose water draws together, m/s.
+    draws_together: f32,
+    stirs: f32,
+}
+
+struct Piece {
+    place: vec3f,
+    name: u32,
+    speed: vec3f,
+    // Millilitres in 16 bits, then air and how dense, 8 each.
+    holds: u32,
+}
+
+struct Bead {
+    place: vec3f,
+    name: u32,
+    speed: vec3f,
+    step: u32,
+}
+
+@group(0) @binding(0) var<uniform> rules: Rules;
+@group(0) @binding(1) var<storage, read> pieces: array<Piece>;
+@group(0) @binding(2) var<storage, read> handfuls: array<u32>;
+@group(0) @binding(3) var<storage, read_write> beads: array<Bead>;
+@group(0) @binding(4) var<storage, read_write> drawn: array<Drawn>;
+@group(0) @binding(5) var flow: texture_3d<f32>;
+@group(0) @binding(6) var level: texture_3d<f32>;
+@group(0) @binding(7) var walls: texture_3d<f32>;
+@group(0) @binding(8) var smoothly: sampler;
+// How full small cells are with beads, in thousandths. The grid is repeated through space: what is FINE * SMALL metres
+// apart shares cells, which does no harm.
+@group(0) @binding(9) var<storage, read_write> small_cells: array<atomic<u32>>;
+
+const FINE: i32 = 64;
+const SMALL: f32 = 0.0625;
+const THOUSAND: f32 = 1000.0;
+
+const FARTHEST: f32 = 0.45;
+
+fn chance(seed: u32) -> f32 {
+    var x = seed * 0x9e3779b9u;
+    x = (x ^ (x >> 15u)) * 0x85ebca6bu;
+    x = (x ^ (x >> 13u)) * 0xc2b2ae35u;
+    return f32((x ^ (x >> 16u)) >> 8u) / 16777216.0 - 0.5;
+}
+
+fn share(at: vec3f) -> vec3f {
+    return at / (vec3f(rules.cells) * rules.cell);
+}
+
+fn away(at: vec3f) -> f32 {
+    return textureSampleLevel(walls, smoothly, share(at), 0.0).x;
+}
+
+fn small_cell(at: vec3i) -> u32 {
+    let wrapped = vec3u(at & vec3i(FINE - 1));
+    return wrapped.x + u32(FINE) * (wrapped.y + u32(FINE) * wrapped.z);
+}
+
+fn corner_of(i: u32) -> vec3i {
+    return vec3i(vec3u(i & 1u, (i >> 1u) & 1u, i >> 2u));
+}
+
+// How full of other beads it is around one, and how that changes along each axis, for each metre.
+fn others(at: vec3f, own: f32) -> vec4f {
+    let place = at / SMALL - 0.5;
+    let low = floor(place);
+    let part = place - low;
+    var sum = vec4f(0.0);
+    for (var i = 0u; i < 8u; i++) {
+        let on = corner_of(i);
+        let w = select(1.0 - part, part, on == vec3i(1));
+        let up = select(vec3f(-1.0), vec3f(1.0), on == vec3i(1));
+        let share = w.x * w.y * w.z;
+        let there = f32(atomicLoad(&small_cells[small_cell(vec3i(low) + on)])) / THOUSAND - own * share;
+        sum += there * vec4f(up * w.yzx * w.zxy, share);
+    }
+    return vec4f(sum.xyz / SMALL, sum.w);
+}
+
+struct Which {
+    slot: u32,
+    bead: u32,
+    count: f32,
+}
+
+fn which_one(i: u32) -> Which {
+    let handful = handfuls[i / 4u];
+    return Which(
+        handful & 0xfffffu,
+        ((handful >> 20u) & 15u) * 4u + (i & 3u),
+        f32(((handful >> 24u) & 15u) + 1u) * 4.0,
+    );
+}
+
+// Tells the small cells where the beads were.
+@compute @workgroup_size(64)
+fn gather(@builtin(global_invocation_id) id: vec3u) {
+    if id.x >= rules.beads {
+        return;
+    }
+    let which = which_one(id.x);
+    let piece = pieces[which.slot];
+    let bead = beads[which.slot * 64u + which.bead];
+    if bead.name != piece.name || rules.step - bead.step > 1u {
+        return;
+    }
+    let fills = f32(piece.holds & 0xffffu) * 1e-6 / which.count / (SMALL * SMALL * SMALL);
+    let place = bead.place / SMALL - 0.5;
+    let low = floor(place);
+    let part = place - low;
+    for (var i = 0u; i < 8u; i++) {
+        let on = corner_of(i);
+        let w = select(1.0 - part, part, on == vec3i(1));
+        atomicAdd(&small_cells[small_cell(vec3i(low) + on)], u32(w.x * w.y * w.z * fills * THOUSAND + 0.5));
+    }
+}
+
+// How fast something changes along each axis.
+fn slope_of_walls(at: vec3f) -> vec3f {
+    let e = vec2f(0.04, 0.0);
+    return vec3f(
+        away(at + e.xyy) - away(at - e.xyy),
+        away(at + e.yxy) - away(at - e.yxy),
+        away(at + e.yyx) - away(at - e.yyx),
+    );
+}
+
+fn out_of_walls(at: vec3f, room: f32) -> vec3f {
+    let far = away(at);
+    if far >= room {
+        return at;
+    }
+    let slope = slope_of_walls(at);
+    let steep = length(slope);
+    return at + select(vec3f(0.0), slope / steep, steep > 1e-4) * (room - far);
+}
+
+// Height of the lying water, how deep it is, and how firmly it rests. Between columns it is joined, between floors not.
+fn lies(at: vec3f) -> vec3f {
+    var place = share(at);
+    let row = floor(at.y / rules.cell) + 0.5;
+    place.y = row / f32(rules.cells.y);
+    let found = textureSampleLevel(level, smoothly, place, 0.0);
+    let much = max(found.z, 1e-4);
+    return vec3f(found.x / much + row * rules.cell, found.y / much, select(0.0, found.w, found.z > 1e-3));
+}
+
+fn wavy(at: vec3f, seed: f32) -> vec3f {
+    let a = at * 7.0 + seed;
+    let b = at * 17.0 - seed;
+    return vec3f(sin(a.y + 1.3 * sin(a.z)), sin(a.z + 1.3 * sin(a.x)), sin(a.x + 1.3 * sin(a.y)))
+        + 0.5 * vec3f(sin(b.z + sin(b.y)), sin(b.x + sin(b.z)), sin(b.y + sin(b.x)));
+}
+
+// Evenly spread in a ball of size 1.
+fn home(seed: u32) -> vec3f {
+    let up = 2.0 * chance(seed + 0x40000000u);
+    let turn = 6.2832 * chance(seed + 0x50000000u);
+    let far = pow(chance(seed + 0x60000000u) + 0.5, 1.0 / 3.0);
+    return far * vec3f(sqrt(1.0 - up * up) * vec2f(cos(turn), sin(turn)), up);
+}
+
+@compute @workgroup_size(64)
+fn move_beads(@builtin(global_invocation_id) id: vec3u) {
+    let i = id.x;
+    if i >= rules.beads {
+        return;
+    }
+    let which = which_one(i);
+    let piece = pieces[which.slot];
+    let kept = which.slot * 64u + which.bead;
+    let litres = f32(piece.holds & 0xffffu) / 1000.0;
+    let air = f32((piece.holds >> 16u) & 255u) / 255.0;
+    let dense = f32(piece.holds >> 24u) / 255.0;
+    let seed = piece.name * 64u + which.bead;
+    let own = vec3f(chance(seed), chance(seed + 0x10000000u), chance(seed + 0x20000000u));
+    let more = chance(seed + 0x30000000u) + 0.5;
+    let wide = pow(litres / 1000.0, 1.0 / 3.0);
+
+    let side = pow(litres / 1000.0 / which.count, 1.0 / 3.0);
+    let fills = pow(side / SMALL, 3.0);
+
+    var around = vec4f(0.0);
+    var bead = beads[kept];
+    var at = bead.place;
+    if bead.name != piece.name || rules.step - bead.step > 1u {
+        at = piece.place + home(seed) * wide;
+        bead.speed = piece.speed;
+        bead.name = piece.name;
+    } else {
+        let here = textureSampleLevel(flow, smoothly, share(at), 0.0);
+        let carried = select(piece.speed, here.xyz / max(here.a, 1e-4), here.a > 0.004);
+        let joined = max(dense, smoothstep(0.01, 0.15, here.a));
+        var goes = mix(piece.speed, carried, joined * 0.9);
+        // Loose water pulls itself together to sheets and strings, but not into one spot.
+        let loose = 1.0 - dense;
+        if loose > 0.05 {
+            around = others(at, fills);
+            let steep = length(around.xyz);
+            let wants = clamp((0.7 - around.w) * 2.0, -1.5, 1.0) * smoothstep(0.2, 3.0, steep);
+            goes += around.xyz / max(steep, 1e-3) * wants * rules.draws_together * loose;
+        }
+        goes += wavy(at + own * 0.1, f32(rules.step) * 0.01) * rules.stirs * (0.15 + 0.12 * length(goes));
+        // Each has a place of its own in the room its piece has: the emptier, the more.
+        let room = clamp(0.75 * wide / pow(clamp(here.a, 0.02, 1.0), 1.0 / 3.0), 0.1, 0.36);
+        goes += (piece.place + home(seed) * room - at) * mix(3.0, 1.0, dense);
+        bead.speed = mix(goes, bead.speed, 0.6 * loose);
+        at += bead.speed * rules.seconds;
+    }
+    let off = at - piece.place;
+    at = piece.place + off * min(1.0, FARTHEST / max(length(off), 1e-3));
+    at = out_of_walls(at, 0.012);
+    bead.place = at;
+    bead.step = rules.step;
+    beads[kept] = bead;
+
+    // Its shape: a ball, a flat disc across where the water thins out, or a part of a level.
+    let found = lies(at);
+    let lie = smoothstep(0.25, 0.8, found.z * dense);
+    var normal = vec3f(0.0, 1.0, 0.0);
+    // One alone is a drop. Among others it reaches over to them.
+    var across = side * mix(0.2, 0.62, smoothstep(0.0, 0.25, around.w)) * (0.6 + 0.6 * more);
+    var along = across;
+    if lie < 0.98 {
+        let steep = length(around.xyz);
+        let flat = smoothstep(0.3, 1.2, steep * SMALL / max(around.w, 0.1));
+        normal = normalize(own * 0.4 + vec3f(0.0, 0.01, 0.0) - around.xyz / max(steep, 0.5));
+        along = across / (1.0 + flat);
+        across *= 1.0 + 0.4 * flat;
+    }
+    if lie > 0.02 {
+        let e = vec2f(0.1, 0.0);
+        let slope = vec2f(
+            lies(at + e.xyy).x - lies(at - e.xyy).x,
+            lies(at + e.yyx).x - lies(at - e.yyx).x,
+        ) / 0.2;
+        let up = normalize(vec3f(-clamp(slope.x, -1.0, 1.0), 1.0, -clamp(slope.y, -1.0, 1.0)));
+        normal = normalize(mix(normal * sign(normal.y + 1e-5), up, lie));
+        at.y = mix(at.y, found.x, lie);
+        let deep = clamp(found.y, 0.012, side);
+        across = mix(across, min(1.6 * sqrt(side * side * side / deep), 0.22), lie);
+        along = mix(along, 0.25 * deep, lie);
+    }
+    // What is alone is a drop and no part of the skin.
+    let joins = max(smoothstep(0.02, 0.14, around.w), lie);
+    let patches = wavy(piece.place * 0.6 + own * 0.05, f32(rules.step) * 0.005).x;
+    let froth = clamp(air * 1.25 - 0.15 + 0.2 * patches + 0.12 * own.x, 0.0, 1.0);
+    let fast = min(length(bead.speed) * 0.35 + 0.12, 1.0) * 0.44;
+
+    var out: Drawn;
+    out.place = at;
+    out.normal = pack4x8snorm(vec4f(normal, 0.0));
+    out.radii = select(0u, pack2x16float(1.7 * vec2f(across, max(along, 0.004)) * joins), joins > 0.1);
+    out.kinds = pack4x8snorm(vec4f(froth, lie, own.x * fast, own.z * fast));
+    out.depth = found.y;
+    out.drop = clamp(side * 0.35, 0.004, 0.014) * (0.4 + 0.9 * more * more) * (1.0 - joins);
+    drawn[i] = out;
+}
