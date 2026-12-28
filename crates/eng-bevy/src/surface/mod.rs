@@ -7,8 +7,8 @@ pub(crate) mod noise;
 mod sails;
 mod wet;
 
-pub use wet::MakeWet;
 pub(crate) use wet::{HowWet, WetPlaces};
+pub use wet::{MakeWet, PlacesSeen};
 
 use crate::{
     cinema::{Rain, Roofs, follow_roofs},
@@ -72,6 +72,7 @@ impl Plugin for SurfacePlugin {
         app.init_resource::<Wetness>()
             .init_resource::<WetPlaces>()
             .init_resource::<HowWet>()
+            .init_resource::<PlacesSeen>()
             .add_message::<MakeWet>()
             .init_resource::<SurfaceNoise>()
             .init_resource::<Made>()

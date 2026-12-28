@@ -136,13 +136,63 @@ pub(crate) struct WetPlaces {
 }
 
 /// What every surface reads: how hard it rains, the time, how many places there are and how wet it is everywhere. Then how
-/// far down sails are wet and dry again, and how many roofs keep light from above off. Then two for each place: where it is
-/// with its radius, and how wet. Last the four columns of [`Roofs::boxes`] for each roof.
-type Sent = [Vec4; ROOFS + 4 * MOST_NEAR];
+/// far down sails are wet and dry again, how many roofs keep light from above off, and 1 if every pixel looks at all places.
+/// Then two for each place, the wettest first: where it is with its radius, and how wet. Then the four columns of
+/// [`Roofs::boxes`] for each roof. Last the [`cells`].
+type Sent = [Vec4; CELLS + 2 + COUNT[0] * COUNT[1] * COUNT[2] / 2];
 /// Before the places.
 const FIRST: usize = 2;
 /// Before the roofs. The same as in `surface.wesl`.
 const ROOFS: usize = FIRST + 2 * MOST;
+/// Before the cells. The same as in `surface.wesl`.
+const CELLS: usize = ROOFS + 4 * MOST_NEAR;
+/// So many cells along x, y and z around all places. The same as in `surface.wesl`.
+const COUNT: [usize; 3] = [16, 4, 16];
+/// How far a place's ragged edge can reach, in radii. The noise in `surface.wesl` stays between 0 and 1.
+const REACH: f32 = 1.63;
+
+/// Which places a pixel looks at. Anything but the default is only for measuring.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PlacesSeen {
+    /// Those that can reach the cell it is in, until the rest can't change anything.
+    #[default]
+    Near,
+    All,
+    /// As if nothing had ever splashed.
+    None,
+}
+
+/// A box around all places, cut into cells, and a bit for each place that can reach a cell. A pixel of a ship in a breeze
+/// would otherwise look at all of them. First the box's corner and the cells for each metre, then two cells in each: the
+/// lower 16 bits and the upper ones, because a float holds no more than 24.
+fn cells(places: &[(usize, Vec3, f32)], into: &mut [Vec4]) {
+    let reach = |radius: f32| Vec3::splat(REACH * radius + 0.01);
+    let low = places.iter().map(|(_, at, radius)| at - reach(*radius)).fold(Vec3::INFINITY, Vec3::min);
+    let high = places.iter().map(|(_, at, radius)| at + reach(*radius)).fold(Vec3::NEG_INFINITY, Vec3::max);
+    let count = UVec3::from_array(COUNT.map(|count| count as u32));
+    let scale = count.as_vec3() / (high - low);
+    (into[0], into[1]) = (low.extend(0.0), scale.extend(0.0));
+    let mut bits = [0u32; COUNT[0] * COUNT[1] * COUNT[2]];
+    for (i, at, radius) in places {
+        let to = |at: Vec3| ((at - low) * scale).as_uvec3().min(count - 1);
+        let (from, to) = (to(at - reach(*radius)), to(at + reach(*radius)));
+        for y in from.y..=to.y {
+            for z in from.z..=to.z {
+                for x in from.x..=to.x {
+                    let corner = low + uvec3(x, y, z).as_vec3() / scale;
+                    let nearest = at.clamp(corner, corner + 1.0 / scale);
+                    if nearest.distance(*at) <= reach(*radius).x {
+                        bits[((y * count.z + z) * count.x + x) as usize] |= 1 << i;
+                    }
+                }
+            }
+        }
+    }
+    for (two, into) in bits.chunks_exact(2).zip(&mut into[2..]) {
+        let half = |bits: u32| (bits & 0xffff) as f32;
+        *into = Vec4::new(half(two[0]), half(two[0] >> 16), half(two[1]), half(two[1] >> 16));
+    }
+}
 
 fn buffer(sent: Sent) -> ShaderBuffer {
     ShaderBuffer::new(sent.to_vec(), RenderAssetUsages::RENDER_WORLD)
@@ -150,13 +200,17 @@ fn buffer(sent: Sent) -> ShaderBuffer {
 
 impl FromWorld for WetPlaces {
     fn from_world(world: &mut World) -> Self {
-        let first = buffer([Vec4::ZERO; ROOFS + 4 * MOST_NEAR]);
+        let first = buffer([Vec4::ZERO; size_of::<Sent>() / size_of::<Vec4>()]);
         let buffer = world.get_resource_mut::<Assets<ShaderBuffer>>().map(|mut all| all.add(first));
         Self { all: Vec::new(), buffer: buffer.unwrap_or_default(), time: None, sent: None }
     }
 }
 
 impl WetPlaces {
+    pub(crate) fn count(&self) -> usize {
+        self.all.len()
+    }
+
     /// 0 without any.
     pub(crate) fn wettest(&self) -> f32 {
         self.all.iter().map(|place| place.amount).fold(0.0, f32::max)
@@ -202,7 +256,8 @@ pub(super) fn remember(
     things: Query<&GlobalTransform>,
     mut places: ResMut<WetPlaces>,
     frame: Option<Res<CurrentFrame>>,
-    (rain, rainy, everywhere): (Option<Res<Rain>>, Query<&Rainy>, Res<HowWet>),
+    (rain, rainy): (Option<Res<Rain>>, Query<&Rainy>),
+    (everywhere, seen): (Res<HowWet>, Res<PlacesSeen>),
     (above, roofs, eye, origin): Overhead,
     mut buffers: Option<ResMut<Assets<ShaderBuffer>>>,
 ) {
@@ -220,23 +275,32 @@ pub(super) fn remember(
     let rain = rings(rain.as_deref(), &rainy);
     // Only drops need the time. Without them nothing has to be sent.
     let since = if rain > 0.0 { (time % 3600.0) as f32 } else { 0.0 };
-    let mut now = [Vec4::ZERO; ROOFS + 4 * MOST_NEAR];
-    now[0] = Vec4::new(rain, since, places.all.len() as f32, everywhere.now);
+    let mut now: Sent = [Vec4::ZERO; _];
+    // The driest go first when there is no more room, so the order is only made here.
+    let mut all: Vec<&Place> = if *seen == PlacesSeen::None { Vec::new() } else { places.all.iter().collect() };
+    all.sort_by(|a, b| b.amount.total_cmp(&a.amount));
+    now[0] = Vec4::new(rain, since, all.len() as f32, everywhere.now);
     let sails = everywhere.sails;
     // The scene's own wetness is no weather: it was always there.
     let set = if sails.wet == 0.0 { everywhere.now } else { sails.wet };
-    now[1] = Vec4::new(set, sails.dry, 0.0, 0.0);
-    for (slots, place) in now[FIRST..ROOFS].chunks_exact_mut(2).zip(&places.all) {
+    now[1] = Vec4::new(set, sails.dry, 0.0, f32::from(*seen == PlacesSeen::All));
+    let mut spots = Vec::with_capacity(all.len());
+    for (i, (slots, place)) in now[FIRST..ROOFS].chunks_exact_mut(2).zip(all).enumerate() {
         let Ok(on) = things.get(place.on) else { continue };
-        slots[0] = unscaled(on).transform_point3(place.at).extend(place.radius);
+        let at = unscaled(on).transform_point3(place.at);
+        slots[0] = at.extend(place.radius);
         slots[1].x = place.amount;
+        spots.push((i, at, place.radius));
+    }
+    if !spots.is_empty() {
+        cells(&spots, &mut now[CELLS..]);
     }
     if let (true, Some(roofs), Some(eye), Some(origin)) =
         (above.is_some_and(|above| above.by_roofs()), roofs, eye, origin)
     {
         let boxes = roofs.boxes(to_render(eye.position, &origin));
         now[1].z = boxes.iter().filter(|into| into.w_axis.w > 0.0).count() as f32;
-        for (columns, into) in now[ROOFS..].chunks_exact_mut(4).zip(boxes) {
+        for (columns, into) in now[ROOFS..CELLS].chunks_exact_mut(4).zip(boxes) {
             columns.copy_from_slice(&[into.x_axis, into.y_axis, into.z_axis, into.w_axis]);
         }
     }
@@ -258,7 +322,11 @@ mod tests {
 
     fn world() -> (App, Entity) {
         let mut app = App::new();
-        app.add_message::<MakeWet>().init_resource::<Wetness>().init_resource::<HowWet>().init_resource::<WetPlaces>();
+        app.add_message::<MakeWet>()
+            .init_resource::<Wetness>()
+            .init_resource::<HowWet>()
+            .init_resource::<WetPlaces>()
+            .init_resource::<PlacesSeen>();
         app.insert_resource(CurrentFrame::default()).add_systems(Update, (soak, remember).chain());
         let ship = app.world_mut().spawn(GlobalTransform::from_xyz(5.0, 0.0, 0.0)).id();
         (app, ship)
@@ -330,7 +398,63 @@ mod tests {
         app.world_mut().write_message(MakeWet { amount: 0.9, ..wet(ship, 20.0) });
         app.world_mut().write_message(wet(ship, 20.0));
         let sent = sent(&mut app, 0.0);
-        assert_eq!([sent[3].x, sent[5].x], [SOAKED, 0.9]);
+        assert_eq!([sent[3].x, sent[5].x], [0.9, SOAKED], "the wettest first");
+    }
+
+    /// What `surface.wesl` does to find the places of a pixel.
+    fn found(sent: &Sent, here: Vec3) -> u32 {
+        let cell = (here - sent[CELLS].xyz()) * sent[CELLS + 1].xyz();
+        let count = Vec3::from_array(COUNT.map(|count| count as f32));
+        if cell.cmplt(Vec3::ZERO).any() || cell.cmpge(count).any() {
+            return 0;
+        }
+        let cell = cell.as_uvec3();
+        let i = ((cell.y * COUNT[2] as u32 + cell.z) * COUNT[0] as u32 + cell.x) as usize;
+        let two = sent[CELLS + 2 + i / 2];
+        let half = if i.is_multiple_of(2) { two.xy() } else { two.zw() };
+        half.x as u32 | (half.y as u32) << 16
+    }
+
+    #[test]
+    fn a_pixel_finds_every_place_that_reaches_it_and_few_others() {
+        let (mut app, ship) = world();
+        // A deck of 25 by 8 m after two minutes in a breeze.
+        for i in 0..200 {
+            let part = |by: f32| (i as f32 * by).fract();
+            let at = Vec3::new(8.0 * part(0.618), 1.0 + part(0.37), 25.0 * part(0.381));
+            app.world_mut().write_message(MakeWet { at, radius: 1.2 + 2.0 * part(0.73), ..wet(ship, 0.0) });
+        }
+        let sent = sent(&mut app, 0.0);
+        let count = sent[0].z as usize;
+        assert!(count > 10, "{count}");
+        let (mut looked, mut reached) = (0, 0);
+        for i in 0..20_000 {
+            let part = |by: f32| (i as f32 * by).fract();
+            let here = Vec3::new(20.0 * part(0.618) - 6.0, 9.0 * part(0.731) - 4.0, 37.0 * part(0.381) - 6.0);
+            let found = found(&sent, here);
+            assert_eq!(u64::from(found) >> count, 0);
+            for n in 0..count {
+                let place = sent[FIRST + 2 * n];
+                if here.distance(place.xyz()) < (REACH - 0.005) * place.w {
+                    reached += 1;
+                    assert!(found >> n & 1 == 1, "{here} misses {n}");
+                }
+            }
+            looked += found.count_ones();
+        }
+        assert!(looked < 2 * reached && looked < 20_000 * count as u32 / 3, "{looked} looked at, {reached} reached");
+    }
+
+    #[test]
+    fn places_can_be_left_out_to_measure_them() {
+        let (mut app, ship) = world();
+        app.world_mut().write_message(wet(ship, 0.0));
+        app.insert_resource(PlacesSeen::All);
+        assert_eq!(sent(&mut app, 0.0)[..2], [Vec4::new(0.0, 0.0, 1.0, 0.0), Vec4::new(0.0, 0.0, 0.0, 1.0)]);
+        app.insert_resource(PlacesSeen::None);
+        assert_eq!(sent(&mut app, 0.0)[0].z, 0.0);
+        app.insert_resource(PlacesSeen::Near);
+        assert_eq!(sent(&mut app, 0.0)[0].z, 1.0, "nothing is forgotten");
     }
 
     #[test]
