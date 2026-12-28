@@ -43,6 +43,6 @@ Wait until `loop.log` says that it waits for a job. Then stop the `loop.sh` that
 The cloud machines have no graphics card: a film that takes this Mac seconds takes them twenty minutes. So a working branch can ask for pictures of its own newest commit in `tools/mac-speed-test/pictures.txt`:
 ```
 pictures wet-1
-shot scenarios/storm_loose.scenario.ron --loose --film port --fps 1 --start 66 --seconds 8 --quality medium --mirror --width 1280 --height 720
+shot scenarios/storm_loose.scenario.ron --film port --fps 1 --start 66 --seconds 8 --quality medium --mirror --width 1280 --height 720
 ```
 The name must be new each time. No window opens, so the owner can go on working, only a little slower. At most 130 pictures a job, as `docs/mac-speed-hour/<name>/<shot>-….jpg` on `mac/speed-results`; `shots.txt` beside them holds the time each took and what went wrong. Ask for several variants at once. Measurements and pictures take turns.

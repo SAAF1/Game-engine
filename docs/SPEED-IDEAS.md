@@ -679,7 +679,7 @@ So 525 move, not 806. And whoever is hidden has his sixty joints put aside, beca
 ```
 scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test x
 scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test x
-scenarios/storm_loose.scenario.ron --loose --from 66 --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test i
+scenarios/storm_loose.scenario.ron --from 66 --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test i
 ```
 
 ## Pictures of 17 to 22 ms on a 120 Hz screen
@@ -701,10 +701,10 @@ A proposal. Only the switch to measure it is built. The question: the hatch in `
 
 **To measure first**, the hatch in `storm_loose`, a minute each and **without recording**. The switch is `eng-view --pace` (`bench/pace.rs`). Its last line gives the middle, the slowest 1 % and how many pictures took 1, 2, 3, 4 or more steps of the screen. **Not run on the Mac yet;** here only that it runs and writes its line.
 ```
-scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.667 --size 2560x1440 --seconds 60 --pace --wait-for-screen
-scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.667 --size 2560x1440 --seconds 60 --pace
-scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.46 --seconds 60 --pace --wait-for-screen --full-screen
-scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.46 --seconds 60 --pace --full-screen
+scenarios/storm_loose.scenario.ron --from 40 --camera hatch --quality medium --mirror --share 0.667 --size 2560x1440 --seconds 60 --pace --wait-for-screen
+scenarios/storm_loose.scenario.ron --from 40 --camera hatch --quality medium --mirror --share 0.667 --size 2560x1440 --seconds 60 --pace
+scenarios/storm_loose.scenario.ron --from 40 --camera hatch --quality medium --mirror --share 0.46 --seconds 60 --pace --wait-for-screen --full-screen
+scenarios/storm_loose.scenario.ron --from 40 --camera hatch --quality medium --mirror --share 0.46 --seconds 60 --pace --full-screen
 ```
 - If line 1 shows about 17.5, the 39 came from recording. Line 2 says what waiting costs in a window.
 - If line 3 is more even than line 1, the game should start in full screen. In line 4, look for tearing.

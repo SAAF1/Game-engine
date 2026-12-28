@@ -35,9 +35,6 @@ pub struct SceneOptions {
     /// Mirror ships in the water.
     #[arg(long)]
     pub mirror: bool,
-    /// Draw the loose water of objects whose scenario entry has `loose`, instead of what is guessed to lie aboard. A trial.
-    #[arg(long)]
-    pub loose: bool,
     /// The loose water leaves wood and iron as dry as they were. To compare.
     #[arg(long)]
     pub loose_wets_nothing: bool,

@@ -14,7 +14,7 @@
 - No shadow on ship or sea yet.
 
 ## Limits
-- **1.5 ms a picture** in a full battle at 2560×1440 on the Mac (`eng-view --mac-test smoke` with `battle_guns.scenario.ron`). Above that, puffs are cut, not the limit raised.
+- **1.5 ms a picture** in a full battle at 2560×1440 on the Mac (`eng-view --mac-test smoke` with `battle_guns.scenario.ron`). Above that, puffs are cut, not the limit raised. Measured: 1.53 ms (job 93), after 4.08.
 - Far away and later on fewer, larger puffs stand for the same smoke. The number must never jump.
 - One evening of polish at most before breaking wood and masts come next. Named faults: the shaded side is a bit too bright in daylight, a real gun's streak is longer and narrower.
 

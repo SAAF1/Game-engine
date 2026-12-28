@@ -70,7 +70,7 @@ def ship_of(scenario):
 
 write("gun_show", ["Guns of one ship in a breeze: two single ones, a broadside gun after gun, and one all at once."],
       ship_of("broadside"), "seas_breeze.sea.ron", 75.0, 5.0, -1, "Morning", "golden-left", [])
-write("gun_show_storm", ["The same in a storm, with loose water aboard. `--loose` draws it."],
+write("gun_show_storm", ["The same in a storm, with loose water aboard."],
       ship_of("storm_loose"), "storm.sea.ron", 60.0, 18.0, -1, "Overcast", "golden", [
           '        (name: "rail", follow: FollowPose("ship"), position: (1.8, 3.4, 3.6), look_at: (-2.6, 2.0, -3.5), fov_deg: 65.0),',
       ])

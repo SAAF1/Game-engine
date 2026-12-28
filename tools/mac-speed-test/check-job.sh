@@ -18,7 +18,6 @@ grep "^scenarios/" "$job" > /dev/null || wrong "no scenario lines"
 while read -r scenario options; do
     case $scenario in scenarios/*) ;; *) continue ;; esac
     git cat-file -e "$commit:$scenario" 2>/dev/null || wrong "$scenario is not in the commit"
-    case "$scenario $options" in *loose*) case $options in *--loose*) ;; *) wrong "$scenario without --loose" ;; esac ;; esac
     minutes=$(echo "$options" | sed -n 's/.*--minutes \([0-9]*\).*/\1/p')
     [ "${minutes:-0}" -le 9 ] || wrong "--minutes $minutes is cut off at 10 minutes"
     camera=$(echo "$options" | sed -n 's/.*--camera \([a-z_]*\).*/\1/p')

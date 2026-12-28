@@ -49,6 +49,10 @@ pub struct Step {
 #[derive(Clone, Default)]
 pub struct LooseTrail(pub VecDeque<Arc<Step>>, pub Crossed);
 
+/// All that is drawn of one step. A thread that runs the simulation can send it along with the frame.
+#[derive(Clone)]
+pub struct Noted(Arc<Step>, Crossed);
+
 /// Steps are only ever added at the end, so the last one tells.
 impl PartialEq for LooseTrail {
     fn eq(&self, other: &Self) -> bool {
@@ -103,7 +107,19 @@ impl LooseTrail {
             return;
         }
         self.1.record(sim);
-        self.0.push_back(Arc::new(Step { time: sim.frame().time, each }));
+        let step = Arc::new(Step { time: sim.frame().time, each });
+        self.take(Noted(step, self.1.clone()));
+    }
+
+    /// What a trail of its own recorded at its newest step, if there is any loose water.
+    pub fn newest(&self) -> Option<Noted> {
+        self.0.back().map(|step| Noted(step.clone(), self.1.clone()))
+    }
+
+    /// Adds what was recorded elsewhere.
+    pub fn take(&mut self, Noted(step, crossed): Noted) {
+        self.1 = crossed;
+        self.0.push_back(step);
         if self.0.len() > STEPS {
             self.0.pop_front();
         }

@@ -58,8 +58,6 @@ pub struct CaptureSettings {
     pub rain: f32,
     /// See [`WaterMirror`].
     pub mirror: bool,
-    /// See [`LooseWater`].
-    pub loose: bool,
     pub loose_wets_nothing: bool,
     pub loose_without: Vec<Newer>,
     /// See [`DrawnShare`].
@@ -99,7 +97,6 @@ impl Default for CaptureSettings {
             wetness: 0.0,
             rain: 0.0,
             mirror: false,
-            loose: false,
             loose_wets_nothing: false,
             loose_without: Vec::new(),
             share: 1.0,
@@ -367,7 +364,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         .insert_resource(WaterMirror(settings.mirror))
         .insert_resource(LooseWater {
             wets_nothing: settings.loose_wets_nothing,
-            ..LooseWater::drawn(settings.loose).as_before(&settings.loose_without)
+            ..LooseWater::default().as_before(&settings.loose_without)
         })
         .insert_resource(DrawnShare(settings.share))
         .insert_resource(settings.overhead)

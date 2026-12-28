@@ -165,7 +165,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     .insert_resource(WaterMirror(scene.mirror))
     .insert_resource(LooseWater {
         wets_nothing: scene.loose_wets_nothing,
-        ..LooseWater::drawn(scene.loose).as_before(&scene.loose_without)
+        ..LooseWater::default().as_before(&scene.loose_without)
     })
     .insert_resource(scene.overhead)
     .insert_resource(scene.last_steps)
@@ -202,11 +202,10 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         }
         (None, None) => {}
     }
-    // A thread of its own doesn't hand the loose water over.
-    if in_line || scene.loose {
+    if in_line {
         app.add_plugins(PlayPlugin::new(sim, time).map_err(|e| e.to_string())?);
     } else {
-        app.add_plugins(PlayPlugin::new(Ahead::new(sim), time).map_err(|e| e.to_string())?);
+        app.add_plugins(PlayPlugin::of(Ahead::new(sim).player(), time).map_err(|e| e.to_string())?);
     }
     match benchmark {
         Some(mut benchmark) => {

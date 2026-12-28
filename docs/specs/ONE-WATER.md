@@ -1,8 +1,8 @@
 # One water: the trial
 
-**State: to be switched on for good.** `@saaf1`, 2026-12-28: "the new version of the water should be accepted as is, but it should be merged into the main engine ... I didn't intend that we should go back to the old way of doing things". So this is the water aboard, with its known faults, and [the old one](./WATER-ABOARD.md) goes. No more work on its looks for now.
+**State: switched on for good.** `@saaf1`, 2026-12-28: "the new version of the water should be accepted as is, but it should be merged into the main engine ... I didn't intend that we should go back to the old way of doing things". So this is the water aboard, with its known faults, and [the old one](./WATER-ABOARD.md) goes once the new one is timed on the Mac. No more work on its looks for now.
 
-Until that change is in, it is only drawn with `--loose`, and the old water still shows. An earlier note here said the new water was "not good enough to replace anything"; that was the agent's reading, not `@saaf1`'s decision.
+Every ship whose scenario says `loose: ()` has it. Only the nearest ship's is drawn so far. An earlier note here said the new water was "not good enough to replace anything"; that was the agent's reading, not `@saaf1`'s decision.
 
 `@saaf1`: "make this real water particles in a single not hodge podge system ... we don't want to end up back where we are with unreal water and hodge podge of systems duct taped together". Also: "looks like a curtain, not like liquid, especially around the hatch".
 

@@ -21,7 +21,7 @@ mod tray;
 
 pub use engine::{LooseWater, Newer};
 pub(crate) use engine::{build, instead};
-pub use hand::LooseTrail;
+pub use hand::{LooseTrail, Noted};
 
 use bevy::math::Vec3;
 use eng_ocean::pieces::{Piece, Tank, Water};

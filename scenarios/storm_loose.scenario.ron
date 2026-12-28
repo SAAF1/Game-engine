@@ -1,6 +1,6 @@
 #![enable(implicit_some)]
 // `storm.scenario.ron` with loose water aboard that the simulation moves, heavier so that some comes over the rail
-// and down the hatch. `--loose` draws it.
+// and down the hatch.
 (
     seed: 1,
     duration: 120.0,

@@ -47,9 +47,10 @@ use eng_core::DT;
 use half::f16;
 use std::sync::Arc;
 
-/// Whether the loose water that the simulation moves is drawn, instead of what is guessed to lie aboard.
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// How the loose water that the simulation moves is drawn, instead of what is guessed to lie aboard.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LooseWater {
+    /// Off, the guess comes back. Only to measure.
     pub on: bool,
     /// Also works out the skin where there is no water. Only to measure what leaving that out brings.
     pub everywhere: bool,
@@ -63,6 +64,20 @@ pub struct LooseWater {
     pub as_before: u8,
     /// How many of its passes are left out, the last one first, see [`Pass`]. Only to measure.
     pub passes_less: u8,
+}
+
+impl Default for LooseWater {
+    fn default() -> Self {
+        Self {
+            on: true,
+            everywhere: false,
+            coarser: false,
+            froth_in_full: false,
+            wets_nothing: false,
+            as_before: 0,
+            passes_less: 0,
+        }
+    }
 }
 
 impl LooseWater {

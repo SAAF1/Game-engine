@@ -1,6 +1,6 @@
 # Beads
 
-Draws the loose water of [ONE-WATER](../../../../../docs/specs/ONE-WATER.md), test 1. Off unless `eng-shot` or `eng-view` gets `--loose`, and then only aboard bodies whose scenario says `loose: ()`, such as [`storm_loose`](../../../../../scenarios/storm_loose.scenario.ron). It takes the place of what is guessed to lie aboard. The processor moves pieces of about two litres. Here the graphics card draws each as 4 to 64 beads joined to one skin. Beads hold no water, decide nothing, are read by nobody and stay within 45 cm of their piece.
+Draws the loose water of [ONE-WATER](../../../../../docs/specs/ONE-WATER.md). Always on, aboard bodies whose scenario says `loose: ()`, such as [`storm_loose`](../../../../../scenarios/storm_loose.scenario.ron). It takes the place of what is guessed to lie aboard. The processor moves pieces of about two litres. Here the graphics card draws each as 4 to 64 beads joined to one skin. Beads hold no water, decide nothing, are read by nobody and stay within 45 cm of their piece.
 
 | File | Does |
 |---|---|
@@ -22,7 +22,7 @@ Draws the loose water of [ONE-WATER](../../../../../docs/specs/ONE-WATER.md), te
 | `card.rs` | The graphics card without a window, and buffers on it |
 | `drawer.rs` | Buffers, pictures and passes |
 | `tray.rs` | A tray with rail, post and hatch for tests: pours water into a `Tank` of `eng-ocean` |
-| `timing.rs` | The Mac test `--mac-test z`: the tray, one way of drawing after the other. `--mac-test i --loose` compares it with the old guess in a real scene with loose water. Give it `--from` a second at which there is any (24 for `storm_loose`); each line of the report says how many pieces there were |
+| `timing.rs` | The Mac test `--mac-test z`: the tray, one way of drawing after the other. `--mac-test i` compares it with the old guess in a real scene with loose water. Give it `--from` a second at which there is any (24 for `storm_loose`); each line of the report says how many pieces there were |
 
 `--loose-without edges,falls,rests,smooth` draws parts the older way, to see what each one does:
 

@@ -78,7 +78,7 @@ use std::sync::Arc;
 use view_grid::{GridTerms, Spacings, TOO_ROUGH, ViewGrid};
 use wake::WakeTerm;
 
-pub use beads::{LooseTrail, LooseWater, Newer};
+pub use beads::{LooseTrail, LooseWater, Newer, Noted};
 pub use blows::Moments;
 pub use held::{Below, Down, Loose};
 pub use pools::{Pour, Poured};

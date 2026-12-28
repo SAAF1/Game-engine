@@ -1,5 +1,5 @@
 #![enable(implicit_some)]
-// The same in a storm, with loose water aboard. `--loose` draws it.
+// The same in a storm, with loose water aboard.
 // Written by tools/gun_show.py.
 (
     seed: 1,

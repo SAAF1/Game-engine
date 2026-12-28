@@ -146,7 +146,7 @@ pub enum Part {
     T,
     /// What grows while a sea throws itself at a ship: a line at a time, as often as the time allows.
     U,
-    /// The loose water aboard that `--loose` draws, in the real scene. Without it, what is guessed to lie aboard comes back.
+    /// The loose water aboard, in the real scene. Without it, what is guessed to lie aboard comes back.
     I,
     /// Draws what [`Part::N`] does once and measures nothing. For many starts in a row, to see whether the card hangs.
     W,

@@ -24,7 +24,11 @@ pub struct Player<S> {
     past: VecDeque<Frame>,
     remember: usize,
     trails: Trails,
+    note: Note<S>,
 }
+
+/// Adds the loose water of the newest step to the trail: from the simulation, or as a thread that runs it noted it down.
+pub type Note<S> = fn(&S, &Path, &mut LooseTrail);
 
 /// Where every object has been, one point every [`TRAIL_STEP`] seconds, oldest first. Recorded in the fixed
 /// steps, so it is the same however many pictures are drawn.
@@ -148,10 +152,14 @@ impl Trails {
 
 impl<S: SimApi> Player<S> {
     pub fn new(sim: S) -> Self {
+        Self::noting(sim, |sim, path, trail| trail.record(sim, path))
+    }
+
+    pub fn noting(sim: S, note: Note<S>) -> Self {
         let mut trails = Trails::default();
         trails.record(sim.frame());
-        trails.3.record(&sim, &trails.2);
-        Self { previous: sim.frame().clone(), sim, past: VecDeque::new(), remember: 0, trails }
+        note(&sim, &trails.2, &mut trails.3);
+        Self { previous: sim.frame().clone(), sim, past: VecDeque::new(), remember: 0, trails, note }
     }
 
     /// Keeps this many steps, so that `play_to` can also go back to them. It must be asked for before they are played.
@@ -179,7 +187,7 @@ impl<S: SimApi> Player<S> {
         self.sim.step()?;
         hits.0.extend(new_hits(&self.previous, self.sim.frame()));
         self.trails.record(self.sim.frame());
-        self.trails.3.record(&self.sim, &self.trails.2);
+        (self.note)(&self.sim, &self.trails.2, &mut self.trails.3);
         Ok(())
     }
 
@@ -285,7 +293,11 @@ pub struct PlayPlugin<S: SimApi>(Mutex<Option<Player<S>>>, Hits);
 impl<S: SimApi> PlayPlugin<S> {
     /// Starts at `time`, after playing everything before it at once.
     pub fn new(sim: S, time: f64) -> Result<Self, SimError> {
-        let (mut player, mut hits) = (Player::new(sim), Hits::default());
+        Self::of(Player::new(sim), time)
+    }
+
+    pub fn of(mut player: Player<S>, time: f64) -> Result<Self, SimError> {
+        let mut hits = Hits::default();
         player.play_to(time, &mut hits)?;
         Ok(Self(Mutex::new(Some(player)), hits))
     }
@@ -332,7 +344,8 @@ fn play_again<S: SimApi + Send + 'static>(
     if !std::mem::take(&mut again.now) {
         return;
     }
-    match S::load(&again.scenario).and_then(|sim| PlayPlugin::new(sim, again.from)) {
+    let note = playing.player.get_mut().unwrap().note;
+    match S::load(&again.scenario).and_then(|sim| PlayPlugin::of(Player::noting(sim, note), again.from)) {
         Ok(PlayPlugin(player, before)) => {
             *playing = Playing { player: Mutex::new(player.into_inner().unwrap().unwrap()), waiting: 0.0 };
             *hits = before;
