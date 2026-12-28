@@ -33,7 +33,9 @@ fn main() {
         let way = body.motion.linear;
         let (along, across) = (way.dot(flat), way.dot(flat.cross(DVec3::Y)));
         let slide = across.atan2(along).to_degrees();
-        rows.push([ahead.y.asin().to_degrees(), right.y.asin().to_degrees(), body.pose.position.y, along, slide]);
+        // Up to 180, so that a ship that has turned over doesn't look upright.
+        let heel = right.y.atan2((body.pose.rotation * DVec3::Y).y).to_degrees();
+        rows.push([ahead.y.asin().to_degrees(), heel, body.pose.position.y, along, slide]);
     }
     println!("smallest, mean, largest, and the time of a swing");
     for (i, part) in rows.chunks((LINE / DT) as usize).enumerate() {
