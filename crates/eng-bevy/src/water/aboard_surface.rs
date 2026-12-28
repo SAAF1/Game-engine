@@ -332,7 +332,9 @@ pub(super) fn lay(
     let sea = water.iter().find(|(water, _)| water.0 == 0).and_then(|(_, material)| seas.get(&material.0));
     let (Ok(eye), Some(sea)) = (camera.single(), sea) else { return };
     let low_quality = look.is_some_and(|look| look.quality == Quality::Low);
-    let mut wanted: HashMap<&str, (Vec<[f32; 4]>, Vec<[f32; 4]>, f32)> = HashMap::new();
+    /// The water now, the rails beside it, and how far away it is.
+    type Wanted = (Vec<[f32; 4]>, Vec<[f32; 4]>, f32);
+    let mut wanted: HashMap<&str, Wanted> = HashMap::new();
     for (name, held) in &loose.0 {
         let Some(ship) = frame.0.objects.iter().find(|o| o.name == *name) else { continue };
         let far = to_render(ship.value.position, &origin).distance(eye.translation);

@@ -8,6 +8,7 @@
 use super::{
     LitFromAbove,
     join::{HDR, Joined, NEAREST, Shifting},
+    last::{self, Toned},
     roofs::{self, MOST_NEAR, Roofs},
 };
 use crate::{
@@ -485,8 +486,8 @@ pub struct RainPipeline {
     splashes: CachedRenderPipelineId,
     drips: CachedRenderPipelineId,
     format: TextureFormat,
-    /// Whether it is drawn while the picture is joined, together with what is kept for the next one.
-    joining: bool,
+    /// Set if it is drawn while the picture is joined, together with what is kept for the next one.
+    joining: Option<Toned>,
     layout: BindGroupLayoutDescriptor,
     far_layout: BindGroupLayoutDescriptor,
 }
@@ -519,7 +520,7 @@ fn prepare_far(
     }
 }
 
-type PipelineView = (Entity, &'static ExtractedView, Option<&'static RainPipeline>, Has<Shifting>);
+type PipelineView = (Entity, &'static ExtractedView, Option<&'static RainPipeline>, Option<&'static Shifting>);
 
 /// The shader is only loaded once it rains.
 fn prepare(
@@ -531,6 +532,7 @@ fn prepare(
 ) {
     for (camera, view, old, joining) in &cameras {
         let format = view.target_format;
+        let joining = joining.map(|joining| joining.toned);
         if old.is_some_and(|old| (old.format, old.joining) == (format, joining)) {
             continue;
         }
@@ -548,12 +550,17 @@ fn prepare(
             ),
         );
         let shader: Handle<Shader> = load_embedded_asset!(assets.as_ref(), "rain.wesl");
+        // Beside the numbers, the second place is that of the picture that is being joined.
+        let toned = joining.filter(|toned| *toned != Toned::Later);
+        let defs = toned.map(Toned::defs).unwrap_or_default();
+        let mut layouts = vec![layout.clone()];
+        layouts.extend(toned.into_iter().flat_map(|_| [default(), last::layout()]));
         let mut targets = vec![Some(ColorTargetState {
             format,
             blend: Some(BlendState::ALPHA_BLENDING),
             write_mask: ColorWrites::COLOR,
         })];
-        if joining {
+        if joining.is_some() {
             let left_alone = |format| Some(ColorTargetState { format, blend: None, write_mask: ColorWrites::empty() });
             targets.extend([left_alone(HDR), left_alone(NEAREST)]);
         }
@@ -561,10 +568,11 @@ fn prepare(
         let strip = PrimitiveState { topology: PrimitiveTopology::TriangleStrip, ..default() };
         let pipeline = |name: &'static str, vertex: VertexState| RenderPipelineDescriptor {
             label: Some(name.into()),
-            layout: vec![layout.clone()],
+            layout: layouts.clone(),
             vertex,
             fragment: Some(FragmentState {
                 shader: shader.clone(),
+                shader_defs: defs.clone(),
                 entry_point: Some(name.into()),
                 targets: targets.clone(),
                 ..default()
@@ -585,15 +593,18 @@ fn prepare(
             }),
             ..default()
         };
-        let streak = VertexState { shader: shader.clone(), entry_point: Some("streak".into()), ..default() };
-        let drip = VertexState { shader: shader.clone(), entry_point: Some("drip".into()), ..default() };
-        let splash = VertexState { shader: shader.clone(), entry_point: Some("splash".into()), ..default() };
+        let of = |name: &'static str| VertexState {
+            shader: shader.clone(),
+            shader_defs: defs.clone(),
+            entry_point: Some(name.into()),
+            ..default()
+        };
         commands.entity(camera).insert(RainPipeline {
             far: pipelines.queue_render_pipeline(far),
             veil: pipelines.queue_render_pipeline(pipeline("rain_veil", whole_picture.to_vertex_state())),
-            drops: pipelines.queue_render_pipeline(pipeline("rain_drops", streak)),
-            splashes: pipelines.queue_render_pipeline(pipeline("rain_splashes", splash)),
-            drips: pipelines.queue_render_pipeline(pipeline("rain_drops", drip)),
+            drops: pipelines.queue_render_pipeline(pipeline("rain_drops", of("streak"))),
+            splashes: pipelines.queue_render_pipeline(pipeline("rain_splashes", of("splash"))),
+            drips: pipelines.queue_render_pipeline(pipeline("rain_drops", of("drip"))),
             format,
             joining,
             layout,
@@ -630,7 +641,7 @@ pub(super) struct RainInJoin<'w, 's> {
 
 impl RainInJoin<'_, '_> {
     pub(super) fn ready(&self, scene: Entity, ctx: &mut RenderContext) -> Option<RainReady<'_>> {
-        ready(self.scenes.get(scene).ok().filter(|view| view.2.joining)?, &self.shared, ctx)
+        ready(self.scenes.get(scene).ok().filter(|view| view.2.joining.is_some())?, &self.shared, ctx)
     }
 }
 
