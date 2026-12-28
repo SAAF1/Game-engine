@@ -16,7 +16,7 @@ Speed was not the reason: moving and drawing it cost 3.5 ms of the card and 1.9 
 
 **Try next time:** one thin layer on deck that runs downhill, thins out, drains and leaves the wood wet (`eng_ocean::basin` solves those equations already, on squares of 20 cm; it needs about 10 cm and a new drawing), and pieces only in the air, with one exact handover between the two. Say first to `@saaf1` that this is two kinds of water and not one.
 
-**Worth keeping as it is:** the sea that climbs a side (`water/rise.rs`, only with loose water so far), wet wood that dries (`beads/damp.rs`), and the exact book. The last drawing work, thin water that keeps together and `--no-splashes` to compare, is on the same branch.
+**Worth keeping as it is:** the sea that climbs a side (`water/rise.rs`, only with loose water so far), wet wood that dries (`beads/damp.rs`), and the exact book. The last work (`--no-splashes` to compare, and what was found with it) is on the same branch, up to `516b6b66`, with a list of open faults in its `TASK-night-water.md`: falling water needs neighbouring pieces drawn as one sheet, larger pieces only made larger clumps.
 
 ## The idea
 **All loose water is one kind of thing: pieces of a few litres. The processor moves them, and they are the only truth. The card only draws them.** A millilitre is in exactly one of three forms:
