@@ -458,7 +458,8 @@ fn pour(blow: &Blow, wind: DVec2, ship: &Pose, now: f64, origin: &Origin) -> Opt
         share: (fills * (0.35 + 0.8 * much)).min(0.9) as f32,
         half: comes.half as f32,
         outward: DVec2::new(outward.x, outward.z).normalize_or(blow.outward).as_vec2(),
-        push: Vec2::new(comes.after as f32, 0.0),
+        // The water itself is drawn where the simulation has it, and only its drops are missing.
+        push: Vec2::new(comes.after as f32, if let Brings::Known(_) = blow.brings { 1.0 } else { 0.0 }),
         rail: comes.flight as f32,
         pours: comes.falls as f32,
         much: 1.0,
