@@ -22,7 +22,7 @@ impl Boat {
         let columns = HullFloat::box_columns(middle - size / 2.0, middle + size / 2.0, 5, 12);
         let s = size * size;
         Self {
-            hull: HullFloat { columns, drag_vertical: 0.8, drag_horizontal: 0.15 },
+            hull: HullFloat { columns, drag_vertical: 0.8, drag_horizontal: 0.15, slices: None },
             mass,
             center_of_mass,
             inertia: DVec3::new(s.y + s.z, s.x + s.z, s.x + s.y) * mass / 12.0,
@@ -88,8 +88,12 @@ fn the_waterline_of_a_box_is_its_displacement() {
 #[test]
 fn the_waterline_handles_a_stepped_keel() {
     let column = |bottom, area| FloatColumn { bottom: DVec3::Y * bottom, height: 2.0, area };
-    let hull =
-        HullFloat { columns: vec![column(1.0, 3.0), column(0.0, 1.0)], drag_vertical: 0.0, drag_horizontal: 0.0 };
+    let hull = HullFloat {
+        columns: vec![column(1.0, 3.0), column(0.0, 1.0)],
+        drag_vertical: 0.0,
+        drag_horizontal: 0.0,
+        slices: None,
+    };
     let line = |volume: f64| hull.waterline(volume * WATER_DENSITY).unwrap();
     assert!((line(0.5) - 0.5).abs() < 1e-12);
     assert!((line(3.0) - 1.5).abs() < 1e-12);
@@ -224,7 +228,7 @@ fn each_force_matches_a_separate_calculation() {
     let motion = Motion { linear: DVec3::new(2.0, -0.7, 1.1), angular: DVec3::new(0.2, -0.35, 0.4) };
     let column = |x: f64, z: f64, area| FloatColumn { bottom: DVec3::new(x, -2.0, z), height: 4.0, area };
     let columns = vec![column(-2.5, 6.0, 7.0), column(3.0, -5.0, 11.0)];
-    let hull = HullFloat { columns, drag_vertical: vertical, drag_horizontal: horizontal };
+    let hull = HullFloat { columns, drag_vertical: vertical, drag_horizontal: horizontal, slices: None };
 
     let mut shares = Vec::new();
     let mut out = Vec::new();

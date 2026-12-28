@@ -201,6 +201,8 @@ pub trait PhysicsApi {
     fn add_body(&mut self, desc: &BodyDesc) -> Result<BodyId, PhysicsError>;
     fn remove_body(&mut self, id: BodyId) -> Result<(), PhysicsError>;
     fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError>;
+    /// How easily it turns about its centre of mass, in world space, per kg m2. Zero for what can't be pushed.
+    fn inverse_inertia(&self, id: BodyId) -> Result<DMat3, PhysicsError>;
     fn set_pose(&mut self, id: BodyId, pose: Pose) -> Result<(), PhysicsError>;
     fn set_motion(&mut self, id: BodyId, motion: Motion) -> Result<(), PhysicsError>;
     /// Moves a kinematic body so it arrives at `target` after the next step, then stops there

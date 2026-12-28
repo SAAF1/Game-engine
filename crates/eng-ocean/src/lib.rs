@@ -4,6 +4,7 @@ pub mod basin;
 mod buoyancy;
 mod chop;
 mod gerstner;
+mod hull;
 pub mod lumps;
 mod many;
 pub mod pieces;
@@ -12,6 +13,7 @@ mod spectrum;
 pub use buoyancy::buoyancy;
 pub use chop::{CHOP_SIDE, Chop, ChopPoint, ChopTile, SHORTEST_CHOP};
 pub use gerstner::GerstnerOcean;
+pub use hull::{Afloat, hull_water};
 pub use spectrum::SHORTEST_FELT;
 
 use eng_core::*;
@@ -151,6 +153,36 @@ pub struct HullFloat {
     pub columns: Vec<FloatColumn>,
     pub drag_vertical: f64,
     pub drag_horizontal: f64,
+    /// Lets the water around the hull act as her shape says, see [`hull_water`]. The two drags are added to that,
+    /// so set them to 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slices: Option<Slices>,
+}
+
+/// The hull from bow to stern in even slices across her length. In body space: -z is ahead.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Slices {
+    /// Where the foremost slice begins and the last one ends, z.
+    pub bow: f64,
+    pub stern: f64,
+    /// As many as there are columns along her, so that none is empty.
+    pub count: usize,
+}
+
+/// From this drag on, per second, a step turns the speed around instead of only taking it away, and the hull blows up.
+pub const DRAG_LIMIT: f64 = 2.0 / DT;
+
+impl Slices {
+    /// What is wrong with it, if anything.
+    pub fn problem(&self) -> Option<&'static str> {
+        let fine = self.bow.is_finite() && self.stern.is_finite() && self.bow < self.stern;
+        match (fine, self.count) {
+            (false, _) => Some("`bow` must be less than `stern`, both finite"),
+            (_, 0 | 1001..) => Some("`count` must be from 1 to 1000"),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]

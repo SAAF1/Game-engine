@@ -57,6 +57,8 @@ pub struct Runner<P> {
     holds: Vec<Option<[Vec3; 2]>>,
     /// What the sea does to each object.
     forces: Vec<Vec<ForceAt>>,
+    /// What else pushes each object in this step, except gravity and what it touches.
+    pushes: Vec<Vec<ForceAt>>,
     frame: Frame,
 }
 
@@ -190,6 +192,7 @@ impl<P: PhysicsApi> Runner<P> {
             highest_water,
             holds,
             forces: Vec::new(),
+            pushes: Vec::new(),
             frame,
         };
         runner.update_frame()?;
@@ -322,12 +325,15 @@ impl<P: PhysicsApi> Runner<P> {
 
     fn push_objects(&mut self) -> Result<(), SimError> {
         self.steering_for.resize(self.bodies.len(), 0);
-        for ((object, id), next) in self.scenario.objects.iter().zip(&self.bodies).zip(&mut self.steering_for) {
+        self.pushes.resize_with(self.bodies.len(), Vec::new);
+        let objects = self.scenario.objects.iter().zip(&self.bodies);
+        for (((object, id), next), pushes) in objects.zip(&mut self.steering_for).zip(&mut self.pushes) {
+            pushes.clear();
             let Some(push) = &object.push else { continue };
             let state = self.physics.body(*id)?;
             let pose = state.pose;
             let force = ForceAt { force: pose.rotation * push.force, point: pose.point_to_world(push.at) };
-            self.physics.add_force(*id, force)?;
+            pushes.push(force);
             if let Some(helm) = &push.helm {
                 let to = |(x, z): (f64, f64)| DVec3::new(x - pose.position.x, 0.0, z - pose.position.z);
                 let after = (*next + 1) % helm.course.len();
@@ -344,15 +350,15 @@ impl<P: PhysicsApi> Runner<P> {
                 // The stern has to go right for the bow to go left.
                 let side = ahead.normalize_or_zero().cross(DVec3::Y);
                 let force = side * (off * helm.force).clamp(-helm.most, helm.most);
-                self.physics.add_force(*id, ForceAt { force, point: pose.point_to_world(helm.at) })?;
+                pushes.push(ForceAt { force, point: pose.point_to_world(helm.at) });
             }
-            let Some(sails) = &push.sails else { continue };
-            for sail in &sails.each {
+            for (sails, sail) in push.sails.iter().flat_map(|sails| sails.each.iter().map(move |sail| (sails, sail))) {
                 let point = pose.point_to_world(sail.at);
                 let moving = pose.rotation.inverse() * state.motion.angular.cross(point - state.center_of_mass);
                 let force = -AIR_DENSITY * sails.coefficient * sails.wind * sail.area * moving;
-                self.physics.add_force(*id, ForceAt { force: pose.rotation * force, point })?;
+                pushes.push(ForceAt { force: pose.rotation * force, point });
             }
+            pushes.iter().try_for_each(|force| self.physics.add_force(*id, *force))?;
         }
         Ok(())
     }
@@ -367,8 +373,22 @@ impl<P: PhysicsApi> Runner<P> {
         for (i, (float, forces)) in self.floats.iter().zip(&mut self.forces).enumerate() {
             let Some(float) = float else { continue };
             let (state, mass) = (self.physics.body(self.bodies[i])?, self.scenario.objects[i].body.mass);
+            let (pose, center_of_mass, motion) = (state.pose, state.center_of_mass, state.motion);
+            let inverse_inertia = match float.slices {
+                Some(_) => self.physics.inverse_inertia(self.bodies[i])?,
+                None => DMat3::ZERO,
+            };
+            let pushes = &self.pushes[i];
             let work = move || {
-                buoyancy(ocean, float, mass, &state.pose, state.center_of_mass, &state.motion, t, forces);
+                buoyancy(ocean, float, mass, &pose, center_of_mass, &motion, t, forces);
+                if float.slices.is_some() {
+                    let own = forces.len();
+                    forces.extend(pushes);
+                    let body = Afloat { mass, inverse_inertia, pose, center_of_mass, motion };
+                    hull_water(ocean, float, &body, t, forces);
+                    // They are on their way already.
+                    forces.drain(own..own + pushes.len());
+                }
             };
             hulls.push((float.columns.len(), work));
         }

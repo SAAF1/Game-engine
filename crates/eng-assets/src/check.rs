@@ -169,8 +169,12 @@ fn check_float(float: &HullFloat) -> Check {
         )?;
     }
     for (name, drag) in [("drag_vertical", float.drag_vertical), ("drag_horizontal", float.drag_horizontal)] {
-        ensure(drag.is_finite() && drag >= 0.0, || format!("float.{name} is {drag}; it can't be negative"))?;
+        ensure((0.0..DRAG_LIMIT).contains(&drag), || {
+            format!("float.{name} is {drag}; it must be from 0 to less than {DRAG_LIMIT}")
+        })?;
     }
+    let problem = float.slices.and_then(|slices| slices.problem());
+    ensure(problem.is_none(), || format!("float.slices: {}", problem.unwrap_or_default()))?;
     Ok(())
 }
 

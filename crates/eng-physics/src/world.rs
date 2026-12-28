@@ -266,6 +266,13 @@ impl PhysicsApi for World {
         })
     }
 
+    fn inverse_inertia(&self, id: BodyId) -> Result<DMat3, PhysicsError> {
+        let body = self.jolt.body(self.get(id)?.jolt).map_err(invalid)?;
+        let rows = body.inverse_inertia().unwrap_or_default().map(|row| Vec3::from(row).as_dvec3() / KG_PER_UNIT);
+        // Rows or columns, it is symmetric.
+        Ok(DMat3::from_cols(rows[0], rows[1], rows[2]))
+    }
+
     fn set_pose(&mut self, id: BodyId, pose: Pose) -> Result<(), PhysicsError> {
         let rotation = rotation_in(pose.rotation)?;
         if self.moving.remove(&id) {
