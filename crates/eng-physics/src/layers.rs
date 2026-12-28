@@ -29,6 +29,11 @@ pub fn person() -> ObjectLayer {
     ObjectLayer::new(ALL.len() as u32)
 }
 
+/// The solid body of someone who rests while nothing loose is near. It touches nothing.
+pub fn resting_person() -> ObjectLayer {
+    ObjectLayer::new(ALL.len() as u32 + 1)
+}
+
 pub fn object_layer(layer: Layer) -> ObjectLayer {
     ObjectLayer::new(layer as u32)
 }
@@ -41,6 +46,8 @@ pub fn table() -> CollisionLayers {
     }
     let added = table.add_object_layer(MOVING);
     debug_assert_eq!(added, person());
+    let added = table.add_object_layer(MOVING);
+    debug_assert_eq!(added, resting_person());
     table.enable_collision(person(), object_layer(Layer::Prop));
     for (i, a) in ALL.into_iter().enumerate() {
         for b in ALL.into_iter().skip(i).filter(|b| collide(a, *b)) {
