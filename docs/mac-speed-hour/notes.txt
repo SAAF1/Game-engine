@@ -1351,3 +1351,12 @@ So it is a gap in the water's shape or in which part draws it, not in its colors
 it only ran far from the beach. Jobs 62 and 64, which drew it the old way, had the slit too.
 Pictures are from a second run of the same program and options, 03:53 to 03:55, with the loop idle, as I missed the job itself.
 Job 67's picture: three with everything on, one from each round, and one with all water of one color.
+
+CORRECTIONS
+- Job 62: I wrote that the water at the beach isn't drawn during "all water of one color". Please forget that. The program
+  prints each line several seconds after it was measured, so I put the picture under the wrong option. In job 67's pictures
+  "all water of one color" is flat dark blue up to the beach, and bare ground beside a paler blue is "without the sea".
+  Job 62's third and sixth pictures look like the latter, so they almost surely show "without the sea".
+  The times in the notes of job 62 come from the program itself and stand. That "without it, bare seabed is drawn" stands too.
+- Job 67: the picture has been replaced. The first one had "without the sea" in third place. It now shows three with
+  everything on, one from each round, and one with all water of one color. The slit is in all four.
