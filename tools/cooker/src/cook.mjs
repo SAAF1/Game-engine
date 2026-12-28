@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { basename, dirname, join, resolve } from 'node:path';
 import { dequantize, mergeDocuments } from '@gltf-transform/functions';
 import { differences, snapshot } from './contents.mjs';
+import { findHoles } from './holes.mjs';
 import { findLods, nameDrawnNodes } from './lods.mjs';
 import { manifestText } from './manifest.mjs';
 import { linkSurfaces, surfaceUses } from './surfaces.mjs';
@@ -202,7 +203,13 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
   // A plainer model of the same ship can stand in, so that decoration never changes how she floats or is walked in.
   if (recipe.shapesFrom && !recipe.ship) throw new CookError('shapesFrom is only used with `ship`');
   const plain = recipe.shapesFrom && (await readModel(resolve(recipe.folder, recipe.shapesFrom))).document;
-  const ship = recipe.ship && buildShip(withSolids(recipe), plain ? partsAtRest(plain, new Poser(plain, turn)) : partsAtRest(document, source), turner(recipe.forward ?? '-Z'));
+  const drawn = recipe.ship && partsAtRest(document, source);
+  const ship = recipe.ship && buildShip(withSolids(recipe), plain ? partsAtRest(plain, new Poser(plain, turn)) : drawn, turner(recipe.forward ?? '-Z'));
+  if (ship) {
+    // Her collision shape has closed sides, so what is open there comes from what is drawn.
+    ship.holes = findHoles(drawn, ship.form, ship.report.drawnWaterline);
+    ship.report.holes = ship.holes.length;
+  }
   const still = recipe.solids && (typeof recipe.solids === 'string' ? withSolids({ ship: recipe, folder: recipe.folder }).solids : recipe.solids).map((s, i) => readySolid(s, i, turner(recipe.forward ?? '-Z')));
   const lods = findLods(document, recipe.lodScreenHeights, recipe.ends, recipe.between);
   const { files, report: textures } = await cookTextures(document, recipe, mipLimits);

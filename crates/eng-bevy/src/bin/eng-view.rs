@@ -105,7 +105,7 @@ fn main() -> AppExit {
     }
     if let Some(report) = benchmark.as_deref().filter(|_| mac_test == Some(Part::Y)) {
         return without_window(report, |line| {
-            loose::measure(minutes, line);
+            loose::measure(minutes, &scene.scenario, line);
             Ok(())
         });
     }

@@ -19,13 +19,15 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((c) => c / l); };
 
 /** A picture of triangles along one axis that keeps the largest `depth` at each sample. */
-class Raster {
+export class Raster {
   constructor([u0, u1, du], [v0, v1, dv]) {
     Object.assign(this, { u0, v0, du, dv, nu: Math.floor((u1 - u0) / du + 1e-9) + 1, nv: Math.floor((v1 - v0) / dv + 1e-9) + 1 });
     this.data = new Float64Array(this.nu * this.nv).fill(-Infinity);
   }
   /** Each corner is [u, v, depth]. */
-  triangle(a, b, c) {
+  triangle(a, b, c) { this.cover(a, b, c, (at, depth) => { if (depth > this.data[at]) this.data[at] = depth; }); }
+  /** Calls `each(sample, depth)` for every sample that the triangle covers. */
+  cover(a, b, c, each) {
     const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     if (Math.abs(area) < 1e-12) return;
     const range = (k, from, step, count) => [
@@ -38,8 +40,7 @@ class Raster {
       const wb = ((u - a[0]) * (c[1] - a[1]) - (v - a[1]) * (c[0] - a[0])) / area;
       const wc = ((b[0] - a[0]) * (v - a[1]) - (b[1] - a[1]) * (u - a[0])) / area;
       if (wb < -1e-6 || wc < -1e-6 || wb + wc > 1 + 1e-6) continue;
-      const at = i * this.nv + j, depth = a[2] + wb * (b[2] - a[2]) + wc * (c[2] - a[2]);
-      if (depth > this.data[at]) this.data[at] = depth;
+      each(i * this.nv + j, a[2] + wb * (b[2] - a[2]) + wc * (c[2] - a[2]));
     }
   }
 }

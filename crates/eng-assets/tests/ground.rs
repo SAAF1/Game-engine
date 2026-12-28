@@ -97,6 +97,7 @@ fn mistakes_in_the_picture_are_explained() {
         center_of_mass: None,
         float: None,
         interior_mask: None,
+        holes: vec![],
         sockets: vec![],
     };
     manifest.check().unwrap();

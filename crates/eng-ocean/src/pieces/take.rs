@@ -46,6 +46,7 @@ impl Tank {
             seen += 1;
             let mut stretch = [[0.0; 3]; 3];
             let beside = flags[among.cell] & BESIDE > 0;
+            let deep = looks && super::deep(nodes, flags, strides, among.cell);
             let shut = |face: usize, lane: usize| (flags[face] | flags[face - strides[lane]]) & WALL > 0;
             for lane in 0..3 {
                 let (x, others) = among.shares(lane);
@@ -68,7 +69,7 @@ impl Tank {
                     sum += a.faces[lane] * (other * x[0]) + b.faces[lane] * (other * x[1]);
                 }
                 room[lane] = sum[ROOM];
-                if looks {
+                if looks && !deep {
                     let near = |corner: usize| changes[low + pairs[corner >> 1] + (corner & 1)].faces[lane];
                     let near: [Vec4; 8] = std::array::from_fn(near);
                     for axis in 0..3 {
@@ -100,7 +101,8 @@ impl Tank {
             piece.speed = speed;
             piece.rests = joined;
             for (old, new) in piece.stretch.iter_mut().zip(stretch).filter(|_| looks) {
-                *old += (Vec3::from_array(new) * per_metre - *old) * joined;
+                let new = Vec3::from_array(new) * per_metre;
+                *old = if deep { Vec3::ZERO } else { *old + (new - *old) * joined };
             }
             let rough = (speed - before).length();
             let air = least(piece.air + most(rough - ROUGH * dt, 0.0) * WHITENS, 1.0);

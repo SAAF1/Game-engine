@@ -9,6 +9,7 @@ pub mod fake;
 mod ground;
 mod ladder;
 mod layers;
+mod rest;
 mod save;
 mod shape;
 mod stride;
@@ -182,6 +183,8 @@ pub struct CharacterState {
     pub height: f64,
     /// How they walk. Pictures and footsteps both follow it.
     pub stride: Stride,
+    /// They have stood still for a while, and are only carried along by what they stand on.
+    pub resting: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -219,6 +222,8 @@ pub trait PhysicsApi {
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError>;
     fn remove_character(&mut self, id: CharacterId) -> Result<(), PhysicsError>;
     fn set_character_input(&mut self, id: CharacterId, input: CharacterInput) -> Result<(), PhysicsError>;
+    /// Someone who rests finds out again what is around them. Call it for causes that physics doesn't know, such as water.
+    fn wake_character(&mut self, id: CharacterId) -> Result<(), PhysicsError>;
     fn character(&self, id: CharacterId) -> Result<CharacterState, PhysicsError>;
     /// Advances bodies, then characters, by `DT`.
     fn step(&mut self) -> Result<(), PhysicsError>;

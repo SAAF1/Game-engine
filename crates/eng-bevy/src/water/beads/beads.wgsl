@@ -8,6 +8,8 @@
 const NEAREST: f32 = 0.15;
 // Of the half thickness, where a bead's own front counts.
 const FRONT: f32 = 0.6;
+// How much of a bead hides what is behind it: only where it covers it wholly.
+const INSIDE: f32 = 0.6;
 
 // How a flat ball looks from the eye: an oval, its middle plane and how thick it is there.
 struct Oval {
@@ -57,13 +59,13 @@ fn nearer(place: vec3f, by: f32) -> vec4f {
 fn plate(@builtin(vertex_index) which: u32, @builtin(instance_index) i: u32) -> @builtin(position) vec4f {
     let bead = drawn[i];
     let oval = oval(bead);
-    if oval.far < NEAREST || bead.radii == 0u {
+    if oval.far < NEAREST || bead.radii == 0u || unpack4x8snorm(bead.normal).w <= 0.0 {
         return nowhere();
     }
     // Six corners as a strip.
     let turn = f32((which + 1u) / 2u) * 1.0472 * select(-1.0, 1.0, (which & 1u) == 1u);
-    let at = 0.8 * vec2f(cos(turn), sin(turn));
-    return nearer(oval.middle + oval.long * at.x + oval.short * at.y, 0.8 * FRONT * oval.half);
+    let at = INSIDE * vec2f(cos(turn), sin(turn));
+    return nearer(oval.middle + oval.long * at.x + oval.short * at.y, INSIDE * FRONT * oval.half);
 }
 
 struct Corner {
@@ -101,11 +103,13 @@ fn corner(@builtin(vertex_index) which: u32, @builtin(instance_index) i: u32) ->
 fn close_behind(corner: Corner) -> Sums {
     let rim = max(1.0 - dot(corner.at.xy, corner.at.xy), 0.0);
     let half = corner.holds.x * sqrt(rim);
-    let behind = corner.at.z - FRONT * half - eye.ahead.w / max(textureLoad(front, vec2u(corner.place.xy), 0).x, 1e-5);
+    let far = max(corner.at.z - FRONT * half, 0.05);
+    let front = nearness(eye, textureLoad(front, vec2u(corner.place.xy), 0).x);
+    let behind = far - 1.0 / max(front, 1e-4);
     let w = rim * rim * near_the_front(behind);
     let lies = corner.holds.z;
     return Sums(
-        vec4f(w, w * behind, w * corner.holds.y, w * mix(1.2 * half, corner.holds.w, lies)),
+        vec4f(w, w * (1.0 / far - front), w * corner.holds.y, w * mix(1.2 * half, corner.holds.w, lies)),
         w * vec4f(corner.turned, lies, 0.0),
     );
 }

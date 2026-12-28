@@ -487,6 +487,7 @@ Three views at the beach, old against new: water at most 3 of 255 apart, dry lan
 - **A likely cause of the climb: wet places.** Each splash on a ship leaves one that dries in 240 s, and every pixel of ships, men and sails asked all of them. Counted: `breeze` 3 at 10 s, 22 at 50 s, 32 (the most) from 130 to 330 s; `target_storm` 12, 29, 32; four ships 32 from the start. Now each pixel asks only those near it, and the picture stays the same. On the Mac (jobs 49 and 50) that saves 0.6 to 0.8 ms, but the climb is still there.
 - **The rest of the climb: probably the new water on deck.** In job 50 the pass with ships, things and sea grows from 6.2 to about 8.7 ms, and water comes aboard at the same time. "Without water on deck" saved nothing only because that switch hid the old thin film and left the new surface in the picture. It hides both now, and each line says how many m³ lie on deck. Found on the way: its mesh covers the whole deck, and dry places went through all of its light, foam and mirrors before turning out invisible. They stop early now, with the same picture. Not yet timed.
 - **The last steps at full width** (same job, `breeze` at 3456×1944): 21.9 ms in all. Glow, tones and sharpness in one step save 0.2 (0.8 of the card), small pictures only stretched and not joined 2.2 (3.1 of the card), no last steps at all 7.0. Joining the pictures is the largest piece.
+- **The last steps with four ships** (same job, 21.4 ms in all): doing glow and tones while joining the small pictures is 0.37 ms slower, sharpness too 0.89 slower. Leaving out every last step saves only 1.97, so there is little to win here.
 - **What made a picture slower with the minutes:** the old water on deck, 0.6 to 5 ms in a storm, 0 to 4.7 in a breeze (jobs 40 and 42). Nothing else grows. The new water replaces it.
 - **Why `breeze` gets slower while it runs:** the old water on deck. It costs 0.0 to 0.5 ms in the first minutes and 4.7 after about five, as much as the whole picture loses (13.9 to 18.7). Wet hulls, spray, wakes and foam don't grow. It is being replaced ([WATER-ABOARD](specs/WATER-ABOARD.md)); what replaces it may cost only what one can see of it.
 
@@ -555,7 +556,16 @@ Would a battle of four different ships of the line (about 57×16 m, 800 men each
 
 The simulation ran on one core of a slower machine than the Mac, without anything beside it. Only the ratios carry over.
 
-- **The men stop it first, not the hulls.** Each costs about 0.02 ms a step, one after another on one core, seen or not: 800 in all take 15 ms here, 3,200 take 70. Then the battle runs in slow motion, however fast the pictures are. Men who stand still below deck need a cheaper way to stand, or the steps of the men have to share the cores. Nobody has tried either. They also add 2.6 M triangles to the view from the deck.
+- **The men stop it first, not the hulls.** Each costs about 0.02 ms a step, one after another on one core, seen or not: 800 in all take 15 ms here, 3,200 take 70. Then the battle runs in slow motion, however fast the pictures are. They also add 2.6 M triangles to the view from the deck.
+- **Men who stand still now rest** (`eng-physics/src/rest.rs`), so they cost next to nothing. One whole step of the storm battle, middle of 300, on a machine about 1.5 times slower than the one of the table:
+
+  | | Before | A tenth walk | All stand still |
+  |---|---|---|---|
+  | 400 men | 11.6 ms | 4.5 | 3.7 |
+  | 3,200 men | 105 | 19 to 21 | 9.8 |
+
+  The ships alone take 2.4 to 3.5 of that. On the machine of the table that should be about 13 and 3 ms with a tenth walking (worked out, not measured). The goal was 8 and 2.5. What is left is the men who walk, about 0.035 ms each here: half of it is sliding along walls, a quarter finding the floor. Next would be to share them between cores, which needs changes in our copy of `oxijolt`. **Not yet timed on the Mac**: `--people-each 800` again, against the 351 ms of job 53.
+- **The benchmark puts about 150 of 3,200 men where they don't fit**, in gaps narrower than a man. They used to shake there by 15 cm and never came to rest.
 - **Different ships cost memory, hardly any draws.** Four sets of pictures are 250 MB more, the whole battle about 500 MB.
 - **Larger hulls alone cost next to nothing** in triangles, draws or simulation. What a longer hull adds is work for each square: 0.2 m squares of floors and basins on deck (`water/floors.rs`), about 3 times as many; the mesh of the water on deck (0.12 m, `water/aboard_surface.rs`), the same. The rest has a fixed size, so it gets coarser and not slower: roofs and light from above (256 across, four ships at most), wet film (32 places along), the hull's lists for leaving out the sea inside it (48 squares along), squares of loose water in `water/aboard.rs` (16 by 64).
 - **More than eight hulls don't fit** (`MAX_HULLS`): the nearest eight in view are used, the others get sea inside, no foam and no spray of their own.

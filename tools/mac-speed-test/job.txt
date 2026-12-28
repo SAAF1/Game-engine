@@ -1,4 +1,4 @@
-job 58-where-a-storm-costs
-commit 7a5c7991589750767da01a8364f0aa8d8268cb15
-note One ship in a storm still takes 23 ms, and between 33 and 72 s it is far slower than later (20 against 12 ms for ships, things, sea and sky), though more water lies on deck later. What is in those pictures? Please compare the parts of those seconds with the parts from 91 to 157 s, and say which one grows. One part, 9 minutes.
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test b
+job 63-loose-water-cheaper
+commit 77289b957815ba38e6a43bf524a6eb8d80b42df2
+note No window. Only the first lines matter: the whole simulation of seas_storm with and without the loose water. In job 60 it was 3.51 and 1.72 ms a step.
+scenarios/seas_storm.scenario.ron --size 2560x1440 --minutes 2 --mac-test y

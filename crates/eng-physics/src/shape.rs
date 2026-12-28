@@ -93,6 +93,33 @@ pub fn size(shape: &Shape) -> (bool, f64) {
     }
 }
 
+/// The corners of a box around a shape, in its own space.
+pub fn bounds(shape: &Shape) -> (DVec3, DVec3) {
+    let around = |points: &[Vec3]| {
+        let corners = |p: &Vec3| (p.as_dvec3(), p.as_dvec3());
+        points.iter().map(corners).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))).unwrap_or_default()
+    };
+    let half = match shape {
+        Shape::Box { half } => half.as_dvec3(),
+        Shape::Sphere { radius } => DVec3::splat((*radius).into()),
+        Shape::Capsule { half_height, radius } => Vec3::new(*radius, half_height + radius, *radius).as_dvec3(),
+        Shape::Hull { points } => return around(points),
+        Shape::Mesh { vertices, .. } => return around(vertices),
+        Shape::Compound { parts } => {
+            let corners = parts.iter().map(|(pose, part)| {
+                let (low, high) = bounds(part);
+                let (middle, half) = (pose.point_to_world((low + high) / 2.0), (high - low) / 2.0);
+                let turned = DMat3::from_quat(pose.rotation);
+                let half = turned.x_axis.abs() * half.x + turned.y_axis.abs() * half.y + turned.z_axis.abs() * half.z;
+                (middle - half, middle + half)
+            });
+            return corners.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))).unwrap_or_default();
+        }
+        Shape::Ground(_) | Shape::FromModel => DVec3::splat(size(shape).1),
+    };
+    (-half, half)
+}
+
 /// A checksum of the shape, for static meshes and height maps. They can be too big to be in every save, and the game
 /// has them anyway.
 pub fn ground_checksum(desc: &BodyDesc) -> Option<u64> {

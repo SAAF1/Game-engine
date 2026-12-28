@@ -10,6 +10,7 @@
 //! to the renderer.
 
 use crate::climbing::{Hold, Ladder};
+use crate::rest::Rest;
 use crate::save::Places;
 use crate::units::*;
 use crate::*;
@@ -102,6 +103,11 @@ pub struct Character {
     /// The hull they are on, or were on last. They lean with it.
     pub hull: Option<oxijolt::BodyId>,
     pub strides: StrideCounter,
+    /// For how many steps they have stood firmly.
+    pub still: u32,
+    /// For how many they tried to get back to their spot and couldn't.
+    pub stuck: u32,
+    pub rest: Option<Rest>,
 }
 
 /// Where someone stands, in the space of the body under them.
@@ -114,7 +120,7 @@ pub struct Footing {
 }
 
 /// Whether something is loose, so that people needn't. Doors and lifts that the game moves aren't.
-fn gives_way(body: &oxijolt::BodyRef<'_>) -> bool {
+pub fn gives_way(body: &oxijolt::BodyRef<'_>) -> bool {
     let fixed = [Layer::World, Layer::Hull].map(layers::object_layer);
     body.motion_type() == MotionType::Dynamic && !fixed.contains(&body.object_layer())
 }
@@ -169,7 +175,7 @@ impl Footing {
         normal * radius * (1.0 - normal.dot(up))
     }
 
-    fn feet(&self, ground: &Pose, up: DVec3, radius: f64) -> DVec3 {
+    pub fn feet(&self, ground: &Pose, up: DVec3, radius: f64) -> DVec3 {
         ground.point_to_world(self.point) + Self::lift(ground.rotation * self.normal, up, radius)
     }
 }
@@ -268,6 +274,9 @@ impl Character {
             carried: None,
             hull: None,
             strides: StrideCounter::default(),
+            still: 0,
+            stuck: 0,
+            rest: None,
         };
         if let Err(error) = character.point_head(world, up) {
             world.remove_character(jolt).map_err(invalid)?;
@@ -291,7 +300,7 @@ impl Character {
     }
 
     /// Which way the head points.
-    fn up(&self, world: &PhysicsWorld) -> DVec3 {
+    pub fn up(&self, world: &PhysicsWorld) -> DVec3 {
         let Some(hull) = self.hull.and_then(|id| world.body(id).ok()) else { return DVec3::Y };
         let mast = pose(&hull).rotation * DVec3::Y;
         let lean = mast.angle_between(DVec3::Y);
@@ -382,12 +391,20 @@ impl Character {
 
     /// Call before the physics step: the solid body moves along with the ground, so nothing that
     /// rests against it is dragged. It never moves by walking, which would push with any force.
-    pub fn brace(&self, world: &mut PhysicsWorld) -> Result<(), PhysicsError> {
+    pub fn brace(&mut self, world: &mut PhysicsWorld) -> Result<(), PhysicsError> {
+        if self.rest.as_ref().is_some_and(|rest| !rest.braced) {
+            return Ok(());
+        }
         let center = point_out(world.body(self.solid).map_err(invalid)?.center_of_mass_position());
         let ground = self.support().and_then(|id| world.body(id).ok());
         let velocity = ground
             .map_or(self.velocity, |ground| motion(&ground).at(center, point_out(ground.center_of_mass_position())));
-        world.body_mut(self.solid).map_err(invalid)?.set_linear_velocity(speed_in(velocity)).map_err(invalid)
+        let mut solid = world.body_mut(self.solid).map_err(invalid)?;
+        solid.set_linear_velocity(speed_in(velocity)).map_err(invalid)?;
+        if let Some(rest) = &mut self.rest {
+            rest.told = vec_out(solid.linear_velocity());
+        }
+        Ok(())
     }
 
     /// Call when someone has moved: brings their solid body along.
@@ -935,15 +952,23 @@ impl Character {
     }
 
     pub fn state(&self, world: &PhysicsWorld) -> Result<CharacterState, PhysicsError> {
-        let ground = self.support().and_then(|id| world.body(id).ok());
+        let (position, ground) = match &self.rest {
+            Some(rest) => (rest.position, Some(rest.ground)),
+            None => {
+                let ground = self.support().and_then(|id| world.body(id).ok());
+                let position = point_out(world.character(self.jolt).map_err(invalid)?.position());
+                (position, ground.map(|b| BodyId(b.user_data())))
+            }
+        };
         Ok(CharacterState {
-            position: point_out(world.character(self.jolt).map_err(invalid)?.position()),
+            position,
             velocity: self.velocity,
-            ground: ground.map(|b| BodyId(b.user_data())),
+            ground,
             grounded: self.footing.is_some(),
             ladder: self.hold.as_ref().map(|h| h.ladder),
             height: self.height,
             stride: self.strides.stride,
+            resting: self.rest.is_some(),
         })
     }
 }
