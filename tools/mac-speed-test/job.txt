@@ -1,4 +1,4 @@
 job 65-four-large-ships-800-men-each
-commit 742c9554d296bec4163c3e556da677d92a1fb645
+commit 7553dfce128cee709efc865e6db77620db3aec46
 note The larger ships float upright again (in job 61 they capsized, so that part didn't count). Preparing takes up to a minute, because a place is looked for each man first. Please look at the picture: do all four ships stand upright, with their crews on deck?
 scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
