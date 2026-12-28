@@ -1758,3 +1758,8 @@ Measuring jobs: PLEASE NAME ONLY VERSIONS THAT CONTAIN 336c9ddf (opens on the Ma
 climb-1 and climb-2: 28 and 32 pictures, all exit code 0, no errors, about two minutes each with the build.
 What I see in climb-2 from outside: up to the last picture (second 69.4) the foaming sea beside the hull stays clearly below the rail, while spray already stands above it and water already lies on the deck. So the water seems to come aboard without the sea reaching up to it. From port it looks better: first white water through the gun ports, then over the rail.
 In climb-1, once the foam is gone, the sheet on deck looks like thin streaky glass over the planks.
+
+wet-1: 36 pictures, 9 lines, all exit code 0, no errors.
+LOOK AT LINE 7 (hatch from second 79, loose water wets): its second picture, 7-film_00001.jpg (second 80), shows the deck right of the hatch bright and DRY, brighter than in the line that wets nothing. One second earlier and one second later the same planks are dark and wet. See wet-1-flash.jpg: upper row line 7, lower row line 8 (wets nothing). At one picture a second I can't tell how long it lasts; it looks like the wetness is lost for a moment. More pictures round second 80 would show it, for example --start 79.5 --seconds 1 --fps 16.
+Otherwise the wetting works: darker planks where water ran, and they stay dark after it.
+Also in lines 7 and 8, second 82: a blurred white blob lies on the deck in front of the hatch, more like smoke than water.
