@@ -172,6 +172,64 @@ fn water_goes_through_holes_but_not_through_walls() {
     assert_eq!(tank.book().has(Form::Sea), gone - came);
 }
 
+/// Over a plain edge half a metre of water runs as 1.7 h^1.5, less what cells of 20 cm cost, and then it falls freely.
+#[test]
+fn an_edge_is_a_free_fall() {
+    let count = [32, 20, 8];
+    let mut tank = Tank::new(Settings::default(), Cells { count, corner: Vec3::ZERO }, |[x, y, z]| {
+        let floor = x < 21 && y < 8 && y > 0;
+        if floor || x == 0 || z == 0 || z == 7 {
+            Kind::Wall
+        } else if y == 0 || y == 19 || x == 31 {
+            Kind::Out
+        } else {
+            Kind::Free
+        }
+    });
+    let (mut ran, mut falls) = (0.0, 0.0);
+    let (low, high) = (Vec3::new(0.2, 1.6, 0.2), Vec3::new(1.4, 2.1, 1.4));
+    for step in 0..900 {
+        // Behind the edge the water is kept as high as it was.
+        let litres = |from: f32, to: f32| -> f32 {
+            let there = tank.pieces().iter().filter(|p| p.place.x > from && p.place.x < to);
+            there.map(|p| p.amount as f32 * 1e-3).sum()
+        };
+        if step >= 450 {
+            falls += litres(4.2, 6.2) / 450.0;
+        }
+        let missing = 720.0 - litres(low.x, high.x);
+        if missing > 2.0 {
+            let (place, half) = (0.5 * (low + high), 0.48 * (high - low));
+            tank.put(&Put { place, half, speed: Vec3::ZERO, amount: (missing * 1e3) as u32, air: 0.0, over: 0.0 });
+        }
+        tank.step(&Felt::still(DQuat::IDENTITY), DT);
+        if step >= 450 {
+            ran += tank.left().iter().map(|p| p.amount as f32 * 1e-3).sum::<f32>() / 7.5;
+        }
+    }
+    let should = 1.7 * 0.5f32.powf(1.5) * 1.2 * 1e3;
+    assert!((0.7..1.1).contains(&(ran / should)), "{ran} l/s run over the edge, not {should}");
+    // To the bottom of the box it is 1.5 m from the middle of the water.
+    let hangs = ran * (2.0 * 1.5 / 9.81f32).sqrt();
+    assert!((0.85..1.15).contains(&(falls / hangs)), "{falls} l are in the air, not {hangs}");
+}
+
+#[test]
+fn water_is_drawn_from_the_bottom() {
+    let mut tank = closed(Settings::default(), [10, 10, 10]);
+    let came = fill(&mut tank, Vec3::splat(0.01), Vec3::new(1.99, 0.99, 1.99));
+    let above = |tank: &Tank| tank.pieces().iter().filter(|p| p.place.y > 0.7).count();
+    let before = above(&tank);
+    assert_eq!(tank.draw(1_000_001, 0.4), 1_000_001);
+    assert_eq!(above(&tank), before);
+    check_book(&tank, came - 1_000_001);
+    // Now all that is left there, and no more.
+    let rest = tank.draw(u32::MAX, 0.4);
+    assert!(tank.pieces().iter().all(|p| p.place.y > 0.6));
+    assert_eq!(tank.draw(1000, 0.4), 0);
+    check_book(&tank, came - 1_000_001 - i64::from(rest));
+}
+
 /// Torricelli: through a square hole so far below the surface runs 0.6 A √(2 g h). One of a single cell lets less
 /// through, for its four pieces hardly fill it.
 #[test]

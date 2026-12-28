@@ -5,8 +5,8 @@ use crate::metrics::outline;
 use crate::solid::walls;
 use eng_assets::{Hole, MaskMesh};
 use eng_core::*;
-use eng_ocean::WaterSurface;
 use eng_ocean::pieces::{Cells, Felt, Kind, Outside, Put, Settings, Tank};
+use eng_ocean::{WaterSample, WaterSurface};
 use eng_physics::{BodyState, Shape};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -33,10 +33,14 @@ const SHEET: f64 = 0.25;
 const RUNS_ON: f64 = 0.5;
 /// How fast it still climbs past the edge, m/s.
 const CLIMBS: f32 = 2.0;
-/// The sea is looked at once for openings this many cells apart.
+/// The sea is looked at once for openings this many cells apart, and again after so many steps. In between it goes on as
+/// it did, which is wrong by a centimetre or so.
 const PATCH: usize = 5;
+const LOOKS: usize = 4;
 /// The tops of the sides next to each other differ by less than this many cells, or the lower one is a ledge.
 const LEDGE: usize = 2;
+/// A pump reaches water at least up to this high above the lowest place inside, metres.
+const SUCKS: f32 = 0.5;
 /// More cells than this take more memory and time than any object is worth.
 const MOST_CELLS: usize = 4_000_000;
 
@@ -50,11 +54,14 @@ pub struct Loose {
     pub above: f32,
     /// Holes that neither the collision shape has nor the model lists.
     pub holes: Vec<Hole>,
+    /// Litres a second that something takes out, back to the sea: the lowest water first, and none from above the lowest
+    /// opening, where it runs out by itself. 0 for nothing.
+    pub pump: f32,
 }
 
 impl Default for Loose {
     fn default() -> Self {
-        Self { settings: Settings::default(), above: 1.6, holes: Vec::new() }
+        Self { settings: Settings::default(), above: 1.6, holes: Vec::new(), pump: 0.0 }
     }
 }
 
@@ -74,6 +81,7 @@ impl Loose {
         within("room_rounds", room_rounds.into(), 0.0, 1000.0)?;
         within("lively", lively.into(), 0.0, 1.0)?;
         within("above", self.above.into(), 0.0, 20.0)?;
+        within("pump", self.pump.into(), 0.0, 1000.0)?;
         self.holes.iter().try_for_each(Hole::check)
     }
 }
@@ -81,21 +89,50 @@ impl Loose {
 /// Openings close together, which have the same sea outside.
 #[derive(Clone, Debug)]
 struct Patch {
-    /// The numbers of [`Tank::doors`].
-    doors: Vec<usize>,
+    /// The numbers of [`Tank::doors`], the middles of the cells outside, and whether a wall is right under them, which
+    /// water has to leap over.
+    doors: Vec<(usize, DVec3, bool)>,
     middle: DVec3,
+    /// Which [`Spot`] tells it of the sea.
+    spot: usize,
     /// To the furthest of them.
     radius: f64,
     /// The way out, or zero if that isn't sideways.
     out: DVec3,
-    /// Those with a wall right under them, which water has to leap over.
-    edges: Vec<usize>,
+    edges: bool,
+}
+
+/// A place where the sea is looked at.
+#[derive(Clone, Debug, Default)]
+struct Spot {
+    /// When and where that was last, in the world, and what was there.
+    seen: Option<(f64, DVec3, WaterSample)>,
+}
+
+impl Spot {
+    /// The sea above or below `place`, not far from where this spot was looked at. `turn` says that it is time again.
+    fn at(&mut self, place: DVec3, sea: &dyn WaterSurface, time: f64, turn: bool) -> WaterSample {
+        let fresh = |seen: &(f64, DVec3, WaterSample)| {
+            let age = time - seen.0;
+            age == 0.0 || !turn && age > 0.0 && age < (LOOKS as f64 + 0.5) * DT
+        };
+        let (then, there, here) = match self.seen.filter(fresh) {
+            Some(seen) => seen,
+            None => *self.seen.insert((time, place, sea.sample(place.x, place.z, time))),
+        };
+        // What the surface carries stays on the surface.
+        let slope = DVec3::new(-here.normal.x, 0.0, -here.normal.z) / here.normal.y;
+        let rises = here.velocity.y - here.velocity.dot(slope);
+        WaterSample { height: here.height + rises * (time - then) + slope.dot(place - there), ..here }
+    }
 }
 
 /// An object's loose water.
 pub(crate) struct Holder {
     pub tank: Tank,
     patches: Vec<Patch>,
+    spots: Vec<Spot>,
+    steps: usize,
     /// How its origin moved in the step before.
     before: Option<Motion>,
     /// Its steady speed, in the world.
@@ -104,6 +141,10 @@ pub(crate) struct Holder {
     leapt: BTreeMap<usize, f64>,
     /// Its lowest place, in its own space.
     bottom: f64,
+    /// What is pumped out, litres a second, from how high at most, and the millilitres that are still less than a piece.
+    pump: f32,
+    sucks: f32,
+    pumped: f32,
 }
 
 impl Holder {
@@ -130,6 +171,11 @@ impl Holder {
         let [across, up, _] = cells.count;
         let tank = Tank::new(loose.settings, cells, |[x, y, z]| kinds[x + across * (y + up * z)]);
 
+        let height = |cell: usize| corner.y + (cell / across % up) as f32 * size;
+        let bottom_cell = (0..cells.len()).filter(|cell| tank.kind(*cell) == Kind::Free).map(height).reduce(f32::min);
+        let way_out = tank.doors().iter().map(|door| height(door.inside)).reduce(f32::min);
+        let sucks = way_out.unwrap_or(high.y).max(bottom_cell.unwrap_or(low.y) + SUCKS);
+
         let mut lowest = BTreeMap::<_, (usize, usize)>::new();
         for (n, door) in tank.doors().iter().enumerate().filter(|(_, door)| door.axis != 1) {
             let up = across;
@@ -145,17 +191,24 @@ impl Holder {
             let at = |cell: usize| [cell % across, cell / (across * up)].map(|at| at / PATCH);
             near.entry((door.axis, door.high, at(door.outside))).or_default().push(n);
         }
-        let patches = near.into_values().map(|doors| {
+        let mut spots = BTreeMap::new();
+        let patches = near.into_iter().map(|((_, _, tile), doors)| {
+            let count = spots.len();
+            let spot = *spots.entry(tile).or_insert(count);
             let place = |door: &usize| tank.middle(tank.doors()[*door].outside).as_dvec3();
             let middle = doors.iter().map(place).sum::<DVec3>() / doors.len() as f64;
             let radius = doors.iter().map(|door| place(door).distance(middle)).fold(0.0, f64::max);
             let door = tank.doors()[doors[0]];
             let out = if door.axis == 1 { DVec3::ZERO } else { DVec3::AXES[door.axis] };
-            let edges: Vec<_> = doors.iter().copied().filter(|door| lowest.contains(door)).collect();
-            Patch { doors, middle, radius, out: if door.high { out } else { -out }, edges }
+            let doors: Vec<_> = doors.iter().map(|door| (*door, place(door), lowest.contains(door))).collect();
+            let edges = doors.iter().any(|(.., edge)| *edge);
+            Patch { doors, middle, spot, radius, out: if door.high { out } else { -out }, edges }
         });
         let patches = patches.collect();
-        Ok(Self { patches, tank, before: None, way: None, leapt: BTreeMap::new(), bottom })
+        let spots = vec![Spot::default(); spots.len()];
+        let (before, way, leapt) = (None, None, BTreeMap::new());
+        let (pump, pumped) = (loose.pump, 0.0);
+        Ok(Self { patches, spots, steps: 0, tank, before, way, leapt, bottom, pump, sucks, pumped })
     }
 
     /// Moves the water on by a step in which the object came to where it is now. No wave reaches above `highest`.
@@ -172,12 +225,15 @@ impl Holder {
         *way += (now.linear - *way) * (DT / STEADY);
         let steady = *way * (1.0 - PARTS);
 
+        self.steps = self.steps.wrapping_add(1);
+        let size = f64::from(self.tank.settings().cell);
         for patch in sea.map_or(&[][..], |_| &self.patches) {
             let middle = pose.point_to_world(patch.middle);
             // What leaps gets higher than the wave that it came from.
-            let reach = if patch.edges.is_empty() { highest + 1.0 } else { 2.0 * highest };
+            let reach = if patch.edges { 2.0 * highest } else { highest + 1.0 };
             let Some(sea) = sea.filter(|_| middle.y - patch.radius < reach) else { continue };
-            let here = sea.sample(middle.x, middle.z, time);
+            let turn = (self.steps + patch.spot).is_multiple_of(LOOKS);
+            let here = self.spots[patch.spot].at(middle, sea, time, turn);
             let passes = here.velocity - motion.at(middle, *center_of_mass);
             let speed = pose.rotation.inverse() * passes;
             // A side that stops moving water piles it up, by as much as a wall does that is pushed into still water.
@@ -186,16 +242,20 @@ impl Holder {
             let deep = (here.height - pose.point_to_world(patch.middle.with_y(self.bottom)).y).clamp(0.0, STOPS);
             let piles_up = stopped * stopped / (stopped + RUNS_OFF);
             let level = here.height + piles_up * (deep / GRAVITY).sqrt();
-            for door in &patch.doors {
-                let place = pose.point_to_world(self.tank.middle(self.tank.doors()[*door].outside).as_dvec3());
-                let away = place - middle;
-                let height = level - (away.x * here.normal.x + away.z * here.normal.z) / here.normal.y;
-                let above = height - place.y;
+            // How high the sea stands over a place is a plane in the object's own space.
+            let up = DVec3::new(-here.normal.x / here.normal.y, -1.0, -here.normal.z / here.normal.y);
+            let up = pose.rotation.inverse() * up;
+            let above = level - middle.y - up.dot(patch.middle);
+            for (door, place, edge) in &patch.doors {
+                let above = above + up.dot(*place);
+                let climbs = -above - 0.5 * size;
+                if climbs >= 0.0 && !edge {
+                    // Most are high above the sea.
+                    continue;
+                }
                 let outside = Outside { above: above as f32, speed: speed.as_vec3(), air: BREAKS };
                 self.tank.stand(*door, &outside, DT as f32);
-                let size = f64::from(self.tank.settings().cell);
-                let climbs = -above - 0.5 * size;
-                if climbs <= 0.0 || !patch.edges.contains(door) {
+                if climbs <= 0.0 || !edge {
                     continue;
                 }
                 // It goes up more and more slowly. What isn't fast enough for the edge falls back outside.
@@ -217,6 +277,12 @@ impl Holder {
                 }
             }
         }
+        self.pumped += self.pump * 1000.0 * DT as f32;
+        let piece = self.tank.settings().piece;
+        let amount = (self.pumped / piece as f32) as u32 * piece;
+        // Running dry doesn't make it faster later.
+        self.pumped -= amount as f32;
+        self.tank.draw(amount, self.sucks);
         self.tank.step(&felt, DT as f32);
     }
 
