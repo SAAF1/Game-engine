@@ -1763,3 +1763,10 @@ wet-1: 36 pictures, 9 lines, all exit code 0, no errors.
 LOOK AT LINE 7 (hatch from second 79, loose water wets): its second picture, 7-film_00001.jpg (second 80), shows the deck right of the hatch bright and DRY, brighter than in the line that wets nothing. One second earlier and one second later the same planks are dark and wet. See wet-1-flash.jpg: upper row line 7, lower row line 8 (wets nothing). At one picture a second I can't tell how long it lasts; it looks like the wetness is lost for a moment. More pictures round second 80 would show it, for example --start 79.5 --seconds 1 --fps 16.
 Otherwise the wetting works: darker planks where water ran, and they stay dark after it.
 Also in lines 7 and 8, second 82: a blurred white blob lies on the deck in front of the hatch, more like smoke than water.
+
+rise-1: 36 pictures, 3 lines, all exit code 0, no errors.
+Much better than climb-3: the wave now stands above the rail as one long white wall, and from outside water is seen going over the rail. The sea itself still stays below the rail beside the hull.
+FAULTS I SEE from port, last six pictures (rise-1-planks-bend.jpg, 1-film_00006 to 00011):
+1. Round the hatch the deck seems to bend upward: a strip of planks and the grating rise as a wooden slope, and the white water ends at its upper edge. It looks as if the water beside the hatch has no foam or color and shows the planks behind it, or as if a piece of deck is drawn over the water. The strip follows the hatch edge, about as wide as the grating.
+2. Drops near the camera are round white balls, like cotton or foam beads, mostly over the hatch and at the rail.
+3. In the last picture a clump of grey see-through bubbles hangs in front of the mast.
