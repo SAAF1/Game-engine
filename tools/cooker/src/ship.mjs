@@ -7,7 +7,7 @@ const DENSITY = 1025;
 const STATION = 0.25, ROW = 0.1;          // how finely the side view of the hull is read, metres
 const DEFAULTS = {
   wall: 0.3, wallTolerance: 0.1, deck: 0.12, deckCell: 0.25, deckTolerance: 0.02,
-  waterline: 0, metacentricHeight: 1.5, columns: [6, 24], dragVertical: 0.8, dragHorizontal: 0.15, maskMargin: 0.1,
+  waterline: 0, metacentricHeight: 1.5, columns: [6, 24], slices: true, dragVertical: 0, dragHorizontal: 0, maskMargin: 0.1,
 };
 const LISTS = ['hull', 'decks', 'hatches', 'ladders', 'posts', 'blocks', 'sockets'];
 const KEYS = [...LISTS, ...Object.keys(DEFAULTS), 'floatTop', 'mass', 'centerOfMass', 'solids', 'smoothDecks'];
@@ -543,7 +543,7 @@ export function buildShip(recipe, parts, turn) {
   const dry = mask(form, Number.isFinite(floor) ? floor : -Infinity, s), count = (kind) => shapes.filter((p) => p.kind === kind).length;
   return {
     shapes, center,
-    float: { drag_vertical: s.dragVertical, drag_horizontal: s.dragHorizontal, columns: coarse.map((c) => ({ bottom: [c.x, c.bottom, c.z], height: top - c.bottom, area: c.area })) },
+    float: { drag_vertical: s.dragVertical, drag_horizontal: s.dragHorizontal, slices: s.slices ? { bow: form.ends[0], stern: form.ends[1], count: s.columns[1] } : null, columns: coarse.map((c) => ({ bottom: [c.x, c.bottom, c.z], height: top - c.bottom, area: c.area })) },
     mask: dry,
     sockets: s.sockets.map(({ name, at, facing }) => ({ name, at: turn(at), rotation: facingRotation(facing ? turn(facing) : [0, 0, -1]) })),
     form,

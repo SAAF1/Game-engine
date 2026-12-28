@@ -69,8 +69,12 @@ test('the detailed ship is sound, floats like the plain one, and links to the sh
   writeFileSync(join(at, 'test_ship.glb'), plain.bytes);
   writeFileSync(join(at, 'detailed_ship.glb'), bytes);
   const { outputs } = await cook({ ...detailedRecipe(plain.recipe), source: join(at, 'detailed_ship.glb'), folder: at, surfaces: { from: relative(at, library), link: '../surfaces' } }, join(at, 'out'));
+  // Only the water differs: it works on the shape of this one, and the plain one has a single drag.
+  const committed = readFileSync(new URL('../../../assets/cooked/test_ship/test_ship.model.ron', import.meta.url), 'utf8');
+  const drag = 'drag_vertical: 0.8, drag_horizontal: 0.15,\n', shape = 'drag_vertical: 0.0, drag_horizontal: 0.0,\n        slices: (bow: -14.999, stern: 14.999, count: 24),\n';
+  assert.equal(committed.split(drag).length, 2);
   const physics = (text) => text.slice(text.indexOf('colliders:'));
-  assert.equal(physics(new TextDecoder().decode(outputs.get('detailed_ship.model.ron'))), physics(readFileSync(new URL('../../../assets/cooked/test_ship/test_ship.model.ron', import.meta.url), 'utf8')));
+  assert.equal(physics(new TextDecoder().decode(outputs.get('detailed_ship.model.ron'))), physics(committed.replace(drag, shape)));
   // Every plank and cloth has a tone of its own, from a number on its corners. The far level keeps them, or the ship changes color as it comes closer.
   const tones = (node) => new Set(document.getRoot().listNodes().find((n) => n.getName() === node).getMesh().listPrimitives()[0].getAttribute('TEXCOORD_1').getArray().filter((_, i) => i % 2 === 0));
   for (const part of ['canvas', 'spar_side', 'deck']) {

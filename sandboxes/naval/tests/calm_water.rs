@@ -3,7 +3,7 @@
 
 use eng_assets::AssetManifest;
 use eng_core::*;
-use eng_ocean::{FlatWater, HullFloat, buoyancy};
+use eng_ocean::{Afloat, FlatWater, HullFloat, Slices, buoyancy, hull_water};
 use eng_physics::*;
 use std::path::Path;
 
@@ -22,7 +22,9 @@ impl Ship {
     fn new(lift: f64, turn: (f64, f64), motion: Motion) -> Self {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/cooked/test_ship/test_ship.model.ron");
         let model = AssetManifest::load(&path).unwrap();
-        let float = model.float.unwrap();
+        // She is made for one drag. Here the water works on her shape, as on ships cooked without that.
+        let slices = Some(Slices { bow: -14.999, stern: 14.999, count: 24 });
+        let float = HullFloat { drag_vertical: 0.0, drag_horizontal: 0.0, slices, ..model.float.unwrap() };
         let rest = -float.waterline(MASS).unwrap();
         let rotation = DQuat::from_rotation_x(turn.0.to_radians()) * DQuat::from_rotation_z(turn.1.to_radians());
         // She turns about her centre of mass, so that nothing else starts to move.
@@ -53,6 +55,9 @@ impl Ship {
         let (pose, center) = (body.pose, body.center_of_mass);
         buoyancy(&FlatWater::default(), &self.float, MASS, &pose, center, &body.motion, 0.0, &mut forces);
         forces.push(ForceAt { force: pose.rotation * push, point: center });
+        let inverse_inertia = self.world.inverse_inertia(self.id).unwrap();
+        let afloat = Afloat { mass: MASS, inverse_inertia, pose, center_of_mass: center, motion: body.motion };
+        hull_water(&FlatWater::default(), &self.float, &afloat, 0.0, &mut forces);
         for force in forces {
             self.world.add_force(self.id, force).unwrap();
         }
@@ -116,24 +121,12 @@ fn runs_out(name: &str, velocity: DVec3, times: &[f64]) -> Vec<f64> {
     left
 }
 
-/// What it does now, printed. The README says what a real brig does and where that comes from.
-#[test]
-fn movements_die_out() {
-    heaves();
-    pitches();
-    rolls(3.0);
-    rolls(10.0);
-    let ahead = runs_out("ahead", DVec3::NEG_Z * 5.0, &[10.0, 30.0, 60.0]);
-    let aside = runs_out("aside", DVec3::X * 1.0, &[10.0, 30.0, 60.0]);
-    assert!(ahead[2] < 2.5 && aside[2] < 0.5);
-}
-
+/// The README says where the ranges come from.
 fn within(what: &str, value: f64, range: std::ops::RangeInclusive<f64>) {
     assert!(range.contains(&value), "{what} is {value:.3}, a real brig has {range:?}");
 }
 
 #[test]
-#[ignore = "waits for grip sideways and resistance ahead from the hull's shape"]
 fn speed_runs_out_like_a_real_brigs() {
     let ahead = runs_out("ahead", DVec3::NEG_Z * 5.0, &[30.0, 60.0]);
     within("speed ahead after 30 s", ahead[0], 2.9..=4.0);
@@ -144,7 +137,6 @@ fn speed_runs_out_like_a_real_brigs() {
 }
 
 #[test]
-#[ignore = "waits for the water a hull carries along and the waves she makes"]
 fn swings_die_out_like_a_real_brigs() {
     let (time, held) = heaves();
     within("seconds for a heave", time, 3.4..=4.8);
@@ -152,6 +144,7 @@ fn swings_die_out_like_a_real_brigs() {
     let (time, held) = pitches();
     within("seconds for a pitch", time, 3.2..=4.8);
     within("damping of pitch", held, 0.2..=0.45);
+    rolls(3.0);
     let (time, held) = rolls(10.0);
     within("seconds for a roll", time, 6.0..=8.5);
     within("damping of roll", held, 0.02..=0.1);

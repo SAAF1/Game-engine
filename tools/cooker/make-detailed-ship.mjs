@@ -377,7 +377,7 @@ export async function makePlank(library) {
   return (await newIO()).writeBinary(document);
 }
 
-export const detailedRecipe = (recipe) => ({ ...recipe, source: 'detailed_ship.glb', shapesFrom: 'test_ship.glb', ends: ['*'], lodScreenHeights: [1.8, 0.5, 0] });
+export const detailedRecipe = ({ ship: { slices, dragVertical, dragHorizontal, ...ship }, ...recipe }) => ({ ...recipe, ship, source: 'detailed_ship.glb', shapesFrom: 'test_ship.glb', ends: ['*'], lodScreenHeights: [1.8, 0.5, 0] });
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const here = fileURLToPath(new URL('../../', import.meta.url)), out = process.argv[2] ?? join(here, 'out/made'), library = join(here, 'assets/surfaces');

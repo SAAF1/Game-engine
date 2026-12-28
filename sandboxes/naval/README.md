@@ -12,15 +12,17 @@ cargo test -p naval --test scenes -- --ignored   # write the scene files again
 - `lifted_*` scenes keep the forces from before waves pushed ships ([`src/lifted.rs`](./src/lifted.rs)). Only `cargo xtask sim` and the tests play them that way; `shot`, `view` and the rest use the new forces and say so.
 
 ## How movements die out in calm water
-`cargo test --release -p naval --test calm_water -- --nocapture` lets go of the cooked test ship: 345 t, 29 m long, 7.7 m wide, 2.9 m deep.
+`cargo test --release -p naval --test calm_water -- --nocapture` lets go of a ship in the shape of the cooked test ship: 345 t, 29 m long, 7.7 m wide, 2.9 m deep.
 
-| Movement | One linear drag (before) | A real brig of this size |
-|---|---|---|
-| Heave from 0.3 m | swing 2.6 s, held back 14% of critical | 3.4 to 4.8 s [1], 20 to 45% [2] |
-| Pitch from 3° | 3.1 s, 14% | 3.2 to 4.8 s [1], 20 to 45% [2] |
-| Roll from 10° | 6.9 s, 16% | 6 to 8.5 s [3], 2 to 10% [4] |
-| 5 m/s ahead, after 30 and 60 s | 0.1 and 0.0 m/s | 2.9 to 4.0 and 2.1 to 3.2 m/s [5] |
-| 1 m/s aside, after 10 and 60 s | 0.27 and 0.0 m/s | 0.5 to 0.8 and 0.1 to 0.35 m/s [6] |
+| Movement | One linear drag (before) | [Water on her shape](../../crates/eng-ocean/README.md#the-water-around-a-hull) | A real brig of this size |
+|---|---|---|---|
+| Heave from 0.3 m | swing 2.6 s, held back 14% of critical | 4.4 s, 28% | 3.4 to 4.8 s [1], 20 to 45% [2] |
+| Pitch from 3° | 3.1 s, 14% | 4.5 s, 27% | 3.2 to 4.8 s [1], 20 to 45% [2] |
+| Roll from 10° | 6.9 s, 16% | 7.6 s, 4.2% | 6 to 8.5 s [3], 2 to 10% [4] |
+| 5 m/s ahead, after 30 and 60 s | 0.1 and 0.0 m/s | 3.7 and 3.2 m/s | 2.9 to 4.0 and 2.1 to 3.2 m/s [5] |
+| 1 m/s aside, after 10 and 60 s | 0.27 and 0.0 m/s | 0.64 and 0.23 m/s | 0.5 to 0.8 and 0.1 to 0.35 m/s [6] |
+
+The drag in rolling was chosen to land in its range. The other rates weren't fitted. The test ship herself still has the one drag, because the `m1` scenes were made for it: with the water on her shape she rolls to 11° there instead of 6°, and crates creep 19 cm where 10 are allowed.
 
 No measurements of a real brig were found, so most ranges are worked out from her size. "From memory" means that the source couldn't be opened from here.
 

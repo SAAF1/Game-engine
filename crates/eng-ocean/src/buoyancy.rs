@@ -2,7 +2,7 @@ use crate::{FloatColumn, HullFloat, WaterSurface};
 use eng_core::*;
 
 /// Drag fades in over this share of a column, so a column touching the water isn't jerked.
-const DRAG_FADE: f64 = 0.1;
+pub(crate) const DRAG_FADE: f64 = 0.1;
 
 /// Pure function: no physics engine needed, so it can be tested alone.
 /// `mass` is the body's mass. `center_of_mass` is in world space, like `BodyState::center_of_mass`.
@@ -51,7 +51,7 @@ pub fn buoyancy(
 
 /// Which part of a column is under water, as shares of its length from the bottom end.
 /// Takes the depth of both ends, so a capsized hull works too.
-fn wet_part(bottom_depth: f64, top_depth: f64) -> Option<(f64, f64)> {
+pub(crate) fn wet_part(bottom_depth: f64, top_depth: f64) -> Option<(f64, f64)> {
     let crossing = || bottom_depth / (bottom_depth - top_depth);
     match (bottom_depth > 0.0, top_depth > 0.0) {
         (true, true) => Some((0.0, 1.0)),
