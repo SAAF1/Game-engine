@@ -159,8 +159,9 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
     let smooth_world = normalize((view.world_from_view * vec4(water.normal, 0.0)).xyz);
     let own = normalize(transpose(turn) * smooth_world);
 
-    var through = max(water.thick, 0.002);
-    var cover = water.cover;
+    var through = max(water.thick, 0.001);
+    // A sheet that falls and is this thin has torn to strings.
+    var cover = water.cover * mix(smoothstep(0.0015, 0.007, water.thick), 1.0, water.lies);
     @if(DEPTH_PREPASS) {
         let own_depth = prepass_depth(position, 0u);
         let wall = view.clip_from_view[3][2] / max(own_depth, 1e-6);
@@ -203,7 +204,7 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
     let here_and_there = smoothstep(0.5, 0.8, 0.6 * noise(p, 1.7) + 0.4 * noise(p + 21.0, 6.0));
     let edge = here_and_there * water.lies * (1.0 - smoothstep(0.004, 0.016, deep)) * smoothstep(0.4, 1.8, fast);
     // What falls takes in air and tears to strings.
-    let torn = 0.62 * (1.0 - water.lies) * smoothstep(0.4, 1.6, fast);
+    let torn = 0.45 * (1.0 - water.lies) * smoothstep(1.0, 5.0, fast);
     let amount = saturate(max(1.15 * smoothstep(0.15, 0.85, water.air) * threads, max(0.6 * edge, torn)));
     let runs = carried(water.speed);
     var froth = Foam(0.0, 0.0, vec2(0.0), 0.0);
@@ -215,10 +216,16 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
         froth = Foam(froth.cover + share * spot.cover, froth.thick + share * spot.thick, froth.slope + share * spot.slope, froth.lump + share * spot.lump);
         ripples += share * (tile(1u, at, dx, dy) + 1.2 * tile(2u, at, dx, dy) + tile(3u, at, dx, dy));
     }
-    let bubbles = saturate(froth.cover) * mix(1.0 - exp(-14.0 * through), smoothstep(0.0, 0.006, deep), water.lies);
+    // Water that falls carries its foam in its strands: a pattern from outside would run around every bump of it.
+    let strings = smoothstep(0.35, 0.95, water.air + 0.6 * torn + 0.22 * (saturate(froth.cover) - 0.5));
+    froth.cover = mix(strings, froth.cover, water.lies);
+    froth.thick = mix(strings, froth.thick, water.lies);
+    froth.slope *= water.lies;
+    froth.lump *= water.lies;
+    let bubbles = saturate(froth.cover) * mix(1.0 - exp(-120.0 * through), smoothstep(0.0, 0.006, deep), water.lies);
     // Even a film has waves while it runs, else it lies as still as the planks.
     let film = 0.7 * smoothstep(0.2, 1.5, fast) * smoothstep(0.0, 0.008, deep);
-    let stirred = mix(0.6, max(smoothstep(0.0, 0.12, deep) * (0.45 + 0.55 * smoothstep(0.1, 1.5, fast)), film), water.lies);
+    let stirred = mix(0.3, max(smoothstep(0.0, 0.12, deep) * (0.45 + 0.55 * smoothstep(0.1, 1.5, fast)), film), water.lies);
     let hidden = stirred * stirred * max(ripples.z - dot(ripples.xy, ripples.xy), 0.0);
     let bump = -stirred * ripples.xy - froth.slope;
     let sideways = normalize(cross(own, vec3(0.0, 0.0, 1.0) + 0.001));

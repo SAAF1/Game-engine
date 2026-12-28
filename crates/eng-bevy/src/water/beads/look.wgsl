@@ -25,7 +25,7 @@ struct Drawn {
     radii: u32,
     // Air, how much it lies, two slopes of small waves.
     kinds: u32,
-    // Of the water it lies on, metres.
+    // Of the water it lies on, metres. Of one that falls, how much of its size is water.
     depth: f32,
     // How large it is as a drop alone, metres.
     drop: f32,

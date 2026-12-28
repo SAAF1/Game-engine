@@ -21,8 +21,11 @@ struct Piece {
     speed: vec3f,
     // Millilitres in 16 bits, then air and how surely it rests, 8 each.
     holds: u32,
-    // How much faster the water is a metre further along x, y and z, 1/s, as half floats.
+    // Half floats: how much faster the water is a metre further along x, y and z, 1/s, and how much it is a part of a sheet,
+    // see sheets.rs.
     stretch: array<u32, 5>,
+    // From its middle to the edge of its patch of the sheet: sideways, then along the way it goes.
+    patch_of: array<u32, 3>,
 }
 
 struct Bead {
@@ -194,6 +197,16 @@ fn home(seed: u32) -> vec3f {
     return far * vec3f(sqrt(1.0 - up * up) * vec2f(cos(turn), sin(turn)), up);
 }
 
+// Its place on its patch, spread evenly so that no pattern shows, and how near it is to the edge.
+fn on_patch(which: Which, name: u32, own: vec3f) -> vec3f {
+    let turn = 2.39996 * f32(which.bead) + 6.2832 * chance(name) + own.y;
+    let far = sqrt((f32(which.bead) + 0.5) / which.count);
+    let at = (1.15 * far + 0.12 * own.x) * vec2f(cos(turn), sin(turn));
+    // Its lower end runs out into fingers.
+    let finger = 0.5 + 0.5 * sin(at.x * 9.0 + 40.0 * chance(name + 7u)) * cos(at.x * 4.0 + 40.0 * chance(name + 3u));
+    return vec3f(at.x, at.y * mix(1.0, 0.7 + 0.9 * finger, smoothstep(0.0, 0.6, at.y)), far);
+}
+
 @compute @workgroup_size(64)
 fn move_beads(@builtin(global_invocation_id) id: vec3u) {
     let i = id.x;
@@ -214,6 +227,14 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
     let side = pow(litres / 1000.0 / which.count, 1.0 / 3.0);
     let fills = pow(side / SMALL, 3.0);
 
+    let a = unpack2x16float(piece.patch_of[0]);
+    let b = unpack2x16float(piece.patch_of[1]);
+    let sheet_across = vec3f(a, b.x);
+    let sheet_along = vec3f(b.y, unpack2x16float(piece.patch_of[2]));
+    let sheet = unpack2x16float(piece.stretch[4]).y;
+    let patch_at = on_patch(which, piece.name, own);
+    let in_sheet = piece.place + sheet_across * patch_at.x + sheet_along * patch_at.y;
+
     var around = vec4f(0.0);
     var bead = beads[kept];
     var at = bead.place;
@@ -222,7 +243,7 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
     var alone = (bead.state & ALONE) != 0u;
     // One that flew too far or landed begins again in its piece.
     if !known(bead, piece) || alone && (distance(at, piece.place) > FARTHEST || away(at) < 0.02) {
-        at = piece.place + home(seed) * wide;
+        at = mix(piece.place + home(seed) * wide, in_sheet, sheet);
         bead.speed = piece.speed + ride(piece, at - piece.place);
         bead.name = piece.name;
         age = 0u;
@@ -251,11 +272,16 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
         // Each has a place of its own in the room its piece has: the emptier, the more.
         let room = clamp(0.75 * wide / pow(clamp(here.a, 0.02, 1.0), 1.0 / 3.0), 0.1, 0.36);
         goes += (piece.place + home(seed) * room - at) * mix(mix(3.0, 0.5, rules.rides), 1.0, dense);
-        bead.speed = mix(goes, bead.speed, 0.6 * loose);
+        goes = mix(goes, piece.speed + (in_sheet - at) * 8.0, sheet);
+        bead.speed = mix(goes, bead.speed, 0.6 * loose * (1.0 - sheet));
         // Pulled too far, or thin and in the wind, it lets go.
         let hold = mix(0.24, 0.42, more);
         let thin = (1.0 - smoothstep(0.02, 0.12, around.w)) * length(bead.speed - rules.wind) * 0.004;
-        alone = rules.rides > 0.0 && age > 10u && dense < 0.3 && (length(off) > hold || chance(seed ^ rules.step) + 0.5 < thin);
+        alone = rules.rides > 0.0 && age > 10u && dense < 0.3 && sheet < 0.4 && (length(off) > hold || chance(seed ^ rules.step) + 0.5 < thin);
+        if alone {
+            // What tears it off throws each its own way.
+            bead.speed += own * vec3f(1.6, 1.0, 1.6);
+        }
     }
     at += bead.speed * rules.seconds;
     let farther = at - piece.place;
@@ -282,6 +308,15 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
         along = across / (1.0 + flat);
         across *= 1.0 + 0.4 * flat;
     }
+    // What falls is drawn long, the faster the longer.
+    let runs = length(bead.speed);
+    let long = smoothstep(0.8, 3.0, runs) * loose * (1.0 - lie);
+    if long > 0.0 {
+        normal = select(normal, normalize(bead.speed + 0.12 * runs * own), long > 0.15);
+        let even = sqrt(across * along);
+        across = mix(across, 0.75 * even, long);
+        along = mix(along, 1.9 * even, long);
+    }
     if lie > 0.02 {
         let e = vec2f(0.1, 0.0);
         let slope = vec2f(
@@ -295,24 +330,35 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
         across = mix(across, min(1.6 * sqrt(side * side * side / deep), 0.22), lie);
         along = mix(along, 0.25 * deep, lie);
     }
+    // On a sheet all lie side by side as strands along the way it goes, each covering its share of it.
+    if sheet > 0.01 && !alone {
+        let half = vec2f(length(sheet_across), length(sheet_along));
+        let share = sqrt(half.x * half.y * 3.1416 / which.count) * (1.15 - 0.5 * patch_at.z * patch_at.z) * (0.8 + 0.4 * more);
+        let strand = smoothstep(0.3, 0.8, sheet);
+        along = mix(along, share, smoothstep(0.0, 0.3, sheet)) * mix(1.0, 2.2, strand);
+        across = mix(across, share, smoothstep(0.0, 0.3, sheet)) * mix(1.0, 0.5, strand);
+        normal = select(normal, normalize(sheet_along + 0.15 * half.y * own), strand > 0.0);
+    }
     // What is alone is a drop and no part of the skin.
     // Thin water must not hide what is behind it, and what lies is drawn by its level.
-    var joins = smoothstep(0.1, 0.45, around.w) * (1.0 - lie);
+    var joins = max(smoothstep(0.1, 0.45, around.w), smoothstep(0.2, 0.5, sheet)) * (1.0 - lie);
     if alone {
         joins = 0.0;
     }
     // New ones grow, and those that are about to end shrink.
     let grown = min(f32(age) / 6.0, 1.0) * (1.0 - smoothstep(0.8, 1.0, distance(at, piece.place) / FARTHEST));
     let patches = wavy(piece.place * 0.6 + own * 0.05, f32(rules.step) * 0.005).x;
-    let froth = clamp(air + (0.15 * patches + 0.3 * own.x) * loose, 0.0, 1.0);
+    let froth = clamp(air * (1.0 - 0.4 * loose) + (0.15 * patches + 0.3 * own.x) * loose, 0.0, 1.0);
     let fast = min(length(bead.speed) * 0.35 + 0.12, 1.0) * 0.44;
 
     var out: Drawn;
     out.place = at;
     out.radii = select(0u, pack2x16float(1.7 * vec2f(across, max(along, 0.004)) * joins * min(f32(age) / 6.0, 1.0)), joins > 0.35);
     out.normal = pack4x8snorm(vec4f(select(normal, bead.speed / FASTEST, out.radii == 0u), select(0.0, 1.0, joins > 0.85 && froth > 0.5)));
-    out.kinds = pack4x8snorm(vec4f(froth, lie, own.x * fast, own.z * fast));
-    out.depth = found.y;
+    out.kinds = pack4x8snorm(vec4f(froth, lie, mix(own.xz, own.xz * fast, lie)));
+    // It is drawn larger than it is so that it joins the others, but it holds no more water for that.
+    let shown = 1.7 * vec2f(across, max(along, 0.004));
+    out.depth = mix(min(side * side * side / (4.19 * shown.x * shown.x * shown.y), 1.0), found.y, lie);
     out.drop = clamp(side * 0.25, 0.003, 0.006) * (0.35 + 0.9 * more * more * more) * (1.0 - joins) * (1.0 - lie) * grown;
     drawn[i] = out;
 }
