@@ -567,3 +567,23 @@ MAC-LOOP, JOB 41-corners-and-haze-only-where-they-show (77adcb01)
 - EDGES: job41-edges.jpg, left before (jobs 38 and 37), right now, cut out and enlarged 1.25 times. I see no edge around the man, the crew, the ropes or the rail
   that is darker or lighter than before. The ships and waves aren't in the same place, so it is by eye only.
 - The loop was started again at 20:38, between jobs, and goes on until 22:00.
+
+MAC-LOOP, JOB 42-four-ships-and-their-sea (77adcb01)
+- All three parts exit code 0. No crash, no hang in macOS's log, heat level 0, swap 0 MB.
+- PART 1, FOUR SHIPS, everything 20.43 ms of the frame (19.19 to 22.15). The column "depth and normals", ms of the graphics card, middle of each line:
+    everything 6.32 | without the sea 2.53 | not in the depth pass 4.33 | waves standing still 4.88 | one color 6.01 | without holes 6.11 | coarse mesh 6.40
+  So the sea takes 3.8 there. 1.4 of that goes when the waves aren't worked out anew. 2.0 goes when the sea is left out of the depth pass, but then "ships, things,
+  sea and sky" rises by 1.9 (8.43 to 10.34), so nothing is won. Its colors are not it. Whole frame: waves standing still saves 2.93 (0.94 to 2.93), the sea 5.26.
+  I don't know why it is more with four ships than with one: no line here changes the number of ships.
+- PART 2, STORM: YES, THE WATER ON DECK. Saved by leaving it out, ms of the frame, rounds 1 to 7:
+    water on deck  1.0  1.4  0.8  0.6  3.7  4.1  5.0
+  "Everything" goes from 16.3 to 22.8. Wet film, wakes and foam's pattern stay at 2.0 or less, without growing. Spray jumps about (-4.8 to 1.9), no trend.
+  Pictures drawn in each "everything" line:
+    86 85 88 83 85 80 77 77 79 86 85 83 81 82 77 72 73 73 68 64 66 66 64 71 65 68 76 70 68 65 69 71
+  job42-storm.jpg: the deck at 91, 193, 234 and 295 s.
+- PART 3, THE LAST STEPS AT FULL WIDTH, breeze, everything 21.91 ms of the frame (20.91 to 24.67). Column "glow, tones, smooth edges", 5.41 ms:
+    small pictures stretched, not joined      2.83, so joining takes 2.6 of the 5.4. Frame 2.22 less (2.13 to 3.71)
+    joined without what earlier ones hold     4.29, so 1.1 of it. Frame 0.81 less (0.63 to 1.20)
+    glow, tones and sharpness in one step     4.57, so 0.8. Frame 0.18 less (-0.42 to 0.25)
+    without any of these                      frame 7.04 less (5.80 to 7.73), most of it in "ships, things, sea and sky", 11.0 to 8.2
+  Joining is the biggest single piece.
