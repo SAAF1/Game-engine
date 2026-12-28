@@ -169,13 +169,17 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
         // Seams of 2 cm don't count, or they would dot its picture.
         let seam = clamp(0.012 * view.clip_from_view[1][1] * view.viewport.w / water.away, 2.0, 24.0);
         var nearest = own_depth;
+        var around: array<vec3<f32>, 4>;
         for (var i = 0; i < 4; i++) {
             let beside = select(vec2(f32(2 * i - 1), 0.0), vec2(0.0, f32(2 * i - 5)), i > 1) * seam;
-            nearest = max(nearest, prepass_depth(position + vec4(beside, 0.0, 0.0), 0u));
+            let there = prepass_depth(position + vec4(beside, 0.0, 0.0), 0u);
+            nearest = max(nearest, there);
+            around[i] = seen(position.xy + beside, view.clip_from_view[3][2] / max(there, 1e-6));
         }
         let floor_away = max(view.clip_from_view[3][2] / max(nearest, 1e-6), water.away);
-        let solid = (view.world_from_view * vec4(seen(position.xy, floor_away), 1.0)).xyz;
-        let even = smoothstep(0.5, 0.8, abs(dot(normalize(cross(dpdx(solid), dpdy(solid)) + 1e-9), smooth_world)));
+        // How level the solid is, across more than the edge of one board.
+        let solid = (view.world_from_view * vec4(normalize(cross(around[1] - around[0], around[3] - around[2]) + 1e-9), 0.0)).xyz;
+        let even = smoothstep(0.5, 0.8, abs(dot(solid, smooth_world)));
         let hangs = ((floor_away - water.away) * length(long) - through) * abs(dot(to_eye, smooth_world));
         cover *= 1.0 - water.lies * smoothstep(mix(0.05, 0.08, even), mix(0.08, 0.16, even), hangs);
         // Before a steep wall it also needs a floor straight below, not only the wall behind it.
