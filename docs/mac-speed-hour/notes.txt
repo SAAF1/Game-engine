@@ -529,3 +529,25 @@ MAC-LOOP, JOB 39-full-screen-stretched (06832d3b), 3456 x 1944
   At 25% the thin ropes have a rough, stepped edge like a twisted cord, where at 44% they are smooth. The thinnest cross ropes are a bit fainter. The man, the
   planks, the gun and the sea look the same to me in still pictures. I can't judge shimmer in motion from stills.
 - 33% gives most of breeze's gain (3.2 of 4.3 ms) and over half of the four ships' (2.2 of 3.5). I have no picture of it.
+
+MAC-LOOP, JOB 40-fine-sea-at-the-shore (ca1c8fda)
+- All three parts exit code 0. No crash, no hang in macOS's log, heat level 0, swap 0 MB.
+- WHAT GROWS IN BREEZE IS THE WATER ON DECK. Saved by leaving it out, ms of the frame, rounds 1 to 8:
+    water on deck      0.0  0.5  0.5  0.5  2.3  2.8  3.5  4.7     (graphics card 0.3 0.2 1.0 1.5 3.3 4.3 4.1 3.3)
+    wet film           0.0  0.1  0.7  0.4  0.0 -0.7 -0.4  0.5
+    spray              0.7 -0.3 -0.5  0.2 -0.5 -1.2 -0.6
+    wakes             -0.2  0.1  0.2  0.0  0.8 -0.4  0.9
+    foam's pattern     0.0  0.0  0.3 -0.1 -0.7 -0.0  0.6
+  Pictures drawn in each "everything" line, in order:
+    100 100 95 96 93 97 100 100 98 99 93 95 94 86 88 85 86 82 72 75 80 77 74 78 74 76 70 72 71 72 73 76 66 75 76 73 76 75
+  "Everything" goes from 13.9 to 18.7 ms, so 4.8 more; the water on deck accounts for 2.3 to 4.7 of it late. Nothing else measured here grows.
+- THE FINE MESH AT A SHORE IS FASTER THAN THE COARSE ONE: by 1.86 ms of the frame in live_sunset (1.86 to 3.07), 0.84 in target_storm (0.84 to 1.22).
+    live_sunset   15.64 ms (14.64 to 17.67)   was 17.58 in job 37
+    target_storm  30.06 ms (23.12 to 33.04)   was 32.68 in job 33, over 5 minutes, not 3
+- target_storm: "one color" saves 11.8 ms (7.4 to 11.8), without the sea 18.4 (14.5 to 18.4). So coloring the shore's sea is the largest piece there. In
+  live_sunset one color saves 1.3.
+- THE BEACH: job40-waves-on-the-beach.jpg, target_storm, four pictures about 1 s apart, cut out at full size: the water's edge moves up the beach with foam,
+  goes around the posts and stones, no seam, hole or flicker that I could see. job40-shore.jpg: whole views, and live_sunset, where the land is far off.
+- A FAULT IN ONE OF THE TEST'S OWN SWITCHES: while "nothing beyond 1.5 km" is on, a gray sheet covers the sky and the tops of the masts, job40-gray-sheet.jpg.
+  By the clock it is that switch: it was on from about 20:18:04 to 20:18:09 and these are from 20:18:06 to 20:18:09. Seen in both shore scenes, and in none of the
+  pictures from other moments. So a player doesn't see it, but the times of that line are worth nothing in this job.
