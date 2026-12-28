@@ -2742,7 +2742,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
             // Seen from inside, the sheet is a dark wall with a little foam, up to its very edge.
             surf *= 1.0 - 0.7 * fall.hollow;
         }
-        let top = smoothstep(0.1, 0.65, here.height / max(sea.shore.height, 0.1)) * smoothstep(0.15, 0.7, length(own));
+        let top = smoothstep(-0.05, 0.75, here.height / max(sea.shore.height, 0.1)) * smoothstep(0.15, 0.7, length(own));
         thinned = ground.share * max(top * (1.0 - fall.hollow), fall.lip);
         crest = mix(crest, clamp(2.5 * here.height / max(sea.shore.height, 0.1), -1.0, 1.0), ground.share);
         // Broken water is lumpy.
@@ -2850,7 +2850,8 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     // Over pale ground more light comes back, and what is left of it is green.
     // Northern water is murky, so it is a dull green and not a bright one.
     let shoal = mix(clear, vec3(0.022, 0.06, 0.05), ground.share * exp(-0.25 * max(depth, 0.0)));
-    let backlit = mix(shoal, vec3(0.045, 0.13, 0.105), thinned);
+    // Under a falling sheet some of what comes through it is left.
+    let backlit = mix(mix(shoal, vec3(0.13, 0.245, 0.17), thinned), vec3(0.065, 0.12, 0.08), 0.8 * fall.hollow);
     let body = mix(backlit, vec3(0.08, 0.15, 0.145), 0.75 * max(passed.milky, 0.5 * bubbles));
 
     // How much the water hides of what lies under it. Light goes down to the ground at a steep angle, because
@@ -2914,15 +2915,15 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     }
     let beside_hull = mix(0.25, 1.0, smoothstep(0.0, 0.6, ships.distance));
     light *= vec4(mix(SLATE, vec3(1.0), bubbles) * beside_hull, 1.0);
+    // Water casts no shadow, but neither sun nor sky shines straight into the hollow under a falling sheet.
+    light = vec4(light.rgb * (1.0 - 0.6 * fall.hollow), light.a);
     @if(!SEA_NO_SHINE)
-    light += vec4(shine_through(in, pbr.N, to_eye, thin) * (1.0 - bubbles) * hides, 0.0);
+    light += vec4(shine_through(in, pbr.N, to_eye, max(thin, thinned)) * (1.0 - bubbles) * hides, 0.0);
     if ground.share > 0.0 {
         // It also takes light away, never more than there is, and beside a hull it is as dim as the rest.
         let spread = spread_in(in.world, pbr.N, in.position, body) * ground.share * hides * (1.0 - bubbles);
         light = vec4(max(light.rgb + spread * beside_hull, vec3(0.0)), light.a);
     }
-    // Water casts no shadow, but neither sun nor sky shines into the hollow under a falling sheet.
-    light = vec4(light.rgb * (1.0 - 0.75 * fall.hollow), light.a);
     if hides >= 0.995 {
         picture.color = main_pass_post_lighting_processing(pbr, light);
         // See `specialize` in `mod.rs`. With a shore, blending adds this up.
