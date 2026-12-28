@@ -1,0 +1,23 @@
+Pieces of water drawn as beads joined to one skin, without a window
+graphics: Apple M1 Pro
+2560 x 1440, beads and skin at half that. The color is a stand-in for the sea's own.
+Milliseconds for each picture. Behind each, how much it varied. Goal: together at most 2.5.
+"list" is the processor's part: which piece gets how many beads, and handing everything to the card.
+      seen  pieces   beads           move           draw         smooth          color       together    list
+ rail-near   10053   74764     0.07 ±0.00    11.22 ±0.49     0.80 ±0.00     1.06 ±0.00    13.20 ±0.21    1.35
+ rail-near   10053  149532     0.11 ±0.00    14.44 ±0.12     0.80 ±0.00     1.06 ±0.00    16.30 ±0.26    1.39
+  rail-far   10053   74764     0.07 ±0.00     6.84 ±0.16     0.77 ±0.00     1.04 ±0.00     8.62 ±0.14    1.34
+  rail-far   10053  149532     0.11 ±0.00     9.06 ±0.19     0.76 ±0.00     1.04 ±0.00    10.82 ±0.09    1.50
+ rail-near   15146   74772     0.07 ±0.00    10.58 ±0.16     0.80 ±0.00     1.07 ±0.00    12.51 ±0.12    1.83
+ rail-near   15146  149564     0.12 ±0.00    13.57 ±0.15     0.79 ±0.00     1.06 ±0.00    15.54 ±0.20    2.12
+  rail-far   15146   74772     0.07 ±0.00     6.74 ±0.12     0.78 ±0.00     1.05 ±0.01     8.64 ±0.11    1.82
+  rail-far   15146  149564     0.12 ±0.00     8.86 ±0.11     0.77 ±0.00     1.04 ±0.00    10.70 ±0.21    1.86
+
+part 2, exit code 0, run as ./eng-view, ended 00:47:17
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+System-wide memory free percentage: 75%
