@@ -469,9 +469,17 @@ Three views at the beach, old against new: water at most 3 of 255 apart, dry lan
 - **New by name: the loose water aboard.** Moving it 1.5 ms, its surface 1.0. Looking for what is wet aboard fell from 1.3 to nothing. Everything else differs by less than two runs do.
 - **Largest, then and now: the joints of people**, about 13 of 50 ms: 6.7 for their poses, 4.6 for where each joint then is, 1 to 2 for marking what moved.
 
-**Small men take turns** (`character/moves.rs`): a man under a twentieth of the picture's height moves 30 times a second, one under a fiftieth 15 times. He still goes along with his ship in every picture. A hand skips a pixel or two at 1440 lines. Here the poses take 4.4 ms, not 6.7, at the share of turns that 60 pictures a second would give. Where each joint is must still be worked out, because the ships never lie still. Not yet timed on the Mac, and nobody has watched it in a film yet.
+**Small men take turns** (`character/moves.rs`): a man under a twentieth of the picture's height moves 30 times a second, one under a fiftieth 15 times. He still goes along with his ship in every picture. A hand skips a pixel or two at 1440 lines. Here the poses take 4.4 ms, not 6.7, at the share of turns that 60 pictures a second would give. Where each joint is must still be worked out, because the ships never lie still. On the Mac ([job 70](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/70-four-ships-what-the-main-thread-does)) that is worth 0.4 ms. Nobody has watched it in a film yet.
 
 Each `--mac-test` now also says what the main thread did, stage by stage, and what our own systems took. `h` has the line for small men.
+
+**A shorter main thread hardly helps four ships now: the picture waits for the graphics card.** Job 70: 19.6 ms, main thread 13.9, card 17.9. Without men the main thread needs 4.2 ms less and the picture only 0.7. In all six lines the picture takes 1.2 to 2.4 ms longer than the card says, whether it is large or small. Whether the card stands idle then, or copies the picture to the window, isn't known. Each `--mac-test` now says how long the card has nothing of a picture to do between two of them, and what the render thread did, with its wait for the window.
+
+**Four ships of 57 m with 800 men each** ([job 66](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/66-four-large-ships-800-men-each)): 85 ms, main thread 60; with the men hidden 36 and 28.5. There the processor holds it up. Looked at here with time marks:
+- **Not the simulation's steps.** About five go into a picture of 85 ms, but they run in a thread of their own. Taking one over costs the main thread 0.2 ms. A picture plays 0.1 s at most, so below 10 pictures a second the game slows down instead of piling up steps.
+- **Joints**: 89 of 155 ms (poses 34, marking 10, where each is 45).
+- **Handing the joints to the render thread** (`extract_skins`): 11 ms on one core while both threads wait. No table showed it until now.
+- **Hidden men still cost**: their boxes and what is seen are worked out for every level of detail of all 3,200.
 
 **Wet places: nothing left to win by looking at fewer.** Each pixel already asks only the places in its own box of the ship (16×4×16). Asking all of them costs 0.6 ms more at most. The 1.1 to 2 ms that go away without wet places are the look of wet wood itself: film, puddles, gloss, mirror.
 
