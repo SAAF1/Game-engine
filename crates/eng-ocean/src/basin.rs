@@ -1,6 +1,12 @@
 //! Loose water held by something that moves, such as the open top of a hull or a tilted tray.
 //!
-//! [`Held`] is all that whoever draws the water, or floats something in it, needs to know.
+//! [`Basin`] works it out: the full shallow water equations on squares, with momentum, so water sloshes, runs with a
+//! front, climbs what is in its way and comes back. It is given heights and what the holder feels, and knows nothing
+//! else about it. [`Held`] is all that whoever draws the water, or floats something in it, needs to know.
+
+mod flow;
+
+pub use flow::{Basin, Book, Felt, Opening, Outside};
 
 use serde::{Deserialize, Serialize};
 

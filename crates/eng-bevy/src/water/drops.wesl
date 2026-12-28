@@ -588,7 +588,7 @@ fn poured(in: Drop, to_eye: vec3<f32>, across: vec3<f32>, down: vec3<f32>, pixel
     // Torn at both ends, where it began and where it stops, and in holes on its way down.
     let ends = smoothstep(0.55, 1.0, abs(2.0 * in.uv.z - 1.0));
     let first = 1.0 - smoothstep(0.0, 0.3, in.uv.w);
-    let outside = smoothstep(-0.7, -1.1, age * in.right.x);
+    let outside = 1.0 - smoothstep(-1.1, -0.7, age * in.right.x);
     let tears = -0.05 + 0.42 * smoothstep(0.1, 1.0, age) + 0.6 * ends + 0.45 * first + 0.6 * last + 0.7 * outside;
     // Fine drops along the edges, so they end softly.
     let whole = smoothstep(tears - 0.1, tears + 0.3, water + 0.25 * (here.z - 0.5)) * in.state.y;
