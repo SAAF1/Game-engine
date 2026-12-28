@@ -1250,7 +1250,7 @@ Card, ms, my sum of the five groups of passes, middle of 3 rounds (the rounds ag
 - Of one color at 28 s: 7.99 less (7.28 to 8.40), frame 6.48. The cost climbs steeply between its neighbours (23.67 to
   30.73), so this is rougher. Don't rank it against the 6.63: they are different moments.
 - Not explained by it: "depth and normals" is 2.56 at 38 s without the water at the beach, and 1.5 at the start.
-- One shader for both waters: 0.36 more expensive than two would need no change; it reads -0.36 (-0.38 to -0.16), at 9 s.
+- One shader for both waters costs 0.36 more (0.16 to 0.38), measured at 9 s, when the beach is still far.
 CAUTION: 6.6 is the most that could be won, not what a cheaper water would win. Without it, bare seabed is drawn there.
 In the picture taken during "all water of one color" the open water is flat blue, but the water at the beach can't be
 seen at all: the seabed shows, up to a straight edge beside the ship. So "one color" may in truth mean "not drawn" or
