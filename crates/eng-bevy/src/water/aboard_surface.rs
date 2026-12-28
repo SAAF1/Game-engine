@@ -445,6 +445,8 @@ fn made_up(
     mut pools: ResMut<Pools>,
 ) {
     const SIDE: f32 = 0.2;
+    /// Metres of water if it lay everywhere.
+    const MEAN: f32 = 0.05;
     for (name, [low, high]) in &prepared.floating {
         let (Some(mask), Some(ship)) =
             (prepared.masks.get(name), frame.0.objects.iter().find(|o| o.name == *name))
@@ -466,6 +468,13 @@ fn made_up(
                     floor.filter(|y| mask.contains(Vec3::new(at.x, y + 0.2, at.y))).unwrap_or(WALL)
                 })
                 .collect();
+            // No water in the hatches.
+            for row in pool.floor.chunks_mut(pool.size.x as usize) {
+                let mut high: Vec<f32> = row.iter().copied().filter(|y| *y < WALL).collect();
+                high.sort_by(f32::total_cmp);
+                let usual = high.get(high.len() / 2).copied().unwrap_or(0.0);
+                row.iter_mut().filter(|y| **y < usual - 0.3).for_each(|y| *y = WALL);
+            }
             if pool.floor.iter().all(|y| *y >= WALL) {
                 // The deck isn't known yet.
                 *pool = Pool::default();
@@ -476,6 +485,7 @@ fn made_up(
         let mut floors: Vec<f32> = pool.floor.iter().copied().filter(|y| *y < WALL).collect();
         floors.sort_by(f32::total_cmp);
         let lowest = floors[floors.len() / 10];
+        let smooth = |x: f32| x.clamp(0.0, 1.0).powi(2) * (3.0 - 2.0 * x.clamp(0.0, 1.0));
         let step = |time: f64| {
             let up = ship.value.rotation.inverse() * eng_core::DVec3::Y;
             let tilt = (up.x / up.y) as f32 * 0.5 + 0.07 * (time * 0.9).sin() as f32;
@@ -490,11 +500,13 @@ fn made_up(
                 let run = (time / 2.6).fract() as f32 * 2.0 * half * 1.5;
                 let behind = run - (p.x + half) - 0.5 * (p.y * 0.7).sin() - 0.25 * (p.y * 1.9 + 1.0).sin();
                 let rises = (behind / 0.45).clamp(0.0, 1.0);
-                let front = rises * rises * (3.0 - 2.0 * rises) * (-(behind - 0.45).max(0.0) / 1.3).exp();
-                (still + 0.28 * front, front)
+                let front = smooth(rises) * (-(behind - 0.45).max(0.0) / 1.3).exp();
+                // A thin film runs ahead of it.
+                let ahead = 0.02 * smooth(1.0 + behind / (1.2 + 0.6 * (p.y * 1.3).sin()));
+                (still + 0.24 * front, front, if behind < 0.45 { ahead } else { 0.0 })
             };
             // The same amount at all times.
-            let wanted = 0.16 * floors.len() as f32;
+            let wanted = MEAN * floors.len() as f32;
             let (mut from, mut to) = (lowest - 2.0, lowest + 2.0);
             for _ in 0..18 {
                 let base = (from + to) / 2.0;
@@ -504,10 +516,10 @@ fn made_up(
             }
             let mut out = Step::default();
             for (i, floor) in pool.floor.iter().enumerate() {
-                let (level, front) = level(i, from);
-                let depth = if *floor < lowest + 0.5 { (level - floor).max(0.0) } else { 0.0 };
+                let (level, front, ahead) = level(i, from);
+                let depth = if *floor < lowest + 0.5 { (level - floor).max(ahead) } else { 0.0 };
                 out.depth.push(depth);
-                out.foam.push((front * 1.1).min(1.0));
+                out.foam.push((0.12 + 1.1 * front * front).min(1.0));
                 out.speed.push(Vec2::new(0.4 * (time * 0.9).cos() as f32 + 2.2 * front, 0.0));
             }
             out
