@@ -11,7 +11,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `hulls.rs` | Packs each `interior_mask` for the shader, and the distance to the hull for foam |
 | `mirror.rs`, `mirror.wesl` | Draws ships upside down for the water to reflect, in the main camera's own schedule. Off unless `--mirror` or `WaterMirror(true)` |
 | `wake.rs` | Where each ship has been, for her bow wave, wake and foam |
-| `spray.rs` | Drops and mist that the wind takes off breaking crests, drops off a bow, and the sheet of foam at a moving bow. Drawn after everything see-through |
+| `spray.rs` | Thin sheets of spray and drops that a wind of more than about 12 m/s tears off breaking crests, drops off a bow, and the sheet of foam at a moving bow. Drawn after everything see-through |
 | `splash.rs`, `drops.wesl`, `splash.wesl` | What falls into the sea: the drops it throws up, and the ring of foam and waves it leaves |
 | `blows.rs` | Where waves strike a hull, how hard, and when: ten places along each side and the stern. `splash.rs` throws up the water |
 | `aboard.rs`, `aboard.wesl` | How wet every place on a ship is after spray came on board, for any material to ask |
@@ -21,6 +21,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `pools.rs` | `Poured`: anything can pour water on a hull |
 | `aboard_film.wesl` | Wet planks, for materials that don't ask that themselves |
 | `aboard_surface.rs`, `aboard_surface.wesl` | Water that stands or runs on deck, as a surface with a height. It draws every `Held` of `eng_ocean::basin` found in `Loose` |
+| `liquid/` | A trial, used by nothing yet: water of pieces that push on each other, on the graphics card. [Its README](liquid/README.md) |
 | `lace/` | The pattern of foam, and the script that made it from a picture |
 | `film.rs`, `film.wesl` | Wet planks, and what each bow throws up |
 | `wet.rs`, `wet.wesl` | Wet ground above the water, as far as each of the last waves came. At low quality it is evenly damp |

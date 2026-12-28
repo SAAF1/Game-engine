@@ -14,6 +14,8 @@ import bevy_pbr::render::{
     view_transformations::position_world_to_clip,
 };
 import super::splash::{left_by, Left, Mark};
+@if(!PREPASS_PIPELINE)
+import super::lamplight::lamp_glints;
 import super::breaker::{boil, topple, Curl, LIP, NO_CURL};
 import super::swash::{between, climb_of, climbed, early, faces, filled_at, noise_at, random, size_of, unpacked, Bed, RISING, ShoreTerm};
 @if(PREPASS_PIPELINE)
@@ -281,6 +283,10 @@ fn vertex(in: Vertex) -> Varyings {
                 return out;
             }
         } else {
+            @if(ONLY_SHORE && SEA_NO_BEACH) {
+                out.position = NOWHERE;
+                return out;
+            }
             @if(ONLY_SHORE)
             if !shore_beside(u32(in.position.z), u32(in.position.x)) {
                 out.position = NOWHERE;
@@ -292,11 +298,6 @@ fn vertex(in: Vertex) -> Varyings {
         out.rest = here.rest;
         out.share = here.share;
         out.position = position_world_to_clip(out.world);
-        @if(SEA_NO_FAR) {
-            if distance(here.world.xz, view.world_position.xz) > 1500.0 {
-                out.position = vec4(2.0, 2.0, 2.0, 1.0);
-            }
-        }
         @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
         out.before = here.before;
         return out;
@@ -1436,22 +1437,27 @@ struct Mixed {
     crest: f32,
 }
 
+@if(GRID)
+fn mixed_pair(share: vec4<f32>, one: u32, two: u32, three: u32, four: u32) -> vec2<f32> {
+    return share.x * unpack2x16float(one) + share.y * unpack2x16float(two) + share.z * unpack2x16float(three)
+        + share.w * unpack2x16float(four);
+}
+
 /// What is mixed evenly between the four points around a hit.
 @if(GRID)
 fn mix_points(hit: Hit) -> Mixed {
     let near = ring_water(hit.ring, hit.turn);
     let far = ring_water(hit.ring + 1u, hit.turn);
     let share = vec4((1.0 - hit.between) * vec2(1.0 - near.between, near.between), hit.between * vec2(1.0 - far.between, far.between));
-    let at = array(near.a, near.b, far.a, far.b);
+    // One after another, not looked up in a list: a graphics card can put aside slow memory for that.
+    let one = points[near.a];
+    let two = points[near.b];
+    let three = points[far.a];
+    let four = points[far.b];
     var out = Mixed(vec2(0.0), vec2(0.0), 0.0, 0.0);
-    var looks = vec2(0.0);
-    for (var i = 0u; i < 4u; i++) {
-        var place = at;
-        let point = points[place[i]];
-        out.moved += share[i] * unpack2x16float(point.moved);
-        out.slope += share[i] * unpack2x16float(point.slope);
-        looks += share[i] * unpack2x16float(point.looks);
-    }
+    out.moved = mixed_pair(share, one.moved, two.moved, three.moved, four.moved);
+    out.slope = mixed_pair(share, one.slope, two.slope, three.slope, four.slope);
+    let looks = mixed_pair(share, one.looks, two.looks, three.looks, four.looks);
     out.hidden = looks.x;
     out.crest = looks.y;
     return out;
@@ -1894,17 +1900,100 @@ fn water_mirrors(cosine: f32, variance: f32) -> f32 {
 }
 
 /// How much more of the sun ripples mirror here than Bevy's curve says. Real slopes follow a bell curve. Bevy's has long
-/// tails, in which a low sun paints water brown that is nowhere near its glitter.
-fn glint_shape(normal: vec3<f32>, to_eye: vec3<f32>, roughness: f32) -> f32 {
+/// tails, in which a low sun paints water brown that is nowhere near its glitter. Then how densely slopes that mirror the
+/// sun lie. Bevy is `shown` a surface that leans to the eye, see `unseen_tilt`, and `normal` is without that.
+fn glint_shape(
+    rest: vec2<f32>,
+    dx: vec2<f32>,
+    dy: vec2<f32>,
+    shown: vec3<f32>,
+    normal: vec3<f32>,
+    to_eye: vec3<f32>,
+    roughness: f32,
+) -> vec2<f32> {
+    if lights.n_directional_lights == 0u {
+        return vec2(1.0, 0.0);
+    }
+    let between = normalize(to_eye + lights.directional_lights[0].direction_to_light);
+    let up = max(dot(normal, between), 0.03);
+    let spread = max(pow(roughness, 4.0), 1e-6);
+    // The slope that would mirror it, squared, in parts of the usual one.
+    let steep = (1.0 / (up * up) - 1.0) / spread;
+    let up_shown = max(dot(shown, between), 0.03);
+    let steep_shown = (1.0 / (up_shown * up_shown) - 1.0) / spread;
+    let bevys = (1.0 + steep_shown) * (1.0 + steep_shown);
+    @if(!SEA_NO_GLINTS)
+    if sea.windy == 2u && steep < GLINTS_END {
+        // Most of what a pixel can't show leans one way in it and another way in the next, so the sun breaks into points.
+        let lean = sqrt(0.5 * GLINTS * spread) * small_leans(rest, dx, dy);
+        let leaning = normalize(normal - vec3(lean.x, 0.0, lean.y));
+        let there = max(dot(leaning, between), 0.03);
+        let points = exp((1.0 - 1.0 / (there * there)) / ((1.0 - GLINTS) * spread)) / (1.0 - GLINTS);
+        let end = smoothstep(0.7 * GLINTS_END, GLINTS_END, steep);
+        let shape = mix(points, exp(-steep), end);
+        return vec2(clamp(shape * bevys, 0.02, 16.0), shape / (3.14159 * spread));
+    }
+    return vec2(max(exp(-steep) * bevys, 0.02), exp(-steep) / (3.14159 * spread));
+}
+
+/// The first number of `glint_shape` for water near the eye that is no sea, with no single points in it.
+fn smooth_glint(normal: vec3<f32>, to_eye: vec3<f32>, roughness: f32) -> f32 {
     if lights.n_directional_lights == 0u {
         return 1.0;
     }
     let half_way = saturate(dot(normal, normalize(to_eye + lights.directional_lights[0].direction_to_light)));
     let up = max(half_way * half_way, 0.001);
-    // The slope that would mirror it, squared, in parts of the usual one.
     let steep = (1.0 - up) / (up * max(pow(roughness, 4.0), 1e-6));
     return max(exp(-steep) * (1.0 + steep) * (1.0 + steep), 0.02);
 }
+
+/// The sun on far water. Ripples there hide those of their sides that lean away from the eye, so the surface seen leans
+/// towards it and away from a low sun, and Bevy lights nothing that does. But some sides mirror the sun all the same.
+@if(!SEA_NO_GLINTS)
+fn far_glitter(in: Varyings, normal: vec3<f32>, to_eye: vec3<f32>, density: f32) -> vec3<f32> {
+    if lights.n_directional_lights == 0u {
+        return vec3(0.0);
+    }
+    let sun = lights.directional_lights[0];
+    let missing = 1.0 - smoothstep(0.0, 0.15, dot(normal, sun.direction_to_light));
+    if missing * density < 1e-3 {
+        return vec3(0.0);
+    }
+    let mirrored = 0.02 + 0.98 * pow(1.0 - saturate(dot(normalize(to_eye + sun.direction_to_light), to_eye)), 5.0);
+    let depth = (view.view_from_world * vec4(in.world, 1.0)).z;
+    let lit = fetch_directional_shadow(0u, vec4(in.world, 1.0), vec3(0.0, 1.0, 0.0), depth, in.position.xy);
+    return sun.color.rgb * view.exposure * lit * missing * FAR_GLITTER * density * mirrored;
+}
+
+/// How much brighter than its density says, chosen to go on from where Bevy's light ends.
+const FAR_GLITTER: f32 = 0.15;
+
+/// Share of the ripples too small to see that lean alike across a pixel, and how far from the middle of the sun's path
+/// that is worked out, in squared slopes.
+const GLINTS: f32 = 0.85;
+const GLINTS_END: f32 = 8.0;
+/// Size of a glint in pixels.
+const GLINT: f32 = 2.2;
+
+/// How the smallest waves in a pixel lean, 1 on average. It is the pattern of the short ripples, drawn as large as a pixel
+/// however far away that is. Sizes go in steps of two, which fade into each other.
+@if(!SEA_NO_GLINTS)
+fn small_leans(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec2<f32> {
+    let t = sea.tiles[3];
+    let turn = mat2x2(vec2(t.w, -t.z), vec2(t.z, t.w));
+    let at = turn * rest + t.xy;
+    let points = f32(textureDimensions(ripples_3).x);
+    let across = min(length(turn * dx), length(turn * dy)) * points * GLINT / SHORTEST;
+    let size = log2(max(across, 1e-6));
+    let one = exp2(-floor(size));
+    let part = fract(size);
+    let a = textureSampleLevel(ripples_3, ripple_sampler, one * at, 0.0).xy;
+    let b = textureSampleLevel(ripples_3, ripple_sampler, 0.5 * one * at + vec2(0.37, 0.71), 0.0).xy;
+    let usual = textureSampleLevel(ripples_3, ripple_sampler, at, 20.0).z;
+    return mix(a, b, part) / sqrt(max(0.5 * usual * (part * part + (1.0 - part) * (1.0 - part)), 1e-9));
+}
+/// Points of that pattern from one short ripple to the next.
+const SHORTEST: f32 = 6.0;
 
 /// Tilts a normal so the eye sees its front and it reflects sky instead of more water. Both limits
 /// are rounded off, because a hard one draws dark blobs with sharp edges.
@@ -2545,9 +2634,11 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     @if(!TRACED && !FROM_DEPTH)
     let to_eye = calculate_view(vec4(in.world, 1.0), false);
     let windy = sea.windy != 0u;
+    var tilt = vec2(0.0);
     if windy {
         water.open = max(water.open + FACES * rough_share() * dot(water.chop, to_eye.xz), 0.2);
-        slope -= unseen_tilt(0.5 * (water.rough + water.hidden), to_eye);
+        tilt = unseen_tilt(0.5 * (water.rough + water.hidden), to_eye);
+        slope -= tilt;
     }
     @if(!SEA_NO_SHORE)
     let ground = floor_at(in.rest);
@@ -2770,7 +2861,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     pbr.material.base_color = vec4(mix(body * hides, foam_color(froth.thick) * shaded, bubbles), 1.0);
     pbr.material.perceptual_roughness = mix(mirror, 0.95, bubbles);
     // Water reflects 2% of light that hits it straight on.
-    let bell = select(1.0, mix(glint_shape(pbr.N, to_eye, mirror), 1.0, bubbles), windy);
+    let level = normalize(normal / max(abs(normal.y), 0.05) - vec3(tilt.x, 0.0, tilt.y));
+    let glint = glint_shape(in.rest, dx, dy, pbr.N, level, to_eye, mirror);
+    let bell = select(1.0, mix(glint.x, 1.0, bubbles), windy);
     pbr.material.reflectance = vec3(0.354 * sqrt(bell));
     pbr.material.flags = STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;
     var ship = vec4(0.0);
@@ -2793,8 +2886,14 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     var light = apply_pbr_lighting(pbr);
     @if(SEA_NO_LIGHT)
     var light = vec4(pbr.material.base_color.rgb * view.exposure * 1000.0, 1.0);
+    @if(!SEA_NO_LIGHT)
+    light += vec4(lamp_glints(pbr) * (view.exposure * (1.0 - bubbles) * open), 0.0);
     let edge = pow(1.0 - saturate(dot(pbr.N, to_eye)), 5.0);
     light += vec4(ship.rgb * share * water.open, 0.0);
+    @if(!SEA_NO_GLINTS)
+    if sea.windy == 2u {
+        light += vec4(far_glitter(in, pbr.N, to_eye, glint.y) * open * (1.0 - bubbles), 0.0);
+    }
     let beside_hull = mix(0.25, 1.0, smoothstep(0.0, 0.6, ships.distance));
     light *= vec4(mix(SLATE, vec3(1.0), bubbles) * beside_hull, 1.0);
     @if(!SEA_NO_SHINE)
@@ -2914,14 +3013,15 @@ const LOOKS: f32 = 2.2;
 struct Card {
     @builtin(position) position: vec4<f32>,
     @location(0) world: vec3<f32>,
-    /// On the curl: along and across it. On a card: how far above the water it is, for its size.
+    /// On the curl: along and across it. On a card: how far above the water it is, for its size, and how much of a sheet's
+    /// length is seen.
     @location(1) corner: vec2<f32>,
-    /// How dense it is, its share of its life, and 1 for mist, 0 for drops. The curl at a bow has -1 as its share.
+    /// How dense it is, its share of its life, and 0 for drops, 1 for mist, 2 for a sheet torn off a crest. The curl at a bow has -1 as its share.
     @location(2) state: vec3<f32>,
     /// Of the curl. On a card, the way it flies.
     @location(3) normal: vec3<f32>,
-    /// On the curl: metres along the hull, and up and over the sheet. On a card: where in the picture of clusters, and metres
-    /// along the card for the holes in mist.
+    /// On the curl: metres along the hull, and up and over the sheet. On a card: where in the picture of clusters (on a
+    /// sheet: from -1 to 1 across and along it), and metres along the card for the holes in mist.
     @location(4) sheet: vec4<f32>,
 }
 
@@ -2976,6 +3076,40 @@ fn crests_run() -> vec2<f32> {
         sum += w.amplitude * w.amplitude * vec3(w.direction * sqrt(9.81 / max(w.k, 1e-3)), 1.0);
     }
     return sum.xy / max(sum.z, 1e-6);
+}
+
+/// Where the line of a crest is, `ago` seconds before now: metres from `rest` along `heading`, how high it is there, and
+/// how much it breaks. `peak` is the wave number of the waves that carry most of the sea. The short ones on their backs do
+/// not count for where the line is.
+@if(SPRAY)
+fn lip(rest: vec2<f32>, heading: vec2<f32>, ago: f32, peak: f32) -> vec3<f32> {
+    let most = 0.8 / peak;
+    var moved = 0.0;
+    var height = 0.0;
+    var both = 0.0;
+    for (var n = 0u; n < 2u; n++) {
+        var slope = 0.0;
+        var bend = 0.0;
+        var steep = 0.0;
+        height = 0.0;
+        for (var i = 0u; i < sea.real_end; i++) {
+            let w = sea.waves[i];
+            let angle = w.k * dot(w.direction, rest + heading * moved) + w.phase + sqrt(9.81 * w.k) * ago;
+            let along = w.k * dot(w.direction, heading);
+            let up = w.amplitude * sin(angle);
+            let counts = exp(-0.3 * w.k / peak);
+            slope += counts * along * w.amplitude * cos(angle);
+            bend -= counts * along * along * up;
+            steep += w.k * up;
+            height += up;
+        }
+        both = 3.5 * (0.45 * steep / max(sea.steepest, 1e-6) + 0.75 * height / max(sea.top, 1e-3)) - sea.whitecaps;
+        // To the top of the parabola that fits here. In a trough, up the slope.
+        let there = select(sign(slope) * most, clamp(-slope / min(bend, -1e-6), -most, most), bend < 0.0);
+        moved += there;
+        height += max(slope * there + 0.5 * bend * there * there, 0.0);
+    }
+    return vec3(moved, height, smoothstep(-0.6, 0.6, both));
 }
 
 /// Noise for things that move with a ship. `noise` stays with the world, and would jump when the origin moves.
@@ -3052,6 +3186,9 @@ fn vertex(in: Vertex) -> Card {
     // Where the water is below it.
     var water = 0.0;
     var mist = false;
+    // Half of a sheet of spray along the wind, along the crest and upward, and the way the wind blows it.
+    var sheet = vec3(0.0);
+    var blows = vec2(0.0);
     var size = 0.0;
     var life = 1.0;
     var dense = 0.0;
@@ -3095,7 +3232,9 @@ fn vertex(in: Vertex) -> Card {
         let nearer = 1.0 - smoothstep(0.6 * edge, 0.85 * edge, away);
         let shown = select(nearer, (1.0 - nearer) * (1.0 - smoothstep(1.8 * edge, 2.55 * edge, away)), far);
         let ahead = (view.clip_from_world * vec4(middle.x, sea.level, middle.y, 1.0)).w;
-        if shown <= 0.0 || ahead < -3.0 * wide_cell {
+        // Only a strong wind tears water off a crest. Surf on a beach throws it up by itself.
+        let gale = smoothstep(11.0, 13.5, sea.wind);
+        if shown <= 0.0 || ahead < -3.0 * wide_cell || (gale <= 0.0 && floor_at(middle).share <= 0.0) {
             out.position = vec4(2.0, 2.0, 2.0, 1.0);
             return out;
         }
@@ -3121,33 +3260,43 @@ fn vertex(in: Vertex) -> Card {
             }
         }
         if most > 0.25 && age >= 0.0 {
-            // The wind takes the top off the crest and carries it on about as fast as the wave runs.
             let crests = crests_run();
             let runs = max(length(crests), 1e-3);
             let heading = crests / runs;
-            let along = vec2(-heading.y, heading.x);
             let wide = 2.0 * chance(card, seed, 1u) - 1.0;
-            let beside = best + along * 6.0 * larger * wide;
+            let beside = best + vec2(-heading.y, heading.x) * 7.0 * larger * wide;
             let on = floor_at(beside);
             let way = normalize(mix(heading, on.way, on.share) + vec2(1e-5));
             let up = chance(card, seed, 2u);
-            mist = card % 3u != 0u;
-            let speed = mix(runs, 4.0, on.share) * mix(0.55, 1.05, up);
-            // By now the crest has moved on. What leaves it later leaves it there.
-            let rest = beside + way * (mix(runs, 2.0, on.share) * waits + speed * age);
+            mist = card % 2u != 0u;
+            // It leaves the crest's line, wherever that has got to by then.
+            let carried = beside + way * mix(runs, 2.0, on.share) * waits;
+            let line = lip(carried, heading, age, 9.81 / (runs * runs));
+            // It starts as fast as the crest, and the wind makes it faster.
+            let lead = 0.32 * sea.wind * (age - 0.5 * (1.0 - exp(-2.0 * age)));
+            let speed = mix(runs + 0.32 * sea.wind * (1.0 - exp(-2.0 * age)), 4.0, on.share);
+            let rest = carried + way * mix(line.x + runs * age + lead, 4.0 * age, on.share);
             let here = floor_at(rest);
             var top = raise(rest, 0.5, false);
             top = mix(top, vec3(rest.x, sea.level + swash(rest, here, 0.0).height, rest.y), here.share);
-            let v = vec3(0.0, (0.8 + 2.2 * up * most) * select(1.0, 0.6, mist), 0.0);
-            place = top + max(thrown(v, age), vec3(0.0, -0.1, 0.0));
-            let strays = 5.0 * (chance(card, seed, 3u) - 0.5) * vec2(-way.y, way.x);
+            let v = vec3(0.0, 0.3 + (0.7 + 1.3 * here.share) * up, 0.0);
+            // The water may drop away below it, but it stays low.
+            let from_lip = mix(min(sea.level + line.y, top.y + 0.2 + 1.2 * age), top.y, max(on.share, here.share));
+            place = vec3(top.x, max(from_lip + thrown(v, age).y, top.y), top.z);
+            let strays = 1.5 * (chance(card, seed, 3u) - 0.5) * vec2(-way.y, way.x);
             place += vec3(strays.x, 0.0, strays.y) * age;
             velocity = vec3(way.x * speed + strays.x, 0.0, way.y * speed + strays.y) + thrown_speed(v, age);
             water = top.y;
-            life = 0.6 + 0.85 * up;
-            size = larger * select(0.18 + 0.3 * age, 0.3 + 0.6 * age, mist) * (0.5 + 0.9 * chance(card, seed, 4u));
-            place.y += 0.4 * size;
-            dense = most * (1.0 - wide * wide * wide * wide) * shown;
+            life = 0.8 + 0.6 * up;
+            size = select(larger, sqrt(larger), mist) * select(0.08 + 0.12 * age, 0.15 + 0.32 * age, mist) * (0.6 + 0.8 * chance(card, seed, 4u));
+            if mist {
+                // Its tail stays near the lip while its head runs ahead.
+                sheet = vec3(larger * 0.6 + 0.55 * lead, larger * (0.8 + 0.4 * age), size);
+                blows = way;
+            }
+            place.y += 0.6 * size;
+            let torn_off = mix(gale * select(most, line.z, sea.windy != 0u), most, on.share);
+            dense = torn_off * (1.0 - wide * wide * wide * wide) * shown;
         }
     }
     let part = age / life;
@@ -3174,9 +3323,23 @@ fn vertex(in: Vertex) -> Card {
         let askew = 0.35 * (chance(card, seed, 5u) - 0.5);
         on = normalize(level + cross(to_eye, level) * askew) * select(-1.0, 1.0, blown >= 0.0);
     }
+    var long = drawn * (1.0 + select(min(0.03 * fast, 0.3), min(0.12 * abs(blown), 1.5), mist));
+    var broad = drawn * select(1.0, 0.55, mist);
+    // How much of a sheet's length is seen. Blowing straight at the eye it is only a line along the crest.
+    var seen = 0.0;
+    if sheet.x > 0.0 {
+        let wind = vec3(blows.x, 0.0, blows.y);
+        let crest = vec3(-blows.y, 0.0, blows.x);
+        let flat = wind - to_eye * dot(wind, to_eye);
+        seen = length(flat);
+        let same = select(-1.0, 1.0, dot(level, flat) >= 0.0);
+        on = normalize(flat * sheet.x + level * same * abs(dot(crest, level)) * sheet.y);
+        // The outline of a blob with these three half-lengths.
+        let upright = cross(on, to_eye);
+        long = max(length(vec3(dot(on, wind) * sheet.x, dot(on, crest) * sheet.y, on.y * drawn)), drawn);
+        broad = max(length(vec3(dot(upright, wind) * sheet.x, dot(upright, crest) * sheet.y, upright.y * drawn)), drawn);
+    }
     let side = cross(on, to_eye) * select(-1.0, 1.0, chance(card, seed, 8u) < 0.5);
-    let long = drawn * (1.0 + select(min(0.03 * fast, 0.3), min(0.12 * abs(blown), 1.5), mist));
-    let broad = drawn * select(1.0, 0.55, mist);
     out.world = place + side * in.position.x * broad + on * in.position.y * long;
     out.position = position_world_to_clip(out.world);
     // The tiles of the picture: see `clusters` in `splash.rs`.
@@ -3188,9 +3351,19 @@ fn vertex(in: Vertex) -> Card {
     out.sheet = vec4((vec2(f32(tile % 4u), f32(tile / 4u)) + 0.5 + shrunk) / 4.0, torn);
     out.normal = on;
     out.corner = vec2((out.world.y - water) / drawn, 0.0);
+    if sheet.x > 0.0 {
+        // Its own shape instead of a picture, and streaks along the wind.
+        out.sheet = vec4(in.position.xy, vec2(in.position.x * broad * 3.0, in.position.y * long * 0.5) + torn - vec2(in.position.x * broad, in.position.y * long * 0.5));
+        out.corner.y = seen;
+    }
     // Right in front of the camera mist is only a blur.
     let clear = select(1.0, smoothstep(4.0, 16.0, away), mist);
-    out.state = vec3(dense * clear * (size / drawn) * (size / drawn), part, f32(mist));
+    if sheet.x > 0.0 && dense * clear * (1.0 - part) < 0.07 {
+        // Hardly to be seen, but it would cost as much as any other.
+        out.position = vec4(2.0, 2.0, 2.0, 1.0);
+        return out;
+    }
+    out.state = vec3(dense * clear * (size / drawn) * (size / drawn), part, select(f32(mist), 2.0, sheet.x > 0.0));
     return out;
 }
 
@@ -3248,6 +3421,7 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
         return shade_curl(in, dx, dy);
     }
     let mist = in.state.z > 0.5;
+    let sheet = in.state.z > 1.5;
     // The slopes of the water's skin, how thick it is, and that squared.
     var water = drops;
     let soft = 0.06 + 1.2 * sqrt(max(water.a - water.b * water.b, 0.0));
@@ -3261,6 +3435,20 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
         let finer = mix(noise_at(p + 9.0, 16.0) * 0.6 + noise_at(p + 3.0, 32.0) * 0.4, 0.5, smoothstep(0.02, 0.08, pixel));
         let wisps = smoothstep(0.34, 0.66, coarse + 0.5 * (finer - 0.5) - 0.2 * in.state.y);
         alpha = 0.9 * water.b * wisps * (1.0 - in.state.y);
+        if sheet {
+            // Thick at the lip, and thinner and thinner the farther the wind has carried it.
+            let q = in.sheet.xy;
+            let blown = smoothstep(-1.0, -0.4, q.y) * (1.0 - smoothstep(-0.3, 1.0, q.y));
+            // Narrow where it leaves the water, and wider and wider downwind.
+            let opened = mix(1.0, mix(0.3, 1.0, smoothstep(-1.0, 0.2, q.y)), in.corner.y);
+            let across = saturate(1.0 - q.x * q.x / (opened * opened));
+            let ends = 1.0 - q.y * q.y;
+            let body = across * across * mix(ends * ends, blown, in.corner.y);
+            // Torn from its edges inward, so that it never shows its outline.
+            let ragged = 0.5 * body + coarse + 0.5 * (finer - 0.5) - 0.2 * in.state.y;
+            alpha = 0.5 * body * smoothstep(0.4, 0.95, ragged) * (1.0 - in.state.y);
+            water = vec4(0.5, 0.5, 1.0, 1.0);
+        }
     }
     // Where it meets the water there is no edge.
     alpha = saturate(alpha * in.state.x * smoothstep(0.0, 0.08, in.state.y) * (1.0 - in.state.y * in.state.y))
@@ -3291,13 +3479,13 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
     var light = apply_pbr_lighting(pbr).rgb;
     if mist {
         // Light that went in at one side comes out at the other, and that of the sun mixes with the sky's.
-        light = 2.8 * mix(vec3(dot(light, vec3(0.2126, 0.7152, 0.0722))), light, 0.6);
+        light = select(2.8, 1.75, sheet) * mix(vec3(dot(light, vec3(0.2126, 0.7152, 0.0722))), light, 0.6);
     }
     if lights.n_directional_lights > 0u {
         // Against the sun they light up.
         let sun = lights.directional_lights[0];
         let toward = saturate(dot(-to_eye, sun.direction_to_light));
-        light += sun.color.rgb * view.exposure * mix(0.3, 0.12, thick) * pow(toward, 6.0);
+        light += sun.color.rgb * view.exposure * select(mix(0.3, 0.12, thick), 1.0, sheet) * pow(toward, 6.0);
     }
     return through_air(sea.air, main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha)), in.world);
 }

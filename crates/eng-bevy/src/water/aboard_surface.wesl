@@ -13,7 +13,7 @@ import bevy_pbr::render::{
 import bevy_pbr::prepass::utils::prepass_depth;
 import super::super::cinema::{flats::{Flats, MOST_FLATS, faces, meets, shines}, through_air::{sky_light, through_air}};
 import super::swash::noise_at;
-import super::water::{SLATE, Foam, facing, foam, foam_color, glint_shape, sea, tile, unseen_tilt, water_mirrors};
+import super::water::{SLATE, Foam, facing, foam, foam_color, sea, smooth_glint, tile, unseen_tilt, water_mirrors};
 
 struct Deck {
     ship_from_render: mat4x4<f32>,
@@ -206,7 +206,7 @@ fn fragment(in: Seen) -> @location(0) vec4<f32> {
     // Little light reaches the hollows.
     let hollow = mix(1.0, saturate(0.72 + 0.5 * in.lump), smoothstep(0.2, 0.8, in.deep.y));
     pbr.diffuse_occlusion = vec3(hollow);
-    let bell = mix(glint_shape(pbr.N, to_eye, rough), 1.0, bubbles);
+    let bell = mix(smooth_glint(pbr.N, to_eye, rough), 1.0, bubbles);
     pbr.material.reflectance = vec3(0.354 * sqrt(bell));
     let square = max(dot(pbr.N, to_eye), 0.0001);
     let usual = F_AB(pbr.material.perceptual_roughness, square);

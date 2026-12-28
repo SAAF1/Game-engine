@@ -1,9 +1,10 @@
-//! Turns scanned skies into what the engine needs: a sharp background, a set of ever blurrier reflections and
+//! Turns scanned skies, and nights made from a formula, into what the engine needs: a sharp background, a set of ever blurrier reflections and
 //! the light for matte surfaces, all without the sun, and the sun's own strength and color as numbers.
 
 mod bc6h;
 mod cube;
 mod ktx2;
+mod night;
 
 use clap::Parser;
 use cube::{Cube, bearing_and_height, reflections};
@@ -31,8 +32,11 @@ struct Args {
 #[serde(deny_unknown_fields)]
 struct Recipe {
     name: String,
-    /// Where the scan comes from. The file must have the same name.
+    /// Where the scan comes from. The file must have the same name. Left out for one made here.
+    #[serde(default)]
     source: String,
+    /// Makes one instead of reading a scan. Needs `sun_elevation`, for the moon.
+    night: Option<night::Night>,
     /// How high the simulation's sun stands, in degrees. The sky is stretched a little to match.
     sun_elevation: Option<f32>,
     /// Sunlight on a surface facing it, and light from the sky alone on flat ground. Scans don't know either:
@@ -115,6 +119,11 @@ impl Scan {
     }
 }
 
+/// A night is so dark that one digit after the point says nothing.
+fn nits_text(nits: f32) -> String {
+    if nits < 10.0 { format!("{nits:.5}") } else { format!("{nits:.1}") }
+}
+
 fn lum(c: Vec3) -> f32 {
     c.dot(Vec3::new(0.2126, 0.7152, 0.0722))
 }
@@ -137,10 +146,17 @@ const HAZE: f32 = 0.05;
 const MOST_STRETCH: f32 = 16.0;
 
 fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
-    let file = recipe.source.rsplit('/').next().unwrap_or_default();
-    let path = args.from.join(file);
-    let mut scan = Scan::load(&path)
-        .map_err(|e| format!("{e}\ndownload it with: curl --create-dirs -o {} {}", path.display(), recipe.source))?;
+    let mut scan = match (&recipe.night, recipe.sun_elevation) {
+        (Some(night), Some(elevation)) => night.scan(elevation.to_radians()),
+        (Some(_), None) => return Err("a night needs a sun_elevation, for its moon".into()),
+        (None, _) => {
+            let file = recipe.source.rsplit('/').next().unwrap_or_default();
+            let path = args.from.join(file);
+            Scan::load(&path).map_err(|e| {
+                format!("{e}\ndownload it with: curl --create-dirs -o {} {}", path.display(), recipe.source)
+            })?
+        }
+    };
     let (turn, scan_sun) = scan.sun();
     scan.develop(recipe);
     let wanted = recipe.sun_elevation.map(f32::to_radians);
@@ -235,20 +251,20 @@ fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
     let numbers = |v: Vec3| format!("({:.4}, {:.4}, {:.4})", v.x, v.y, v.z);
     let sun_color = sunlight / lum(sunlight).max(1e-9);
     let sun = recipe.sun_elevation.map_or("None".to_string(), |elevation| {
-        format!("Some((elevation: {elevation:.2}, lux: {:.0}, color: {}))", recipe.sun_lux, numbers(sun_color))
+        format!("Some((elevation: {elevation:.2}, lux: {}, color: {}))", recipe.sun_lux, numbers(sun_color))
     });
     let text = format!(
         "// Written by `cargo run --release -p sky-cooker`. Change tools/sky-cooker/skies.ron instead.\n(\n    \
          source: \"{}\",\n    \
-         // Lux on flat ground from the sky alone: {:.0}. The scan's brightest spot was at {:.1} degrees.\n    \
+         // Lux on flat ground from the sky alone: {}. The scan's brightest spot was at {:.1} degrees.\n    \
          sun: {sun},\n    \
-         // cd/m2 for a 1 in the files.\n    nits: {:.1},\n    \
+         // cd/m2 for a 1 in the files.\n    nits: {},\n    \
          background: \"{name}.background.ktx2\",\n    reflections: \"{name}.reflections.ktx2\",\n    \
          diffuse: \"{name}.diffuse.ktx2\",\n)\n",
-        recipe.source,
+        if recipe.night.is_some() { "made by tools/sky-cooker/src/night.rs" } else { &recipe.source },
         recipe.sky_lux,
         scan_sun.to_degrees(),
-        average * nits,
+        nits_text(average * nits),
         name = recipe.name,
     );
     let save = |kind: &str, bytes: &[u8]| {

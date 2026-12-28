@@ -24,7 +24,7 @@ use std::path::Path;
 pub const KEYS: [&str; 14] = [
     "Space       next stop of the tour (B: back)",
     "C           stay with her, or fly freely while she sails on",
-    "L           light: sunset, morning, noon, grey day",
+    "L           light: sunset, morning, noon, grey day, night",
     "P           picture: smooth, beautiful, max, every pixel",
     "X           leave out one effect, to see what it does",
     "T           wet or dry",
@@ -38,7 +38,7 @@ pub const KEYS: [&str; 14] = [
     "H           hide or show this. Escape twice: quit",
 ];
 
-const LIGHTS: [Light; 4] = [Light::Sunset, Light::Morning, Light::Noon, Light::Overcast];
+const LIGHTS: [Light; 5] = [Light::Sunset, Light::Morning, Light::Noon, Light::Overcast, Light::Night];
 
 /// How much the picture may cost.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -101,6 +101,7 @@ impl Shown {
             Light::Morning => "morning",
             Light::Noon => "noon",
             Light::Overcast => "grey day",
+            Light::Night => "night",
         }
     }
 
@@ -453,7 +454,7 @@ mod tests {
     #[test]
     fn every_key_goes_around() {
         let mut light = Light::Sunset;
-        for _ in 0..4 {
+        for _ in LIGHTS {
             light = after(&LIGHTS, light);
         }
         assert_eq!(light, Light::Sunset);

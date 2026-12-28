@@ -162,7 +162,7 @@ fn sky_and_sun_agree(turn: f32) {
 
 #[test]
 fn the_sky_turns_to_the_sun() {
-    for light in [Light::Noon, Light::Morning, Light::Sunset] {
+    for light in [Light::Noon, Light::Morning, Light::Sunset, Light::Night] {
         let to_sun = -sun_direction(light).normalize();
         let height = to_sun.y;
         let in_sky = Vec3::new(0.0, height, -(1.0 - height * height).sqrt());

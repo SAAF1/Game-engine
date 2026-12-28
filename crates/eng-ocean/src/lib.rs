@@ -4,6 +4,7 @@ pub mod basin;
 mod buoyancy;
 mod chop;
 mod gerstner;
+pub mod lumps;
 mod many;
 mod spectrum;
 
