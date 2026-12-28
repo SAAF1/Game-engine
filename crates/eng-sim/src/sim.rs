@@ -131,8 +131,9 @@ impl<P: PhysicsApi> Runner<P> {
                 lowest = Some(lowest.map_or(low.y, |lowest: f64| lowest.min(low.y)));
             }
             meetings.push(Meeting::of(&body));
-            let mask = models.get(&object.name).and_then(|model| model.interior_mask.as_ref());
-            let holder = object.loose.as_ref().map(|loose| Holder::new(loose, &body.shape, mask)).transpose();
+            let model = models.get(&object.name);
+            let (mask, holes) = (model.and_then(|m| m.interior_mask.as_ref()), model.map_or(&[][..], |m| &m.holes));
+            let holder = object.loose.as_ref().map(|loose| Holder::new(loose, &body.shape, mask, holes)).transpose();
             loose.push(holder.map_err(|message| fail(format!("`loose`: {message}")))?);
             let body = physics.add_body(&body).map_err(|e| fail(e.to_string()))?;
             for ladder in &object.ladders {

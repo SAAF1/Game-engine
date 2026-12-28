@@ -31,6 +31,9 @@ pub struct AssetManifest {
     pub float: Option<HullFloat>,
     /// Closed volume that water must not be drawn in.
     pub interior_mask: Option<MaskMesh>,
+    /// Where water gets through walls that `colliders` shows as shut, such as ports and scuppers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holes: Vec<Hole>,
     /// Named points such as `cannon_starboard_01` or `helm`. Forward is -Z.
     pub sockets: Vec<Socket>,
 }
@@ -71,6 +74,24 @@ impl MaskMesh {
             let n = (b - a).cross(c - a);
             (n.y != 0.0).then(|| (a.y - ((x - a.x) * n.x + (z - a.z) * n.z) / n.y, n.y.signum()))
         })
+    }
+}
+
+/// A box without walls, in the model's own space. It has to reach from the inside to the outside.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Hole {
+    pub middle: Vec3,
+    pub half: Vec3,
+}
+
+impl Hole {
+    pub fn check(&self) -> Result<(), String> {
+        let good = self.middle.is_finite() && self.half.is_finite() && self.half.cmpgt(Vec3::ZERO).all();
+        if good { Ok(()) } else { Err("a hole needs finite numbers and a size above 0".into()) }
+    }
+
+    pub fn contains(&self, at: Vec3) -> bool {
+        (at - self.middle).abs().cmplt(self.half).all()
     }
 }
 

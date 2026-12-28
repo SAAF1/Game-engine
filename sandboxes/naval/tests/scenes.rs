@@ -75,6 +75,7 @@ fn hull_model(name: &str, extra: Option<(Pose, Shape)>) -> AssetManifest {
                 [0, 6, 4],
             ],
         }),
+        holes: Vec::new(),
         sockets: vec![Socket {
             name: "cannon_starboard_01".into(),
             // A quarter turn to the right, so that forward (-Z) becomes +X.

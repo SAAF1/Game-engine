@@ -12,7 +12,7 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 - `Frame::lost` names what fell out of the world: 50 m below the lowest fixed thing. The game decides what happens then.
 - `fake::FakeSim` plays **any** scenario with scripted motion: the hull rocks, everything rides along stiffly, people walk, balls fly. Nothing collides and `impacts` is always empty.
 - `Object::loose` lets an object hold water ([`eng_ocean::pieces`](../eng-ocean/README.md)). It is off unless a scenario says `loose: ()`.
-  - The collision shape and the interior mask of the model say what is wall, room and sea, to half a 20 cm cell: a floor can be 10 cm off, and a thinner opening may be shut. Openings that the shape doesn't have go in `holes`.
+  - The collision shape and the interior mask of the model say what is wall, room and sea, to half a 20 cm cell: a floor can be 10 cm off, and a thinner opening may be shut. Openings that the shape doesn't have are the `holes` of the model file, which the [cooker](../../tools/cooker/README.md#ships) finds, and any `holes` that the scenario adds.
   - The sea comes in where it stands higher than an edge. A side that meets moving water, or comes down on it, piles it up, and what is fast enough leaps over. In two storms on the test hull that throws 0.8 and 4.7 m³ on board in a minute, and today's drawn waves 2.1 and 2.2 m³. The numbers that decide it are chosen for that, not measured.
   - The water pushes back on the object one step later, so all of it (`most`) may weigh no more than the object.
   - `Sim::loose` shows it, `Runner::pour` puts more in. What leaves is in `Tank::left`, and nobody picks it up yet.

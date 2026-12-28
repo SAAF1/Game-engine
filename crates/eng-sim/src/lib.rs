@@ -18,7 +18,8 @@ pub use metrics::{
 pub use players::replay;
 pub use sim::{Buoyancy, Flight, Runner, Sim, Target};
 
-pub use loose::{Hole, Loose};
+pub use eng_assets::Hole;
+pub use loose::Loose;
 
 pub(crate) use load::{load_models, read_ron};
 

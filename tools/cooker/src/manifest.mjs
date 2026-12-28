@@ -19,7 +19,7 @@ function hull(points) {
   return `((position: ${vector(middle)}, ${STILL}), Hull(points: [${points.map((p) => vector(p.map((v, k) => v - middle[k]))).join(', ')}]))`;
 }
 
-function shipText({ shapes, center, float, mask, sockets }) {
+function shipText({ shapes, center, float, mask, holes, sockets }) {
   const deep = '        ';
   return `    colliders: Compound(parts: ${list(shapes.map((s) => hull(s.points)), '    ')}),
     center_of_mass: ${vector(center)},
@@ -31,6 +31,7 @@ ${float.slices ? `        slices: (bow: ${number(float.slices.bow)}, stern: ${nu
         vertices: [${mask.vertices.map(vector).join(', ')}],
         triangles: [${mask.triangles.map((t) => `(${t.join(', ')})`).join(', ')}],
     ),
+    holes: ${list(holes.map((h) => `(middle: ${vector(h.middle)}, half: ${vector(h.half)})`), '    ')},
     sockets: ${list(sockets.map((s) => `(name: ${text(s.name)}, pose: (position: ${vector(s.at)}, rotation: ${vector(s.rotation)}))`), '    ')},`;
 }
 

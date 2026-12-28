@@ -1,20 +1,36 @@
 //! Loose water in the public test ship, a real hull with rails, a hatch and a hold.
 
+use eng_assets::AssetManifest;
 use eng_core::*;
 use eng_ocean::pieces::{Form, Put};
 use eng_sim::*;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-/// In calm water, unless `sea` is another file. `loose` is written as in a scenario, or empty.
+const MODEL: &str = "assets/cooked/test_ship/test_ship";
+
+/// In calm water, unless `sea` is another file. `loose` is written as in a scenario, or empty. The holes that her model
+/// lists are shut.
 fn ship(name: &str, sea: &str, height: f64, loose: &str) -> Sim {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let root = root.to_str().unwrap();
+    let mut model = AssetManifest::load(&root().join(format!("{MODEL}.model.ron"))).unwrap();
+    model.holes.clear();
+    let shut = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    std::fs::write(shut.with_extension("model.ron"), ron::to_string(&model).unwrap()).unwrap();
+    with_model(name, sea, height, loose, &shut)
+}
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn with_model(name: &str, sea: &str, height: f64, loose: &str, model: &Path) -> Sim {
+    let root = root();
+    let (root, model) = (root.to_str().unwrap(), model.to_str().unwrap());
     let text = format!(
         "#![enable(implicit_some)]
         (seed: 1, duration: 60.0, sea: \"{root}/scenarios/{sea}\", objects: [(name: \"hull\", body: (kind: Dynamic,
         layer: Hull, shape: FromModel, pose: (position: (0.0, {height:?}, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)),
         motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 344723.0, center_of_mass: None, friction: 0.8,
-        restitution: 0.0, continuous: false), float: None, model: \"{root}/assets/cooked/test_ship/test_ship\", {loose})],
+        restitution: 0.0, continuous: false), float: None, model: \"{model}\", {loose})],
         characters: [], events: [], cameras: [], shots: [])"
     );
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.scenario.ron"));
@@ -85,6 +101,24 @@ fn only_what_is_open_lets_water_through() {
     }
 }
 
+/// Her model lists six ports and nine scuppers in each side, which are where the drawn planks have gaps and the deck ends.
+#[test]
+fn the_holes_in_the_model_are_open() {
+    let sim = with_model("ports", "calm.sea.ron", 0.0, "loose: ()", &root().join(MODEL));
+    let model = AssetManifest::load(&root().join(format!("{MODEL}.model.ron"))).unwrap();
+    assert_eq!(model.holes.len(), 30);
+    let tank = sim.loose("hull").unwrap();
+    let low: Vec<_> = tank.doors().iter().map(|door| tank.middle(door.inside)).filter(|at| at.y < 2.35).collect();
+    for hole in &model.holes {
+        let wide = eng_sim::Hole { half: hole.half + 0.2, ..*hole };
+        assert!(low.iter().any(|at| wide.contains(*at)), "{hole:?} is shut");
+    }
+    for at in low {
+        let inside = |hole: &eng_sim::Hole| eng_sim::Hole { half: hole.half + 0.2, ..*hole }.contains(at);
+        assert!(model.holes.iter().any(inside), "an opening at {at}");
+    }
+}
+
 const HOLES: &str = "loose: (holes: [
     (middle: (4.1, 1.7, 2.0), half: (0.8, 0.15, 0.3)), (middle: (-4.1, 1.7, 2.0), half: (0.8, 0.15, 0.3)),
     (middle: (4.1, 1.7, -2.0), half: (0.8, 0.15, 0.3)), (middle: (-4.1, 1.7, -2.0), half: (0.8, 0.15, 0.3)),
@@ -110,14 +144,14 @@ fn what_comes_over_the_rail_stays_unless_there_are_holes() {
 /// The crests stay below the rail, but where they strike they leap over it. Twice the same, to the last bit.
 #[test]
 fn a_storm_throws_water_over_the_rail() {
-    let storm = || {
-        let mut sim = ship("storm", "storm.sea.ron", 0.0, "loose: ()");
-        run(&mut sim, 40.0);
+    let storm = |name: &str| {
+        let mut sim = ship(name, "storm.sea.ron", 0.0, "loose: ()");
+        run(&mut sim, 70.0);
         (aboard(&sim), sim.loose("hull").unwrap().check(), pose(&sim))
     };
     let (once, again) = std::thread::scope(|scope| {
-        let other = scope.spawn(storm);
-        (storm(), other.join().unwrap())
+        let other = scope.spawn(|| storm("storm_again"));
+        (storm("storm"), other.join().unwrap())
     });
     assert!((20.0..10_000.0).contains(&once.0), "{} l", once.0);
     assert_eq!(once, again);
