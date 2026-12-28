@@ -5,7 +5,8 @@
 //! Bevy has `MainPassResolutionOverride` for this, but its ambient occlusion doesn't know about it.
 
 use super::{
-    last::OneLastStep,
+    finish::Finish,
+    last::{self, Glow, LastSteps, TakenGlow, Toned, TonesReady},
     rain::{RainInJoin, draw_rain},
 };
 use crate::scene::SceneCamera;
@@ -33,7 +34,7 @@ use bevy::{
         sync_component::{SyncComponent, SyncComponentPlugin},
         sync_world::RenderEntity,
         texture::{CachedTexture, TextureCache},
-        view::{ExtractedView, ViewTarget},
+        view::{ColorGrading, ExtractedView, ViewTarget},
     },
     window::PrimaryWindow,
 };
@@ -48,8 +49,7 @@ pub struct Joined {
     pub share: f32,
     /// See [`SkipEmptyPass`].
     skip: bool,
-    /// See [`OneLastStep`].
-    one_step: bool,
+    pub(super) steps: LastSteps,
     /// Start again, because the last pictures have nothing to do with the next one.
     pub fresh: bool,
 }
@@ -59,9 +59,9 @@ pub struct Joined {
 pub struct Joining {
     pub(super) scene: Entity,
     skip: bool,
-    /// See [`OneLastStep`].
-    pub(super) one_step: bool,
-    fresh: bool,
+    pub(super) steps: LastSteps,
+    pub(super) toned: Toned,
+    pub(super) fresh: bool,
     work: JoinWork,
 }
 
@@ -117,10 +117,12 @@ pub struct Shifted(pub RenderTarget);
 
 /// The same in the render world.
 #[derive(Component, Clone, Copy)]
-pub struct Shifting;
+pub struct Shifting {
+    pub(super) toned: Toned,
+}
 
 impl SyncComponent<RenderApp> for Joined {
-    type Target = (Joining, Histories);
+    type Target = (Joining, Histories, TakenGlow, Glow, TonesReady);
 }
 
 impl SyncComponent<RenderApp> for Shifted {
@@ -163,7 +165,7 @@ pub fn split(
     target: Option<&RenderTarget>,
     order: isize,
     share: f32,
-    (SkipEmptyPass(skip), OneLastStep(one_step)): (SkipEmptyPass, OneLastStep),
+    (SkipEmptyPass(skip), steps): (SkipEmptyPass, LastSteps),
 ) -> Entity {
     let target = target.cloned().unwrap_or_default();
     commands.entity(scene).insert((
@@ -187,7 +189,7 @@ pub fn split(
     ));
     commands
         .spawn((
-            Joined { scene, share, skip, one_step, fresh: true },
+            Joined { scene, share, skip, steps, fresh: true },
             Camera2d,
             Camera {
                 order,
@@ -247,22 +249,27 @@ fn fit(
     }
 }
 
+type Finished =
+    (RenderEntity, &'static Joined, Option<&'static Tonemapping>, Option<&'static ColorGrading>, Has<Finish>);
+
 fn extract(
     mut commands: Commands,
-    cameras: Extract<Query<(RenderEntity, &Joined)>>,
+    cameras: Extract<Query<Finished>>,
     scenes: Extract<Query<RenderEntity, With<Shifted>>>,
     work: Extract<Res<JoinWork>>,
 ) {
-    for (camera, joined) in &cameras {
+    for (camera, joined, tones, grade, grain) in &cameras {
         let Ok(scene) = scenes.get(joined.scene) else { continue };
+        let toned = Toned::of(joined.steps, tones, grade, grain);
         commands.entity(camera).insert(Joining {
             scene,
             skip: joined.skip,
-            one_step: joined.one_step,
+            steps: joined.steps,
+            toned,
             fresh: joined.fresh,
             work: **work,
         });
-        commands.entity(scene).insert(Shifting);
+        commands.entity(scene).insert(Shifting { toned });
     }
 }
 
@@ -316,13 +323,20 @@ pub struct Histories {
     drawn: AtomicBool,
 }
 
-#[derive(Resource, Clone)]
+impl Histories {
+    /// The light of the picture that this frame built up, dimmed as in `join.wesl`.
+    pub(super) fn written(&self) -> Option<&TextureView> {
+        self.drawn.load(Ordering::Relaxed).then(|| &self.pictures[self.turn].default_view)
+    }
+}
+
+#[derive(Resource)]
 pub(super) struct Pipeline {
-    /// The same, with the veils of the rain before it.
-    with_rain: CachedRenderPipelineId,
-    /// What `join.wesl` imports for it. It has to stay loaded.
-    _rain: Handle<Shader>,
-    id: CachedRenderPipelineId,
+    /// Without rain, and with the grey of far rain before everything.
+    made: Vec<(Toned, [CachedRenderPipelineId; 2])>,
+    shader: Handle<Shader>,
+    /// What `join.wesl` imports. They have to stay loaded.
+    _imported: [Handle<Shader>; 2],
     layout: BindGroupLayoutDescriptor,
     sampler: Sampler,
     depth_sampler: Sampler,
@@ -337,8 +351,8 @@ fn prepare(
     assets: Res<AssetServer>,
     device: Res<RenderDevice>,
     mut textures: ResMut<TextureCache>,
-    pipeline: Option<Res<Pipeline>>,
-    mut cameras: Query<(Entity, &ViewTarget, Option<&mut Histories>), With<Joining>>,
+    mut pipeline: Option<ResMut<Pipeline>>,
+    mut cameras: Query<(Entity, &Joining, &ViewTarget, Option<&mut Histories>)>,
 ) {
     if pipeline.is_none() {
         let picture = |filterable| texture_2d(TextureSampleType::Float { filterable });
@@ -358,34 +372,32 @@ fn prepare(
                 ),
             ),
         );
-        let target = |format| Some(ColorTargetState { format, blend: None, write_mask: ColorWrites::ALL });
-        let shader = load_embedded_asset!(assets.as_ref(), "join.wesl");
-        let queue = |rain: Option<BindGroupLayoutDescriptor>| {
-            pipelines.queue_render_pipeline(RenderPipelineDescriptor {
-                label: Some("join".into()),
-                layout: vec![rain.clone().unwrap_or_default(), layout.clone()],
-                vertex: whole_picture.to_vertex_state(),
-                fragment: Some(FragmentState {
-                    shader: shader.clone(),
-                    shader_defs: rain.is_some().then(|| "RAIN".into()).into_iter().collect(),
-                    targets: vec![target(HDR), target(HDR), target(NEAREST)],
-                    ..default()
-                }),
-                ..default()
-            })
-        };
-        let id = queue(None);
-        let with_rain = queue(Some(super::rain::layout()));
-        let _rain = load_embedded_asset!(assets.as_ref(), "rain.wesl");
         let sampler = device.create_sampler(&SamplerDescriptor {
             mag_filter: FilterMode::Linear,
             min_filter: FilterMode::Linear,
             ..default()
         });
-        let depth_sampler = device.create_sampler(&SamplerDescriptor::default());
-        commands.insert_resource(Pipeline { id, with_rain, layout, sampler, depth_sampler, _rain });
+        commands.insert_resource(Pipeline {
+            made: vec![],
+            shader: load_embedded_asset!(assets.as_ref(), "join.wesl"),
+            _imported: [
+                load_embedded_asset!(assets.as_ref(), "rain.wesl"),
+                load_embedded_asset!(assets.as_ref(), "tones.wesl"),
+            ],
+            layout,
+            sampler,
+            depth_sampler: device.create_sampler(&SamplerDescriptor::default()),
+        });
     }
-    for (camera, target, old) in &mut cameras {
+    for (_, &Joining { toned, .. }, ..) in &cameras {
+        let Some(pipeline) = &mut pipeline else { break };
+        if pipeline.of(toned).is_none() {
+            let made =
+                [false, true].map(|rain| pipelines.queue_render_pipeline(pipeline.with(toned, rain, &whole_picture)));
+            pipeline.made.push((toned, made));
+        }
+    }
+    for (camera, _, target, old) in &mut cameras {
         let size = target.main_texture().size();
         let mut texture = |label, format| {
             textures.get(
@@ -424,13 +436,39 @@ fn prepare(
     }
 }
 
+impl Pipeline {
+    fn of(&self, toned: Toned) -> Option<[CachedRenderPipelineId; 2]> {
+        self.made.iter().find(|(of, _)| *of == toned).map(|(_, made)| *made)
+    }
+
+    fn with(&self, toned: Toned, rain: bool, whole_picture: &FullscreenShader) -> RenderPipelineDescriptor {
+        let target = |format| Some(ColorTargetState { format, blend: None, write_mask: ColorWrites::ALL });
+        let mut layout = vec![if rain { super::rain::layout() } else { default() }, self.layout.clone()];
+        layout.extend((toned != Toned::Later).then(last::layout));
+        let mut shader_defs = toned.defs();
+        shader_defs.extend(rain.then(|| "RAIN".into()));
+        RenderPipelineDescriptor {
+            label: Some("join".into()),
+            layout,
+            vertex: whole_picture.to_vertex_state(),
+            fragment: Some(FragmentState {
+                shader: self.shader.clone(),
+                shader_defs,
+                targets: vec![target(HDR), target(HDR), target(NEAREST)],
+                ..default()
+            }),
+            ..default()
+        }
+    }
+}
+
 pub(super) const HDR: TextureFormat = TextureFormat::Rgba16Float;
 /// Two depths and nothing else, because this is as large as the finished picture. Half as many digits as a depth are enough
 /// to tell whether something was as far away to 4%: they run out tens of kilometres from the eye.
 pub(super) const NEAREST: TextureFormat = TextureFormat::Rg16Float;
 
 pub(super) fn join(
-    view: ViewQuery<(&ViewTarget, &Joining, &Histories)>,
+    view: ViewQuery<(&ViewTarget, &Joining, &Histories, Option<&TonesReady>)>,
     scenes: Query<(&ViewTarget, &ViewPrepassTextures, &TemporalJitter)>,
     pipeline: Option<Res<Pipeline>>,
     pipelines: Res<PipelineCache>,
@@ -438,10 +476,16 @@ pub(super) fn join(
     rain: RainInJoin,
     mut ctx: RenderContext,
 ) {
-    let (target, joining, histories) = view.into_inner();
-    let Some(pipeline) = pipeline else { return };
-    let (Some(ready), Ok((scene, prepass, jitter))) =
-        (pipelines.get_render_pipeline(pipeline.id), scenes.get(joining.scene))
+    let (target, joining, histories, tones) = view.into_inner();
+    let Some((pipeline, [plain, with_rain])) = pipeline.and_then(|made| made.of(joining.toned).map(|ids| (made, ids)))
+    else {
+        return;
+    };
+    let tones = tones.filter(|_| joining.toned != Toned::Later).map(|TonesReady(tones)| tones);
+    if joining.toned != Toned::Later && tones.is_none() {
+        return;
+    }
+    let (Some(ready), Ok((scene, prepass, jitter))) = (pipelines.get_render_pipeline(plain), scenes.get(joining.scene))
     else {
         return;
     };
@@ -474,7 +518,7 @@ pub(super) fn join(
         Some(RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: Operations::default() })
     };
     let rain = rain.ready(joining.scene, &mut ctx);
-    let veil = rain.as_ref().filter(|rain| rain.veils()).and(pipelines.get_render_pipeline(pipeline.with_rain));
+    let veil = rain.as_ref().filter(|rain| rain.veils()).and(pipelines.get_render_pipeline(with_rain));
     let empty = ctx.render_device().create_bind_group(
         "join without rain",
         &pipelines.get_bind_group_layout(&BindGroupLayoutDescriptor::default()),
@@ -496,9 +540,15 @@ pub(super) fn join(
         _ => pass.set_bind_group(0, &empty, &[]),
     }
     pass.set_bind_group(1, &bindings, &[]);
+    if let Some(tones) = tones {
+        pass.set_bind_group(2, tones, &[]);
+    }
     pass.draw(0..3, 0..1);
     histories.drawn.store(true, Ordering::Relaxed);
     if let Some(rain) = &rain {
+        if tones.is_some() {
+            pass.set_bind_group(1, &empty, &[]);
+        }
         draw_rain(rain, veil.is_none(), &mut pass);
     }
 }
