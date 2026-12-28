@@ -252,8 +252,7 @@ type Overhead<'w> =
     (Option<Res<'w, LitFromAbove>>, Option<Res<'w, Roofs>>, Option<Res<'w, Eye>>, Option<Res<'w, Origin>>);
 
 pub(super) fn remember(
-    mut news: MessageReader<MakeWet>,
-    things: Query<&GlobalTransform>,
+    (mut news, things): (MessageReader<MakeWet>, Query<&GlobalTransform>),
     mut places: ResMut<WetPlaces>,
     frame: Option<Res<CurrentFrame>>,
     (rain, rainy): (Option<Res<Rain>>, Query<&Rainy>),
