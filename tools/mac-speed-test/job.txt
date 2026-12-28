@@ -1,4 +1,4 @@
-job 71-new-water-really-on
+job 72-large-ships-where-the-time-goes
 commit 401167fe719750cff42183c1a45785a89860fd32
-note My mistake: jobs 68 and 69 lacked a switch, so both drew the OLD water the whole time. This one draws the new water in every line. Your notes on job 68's pictures are therefore about the old water; thank you, they're still useful. Please look at the new water in the same way: does it lie on the deck, does it FALL DOWN THE HATCH, does it blink, squares, holes, haze? Please compare pictures at the same moments (about 9, 19 and 28 s of the ride) with job 68's. The log says "loose water needs a scene with a sea and a look" if it is still not drawn.
-scenarios/storm_loose.scenario.ron --loose --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test i
+note Same program as job 71, so nothing to build. Four large ships with 800 men each: how the main thread's time splits by stage. No pictures needed beyond one of the whole scene.
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test h
