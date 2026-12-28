@@ -24,6 +24,26 @@ The sailing game is the fourth customer. If only it wants something, it goes int
 | **Sound, controls and weather exist as crates, but the window uses none of them.** | Anything that can be played |
 | **Some engine parts are shaped like a ship.** `Push` is steered by a `Helm` with a stern and steadied by `Sails`, and one collision layer is called `Hull`. | Not blocking, but a sign. Rename or generalise when touched. |
 
+## The whole engine, as systems
+Where each one stands, so that this plan isn't mistaken for all of the work. "Works" means in pictures or tests, not in a finished game.
+
+| System | Today | Next |
+|---|---|---|
+| **Light** | Sun, sky, shadows, haze, lamps, rain, night. | Light that bounces, so rooms and shade look right. First version unfinished (L5 in [Milestone 2](SPEC-M2-one-breathtaking-scene.md)). |
+| **Surfaces** | Wood, metal, cloth and skin, with wear and wetness. | Bricks 4 and 5: each surface knows what it is made of and has an inside. |
+| **Solid things** | Fall, float, collide, stack. | Bricks 2 and 3: come and go, hinges, wheels, ropes. |
+| **Breaking** | Only a painted hole. | Bricks 4 to 6. |
+| **Water, smoke** | Good enough, and parked. | Again with a better model ([LATER.md](../LATER.md)). |
+| **Wind, cloth, weather** | Wind is worked out, but moves nothing yet. | Cloth, ropes and sails that move in it (Milestone 4). |
+| **Fire** | Flashes only. | Spreads by material, after brick 4. |
+| **People** | Walk, climb, crouch, in crowds. All much alike. | Hold, carry, swim, fall limp. Variety. |
+| **Minds** | Follow orders. | Decide for themselves, through brick 1's door. |
+| **Sound, controls** | Built and tested, not connected to the window. | Connect them. |
+| **Menus** | Nothing. | Milestone 3, G7. |
+| **Worlds** | One place, loaded at once. | Large land that loads as you move (Milestone 6). |
+| **Rules and saving** | Physics can be saved, a whole game can't. | Brick 1. |
+| **Speed** | Measured on the real Mac. | 60 FPS with thousands of people. |
+
 ## The bricks, in order
 Each uses the ones before it. Each is useful alone, so stopping after any of them wastes nothing.
 
