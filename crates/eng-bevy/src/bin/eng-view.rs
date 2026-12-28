@@ -7,7 +7,7 @@ use eng_bevy::{
     bench_physics,
     options::SceneOptions,
     view::{CONTROLS, ViewSettings, view},
-    water::liquid,
+    water::{beads, liquid},
 };
 use eng_sim::{Sim, SimApi, fake::FakeSim};
 use std::{
@@ -92,6 +92,9 @@ fn main() -> AppExit {
     }
     if let Some(report) = benchmark.as_deref().filter(|_| mac_test == Some(Part::X)) {
         return without_window(report, |line| liquid::timing::measure(size, minutes, line));
+    }
+    if let Some(report) = benchmark.as_deref().filter(|_| mac_test == Some(Part::Y)) {
+        return without_window(report, |line| beads::timing::measure(size, minutes, line));
     }
     // It lives as long as the program anyway.
     let part = mac_test;

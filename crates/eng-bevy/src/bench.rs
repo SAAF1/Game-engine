@@ -144,6 +144,9 @@ pub enum Part {
     /// No scene and no window: water of pieces that push on each other, 50,000 to 400,000 of them. See
     /// [`crate::water::liquid::timing`].
     X,
+    /// No scene and no window: 10,000 and 15,000 pieces of water drawn as beads joined to one skin, each pass by
+    /// itself. See [`crate::water::beads::timing`].
+    Y,
 }
 
 /// Rounds of a [`Part`].

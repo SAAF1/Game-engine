@@ -2,6 +2,7 @@
 
 mod aboard;
 mod aboard_surface;
+pub mod beads;
 mod blows;
 mod breaker;
 mod chop;

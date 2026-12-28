@@ -313,7 +313,7 @@ impl Liquid {
     }
 }
 
-fn read(device: &Device, queue: &Queue, from: &Buffer, size: u64) -> Vec<u8> {
+pub(crate) fn read(device: &Device, queue: &Queue, from: &Buffer, size: u64) -> Vec<u8> {
     let to = device.create_buffer(&BufferDescriptor {
         label: Some("read"),
         size,
