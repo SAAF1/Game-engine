@@ -680,3 +680,35 @@ Job 51, bigger ships (5fa88682)
 - Part 1, battle_four_ships today, 2560x1440 Medium: 22.14 ms (21.45 to 22.68). Without men 3.18 ms less, 100 men 3.31 less, 1280 x 720 5.02 less. Every man kept up to date, seen or not: 0.44 ms more. No climb within its 43 s.
 - No errors, no heat, no swap, no hangs.
 - For the next try I have a clock ready that compares the scene's time with real time, so slow motion becomes a number.
+
+Job 52, loose water on the processor (cfef82e3)
+- All four check numbers are the expected ones, in both parts and also with four at once: 46333aed01291824, d0715cfa8e6083e1, 0464bb4d17383930, a77da876e8a2012d. So this Mac calculates exactly the same as your server.
+- Against the limits in ONE-WATER.md (at most 3.5 ms for the 10 000 pieces, 5 for the 60 m3 hold, 6 for four ships at once), column "all":
+    0.2 m:  tray 2.91 PASSES; hold 8.14 and 8.15 MISSES by about 3.1; four at once: tray 2.99 and 3.06 passes, hold 8.58 and 8.56 misses.
+    0.25 m: tray 1.51 passes; hold 4.15 and 4.16 PASSES; four at once: tray 1.58, hold 4.37, both pass.
+  I read "four at once" as the time until all four are done; please check that.
+- "press" is about two thirds of the time everywhere (5.34 of 8.14).
+- The two parts agree within about 2 %, except the worst steps: 23.42 ms once in part 2 (hold 0.2 m, four at once), against 8.93 in part 1. One step of 1200; its 1 % column stays at 8.84. Probably something else on the Mac, but I can't show that.
+- Nothing else heavy ran (next was about 5 % of one core). No pictures taken, no window opened. No swap, no warnings about heat.
+- Water alone in a box: with ships, men and drawing beside it, the processor has less room. That is still unmeasured.
+
+The whole table, part 1:
+                                              pieces    full    all    1 %  worst   give  press   take  check number
+0.2 m, 2 l: 20 m3 in an open tray               9739    2846   2.91   3.25   3.33   0.46   1.90   0.55  46333aed01291824
+0.2 m, 2 l: 60 m3 in a closed room             30000    7599   8.14   8.55   8.76   1.14   5.34   1.67  d0715cfa8e6083e1
+0.2 m, 2 l: 20 m3 in an open tray, 4 at once    9739    2846   2.99   3.34   3.42   0.47   1.96   0.56  46333aed01291824
+0.2 m, 2 l: 60 m3 in a closed room, 4 at once   30000    7599   8.58   8.82   8.93   1.20   5.62   1.76  d0715cfa8e6083e1
+0.25 m, 4 l: 20 m3 in an open tray              4913    1652   1.51   1.77   1.86   0.24   1.00   0.26  0464bb4d17383930
+0.25 m, 4 l: 60 m3 in a closed room            15000    4050   4.15   4.36   4.45   0.58   2.77   0.80  a77da876e8a2012d
+0.25 m, 4 l: 20 m3 in an open tray, 4 at once    4913    1652   1.58   1.80   1.83   0.26   1.05   0.28  0464bb4d17383930
+0.25 m, 4 l: 60 m3 in a closed room, 4 at once   15000    4050   4.37   4.51   4.58   0.61   2.92   0.84  a77da876e8a2012d
+The whole table, part 2:
+                                              pieces    full    all    1 %  worst   give  press   take  check number
+0.2 m, 2 l: 20 m3 in an open tray               9739    2846   2.91   3.19   3.28   0.46   1.90   0.55  46333aed01291824
+0.2 m, 2 l: 60 m3 in a closed room             30000    7599   8.15   8.54   8.63   1.14   5.34   1.67  d0715cfa8e6083e1
+0.2 m, 2 l: 20 m3 in an open tray, 4 at once    9739    2846   3.06   3.35   3.41   0.48   2.00   0.58  46333aed01291824
+0.2 m, 2 l: 60 m3 in a closed room, 4 at once   30000    7599   8.56   8.84  23.42   1.20   5.60   1.76  d0715cfa8e6083e1
+0.25 m, 4 l: 20 m3 in an open tray              4913    1652   1.51   1.72   1.79   0.24   1.00   0.27  0464bb4d17383930
+0.25 m, 4 l: 60 m3 in a closed room            15000    4050   4.16   4.39   5.59   0.58   2.78   0.80  a77da876e8a2012d
+0.25 m, 4 l: 20 m3 in an open tray, 4 at once    4913    1652   1.58   1.80   1.84   0.26   1.05   0.28  0464bb4d17383930
+0.25 m, 4 l: 60 m3 in a closed room, 4 at once   15000    4050   4.37   4.77   5.17   0.61   2.92   0.84  a77da876e8a2012d
