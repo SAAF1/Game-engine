@@ -1,0 +1,10 @@
+The liquid alone, 4 steps for a picture, 393120 cells of 0.18 m, pieces of 0.1 m
+graphics: Apple M1 Pro
+drawn as plain balls at 2560 x 1440
+Milliseconds for each picture. Behind each, how much it varied.
+  pieces   move, orderly  move, mixed up    move, sorted            draw            both
+       1      0.51 ±0.01   (the cells alone)
+   50000      8.53 ±0.39      9.01 ±0.07      6.75 ±0.27      0.20 ±0.01      7.57 ±0.29
+  100000     15.15 ±0.22     17.38 ±0.10     12.94 ±0.71      0.32 ±0.00     14.15 ±0.51
+  200000     30.55 ±0.16     33.16 ±0.14     27.22 ±0.88      0.60 ±0.01     26.30 ±0.60
+  400000     59.68 ±0.15     66.88 ±0.18     54.75 ±0.95      1.40 ±0.00     53.97 ±0.73
