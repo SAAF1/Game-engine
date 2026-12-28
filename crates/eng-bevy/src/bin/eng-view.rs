@@ -77,6 +77,9 @@ struct Args {
     /// Stops to step through with the space bar while looking around: a `*.tour.ron`.
     #[arg(long, requires = "around")]
     tour: Option<PathBuf>,
+    /// Open on a Mac's built-in screen, even if another one is the main one. `--benchmark` always does.
+    #[arg(long)]
+    own_screen: bool,
 }
 
 fn size(text: &str) -> Result<(u32, u32), String> {
@@ -106,6 +109,7 @@ fn main() -> AppExit {
         in_line,
         from,
         camera,
+        own_screen,
     } = Args::parse();
     if upscaler == Upscaler::Metalfx {
         eprintln!("MetalFX isn't built in yet, so nothing was measured. Leave out --upscaler to measure without it");
@@ -146,7 +150,17 @@ fn main() -> AppExit {
         return match snapshot {
             Ok(snapshot) => {
                 let start = Some((snapshot.time, snapshot.eye));
-                open(ViewSettings { scene: snapshot.options(), start, from, camera, benchmark, around, tour, in_line })
+                open(ViewSettings {
+                    scene: snapshot.options(),
+                    start,
+                    from,
+                    camera,
+                    benchmark,
+                    around,
+                    tour,
+                    in_line,
+                    own_screen,
+                })
             }
             Err(error) => {
                 eprintln!("{error}");
@@ -154,7 +168,7 @@ fn main() -> AppExit {
             }
         };
     }
-    open(ViewSettings { scene, start: None, from, camera, benchmark, around, tour, in_line })
+    open(ViewSettings { scene, start: None, from, camera, benchmark, around, tour, in_line, own_screen })
 }
 
 fn measure_processor(scenario: &Path, report: &Path) -> AppExit {

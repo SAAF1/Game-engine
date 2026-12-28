@@ -27,11 +27,15 @@ use bevy::{
 use eng_core::{DQuat, DVec3, Pose};
 use eng_ocean::{GerstnerOcean, WaterSurface};
 use eng_sim::{Camera as View, Follow, Frame};
+use std::f64::consts::TAU;
 
 /// Metres above the water that the camera stays.
 const ABOVE_WATER: f64 = 0.45;
 const NEAREST: f64 = 0.4;
 const FURTHEST: f64 = 900.0;
+/// Up to so many metres from the point, the camera is aboard: it keeps its place on a rolling deck, or it would swing
+/// through the people beside it. From the second on it stays level, or a rolling ship would throw it far about.
+const ABOARD: [f64; 2] = [10.0, 30.0];
 
 /// Where the camera is, seen from the point it turns around.
 #[derive(Clone, Debug, PartialEq)]
@@ -39,7 +43,7 @@ struct Orbit {
     follow: Follow,
     /// In the space of what it follows.
     focus: DVec3,
-    /// Radians, from the heading of what it follows if that turns the camera too.
+    /// Radians, in the space of [`Orbit::held`].
     yaw: f64,
     pitch: f64,
     distance: f64,
@@ -52,13 +56,23 @@ fn heading(rotation: DQuat) -> f64 {
     back.x.atan2(back.z)
 }
 
+/// How far a camera looks up that is this way from what it looks at.
+fn pitch(away: DVec3) -> f64 {
+    -(away.y / away.length().max(1e-9)).clamp(-1.0, 1.0).asin()
+}
+
 impl Orbit {
     /// The same view, but from now on moving along with something else.
     fn moving_with(&self, follow: Follow, frame: &Frame) -> Self {
         let mut other = Self { follow, ..self.clone() };
         let (from, to) = (self.base(frame), other.base(frame));
         other.focus = to.point_to_local(from.point_to_world(self.focus));
-        other.yaw += heading(from.rotation) - heading(to.rotation);
+        let away = other.held(&to).inverse() * self.away(&from);
+        let turned = self.yaw + heading(from.rotation) - heading(to.rotation);
+        let more = away.x.atan2(away.z) - turned;
+        // Never once around, because the camera glides there.
+        other.yaw = turned + more - (more / TAU).round() * TAU;
+        other.pitch = pitch(away);
         other
     }
 
@@ -70,7 +84,7 @@ impl Orbit {
             follow: view.follow.clone(),
             focus: now.look_at,
             yaw: away.x.atan2(away.z),
-            pitch: -(away.y / distance).clamp(-1.0, 1.0).asin(),
+            pitch: pitch(away),
             distance,
             fov_deg: now.fov_deg,
         }
@@ -85,15 +99,25 @@ impl Orbit {
         }
     }
 
-    fn rotation(&self, base: &Pose) -> DQuat {
-        DQuat::from_rotation_y(heading(base.rotation) + self.yaw) * DQuat::from_rotation_x(self.pitch)
+    /// How what it follows turns the place of the camera.
+    fn held(&self, base: &Pose) -> DQuat {
+        let level = DQuat::from_rotation_y(heading(base.rotation));
+        let afar = (self.distance - ABOARD[0]) / (ABOARD[1] - ABOARD[0]);
+        base.rotation.slerp(level, afar.clamp(0.0, 1.0))
+    }
+
+    /// From the point to the camera, in the world.
+    fn away(&self, base: &Pose) -> DVec3 {
+        let turned = DQuat::from_rotation_y(self.yaw) * DQuat::from_rotation_x(self.pitch);
+        self.held(base) * turned * DVec3::Z * self.distance
     }
 
     fn eye(&self, frame: &Frame) -> Eye {
         let base = self.base(frame);
-        let rotation = self.rotation(&base);
-        let position = base.point_to_world(self.focus) + rotation * DVec3::Z * self.distance;
-        Eye { position, rotation, fov_deg: self.fov_deg }
+        let away = self.away(&base);
+        // Level, even aboard.
+        let rotation = DQuat::from_rotation_y(away.x.atan2(away.z)) * DQuat::from_rotation_x(pitch(away));
+        Eye { position: base.point_to_world(self.focus) + away, rotation, fov_deg: self.fov_deg }
     }
 
     /// Turns around the point.
@@ -107,13 +131,13 @@ impl Orbit {
         let base = self.base(frame);
         let stays = self.eye(frame).position;
         self.turn(by);
-        self.focus = base.point_to_local(stays - self.rotation(&base) * DVec3::Z * self.distance);
+        self.focus = base.point_to_local(stays - self.away(&base));
     }
 
     /// `by` is right, up and back in metres, seen from the camera.
     fn walk(&mut self, by: DVec3, frame: &Frame) {
         let base = self.base(frame);
-        let level = DQuat::from_rotation_y(heading(base.rotation) + self.yaw);
+        let level = DQuat::from_rotation_y(heading(self.eye(frame).rotation));
         self.focus += base.rotation.inverse() * (level * by);
     }
 
@@ -505,6 +529,19 @@ mod tests {
             assert!((eye.rotation * DVec3::X).y.abs() < 1e-9);
             assert!(eye.position.y > point.y, "a negative pitch looks down");
         }
+    }
+
+    #[test]
+    fn aboard_it_keeps_its_place_on_a_rolling_deck() {
+        let place = |roll, distance| {
+            let mut frame = frame();
+            frame.objects[0].value.rotation = DQuat::from_rotation_y(2.0) * DQuat::from_rotation_z(roll);
+            let eye = Orbit { distance, ..orbit(Follow::FollowPose("ship".into())) }.eye(&frame);
+            (frame.objects[0].value.point_to_local(eye.position), eye.position)
+        };
+        assert!(place(0.0, 9.0).0.distance(place(0.4, 9.0).0) < 1e-9);
+        // From outside, only the point rolls along.
+        assert!(place(0.0, 60.0).1.distance(place(0.4, 60.0).1) < 2.5);
     }
 
     #[test]

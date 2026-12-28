@@ -80,7 +80,7 @@ pub use beads::{LooseTrail, LooseWater};
 pub use blows::Moments;
 pub use held::{Below, Down, Loose};
 pub use pools::{Pour, Poured};
-pub use splash::{NoSplashes, Toss, Tossed};
+pub use splash::{NoSplashes, Toss, Tossed, WholeCards};
 
 pub struct WaterPlugin;
 

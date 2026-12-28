@@ -294,6 +294,16 @@ fn place_camera(
 /// Farther than anyone sees.
 const HORIZON: f32 = 100_000.0;
 
+/// Metres. A camera this near to the middle of someone's body or head would cut him open.
+const INSIDE: f32 = 0.5;
+
+/// Whether an eye is so near to someone that he would be drawn from within.
+fn within(eye: Vec3, feet: Vec3, turned: Quat) -> bool {
+    let up = turned * Vec3::Y;
+    let nearest = feet + up * (eye - feet).dot(up).clamp(0.3, 1.65);
+    eye.distance_squared(nearest) < INSIDE * INSIDE
+}
+
 /// Whether people that nobody sees cost anything.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub enum Crowd {
@@ -316,7 +326,7 @@ pub(crate) struct LeftOut;
 /// Hides people while neither they nor their shadows can be in the picture, and leaves them where they are: everything
 /// that moves with a man, about sixty bones, then costs nothing. The planks of a ship
 /// hide him too, see [`crate::walls`]. The view is taken a little wider, so that he is in place and moving before he
-/// comes into it.
+/// comes into it. Someone whom the camera is inside of is hidden as well, always.
 #[allow(clippy::type_complexity)]
 pub(crate) fn place_things(
     (frame, origin, status, crowd): (Res<CurrentFrame>, Res<Origin>, Res<SceneStatus>, Res<Crowd>),
@@ -349,7 +359,11 @@ pub(crate) fn place_things(
     let mut around = hulls.as_mut().filter(|_| planks).map(|hulls| hulls.around(ships)).unwrap_or_default();
     let everyone = frame.0.characters.iter().map(|now| (to_render(now.value.position, &origin), now.value.rotation));
     walls::ask_ahead(&mut around, everyone.map(|(at, turned)| (at, turned.as_quat())));
+    let eye = cameras.single().ok().map(|(eye, _)| eye.translation);
     let mut seen = |feet: Vec3, turned: Quat| {
+        if eye.is_some_and(|eye| within(eye, feet, turned)) {
+            return false;
+        }
         let Some((eye, view)) = &view else { return true };
         let (middle, radius) = (feet + Vec3::Y * 0.9, 2.5 + 0.1 * eye.distance(feet));
         let inside = view.reached(middle, radius, Vec3::ZERO);
@@ -431,6 +445,16 @@ mod tests {
             (eye.position.x, eye.fov_deg)
         };
         assert_eq!((at(0.0), at(1.0), at(9.0)), ((0.0, 40.0), (5.0, 50.0), (10.0, 60.0)));
+    }
+
+    #[test]
+    fn nobody_is_drawn_from_within() {
+        let eye = Vec3::new(0.0, 1.6, 0.0);
+        let at = |x: f32, y: f32, lean: f32| within(eye, Vec3::new(x, y, 0.0), Quat::from_rotation_z(lean));
+        assert!(at(0.0, 0.0, 0.0) && at(0.4, 0.0, 0.0) && at(0.0, 0.9, 0.0));
+        assert!(!at(0.6, 0.0, 0.0) && !at(0.0, 2.0, 0.0) && !at(0.0, -0.7, 0.0));
+        // His feet are beside the camera, but he leans into it.
+        assert!(!at(0.8, 0.0, 0.0) && at(0.8, 0.0, 0.5));
     }
 
     /// Nobody may vanish while his shadow still falls into the picture.
