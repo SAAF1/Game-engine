@@ -1,5 +1,6 @@
 //! Pictures of water in a tray, for looking at. `BEADS` says where to put them.
 
+use super::card::{card, read};
 use super::{
     drawer::{Drawer, Spares},
     field::Room,
@@ -7,7 +8,6 @@ use super::{
     stage::{Stage, View},
     tray::{Tray, VIEWS, boxes},
 };
-use crate::water::liquid::{card, read};
 use bevy::math::{UVec2, Vec3};
 use std::{env, fs, str::FromStr};
 use wgpu::*;
