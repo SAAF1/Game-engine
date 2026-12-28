@@ -1,4 +1,4 @@
-job 64-two-savings-at-the-beach
-commit 6433beb5b4530e66fbd3136b8ac11fcb653fbf22
-note Two savings for the water at a beach, each with its own switch in part r. Please say for each how much it saves, and at which second of the ride. In job 62 that water cost 6.6 ms near the beach.
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test r
+job 65-four-large-ships-800-men-each
+commit 742c9554d296bec4163c3e556da677d92a1fb645
+note The larger ships float upright again (in job 61 they capsized, so that part didn't count). Preparing takes up to a minute, because a place is looked for each man first. Please look at the picture: do all four ships stand upright, with their crews on deck?
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
