@@ -197,6 +197,15 @@ pub enum SeaPiece {
     /// Water at a shore that is too deep for the ground to show is colored by [`once`] too. Without it all of that water
     /// is drawn over the ground, with triangles.
     DeepShore,
+    /// Waves of the shore's own are worked out only as far as they matter, and not twice for a pixel.
+    SwashOnce,
+    /// Near the camera only water where a wave falls over just now is drawn over the ground, if the ground doesn't show.
+    CalmNear,
+    /// How the shore's own waves slope where the ground shows through, from the pixels beside each one. Without it two more
+    /// places are worked out for each pixel.
+    BeachSlopes,
+    /// The pixels of water that is drawn over the ground. Its triangles are still worked out.
+    BeachPixels,
     /// Like [`Self::Color`], but only the open sea where [`once`] colors it.
     OpenColor,
     /// The water with waves of the shore's own, only on [`corners`]' mesh.
@@ -228,8 +237,15 @@ impl SeaPiece {
         (Self::Glints, "SEA_NO_GLINTS"),
     ];
     /// The same for the mesh's corners.
-    const CORNERS: [(Self, &str); 3] =
-        [(Self::Depth, "SEA_NO_DEPTH"), (Self::Beach, "SEA_NO_BEACH"), (Self::DeepShore, "SEA_BEACH_OVER")];
+    const CORNERS: [(Self, &str); 7] = [
+        (Self::Depth, "SEA_NO_DEPTH"),
+        (Self::Beach, "SEA_NO_BEACH"),
+        (Self::DeepShore, "SEA_BEACH_OVER"),
+        (Self::SwashOnce, "SEA_SWASH_AGAIN"),
+        (Self::CalmNear, "SEA_NEAR_OVER"),
+        (Self::BeachSlopes, "SEA_SLOPES_AGAIN"),
+        (Self::BeachPixels, "SEA_BEACH_UNSEEN"),
+    ];
     /// Bevy's names for what only its own shader does.
     const BEVYS: [(Self, &str); 2] = [(Self::Sky, "ENVIRONMENT_MAP"), (Self::Air, "DISTANCE_FOG")];
 }
