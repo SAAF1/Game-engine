@@ -29,7 +29,7 @@ Where each one stands, so that this plan isn't mistaken for all of the work. "Wo
 
 | System | Today | Next |
 |---|---|---|
-| **Light** | Sun, sky, shadows, haze, lamps, rain, night. | Light that bounces, so rooms and shade look right. First version unfinished (L5 in [Milestone 2](SPEC-M2-one-breathtaking-scene.md)). |
+| **Light** | Sun, sky, shadows, haze, lamps, rain, night. | Light that bounces, so rooms and shade look right. [The plan](LIGHT-PLAN.md), with a first trial in one room on land. |
 | **Surfaces** | Wood, metal, cloth and skin, with wear and wetness. | Bricks 4 and 5: each surface knows what it is made of and has an inside. |
 | **Solid things** | Fall, float, collide, stack. | Bricks 2 and 3: come and go, hinges, wheels, ropes. |
 | **Breaking** | Only a painted hole. | Bricks 4 to 6. |
