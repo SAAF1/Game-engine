@@ -1,0 +1,35 @@
+Benchmark 3
+scene: battle_guns.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 2560 x 1440 (44% of the dots drawn: 1707 x 960), Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+
+camera deck: 64.0 FPS on average, 2562 frames
+  whole frame: median 14.5 ms, 95% 20.1, 99% 32.1, worst 169.3
+  graphics card time: NOT MEASURED, the timer gave no usable times
+  triangles 2807424 + 0 in shadows, draws 268 + 0, textures 247.2 MB
+  kinds of passes Bevy names: 13
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  OVER BUDGET: 2807424 triangles, budget 650000; 268 draws, budget 200
+pace, not waiting, window, 2560 x 1440 (44% of the dots drawn: 1707 x 960): middle 14.5 ms, slowest 1 % from 32.1 ms; of 2562 pictures 155 took 1 step of 8.33 ms, 2308 took 2, 53 took 3, 39 took 4, 7 more
+  From one picture handed over to the next. When the screen showed it, nobody tells us.
+
+part 2, exit code 0, run as ./eng-view, ended 16:57:46
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 [2m2026-12-28T21:57:46.292222Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(527649835520)
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+System-wide memory free percentage: 64%
