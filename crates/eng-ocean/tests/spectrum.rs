@@ -95,6 +95,43 @@ fn density_and_spectrum_agree() {
     assert!((area / line - 1.0).abs() < 0.01, "{area} and {line}");
 }
 
+/// `rows` only moves energy between the longest waves and turns them towards the wind.
+#[test]
+fn rows_are_longer_and_as_high() {
+    let measured = WindSea { wind_speed_10m: 20.0, fetch: 330e3, ..wind() };
+    let rows = WindSea { rows: 1.0, ..measured.clone() };
+    let sum = |sea: &WindSea| (0..20_000).map(|i| sea.energy(0.2 + (f64::from(i) + 0.5) * 5e-4) * 5e-4).sum::<f64>();
+    assert!((sum(&rows) / sum(&measured) - 1.0).abs() < 1e-3, "{} and {}", sum(&rows), sum(&measured));
+    assert!((height(&rows.waves()) / height(&measured.waves()) - 1.0).abs() < 0.02);
+    let peak = measured.peak();
+    println!("peak {:.2} times as high", rows.energy(peak) / measured.energy(peak));
+    assert!(rows.energy(peak) > 1.3 * measured.energy(peak));
+    // The short waves, which only pictures show, are the very same.
+    for k in [1.0, 2.0, 5.0, 40.0] {
+        assert_eq!(rows.density([k, 0.3 * k]), measured.density([k, 0.3 * k]));
+    }
+    // Crests are as long as the waves are narrow across the wind.
+    let across = |sea: &WindSea| {
+        let heading = sea.heading_deg.to_radians();
+        let parts = sea.waves().into_iter().filter(|w| w.wavelength > 0.7 * TAU * GRAVITY / (peak * peak));
+        let sums = parts.fold((0.0, 0.0), |(turned, all), w| {
+            let [x, z] = w.direction();
+            let energy = w.amplitude * w.amplitude;
+            (turned + energy * (x * heading.cos() + z * heading.sin()).powi(2), all + energy)
+        });
+        (sums.0 / sums.1).sqrt()
+    };
+    println!("across the wind: {:.3} as measured, {:.3} in rows", across(&measured), across(&rows));
+    assert!(across(&rows) < 0.6 * across(&measured));
+}
+
+/// A sea file that says nothing of rows is the same as before there were any, also when written again.
+#[test]
+fn no_rows_unless_asked_for() {
+    assert_eq!(wind().rows, 0.0);
+    assert!(!ron::to_string(&m2()).unwrap().contains("rows"));
+}
+
 #[test]
 fn swell_has_the_height_and_period_asked_for() {
     let train = SwellTrain { height: 1.6, period: 9.5, heading_deg: 185.0 };
@@ -250,6 +287,7 @@ fn impossible_winds_are_rejected_with_a_reason() {
         (WindSea { fetch: 1e6, ..good.clone() }, "fetch"),
         (WindSea { fetch: 0.0, ..good.clone() }, "fetch"),
         (WindSea { sharpness: 1.5, ..good.clone() }, "sharpness"),
+        (WindSea { rows: -0.1, ..good.clone() }, "rows"),
         (WindSea { heading_deg: 1e17, ..good.clone() }, "heading"),
         (WindSea { swell: swell(1.0, 0.0), ..good.clone() }, "period"),
         (WindSea { swell: swell(9.0, 8.0), ..good.clone() }, "height"),

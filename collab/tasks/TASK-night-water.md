@@ -481,8 +481,20 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **No crawling:** two pictures from above, the camera 2 m further on in the second, differ by 1.1 (strong) and 1.6 (storm) of 255 steps once shifted by those 2 m, unshifted by 12 and 15. Only at one height and only two pictures; no video.
 - **Cost per pixel:** a few multiplications. Pixels in a grey streak without white foam now also do the lookup foam always did: 2 or 3 texture reads and two `noise`. That is more of the water in a storm, none in a breeze. Not timed on a real card. `SeaPiece::Ages` turns it off, and `--mac-test l` has a line for it ("water with foam of one age").
 - **Run:** the foam tests (beach among them), `water_holds_still_in_a_wind`, the ripple and sea tests, clippy, `cargo xtask check` without `--all`. **Not run:** the other slow water tests. The water's shape is unchanged.
-- **Left:** seen from low down the grey streaks hardly show in the strong wind, and in the breeze the torn lace is thin. Seen from high above the streaks lie in rafts 5 to 10 m wide rather than in single long lines. White cores of the storm's largest caps have few holes.
-- **Long rows of high waves** would need a narrower spread of directions around the wind for the longest waves, and a sharper peak of the spectrum, so that few lengths carry most of the height. Both are in the choice of waves in `eng-ocean`, so ships would feel it and gate 5 has to be measured again.
+- **Left:** seen from low down the grey streaks hardly show in the strong wind, and in the breeze the torn lace is thin. Seen from high above the streaks lie in rafts 5 to 10 m wide rather than in single long lines.
+
+**Light and shade in thick foam: done.** `docs/pictures/2026-12-27-night/swell/foam-shade.jpg`, before on the left.
+- **What:** a cap is white on its lumps and gray-blue in the hollows, its lumps catch the light more, and it closes a little less. No new texture or texture read: the pattern was read already. About ten more multiplications per pixel of white foam at sea, not timed on a real card. Beach, breakers and wakes are as before. `SeaPiece::Ages` turns it off too.
+- **White share:** the first try was darker and `foam_of_three_ages_is_as_white_as_measured` failed: 3.1% white where 4.3% is measured. Now 3.8% (5.0% before the shading), so storms are a little less white from far away.
+- **Left:** the hollows show near the camera. Flat caps on the horizon and the middle of the largest patch beside the ship are still mostly white.
+
+**Long rows of high waves: a trial, off.** `docs/pictures/2026-12-27-night/swell/rows.jpg`, as it is on the left. Its foam is from just before the last change of the shading, the same on both sides.
+- **How:** `rows: 1.0` next to `sharpness` in a sea file, from 0 (as now, and when left out) to 1. It moves only the longest waves, from 0.31 times the main length up and fully from 0.7, towards the narrow peak and the 9° spread of swell. That is more even than waves are measured to be in the wind that raises them. All shorter waves stay exactly the same. No scene uses it.
+- **Rows:** heights stay alike over 2 to 2.5 times the distance along a crest: 40 and 80 m in the strong wind, 80 and 204 m in the storm (0 and 1). At 0.5 it is 60 and 132 m.
+- **Pictures:** the maps of the heights show the rows plainly. From 20 m up hardly anything of it is seen at one moment, and from low down it is mostly another wave that happens to pass. No video was made.
+- **Heights:** the significant height is kept on purpose, or the sharper peak would raise it: 3.5 m strong and 7.9 m storm with and without. Highest wave in the sample 16.2 m without, 15.0 m with rows in the storm, 7.3 and 7.5 m in the strong wind.
+- **Ship, worst heel with rows 0, 0.5, 1:** storm (600 s) 30.6, 25.2, 27.5°; the two ships of the battle in this storm (200 s) 24.2 and 22.7, 24.2 and 24.7, 18.6 and 19.0°; strong (300 s) 17.6° at 0 and 12.9° at 1. Time over 20° in the storm: 1.0, 0.9, 1.2%. One seed each, so small differences mean nothing. Nobody and no crate went overboard.
+- **Gate 5** in the storm through 2.5° (the kept waves) and 20°: at most 80% of the limit with rows, 86% without. `open_water_in_a_high_storm_is_right` now measures both. Not measured with rows: the strong wind, 0.5, and water beside a hull.
 
 ### Shore
 **Step 1, no wall of water: done.**
