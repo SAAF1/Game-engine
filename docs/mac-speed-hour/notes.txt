@@ -808,3 +808,58 @@ Milliseconds for each picture. Behind each, how much it varied. Goal: together a
  rail-near   15146  149564     0.12 ±0.00    13.57 ±0.15     0.79 ±0.00     1.06 ±0.00    15.54 ±0.20    2.12
   rail-far   15146   74772     0.07 ±0.00     6.74 ±0.12     0.78 ±0.00     1.05 ±0.01     8.64 ±0.11    1.82
   rail-far   15146  149564     0.12 ±0.00     8.86 ±0.11     0.77 ±0.00     1.04 ±0.00    10.70 ±0.21    1.86
+
+Job 55, ten minutes and the new ride (73979fa8). Both parts ran to the end, no errors, no hangs, no heat, no swap.
+
+Part 1, loose water on the processor:
+Ten minutes of 5 m3 in a small room in 15 s: check number 4d48501e735b2156, the same as on a server.
+- So yes: this Mac and your server still agree to the last bit after ten minutes.
+- It got a little slower than job 54: tray 1.98 ms (was 1.89), hold 5.09 (was 4.74), four holds at once 5.40 (was 4.94). The hold is now just OVER its limit of 5. "take" grew most, 1.46 to 1.79. The other check numbers differ from job 54; you named none for them, and the code changed.
+The whole table:
+                                              pieces    full    all    1 %  worst   give  press   take  check number
+0.2 m, 2 l: 20 m3 in an open tray               9353    2835   1.98   2.30   2.37   0.47   0.93   0.58  116f2d54b96f6d6b
+0.2 m, 2 l: 60 m3 in a closed room             30000    7679   5.09   5.45   5.61   1.18   2.11   1.79  66eb84d28b68aeae
+0.2 m, 2 l: 20 m3 in an open tray, 4 at once    9353    2835   2.04   2.34   2.43   0.49   0.96   0.60  116f2d54b96f6d6b
+0.2 m, 2 l: 60 m3 in a closed room, 4 at once   30000    7679   5.40   5.72   5.86   1.27   2.25   1.89  66eb84d28b68aeae
+0.25 m, 4 l: 20 m3 in an open tray              4664    1639   1.04   1.20   1.23   0.25   0.50   0.28  cc76460cbd1a2432
+0.25 m, 4 l: 60 m3 in a closed room            15000    4058   2.59   2.77   2.84   0.60   1.12   0.86  7fe875dea65e47ea
+0.25 m, 4 l: 20 m3 in an open tray, 4 at once    4664    1639   1.07   1.23   1.77   0.26   0.52   0.29  cc76460cbd1a2432
+0.25 m, 4 l: 60 m3 in a closed room, 4 at once   15000    4058   2.73   2.87   2.99   0.64   1.18   0.91  7fe875dea65e47ea
+
+Part 2, breeze with the new ride:
+- The climb is almost gone. 12.48 ms in the middle (11.95 to 13.03); job 53 had 13.68 (11.75 to 17.19). The first and last measured pictures: 12.0 and 12.4 ms.
+- "Ships, things, sea and sky" with everything on: about 5.4 ms until 186 s, about 5.8 after it. That small step comes at 190 to 208 s with the wet places, 5 to 17, when 0.18 m3 came aboard.
+- "Without wet places" saves 0.45 ms (0.35 to 0.50), in every round. All other lines are 0.3 or less.
+- m3 on deck, for each time with everything on (scene seconds: m3, ms of ships, things, sea and sky, pictures timed):
+    5 s: 0.00, 5.25, 115
+    14 s: 0.00, 5.39, 114
+    23 s: 0.00, 5.27, 115
+    32 s: 0.00, 5.52, 113
+    42 s: 0.00, 5.65, 112
+    51 s: 0.00, 5.18, 116
+    60 s: 0.00, 5.27, 116
+    70 s: 0.00, 5.35, 115
+    79 s: 0.00, 5.22, 110
+    88 s: 0.00, 5.36, 115
+    97 s: 0.00, 5.71, 111
+    107 s: 0.00, 5.56, 113
+    116 s: 0.00, 5.49, 113
+    125 s: 0.00, 5.4, 115
+    135 s: 0.00, 5.21, 116
+    144 s: 0.00, 5.5, 111
+    153 s: 0.00, 5.61, 112
+    162 s: 0.00, 5.49, 114
+    172 s: 0.00, 5.66, 112
+    181 s: 0.00, 5.21, 113
+    190 s: 0.00, 5.9, 55
+    199 s: 0.12, 6.11, 108
+    208 s: 0.05, 5.88, 110
+    218 s: 0.01, 5.82, 110
+    227 s: 0.00, 5.65, 112
+    236 s: 0.00, 5.7, 111
+    246 s: 0.00, 5.83, 108
+    255 s: 0.00, 5.68, 111
+    264 s: 0.00, 5.32, 116
+    273 s: 0.00, 5.77, 111
+    283 s: 0.00, 6.09, 106
+- Pictures (job55-the-new-ride.jpg; about 1, 3, 4 and 5 minutes after the start): dry deck all the way, only a few dark wet patches at the sides late. That looks right for a light breeze. Whether the movement of the ship looks right can't be seen in still pictures.
