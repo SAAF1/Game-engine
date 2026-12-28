@@ -34,3 +34,17 @@ No measurements of a real brig were found, so most ranges are worked out from he
 6. ½ρ·C·L·T·v² with C 0.7 to 1.2 (Hoerner, *Fluid-Dynamic Drag*, 1965), against her mass plus the water beside her. From memory.
 
 Under sail a brig slips aside by about 5 to 12°: 8° up to six knots by Mossel, 6 to 12° by Dick and Kretchmer, both in [Willis, *The Northern Mariner* 13](https://cnrs-scrn.org/northern_mariner/vol13/tnm_13_4_29-39.pdf), seen as a search extract only.
+
+### How she rides the waves
+The detailed ship over 180 s, before with one linear drag and after with the water on her shape and push and helm tuned again, in lines of 20 s from `cargo run --release -p eng-sim --example rides -- scenarios/<scene>.scenario.ron 180`:
+
+| Scene | | Slides aside, means | Slides aside, most | Pitch, most | Heel, most | Speed ahead, means |
+|---|---|---|---|---|---|---|
+| `seas_calm` | before | 1 to 46° | 75° | 2.2° | 9° | 1.5 to 4.1 m/s |
+| | after | 0 to 13° | 17° | 1.4° | 9.6° | 3.3 to 5.3 m/s |
+| `breeze` | before | 0 to 21° | 34° | 7.9° | 13° | 2.7 to 4.0 m/s |
+| | after | 1 to 8° | 14° | 3.5° | 14° | 3.8 to 5.2 m/s |
+| `seas_storm` | before | 3 to 50° | 90° | 14° | 24° | 1.5 to 3.9 m/s |
+| | after | 0 to 13° | 53° | 8.9° | 26° | 2.7 to 5.0 m/s |
+
+A real brig: 5 to 12° aside, see above. The short peaks in the storm are waves carrying her sideways, not the hull slipping. No measured pitch of a brig was found. In every scene she stays up from start to end, but a storm of this size can roll her over: in one try with more push, a 6.6 m wave from the side did. Her righting arm is at most 0.25 m, at 30° of heel, and gone at 52°.
