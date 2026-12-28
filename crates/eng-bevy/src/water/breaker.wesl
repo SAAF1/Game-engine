@@ -39,6 +39,11 @@ fn front(ahead: f32) -> f32 {
     return pow(max(0.5 + 0.5 * cos(3.14159265 * clamp(ahead, 0.0, 1.0)), 0.0), 1.8) - 0.3;
 }
 
+/// Where a knot hangs on a plain wave's front.
+fn plain_front(knot: f32, long: f32) -> vec2<f32> {
+    return vec2(knot / KNOTS * long, front(knot / KNOTS));
+}
+
 /// `stage` is 0 when the wave starts to fall over, 1 when its edge hits the water in front, and about 3.5 when a
 /// plain front is left. `long` is how long the front is.
 fn topple(ahead: f32, long: f32, stage: f32) -> Curl {
@@ -54,47 +59,56 @@ fn topple(ahead: f32, long: f32, stage: f32) -> Curl {
     let closed = smoothstep(0.8, 1.05, stage);
     let spread = smoothstep(1.0, 1.7, stage);
     let heap = smoothstep(1.15, 2.0, stage);
-    var knots: array<vec2<f32>, 10>;
     // The sheet flies on as it left the crest, and falls ever faster.
-    knots[3] = mix(vec2(0.30 + 0.52 * fall, 0.70 - 0.13 * drop), vec2(0.62, 0.60), heap);
+    let k3 = mix(vec2(0.30 + 0.52 * fall, 0.70 - 0.13 * drop), vec2(0.62, 0.60), heap) - plain_front(1.0, long);
     let edge = vec2(0.55 + 1.05 * fall, 0.52 - 0.75 * drop);
-    knots[4] = mix(edge, vec2(1.15, 0.38), heap);
+    let k4 = mix(edge, vec2(1.15, 0.38), heap) - plain_front(2.0, long);
     // Back under it: the roof of the hollow, its wall, and its floor.
     let roof = vec2(0.62 + 0.05 * fall, 0.34 + 0.02 * fall);
     let wall = vec2(0.62 - 0.30 * fall, -0.05 * fall);
     let floor_of_it = vec2(0.8 * long - 0.55 * fall, -0.24 - 0.03 * fall);
-    knots[5] = mix(mix(roof, vec2(edge.x + 0.05 + 0.07 * spread, -0.20), closed), vec2(1.45, 0.05), heap);
-    knots[6] = mix(mix(wall, vec2(edge.x + 0.09 + 0.17 * spread, -0.25), closed), vec2(1.62, -0.15), heap);
-    knots[7] = mix(floor_of_it, vec2(edge.x + 0.13 + 0.27 * spread, -0.27), closed);
-    for (var i = 3u; i <= 7u; i++) {
-        let share = f32(i - 2u) / KNOTS;
-        knots[i] -= vec2(share * long, front(share));
-    }
-    let knot = u32(floor(at) + 2.0);
+    let k5 = mix(mix(roof, vec2(edge.x + 0.05 + 0.07 * spread, -0.20), closed), vec2(1.45, 0.05), heap) - plain_front(3.0, long);
+    let k6 = mix(mix(wall, vec2(edge.x + 0.09 + 0.17 * spread, -0.25), closed), vec2(1.62, -0.15), heap) - plain_front(4.0, long);
+    let k7 = mix(floor_of_it, vec2(edge.x + 0.13 + 0.27 * spread, -0.27), closed) - plain_front(5.0, long);
+    // The curve through the four knots around this place. All others are nought. No list with a place looked up in it:
+    // for that a graphics card puts aside slow memory for every pixel, also where nothing falls over.
+    let knot = i32(floor(at)) + 2;
     let f = fract(at);
-    // Along the surface, counted from the crest down to the lip, and from the lip on from the far end: the pattern
-    // may only jump at the lip, where all is white.
-    let plain = long / KNOTS;
-    var longer = 0.0;
-    var stretch = 0.0;
-    for (var i = 2u; i <= 7u; i++) {
-        let here = f32(i - 2u) / KNOTS;
-        let next = f32(i - 1u) / KNOTS;
-        let span = knots[i + 1u] - knots[i] + vec2(plain, front(next) - front(here));
-        let more = length(span) - plain;
-        if i == knot {
-            stretch = more / plain;
-        }
-        if knot < 4u && i <= knot {
-            longer += more * select(1.0, f, i == knot);
-        } else if knot >= 4u && i >= knot {
-            longer -= more * select(1.0, 1.0 - f, i == knot);
-        }
+    var a = vec2(0.0);
+    var b = vec2(0.0);
+    var c = vec2(0.0);
+    var d = vec2(0.0);
+    switch knot {
+        case 1: { d = k3; }
+        case 2: { c = k3; d = k4; }
+        case 3: { b = k3; c = k4; d = k5; }
+        case 4: { a = k3; b = k4; c = k5; d = k6; }
+        case 5: { a = k4; b = k5; c = k6; d = k7; }
+        case 6: { a = k5; b = k6; c = k7; }
+        case 7: { a = k6; b = k7; }
+        default: {}
     }
-    let a = knots[knot - 1u];
-    let b = knots[knot];
-    let c = knots[knot + 1u];
-    let d = knots[knot + 2u];
+    // Along the surface, counted from the crest down to the lip, and from the lip on from the far end: the pattern
+    // may only jump at the lip, where all is white. How much longer each piece is than on the plain front:
+    let plain = long / KNOTS;
+    let m2 = length(k3 + plain_front(1.0, long) - plain_front(0.0, long)) - plain;
+    let m3 = length(k4 - k3 + plain_front(2.0, long) - plain_front(1.0, long)) - plain;
+    let m4 = length(k5 - k4 + plain_front(3.0, long) - plain_front(2.0, long)) - plain;
+    let m5 = length(k6 - k5 + plain_front(4.0, long) - plain_front(3.0, long)) - plain;
+    let m6 = length(k7 - k6 + plain_front(5.0, long) - plain_front(4.0, long)) - plain;
+    let m7 = length(plain_front(6.0, long) - plain_front(5.0, long) - k7) - plain;
+    var longer = 0.0;
+    var more = 0.0;
+    switch knot {
+        case 2: { more = m2; longer = m2 * f; }
+        case 3: { more = m3; longer = m2 + m3 * f; }
+        case 4: { more = m4; longer = -(m4 * (1.0 - f) + m5 + m6 + m7); }
+        case 5: { more = m5; longer = -(m5 * (1.0 - f) + m6 + m7); }
+        case 6: { more = m6; longer = -(m6 * (1.0 - f) + m7); }
+        case 7: { more = m7; longer = -m7 * (1.0 - f); }
+        default: {}
+    }
+    let stretch = more / plain;
     let moved = 0.5 * (2.0 * b + (c - a) * f + (2.0 * a - 5.0 * b + 4.0 * c - d) * f * f + (3.0 * b - a - 3.0 * c + d) * f * f * f);
     let shown = smoothstep(0.0, 0.12, stage) * (1.0 - smoothstep(1.7, 3.5, stage));
     let lip = shown * (1.0 - heap) * smoothstep(0.0, 0.3, fall) * (1.0 - smoothstep(0.0, 1.3, abs(at - 2.0)));

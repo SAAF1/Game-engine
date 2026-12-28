@@ -794,7 +794,7 @@ mod tests {
         assert_eq!(much.place, Vec3::new(3.5, 2.0, 16.0), "it stays with the ship, at the rail");
         assert_eq!((pours(0.8, 9.9), pours(0.8, 16.0)), (None, None));
         // What a hard hit throws up climbs to the rail first.
-        let hard = blow(0.0, DVec3::new(4.0, 12.0, 4.0));
+        let hard = Blow { force: 4.0, ..blow(0.0, DVec3::new(4.0, 12.0, 4.0)) };
         let hard = pour(&hard, DVec2::ZERO, &ship, 10.05, &origin).unwrap();
         assert!(hard.ago < 0.0 && hard.push.x > 0.0 && hard.place.y == 3.5, "{hard:?}");
     }
