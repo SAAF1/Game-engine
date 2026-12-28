@@ -38,6 +38,13 @@ const NEVER: f32 = 1e6;
 const THINNEST: f32 = 0.15;
 /// Metres to each side over which the way up the beach is smoothed, three times.
 const SMOOTH: f32 = 12.0;
+/// How steep a beach is counts between these heights, in metres: where waves break and run up.
+const BEACH: [f32; 2] = [-3.0, 1.5];
+/// However high the waves are, none runs higher up than this on average. The highest get to 1.67 times as much, and that
+/// must stay below [`DRY`].
+const MOST_RUN_UP: f32 = 2.3;
+/// Ground this steep and steeper is all the same to a wave.
+const STEEPEST: f32 = 1.0;
 
 /// The sea floor as a grid of heights, in the world.
 pub struct Floor {
@@ -51,6 +58,9 @@ pub struct Floor {
     /// For each node: the way ashore for a whole stretch of coast, also on dry land. Shorter where shores to several
     /// sides pull at it.
     coast: Vec<Vec2>,
+    /// For each node: how many metres the beach rises per metre, for a whole stretch of coast, from the water in front
+    /// of it to dry land.
+    steep: Vec<f32>,
 }
 
 #[derive(ShaderType, Clone, Copy, Default, Debug)]
@@ -65,7 +75,7 @@ pub struct ShoreTerm {
     /// Which way the waves go out at sea.
     travel: Vec2,
     /// Of the waves that reach the shore: turns per second, turns so far, height out at sea, and how high they run
-    /// up the beach.
+    /// up the beach where they get highest.
     rate: f32,
     turns: f32,
     height: f32,
@@ -74,6 +84,15 @@ pub struct ShoreTerm {
     pub parts: Vec2,
     /// How far from the camera waves curl over, see [`super::breaker`].
     pub curls: f32,
+    /// How long the waves are for their height, as the root of that. Times the beach's steepness it tells how they
+    /// break: see `kind_of` in `swash.wesl`.
+    longness: f32,
+}
+
+/// How high a wave runs up a beach, as a share of its height at sea. The same is in `swash.wesl`. Measured on real
+/// beaches: little where the water spends itself on a long way of foam, and much where the ground is steep.
+fn run_up(kind: f32) -> f32 {
+    (0.2 + 0.42 * kind).min(1.1)
 }
 
 pub fn parts(height: f32) -> Vec2 {
@@ -166,7 +185,8 @@ impl Floor {
             })
             .collect();
         let coast = coast(&heights, &times, size, cell);
-        Some(Self { low, cell, size, land, nodes, coast })
+        let steep = steepness(&heights, &coast, size, cell);
+        Some(Self { low, cell, size, land, nodes, coast, steep })
     }
 
     /// Metres of still water. Below 0 is dry land.
@@ -177,13 +197,17 @@ impl Floor {
         if inside { -self.land[(node.y as u32 * self.size.x + node.x as u32) as usize] } else { -DEEP }
     }
 
-    /// The nodes as the shader's `unpacked` reads them, with both ways in one.
+    /// The nodes as the shader's `unpacked` reads them: both ways in one, and the height with the steepness.
     pub fn packed(&self) -> impl Iterator<Item = Vec4> {
-        self.nodes.iter().zip(&self.coast).map(|(node, coast)| {
+        self.nodes.iter().zip(&self.coast).zip(&self.steep).map(|((node, coast), steep)| {
             // 12 bits each. A number that large is still exact.
             let steps = |way: Vec2| ((way.clamp(Vec2::NEG_ONE, Vec2::ONE) + 1.0) * 2047.0).round();
             let both = steps(node.zw()) + 4096.0 * steps(*coast);
-            Vec4::new(node.x, node.y, both.x, both.y)
+            // 7 bits for the steepness, finer where it is gentle, and 17 for the height in 1024ths of a metre. Water
+            // and land further up or down than that are only deep and high.
+            let steep = ((steep / STEEPEST).sqrt() * 127.0).round();
+            let height = ((node.x.clamp(-63.9, 63.9) + 64.0) * 1024.0).round();
+            Vec4::new(height * 128.0 + steep, node.y, both.x, both.y)
         })
     }
 
@@ -198,6 +222,12 @@ impl Floor {
             let (low, high) = corners.iter().fold((f32::MAX, f32::MIN), |(l, h), c| (l.min(*c), h.max(*c)));
             (low <= to && high >= from).then(|| (at.as_vec2() * self.cell, (at + UVec2::ONE).as_vec2() * self.cell))
         })
+    }
+
+    /// How high waves run up the beach where they get highest.
+    pub fn most_run_up(&self, swell: &Swell) -> f32 {
+        let kind = longness(swell) * self.steep.iter().copied().fold(0.0, f32::max);
+        (swell.significant * run_up(kind)).min(MOST_RUN_UP)
     }
 
     /// `first` is where the nodes start in the buffer.
@@ -215,12 +245,16 @@ impl Floor {
             // The shader's random numbers repeat after this many waves.
             turns: (rate * time).rem_euclid(256.0) as f32,
             height: swell.significant,
-            // About what is measured on beaches of pebbles and sand.
-            run_up: 0.5 * swell.significant,
+            run_up: self.most_run_up(swell),
             parts: parts(swell.significant),
             curls: 0.0,
+            longness: longness(swell),
         }
     }
+}
+
+fn longness(swell: &Swell) -> f32 {
+    (swell.main.wavelength as f32 / swell.significant.max(0.01)).sqrt()
 }
 
 /// The highest point of the triangles at each node of a grid that begins at `low`.
@@ -347,6 +381,33 @@ fn coast(heights: &[f32], times: &[f32], size: UVec2, cell: f32) -> Vec<Vec2> {
         .collect()
 }
 
+/// How steep the beach is that each stretch of coast has: the mean rise towards the land of all ground between the
+/// heights in [`BEACH`] near it. Rocks count as nothing, because they rise and fall again.
+fn steepness(heights: &[f32], coast: &[Vec2], size: UVec2, cell: f32) -> Vec<f32> {
+    let (wide, high) = (size.x as usize, size.y as usize);
+    let get = |x: usize, z: usize| heights[z.min(high - 1) * wide + x.min(wide - 1)];
+    let mut rise = vec![0.0; heights.len()];
+    let mut counts = vec![0.0; heights.len()];
+    for i in 0..heights.len() {
+        let (x, z) = (i % wide, i / wide);
+        let around = [get(x + 1, z), get(x.saturating_sub(1), z), get(x, z + 1), get(x, z.saturating_sub(1))];
+        let (low, top) = around.iter().fold((heights[i], heights[i]), |(l, t), h| (l.min(*h), t.max(*h)));
+        if low <= DEEP || low > BEACH[1] || top < BEACH[0] {
+            continue;
+        }
+        let uphill = Vec2::new(around[0] - around[1], around[2] - around[3]) / (2.0 * cell);
+        (rise[i], counts[i]) = (uphill.dot(coast[i].normalize_or_zero()), 1.0);
+    }
+    let reach = (SMOOTH / cell).ceil() as usize;
+    for _ in 0..3 {
+        for all in [&mut rise, &mut counts] {
+            (0..high).for_each(|z| blur(all, z * wide, 1, wide, reach));
+            (0..wide).for_each(|x| blur(all, x, wide, high, reach));
+        }
+    }
+    rise.iter().zip(&counts).map(|(rise, count)| (rise / count.max(1e-4)).clamp(0.0, STEEPEST)).collect()
+}
+
 /// Replaces each of `count` numbers, `step` apart, by the mean of all up to `reach` to each side. The outermost count
 /// as going on for ever.
 fn blur(field: &mut [f32], first: usize, step: usize, count: usize, reach: usize) {
@@ -451,11 +512,62 @@ pub mod tests {
         assert!(ashore.clone().count() > 1000 && ashore.into_iter().all(|(_, way)| way.x > 0.6));
     }
 
+    /// A beach that rises by `slope` towards +x, with its edge at x = 0 and a rock in the water in front.
+    fn sloping(slope: f64) -> Floor {
+        let p = |x: f64, z: f64| DVec3::new(x, x * slope, z);
+        let (from, to) = (-9.5 / slope, 3.5 / slope);
+        let (a, b, c, d) = (p(from, -80.0), p(to, -80.0), p(from, 80.0), p(to, 80.0));
+        let q = |x: f64, z: f64| DVec3::new(x - 0.5 / slope, 0.7, z);
+        Floor::from_triangles(&[[a, c, b], [b, c, d], [q(-1.5, -1.5), q(-1.5, 1.5), q(2.0, 0.0)]]).unwrap()
+    }
+
+    #[test]
+    fn the_floor_knows_how_steep_each_beach_is() {
+        for slope in [0.025, 0.15, 0.6, 3.0] {
+            let floor = sloping(slope);
+            let ashore = floor.nodes.iter().zip(&floor.steep).filter(|(node, _)| (-2.0..1.5).contains(&node.x));
+            let (least, most) = ashore.fold((f32::MAX, 0f32), |(a, b), (_, steep)| (a.min(*steep), b.max(*steep)));
+            println!("{slope}: from {least} to {most}");
+            let right = (slope as f32).min(STEEPEST);
+            assert!(least > 0.8 * right - 0.01 && most < 1.2 * right + 0.01, "{slope}: from {least} to {most}");
+        }
+    }
+
+    /// The highest wave gets no further than the ground is known, and the steeper the beach the further up.
+    #[test]
+    fn waves_run_up_a_steep_beach_further() {
+        let swell = |wind_speed_10m| {
+            let mut sea = eng_ocean::SeaState::from_ron(include_str!("../../../../scenarios/m2.sea.ron")).unwrap();
+            let wind = sea.wind.as_mut().unwrap();
+            (wind.wind_speed_10m, wind.fetch) = (wind_speed_10m, 40_000.0);
+            wind.swell.clear();
+            Swell::new(&sea)
+        };
+        for speed in [5.0, 10.0, 20.0, 40.0] {
+            let sea = swell(speed);
+            let up = [0.025, 0.15, 0.6].map(|slope| sloping(slope).most_run_up(&sea) / sea.significant);
+            println!(
+                "{speed} m/s: waves of {} m, kinds {:?}, run up {up:?}",
+                sea.significant,
+                [0.025, 0.15, 0.6].map(|s| s * longness(&sea))
+            );
+            assert!(up[0] < up[1] && up[1] <= up[2]);
+            assert!((0.45..0.55).contains(&up[1]) || up[1] * sea.significant > 2.0, "a usual beach: {}", up[1]);
+            assert!(1.67 * up[2] * sea.significant < DRY);
+        }
+    }
+
     #[test]
     fn both_ways_fit_into_one_node() {
         let floor = beach();
-        for ((node, coast), packed) in floor.nodes.iter().zip(&floor.coast).zip(floor.packed()) {
+        for (((node, coast), steep), packed) in
+            floor.nodes.iter().zip(&floor.coast).zip(&floor.steep).zip(floor.packed())
+        {
             // As in `swash.wesl`.
+            let height = (packed.x / 128.0).floor();
+            let root = (packed.x - 128.0 * height) / 127.0;
+            assert!((height / 1024.0 - 64.0 - node.x.clamp(-63.9, 63.9)).abs() < 0.001);
+            assert!((root * root - steep).abs() < 0.01, "{} instead of {steep}", root * root);
             let high = (packed.zw() / 4096.0).floor();
             let way = (packed.zw() - 4096.0 * high - 2047.0) / 2047.0;
             assert!(way.distance(node.zw()) < 0.001 && ((high - 2047.0) / 2047.0).distance(*coast) < 0.001);

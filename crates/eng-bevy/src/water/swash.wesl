@@ -14,6 +14,7 @@ struct ShoreTerm {
     run_up: f32,
     parts: vec2<f32>,
     curls: f32,
+    longness: f32,
 }
 
 /// The sea floor at a node, or between nodes.
@@ -26,16 +27,22 @@ struct Bed {
     way: vec2<f32>,
     /// The way ashore for a whole stretch of coast, also on dry land. `way` turns with each bay and rock.
     coast: vec2<f32>,
+    /// How many metres the beach rises per metre, for a whole stretch of coast.
+    steep: f32,
 }
 
-/// See `pack` in `shore.rs`.
+/// See `packed` in `shore.rs`.
 fn unpacked(node: vec4<f32>) -> Bed {
     let high = floor(node.zw / 4096.0);
-    return Bed(node.x, node.y, (node.zw - 4096.0 * high - 2047.0) / 2047.0, (high - 2047.0) / 2047.0);
+    let height = floor(node.x / 128.0);
+    let steep = (node.x - 128.0 * height) / 127.0;
+    return Bed(height / 1024.0 - 64.0, node.y, (node.zw - 4096.0 * high - 2047.0) / 2047.0, (high - 2047.0) / 2047.0,
+        steep * steep);
 }
 
 fn between(a: Bed, b: Bed, f: f32) -> Bed {
-    return Bed(mix(a.height, b.height, f), mix(a.time, b.time, f), mix(a.way, b.way, f), mix(a.coast, b.coast, f));
+    return Bed(mix(a.height, b.height, f), mix(a.time, b.time, f), mix(a.way, b.way, f), mix(a.coast, b.coast, f),
+        mix(a.steep, b.steep, f));
 }
 
 fn random(cell: vec2<i32>, period: i32) -> f32 {
@@ -95,6 +102,28 @@ fn filled_at(place: vec2<f32>) -> f32 {
 /// A beach that faces away from the waves gets only what bends around.
 fn faces(way: vec2<f32>, travel: vec2<f32>) -> f32 {
     return 0.55 + 0.45 * saturate(0.3 + dot(way, travel));
+}
+
+/// What kind of wave breaks on a beach this steep. Below about 0.4 it crumbles: foam tumbles down its front. Then it
+/// curls over, and above about 2.5 it doesn't break at all but surges up the beach. Known from real waves as the surf
+/// similarity number.
+fn kind_of(steep: f32, longness: f32) -> f32 {
+    return steep * longness;
+}
+
+/// 0 to 1, how much of a wave crumbles rather than curls.
+fn crumbles(kind: f32) -> f32 {
+    return 1.0 - smoothstep(0.3, 0.55, kind);
+}
+
+/// 0 to 1, how much of a wave surges up the beach without breaking.
+fn surges(kind: f32) -> f32 {
+    return smoothstep(1.7, 3.0, kind);
+}
+
+/// How high waves run up a beach. The same is in `shore.rs`.
+fn run_up(shore: ShoreTerm, kind: f32) -> f32 {
+    return min(shore.height * min(0.2 + 0.42 * kind, 1.1), 2.3);
 }
 
 /// The time between two waves that the water spends on its way up the beach.

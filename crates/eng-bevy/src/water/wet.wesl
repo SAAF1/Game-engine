@@ -7,7 +7,7 @@ import bevy_pbr::render::{
     pbr_types::pbr_input_new,
 };
 import super::super::cinema::{air::Air, through_air::through_air};
-import super::swash::{between, climb_of, climbed, early, faces, filled_at, noise_at, unpacked, Bed, RISING, ShoreTerm};
+import super::swash::{between, climb_of, climbed, early, faces, filled_at, kind_of, noise_at, run_up, unpacked, Bed, RISING, ShoreTerm};
 
 struct Wet {
     shore: ShoreTerm,
@@ -34,11 +34,10 @@ struct Wetness {
 }
 
 /// What the last waves have left at a height above the sea's middle level.
-fn left_by_waves(place: vec2<f32>, height: f32, bed: Bed) -> Wetness {
+fn left_by_waves(place: vec2<f32>, height: f32, bed: Bed, usual: f32) -> Wetness {
     // The same count as `swash` in `water.wesl`.
     let turns = 256.0 + wet.shore.turns + wet.shore.rate * bed.time + early(place).y;
     let number = floor(turns);
-    let usual = wet.shore.run_up * faces(bed.coast, wet.shore.travel);
     var out = Wetness(0.0, 0.0, 0.0);
     for (var back = 0u; back < wet.waves; back++) {
         let up = max(usual * climb_of(place, number - f32(back)), 0.01);
@@ -81,9 +80,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     let grains = mix(noise_at(place, 16.0), 0.5, smoothstep(0.02, 0.08, pixel));
     let ragged = height + 0.08 * fine + 0.05 * (grains - 0.5);
     // Spray and the highest waves of the last hour.
-    let usual = wet.shore.run_up * faces(bed.coast, wet.shore.travel);
+    let usual = run_up(wet.shore, kind_of(bed.steep, wet.shore.longness)) * faces(bed.coast, wet.shore.travel);
     let damp = 1.0 - smoothstep(0.6 * usual, 1.45 * usual + 0.3, ragged + 0.3 * usual * (noise_at(place, 0.25) - 0.5));
-    let left = left_by_waves(place, ragged, bed);
+    let left = left_by_waves(place, ragged, bed, usual);
 
     var pbr = pbr_input_new();
     pbr.frag_coord = in.position;

@@ -103,6 +103,7 @@ fn dress(
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
     let waves = prepared.swell.significant;
+    let most = prepared.floor.as_ref().map_or(0.0, |(floor, _)| floor.most_run_up(&prepared.swell));
     for (mesh, shape) in &new {
         let mut entity = mesh;
         let mut place = Transform::IDENTITY;
@@ -119,7 +120,7 @@ fn dress(
         let Some((_, pose)) = found else { continue };
         // The sea's middle level is the world's height 0.
         let pose = Transform::from_translation(pose.position.as_vec3()).with_rotation(pose.rotation.as_quat());
-        let shape = match near_water(&meshes, shape, &(pose * place), -waves..0.84 * waves + 0.5, None) {
+        let shape = match near_water(&meshes, shape, &(pose * place), -waves..1.67 * most + 0.5, None) {
             Near::Nothing => continue,
             Near::Part(part) => Mesh3d(meshes.add(*part)),
             Near::Unknown => shape.clone(),

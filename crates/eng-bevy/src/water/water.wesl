@@ -15,7 +15,7 @@ import bevy_pbr::render::{
 };
 import super::splash::{left_by, Left, Mark};
 import super::breaker::{boil, topple, Curl, LIP, NO_CURL};
-import super::swash::{between, climb_of, climbed, early, faces, filled_at, noise_at, random, size_of, unpacked, Bed, RISING, ShoreTerm};
+import super::swash::{between, climb_of, climbed, crumbles, early, faces, filled_at, kind_of, noise_at, random, run_up, size_of, surges, unpacked, Bed, RISING, ShoreTerm};
 @if(PREPASS_PIPELINE)
 import bevy_pbr::prepass::io::Vertex;
 @if(!PREPASS_PIPELINE)
@@ -1900,6 +1900,10 @@ struct Floor {
     way: vec2<f32>,
     /// See `Bed`.
     coast: vec2<f32>,
+    /// What kind of wave breaks here, see `kind_of`.
+    kind: f32,
+    /// How steep the beach is.
+    steep: f32,
     /// 0 where the simulation's waves are drawn, 1 where only the shore's own are.
     share: f32,
 }
@@ -1911,7 +1915,7 @@ fn floor_node(at: vec2<u32>) -> Bed {
 fn floor_at(place: vec2<f32>) -> Floor {
     let at = (place - sea.shore.low) * sea.shore.nodes_per_metre;
     if sea.shore.size.x == 0u || any(at < vec2(0.0)) || any(at >= vec2<f32>(sea.shore.size - 1u)) {
-        return Floor(-1000.0, 0.0, vec2(0.0), vec2(0.0), 0.0);
+        return Floor(-1000.0, 0.0, vec2(0.0), vec2(0.0), 0.0, 0.0, 0.0);
     }
     let node = vec2<u32>(at);
     let f = fract(at);
@@ -1923,7 +1927,7 @@ fn floor_at(place: vec2<f32>) -> Floor {
     // Beside a floating hull the picture stays with the simulation.
     let clear = 1.0 - smoothstep(-8.0, 3.0, inside_patches(place));
     let share = (1.0 - smoothstep(sea.shore.parts.y, sea.shore.parts.x, -bed.height)) * clear;
-    return Floor(bed.height + sea.level, bed.time, bed.way, bed.coast, share);
+    return Floor(bed.height + sea.level, bed.time, bed.way, bed.coast, kind_of(bed.steep, sea.shore.longness), bed.steep, share);
 }
 
 struct Swash {
@@ -1991,14 +1995,15 @@ fn swash(place: vec2<f32>, ground: Floor, ago: f32) -> Swash {
     let size = mix(one, next, smoothstep(0.3, 0.7, part));
     let offshore = sea.shore.height * size * faces(ground.way, sea.shore.travel);
     let stand = standing(offshore, depth);
-    let broken = smoothstep(1.05, 1.5, stand.tall) * smoothstep(0.02, 0.1, sea.shore.height);
+    // On steep ground there is no time for it.
+    let broken = smoothstep(1.05, 1.5, stand.tall) * smoothstep(0.02, 0.1, sea.shore.height) * (1.0 - 0.8 * surges(ground.kind));
     let front = stand.front;
     let bent = select(0.5 * part / (1.0 - front), 0.5 + 0.5 * (part - 1.0 + front) / front, part > 1.0 - front);
     let shape = pow(max(0.5 + 0.5 * cos(TAU * bent), 0.0), mix(1.2, 2.2, broken));
     let wave = stand.high * (shape - 0.3);
 
     // The beach throws the broken wave's water up as a thin tongue.
-    let usual = sea.shore.run_up * faces(ground.coast, sea.shore.travel);
+    let usual = run_up(sea.shore, ground.kind) * faces(ground.coast, sea.shore.travel);
     var tongue = tongue_at(place, number, part, usual, depth);
     // Where the next one starts, the last one is still running back: without it the water would jump there.
     if part > 0.7 {
@@ -2011,7 +2016,9 @@ fn swash(place: vec2<f32>, ground: Floor, ago: f32) -> Swash {
     // would tear its foam into streaks.
     let edge = 256.0 + sea.shore.turns - sea.shore.rate * ago + ahead.x + 0.23;
     let slid = usual * max(climbed(fract(edge)), 0.0) * (1.0 - smoothstep(0.0, 7.0 * max(usual, 0.01), depth));
-    return Swash(height, part, broken, 7.0 * slid, number + step(0.45, part));
+    // The flatter the beach, the further for the same height.
+    let further = 1.0 / clamp(ground.steep, 0.07, 1.0);
+    return Swash(height, part, broken, further * slid, number + step(0.45, part));
 }
 
 /// How far inside the squares of `breaker.rs` a place lies, in metres. Below zero outside.
@@ -2033,10 +2040,14 @@ struct Front {
     stage: f32,
     /// 0 to 1, how much of the fall to draw.
     strength: f32,
+    /// How long it has been falling, in times that its edge takes to come down. Where it curls that is `stage`.
+    fallen: f32,
+    /// 0 to 1, how much it crumbles and doesn't curl.
+    gentle: f32,
 }
 
 fn front_at(place: vec2<f32>, ground: Floor, here: Swash) -> Front {
-    let nothing = Front(0.0, 1.0, 1.0, 0.0, 0.0);
+    let nothing = Front(0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0);
     // Where nothing curls the step below would have no width, and be no number on some cards.
     if sea.shore.curls <= 0.0 || ground.share <= 0.0 {
         return nothing;
@@ -2056,10 +2067,14 @@ fn front_at(place: vec2<f32>, ground: Floor, here: Swash) -> Front {
     let stand = standing(sea.shore.height * size * faces(below.way, sea.shore.travel), depth);
     // Seconds since it stood too tall for the water, if the ground rises evenly.
     let ago = below.time * (sqrt(stand.tall) - 1.0);
-    let stage = ago / sqrt(2.5 * stand.high / 9.81);
+    let fall = ago / sqrt(2.5 * stand.high / 9.81);
     let long = stand.front / sea.shore.rate * mean;
-    let strength = near * below.share * smoothstep(0.2, 0.45, stand.high);
-    return Front(wait * mean, long, stand.high, stage, strength);
+    // On a gentle beach a wave has time to lose its height bit by bit: a heap of foam grows at its crest and rolls down
+    // its front for long, and nothing hangs over.
+    let gentle = crumbles(below.kind);
+    let stage = mix(fall, max(1.3 + 0.35 * fall, 0.0), gentle);
+    let strength = near * below.share * smoothstep(0.2, 0.45, stand.high) * (1.0 - surges(below.kind)) * mix(1.0, smoothstep(0.0, 1.5, fall), gentle);
+    return Front(wait * mean, long, stand.high, stage, strength, fall, gentle);
 }
 
 /// A place on a line along the beach, the same all the way up it, and other for every wave.
@@ -2524,7 +2539,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     @if(!SEA_NO_SHORE)
     let ground = floor_at(in.rest);
     @if(SEA_NO_SHORE)
-    let ground = Floor(-1000.0, 0.0, vec2(1.0, 0.0), vec2(0.0), 0.0);
+    let ground = Floor(-1000.0, 0.0, vec2(1.0, 0.0), vec2(0.0), 0.0, 0.0, 0.0);
     var depth = in.world.y - ground.height;
     var surf = 0.0;
     var crest = water.crest;
@@ -3061,7 +3076,7 @@ fn off_breaker(card: u32) -> Thrown {
     let seed = first.number % 512.0;
     // Each is thrown at its own moment of every fall.
     let falls = 0.1 + 1.7 * chance(card, seed, 3u);
-    let age = (now.stage - falls) * sqrt(2.5 * now.high / 9.81);
+    let age = (now.fallen - falls) * sqrt(2.5 * now.high / 9.81);
     if now.strength <= 0.0 || stays <= 0.0 || age < 0.0 || age > 2.0 {
         return out;
     }
@@ -3099,7 +3114,7 @@ fn off_breaker(card: u32) -> Thrown {
         out.life = 0.5 + 0.8 * up;
     }
     // A small wave throws little.
-    out.dense *= now.strength * stays * smoothstep(0.2, 1.0, now.high);
+    out.dense *= now.strength * stays * (1.0 - 0.7 * now.gentle) * smoothstep(0.2, 1.0, now.high);
     out.size *= clamp(now.high, 0.4, 1.2) * (0.6 + 0.8 * chance(card, seed, 4u));
     let way = vec3(ground.way.x, 0.0, ground.way.y);
     let along = vec3(beside.x, 0.0, beside.y);
