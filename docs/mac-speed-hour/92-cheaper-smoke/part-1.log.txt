@@ -1,0 +1,94 @@
+[2m2026-12-28T21:54:07.776376Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-28T21:54:07.776953Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-28T21:54:07.806451Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-28T21:54:16.882798Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-28T21:54:16.882861Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-28T21:54:17.083494Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/battle_guns.scenario.ron (65v0)
+[2m2026-12-28T21:54:17.699332Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-28T21:54:17.767256Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 0, draws: 0, size: UVec2(960, 540), views: 0 }
+camera 1 of 1: deck
+[2m2026-12-28T21:54:42.890444Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(960, 540), views: 0 }
+[2m2026-12-28T21:54:50.974792Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(960, 540), views: 1 }
+[2m2026-12-28T21:54:50.983989Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+Benchmark 3
+scene: battle_guns.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080 (100% of the dots drawn: 1920 x 1080), Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+drawn once: everything
+[2m2026-12-28T21:54:51.270554Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(853, 480), views: 1 }
+drawn once: without smoke
+drawn once: as many puffs far away and later on as near and at first
+drawn once: smoke that keeps no light off itself
+
+everything was drawn once before measuring: 33 s
+
+camera deck, everything on, 2560 x 1440. What each part costs:
+  everything: frame 14.3 ms, graphics card 14.46 ms
+  without smoke: 1.47 ms of the graphics card, 1.7 ms of the frame
+  as many puffs far away and later on as near and at first: -5.04 ms of the graphics card, -3.0 ms of the frame
+  smoke that keeps no light off itself: 0.75 ms of the graphics card, 2.0 ms of the frame
+  smoke that keeps no light off itself: 0.75 ms of the graphics card, 2.0 ms of the frame
+  without smoke: 1.47 ms of the graphics card, 2.6 ms of the frame
+  as many puffs far away and later on as near and at first: -4.68 ms of the graphics card, -2.9 ms of the frame
+[2m2026-12-28T21:56:14.881545Z[0m [31mERROR[0m [2mwgpu_hal::metal::device[0m[2m:[0m Failed to create counter sample buffer: NSError { code: 0, localizedDescription: "Cannot allocate sample buffer", domain: "MTLCounterErrorDomain", userInfo: {"NSLocalizedDescription": <__NSCFConstantString: 0x27caf30c0>}, .. }
+[2m2026-12-28T21:56:14.881635Z[0m [31mERROR[0m [2mbevy_render::error_handler[0m[2m:[0m Caught DeviceLost error: Unknown Unexpected error variant (driver implementation is at fault)
+[2m2026-12-28T21:56:14.884480Z[0m [31mERROR[0m [2mbevy_render::error_handler[0m[2m:[0m Quitting the application due to DeviceLost RenderError
+[2m2026-12-28T21:56:14.907063Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907113Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907120Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907135Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907141Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907145Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907156Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907163Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907168Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907178Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907182Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907189Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907193Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907210Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907215Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907219Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907223Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907230Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907237Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907261Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907266Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907271Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907277Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907282Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907286Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907294Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907300Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907305Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907309Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907314Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907317Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907322Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907326Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907352Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907359Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907365Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907369Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907376Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907382Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907387Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907395Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907406Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907410Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907424Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907428Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907432Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907441Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
+[2m2026-12-28T21:56:14.907447Z[0m [33m WARN[0m [2mbevy_ecs::world::command_queue[0m[2m:[0m CommandQueue has un-applied commands being dropped. Did you forget to call SystemState::apply?
