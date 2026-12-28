@@ -1,4 +1,8 @@
-job 93-cheaper-smoke-again
-commit be69d9b17579de33cf61569cb31ed75559e81df8
-note Only part 1 of job 92 again. It stopped at the start because the card had no room for the timer ("Cannot allocate sample buffer"). If it stops the same way, please note what else was using the card.
-scenarios/battle_guns.scenario.ron --from 62 --camera deck --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test smoke
+job 94-new-water-everywhere
+commit 8438bf2c2e6773d4c98995d73505b24c1a545601
+note One build, five parts, please in one go. The new water now lies on every ship and has no switch any more. Part 1 is what it costs with much of it on one deck, part 2 what it costs in a battle of four ships. Parts 3 to 5 are windows to be measured with their stutters: the battle, the huge battle (800 men a ship), and the battle with guns. Please note what else was using the machine if a part has pictures over 100 ms.
+scenarios/storm_loose.scenario.ron --from 66 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test i
+scenarios/battle_four_ships.scenario.ron --from 30 --camera deck --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test i
+scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --mirror --size 2560x1440 --seconds 25 --pace
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --camera deck --quality medium --mirror --size 2560x1440 --seconds 25 --pace
+scenarios/battle_guns.scenario.ron --from 40 --camera deck --quality medium --mirror --size 2560x1440 --seconds 40 --pace
