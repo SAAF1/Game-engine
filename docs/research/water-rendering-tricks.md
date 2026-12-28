@@ -166,6 +166,58 @@
 
 ---
 
+## 6. Rendering Tens of Thousands of Individual Water Droplets Cheaply
+
+Most of Sections 1–5 target the **continuous sea sheet**. Drawing discrete flying water droplets (bow spray beads, crest spindrift, splash arcs, rain) hits a completely different set of GPU bottlenecks on M1 Pro:
+
+* **The 2x2 pixel quad tax (`[remembered]`):** Hardware rasterizers always execute fragment shaders in 2x2 pixel quads. A 1-pixel droplet runs 4 fragment invocations and throws 3 helper lanes away (75% wasted ALU + bandwidth).
+* **Alpha sorting (`[remembered]`):** Sorting 50,000 transparent sprites back-to-front per frame burns both CPU/GPU compute and memory bandwidth.
+* **Transparent overdraw (`[remembered]`):** Stacked spray clouds defeat M1 Pro's opaque Hidden Surface Removal (HSR) and flood tile bandwidth.
+
+### 6.1 Compute-Shader Point Splatting for `<= 2 px` Droplets (Kills the 2x2 Quad Tax)
+* **Mechanism:** `[remembered]` Roughly 80–90% of storm droplets project to `<= 2x2` screen pixels. Skip the hardware triangle rasterizer for them completely:
+  1. Run one compute pass over the droplet buffer (`pos`, `vel`, `radius`, `energy`).
+  2. Project `pos` to screen pixel `(px, py)` and test `clip_z` once against the opaque + sea depth buffer.
+  3. Accumulate the droplet's glint luminance directly into an additive full-res or half-res `R16Float` / `Rgba16Float` (or `u32` fixed-point `atomicAdd`) spray-glint buffer, then composite once onto the HDR buffer.
+* **Why it's magic:** `[guess]` Eliminates triangle setup, clipping, sorting, and the 75% 2x2 helper-lane tax. Lets M1 Pro draw `100,000+` crisp pinpoint sunlit droplets in a fraction of a millisecond.
+
+### 6.2 Three-Tier Droplet LOD (Hero Beads / Cluster Cards / Glint Specks)
+* **Mechanism:** `[remembered]` Never spend the same primitive budget at 2 m and 40 m:
+  * **Near (`< 8 m`, camera / deck / bow — ~1,000–3,000 hero drops):** Single-triangle analytic refractive sphere impostors (6.3).
+  * **Mid (`8–50 m` — ~2,000–4,000 quads):** **Multi-droplet cluster cards** — each quad samples a crisp, high-contrast atlas containing **20–30 distinct individual droplets** of varying sizes, randomly rotated and stretched along the flight velocity. Cuts primitive count by **~20x** while still reading as discrete flying beads rather than foggy smoke.
+  * **Far (`> 50 m`) & fine spray halo:** Half-res 6-way lit mist sheets (4.6) paired with compute-splatted 1-px specular glint specks (6.1).
+
+### 6.3 Single-Triangle Analytic Crystal Spheres (For Hero Drops `< 8 m`)
+* **Mechanism:** `[remembered]` Draw each hero droplet as **1 oversized triangle** instead of a 2-triangle quad (halves vertex processing), pulling `(pos, vel, radius)` from a storage buffer via `vertex_index` (no vertex buffer):
+  ```wgsl
+  // uv in [-1, 1] across the inscribed circle of the oversized triangle
+  let r2 = dot(uv, uv);
+  if (r2 > 1.0) { discard; }
+  let nz = sqrt(1.0 - r2);
+  let n_view = vec3<f16>(f16(uv.x), f16(uv.y), f16(nz));
+  // 1-tap half-res background refraction + Fresnel + sun glint
+  let refr_uv = screen_uv + vec2<f32>(n_view.xy) * refr_strength;
+  let bg = textureSampleLevel(half_res_scene_color, linear_samp, refr_uv, 0.0).rgb;
+  let fresnel = pow(1.0h - n_view.z, 5.0h);
+  let spec = pow(saturate(dot(n_view, half_vec_view)), 64.0h);
+  ```
+* **Why it's magic:** Produces sharp, crystal-clear refracting water beads flying past the camera and over decks for ~15 `f16` ALU ops and 1 half-res texture tap.
+
+### 6.4 Velocity-Stretched Motion Streaks (1 Primitive = ~10 Drops of Visual Weight)
+* **Mechanism:** `[remembered]` At `60 FPS` (`1/60 s` shutter), a storm droplet moving at `10–18 m/s` physically travels `16–30 cm` during a single exposure. Real camera footage shows thin glistening streaks, not frozen round dots (which also strobe badly between frames).
+* **Implementation:** Project both `pos` and `pos - vel * shutter_dt` to screen space, expand the triangle/quad width by `max(radius_px, 0.75)` perpendicular to screen velocity, and taper alpha smoothly at both tips.
+* **Why it's magic:** Looks *more* photorealistic in motion while letting you spawn **5x–10x fewer primitives** for the same perceived storm density.
+
+### 6.5 Order-Independent Additive Glints (Zero Sorting)
+* **Mechanism:** `[remembered]` Against dark storm water, wet hulls, or overcast skies, backlit and side-lit droplets read primarily as bright specular highlights rather than opaque paint. Rendering mid/far droplets and compute-splatted specks with **pure additive blending** (`SrcAlpha`, `One` or `One`, `One`) requires **zero back-to-front sorting** and produces clean, sparkling storm spray with no dark alpha-halo artifacts.
+
+### 6.6 Split Pass: Half-Res Coherent Splash Core + Full-Res Crisp Beads
+* **Mechanism:** `[remembered]` Pair Section 4.4 with Sections 6.1–6.4:
+  * Run the **half-res additive thickness + narrow-range depth fusion pass** (4.4) *only* on the dense liquid core (thick green water / bow sheet tearing away from the hull) so clumps merge into continuous glossy water at ¼ pixel cost.
+  * Layer **full-res compute-splatted specks + cluster cards + hero beads** on top for the crisp flying fringe. You get heavy coherent liquid *and* razor-sharp individual droplets without paying full-res cost on either.
+
+---
+
 ## Primary Verified References
 
 1. **Bruneton, E., Neyret, F., & Holzschuch, N. (2010).** *Real-time Realistic Ocean Lighting using Seamless Transitions from Geometry to BRDF.* Eurographics 2010. <https://maverick.inria.fr/Publications/2010/BNH10/index.html>
