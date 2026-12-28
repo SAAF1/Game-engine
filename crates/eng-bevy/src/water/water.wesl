@@ -1440,22 +1440,27 @@ struct Mixed {
     crest: f32,
 }
 
+@if(GRID)
+fn mixed_pair(share: vec4<f32>, one: u32, two: u32, three: u32, four: u32) -> vec2<f32> {
+    return share.x * unpack2x16float(one) + share.y * unpack2x16float(two) + share.z * unpack2x16float(three)
+        + share.w * unpack2x16float(four);
+}
+
 /// What is mixed evenly between the four points around a hit.
 @if(GRID)
 fn mix_points(hit: Hit) -> Mixed {
     let near = ring_water(hit.ring, hit.turn);
     let far = ring_water(hit.ring + 1u, hit.turn);
     let share = vec4((1.0 - hit.between) * vec2(1.0 - near.between, near.between), hit.between * vec2(1.0 - far.between, far.between));
-    let at = array(near.a, near.b, far.a, far.b);
+    // One after another, not looked up in a list: a graphics card can put aside slow memory for that.
+    let one = points[near.a];
+    let two = points[near.b];
+    let three = points[far.a];
+    let four = points[far.b];
     var out = Mixed(vec2(0.0), vec2(0.0), 0.0, 0.0);
-    var looks = vec2(0.0);
-    for (var i = 0u; i < 4u; i++) {
-        var place = at;
-        let point = points[place[i]];
-        out.moved += share[i] * unpack2x16float(point.moved);
-        out.slope += share[i] * unpack2x16float(point.slope);
-        looks += share[i] * unpack2x16float(point.looks);
-    }
+    out.moved = mixed_pair(share, one.moved, two.moved, three.moved, four.moved);
+    out.slope = mixed_pair(share, one.slope, two.slope, three.slope, four.slope);
+    let looks = mixed_pair(share, one.looks, two.looks, three.looks, four.looks);
     out.hidden = looks.x;
     out.crest = looks.y;
     return out;
