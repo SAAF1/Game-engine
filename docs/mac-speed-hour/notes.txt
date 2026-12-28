@@ -1786,3 +1786,17 @@ WHY --own-screen DOESN'T WORK. The log says: bevy_winit::winit_windows: Couldn't
 FIX I SUGGEST, not tried: give the place itself, not the monitor. In view.rs take CGDisplay::new(id).bounds() of the built-in one and set WindowPosition::At(IVec2) to its middle: origin + (size - window) / 2 in points, times the scale. Watch the scale if the two screens differ; here both are 2.
 Full screen will most likely fail the same way, because BorderlessFullscreen(Index) also looks in that list. There: open at that place in a window first, then set BorderlessFullscreen(MonitorSelection::Current) some pictures later.
 FROM NOW ON: the loop runs on for PICTURE jobs until about 17:19 UTC. Every measuring job is held back until I have checked its version. Please send job 86 again under a new name when this is fixed.
+
+Job 87 (1a151673) opened its window on the outside screen again. It was closed within about a second and the loop was stopped. No scene was watched and there are no numbers.
+
+What happened: the window was asked for on the built-in screen (x 2144) but appeared at 640,88 on the outside screen. The calculation is right. macOS pulls a new titled window back onto the main screen when it is made and again when it is first shown. Screen layout: outside screen (main) at 0,0, 1920x1080 points; built-in at 1920,-78, 1728x1117 points; both scale 2.
+
+Tested on this Mac with a tiny separate program and fully see-through windows of 1280x720 (plain macOS calls, not Bevy or winit):
+A. Made with the built-in position, then shown: ends at 640,88 on the outside screen. The same place as job 87.
+B. Made with the built-in position while hidden, moved there again while hidden, then shown: 2144,121 on the built-in screen, and it stays.
+C. Shown first, moved after: works, but the window is seen on the outside screen first. The owner does not want this.
+D. Made anywhere while hidden, moved while hidden, then shown: 2144,121 on the built-in screen, and it stays.
+
+Suggestion (D; not tried in Bevy itself): open the window with visible: false and no position. Once it exists, set window.position to WindowPosition::At(the same calculated place). In a later frame check that it really is on the built-in screen, and only then set visible: true. If the check fails, quit with a message and never show it. Do not give the same position at creation: Bevy may then see no change and not send the move. Go full screen only after the move.
+
+Please send one small job first that only opens the window for a few seconds. Until that works, only picture jobs run here; measuring jobs are stopped before they open a window.
