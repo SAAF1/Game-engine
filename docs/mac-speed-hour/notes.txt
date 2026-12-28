@@ -712,3 +712,59 @@ The whole table, part 2:
 0.25 m, 4 l: 60 m3 in a closed room            15000    4050   4.16   4.39   5.59   0.58   2.78   0.80  a77da876e8a2012d
 0.25 m, 4 l: 20 m3 in an open tray, 4 at once    4913    1652   1.58   1.80   1.84   0.26   1.05   0.28  0464bb4d17383930
 0.25 m, 4 l: 60 m3 in a closed room, 4 at once   15000    4050   4.37   4.77   5.17   0.61   2.92   0.84  a77da876e8a2012d
+
+Job 53, the climb and larger ships (8057ae9c). All four parts ran to the end, no errors, no hangs, no heat, no swap.
+
+Part 1, breeze, does water on deck make it slower?
+- Much faster than before: 13.68 ms in the middle (11.75 to 17.19); job 50 had 15.29. It still climbs, 11.8 ms at first to 14 to 17 at the end.
+- Yes, water on deck is a part of it, but it isn't the first step. "Ships, things, sea and sky" for the lines with everything on:
+    5 to 32 s: about 5.2 ms, no water, at most 4 wet places
+    41 to 144 s: about 6.1 ms, 0.0 to 0.7 m3, 16 to 32 wet places
+    162 to 284 s: about 8.4 ms, mostly 4 to 19 m3, 32 wet places
+  The first step (at 37 to 41 s) comes with the wet places, the second (at 162 s) with the water.
+- "Without water on deck": -0.3, 0.6, -0.1 ms of the frame while the deck was nearly dry, 0.2 with 10.2 m3 and 0.9 with 19.3 m3; the card 0.64 and 1.71. Only those last two rounds say anything, so the middle of 0.19 means little.
+- "Without wet places" saves the most of all lines: 1.42 ms of the frame (0.60 to 3.22), 1.84 of the card, more than nothing in every round.
+- m3 on deck, for each time with everything on (scene seconds: m3, ms of ships, things, sea and sky, pictures timed):
+    5 s: 0.00, 4.91, 113
+    14 s: 0.00, 5.24, 115
+    23 s: 0.00, 5.22, 116
+    32 s: 0.00, 5.44, 91
+    41 s: 0.69, 6.13, 106
+    51 s: 0.39, 6.17, 108
+    60 s: 0.15, 6.16, 107
+    69 s: 0.05, 6.26, 107
+    79 s: 0.02, 5.9, 110
+    88 s: 0.01, 5.8, 109
+    97 s: 0.01, 5.8, 111
+    107 s: 0.00, 5.66, 111
+    116 s: 0.22, 6.66, 103
+    125 s: 0.11, 6.23, 106
+    134 s: 0.03, 6.01, 109
+    144 s: 0.01, 6.68, 103
+    153 s: 0.00, 6.8, 104
+    162 s: 4.13, 8.15, 95
+    172 s: 14.52, 9.6, 87
+    181 s: 10.21, 7.6, 98
+    190 s: 7.04, 7.69, 97
+    200 s: 7.97, 9.17, 89
+    209 s: 9.22, 8.23, 93
+    218 s: 8.76, 7.89, 96
+    228 s: 9.72, 8.08, 94
+    237 s: 9.39, 8.68, 91
+    246 s: 10.74, 8.13, 94
+    256 s: 14.59, 8.54, 92
+    265 s: 18.94, 10.15, 84
+    275 s: 0.00, 7.97, 95
+    284 s: 12.17, 7.52, 99
+- One reading is odd: 0.00 m3 at 275 s, between 19.33 at 270 s and 15.05 at 279 s. The same happens in parts 2 and 3 (0.00 between 34 and 4). Perhaps the count is read at a moment when it is empty.
+- Pictures: dry deck and clean clouds look good. With 10 m3 a clear sheet over the planks, about ankle-deep. The hatch still holds most of the water back.
+
+Parts 2 to 4, battle_four_ships, 2560x1440 Medium (today: 22.14 ms in job 51)
+- Own files: 22.36 ms (21.68 to 22.97). No cost to see.
+- And 57 m long: 22.30 ms (20.97 to 23.00). No cost to see.
+- And 800 men each: 351.31 ms (333.81 to 361.65), about 3 pictures a second. The card needs 41.13 ms of that, the main thread 333.
+- SLOW MOTION: yes. In part 4 the scene moved on 20 s in 69.0 s of real time: 0.29 of real speed, about 3.4 times too slow. The same clock on the other parts gives 1.00 (279 s in 280.2), 1.00 (38 in 38.0) and 0.98 (38 in 38.7), so the method holds. The scene's seconds are whole numbers, so 0.29 may be 0.28 to 0.30.
+- Hiding the men doesn't help: without men the main thread still needs 344 ms. So it is their simulation, not their drawing, as you expected.
+- Even without that, the card's 41 ms would be about 24 pictures a second. Without men it needs 13.73 less.
+- Picture: the men below deck can be seen through the hatch.
+- An old picture-taking helper of mine from job 51 ran beside this job and took about twice as many screenshots. The results of parts 2 and 3 agree with job 51, so I don't think it matters much, but it was my mistake and is gone now.
