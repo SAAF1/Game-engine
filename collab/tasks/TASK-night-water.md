@@ -712,8 +712,8 @@ Pictures: [`ship.jpg`](../../docs/pictures/2026-12-27-night/moon/ship.jpg), [`de
   | `seas_breeze` | 0.3 | 0.0 |
   | `breeze` | 0.4 | 0.1 |
   | `target`, a fresh wind | 0.8 | 0.3 |
-  | `target_storm` | 4.1 (12.5 in the second minute at open sea, today's water at most 11.8) | 0.8 |
-  | `seas_storm` | 8.0 | 3.4 |
+  | `target_storm` | 4.2 (12.5 in the second minute at open sea, today's water at most 11.8) | 0.8 |
+  | `seas_storm` | 8.6 | 3.7 |
 
 - **Two minutes of `seas_storm`,** m³. She heels up to 16.5 degrees, and 19.2 without the water:
 
@@ -723,8 +723,9 @@ Pictures: [`ship.jpg`](../../docs/pictures/2026-12-27-night/moon/ship.jpg), [`de
   | in the hold | 0.1 | 1.0 | 1.9 | 3.2 | 3.5 | 3.6 | 4.2 | 4.6 | 5.8 |
 
   - 39 m³ came in, 32 ran out again through ports and scuppers, 1.5 lie on deck.
-  - **The hold fills, about 3 m³ a minute,** through the open hatches, and nothing pumps it out. **Lower:** by 4 cm, worked out from the 2.6 cm that 5 m³ sink her in calm water; in these waves it can't be measured. **Heel:** no steady one. Over the two minutes it is 0.1 degrees with the water and 0.2 without.
-  - **Time,** the whole simulation of the first 90 s on a server, ms a step: 2.1 without the water, 4.9 with it, at worst 14.4, with 2,000 pieces and at most 4,700. So few pieces alone take well under 1 ms: most of the rest must be asking the sea for its height around her, not looked into yet. For the Mac: `eng-view scenarios/seas_storm.scenario.ron --mac-test y`.
+  - **The hold fills, about 3 m³ a minute,** through the open hatches. `loose: (pump: 50)` takes 50 l/s out, off by default: after a minute 1.0 m³ is left instead of 3.7, with 100 l/s none. From 90 s on more waves come over in this storm and both rise again, to 6.7 and 4.5 m³ at 120 s. How much comes in then differs from run to run with the smallest change. **Lower:** by 4 cm, worked out from the 2.6 cm that 5 m³ sink her in calm water; in these waves it can't be measured. **Heel:** no steady one. Over the two minutes it is 0.1 degrees with the water and 0.2 without.
+  - **Time,** the whole simulation of the first 60 s of `seas_storm` on a server, ms a step: 1.95 without the water, 4.3 with it before, **3.3 now**. So all of the loose water costs 1.4, not 2.3 (goal: 1.5). The sea is looked at once for openings that lie together, every fourth step, and goes on in between as it did. For the Mac: `eng-view scenarios/seas_storm.scenario.ron --mac-test y`.
+  - **Water falls through a hatch as it should.** A plain edge passes 75 to 95% of what the textbook says (1.7 h^1.5), and as much hangs in the air as falls freely (`an_edge_is_a_free_fall`). In the box of the pictures the wave gets to the hatch at 2.1 s; from 2.4 s on 500 to 1,000 l/s fall through it, with 140 to 210 l in the air below. A picture at 2.13 s is too early to judge it.
   - Near the shore breakers come over the rail: `target_storm` has 20 m³ on deck and 14 in the hold after 105 to 120 s, when she gets there. At open sea the same waves leave 6 in the hold.
 - **What today's water aboard does that the pieces don't yet**, before the old files can go:
   - the floor is the drawn planks; the pieces' floor is up to 10 cm off

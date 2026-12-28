@@ -420,6 +420,26 @@ impl Tank {
         came
     }
 
+    /// Takes up to so many millilitres out, the lowest first and none from above this height in the box's space, and
+    /// returns how much that was.
+    pub fn draw(&mut self, amount: u32, highest: f32) -> u32 {
+        let highest = highest - self.cells.corner.y;
+        let mut rest = amount;
+        while rest > 0 {
+            let height = |n: &usize| self.pieces[*n].place.y;
+            let low = (0..self.pieces.len()).filter(|n| height(n) <= highest);
+            let Some(n) = low.min_by(|a, b| height(a).total_cmp(&height(b))) else { break };
+            let much = rest.min(self.pieces[n].amount);
+            rest -= much;
+            self.pieces[n].amount -= much;
+            if self.pieces[n].amount == 0 {
+                self.slots_left.push(self.pieces.remove(n).slot);
+            }
+        }
+        self.book.shift((amount - rest).into(), Form::Pieces, Form::Sea);
+        amount - rest
+    }
+
     /// The water at a place in the box's space, as the last step found it.
     pub fn at(&self, place: Vec3) -> Here {
         let Some(cell) = self.cell(place - self.cells.corner) else { return Here::default() };

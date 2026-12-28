@@ -83,6 +83,22 @@ fn water_stays_in_the_hold_and_weighs_on_the_hull() {
     let sinks = pose(&dry).position.y - pose(&wet).position.y;
     assert!((0.7..1.4).contains(&(sinks * area / 5.0)), "{sinks} m under 5 m³ on {area} m²");
 }
+
+#[test]
+fn a_pump_empties_the_hold_and_no_more() {
+    let mut sim = ship("pumped", "calm.sea.ron", 0.0, "loose: (pump: 100)");
+    // Nothing is there to pump, and it doesn't make up for that.
+    run(&mut sim, 10.0);
+    // Under the lowest floor.
+    pour(&mut sim, Vec3::new(0.0, -1.9, 0.0), 4);
+    run(&mut sim, 20.0);
+    let left = aboard(&sim);
+    assert!((1950.0..2250.0).contains(&left), "{left} l are left of 4000, less 100 a second");
+    run(&mut sim, 70.0);
+    let left = aboard(&sim);
+    assert!(left < 100.0, "{left} l stay in the hold");
+}
+
 /// The only ways out are above the rail, 2.4 m over the hull's origin or higher.
 #[test]
 fn only_what_is_open_lets_water_through() {
@@ -199,6 +215,7 @@ fn settings_that_make_no_sense_are_refused() {
     };
     refuses("bad_cell", "loose: (settings: (cell: 0.0))", "`cell` must be from");
     refuses("bad_piece", "loose: (settings: (piece: 9000))", "`piece` must be from");
+    refuses("bad_pump", "loose: (pump: -1)", "`pump` must be from");
     refuses("bad_hole", "loose: (holes: [(middle: (0.0, 0.0, 0.0), half: (0.0, 1.0, 1.0))])", "a hole needs");
     refuses("too_much", "loose: (settings: (most: 900000))", "weigh");
 }
