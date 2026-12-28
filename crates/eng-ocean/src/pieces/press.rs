@@ -1,18 +1,20 @@
 //! The cells push on each other: by how deep they stand, and so that none gets fuller than full.
 
-use super::{Felt, OUT, THIN, Tank, WALL, least, most};
+use super::{BLACK, Felt, GAIN, OUT, ROOM, THIN, Tank, WALL, least, most};
+use eng_core::Vec4;
 
 /// A cell that is at least this full can press on others.
 const FULL: f32 = 0.25;
 /// Water in a cell that is less full than this counts as this full when it is pushed.
 const LIGHTEST: f32 = 0.3;
 /// What a floor takes from water that runs over it: this part of its speed for each time its own depth that it runs.
-const RUBS: f32 = 0.008;
+/// An eighth of Darcy's factor, which is about 0.03 for planks.
+const RUBS: f32 = 0.004;
 /// How much of the last pressure is a good beginning, and by how much each round overshoots.
 const KEEPS: f32 = 0.8;
 const EAGER: f32 = 1.6;
 /// How much of the room that is missing pieces get in a step, and the most, in parts of a cell's room.
-const ROOM: f32 = 0.5;
+const MAKES_ROOM: f32 = 0.5;
 const MOST_ROOM: f32 = 0.6;
 
 /// A cell that presses and its six neighbours: below and above it along x, y and z.
@@ -114,11 +116,14 @@ impl Tank {
             self.slots[row.cell as usize] = 0;
         }
         self.rows.push(Row::default());
-        for i in &self.active {
-            let at = *i as usize;
-            if self.flags[at] & (WALL | OUT) == 0 && self.nodes[at].fill >= FULL {
-                self.slots[at] = self.rows.len() as u32;
-                self.rows.push(Row { cell: *i, ..Row::default() });
+        // Those of one colour have none of their own as neighbours, so a processor can work on several at once.
+        for colour in [BLACK, 0] {
+            for i in &self.active {
+                let at = *i as usize;
+                if self.flags[at] & (WALL | OUT | BLACK) == colour && self.nodes[at].fill >= FULL {
+                    self.slots[at] = self.rows.len() as u32;
+                    self.rows.push(Row { cell: *i, ..Row::default() });
+                }
             }
         }
         self.press.clear();
@@ -143,7 +148,7 @@ impl Tank {
             let need = if fill < 1.0 { (1.0 - 1.0 / fill) / dt } else { 0.0 };
             row.needs = (need - parts / cell) * cell * cell / dt;
             row.per_ease = if eases > 0.0 { 1.0 / eases } else { 0.0 };
-            row.wants = least(ROOM * (fill - 1.0), MOST_ROOM);
+            row.wants = least(MAKES_ROOM * (fill - 1.0), MOST_ROOM);
             self.press.push(KEEPS * self.pressed[i]);
             self.pressed[i] = 0.0;
         }
@@ -159,8 +164,7 @@ impl Tank {
                 let sum = pushed(row, press);
                 press[n] = most(press[n] + eager * ((row.needs + sum) * row.per_ease - press[n]), 0.0);
             };
-            // To and fro, so that no direction is better off.
-            if round % 2 == 0 { (1..rows.len()).for_each(&mut go) } else { (1..rows.len()).rev().for_each(&mut go) }
+            (1..rows.len()).for_each(&mut go);
         }
     }
 
@@ -184,7 +188,7 @@ impl Tank {
         // The same once more for room. It moves pieces without giving them speed.
         self.press.fill(0.0);
         let (rows, press) = (&self.rows, &mut self.press[..]);
-        for round in 0..self.settings.room_rounds {
+        for _ in 0..self.settings.room_rounds {
             let mut go = |n: usize| {
                 let row = &rows[n];
                 let (mut sum, mut open) = (0.0, 0.0);
@@ -196,7 +200,7 @@ impl Tank {
                     press[n] = most(press[n] + EAGER * ((row.wants + sum) / open - press[n]), 0.0);
                 }
             };
-            if round % 2 == 0 { (1..rows.len()).for_each(&mut go) } else { (1..rows.len()).rev().for_each(&mut go) }
+            (1..rows.len()).for_each(&mut go);
         }
         for (row, press) in self.rows.iter().zip(&self.press).skip(1) {
             if *press > 0.0 {
@@ -204,7 +208,7 @@ impl Tank {
                 for axis in 0..3 {
                     for (side, at, room) in [(0, i, -*press), (1, i + strides[axis], *press)] {
                         if row.eases[2 * axis + side] > 0.0 && self.nodes[at].mass[axis] > 0.0 {
-                            self.changes[at].room[axis] += room;
+                            self.changes[at].faces[axis][ROOM] += room;
                         }
                     }
                 }
@@ -212,7 +216,13 @@ impl Tank {
         }
         for i in self.active.iter().map(|i| *i as usize) {
             for axis in 0..3 {
-                self.changes[i].gain[axis] = self.nodes[i].speed[axis] - self.changes[i].gain[axis];
+                let (speed, touched) = (self.nodes[i].speed[axis], self.nodes[i].mass[axis] > 0.0);
+                let face = &mut self.changes[i].faces[axis];
+                *face = if touched {
+                    Vec4::new(speed, speed - face[GAIN], face[ROOM], 1.0)
+                } else {
+                    Vec4::new(0.0, 0.0, face[ROOM], 0.0)
+                };
             }
         }
     }

@@ -663,3 +663,9 @@ Pictures: [`ship.jpg`](../../docs/pictures/2026-12-27-night/moon/ship.jpg), [`de
 - Also looked at 5 and 10 m/s.
 - Left: that film and ground meet without a step was only checked by eye. A test would need water without foam.
 - Tried without success: the ground's own formula for the film's reflection. It makes a dark film with a hard edge, because the sea's shader also turns its reflectance down for the sun's glitter.
+
+**Pieces, the truth of [One water](../../docs/specs/ONE-WATER.md): `eng_ocean::pieces`, wired to nothing.** What it does, its tests and its limits: [README of eng-ocean](../../crates/eng-ocean/README.md). The unfinished wiring of `lumps` stays in commit 05e891a5.
+- Tests 3, 6 (weight of still water only, no man) and 7 of the table pass. For 5, ten minutes give `6a4f6dd19fc1c4b4` on a server with an x86 processor: `cargo test -p eng-ocean --test pieces -- --include-ignored`. No Mac has run it yet.
+- Test 2 on that server, ms a step: 2.2 for 9,300 pieces in a tray, 5.8 for 60 m³ in a room (goal 5), 3.6 for four trays at once. The Mac hasn't timed it yet.
+- Found by a test: a hole let through only a third to two thirds of its water, for the still faces of the wall around it held it up. The dam's floor rubbed twice as much as planks do.
+- The dam is checked against Ritter's solution. The measurements of Martin and Moyce 1952 couldn't be read from here.
