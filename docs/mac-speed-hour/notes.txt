@@ -648,3 +648,17 @@ Job 48, loose water (a6d47363)
 - Moving is nearly all of it; drawing as plain balls is 0.20 to 1.40 ms. Sorting saves 18 to 25 % against mixed up.
 - The Mac's screen was off and locked during this job. It needs no window, so I don't expect that to matter, but I haven't compared it with the screen on. The screen is on and unlocked again since about 23:00.
 - Waiting for job 47.
+
+Job 49, does it stay fast (15b7bb9b)
+- All three parts ran to the end. No errors, no hangs, no heat (59 readings at level 0), no swap. Screen on and unlocked.
+- Does the time stay level? No. The part that grows is "ships, things, sea and sky"; the others stay nearly level in breeze and storm. That part, for the lines with everything on, averaged over four equal stretches of the run:
+    breeze 7.26, 7.66, 9.98, 9.91 ms
+    storm  8.92, 8.53, 11.46, 11.27 ms
+  Whole picture: breeze 16.61 ms (13.54 to 19.70), storm 18.51 (16.93 to 24.84).
+- Looking only at the wet places near a pixel helps a little: against looking at all, the card saves 0.56 ms in the breeze (0.50 to 1.74) and 0.63 in the storm (one round the other way, -0.06). So it is a gain, but not the cause of the climb. Breeze goes on getting slower after the list is full at 32 places.
+- Without water on deck doesn't bring it down either: 0.80 ms in the breeze, -0.80 in the storm.
+- Its own shader for the open sea at the beach is a clear gain: one shader for both costs 1.70 ms more (1.67 to 1.85), the same in all three rounds.
+- target_storm: 24.94 ms (20.85 to 33.13). NOT comparable with 31.74 in job 45: rounds now start again after about a minute, so the slow later minutes are missing.
+- Starting every round at the same moment works very well: the three rounds agree within a few tenths. And they show the beach climb belongs to the scene, not to the Mac: ships, things, sea and sky goes 12.6 to about 22 ms within 62 s, falls back to 12.6 at the restart, and climbs the same again, three times. Without the sea it is 7.4 at 57 s, so about 14 ms of it is the sea there. Depth and normals also doubles, 2.2 to 4.2, and is 0.5 without the sea.
+- That corrects my guess in job 45, that half of the beach's climb may be the water on deck. These rounds point at the sea near the shore. Not checked: whether it is the shore coming nearer in the picture, or more waves breaking there.
+- Pictures (job49-does-it-stay-fast.jpg; early left, late right): breeze still goes from a dry deck to waist-deep, and the hatch is still a dry hole with water around it. In the two beach pictures the missing sea is only the test's switches.
