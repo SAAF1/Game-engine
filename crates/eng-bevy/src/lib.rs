@@ -39,6 +39,7 @@ pub mod stats;
 pub mod studio;
 pub mod surface;
 pub mod view;
+mod walls;
 pub mod water;
 
 use bevy::{

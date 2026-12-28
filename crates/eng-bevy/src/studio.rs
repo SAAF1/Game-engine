@@ -99,24 +99,26 @@ struct Working {
 
 impl<S: SimApi + Send + Sync + 'static> Plugin for Studio<S> {
     fn build(&self, app: &mut App) {
-        app.insert_resource(Desk {
-            scenario: self.scenario.clone(),
-            waiting: None,
-            working: None,
-            result: None,
-            from: None,
-            at: 0.0,
-            size: (1280, 720),
-            wet: None,
-            rain: None,
-        })
-        .add_plugins((RemotePlugin::default()
-            .with_method_main("studio.order", take_order)
-            .with_method_main("studio.result", result),))
-        .add_systems(First, rest)
-        .add_systems(Update, (start::<S>, finish::<S>).chain().before(SceneSet::Camera))
-        .add_systems(Update, weather.after(start::<S>).before(SceneSet::Camera))
-        .add_systems(Update, focus.after(SceneSet::Camera).before(SceneSet::Draw));
+        // It can draw a man without his ship.
+        app.insert_resource(crate::scene::Crowd::BehindPlanksToo)
+            .insert_resource(Desk {
+                scenario: self.scenario.clone(),
+                waiting: None,
+                working: None,
+                result: None,
+                from: None,
+                at: 0.0,
+                size: (1280, 720),
+                wet: None,
+                rain: None,
+            })
+            .add_plugins((RemotePlugin::default()
+                .with_method_main("studio.order", take_order)
+                .with_method_main("studio.result", result),))
+            .add_systems(First, rest)
+            .add_systems(Update, (start::<S>, finish::<S>).chain().before(SceneSet::Camera))
+            .add_systems(Update, weather.after(start::<S>).before(SceneSet::Camera))
+            .add_systems(Update, focus.after(SceneSet::Camera).before(SceneSet::Draw));
     }
 }
 

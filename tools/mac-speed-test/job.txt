@@ -1,4 +1,4 @@
-job 74-beach-water-only-where-needed
-commit bca5e809b7a9c0183624de8489e14ef937c71ca4
-note Four savings at the beach, each switched off once. Please also look beside the ship at about 37 and 39 s of the ride: the thin slit that was there should be gone.
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test g
+job 80-what-each-pass-of-the-water-costs
+commit 552758ea96e79e545d8366b050c9a6e4b32c0528
+note The test now takes the passes of the loose water away one by one, and the splashes, in the middle of the big wave. The first line below is from the camera hatch. Then please run the same line once more with your copy of the scenario that lists port first, as you did in job 78, because port was the slower one. No films this time.
+scenarios/storm_loose.scenario.ron --loose --from 66 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test i
