@@ -1,0 +1,1 @@
+shot 1, exit code 0, 10 s: scenarios/gun_show.scenario.ron --loose --fps 15 --share 0.667 --light night --film side --start 8.8 --seconds 4.2 --quality medium --mirror --width 1280 --height 720
