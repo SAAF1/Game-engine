@@ -301,6 +301,21 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **One test is red:** `what_flies_in_lands_runs_and_falls_out_again` wants 80 % to fall out again, 64 % did (1.30 of 2.04 m³). Probably the planks soak up the rest, as in the test with poured water (0.71 m³). Not checked. The other 5 of `water::held` pass.
 - **Not run on this state:** `cargo xtask check`, lint, step time, pictures. After a minute 9 % of the water is still aboard in the box test, not 1 %.
 - **Next, if the plan stands:** settle that test, checks and step time, let blows throw lumps instead of `Pour`s, share lumps with Swell, then A3.
+- **Why the great wave costs 10 ms of splashes, and what is done about it.** Job 82 on the Mac: `storm_loose --loose` from `port`, second 70, 29.9 ms, 10.0 less without splashes. Counted here at 960×540 (llvmpipe), how often each pixel is worked out at 69.2 s, the heaviest moment:
+
+  | | before | now |
+  |---|---|---|
+  | mist, nothing or next to nothing to see | 33.4 | 2.1, and 1.1 that stop after one texture |
+  | mist that shows | 1.6 | 0.15 |
+  | sheets and drops, nothing to see | 6.0 | 5.2 |
+  | sheets and drops that show | 0.6 | 0.6 |
+  | **all** | **41.6** | **9.2** |
+
+  - So it was mist at the rail: up to 1,600 cards a splash, up to 32 splashes, each hiding 1% or less. **Nothing of splashes or spray is nearer than 3 m there.** The pale soft patches near the camera (on the steps and the planks) are the loose water's own drawing, not this.
+  - Now there are fewer cards of mist and each hides more, with single drops in it. Each card is cut to what can be seen on it, what is too faint isn't drawn, and a texture is read only where it is used. The number and size of sheets and drops is as before.
+  - Found with it: after a fifth of its life mist took its thickness from the picture of drops, so it was made of soft balls. Now it keeps its own shape and gets speckled.
+  - [69](../../docs/pictures/2026-12-28-near-spray/69s-left-before-right-after.jpg), [70](../../docs/pictures/2026-12-28-near-spray/70s-left-before-right-after.jpg) and [71 s](../../docs/pictures/2026-12-28-near-spray/71s-left-before-right-after.jpg). The spray is crisper. The grey film in front of the bulwark is a little weaker at 70 s. If that is missed, raise `SPARSE` in `drops.wesl`.
+  - **Milliseconds are not measured yet.** If the time goes with the count, 10 ms become 2 to 3. `--mac-test i` has the line "splashes on whole cards, as before", which takes all of it back.
 
 ### Rain (`night/rain`)
 **Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.

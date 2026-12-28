@@ -52,6 +52,10 @@ const SMALLEST: f64 = 0.08;
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct NoSplashes(pub bool);
 
+/// Draws the cards of splashes whole, also where nothing is on them, to measure what that costs.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WholeCards(pub bool);
+
 /// Water that something throws up along a line: where a wave comes down on a beach or a rock, or a paddle beats.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Toss {
@@ -140,6 +144,7 @@ struct Thrown {
     strikes: [Strike; STRIKES],
     wind: Vec2,
     cards: f32,
+    whole: u32,
     air: Air,
 }
 
@@ -211,6 +216,7 @@ impl Plugin for SplashPlugin {
             .add_plugins(MaterialPlugin::<DropsMaterial>::default())
             .init_resource::<Marks>()
             .init_resource::<NoSplashes>()
+            .init_resource::<WholeCards>()
             .init_resource::<Tossed>()
             .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
             .add_systems(
@@ -540,7 +546,7 @@ fn throw(
     prepared: Res<Prepared>,
     (data, frame, origin, trails): (Res<SceneData>, Res<CurrentFrame>, Res<Origin>, Res<Trails>),
     (look, haze): (Option<Res<Look>>, Res<Air>),
-    (off, blows, spouts, tossed): (Res<NoSplashes>, Res<Blows>, Res<Spouts>, Res<Tossed>),
+    (off, whole, blows, spouts, tossed): (Res<NoSplashes>, Res<WholeCards>, Res<Blows>, Res<Spouts>, Res<Tossed>),
     camera: Query<&Transform, (With<SceneCamera>, Without<Drops>)>,
     mut drops: Query<(&Drops, &mut Transform, &mut Aabb, &mut Visibility)>,
     mut materials: ResMut<Assets<DropsMaterial>>,
@@ -598,6 +604,7 @@ fn throw(
     if !thrown.is_empty() {
         for (_, material) in materials.iter_mut() {
             material.thrown.air = *haze;
+            material.thrown.whole = whole.0.into();
             material.thrown.strikes = std::array::from_fn(|i| thrown.get(i).copied().unwrap_or_default());
         }
     }
@@ -916,5 +923,29 @@ mod tests {
         let known = include_str!("drops.wesl").split("const THICKEST: f32 = ").nth(1).unwrap();
         let known: f32 = known.split(';').next().unwrap().parse().unwrap();
         assert!((mist..mist + 0.05).contains(&known), "{mist}");
+        // It cuts every card down to what is on it, and has to know how far that reaches.
+        let numbers = |from: &str, to: &str| -> Vec<f32> {
+            let text = include_str!("drops.wesl").split(from).nth(1).unwrap().split(to).next().unwrap();
+            let number = |c: char| c.is_ascii_digit() || c == '.';
+            text.split(|c| !number(c)).filter(|word| word.contains('.')).map(|word| word.parse().unwrap()).collect()
+        };
+        // How far from the middle of a tile it is thicker than `least`, as a part of half a card, which shows 0.98 of it.
+        let reach = |n: usize, least: f32| {
+            let there = (0..tile * tile).map(|i| (i % tile, i / tile)).filter(|(x, y)| {
+                f32::from(thick(n % 4 * tile + x, n / 4 * tile + y)) / 255.0 >= least
+            });
+            let off = |i: usize| ((i as f32 + 0.5) * 2.0 / tile as f32 - 1.0).abs() / 0.98;
+            there.fold(Vec2::ZERO, |most, (x, y)| most.max(Vec2::new(off(x), off(y))))
+        };
+        let table = numbers("const REACHES = array<vec2<f32>, 12>(", ");");
+        assert_eq!(table.len(), 24);
+        for (n, known) in table.chunks(2).enumerate() {
+            let there = reach(n, 0.02);
+            assert!(there.x <= known[0] && there.y <= known[1], "picture {n} reaches {there}");
+        }
+        let line = numbers("fn mist_reaches(least: f32) -> f32 {", "}");
+        for (n, least) in (12..16).flat_map(|n| (1..16).map(move |i| (n, i as f32 * 0.05))) {
+            assert!(reach(n, least).max_element() <= line[0] - line[1] * least.sqrt(), "mist {n} at {least}");
+        }
     }
 }
