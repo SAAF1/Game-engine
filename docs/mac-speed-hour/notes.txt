@@ -1639,3 +1639,13 @@ PICTURES A SECOND IN THE FILMS: hatch 39 before the wave, 27 to 33 after. Port 3
 (4 to 7 s), then 31 to 33. The longest gap is 84 ms at 6.0 s. So port is clearly slower in the wave, and the test only measures from hatch.
 It would be worth a test line from port at 70 s.
 Picture job78-port-camera.jpg: upper left the wave breaking, upper right the deep water after it, below calmer water 3.3 s later, and 1.6 s later.
+
+Job 79, big ships and men out of sight rest. Both parts finished, no errors, no swap, no slowing from heat.
+Large ships (part 1), middle of 2 rounds, against job 72: frame 62.22 ms (45.84 to 72.82) against 88.06; main thread 46.84 against 62.30; card 26.98 against 34.35. About 16 pictures a second against 11. 2527 of 3200 men move at the start, 1625 by the end.
+The two rounds are far apart: the first "everything" is 72.8 and the last 45.8. The number of moving men falls during the same time, which may be the reason; not proven. So 62 is a middle between two unlike states.
+What the savings are worth here: resting men behind planks 10.1 ms of the frame (10.1 to 31.0) and 2.2 ms of the card. Putting their pieces aside 1.4 ms of the frame (1.4 to 1.8). Small men taking turns: unclear, the two rounds disagree (6.7 saved, then 3.9 lost). All savings together against every man kept up to date: 56 ms (56 to 83).
+Still the largest cost: without men the frame is 40.9 ms shorter (one round). Joints of people take 15.08 ms of the main thread (20.26 in job 72).
+Normal ships (part 2), against job 73: frame 19.28 ms (18.43 to 19.98) against 19.66; card 17.67 against 17.79; main with handing over 16.0 against 16.80. The same within the spread. Resting hidden men saves 0.3 to 0.4 ms; putting pieces aside shows no gain (0.7 to 1.2 ms the wrong way). The card sets the pace here.
+Looking: I filmed both scenes again afterwards and looked at stills, half a second apart in the stretches I checked (about 5 s of the large ships, 6 s of the normal ones). I saw no man pop in on deck or in the hatch, and the men below are there throughout. The hatch is empty only while "without men" and "100 men" are drawn once. The stills are too coarse to rule out a pop lasting a few pictures, or to judge stiffness of men on the other ships.
+Also seen: the deck camera does not keep its place on the deck. On the normal ships one man's head swings across and covers up to a third of the picture, and once the camera is nearly inside it. On the large ships it drops lower for about a second at the start.
+The picture job79-hidden-men-rest.jpg: large ships, ten stills half a second apart, left to right, then down.
