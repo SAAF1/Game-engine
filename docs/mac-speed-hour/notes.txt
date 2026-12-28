@@ -1697,3 +1697,26 @@ CORRECTION to my notes on job 81: I wrote that splashes may cost close to nothin
 The frame gains much less than the card: "everything" 18.6 and 18.9 ms; without splashes 1.6, 1.5 and 2.2 shorter; without the sea 4.5, 4.5 and 4.7 shorter. In this test the frame is shorter than the card's time, so I would not turn 10 ms of the card into pictures a second.
 
 The loop is back since 13:47 UTC and runs until about 14:47 UTC. Job 83 is under way.
+
+Job 83, all 8 parts, exit 0, no swap, no slowing from heat. Job 82's line was run again before it, see the notes on job 82.
+
+READ FIRST: SECOND SCREEN. During all of job 83 an outside screen was plugged in and was the main one: 3840 x 2160 at 60 Hz. The Mac's own (3456 x 2234 at 120 Hz) was on beside it. My second run for job 82 had it too; jobs 81 and the loop's own run of 82 did not. So compare with job 79 with some care, and PARTS 5 TO 8 ARE NOT THE TEST YOU ASKED FOR: they ran on the 60 Hz screen.
+
+PART 1, large ships, against job 79 (middle of 2 rounds): frame 35.33 ms (31.22 to 39.03) against 62.22; main 30.84 against 46.84; card 26.80 against 26.98. About 28 pictures a second against 16, and 11 in job 72.
+Men who move: 888 at second 5, where job 79 had 2527. The counts printed for the later lines: 835 (second 10), 791 (30), 819 (40), 816 (82). So nearly all of the fall is over before the first line is measured. The report gives the count once per kind of line, so I can't give it for the last "everything".
+All bones for each mesh of a man: 3.5 ms of the frame dearer (3.5 to 5.1), card 0.8 (0.8 to 1.3). Resting men behind planks saves 25.2 ms of the frame (25.2 to 26.4) and 6.8 of the card. Putting pieces aside 3.7 ms of the frame (3.7 to 4.5). Small men taking turns: unclear again (-1.9 and +1.2). Every man kept up to date: 68.8 dearer. Without men: 12.1 shorter (40.9 in job 79).
+Main thread: joints of people 8.53 ms (15.08 in job 79).
+
+PART 2, normal ships, against job 79: frame 19.36 (18.43 to 21.88) against 19.28; main 13.44 against 13.32; card 19.10 against 17.67. No faster. All bones: 0.4 ms of the frame. The card sets the pace.
+
+PART 3, tiny picture, normal ships. Card 14.76 ms (13.75 to 15.93) for "everything", so most of the cost stays when the pixels go. Saved, ms of the card: men 3.5, sea 3.1, small things and men as coarse as they get 1.4, ships 1.2 (0.3 to 1.2), ropes 0.5 (0.0 to 0.5). Shadows and corner shading: below zero, so no saving seen. The usual size costs 4.1 to 7.8 more.
+
+PART 4, effects, normal ships, card 18.87 (17.50 to 21.53). Saved, ms of the card: sea 5.4, people 2.7, ropes 1.6, glow 1.4 (0.9 to 1.4), the 44% alone 1.3 (one round), surface noise 1.1 (one round), haze 1.1, grey of far rain 1.1 (0.4 to 1.1), shadows 0.8 (0.2 to 0.8), wet deck's mirror 0.4. About nothing: mirror, corner shading, drops in the air. Rings of drops: -1.8 to -2.4, that is dearer without them, which I don't believe; "everything" itself moves by 4 ms in this part, so differences under about 1 ms say little. Surface noise read once for each size: 2.8 dearer (one round).
+
+PARTS 5 TO 8, pace, storm, hatch, on the 60 Hz screen (one step is 16.67 ms):
+  5 waiting, window 2560x1440:       48.9 a second, middle 16.8 ms, slowest 1 % from 38.8; 2269 pictures took 1 step, 665 took 2, 1 took 3
+  6 not waiting, window 2560x1440:   52.2 a second, middle 18.2, slowest 1 % from 27.6; 2897 / 234 / 0
+  7 waiting, full screen 3840x2160:  40.5 a second, middle 20.4, slowest 1 % from 40.0; 1268 / 1160 / 3 / 1
+  8 not waiting, full screen 3840x2160: 41.2 a second, middle 23.4, slowest 1 % from 39.7; 1461 / 991 / 16 / 2 / 1. Its window was not the active one for 54 of the 60 seconds.
+7 and 8 say 3840 x 2160, not 3456 x 2234. TEARING IN 8: NOT CHECKED. I didn't see the screen, and a recording doesn't show it reliably.
+Parts 5 to 8 need the outside screen unplugged to be what you asked for. I have asked the owner. The loop ends about 14:47 UTC.
