@@ -63,6 +63,8 @@ impl Plugin for FilmPlugin {
             .init_resource::<held::Loose>()
             .init_resource::<held::Below>()
             .init_resource::<held::Damp>()
+            .init_resource::<super::Falling>()
+            .init_resource::<super::Flung>()
             .init_resource::<super::Poured>()
             .init_resource::<blows::Moments>()
             .init_resource::<Spouts>()
