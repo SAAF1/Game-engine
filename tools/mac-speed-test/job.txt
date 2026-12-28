@@ -1,4 +1,7 @@
-job 50-breeze-without-the-flood
-commit 9c9f86ecd3e66527dc9d4d1c00dbbcb8bc78d598
-note Job 49 still had the flooded deck. Most of that water is gone now. Does the time in light wind still climb? One part.
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test u
+job 51-bigger-ships
+commit 5fa88682d50219918ce96e17983721e92b911ed9
+note What ships of Victory's size with their own files and 800 men each cost. First today's battle, to compare. In the last part, please also note whether the men move in slow motion.
+scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
+scenarios/battle_four_ships.scenario.ron --own-models --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
