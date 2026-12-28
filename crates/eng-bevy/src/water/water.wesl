@@ -2106,7 +2106,7 @@ fn swash(place: vec2<f32>, ground: Floor, ago: f32) -> Swash {
     let offshore = sea.shore.height * size * faces(ground.way, sea.shore.travel);
     let stand = standing(offshore, depth);
     // On steep ground there is no time for it.
-    let broken = smoothstep(1.05, 1.5, stand.tall) * smoothstep(0.02, 0.1, sea.shore.height) * (1.0 - 0.8 * surges(ground.kind));
+    let broken = smoothstep(1.05, 1.5, stand.tall * size * size) * smoothstep(0.02, 0.1, sea.shore.height) * (1.0 - 0.8 * surges(ground.kind));
     let front = stand.front;
     let bent = select(0.5 * part / (1.0 - front), 0.5 + 0.5 * (part - 1.0 + front) / front, part > 1.0 - front);
     let shape = pow(max(0.5 + 0.5 * cos(TAU * bent), 0.0), mix(1.2, 2.2, broken));
@@ -2187,7 +2187,7 @@ fn front_at(place: vec2<f32>, ground: Floor, here: Swash) -> Front {
     let size = size_of(crest + sea.noise_origin, here.number);
     let stand = standing(sea.shore.height * size * faces(below.way, sea.shore.travel), depth);
     // Seconds since it stood too tall for the water, if the ground rises evenly.
-    let ago = below.time * (sqrt(stand.tall) - 1.0);
+    let ago = below.time * (size * sqrt(stand.tall) - 1.0);
     let fall = ago / sqrt(2.5 * stand.high / 9.81);
     let long = stand.front / sea.shore.rate * mean;
     // On a gentle beach a wave has time to lose its height bit by bit: a heap of foam grows at its crest and rolls down
@@ -2209,8 +2209,12 @@ fn falling(place: vec2<f32>, ground: Floor, here: Swash) -> Curl {
     if w.strength <= 0.0 {
         return NO_CURL;
     }
-    let c = topple(w.ahead / w.long, w.long / w.high, w.stage);
-    let moved = c.moved + boil(w.ahead / w.long, w.stage, along_beach(place, here.number));
+    let along = along_beach(place, here.number);
+    // Neighbours don't fall quite together, or the end of a sheet would be as straight as a cut.
+    let uneven = 0.5 * (noise_at(vec2(along.x, 13.0), 0.75) - 0.5) * smoothstep(0.1, 0.5, w.stage) * (1.0 - smoothstep(1.0, 2.0, w.stage));
+    let stage = w.stage + uneven;
+    let c = topple(w.ahead / w.long, w.long / w.high, stage);
+    let moved = c.moved + boil(w.ahead / w.long, stage, along);
     return Curl(moved * w.high * w.strength, c.lip * w.strength, c.from_edge, c.landed, c.hollow * w.strength, c.clear * w.strength,
         c.heap * w.strength, c.longer * w.high * w.strength, c.stretch * w.strength);
 }
@@ -2734,6 +2738,10 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
             fall.hollow = max(fall.hollow, under);
             // The falling sheet is clear water. Only its edge is torn to foam.
             surf = mix(surf, max(0.3 * surf, smoothstep(0.55, 1.0, fall.lip + 0.25 * noise(in.rest, 1.0) - 0.12)), fall.clear);
+            // As the edge comes down the sheet tears, from there up to the crest.
+            let torn = 2.2 * fall.landed * fall.landed;
+            let tears = select(1.0 - smoothstep(torn - 1.0, torn, 0.8 * finger - fall.from_edge), 0.0, fall.from_edge > 0.0);
+            surf = max(surf, 0.92 * tears * fall.clear * fall.landed);
             // White all through where it tumbles. Light gets around the lumps inside foam, so their dark sides are soft.
             surf = max(surf, smoothstep(0.0, 0.7, fall.heap) * (0.86 + 0.14 * noise(in.rest + carried, 2.0)));
             leaning *= 1.0 - 0.55 * fall.heap;
