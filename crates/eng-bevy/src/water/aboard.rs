@@ -22,6 +22,7 @@ use crate::{
     look::{Look, Quality},
     play::{FASTEST, Splashed, TRAIL_STEP, TrailPoint, Trails},
     scene::{CurrentFrame, Origin, SceneCamera, SceneData, Thing, to_render},
+    surface::noise::LUMPS,
     surface::{MakeWet, SurfaceMaterial},
 };
 use bevy::{
@@ -330,6 +331,7 @@ impl WetFilms {
             },
             wet_ships: wetted.buffer.clone(),
             foam: foam.0.clone(),
+            lumps: LUMPS,
         };
         self.0.entry(name.to_owned()).or_insert_with(|| films.add(new())).clone()
     }
@@ -356,6 +358,10 @@ pub struct WetFilm {
     foam: Handle<Image>,
     #[storage(110, read_only)]
     wet_ships: Handle<ShaderBuffer>,
+    /// See `lumps.wesl`.
+    #[texture(101, dimension = "3d")]
+    #[sampler(102)]
+    lumps: Handle<Image>,
 }
 
 impl Material for WetFilm {

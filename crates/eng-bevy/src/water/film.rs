@@ -17,6 +17,7 @@ use crate::{
     cinema::{Air, Listed, add_air, add_flats},
     play::{FASTEST, TRAIL_POINTS, TRAIL_STEP, TrailPoint, Trails},
     scene::{CurrentFrame, Origin, SceneCamera, SceneSet, Thing, to_render},
+    surface::noise::LUMPS,
 };
 use bevy::math::Vec3Swizzles;
 use bevy::{
@@ -78,6 +79,10 @@ impl Plugin for FilmPlugin {
 struct FilmMaterial {
     #[uniform(0)]
     terms: FilmTerms,
+    /// See `lumps.wesl`.
+    #[texture(101, dimension = "3d")]
+    #[sampler(102)]
+    lumps: Handle<Image>,
 }
 
 #[derive(ShaderType, Clone, Debug)]
@@ -249,6 +254,7 @@ fn dress(
                     speed: 0.0,
                     air: Air::default(),
                 },
+                lumps: LUMPS,
             })
         });
         commands.spawn((
