@@ -58,6 +58,9 @@ struct Args {
     /// Play the simulation before each picture instead of beside it, to compare
     #[arg(long)]
     in_line: bool,
+    /// Play this many seconds before anything is shown or measured. Every round of `--mac-test` begins there too.
+    #[arg(long, default_value_t = 0.0)]
+    from: f64,
     /// Stops to step through with the space bar while looking around: a `*.tour.ron`.
     #[arg(long, requires = "around")]
     tour: Option<PathBuf>,
@@ -85,6 +88,7 @@ fn main() -> AppExit {
         around,
         tour,
         in_line,
+        from,
     } = Args::parse();
     if upscaler == Upscaler::Metalfx {
         eprintln!("MetalFX isn't built in yet, so nothing was measured. Leave out --upscaler to measure without it");
@@ -125,7 +129,7 @@ fn main() -> AppExit {
         return match snapshot {
             Ok(snapshot) => {
                 let start = Some((snapshot.time, snapshot.eye));
-                open(ViewSettings { scene: snapshot.options(), start, benchmark, around, tour, in_line })
+                open(ViewSettings { scene: snapshot.options(), start, from, benchmark, around, tour, in_line })
             }
             Err(error) => {
                 eprintln!("{error}");
@@ -133,7 +137,7 @@ fn main() -> AppExit {
             }
         };
     }
-    open(ViewSettings { scene, start: None, benchmark, around, tour, in_line })
+    open(ViewSettings { scene, start: None, from, benchmark, around, tour, in_line })
 }
 
 fn measure_processor(scenario: &Path, report: &Path) -> AppExit {

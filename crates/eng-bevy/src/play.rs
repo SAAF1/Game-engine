@@ -281,10 +281,11 @@ impl<S: SimApi> PlayPlugin<S> {
     }
 }
 
-/// Set `now` to load this scenario again and play it from the beginning.
+/// Set `now` to load this scenario again and play it from the beginning, or from this many seconds after it.
 #[derive(Resource)]
 pub struct PlayAgain {
     pub scenario: PathBuf,
+    pub from: f64,
     pub now: bool,
 }
 
@@ -321,10 +322,10 @@ fn play_again<S: SimApi + Send + 'static>(
     if !std::mem::take(&mut again.now) {
         return;
     }
-    match S::load(&again.scenario) {
-        Ok(sim) => {
-            *playing = Playing { player: Mutex::new(Player::new(sim)), waiting: 0.0 };
-            *hits = Hits::default();
+    match S::load(&again.scenario).and_then(|sim| PlayPlugin::new(sim, again.from)) {
+        Ok(PlayPlugin(player, before)) => {
+            *playing = Playing { player: Mutex::new(player.into_inner().unwrap().unwrap()), waiting: 0.0 };
+            *hits = before;
         }
         Err(problem) => error!("can't start again: {problem}"),
     }

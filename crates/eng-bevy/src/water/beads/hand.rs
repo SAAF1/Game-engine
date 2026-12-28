@@ -56,6 +56,11 @@ impl PartialEq for LooseTrail {
 }
 
 impl LooseTrail {
+    /// How many there are now, of all objects.
+    pub fn pieces(&self) -> usize {
+        self.0.back().map_or(0, |step| step.each.iter().map(|wave| wave.moment.pieces.len()).sum())
+    }
+
     /// Call it after every step of `sim`, which `path` already knows of.
     pub fn record(&mut self, sim: &impl SimApi, path: &Path) {
         let last = self.0.back().cloned();

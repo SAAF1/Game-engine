@@ -10,7 +10,7 @@ use crate::{
     cinema::{Cinema, DrawnShare, JoinWork, LastSteps, Occlusion, OverheadLight, SkipEmptyPass},
     look::Without,
     models::{LessInShadows, OtherLimits, WithoutCoarsest, WithoutMaps},
-    play::PlayAgain,
+    play::{PlayAgain, Trails},
     reuse::TriangleOrder,
     scene::{Crowd, CurrentFrame, LeftOut, SceneCamera, Thing},
     shaders::ShaderProblems,
@@ -282,6 +282,8 @@ struct Health {
     wet_places: usize,
     /// Cubic metres of water on the decks of all ships.
     aboard: f64,
+    /// How many pieces of loose water the simulation moved, whether drawn or not.
+    pieces: usize,
 }
 
 /// While this exists, the cameras are done.
@@ -553,7 +555,13 @@ fn measure(
     mut occluded: MessageReader<WindowOccluded>,
     window: Single<&Window, With<PrimaryWindow>>,
     problems: Res<ShaderProblems>,
-    (mut again, now, wet, loose): (Option<ResMut<PlayAgain>>, Res<CurrentFrame>, Res<WetPlaces>, Option<Res<Loose>>),
+    (mut again, now, wet, loose, trails): (
+        Option<ResMut<PlayAgain>>,
+        Res<CurrentFrame>,
+        Res<WetPlaces>,
+        Option<Res<Loose>>,
+        Res<Trails>,
+    ),
     mut exit: MessageWriter<AppExit>,
 ) {
     let (extra, bench) = (&mut *extra, &mut *bench);
@@ -733,6 +741,7 @@ fn measure(
                 scene: now.0.time,
                 wet_places: wet.count(),
                 aboard: loose.as_ref().map_or(0.0, |loose| loose.0.values().fold(0.0, |all, held| all + held.volume)),
+                pieces: trails.3.pieces(),
             });
             finish(extra, bench, card, true, &problems.list());
         }
@@ -947,12 +956,15 @@ fn itself(extra: &Extra) -> String {
         PARTS.join(" | ")
     )
     .unwrap();
-    for Health { change, timed, faults, memory, parts, scene, wet_places, aboard } in &extra.health {
+    for Health { change, timed, faults, memory, parts, scene, wet_places, aboard, pieces } in &extra.health {
         let verdict = if *timed == 0 { "NOT VALID, the card gave no times. " } else { "" };
         let name = extra.changes[*change].name;
         let parts = parts.map(|parts| parts.map(|time| format!("{time:.2}")).join(" | ")).unwrap_or_default();
         write!(text, "  {name}: {verdict}{parts}; {scene:.0} s, {wet_places} wet places, {aboard:.2} m³ on deck; ")
             .unwrap();
+        if *pieces > 0 {
+            write!(text, "{pieces} loose pieces of water; ").unwrap();
+        }
         writeln!(text, "{timed} pictures timed ({faults}), {memory}").unwrap();
     }
     if let Some(Health { memory, .. }) = extra.health.last() {

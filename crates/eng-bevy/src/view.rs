@@ -35,6 +35,8 @@ pub struct ViewSettings {
     pub scene: SceneOptions,
     /// Start at this time and place, instead of at the first camera.
     pub start: Option<(f64, Eye)>,
+    /// Seconds played before anything is shown, if `start` is not given. Playing again begins there too.
+    pub from: f64,
     pub benchmark: Option<Benchmark>,
     /// Look around with the mouse, see [`crate::orbit`].
     pub around: bool,
@@ -46,7 +48,7 @@ pub struct ViewSettings {
 
 /// Opens a window and plays `sim`, which was loaded from the scenario in `settings`.
 pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Result<AppExit, String> {
-    let ViewSettings { scene, start, benchmark, around, tour, in_line } = settings;
+    let ViewSettings { scene, start, from, benchmark, around, tour, in_line } = settings;
     let path = &scene.scenario;
     let data = SceneData::new(&sim, path, scene.allow_stand_ins())?;
     data.report_stand_ins();
@@ -85,11 +87,12 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     })
     .insert_resource(Moments(3))
     .insert_resource(data);
+    let time = start.map_or(from, |(time, _)| time);
     if around {
         if let Some(tour) = tour {
             app.insert_resource(Tour::load(&tour, &sim.scenario().cameras)?);
         }
-        app.insert_resource(PlayAgain { scenario: path.clone(), now: false }).add_plugins(OrbitPlugin);
+        app.insert_resource(PlayAgain { scenario: path.clone(), from, now: false }).add_plugins(OrbitPlugin);
     } else {
         app.add_systems(Startup, |mut commands: Commands| {
             commands.spawn((SceneCamera, Camera3d::default()));
@@ -104,7 +107,6 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         }
         (None, None) => {}
     }
-    let time = start.map_or(0.0, |(time, _)| time);
     // A thread of its own doesn't hand the loose water over.
     if in_line || scene.loose {
         app.add_plugins(PlayPlugin::new(sim, time).map_err(|e| e.to_string())?);
@@ -117,7 +119,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
             // Only the file's name: a whole path can hold the name of whoever ran this.
             let name = path.file_name().unwrap_or_default().display();
             benchmark.scene = format!("{name}, {motion}");
-            app.insert_resource(PlayAgain { scenario: path.clone(), now: false });
+            app.insert_resource(PlayAgain { scenario: path.clone(), from, now: false });
             app.insert_resource(WinitSettings::continuous()).add_plugins(benchmark);
         }
         None if around => println!("{}", show::KEYS.join("\n")),
