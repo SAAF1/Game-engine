@@ -21,6 +21,7 @@
 - **Can be specified now:** the fracture data format, ragdolls, navigation on moving ground as a small test.
 - **Waits for:** final ship models with separate planks and frames, climbing and animation (G4, G5), `@saaf1`'s yes to the first man, and the cost of one person on an M1.
 - **First gates to define:** a broken ship floods and lists as calculated, nothing falls through anything, and 50 people move at the target frame rate on an M1.
+- **Candidate offline tool to evaluate (not adopted yet):** [Physika](../../collab/tasks/TASK-M5-resource-physika.md) (MIT/Apache-2.0 engine) for CPU offline Voronoi fracture + bond graphs (`--fracture`) and smoke/fire/dust flipbook atlases with motion vectors, normals and temperature. Not a runtime replacement for `oxijolt`.
 
 ## 6. A world
 *Both tracks. 40 to 60 jobs. Last on purpose.*
