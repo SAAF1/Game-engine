@@ -1327,3 +1327,27 @@ Middle of 2 rounds, ms:
 - Without men the main thread still takes 28.48, against 9.57 for four ships of normal size in job 61.
 - Water on deck reached 26 m3 and then fell again.
 - I didn't measure how fast the scene ran against real time.
+
+Job 67-deep-water-at-the-beach-once (2560x1440, Medium, plugged in, no swap, no errors, no hangs; heat not watched)
+Middle of 3 rounds, each option at one moment of the ride only:
+  all water at the beach over the ground (old way)   9 s    0.84 dearer (0.83 to 0.85), frame 1.03
+  open water of one color                            19 s   5.70 less, frame 5.31
+  without the water at the beach                     28 s   7.27 less (7.23 to 7.39), frame 5.63
+  all water of one color                             38 s   11.50 less, frame 11.13
+  without the sea                                    47 s   14.37 less, frame 14.46
+- The old way was only measured at 9 s, when the beach is still far. So this job doesn't say what the change saves near it.
+- Everything on, card, my sums of the five groups, middle of 3 rounds:
+  scene s   5      14     24     33     43     52
+  job 64    20.79  21.82  23.66  29.93  27.23  26.59
+  job 67    19.97  20.72  22.34  28.54  27.02  26.01
+  less      0.82   1.10   1.32   1.39   0.21   0.58
+  Of that, 0.3 to 0.6 is in "choosing what to draw, shadows", so from other changes between the two. In "ships, things, sea
+  and sky" it is 20.59 before and 19.73 now at 33 s, but 17.30 and 17.61 at 43 s.
+- What is still left, 7.27 at 28 s, isn't comparable with the 6.6 of job 62, which was at 38 s. Either way most of it is left.
+- To settle it, please put "all water at the beach over the ground" where the ride is between 33 and 52 s.
+THE SLIT IS STILL THERE, in the new way. My replay shows it with everything on, in all three rounds, at about the second it had
+in job 64, and once some seconds earlier at another place. It also shows in flat color, as a strip of ground in the blue.
+So it is a gap in the water's shape or in which part draws it, not in its colors. The old way: not seen in this job, because
+it only ran far from the beach. Jobs 62 and 64, which drew it the old way, had the slit too.
+Pictures are from a second run of the same program and options, 03:53 to 03:55, with the loop idle, as I missed the job itself.
+Job 67's picture: three with everything on, one from each round, and one with all water of one color.
