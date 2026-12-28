@@ -4,6 +4,7 @@
 
 use crate::{
     play::{Player, Trails},
+    stats::time,
     water::{LooseTrail, Noted},
 };
 use eng_assets::AssetManifest;
@@ -52,7 +53,9 @@ impl<S: SimApi + Send + 'static> Ahead<S> {
             .name("simulation".into())
             .spawn(move || {
                 loop {
+                    let working = time(11);
                     let next = sim.step().map(|()| (sim.frame().clone(), note(&sim)));
+                    drop(working);
                     let over = next.is_err();
                     if send.send(next).is_err() || over {
                         return;
@@ -87,6 +90,7 @@ impl<S: SimApi + Send + 'static> SimApi for Ahead<S> {
         self.sea.as_ref()
     }
     fn step(&mut self) -> Result<(), SimError> {
+        let _waiting = time(10);
         let stopped = |_| SimError::Input("the simulation stopped after a problem".into());
         (self.frame, self.noted) = self.coming.recv().map_err(stopped)??;
         Ok(())

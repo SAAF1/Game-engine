@@ -6,6 +6,7 @@ mod extra;
 pub mod loose;
 mod memory;
 pub mod pace;
+mod slow;
 
 use crate::{
     gputime::{Faults, GpuTimePlugin, GpuTimes, PARTS, Times},
@@ -13,7 +14,7 @@ use crate::{
     models::SceneStatus,
     scene::{ActiveCamera, SceneCamera, SceneData, SceneSet},
     shaders::{ShaderProblems, WatchShaders},
-    stats::{LastStats, Stats},
+    stats::{LastStats, MainThread, RenderThread, Stats},
     surface::Made,
     water::SeaDrawn,
 };
@@ -236,6 +237,8 @@ struct Measured {
     faults: Faults,
     /// Whether the card says it has a timer.
     timer: bool,
+    /// The same pictures with what they were busy with, only with a [`Pace`].
+    pictures: Vec<slow::Picture>,
     /// Seconds in which this window wasn't the active one.
     unfocused: f32,
     /// Things that make the times less certain.
@@ -510,6 +513,7 @@ fn measure(
     (textures, drawn_sea): (Option<Res<CompressedImageFormatSupport>>, Option<Res<SeaDrawn>>),
     (window, drawing): (Single<OnScreen, With<PrimaryWindow>>, Query<Drawing>),
     (monitors, shown, mut occluded): (Query<(Entity, &Monitor)>, Res<Shown>, MessageReader<WindowOccluded>),
+    (main, render): (Res<MainThread>, Res<RenderThread>),
     (sea, surfaces, shaders): (Query<Entity, Sea>, Res<Made>, Res<ShaderProblems>),
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
@@ -636,6 +640,7 @@ fn measure(
     bench.elapsed += frame;
     bench.pictures += 1;
     bench.calm += frame;
+    let (at, paced) = (bench.calm, bench.pace.is_some());
     let result = &mut bench.result;
     if !bench.measuring {
         let ready = match bench.stage {
@@ -663,6 +668,9 @@ fn measure(
     }
     let done = if bench.stage == Stage::Frames {
         result.frames.push(frame * 1000.0);
+        if paced {
+            result.pictures.push(slow::Picture::new(frame * 1000.0, at, &main, &render));
+        }
         if !window.focused {
             result.unfocused += frame;
         }
@@ -707,7 +715,8 @@ fn measure(
         let text = describe(&mut bench.result, look.quality, bench.rate.filter(|_| bench.pace.is_none()));
         bench.add(&text);
         if let Some(pace) = bench.pace {
-            let text = pace.describe(&bench.result.frames, &picture(window, &drawing), bench.rate);
+            let text = pace.describe(&bench.result.frames, &picture(window, &drawing), bench.rate)
+                + &slow::describe(&bench.result.pictures);
             bench.add(&text);
         }
     }

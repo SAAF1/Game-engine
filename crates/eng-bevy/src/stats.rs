@@ -94,7 +94,7 @@ pub const STAGES: [&str; 6] = [
 ];
 
 /// Work inside the stages that [`time`] measures, in any thread.
-pub const JOBS: [&str; 10] = [
+pub const JOBS: [&str; 12] = [
     "placing things",
     "people's levels of detail",
     "wakes and the sea's numbers",
@@ -105,6 +105,8 @@ pub const JOBS: [&str; 10] = [
     "loose water aboard, moving",
     "loose water aboard, its surface",
     "what is wet aboard",
+    "waiting for the simulation's thread",
+    "steps in the simulation's thread",
 ];
 
 static SPENT: [AtomicU64; JOBS.len()] = [const { AtomicU64::new(0) }; JOBS.len()];
