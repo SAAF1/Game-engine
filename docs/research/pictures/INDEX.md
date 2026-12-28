@@ -42,8 +42,8 @@
 
 ## Cost & What Didn't Work (Honest Disclosure)
 
-**Total API spend: `$4.1531` of `$10.00` cap (`41.5%`)** across **109 API calls** (78 kept, 31 rejected on visual/seam QA) on `gemini-nano-banana-3` (`$1.50/1M` input, `$7.50/1M` thinking/text, `$30/1M` image output) + **`$0.00` for Round 15 (`f/`: 13), Round 16 (`g/`: 8), Round 18 (`h/`: 10, `i/`: 7, `j/`: 4), and Round 19 (`k/`: 8 via built-in free `generate_image`)** (`$4.1531 + $0.00 = $4.1531 / $10.00`):
-- **A:** `$1.0124` (26 calls, 18 kept) | **B:** `$1.2456` (32 calls, 24 kept) | **C:** `$0.8384` (23 calls, 20 kept) | **D:** `$0.6344` (17 calls, 10 kept) | **E:** `$0.4222` (11 calls, 6 kept) | **F:** `$0.00` (9 PNG + 4 JPG) | **G:** `$0.00` (5 PNG + 3 JPG) | **H:** `$0.00` (10 JPG) | **I:** `$0.00` (7 JPG) | **J:** `$0.00` (4 JPG) | **K:** `$0.00` (8 JPG via free `generate_image`).
+**Total API spend: `$4.1531` of `$10.00` cap (`41.5%`)** across **109 API calls** (78 kept, 31 rejected on visual/seam QA) on `gemini-nano-banana-3` (`$1.50/1M` input, `$7.50/1M` thinking/text, `$30/1M` image output) + **`$0.00` for Round 15 (`f/`: 13), Round 16 (`g/`: 8), Round 18 (`h/`: 10, `i/`: 7, `j/`: 4), Round 19 (`k/`: 8), and Round 20 (`l/`: 12 + `l/NOTES.md` via built-in free `generate_image`)** (`$4.1531 + $0.00 = $4.1531 / $10.00`):
+- **A:** `$1.0124` (26 calls, 18 kept) | **B:** `$1.2456` (32 calls, 24 kept) | **C:** `$0.8384` (23 calls, 20 kept) | **D:** `$0.6344` (17 calls, 10 kept) | **E:** `$0.4222` (11 calls, 6 kept) | **F:** `$0.00` (9 PNG + 4 JPG) | **G:** `$0.00` (5 PNG + 3 JPG) | **H:** `$0.00` (10 JPG) | **I:** `$0.00` (7 JPG) | **J:** `$0.00` (4 JPG) | **K:** `$0.00` (8 JPG) | **L:** `$0.00` (12 JPG + `l/NOTES.md` via free `generate_image`).
 
 **What didn't work perfectly:**
 - **C1 tile seams:** `04-tarred-rope.png` has a diagonal twist phase jog on TB (`2.00x`) even after retry; `02-oak-wet` (`1.62x` LR) & `03-oak-split` (`1.98x` LR) have faint horizontal-grain edge breaks (still clean TB). `05-sailcloth` & `06-wet-sand` were losslessly palette-indexed (PSNR `> 46 dB`, zero seam edit) to stay under 2 MB.
@@ -56,10 +56,11 @@
 - **I breaking & impact damage (all 7 PASS, `$0.00`, 1 retry on `05-hull-hole-inside`):** `i/01→03` pixel-locked on exact same oak rail (`1/3/8` hatchet blows); `i/05` v1 rejected for wedged ball on beam, v2 clean; caveat: `i/07-mast-nearly-through` right-side peel bows outward slightly dramatically for pure tension/compression bending.
 - **J wood & sky targets (all 4 PASS, `$0.00`):** `j/01..04` lock camera/framing/lighting to `03-deck-at-sunset`, `12-deck-in-rain`, `01-noon-breeze`, and `clouds` (`after` panel expanded cleanly to 16:9); HUD/people removed; because `clouds.jpg` is a 3-panel strip (`1100×248` middle strip) vs 16:9 `j/04`, cloud measurements used matched feature crops.
 - **K capsize sequence & own-deck heel (all 8 PASS, `$0.00`, 2 free retries on `02`/`08`):** `k/01`–`k/06` hold tight foreground-rail camera lock across `broadside → 45–50° → 90° flat → 135° → 180° bottom-up → stern-down plunge` (caveats: chained clouds/far-right crest stay nearly static, and the inverted hull in `04`–`06` reads slightly larger/closer in frame than `01`–`03`); `k/07`–`k/08` hold exact own-deck continuity (caveat: `k/08` reads closer to `~50–55°` with rail awash rather than a full wall-like `70°` submerged rail).
+- **L deck wave coming aboard (`12` PASS + [`l/NOTES.md`](./l/NOTES.md), `$0.00`, 1 free retry on `l/10`):** `l/01`–`l/08` stay pixel-locked to `12-deck-after.jpg` across `-0.5 s → +8 s` (caveats: distant clouds/far-right crest stay static across `05–08` and deck heel stays fixed; port cannons occluded in `12-deck-after` appear cleanly); `l/10` v1 rejected for outward waterfall look, v2 floods inward cleanly with a secondary aft hull spill; `l/12` uses an open waist freeing port beside the gun carriage for clear `2 m` drainage readability.
 
 ---
 
-## Complete File Catalog (128 Kept Files: 78 API + 13 `f/` + 8 `g/` + 10 `h/` + 7 `i/` + 4 `j/` + 8 `k/`)
+## Complete File Catalog (140 Kept Images + `l/NOTES.md`: 78 API + 13 `f/` + 8 `g/` + 10 `h/` + 7 `i/` + 4 `j/` + 8 `k/` + 12 `l/`)
 
 | File | T | Words Used to Make It |
 |---|---|---|
@@ -191,4 +192,17 @@
 | `k/06-goes-down.jpg` | K | Locked to `05-bottom-up` (6/6): overturned dark hull plunging steeply stern-first beneath churning foam, spray and debris (`$0`) |
 | `k/07-deck-30deg.jpg` | K | Unmanned own-deck view looking forward at ~30° starboard heel: tilted horizon, water lipping scuppers, strained guns and crates (`$0`) |
 | `k/08-deck-70deg.jpg` | K | Chained from `07-deck-30deg` at extreme ~50–55°+ heel: steep wet oak deck, waves surging past mast base, starboard rail awash (`$0`) |
+| `l/01-deck-m0p5s.jpg` | L | Locked to `12-deck-after` (`-0.5 s`): bare mirror-wet dark oak foredeck; steep dark-teal foaming crest rising above port bow rail (`$0`) |
+| `l/02-deck-0p0s.jpg` | L | Chained (`0.0 s`): translucent green-white wave lips directly over port cap rail with backlit spray bursting onto windward planks (`$0`) |
+| `l/03-deck-0p2s.jpg` | L | Chained (`+0.2 s`): thick continuous emerald-green tongue vaults port rail, slamming left planks into explosive white impact curtain (`$0`) |
+| `l/04-deck-0p5s.jpg` | L | Chained (`+0.5 s`): `15–30 cm` frothy bore (dark translucent green under tumbling white lip) sweeps center deck past mast & hatch (`$0`) |
+| `l/05-deck-1p0s.jpg` | L | Chained (`+1.0 s`): port rail clear; deep green-white surge slams starboard bulwark/guns in tall sunlit vertical splash fan (`$0`) |
+| `l/06-deck-2p0s.jpg` | L | Chained (`+2.0 s`): port half bare gleaming wet oak w/ torn foam tails; `10–25 cm` swirling frothy pool draining out starboard side (`$0`) |
+| `l/07-deck-4p0s.jpg` | L | Chained (`+4.0 s`): bulk surge gone; thin `1–3 cm` glassy rivulets & broken spiderweb foam lace streaming along seams to starboard (`$0`) |
+| `l/08-deck-8p0s.jpg` | L | Chained (`+8.0 s`): deck cleared to mirror-slick dark oak reflecting golden sail/sky; tiny stranded foam flecks in starboard scuppers (`$0`) |
+| `l/09-outside-0p0s.jpg` | L | Exterior low 3/4 port bow (`0.0 s`): same evening ship/sails; steep dark-green breaking wave climbs hull and curls over port waist rail (`$0`) |
+| `l/10-outside-0p5s.jpg` | L | Chained exterior (`+0.5 s`): higher dark-green crest bridges port rail flooding waist around foremast w/ backlit spindrift blowing downwind (`$0`) |
+| `l/11-close-front-2m.jpg` | L | `2 m` low close-up of `6–15 cm` advancing surge: thin clear glassy leading tongue w/ scalloped rim ahead of tumbling white-jade roller (`$0`) |
+| `l/12-close-bulwark-2m.jpg` | L | `2 m` close-up of `20–35 cm` starboard bulwark pileup: vertical clear/white splash sheet up red planks & frothy gush out waist opening (`$0`) |
+| `l/NOTES.md` | L | Per-image `[seen]` visual breakdown (wave origin, white vs clear, thickness, foam tearing) + shader takeaways for `l/01..12` |
 
