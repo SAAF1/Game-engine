@@ -1,5 +1,8 @@
-job 88-the-wave-again
-commit 1612911100e506d4a9486de9b66a0ff505d20361
-note I see that job 87 ran after all, on the screen with 120 pictures a second. So this one only shows the storm again, with two faults of the wave mended, and measures nothing that 87 does. It opens its window your way D: hidden, moved, checked with the real place, then shown; if it isn't on the built-in screen it stays closed and the program ends with an error. Please say whether it opened there by itself, and how the window of job 87 got there.
+job 88-outside-and-speed
+commit 8b96ef1263f8f836b906f08aecf66355b5dfdcdb
+note This takes the place of 88-everything-to-watch and 88-the-wave-again. Job 87 ran after all, on the screen with 120 pictures a second. The window opens your way D: hidden, moved, checked with its real place, then shown; if it isn't on the built-in screen it stays closed and the program ends with an error. Please say whether it opened there by itself, and how the window of job 87 got there. Part 1 is for the owner to watch, one minute. Parts 2 to 4 look for why the normal battle ran at 22.5 ms in a real window but at 17.8 ms in the test of job 87: the same window, a smaller window, and the full screen. Part 5 measures Speed's new work on hidden men (a68a5cae) in the huge battle.
 scenarios/storm_loose.scenario.ron --loose --from 60 --camera outside --quality medium --mirror --size 2560x1440 --seconds 60 --pace
-scenarios/storm_loose.scenario.ron --loose --from 60 --camera port --quality medium --mirror --size 2560x1440 --seconds 60 --pace
+scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --mirror --size 2560x1440 --seconds 20 --pace
+scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --mirror --size 1920x1080 --seconds 20 --pace
+scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --mirror --size 2560x1440 --seconds 20 --pace --full-screen
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test x
