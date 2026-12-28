@@ -2,6 +2,7 @@
 //! changed, see [`extra`]. Ends with a text report to paste in chat.
 
 mod extra;
+pub mod loose;
 mod memory;
 
 use crate::{
@@ -144,6 +145,8 @@ pub enum Part {
     /// No scene and no window: water of pieces that push on each other, 50,000 to 400,000 of them. See
     /// [`crate::water::liquid::timing`].
     X,
+    /// No scene, no window and no graphics card: loose water on the processor, see [`loose`].
+    Y,
 }
 
 /// Rounds of a [`Part`].

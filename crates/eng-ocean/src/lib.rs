@@ -6,6 +6,7 @@ mod chop;
 mod gerstner;
 pub mod lumps;
 mod many;
+pub mod pieces;
 mod spectrum;
 
 pub use buoyancy::buoyancy;

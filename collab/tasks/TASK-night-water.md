@@ -294,6 +294,13 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **Hooks in files of others:** in Deck's `aboard_surface.rs` an unused function removed, one lint allowed, and `DeckWater` renamed `LooseWater`, because `cargo xtask check` allows no such word in a public name. **Off switch:** `NoSplashes`; `Low` doesn't draw it. **Cost:** nothing on a dry hull. 35 by 125 squares with 15 m³ take 0.32 ms a step on the shared cloud machine, 1 step in 100 above 0.57. Not measured on a Mac.
 - **Left:** A3 waits for the lead. The sea that comes over an edge follows the simulation's sea, without the pile-up against the side.
 
+**Steps 16 and 17, UNFINISHED, paused by the lead.**
+- **Works, the flood (16):** water from a blow is what the bow really pushes above the rail, and a wave that strikes the same place again within 0.9 s counts only for the time since. Films stopped early: breeze to 122 s, at most 0.92 m³ aboard (156 before); storm to 87 s, 22.7 m³ came, at most 13.9 aboard, 0.93 m deep at that moment.
+- **Works, on deck (17):** `Basin::catch` and `Spills` in `eng_ocean::basin::trade` turn lumps into water aboard and back. `water/falling.rs` plays them with each hull: `Falling` is what falls off it, `Flung` takes water in the air from any source. Nobody draws or fills them yet.
+- **One test is red:** `what_flies_in_lands_runs_and_falls_out_again` wants 80 % to fall out again, 64 % did (1.30 of 2.04 m³). Probably the planks soak up the rest, as in the test with poured water (0.71 m³). Not checked. The other 5 of `water::held` pass.
+- **Not run on this state:** `cargo xtask check`, lint, step time, pictures. After a minute 9 % of the water is still aboard in the box test, not 1 %.
+- **Next, if the plan stands:** settle that test, checks and step time, let blows throw lumps instead of `Pour`s, share lumps with Swell, then A3.
+
 ### Rain (`night/rain`)
 **Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.
 - **Use it:** `Rain(0.0..=1.0)`, `--rain 0.7` for `shot`, `snap` and the viewer, `rain:` for a light in a look file. The old name `drizzle:` still works there, so no look file changed. `xtask snap` also takes `--wet`.
