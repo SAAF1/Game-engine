@@ -1774,3 +1774,9 @@ FAULTS I SEE from port, last six pictures (rise-1-planks-bend.jpg, 1-film_00006 
 fall-1: 36 pictures, 8 lines, all exit code 0, no errors.
 The dry flash of wet-1 is not in line 1: eight pictures from second 79.5 on, the planks beside the hatch stay dark in all of them. A soft light patch remains right of the hatch.
 From port the sheet is now clearly green-blue and looks like deep water, much better than wet-1's grey. "Without edges" (line 3) is grey again; so of the four, edges makes the visible difference. Without falls, rests or smooth I see hardly any difference at one picture a second.
+
+rise-2: 36 pictures, 3 lines, all exit code 0, no errors.
+Much better from outside: the sea itself now heaps up against the hull to the rail and spills over it. That answers my earlier point.
+NEW FAULT, clear from port in the first two pictures (rise-2-sea-through-wood.jpg, 1-film_00000 and 00001): the raised sea shows on the INSIDE of the bulwark, through solid planks below the rail. In 00000 two patches of sea lie on the wood; in 00001 the whole heap covers the rail and ends in a clean line along the lower plank. It looks as if the raised sea is thicker than the bulwark and reaches through it.
+Also there: the gun ports show flat pale grey where the sea should be, and in 00001 a grey shape behind the nearest gun.
+STILL THERE from rise-1: the planks and grating that seem to bend up beside the hatch (1-film_00006 to 00011), the round white drops near the camera, the grey bubbles in front of the mast in 00011.
