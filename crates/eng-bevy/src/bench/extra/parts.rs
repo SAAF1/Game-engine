@@ -34,7 +34,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
         change.sea = SeaWork { rays: true, traced_twice: true, added_up: true, added_up_per_pixel: true, ..change.sea };
     };
     let everything = match part {
-        Part::P => Change { name: "everything on a tiny picture, one ship", share: TINY, ships: Some(1), ..everything },
+        Part::P => Change { name: "everything on a tiny picture", share: TINY, ..everything },
         Part::Q => Change { name: "everything, one ship", ships: Some(1), ..everything },
         Part::C | Part::E | Part::V => Change { overhead: OverheadLight::Shadowed, ..everything },
         Part::I => Change { loose: Some(LooseWater::drawn(true)), ..everything },
