@@ -497,3 +497,19 @@ MAC-LOOP, JOB 37-everything-joined (0895417d)
     are made of small steps and dots, and there is a small fainter copy beside it. Perhaps from the one ray a pixel. [guess] I didn't compare with three.
   The new wood (job37-wood.jpg): deck gray and worn, dark seams, the sunny side warm and no longer glaring orange.
 - "Rays to the sea, no mesh" costs 162 ms of the frame in breeze.
+
+MAC-LOOP, JOB 38-newest-foam-and-full-screen (06832d3b)
+- All four parts exit code 0. No crash, no hang in macOS's log, heat level 0, swap 0 MB.
+- "Everything", ms of the frame, middle (lowest to highest):
+    1 storm                      16.87 (15.71 to 17.81)   job 37: 16.80 (15.96 to 17.78)
+    2 breeze, 5 minutes          15.12 (14.01 to 19.45)   job 37: 14.74 in 3 minutes. First 14.1
+    3 four ships, 3456 x 1944    26.50 (25.32 to 28.71)   job 36: 29.73
+    4 breeze, 3456 x 1944        21.75 (20.86 to 22.55)   job 36: 24.70
+- THE NEW FOAM COSTS NOTHING I CAN MEASURE in the storm: 0.07 ms, far inside the spread. "Water without foam's pattern" saves nothing either (-0.16).
+- BREEZE STILL FALLS LATE, and comes back in part. Pictures drawn in each "everything" line, in order:
+    99 100 99 95 92 98 103 98 98 98 92 99 96 88 88 90 88 70 75 74 81 78
+- Full width: 3.2 and 3.0 ms less than in job 36, for four ships and breeze.
+- HOW IT LOOKS: job38-storm-foam.jpg, left job 37, right this one, top at 30 s, bottom at 112 and 132 s. White on the crests, torn patches behind them, thin
+  gray streaks on the slopes. No hard edges or repeating pattern that I could see. The pictures of part 1 were taken while test l switched things off, so I
+  can't say for each that everything was on. The waves aren't at the same place either, so it is no exact before and after.
+  job38-full-width.jpg: four ships at 3456 x 1944, and below it the deck in part 2 at 173 and 193 s.
