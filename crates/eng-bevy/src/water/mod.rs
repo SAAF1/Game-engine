@@ -174,6 +174,8 @@ pub enum SeaPiece {
     Depth,
     /// Everything further away than 1.5 km, only on [`corners`]' mesh.
     Far,
+    /// Torn lace behind crests and grey streaks along the wind. Without them all foam of the open sea is of one age.
+    Ages,
 }
 
 impl SeaPiece {
@@ -182,12 +184,13 @@ impl SeaPiece {
     }
 
     /// Their names in the shader. `None` for what Bevy's own shader does.
-    const NAMES: [(Self, &str); 11] = [
+    const NAMES: [(Self, &str); 12] = [
         (Self::Hulls, "SEA_NO_HULLS"),
         (Self::Wakes, "SEA_NO_WAKES"),
         (Self::Ripples, "SEA_NO_RIPPLES"),
         (Self::Noise, "SEA_NO_NOISE"),
         (Self::Foam, "SEA_NO_FOAM"),
+        (Self::Ages, "SEA_NO_AGES"),
         (Self::Mirror, "SEA_NO_MIRROR"),
         (Self::Shine, "SEA_NO_SHINE"),
         (Self::Shadows, "SEA_NO_SHADOWS"),
