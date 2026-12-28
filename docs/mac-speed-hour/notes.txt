@@ -620,3 +620,12 @@ Job 44, the beach and four ships (88b034e0)
 - Mac: no hangs, no heat, no swap.
 - Pictures (job44-beach-and-four-ships.jpg: beach early and late in part 1, the same in part 2, four ships in part 3): sea, shore, sails and people are drawn. No water on deck is seen, as expected with its shader refused. Later in both beach parts the ship is very close to the shore.
 - Not checked: flicker in the small waves. My pictures are about 20 s apart, too far for that.
+
+Job 45, cheaper last steps (5aeb680c)
+- The refused shader is fixed: no shader error in any part, all three ran to the end. No hangs, no heat, no swap. 2560x1440 Medium.
+- target_storm: 31.74 ms (23.01 to 35.26, test l) and 31.21 ms (23.23 to 37.48, test m). Job 40 had 30.06, so not faster. It still starts at 23 ms and is above 30 after 1 to 2 minutes.
+- The beach's color (test l, savings in ms of the frame): the whole sea 15.10; water of one color 8.65; foam's pattern 1.58; shine through crests 1.47; waves standing still 1.28; without any light 1.06. Every other water line is under 0.8, and many of them go below zero in one round, so I wouldn't trust them alone. No single piece explains the 8.65.
+- Added up (test m): without foam 1.82; and wakes 2.42; and gusts 2.95; and small waves 2.56; and not left out inside ships 2.56; and mirrored ships 3.17; and without shine and shore 8.60; then 9.62, 9.98, 10.53. So the one big step, about 5.4 ms, is "shine and shore" (graphics card: 5.24 to 9.44).
+- Four ships (test s): 21.40 ms (20.13 to 24.26). Glow and tones while joining: -0.37 ms (-0.37 to 0.35), sharpness too: -0.89 ms (-1.26 to 0.35). So on this Mac it is NOT faster, if anything a little slower. Without any of these steps: 1.97 ms (1.95 to 1.99), that is all there is to win. The last line had the wrong size (1708 x 960), so I leave it out.
+- What slows the beach: first and last round compared, about half of the added time goes away with the sea switched off and half stays. The half that stays may be the water on deck; that is a guess, no line here switches it off.
+- Pictures (job45-cheaper-last-steps.jpg): water on deck is back. At the beach it is nearly all white and reads as snow more than water, and it covers most of the deck. With four ships it is clearer and looks more like water, but beside the hatch a smooth pale sheet stands up with a hard edge. The black sea in the fourth picture is only the test's switch.
