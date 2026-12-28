@@ -7,6 +7,19 @@
 @group(0) @binding(4) var shapes: texture_2d<f32>;
 @group(0) @binding(5) var waters: texture_2d<f32>;
 
+@group(0) @binding(6) var tiles: texture_2d<f32>;
+
+@vertex
+fn wet(@builtin(vertex_index) corner: u32, @builtin(instance_index) i: u32) -> @builtin(position) vec4f {
+    return on_tile(tiles, textureDimensions(skin), corner, i);
+}
+
+// Before it.
+@fragment
+fn lay(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
+    return textureLoad(scene, vec2u(pixel.xy), 0);
+}
+
 fn behind(at: vec2f) -> vec3f {
     return textureLoad(scene, vec2u(clamp(at, vec2f(0.0), vec2f(textureDimensions(scene)) - 1.0)), 0).rgb;
 }

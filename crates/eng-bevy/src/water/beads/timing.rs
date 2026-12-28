@@ -4,7 +4,7 @@ use super::{
     Moment,
     drawer::{Drawer, Spares},
     field::Room,
-    handfuls::{Asks, Without},
+    handfuls::Asks,
     stage::{Stage, View},
     tray::{Tray, VIEWS, boxes},
 };
@@ -14,9 +14,9 @@ use std::time::{Duration, Instant};
 use wgpu::*;
 
 const BEADS: [u32; 2] = [75_000, 150_000];
-/// Seconds after the water starts to come, how many pieces are aboard at two seconds, and the first of the ways. First
-/// most is in the air, later most lies.
-const TIMES: [(f32, f32, usize); 4] = [(1.1, 10_000.0, 0), (2.0, 10_000.0, 0), (1.1, 15_000.0, 3), (2.0, 15_000.0, 3)];
+/// Seconds after the water starts to come, and how many pieces are aboard at two seconds. First most is in the air, later
+/// most lies.
+const TIMES: [(f32, f32); 4] = [(1.1, 10_000.0), (2.0, 10_000.0), (1.1, 15_000.0), (2.0, 15_000.0)];
 /// Pieces aboard at two seconds if each is two litres. Smaller ones make more of the same water.
 const ABOARD: f32 = 7_100.0;
 /// Of steps the beads get to find their places.
@@ -40,14 +40,10 @@ const PASSES: [(&str, &[Pass]); 6] = [
     ("together", &[MOVE, PLATES, SOFTLY, SMOOTH, COLOR]),
 ];
 
-/// One spare after the other, so that each shows what it brings.
-const ALL: Spares = Spares { plates: true, level: true, coarse: 2 };
-const WAYS: [(&str, Spares, Without); 5] = [
-    ("nothing spared", Spares { plates: false, level: false, ..ALL }, Without { lying: false, hidden: false }),
-    ("plates hide", Spares { level: false, ..ALL }, Without { lying: false, hidden: false }),
-    ("none inside", Spares { level: false, ..ALL }, Without { lying: false, hidden: true }),
-    ("level", ALL, Without { lying: true, hidden: true }),
-    ("third of size", Spares { coarse: 3, ..ALL }, Without { lying: true, hidden: true }),
+const WAYS: [(&str, Spares); 3] = [
+    ("skin everywhere", Spares { wet: false, coarse: 2 }),
+    ("where water is", Spares { wet: true, coarse: 2 }),
+    ("third of size", Spares { wet: true, coarse: 3 }),
 ];
 
 struct Trial<'a> {
@@ -98,10 +94,10 @@ pub fn measure(size: (u32, u32), minutes: f32, mut line: impl FnMut(String)) -> 
     line(
         "\"list\" is the processor's part: which piece gets how many beads, and handing everything to the card.".into(),
     );
-    line("The ways are one saving after the other, each with those above it. Beads there are at most; fewer if all have as many as they may.".into());
+    line("The ways are what the game does, in the middle, and one thing changed. Beads there are at most; fewer if all have as many as they may.".into());
     let heads: String = PASSES.iter().map(|(name, _)| format!(" {name:>12}")).collect();
     line(format!("{:>15} {:>10} {:>7} {:>7} {:>7}{heads} {:>6}", "way", "seen", "seconds", "pieces", "beads", "list"));
-    for (when, pieces, first) in TIMES {
+    for (when, pieces) in TIMES {
         let mut water = Tray::new(2.0 * ABOARD / pieces);
         while water.seconds() < when {
             water.step();
@@ -109,7 +105,7 @@ pub fn measure(size: (u32, u32), minutes: f32, mut line: impl FnMut(String)) -> 
         let moments: Vec<Moment> = (0..LONG).map(|_| water.step()).collect();
         let room = Room::of(&water.tank);
         let slots = moments.iter().flat_map(|moment| &moment.pieces).map(|piece| piece.slot + 1).max().unwrap_or(1);
-        for (way, spares, without) in &WAYS[first..] {
+        for (way, spares) in &WAYS {
             let stage = Stage::new(&device, &queue, &boxes(), size, *spares);
             for (name, eye, at) in VIEWS.into_iter().filter(|(name, ..)| name.starts_with("rail")) {
                 let view = View { eye: Vec3::from_array(eye), at: Vec3::from_array(at), lens: 1.05 };
@@ -128,7 +124,7 @@ pub fn measure(size: (u32, u32), minutes: f32, mut line: impl FnMut(String)) -> 
                         let begin = Instant::now();
                         // Everybody wishes for as many as there may be, so that the number is the one asked for.
                         let (eye, ahead) = (view.eye, view.ahead());
-                        let asks = Asks { eye, ahead, without: *without, wishes: 1000.0, room: beads };
+                        let asks = Asks { eye, ahead, wishes: 1000.0, room: beads };
                         drawer.take(&queue, moment, &asks);
                         lists.push(begin.elapsed().as_secs_f32() * 1000.0);
                         count = drawer.beads();

@@ -9,14 +9,6 @@ use eng_ocean::pieces::Piece;
 pub const HANDFUL: u32 = 4;
 /// Of beads for a piece.
 pub const MOST: u32 = 64;
-/// Which water needs no beads, see `Spares`.
-#[derive(Clone, Copy, Debug)]
-pub struct Without {
-    /// What lies, because it has a level.
-    pub lying: bool,
-    /// What is inside full water.
-    pub hidden: bool,
-}
 
 /// Who gets how many.
 #[derive(Clone, Copy, Debug)]
@@ -24,7 +16,6 @@ pub struct Asks {
     pub eye: Vec3,
     /// 1 long.
     pub ahead: Vec3,
-    pub without: Without,
     /// How many times as many as usual everyone wishes for.
     pub wishes: f32,
     /// About how many there may be in all.
@@ -38,21 +29,21 @@ fn wish(piece: &Piece, asks: &Asks) -> f32 {
         return 0.0;
     }
     let near = 4.0 / off.length().max(0.1);
-    let falls = if asks.without.lying { 1.25 * (1.0 - piece.rests) } else { 1.0 - 0.85 * piece.rests };
-    (64.0 * near * near.sqrt()).clamp(2.0, 64.0) * falls.min(1.0)
+    // What lies has a level.
+    (64.0 * near * near.sqrt()).clamp(2.0, 64.0) * (1.25 * (1.0 - piece.rests)).min(1.0)
 }
 
 /// Each entry is four beads: the slot in the low 20 bits, which four in the next 4, how many fours its piece has, less
 /// one, in the next 4. Not more than about `Asks::room` in all, except that every piece that is seen keeps four.
 pub fn handfuls(moment: &Moment, field: &Field, asks: &Asks) -> Vec<u32> {
     const FOURS: f32 = (MOST / HANDFUL) as f32;
-    let Asks { without, room, .. } = *asks;
+    let room = asks.room;
     let wished: Vec<f32> = (moment.pieces.iter())
         .map(|piece| {
             let at = (piece.place / field.room.cell).as_uvec3();
-            let hidden = without.hidden && field.waters[field.room.index(at)].deep;
-            let wish = if hidden { 0.0 } else { wish(piece, asks) };
-            if without.lying && wish < 1.0 { 0.0 } else { (wish * asks.wishes / HANDFUL as f32).clamp(1.0, FOURS) }
+            let inside = field.waters[field.room.index(at)].deep;
+            let wish = if inside { 0.0 } else { wish(piece, asks) };
+            if wish < 1.0 { 0.0 } else { (wish * asks.wishes / HANDFUL as f32).clamp(1.0, FOURS) }
         })
         .collect();
     // Everyone keeps one four, and what they want above that is shared out.

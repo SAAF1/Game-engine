@@ -16,7 +16,7 @@ use crate::{
     shaders::ShaderProblems,
     stats::{MainThread, RenderThread},
     surface::{PlacesSeen, SurfaceNoise, WetPlaces},
-    water::{KeepEveryPixel, Loose, Overlay, SeaWork, WaterMirror},
+    water::{KeepEveryPixel, Loose, LooseWater, Overlay, SeaWork, WaterMirror},
 };
 use bevy::{
     core_pipeline::{Skybox, tonemapping::Tonemapping},
@@ -64,6 +64,8 @@ struct Change {
     /// `None` leaves it as the program was started.
     mirror: Option<bool>,
     without_sea: bool,
+    /// `None` leaves it as the program was started.
+    loose: Option<LooseWater>,
     /// How many ships are drawn. All of them if `None`.
     ships: Option<usize>,
     without_ropes: bool,
@@ -124,6 +126,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         shaded_at_once: false,
         mirror: None,
         without_sea: false,
+        loose: None,
         ships: None,
         without_ropes: false,
         limits: &[],
@@ -414,7 +417,12 @@ fn switch(
         ResMut<PlacesSeen>,
         ResMut<TriangleOrder>,
     ),
-    (mut share, mut mirror, mut coarsest): (ResMut<DrawnShare>, ResMut<WaterMirror>, ResMut<WithoutCoarsest>),
+    (mut share, mut mirror, mut coarsest, mut loose): (
+        ResMut<DrawnShare>,
+        ResMut<WaterMirror>,
+        ResMut<WithoutCoarsest>,
+        ResMut<LooseWater>,
+    ),
     (mut limits, mut maps, mut map_size): (ResMut<OtherLimits>, ResMut<WithoutMaps>, ResMut<DirectionalLightShadowMap>),
     (mut less, mut skip, mut crowd, mut join): (
         ResMut<LessInShadows>,
@@ -443,6 +451,9 @@ fn switch(
     noise.set_if_neq(change.surface_noise);
     share.set_if_neq(DrawnShare(change.share));
     coarsest.set_if_neq(WithoutCoarsest(change.without_coarsest));
+    if let Some(change) = change.loose {
+        loose.set_if_neq(change);
+    }
     if let Some(on) = change.mirror.map(|on| on && !change.without_sea)
         && mirror.0 != on
     {
@@ -1147,6 +1158,7 @@ mod tests {
                     change.shaded_at_once,
                     change.mirror != first.mirror,
                     change.without_sea,
+                    change.loose != first.loose,
                     change.sea != first.sea,
                     change.ships.is_some(),
                     change.without_ropes,

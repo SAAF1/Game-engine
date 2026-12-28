@@ -31,9 +31,19 @@ struct Skin {
 @group(constants::MATERIAL_BIND_GROUP) @binding(25) var opens: texture_3d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(26) var smoothly: sampler;
 
+/// 0 where there is no water. See `on_tile` in `look.wgsl`.
+@group(constants::MATERIAL_BIND_GROUP) @binding(27) var tiles: texture_2d<f32>;
+const TILE: f32 = 16.0;
+
+/// Which tile, then which corner of it.
 @vertex
-fn vertex(@location(0) position: vec3<f32>) -> @builtin(position) vec4<f32> {
-    return vec4(position.xy, 0.5, 1.0);
+fn vertex(@location(0) which: vec3<f32>) -> @builtin(position) vec4<f32> {
+    if textureLoad(tiles, vec2<i32>(which.xy), 0).x <= 0.0 {
+        return vec4(0.0, 0.0, -1.0, 1.0);
+    }
+    let corner = u32(which.z);
+    let pixel = (which.xy + vec2(f32(corner & 1u), f32(corner >> 1u))) * TILE * skin.coarse;
+    return vec4((pixel / view.viewport.zw * 2.0 - 1.0) * vec2(1.0, -1.0), 0.5, 1.0);
 }
 
 struct Drawn {
@@ -155,7 +165,10 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
         let wall = view.clip_from_view[3][2] / max(prepass_depth(position, 0u), 1e-6);
         let free = max(wall - water.away, 0.0) * length(long);
         // Water can't lie where there is no floor: the cells are coarser than what one sees.
-        cover *= 1.0 - water.lies * smoothstep(0.08, 0.16, (free - through) * abs(dot(to_eye, smooth_world)));
+        let solid = (view.world_from_view * vec4(seen(position.xy, wall), 1.0)).xyz;
+        let even = smoothstep(0.5, 0.8, abs(dot(normalize(cross(dpdx(solid), dpdy(solid)) + 1e-9), smooth_world)));
+        let hangs = (free - through) * abs(dot(to_eye, smooth_world));
+        cover *= 1.0 - water.lies * smoothstep(mix(0.05, 0.08, even), mix(0.08, 0.16, even), hangs);
         through = min(through, free + 0.02);
     }
     if cover <= 0.004 {
@@ -166,16 +179,18 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
 
     // Foam rides on the water. The slope is the same everywhere, or the pattern would break up on every little bump.
     let ship = place + skin.corner;
-    let p = ship.xz + vec2(0.6, 0.35) * ship.y;
+    let p = ship.xz + vec2(0.28, 0.16) * ship.y;
     let finer = exp2(0.8 * view.mip_bias);
     let wide = finer * water.away * 2.0 / (view.clip_from_view[1][1] * view.viewport.w);
     let dx = vec2(wide, 0.0);
     let dy = vec2(0.0, wide / max(abs(dot(smooth_world, to_eye)), 0.25));
-    // A thin sheet carries only threads.
-    let threads = mix(1.0, mix(0.36, 1.0, smoothstep(0.03, 0.25, deep)), water.lies);
+    // A thin sheet carries only threads, and torn water is never all white.
+    let threads = mix(0.68, mix(0.36, 1.0, smoothstep(0.03, 0.25, deep)), water.lies);
     // Foam gathers at the edge of water that runs.
     let edge = water.lies * (1.0 - smoothstep(0.004, 0.016, deep)) * smoothstep(0.2, 1.5, fast);
-    let amount = saturate(max(1.15 * smoothstep(0.15, 0.85, water.air) * threads, 0.6 * edge));
+    // What falls takes in air and tears to strings.
+    let torn = 0.62 * (1.0 - water.lies) * smoothstep(0.4, 1.6, fast);
+    let amount = saturate(max(1.15 * smoothstep(0.15, 0.85, water.air) * threads, max(0.6 * edge, torn)));
     let runs = carried(water.speed);
     var froth = Foam(0.0, 0.0, vec2(0.0), 0.0);
     var ripples = vec4(0.0);
