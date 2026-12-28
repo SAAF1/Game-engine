@@ -615,6 +615,14 @@ So **these two columns can't be compared with runs from before that day**, only 
 
 No saving here was timed on a real graphics card yet.
 
+## Twentieth round: playing at full screen
+At 3456×1944 glow, tones, smooth edges and sharpness take 5.4 to 5.5 ms, whatever share of the dots is drawn ([job 39](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour)).
+
+- **Fewer full-size steps** (`--last-steps`): `apart` has five (joining, glow, tones, sharpness, copy), `in-join` three, `to-screen` two. One is not possible, because sharpness needs the finished colors of the pixels around it. Glow is made from the last joined picture and so comes one picture late.
+- **Measure whole frames.** Straight to the screen, waiting for the screen lands in the last mark. An interface drawn on the same camera would be lost with `to-screen`; there is none yet.
+- **Bench:** parts R (`in-join`) and S (`to-screen`).
+- **Stepped ropes at 25% of the dots** came from far rain, not from the pattern of shifts. The [table of the night task](../collab/tasks/TASK-night-water.md) has numbers and pictures. With every dot drawn, far rain still eats a little of their edges.
+
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
 - **Ideas 2 and 7 don't shrink with pixels.** Idea 1 alone can't get below about 20 ms. So **do 1 and 2 first**.
