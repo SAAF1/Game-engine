@@ -1850,3 +1850,7 @@ From now on every job that opens a window is stopped here before it opens one, s
 
 The loop ran from 12:20 to 15:20 (EST) with the newest loop.sh, which also looks at night/smoke. No job came in that time. It ended by itself and nothing is running now. The last job done is 89-with-fewer-dots.
 Still open: the hidden-window start has not been tried with two screens connected, and the owner has not said yet what they thought of the watched scenes.
+
+Job 90 (97ce1186): all 6 parts stopped at the start with exit code 101, before any window appeared. No numbers and nothing to watch. It is the fault that 4706a95e repairs: crates/eng-bevy/src/smoke/draw.rs:181, "Requested resource does not exist in the World" (the render device, asked for while the smoke is being set up).
+job.txt still names 97ce1186 and job 90 counts as done here, so the repaired version doesn't run by itself. Please give the same parts a new job name with a commit that has the repair.
+smoke-film-1 (0783980d, has the repair) is being built now.
