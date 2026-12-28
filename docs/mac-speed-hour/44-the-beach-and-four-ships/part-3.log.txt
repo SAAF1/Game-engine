@@ -1,0 +1,70 @@
+[2m2026-12-28T02:20:05.026283Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-28T02:20:05.026582Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-28T02:20:05.088339Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-28T02:20:05.147577Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-28T02:20:05.147643Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-28T02:20:05.176134Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/battle_four_ships_new_men.scenario.ron (65v0)
+[2m2026-12-28T02:20:05.384912Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+[2m2026-12-28T02:20:05.411623Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-28T02:20:06.750517Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 0, draws: 0, size: UVec2(960, 540), views: 1 }
+camera 1 of 3: ship
+[2m2026-12-28T02:20:27.126971Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+Benchmark 3
+scene: battle_four_ships_new_men.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-28T02:20:27.207557Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(960, 540), views: 1 }
+drawn once: everything
+[2m2026-12-28T02:20:27.852441Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(853, 480), views: 1 }
+drawn once: without shadows
+drawn once: without the sea
+drawn once: without people
+[2m2026-12-28T02:20:29.770309Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(1, 1), views: 1 }
+[2m2026-12-28T02:20:29.787989Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(853, 480), views: 1 }
+[2m2026-12-28T02:20:30.366916Z[0m [31mERROR[0m [2mbevy_render::render_resource::pipeline_cache[0m[2m:[0m failed to process shader error:
+error: incorrect number of arguments to `_1eng_bevy_water_water_Foam`, expected `4`, got `3`
+    |
+152 |     var froth = Foam(0.0, 0.0, vec2(0.0));
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^ incorrect number of arguments to `_1eng_bevy_water_water_Foam`, expected `4`, got `3`
+    |
+    = note: in declaration of `fragment` in unknown module
+  without people: its shaders weren't ready
+drawn once: without the mirror
+  without the mirror: its shaders weren't ready
+drawn once: without corner shading
+[2m2026-12-28T02:22:29.803693Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture
+[2m2026-12-28T02:22:29.833686Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(1, 1), views: 1 }
+[2m2026-12-28T02:22:35.798504Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(853, 480), views: 1 }
+[2m2026-12-28T02:22:35.881637Z[0m [31mERROR[0m [2mbevy_render::render_resource::pipeline_cache[0m[2m:[0m failed to process shader error:
+error: incorrect number of arguments to `_1eng_bevy_water_water_Foam`, expected `4`, got `3`
+    |
+152 |     var froth = Foam(0.0, 0.0, vec2(0.0));
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^ incorrect number of arguments to `_1eng_bevy_water_water_Foam`, expected `4`, got `3`
+    |
+    = note: in declaration of `fragment` in unknown module
+  without corner shading: its shaders weren't ready
+drawn once: corner shading on sea and sky too
+[2m2026-12-28T02:23:29.840989Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+  corner shading on sea and sky too: its shaders weren't ready
+drawn once: without haze
+  without haze: its shaders weren't ready
+drawn once: haze also where nobody sees it
+  haze also where nobody sees it: its shaders weren't ready
+drawn once: without rain
+  without rain: its shaders weren't ready
+drawn once: without the grey of far rain
+  without the grey of far rain: its shaders weren't ready
+drawn once: without drops in the air and their splashes
+  without drops in the air and their splashes: its shaders weren't ready
+drawn once: without rings of drops on the sea and on wet things

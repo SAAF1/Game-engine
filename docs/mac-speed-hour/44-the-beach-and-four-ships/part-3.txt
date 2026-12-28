@@ -1,0 +1,38 @@
+NOT FINISHED. Please run the benchmark again.
+
+Benchmark 3
+scene: battle_four_ships_new_men.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+  without people: its shaders weren't ready
+  without the mirror: its shaders weren't ready
+  without corner shading: its shaders weren't ready
+  corner shading on sea and sky too: its shaders weren't ready
+  without haze: its shaders weren't ready
+  haze also where nobody sees it: its shaders weren't ready
+  without rain: its shaders weren't ready
+  without the grey of far rain: its shaders weren't ready
+  without drops in the air and their splashes: its shaders weren't ready
+
+part 3, exit code 143, run as ./eng-view, ended 21:30:04
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 [2m2026-12-28T02:22:35.881637Z[0m [31mERROR[0m [2mbevy_render::render_resource::pipeline_cache[0m[2m:[0m failed to process shader error:
+   1 [2m2026-12-28T02:20:30.366916Z[0m [31mERROR[0m [2mbevy_render::render_resource::pipeline_cache[0m[2m:[0m failed to process shader error:
+   1 [2m2026-12-28T02:20:05.384912Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+System-wide memory free percentage: 76%
