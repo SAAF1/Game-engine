@@ -10,22 +10,31 @@ struct Rules {
     // How fast loose water draws together, m/s.
     draws_together: f32,
     stirs: f32,
+    wind: vec3f,
+    // 1 if beads go with their piece's stretch and spin, 0 if all go at its one speed.
+    rides: f32,
 }
 
 struct Piece {
     place: vec3f,
     name: u32,
     speed: vec3f,
-    // Millilitres in 16 bits, then air and how dense, 8 each.
+    // Millilitres in 16 bits, then air and how surely it rests, 8 each.
     holds: u32,
+    // How much faster the water is a metre further along x, y and z, 1/s, as half floats.
+    stretch: array<u32, 5>,
 }
 
 struct Bead {
     place: vec3f,
     name: u32,
     speed: vec3f,
-    step: u32,
+    // The step it was last moved in, 16 bits, its age in steps up to 63, then whether it flies alone, then 1.
+    state: u32,
 }
+
+const ALONE: u32 = 0x40000000u;
+const THERE: u32 = 0x80000000u;
 
 @group(0) @binding(0) var<uniform> rules: Rules;
 @group(0) @binding(1) var<storage, read> pieces: array<Piece>;
@@ -45,6 +54,21 @@ const SMALL: f32 = 0.0625;
 const THOUSAND: f32 = 1000.0;
 
 const FARTHEST: f32 = 0.45;
+
+// Whether a bead was there a step ago and belongs to this piece.
+fn known(bead: Bead, piece: Piece) -> bool {
+    return bead.name == piece.name && bead.state >= THERE && ((rules.step - bead.state) & 0xffffu) <= 1u;
+}
+
+// How much faster a bead is than its piece, for its place in it.
+fn ride(piece: Piece, off: vec3f) -> vec3f {
+    let a = unpack2x16float(piece.stretch[0]);
+    let b = unpack2x16float(piece.stretch[1]);
+    let c = unpack2x16float(piece.stretch[2]);
+    let d = unpack2x16float(piece.stretch[3]);
+    let e = unpack2x16float(piece.stretch[4]);
+    return mat3x3f(vec3f(a, b.x), vec3f(b.y, c), vec3f(d, e.x)) * off * rules.rides;
+}
 
 fn chance(seed: u32) -> f32 {
     var x = seed * 0x9e3779b9u;
@@ -111,7 +135,7 @@ fn gather(@builtin(global_invocation_id) id: vec3u) {
     let which = which_one(id.x);
     let piece = pieces[which.slot];
     let bead = beads[which.slot * 64u + which.bead];
-    if bead.name != piece.name || rules.step - bead.step > 1u {
+    if !known(bead, piece) || (bead.state & ALONE) != 0u {
         return;
     }
     let fills = f32(piece.holds & 0xffffu) * 1e-6 / which.count / (SMALL * SMALL * SMALL);
@@ -193,19 +217,32 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
     var around = vec4f(0.0);
     var bead = beads[kept];
     var at = bead.place;
-    if bead.name != piece.name || rules.step - bead.step > 1u {
+    let loose = 1.0 - dense;
+    var age = (bead.state >> 16u) & 63u;
+    var alone = (bead.state & ALONE) != 0u;
+    // One that flew too far or landed begins again in its piece.
+    if !known(bead, piece) || alone && (distance(at, piece.place) > FARTHEST || away(at) < 0.02) {
         at = piece.place + home(seed) * wide;
-        bead.speed = piece.speed;
+        bead.speed = piece.speed + ride(piece, at - piece.place);
         bead.name = piece.name;
+        age = 0u;
+        alone = false;
+    }
+    let off = at - piece.place;
+    let here = textureSampleLevel(flow, smoothly, share(at), 0.0);
+    around = others(at, select(fills, 0.0, alone));
+    if alone {
+        let against = bead.speed - rules.wind;
+        bead.speed += (rules.pull - against * length(against) * 0.1) * rules.seconds;
+        // Back in thick water it is part of it again.
+        alone = around.w < 0.5;
     } else {
-        let here = textureSampleLevel(flow, smoothly, share(at), 0.0);
         let carried = select(piece.speed, here.xyz / max(here.a, 1e-4), here.a > 0.004);
-        let joined = max(dense, smoothstep(0.01, 0.15, here.a));
-        var goes = mix(piece.speed, carried, joined * 0.9);
+        // Its own piece says how it goes, the more water there is around the more all of them together.
+        let joined = max(dense, smoothstep(0.15, 0.6, here.a));
+        var goes = mix(piece.speed + ride(piece, off), carried, joined * 0.9);
         // Loose water pulls itself together to sheets and strings, but not into one spot.
-        let loose = 1.0 - dense;
         if loose > 0.05 {
-            around = others(at, fills);
             let steep = length(around.xyz);
             let wants = clamp((0.7 - around.w) * 2.0, -1.5, 1.0) * smoothstep(0.2, 3.0, steep);
             goes += around.xyz / max(steep, 1e-3) * wants * rules.draws_together * loose;
@@ -213,15 +250,22 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
         goes += wavy(at + own * 0.1, f32(rules.step) * 0.01) * rules.stirs * (0.15 + 0.12 * length(goes));
         // Each has a place of its own in the room its piece has: the emptier, the more.
         let room = clamp(0.75 * wide / pow(clamp(here.a, 0.02, 1.0), 1.0 / 3.0), 0.1, 0.36);
-        goes += (piece.place + home(seed) * room - at) * mix(3.0, 1.0, dense);
+        goes += (piece.place + home(seed) * room - at) * mix(mix(3.0, 0.5, rules.rides), 1.0, dense);
         bead.speed = mix(goes, bead.speed, 0.6 * loose);
-        at += bead.speed * rules.seconds;
+        // Pulled too far, or thin and in the wind, it lets go.
+        let hold = mix(0.24, 0.42, more);
+        let thin = (1.0 - smoothstep(0.02, 0.12, around.w)) * length(bead.speed - rules.wind) * 0.004;
+        alone = rules.rides > 0.0 && age > 10u && dense < 0.3 && (length(off) > hold || chance(seed ^ rules.step) + 0.5 < thin);
     }
-    let off = at - piece.place;
-    at = piece.place + off * min(1.0, FARTHEST / max(length(off), 1e-3));
-    at = out_of_walls(at, 0.012);
+    at += bead.speed * rules.seconds;
+    let farther = at - piece.place;
+    at = piece.place + farther * min(1.0, FARTHEST / max(length(farther), 1e-3));
+    if !alone {
+        at = out_of_walls(at, 0.012);
+    }
     bead.place = at;
-    bead.step = rules.step;
+    age = min(age + 1u, 63u);
+    bead.state = THERE | select(0u, ALONE, alone) | (age << 16u) | (rules.step & 0xffffu);
     beads[kept] = bead;
 
     // Its shape: a ball, a flat disc across where the water thins out, or a part of a level.
@@ -229,7 +273,7 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
     let lie = smoothstep(0.25, 0.8, found.z * dense);
     var normal = vec3f(0.0, 1.0, 0.0);
     // One alone is a drop. Among others it reaches over to them.
-    var across = side * mix(0.2, 0.62, smoothstep(0.0, 0.25, around.w)) * (0.6 + 0.6 * more);
+    var across = side * mix(0.2, 0.62, smoothstep(0.0, 0.6, around.w)) * (0.6 + 0.6 * more);
     var along = across;
     if lie < 0.98 {
         let steep = length(around.xyz);
@@ -252,17 +296,23 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
         along = mix(along, 0.25 * deep, lie);
     }
     // What is alone is a drop and no part of the skin.
-    let joins = max(smoothstep(0.02, 0.14, around.w), lie);
+    // Thin water must not hide what is behind it, and what lies is drawn by its level.
+    var joins = smoothstep(0.1, 0.45, around.w) * (1.0 - lie);
+    if alone {
+        joins = 0.0;
+    }
+    // New ones grow, and those that are about to end shrink.
+    let grown = min(f32(age) / 6.0, 1.0) * (1.0 - smoothstep(0.8, 1.0, distance(at, piece.place) / FARTHEST));
     let patches = wavy(piece.place * 0.6 + own * 0.05, f32(rules.step) * 0.005).x;
-    let froth = clamp(air * 1.25 - 0.15 + 0.2 * patches + 0.12 * own.x, 0.0, 1.0);
+    let froth = clamp(air + (0.15 * patches + 0.3 * own.x) * loose, 0.0, 1.0);
     let fast = min(length(bead.speed) * 0.35 + 0.12, 1.0) * 0.44;
 
     var out: Drawn;
     out.place = at;
-    out.normal = pack4x8snorm(vec4f(normal, 0.0));
-    out.radii = select(0u, pack2x16float(1.7 * vec2f(across, max(along, 0.004)) * joins), joins > 0.1);
+    out.radii = select(0u, pack2x16float(1.7 * vec2f(across, max(along, 0.004)) * joins * min(f32(age) / 6.0, 1.0)), joins > 0.35);
+    out.normal = pack4x8snorm(vec4f(select(normal, bead.speed / FASTEST, out.radii == 0u), select(0.0, 1.0, joins > 0.85 && froth > 0.5)));
     out.kinds = pack4x8snorm(vec4f(froth, lie, own.x * fast, own.z * fast));
     out.depth = found.y;
-    out.drop = clamp(side * 0.35, 0.004, 0.014) * (0.4 + 0.9 * more * more) * (1.0 - joins);
+    out.drop = clamp(side * 0.25, 0.003, 0.0085) * (0.35 + 0.9 * more * more * more) * (1.0 - joins) * (1.0 - lie) * grown;
     drawn[i] = out;
 }

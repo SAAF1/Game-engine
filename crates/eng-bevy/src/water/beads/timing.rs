@@ -4,7 +4,7 @@ use super::{
     Moment,
     drawer::{Drawer, Room, Spares, View},
     handfuls::{Without, handfuls},
-    stand_in::{StandIn, VIEWS, boxes},
+    tray::{Tray, VIEWS, boxes},
 };
 use crate::water::liquid::card;
 use bevy::math::Vec3;
@@ -90,13 +90,12 @@ pub fn measure(size: (u32, u32), minutes: f32, mut line: impl FnMut(String)) -> 
     let heads: String = PASSES.iter().map(|(name, _)| format!(" {name:>12}")).collect();
     line(format!("{:>15} {:>10} {:>7} {:>7} {:>7}{heads} {:>6}", "way", "seen", "seconds", "pieces", "beads", "list"));
     for (when, pieces, first) in TIMES {
-        let mut water = StandIn::new(2.0 * ABOARD / pieces);
+        let mut water = Tray::new(2.0 * ABOARD / pieces);
         while water.seconds() < when {
             water.step();
         }
         let moments: Vec<Moment> = (0..LONG).map(|_| water.step()).collect();
-        let solid = water.solid.clone();
-        let room = Room { cells: water.cells(), cell: water.cell(), solid: &solid };
+        let room = Room::of(&water.tank);
         let slots = moments.iter().flat_map(|moment| &moment.pieces).map(|piece| piece.slot + 1).max().unwrap_or(1);
         for (way, spares, without) in &WAYS[first..] {
             for (name, eye, at) in VIEWS.into_iter().filter(|(name, ..)| name.starts_with("rail")) {
@@ -114,7 +113,7 @@ pub fn measure(size: (u32, u32), minutes: f32, mut line: impl FnMut(String)) -> 
                     for moment in &moments {
                         let begin = Instant::now();
                         // Everybody wishes for as many as there may be, so that the number is the one asked for.
-                        let list = handfuls(moment, (room.cells, room.cell, &solid), view, *without, 1000.0, beads);
+                        let list = handfuls(moment, (room.cells, room.cell), view, *without, 1000.0, beads);
                         drawer.take(&queue, moment, &list);
                         lists.push(begin.elapsed().as_secs_f32() * 1000.0);
                         count = list.len() * 4;
