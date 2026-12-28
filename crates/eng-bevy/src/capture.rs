@@ -319,7 +319,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
     ))
     .add_systems(PreStartup, sort_lamps(!settings.no_card_clusters));
     if let Some(folder) = &settings.dump_shaders {
-        app.add_plugins(DumpShaders(folder.clone()));
+        app.add_plugins(DumpShaders(folder.clone())).insert_resource(crate::water::EveryShader);
     }
     let look = Look { light: settings.light.unwrap_or(sim.scenario().light), quality: settings.quality };
     let cinema = match cinema(settings.look.as_deref(), path, sim.scenario(), look.light) {

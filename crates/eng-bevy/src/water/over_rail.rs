@@ -2,7 +2,7 @@
 //! [`super::held`] lets it land, as much of it and for as long. The drops that tear from it are those of `splash.rs`.
 
 use super::{
-    SeaTerms, WaterMaterial,
+    EveryShader, SeaTerms, WaterMaterial,
     aboard_surface::Refreshed,
     blows::Blows,
     film::Soak,
@@ -138,12 +138,12 @@ fn mesh() -> Mesh {
         .with_inserted_indices(Indices::U32(indices.collect()))
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn spill(
     mut commands: Commands,
     data: Res<SceneData>,
     (blows, frame, origin): (Res<Blows>, Res<CurrentFrame>, Res<Origin>),
-    (look, off): (Option<Res<Look>>, Res<NoSplashes>),
+    (look, off, every): (Option<Res<Look>>, Res<NoSplashes>, Option<Res<EveryShader>>),
     (mut meshes, mut materials, seas): (ResMut<Assets<Mesh>>, ResMut<Assets<OverRail>>, Res<Assets<WaterMaterial>>),
     water: Query<(&super::Water, &MeshMaterial3d<WaterMaterial>)>,
     camera: Query<&Transform, With<SceneCamera>>,
@@ -192,6 +192,28 @@ fn spill(
             }
         }
     }
+    if every.is_some() {
+        // Halfway over a rail, 8 m ahead.
+        let place = eye.translation + 8.0 * eye.forward();
+        let outward = eye.forward().with_y(0.0).normalize_or(Vec3::X);
+        near.push((
+            8.0,
+            Spill {
+                place,
+                outward,
+                ago: 0.4,
+                lasts: 0.8,
+                inward: 3.0,
+                upward: 2.0,
+                falls: 1.5,
+                flight: 0.8,
+                climbed: 0.2,
+                half: 2.0,
+                much: 1.0,
+                seed: 1.0,
+            },
+        ));
+    }
     near.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut spills = [Spill::default(); MOST];
     spills.iter_mut().zip(&near).for_each(|(slot, (_, spill))| *slot = *spill);
@@ -223,7 +245,11 @@ fn spill(
         spills,
     });
     // The shader places the corners, so Bevy can't know where they are.
-    let entity =
-        commands.spawn((Mesh3d(meshes.add(mesh())), MeshMaterial3d(material.clone()), NoFrustumCulling, NotShadowCaster));
+    let entity = commands.spawn((
+        Mesh3d(meshes.add(mesh())),
+        MeshMaterial3d(material.clone()),
+        NoFrustumCulling,
+        NotShadowCaster,
+    ));
     *drawn = Some((entity.id(), material));
 }

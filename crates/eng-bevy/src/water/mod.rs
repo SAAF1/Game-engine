@@ -80,6 +80,10 @@ pub use held::Loose;
 pub use pools::{Pour, Poured};
 pub use splash::{NoSplashes, Toss, Tossed};
 
+/// With this, each kind of water is drawn once even if nothing brings it, so that every shader is loaded and can be checked.
+#[derive(Resource)]
+pub struct EveryShader;
+
 pub struct WaterPlugin;
 
 /// Whether the camera is in the water that the picture shows. Only kept up to date while rain falls or drips.

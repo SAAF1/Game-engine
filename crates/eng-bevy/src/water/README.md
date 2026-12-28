@@ -18,6 +18,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `pools.rs` | How sea water runs over a deck: its depth, foam and speed on a small height map, around whatever stands there |
 | `aboard_film.wesl` | A film of water on deck, until materials ask that themselves |
 | `aboard_surface.rs`, `aboard_surface.wesl` | Water that stands or runs on deck, as a surface with a height. It draws every `Held` of `eng_ocean::basin` found in `Loose` |
+| `over_rail.rs`, `over_rail.wesl` | What a burst wave throws over the rail, as one sheet from the hull's outside to where `held.rs` lets it land. It writes its depth, or the far rain of `cinema/rain.rs` would hide it before the sky |
 | `lace/` | The pattern of foam, and the script that made it from a picture |
 | `film.rs`, `film.wesl` | Wet planks, and what each bow throws up |
 | `wet.rs`, `wet.wesl` | Wet ground above the water, as far as each of the last waves came. At low quality it is evenly damp |

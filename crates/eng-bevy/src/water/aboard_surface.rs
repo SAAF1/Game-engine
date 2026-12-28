@@ -4,7 +4,7 @@
 //! mesh is laid over them, as high as floor + depth. It cuts through whatever stands on deck, so the depth test draws
 //! the waterline. Its light is that of the sea outside, see `aboard_surface.wesl`.
 
-use super::{Prepared, SeaTerms, WaterMaterial, held::Loose};
+use super::{EveryShader, Prepared, SeaTerms, WaterMaterial, held::Loose};
 use crate::{
     cinema::{FlatsNear, Listed},
     look::{Look, Quality},
@@ -28,7 +28,7 @@ use bevy::{
     shader::ShaderRef,
 };
 use eng_assets::MaskMesh;
-use eng_ocean::basin::{Held, SOLID, Squares};
+use eng_ocean::basin::{Held, SOLID, Square, Squares};
 
 /// Water thinner than this only wets the wood, metres.
 const DRY: f32 = 0.002;
@@ -62,7 +62,7 @@ impl Surfaces {
 
 struct Drawn {
     entity: Entity,
-    material: Handle<DeckWater>,
+    material: Handle<LooseWater>,
     squares: Handle<ShaderBuffer>,
     /// Near and far.
     meshes: [Handle<Mesh>; 2],
@@ -80,7 +80,7 @@ impl Drawn {
 }
 
 #[derive(ShaderType, Clone, Debug)]
-struct DeckTerms {
+struct LooseTerms {
     ship_from_render: Mat4,
     corner: Vec2,
     side: f32,
@@ -91,7 +91,7 @@ struct DeckTerms {
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
-pub struct DeckWater {
+pub struct LooseWater {
     // The same numbers as in `WaterMaterial`, because the shader shares its functions.
     #[uniform(0)]
     sea: SeaTerms,
@@ -109,7 +109,7 @@ pub struct DeckWater {
     #[texture(17)]
     lace: Handle<Image>,
     #[uniform(20)]
-    deck: DeckTerms,
+    deck: LooseTerms,
     #[storage(21, read_only)]
     squares: Handle<ShaderBuffer>,
 }
@@ -118,7 +118,7 @@ fn shader() -> ShaderRef {
     ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("aboard_surface.wesl")).with_source("embedded"))
 }
 
-impl Material for DeckWater {
+impl Material for LooseWater {
     fn vertex_shader() -> ShaderRef {
         shader()
     }
@@ -162,13 +162,39 @@ impl Material for DeckWater {
 
 pub fn build(app: &mut App) {
     embedded_asset!(app, "aboard_surface.wesl");
-    app.add_plugins(MaterialPlugin::<DeckWater>::default())
+    app.add_plugins(MaterialPlugin::<LooseWater>::default())
         .init_resource::<Surfaces>()
         .add_systems(
             Update,
             lay.after(super::film::Soak).after(Refreshed).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>),
         )
+        .add_systems(
+            Update,
+            puddle
+                .after(super::held::carry)
+                .before(lay)
+                .run_if(resource_exists::<EveryShader>.and_then(resource_exists::<Prepared>)),
+        )
         .add_systems(PostUpdate, mirror.after(Listed).before(AssetEventSystems));
+}
+
+/// Puts some water on every ship, so that its shaders are loaded.
+fn puddle(prepared: Res<Prepared>, mut loose: ResMut<Loose>) {
+    for name in prepared.masks.keys() {
+        let squares = Squares { count: [9, 9], size: 0.4, corner: [1.0, 5.0] };
+        let floor = (0..squares.len()).map(|i| {
+            let edge = |i: usize| i == 0 || i == 8;
+            if edge(i % 9) || edge(i / 9) { SOLID } else { 0.0 }
+        });
+        let mut held = Held::dry(squares, floor.collect(), 0.0);
+        for step in &mut held.steps {
+            for (square, _) in step.iter_mut().zip(&held.floor).filter(|(_, floor)| **floor < SOLID) {
+                *square = Square { depth: 0.4, foam: 0.3, speed: [1.0, -2.0] };
+            }
+        }
+        held.volume = 1.0;
+        loose.0.insert(name.clone(), held);
+    }
 }
 
 /// When the sea's own numbers are those of this picture.
@@ -290,7 +316,7 @@ fn rails(held: &Held, mask: &MaskMesh) -> Vec<[f32; 4]> {
             let mut at =
                 (0..=steps).map(|i| held.squares.corner[0] + i as f32 * 0.05).filter(|x| inside(*x, floor + 0.2));
             let Some(left) = at.next() else { return [0.0; 4] };
-            let right = at.last().unwrap_or(left);
+            let right = at.next_back().unwrap_or(left);
             let high = |x: f32| (0..40).map(|i| floor + 0.1 * i as f32).take_while(|y| inside(x, *y)).last();
             let top = high(left + 0.1).unwrap_or(floor).max(high(right - 0.1).unwrap_or(floor));
             [left, right, top, 0.0]
@@ -326,7 +352,7 @@ pub(super) fn lay(
     (loose, frame, origin, look): (Res<Loose>, Res<CurrentFrame>, Res<Origin>, Option<Res<Look>>),
     mut surfaces: ResMut<Surfaces>,
     (mut meshes, mut buffers): (ResMut<Assets<Mesh>>, ResMut<Assets<ShaderBuffer>>),
-    (mut materials, seas): (ResMut<Assets<DeckWater>>, Res<Assets<WaterMaterial>>),
+    (mut materials, seas): (ResMut<Assets<LooseWater>>, Res<Assets<WaterMaterial>>),
     water: Query<(&super::Water, &MeshMaterial3d<WaterMaterial>)>,
     things: Query<(Entity, &Thing)>,
     camera: Query<&Transform, With<SceneCamera>>,
@@ -338,7 +364,7 @@ pub(super) fn lay(
     let sea = water.iter().find(|(water, _)| water.0 == 0).and_then(|(_, material)| seas.get(&material.0));
     let (Ok(eye), Some(sea)) = (camera.single(), sea) else { return };
     let low_quality = look.is_some_and(|look| look.quality == Quality::Low);
-    let mut wanted: HashMap<&str, (Vec<[f32; 4]>, Vec<[f32; 4]>, f32)> = HashMap::new();
+    let mut wanted = HashMap::<&str, _>::new();
     for (name, held) in &loose.0 {
         let Some(ship) = frame.0.objects.iter().find(|o| o.name == *name) else { continue };
         let far = to_render(ship.value.position, &origin).distance(eye.translation);
@@ -364,7 +390,7 @@ pub(super) fn lay(
         let held = &loose.0[name];
         let size = UVec2::from(held.squares.count.map(|n| n as u32));
         let ship = frame.0.objects.iter().find(|o| o.name == name).expect("looked up above");
-        let terms = DeckTerms {
+        let terms = LooseTerms {
             ship_from_render: super::aboard::ship_from_render(&ship.value, &origin),
             corner: held.squares.corner.into(),
             side: held.squares.size,
@@ -381,7 +407,7 @@ pub(super) fn lay(
             let mut first = now.clone();
             first.extend(&rails);
             let squares = buffers.add(ShaderBuffer::new(first, RenderAssetUsages::all()));
-            let material = materials.add(DeckWater {
+            let material = materials.add(LooseWater {
                 sea: sea.sea.clone(),
                 ripples_0: sea.ripples_0.clone(),
                 ripples_1: sea.ripples_1.clone(),
@@ -430,7 +456,7 @@ pub(super) fn lay(
         if let Some(mut material) = materials.get_mut(&drawn.material) {
             let large = material.deck.large;
             material.sea = sea.sea.clone();
-            material.deck = DeckTerms { large, ..terms };
+            material.deck = LooseTerms { large, ..terms };
         }
         if let Ok((mut visibility, mut mesh)) = drawn_now.get_mut(drawn.entity) {
             visibility.set_if_neq(Visibility::Inherited);
@@ -444,7 +470,7 @@ pub(super) fn lay(
 }
 
 /// Large things that the water mirrors. Where they are is known only once everything has moved.
-fn mirror(surfaces: Res<Surfaces>, large: Res<FlatsNear>, mut materials: ResMut<Assets<DeckWater>>) {
+fn mirror(surfaces: Res<Surfaces>, large: Res<FlatsNear>, mut materials: ResMut<Assets<LooseWater>>) {
     for drawn in surfaces.0.values().filter(|drawn| drawn.shown) {
         if let Some(mut material) = materials.get_mut(&drawn.material) {
             material.deck.large = *large;

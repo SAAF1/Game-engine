@@ -60,3 +60,30 @@ fn water_on_deck_is_drawn_and_a_dry_deck_is_not() {
     assert!(wet > 1000, "there is no water on deck");
     assert_eq!(changed(0.0), 0, "it stays after the deck is dry");
 }
+
+/// It writes its depth and leaves pixels out, which the other sheets of water don't.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_wave_over_the_rail_is_drawn() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let mut studio = Studio::new(&sim, true, |_| {});
+    studio.app.insert_resource(ActiveCamera("deck".into()));
+    let world = studio.app.world_mut();
+    let camera = world.query_filtered::<Entity, With<SceneCamera>>().single(world).unwrap();
+    world.entity_mut(camera).insert(Msaa::Sample4);
+    (0..4).for_each(|_| studio.settle());
+    let bare = studio.photograph();
+    studio.app.insert_resource(crate::water::EveryShader);
+    (0..4).for_each(|_| studio.settle());
+    let picture = studio.photograph();
+    let problems = studio.app.world().resource::<crate::shaders::ShaderProblems>().list();
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(picture.iter().all(|(.., color)| color.iter().all(|c| c.is_finite())), "a color is no number");
+    // It hangs in the middle of the picture. The puddle on deck, which comes with it, is lower.
+    let middle = |x: u32, y: u32| x.abs_diff(WIDTH / 2) < 50 && y.abs_diff(HEIGHT / 2) < 15;
+    let near: Vec<_> = picture.iter().zip(&bare).filter(|(a, _)| middle(a.0, a.1)).collect();
+    let wet = near.iter().filter(|(a, b)| (0..3).any(|i| (a.2[i] - b.2[i]).abs() > 1e-3)).count();
+    println!("{wet} of {} pixels", near.len());
+    assert!(2 * wet > near.len(), "there is no sheet of water");
+}
