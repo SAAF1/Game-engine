@@ -79,11 +79,11 @@ fn a_dam_breaks_as_it_should() {
     }
 }
 
-/// To and fro by up to so many degrees, as a parabola: a sine differs by machine.
+/// To and fro by up to about so many degrees, as a parabola and without a sine, which differs by machine.
 fn rolled(step: u32, long: u32, degrees: f64) -> DQuat {
     let at = f64::from(step % long) / f64::from(long) * 4.0;
     let part = if at < 2.0 { at * (2.0 - at) } else { -(at - 2.0) * (4.0 - at) };
-    turned(part * degrees)
+    DQuat::from_xyzw(0.0, 0.0, 0.5 * (part * degrees).to_radians(), 1.0).normalize()
 }
 
 /// Around z.
@@ -126,7 +126,7 @@ fn a_minute_of_rolling_loses_nothing_rests_again_and_is_always_the_same() {
 #[test]
 #[ignore = "takes half a minute"]
 fn ten_minutes_of_rolling_lose_nothing_and_it_rests_again() {
-    assert_eq!(format!("{:016x}", roll_and_rest(600).check()), "da088a529e89c2aa");
+    assert_eq!(format!("{:016x}", roll_and_rest(600).check()), "ffd6677bbc2f58c8");
 }
 
 /// A room with a thin wall across it that has one hole, and an open side behind that. What is thrown at the wall gets
@@ -280,4 +280,27 @@ fn pieces_know_how_they_stretch_and_keep_their_slots() {
         tank.step(&Felt::still(DQuat::IDENTITY), DT);
     }
     assert_eq!(slots(&tank), before);
+}
+
+/// Whoever draws the water hears for each cell where its surface is, how white it is and whether any air is near, also
+/// when the box lies on its head.
+#[test]
+fn cells_tell_what_a_picture_needs() {
+    for head in [false, true] {
+        let mut tank = closed(Settings::default(), [10, 10, 10]);
+        fill(&mut tank, Vec3::ZERO, Vec3::new(2.0, 1.0, 2.0));
+        let felt = Felt::still(turned(if head { 180.0 } else { 0.0 }));
+        (0..600).for_each(|_| tank.step(&felt, DT));
+        assert_eq!(tank.down(), (1, !head));
+        // The walls take the first cell at either end.
+        let level = 1.2;
+        let waters: Vec<_> = tank.waters().filter(|(_, water)| water.full > 0.5).collect();
+        for (cell, water) in &waters {
+            assert!((water.level - level).abs() < 0.05, "{cell}: {water:?}");
+            assert!((0.0..0.05).contains(&water.air), "{cell}: {water:?}");
+        }
+        // Five layers of ten by ten, and only the uppermost of them, or two if it isn't quite full, sees any air.
+        let deep = waters.iter().filter(|(_, water)| water.deep).count();
+        assert!((300..=400).contains(&deep), "{deep} of {}", waters.len());
+    }
 }
