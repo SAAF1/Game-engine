@@ -1,0 +1,19 @@
+[package]
+name = "eng-aero"
+description = "Deterministic aerodynamics and hydrodynamics for sails, keels, and wings"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+eng-core.workspace = true
+eng-env.workspace = true
+glam.workspace = true
+libm.workspace = true
+ron.workspace = true
+serde.workspace = true
+thiserror.workspace = true
