@@ -284,6 +284,16 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **Where:** `spar` and `deck` in `assets/surfaces/`, the tints in `tools/cooker/src/detail.mjs`, the wood lines in `surface/surface.wesl`. Tone, contrast, exposure and clouds are untouched. No texture read more than before, so I expect no cost. No off switch: it is the color of the material.
 - **Left:** in low sun the red bulwark still glows orange; most of that is the light. A mast close by is smoother than a real one, without cracks. Worn paths wait, as agreed.
 
+**Step 15, the water aboard is one body ([`WATER-ABOARD`](../../docs/specs/WATER-ABOARD.md), A1 and A2: done).** Pictures: [`splash/20-one-body-of-water.jpg`](../../docs/pictures/2026-12-27-night/splash/20-one-body-of-water.jpg), the storm at 27.5, 29.5, 25.9 and 33.5 s. Deck draws the surface.
+- `eng_ocean::basin` holds and moves it, `water/held.rs` steps it with each hull, `water/floors.rs` finds floor, masts, rail, open ports, scuppers and hatches in the hull's mesh. How it works is in the [water README](../../crates/eng-bevy/src/water/README.md).
+- **In and out only at edges:** the rail, the sills of open ports, the scuppers (by depth and by the sea outside), hatches with the height of their frames, and what a wave throws over that burst against the side. 0.3 mm/s soaks into the planks, so squares run really dry.
+- **Storm, measured from 11 to 45 s:** three big seas bring 9.3, 5.4 and 8.2 m³ aboard, 0.6 to 1.2 m deep on the low side, and 0.6 to 0.7 m³/s runs off.
+- **The old thin pools are gone** (`pools.rs`, and most of `aboard_film.wesl`). Planks get wet and scuppers run from the same water. `Poured` works as before.
+- **A mistake on the way:** what ran out over a rail or into a hatch also stayed in the solid square behind it, was drawn there and only seeped away. `a_wall_with_openings_that_is_a_square_thick_keeps_nothing` holds it.
+- **For A4:** `Below` says for each hatch and stairway how much runs down now and how much did in all.
+- **Hooks in files of others:** in Deck's `aboard_surface.rs` an unused function removed, one lint allowed, and `DeckWater` renamed `LooseWater`, because `cargo xtask check` allows no such word in a public name. **Off switch:** `NoSplashes`; `Low` doesn't draw it. **Cost:** nothing on a dry hull. 35 by 125 squares with 15 m³ take 0.32 ms a step on the shared cloud machine, 1 step in 100 above 0.57. Not measured on a Mac.
+- **Left:** A3 waits for the lead. The sea that comes over an edge follows the simulation's sea, without the pile-up against the side.
+
 ### Rain (`night/rain`)
 **Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.
 - **Use it:** `Rain(0.0..=1.0)`, `--rain 0.7` for `shot`, `snap` and the viewer, `rain:` for a light in a look file. The old name `drizzle:` still works there, so no look file changed. `xtask snap` also takes `--wet`.
