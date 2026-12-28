@@ -83,14 +83,19 @@ fn close_behind(corner: Corner) -> Sums {
     let front = nearness(eye, textureLoad(front, vec2u(corner.clip.xy), 0).x);
     let behind = corner.shape.w - 1.0 / max(front, 1e-4);
     let deep = max(corner.shape.z, 0.0);
-    let covers = smoothstep(0.0, 0.006, deep) * smoothstep(0.0, 0.3, corner.holds.y);
+    // Its edge has lobes a hand wide with fingers on them.
+    let p = corner.place.xz + 0.09 * vec2f(noise(corner.place.zx * 6.0 + 3.0), noise(corner.place.xz * 6.0 + 5.0));
+    let rough = 0.5 * noise(p * 1.8 + 9.0) + 0.3 * noise(p * 5.0) + 0.2 * noise(p * 14.0);
+    let torn = clamp((rough - 0.25) * 2.0, 0.0, 1.0);
+    // A little water stands in the hollows of the floor and runs along them, it is no round lens.
+    let covers = smoothstep(0.0, 0.005, deep - torn * (0.006 + 0.75 * min(deep, 0.03)));
     // Thin water in front of it must not cut a hole into it. At an outline the nearer one counts.
     let w = covers * select(max(near_the_front(behind), 0.25), 4.0, behind < -0.1);
     let ahead = normalize(off);
     let thick = deep / max(abs(ahead.y), 0.25);
     // Small waves, more where it runs, fewer than the pixels far away can show.
     let fast = length(corner.holds.zw);
-    let calm = min(1.0, 3.0 / corner.shape.w) * min(1.0, deep * 12.0);
+    let calm = min(1.0, 3.0 / corner.shape.w) * max(min(1.0, deep * 12.0), min(1.0, deep * 80.0) * min(fast, 1.5));
     let slope = corner.shape.xy + ripples(corner.place, corner.holds.zw) * (0.02 + 0.05 * min(fast, 2.0)) * calm;
     var normal = normalize(vec3f(-slope.x, 1.0, -slope.y));
     normal = select(normal, -normal, dot(normal, ahead) > 0.0);
@@ -125,6 +130,13 @@ fn spot(cell: vec2f) -> vec2f {
     var h = p.x * 0x9e3779b9u ^ p.y * 0x85ebca6bu;
     h = (h ^ (h >> 15u)) * 0xc2b2ae35u;
     return vec2f(f32(h & 0xffffu), f32(h >> 16u)) / 65535.0;
+}
+
+fn noise(p: vec2f) -> f32 {
+    let low = floor(p);
+    let t = (p - low) * (p - low) * (3.0 - 2.0 * (p - low));
+    let near = mix(spot(low).x, spot(low + vec2f(1.0, 0.0)).x, t.x);
+    return mix(near, mix(spot(low + vec2f(0.0, 1.0)).x, spot(low + vec2f(1.0)).x, t.x), t.y);
 }
 
 // 1 in the middle of round clear patches, 0 on the net between them. Large and small ones.
