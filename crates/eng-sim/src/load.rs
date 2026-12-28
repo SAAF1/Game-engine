@@ -269,8 +269,11 @@ pub(crate) fn check_float(float: &HullFloat) -> Result<(), String> {
     {
         return Err(format!("float column {i}: `height` and `area` must be more than 0 and `bottom` finite"));
     }
-    if ![float.drag_vertical, float.drag_horizontal].iter().all(|drag| *drag >= 0.0 && drag.is_finite()) {
-        return Err("float drag must be a number from 0 up".into());
+    if ![float.drag_vertical, float.drag_horizontal].iter().all(|drag| (0.0..DRAG_LIMIT).contains(drag)) {
+        return Err(format!("float drag must be from 0 to less than {DRAG_LIMIT}"));
+    }
+    if let Some(problem) = float.slices.and_then(|slices| slices.problem()) {
+        return Err(format!("float slices: {problem}"));
     }
     Ok(())
 }

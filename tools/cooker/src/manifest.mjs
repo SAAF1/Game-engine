@@ -25,7 +25,7 @@ function shipText({ shapes, center, float, mask, sockets }) {
     center_of_mass: ${vector(center)},
     float: (
         drag_vertical: ${number(float.drag_vertical)}, drag_horizontal: ${number(float.drag_horizontal)},
-        columns: ${list(float.columns.map((c) => `(bottom: ${vector(c.bottom)}, height: ${number(c.height)}, area: ${number(c.area)})`), deep)},
+${float.slices ? `        slices: (bow: ${number(float.slices.bow)}, stern: ${number(float.slices.stern)}, count: ${float.slices.count}),\n` : ''}        columns: ${list(float.columns.map((c) => `(bottom: ${vector(c.bottom)}, height: ${number(c.height)}, area: ${number(c.area)})`), deep)},
     ),
     interior_mask: (
         vertices: [${mask.vertices.map(vector).join(', ')}],

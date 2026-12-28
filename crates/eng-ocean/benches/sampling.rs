@@ -13,7 +13,7 @@ fn run(name: &str, sea: &str) {
     println!("{name}");
     let ocean = GerstnerOcean::new(SeaState::from_ron(sea).unwrap()).unwrap();
     let columns = HullFloat::box_columns(DVec3::new(-7.0, -9.0, -28.0), DVec3::new(7.0, 0.0, 28.0), 5, 12);
-    let hull = HullFloat { columns, drag_vertical: 0.8, drag_horizontal: 0.15 };
+    let mut hull = HullFloat { columns, drag_vertical: 0.8, drag_horizontal: 0.15, slices: None };
     let pose = Pose { position: DVec3::Y * 4.6, rotation: DQuat::from_rotation_z(0.1) };
     let mut out = Vec::new();
 
@@ -29,6 +29,15 @@ fn run(name: &str, sea: &str) {
     });
     time("buoyancy, 60 columns", |t| {
         buoyancy(&ocean, &hull, 3.5e6, &pose, pose.position, &Motion::default(), t, &mut out);
+        black_box(&out);
+    });
+    hull.slices = Some(Slices { bow: -28.0, stern: 28.0, count: 12 });
+    let motion = Motion { linear: DVec3::new(0.3, 0.2, -5.0), angular: DVec3::splat(0.02) };
+    let inverse_inertia = DMat3::from_diagonal(DVec3::new(1.0e-9, 1.0e-9, 1.3e-8));
+    let body = Afloat { mass: 3.5e6, inverse_inertia, pose, center_of_mass: pose.position, motion };
+    time("buoyancy and hull_water, 60 columns in 12 slices", |t| {
+        buoyancy(&ocean, &hull, 3.5e6, &pose, pose.position, &motion, t, &mut out);
+        hull_water(&ocean, &hull, &body, t, &mut out);
         black_box(&out);
     });
 }

@@ -56,6 +56,7 @@ Add a `ship` section and the manifest gets collision shapes, float columns, bala
 - `metacentricHeight`: higher is stiffer. Cooking fails if she wouldn't come back from a 20 degree heel.
 - `solids`: ready-made shapes instead of the ones the cooker works out: a list, or a JSON file with one, of `{ "box": { "at", "half", "turn" } }` and `{ "hull": [corners] }`. `centerOfMass`: a known point instead of the calculated one. Still list `hull` and `decks`, for floating and the dry volume. `smoothDecks: true` adds the cooker's own deck slabs to them: leave the floors and ceilings out of the list then.
 - Tuning: `wall` 0.3 and `deck` 0.12 thickness, `wallTolerance` 0.1, `deckTolerance` 0.02, `columns` [6, 24], `maskMargin` 0.1, all in metres except `columns`.
+- `slices`: true unless you say otherwise, and then the [water works on her shape](../../crates/eng-ocean/README.md#the-water-around-a-hull). With false she needs `dragVertical` and `dragHorizontal`, per second. The test ship does that, because scenes and limits were made with her.
 - Every deck shape is flat on top and shares whole edges with its neighbours, because a twisted top makes a crate rock for ever. **Known failure:** crates over a joint between two flat shapes can still rock, which has to be cured in physics.
 - The tests compare decks, walls, dry volume and displacement with the drawn model, not with the cooker's own idea of it.
 - CoACD was tried first. On the test ship (threshold 0.05) it took 85 s, made 33 parts and put floors 19 cm off (median). This takes 0.2 s and stays within 2 cm.
