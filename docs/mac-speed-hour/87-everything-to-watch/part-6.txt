@@ -1,0 +1,151 @@
+Benchmark 3
+scene: battle_four_ships.bigger.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1082, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+
+everything was drawn once before measuring: 34 s
+
+camera deck, everything on, 2560 x 1440. What each part costs:
+  everything: frame 32.2 ms, graphics card 21.89 ms
+  the card groups what is drawn, as before: -1.85 ms of the graphics card, 2.4 ms of the frame
+  the sea's far points closer together, as before: -1.53 ms of the graphics card, 0.8 ms of the frame
+  these two as before: -2.30 ms of the graphics card, 0.1 ms of the frame
+  men's coarser levels from 1.4 times the size: 2.25 ms of the graphics card, 3.2 ms of the frame
+  glow of half the height: 1.13 ms of the graphics card, -0.6 ms of the frame
+  without shadows: 0.18 ms of the graphics card, -0.4 ms of the frame
+  without the people: 6.05 ms of the graphics card, 12.3 ms of the frame
+  without the people: 6.05 ms of the graphics card, 12.3 ms of the frame
+  the card groups what is drawn, as before: -3.01 ms of the graphics card, -2.5 ms of the frame
+  the sea's far points closer together, as before: -0.94 ms of the graphics card, -0.6 ms of the frame
+  these two as before: -2.35 ms of the graphics card, -3.0 ms of the frame
+  men's coarser levels from 1.4 times the size: 2.29 ms of the graphics card, 3.0 ms of the frame
+  glow of half the height: 0.44 ms of the graphics card, -0.3 ms of the frame
+  without shadows: 0.08 ms of the graphics card, -0.6 ms of the frame
+  without the people: 5.76 ms of the graphics card, 12.3 ms of the frame
+  without the people: 5.76 ms of the graphics card, 12.3 ms of the frame
+  the card groups what is drawn, as before: -1.94 ms of the graphics card, -1.4 ms of the frame
+  the sea's far points closer together, as before: -1.45 ms of the graphics card, 0.3 ms of the frame
+  these two as before: -2.28 ms of the graphics card, -1.0 ms of the frame
+  men's coarser levels from 1.4 times the size: 2.05 ms of the graphics card, 2.6 ms of the frame
+  glow of half the height: 0.90 ms of the graphics card, -0.1 ms of the frame
+  without shadows: 0.13 ms of the graphics card, 0.3 ms of the frame
+  without the people: 6.53 ms of the graphics card, 12.7 ms of the frame
+
+In the middle of 3 rounds (lowest to highest):
+  everything: graphics card 23.17 ms (21.74 to 23.75)  frame 30.42 ms (25.22 to 32.31)
+  the card groups what is drawn, as before: graphics card -1.94 ms (-3.01 to -1.85)  frame -1.38 ms (-2.54 to 2.42)
+  the sea's far points closer together, as before: graphics card -1.45 ms (-1.53 to -0.94)  frame 0.35 ms (-0.62 to 0.83)
+  these two as before: graphics card -2.30 ms (-2.35 to -2.28)  frame -1.03 ms (-2.96 to 0.10)
+  men's coarser levels from 1.4 times the size: graphics card 2.25 ms (2.05 to 2.29)  frame 3.04 ms (2.64 to 3.17)
+  glow of half the height: graphics card 0.90 ms (0.44 to 1.13)  frame -0.33 ms (-0.59 to -0.05)
+  without shadows: graphics card 0.13 ms (0.08 to 0.18)  frame -0.40 ms (-0.62 to 0.32)
+  without the people: graphics card 6.05 ms (5.76 to 6.53)  frame 12.33 ms (12.28 to 12.70)
+
+Everything, first: 21.89 ms of the graphics card, 32.2 ms of the frame. Last: 23.75 ms of the graphics card, 29.7 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 30.42 | 26.96 | 13.83 | 23.17 | 3.31 | 5.49 | 1.31 | 9.59 | 3.64 | 2560 x 1440 | 883 men move
+  the card groups what is drawn, as before: 27.87 | 24.25 | 20.12 | 24.52 | 4.48 | 5.76 | 1.09 | 9.42 | 3.62 | 2560 x 1440 | 831 men move
+  the sea's far points closer together, as before: 28.16 | 24.93 | 13.38 | 24.14 | 4.05 | 5.52 | 1.24 | 9.50 | 3.65 | 2560 x 1440 | 615 men move
+  these two as before: 31.67 | 27.67 | 18.25 | 25.52 | 5.80 | 5.88 | 1.19 | 8.92 | 3.68 | 2560 x 1440 | 726 men move
+  men's coarser levels from 1.4 times the size: 27.48 | 25.45 | 12.19 | 21.14 | 3.44 | 4.08 | 1.37 | 8.59 | 3.62 | 2560 x 1440 | 826 men move
+  glow of half the height: 30.91 | 27.32 | 13.30 | 22.46 | 3.14 | 5.31 | 1.32 | 9.25 | 3.41 | 2560 x 1440 | 892 men move
+  without shadows: 31.58 | 27.36 | 13.65 | 23.20 | 3.42 | 5.53 | 1.33 | 9.29 | 3.65 | 2560 x 1440 | 877 men move
+  without the people: 18.30 | 17.30 | 16.61 | 17.15 | 0.63 | 3.87 | 1.32 | 7.52 | 3.53 | 2560 x 1440 | 0 men move
+
+What the main thread did, in ms, for each line above in its order:
+  before the simulation: 0.46 | 0.46 | 0.46 | 0.47 | 0.45 | 0.49 | 0.50 | 0.45
+  handing over the simulation's steps, and what runs once a step: 0.10 | 0.10 | 0.10 | 0.10 | 0.10 | 0.11 | 0.11 | 0.07
+  scene, people and water: 11.70 | 8.16 | 11.18 | 12.85 | 11.38 | 11.90 | 11.95 | 8.82
+  joints of people: 7.40 | 7.60 | 6.76 | 7.15 | 7.12 | 7.61 | 7.57 | 4.34
+  where everything is: 3.22 | 3.49 | 2.85 | 3.03 | 3.07 | 3.43 | 3.46 | 0.60
+  what is seen, and the rest: 3.57 | 3.73 | 3.37 | 3.53 | 3.06 | 3.66 | 3.67 | 2.40
+  within these, partly side by side in several threads:
+  placing things: 0.80 | 0.80 | 0.70 | 0.73 | 0.78 | 0.79 | 0.82 | 0.19
+  people's levels of detail: 0.12 | 0.12 | 0.11 | 0.11 | 0.12 | 0.12 | 0.12 | 0.03
+  wakes and the sea's numbers: 1.29 | 1.25 | 1.67 | 1.67 | 1.29 | 1.30 | 1.29 | 1.29
+  waiting for the smallest waves: 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01
+  throwing drops: 0.35 | 0.33 | 0.34 | 0.34 | 0.35 | 0.36 | 0.34 | 0.37
+  blows of the sea on hulls: 0.12 | 0.04 | 0.08 | 0.09 | 0.12 | 0.12 | 0.13 | 0.11
+  how wet hulls are: 1.29 | 1.19 | 1.24 | 1.26 | 1.30 | 1.28 | 1.28 | 1.31
+  loose water aboard, moving: 3.92 | 1.71 | 3.28 | 5.10 | 4.29 | 4.01 | 3.87 | 2.11
+  loose water aboard, its surface: 1.70 | 0.94 | 1.84 | 1.67 | 1.60 | 1.69 | 1.78 | 1.93
+  what is wet aboard: 0.11 | 0.09 | 0.11 | 0.13 | 0.13 | 0.11 | 0.09 | 0.06
+
+What the render thread did, in ms, in the same order:
+  taking over from the main thread, which waits: 3.13 | 2.95 | 2.67 | 2.85 | 2.13 | 3.37 | 3.57 | 0.54
+  before asking for the window's next picture: 4.28 | 4.07 | 3.93 | 3.99 | 3.35 | 4.38 | 4.45 | 1.79
+  waiting for the window's next picture: 0.07 | 0.08 | 0.07 | 0.08 | 0.07 | 0.07 | 0.07 | 5.56
+  preparing: 5.01 | 8.45 | 5.06 | 7.98 | 4.93 | 4.83 | 4.95 | 5.56
+  writing down the card's work and handing it over: 3.41 | 5.50 | 3.85 | 5.03 | 3.20 | 3.20 | 3.28 | 3.35
+  cleaning up: 0.70 | 0.48 | 0.51 | 0.48 | 0.46 | 0.74 | 0.78 | 0.08
+  the card between two pictures (copying one to the window, or waiting for work): 6.85 | 2.64 | 1.88 | 4.45 | 5.98 | 7.75 | 7.00 | 1.35
+
+Each line in the order measured, with the card's times (choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges), how far the scene was, and whether the card did its work:
+  everything: 4.05 | 5.05 | 1.29 | 8.17 | 3.60; 5 s, 32 wet places, 4.12 m³ on deck; 57 pictures timed (58 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1525 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 46%
+  the card groups what is drawn, as before: 4.48 | 5.72 | 1.08 | 9.36 | 3.62; 10 s, 32 wet places, 4.18 m³ on deck; 53 pictures timed (54 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1534 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 45%
+  everything: 3.50 | 5.49 | 1.32 | 8.40 | 3.62; 15 s, 32 wet places, 23.76 m³ on deck; 55 pictures timed (57 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1606 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 44%
+  the sea's far points closer together, as before: 4.05 | 5.42 | 1.24 | 9.84 | 3.65; 21 s, 32 wet places, 23.93 m³ on deck; 54 pictures timed (55 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1580 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 45%
+  everything: 3.31 | 5.68 | 1.22 | 9.10 | 3.65; 26 s, 32 wet places, 0.00 m³ on deck; 49 pictures timed (50 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1578 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 44%
+  these two as before: 5.70 | 5.85 | 1.19 | 8.95 | 3.69; 30 s, 32 wet places, 24.31 m³ on deck; 47 pictures timed (48 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1579 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 44%
+  everything: 3.21 | 5.34 | 1.27 | 9.99 | 3.64; 35 s, 32 wet places, 19.59 m³ on deck; 47 pictures timed (48 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1608 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 44%
+  men's coarser levels from 1.4 times the size: 3.44 | 4.28 | 1.37 | 8.68 | 3.62; 40 s, 32 wet places, 16.92 m³ on deck; 53 pictures timed (54 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1579 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 44%
+  everything: 3.27 | 5.30 | 1.31 | 9.72 | 3.64; 45 s, 32 wet places, 0.00 m³ on deck; 49 pictures timed (50 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1579 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 44%
+  glow of half the height: 3.12 | 5.27 | 1.32 | 9.14 | 3.44; 50 s, 32 wet places, 11.42 m³ on deck; 48 pictures timed (49 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1584 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 45%
+  everything: 3.16 | 5.60 | 1.33 | 9.59 | 3.67; 55 s, 32 wet places, 8.66 m³ on deck; 47 pictures timed (48 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1558 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 45%
+  without shadows: 3.25 | 5.53 | 1.33 | 9.23 | 3.66; 60 s, 32 wet places, 7.32 m³ on deck; 48 pictures timed (49 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1558 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 44%
+  everything: 3.03 | 5.51 | 1.33 | 9.39 | 3.65; 65 s, 32 wet places, 0.00 m³ on deck; 47 pictures timed (48 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1579 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 44%
+  without the people: 0.63 | 3.87 | 1.30 | 7.81 | 3.53; 69 s, 32 wet places, 5.36 m³ on deck; 78 pictures timed (80 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1582 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 45%
+  everything: 3.10 | 5.60 | 1.35 | 9.70 | 3.66; 74 s, 32 wet places, 6.03 m³ on deck; 48 pictures timed (49 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1557 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 45%
+  everything: 3.72 | 5.09 | 1.31 | 8.18 | 3.61; 5 s, 32 wet places, 4.11 m³ on deck; 57 pictures timed (58 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1579 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 44%
+  the card groups what is drawn, as before: 5.16 | 5.78 | 1.09 | 9.43 | 3.62; 10 s, 32 wet places, 4.18 m³ on deck; 51 pictures timed (52 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1579 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 44%
+  everything: 3.43 | 5.49 | 1.29 | 8.33 | 3.61; 15 s, 32 wet places, 23.67 m³ on deck; 57 pictures timed (58 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1579 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 45%
+  the sea's far points closer together, as before: 3.78 | 5.52 | 1.23 | 9.50 | 3.66; 20 s, 32 wet places, 24.53 m³ on deck; 54 pictures timed (55 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1580 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 44%
+  everything: 2.98 | 5.82 | 1.21 | 9.25 | 3.65; 25 s, 32 wet places, 30.70 m³ on deck; 47 pictures timed (48 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1580 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 45%
+  these two as before: 5.83 | 5.90 | 1.19 | 8.91 | 3.67; 30 s, 32 wet places, 25.05 m³ on deck; 47 pictures timed (48 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1559 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 45%
+  everything: 3.28 | 5.35 | 1.30 | 9.98 | 3.65; 34 s, 32 wet places, 20.27 m³ on deck; 49 pictures timed (50 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1558 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 45%
+  men's coarser levels from 1.4 times the size: 3.42 | 4.08 | 1.38 | 8.59 | 3.64; 39 s, 32 wet places, 17.52 m³ on deck; 54 pictures timed (55 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1580 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 44%
+  everything: 3.19 | 5.35 | 1.31 | 9.61 | 3.65; 44 s, 32 wet places, 13.98 m³ on deck; 48 pictures timed (49 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1559 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 43%
+  glow of half the height: 3.28 | 5.32 | 1.34 | 9.32 | 3.41; 49 s, 32 wet places, 11.71 m³ on deck; 47 pictures timed (48 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1556 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 43%
+  everything: 3.24 | 5.58 | 1.32 | 9.67 | 3.64; 54 s, 32 wet places, 0.00 m³ on deck; 47 pictures timed (48 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1579 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 43%
+  without shadows: 3.42 | 5.52 | 1.33 | 9.29 | 3.65; 59 s, 32 wet places, 7.44 m³ on deck; 47 pictures timed (48 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1580 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 43%
+  everything: 3.47 | 5.49 | 1.33 | 9.34 | 3.64; 64 s, 32 wet places, 6.70 m³ on deck; 46 pictures timed (47 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1558 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 43%
+  without the people: 1.24 | 3.93 | 1.32 | 7.45 | 3.52; 69 s, 32 wet places, 5.46 m³ on deck; 77 pictures timed (78 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1580 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 42%
+  everything: 3.43 | 5.59 | 1.36 | 9.74 | 3.65; 73 s, 32 wet places, 5.02 m³ on deck; 48 pictures timed (49 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1586 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 43%
+  everything: 4.91 | 5.06 | 1.30 | 8.16 | 3.58; 5 s, 32 wet places, 4.10 m³ on deck; 55 pictures timed (57 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1586 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 42%
+  the card groups what is drawn, as before: 4.47 | 5.76 | 1.09 | 9.42 | 3.58; 10 s, 32 wet places, 4.18 m³ on deck; 52 pictures timed (53 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1580 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 43%
+  everything: 3.61 | 5.47 | 1.31 | 8.41 | 3.61; 15 s, 32 wet places, 23.71 m³ on deck; 56 pictures timed (57 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1580 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 42%
+  the sea's far points closer together, as before: 4.37 | 5.52 | 1.26 | 9.43 | 3.62; 20 s, 32 wet places, 24.52 m³ on deck; 54 pictures timed (55 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1581 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 43%
+  everything: 3.10 | 5.81 | 1.21 | 9.24 | 3.63; 25 s, 32 wet places, 30.68 m³ on deck; 46 pictures timed (47 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1559 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 43%
+  these two as before: 5.80 | 5.88 | 1.20 | 8.92 | 3.68; 30 s, 32 wet places, 25.06 m³ on deck; 46 pictures timed (48 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1610 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 43%
+  everything: 3.30 | 5.35 | 1.30 | 9.97 | 3.65; 34 s, 32 wet places, 20.30 m³ on deck; 47 pictures timed (49 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1588 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 44%
+  men's coarser levels from 1.4 times the size: 3.72 | 4.06 | 1.33 | 8.52 | 3.62; 39 s, 32 wet places, 17.55 m³ on deck; 54 pictures timed (55 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1581 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 43%
+  everything: 3.31 | 5.35 | 1.31 | 9.61 | 3.65; 44 s, 32 wet places, 14.00 m³ on deck; 48 pictures timed (49 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1581 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 44%
+  glow of half the height: 3.14 | 5.31 | 1.30 | 9.25 | 3.38; 49 s, 32 wet places, 11.73 m³ on deck; 47 pictures timed (48 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1557 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 44%
+  everything: 3.66 | 5.55 | 1.34 | 9.65 | 3.64; 54 s, 32 wet places, 8.96 m³ on deck; 47 pictures timed (48 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1559 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 43%
+  without shadows: 3.59 | 5.55 | 1.33 | 9.29 | 3.65; 59 s, 32 wet places, 7.47 m³ on deck; 48 pictures timed (49 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1581 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 43%
+  everything: 3.46 | 5.54 | 1.33 | 9.33 | 3.64; 64 s, 32 wet places, 6.72 m³ on deck; 47 pictures timed (48 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1580 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 43%
+  without the people: 0.63 | 3.84 | 1.32 | 7.52 | 3.54; 69 s, 32 wet places, 0.00 m³ on deck; 80 pictures timed (82 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1582 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 44%
+  everything: 3.51 | 5.60 | 1.34 | 9.79 | 3.66; 73 s, 32 wet places, 4.98 m³ on deck; 49 pictures timed (50 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1581 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 44%
+
+part 6, exit code 0, run as ./eng-view, ended 11:04:25
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 [2m2026-12-28T16:04:24.742826Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(533291239936)
+   1 [2m2026-12-28T16:00:05.312414Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+System-wide memory free percentage: 62%
