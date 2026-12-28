@@ -21,7 +21,7 @@ pub use sim::{Buoyancy, Flight, Runner, Sim, Target};
 
 pub use eng_assets::Hole;
 pub use flying::Flying;
-pub use loose::{Came, Loose};
+pub use loose::{Came, Loose, Rise};
 
 pub(crate) use load::{load_models, read_ron};
 
@@ -391,6 +391,10 @@ pub trait SimApi: Sized {
     }
     /// The sea that came into such an object in the last step.
     fn came(&self, _object: &str) -> &[Came] {
+        &[]
+    }
+    /// How far the sea has climbed up the sides of such an object.
+    fn rises(&self, _object: &str) -> &[Rise] {
         &[]
     }
     /// The water that left such an object and hasn't met the sea yet, in the world.

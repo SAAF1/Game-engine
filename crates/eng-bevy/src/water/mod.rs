@@ -18,6 +18,7 @@ pub mod mirror;
 mod once;
 mod pools;
 mod ripples;
+mod rise;
 mod sea;
 mod shore;
 mod splash;
@@ -662,6 +663,7 @@ fn column_bounds(float: &HullFloat) -> Option<[Vec3; 2]> {
 impl Plugin for WaterPlugin {
     fn build(&self, app: &mut App) {
         bevy::shader::load_shader_library!(app, "breaker.wesl");
+        bevy::shader::load_shader_library!(app, "rise.wesl");
         bevy::shader::load_shader_library!(app, "swash.wesl");
         bevy::shader::load_shader_library!(app, "lamplight.wesl");
         crate::character::load_lamps(app);
@@ -998,6 +1000,13 @@ fn update(
     if !view_grid.worked_out {
         let lines = camera.physical_target_size().map_or(1080.0, |size| size.y as f32);
         view_grid.place = GridTerms::new(&view, &prepared.swell, &prepared.spacings, lines, work.fine_points);
+        view_grid.place.rises = rise::RiseTerms::new(&trails.3, frame.0.time, |name| {
+            let object = frame.0.objects.iter().find(|object| object.name == name)?.value;
+            let inverse = object.rotation.inverse();
+            let offset = inverse * (origin.0 - object.position);
+            let far = to_render(object.position, &origin).distance(view.eye);
+            Some((Mat4::from_rotation_translation(inverse.as_quat(), offset.as_vec3()), far))
+        });
         if cornered {
             let (corners, rings) = CornerTerms::new(
                 &view_grid.place,

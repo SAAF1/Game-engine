@@ -1,5 +1,7 @@
 // Works out a wind's sea once per picture, on spokes around the eye. See `view_grid.rs`.
 
+import super::rise::{Rises, RISE_REACH, STATIONS, rise_at, rise_station};
+
 struct Wave {
     direction: vec2<f32>,
     k: f32,
@@ -24,6 +26,7 @@ struct Grid {
     pixel: f32,
     side: f32,
     chop: f32,
+    rises: Rises,
 }
 
 /// The same as in `water.wesl`. The middle three are two small numbers each.
@@ -443,6 +446,30 @@ fn direct_sum(
     return Sum(true, height, slope, bend, moved, stretch, change, motion);
 }
 
+/// How high the sea has climbed up something at a place in the world, above where it would stand.
+fn risen(at: vec3<f32>) -> f32 {
+    var highest = 0.0;
+    for (var i = 0u; i < grid.rises.count; i++) {
+        let p = (grid.rises.each[i].ship_from_render * vec4(at, 1.0)).xyz;
+        let first = grid.rises.each[i].first;
+        let apart = grid.rises.each[i].apart;
+        let last = first + apart * f32(STATIONS - 1u);
+        let reach = RISE_REACH + grid.rises.each[i].highest;
+        if abs(p.x) > grid.rises.each[i].widest + reach || p.z < first - reach || p.z > last + reach {
+            continue;
+        }
+        let near = rise_station(p.z, first, apart);
+        let n = u32(near.x);
+        let once = rise_at(p, grid.rises.each[i].sides[n], grid.rises.each[i].sides[n + 1u], near.y, first, apart);
+        // Something that leans is closer or further away up there.
+        let up = p + once * (grid.rises.each[i].ship_from_render * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+        let there = rise_station(up.z, first, apart);
+        let m = u32(there.x);
+        highest = max(highest, rise_at(up, grid.rises.each[i].sides[m], grid.rises.each[i].sides[m + 1u], there.y, first, apart));
+    }
+    return highest;
+}
+
 @compute @workgroup_size(8, 8)
 fn work_out_points(@builtin(global_invocation_id) id: vec3<u32>) {
     let ring = id.x;
@@ -498,7 +525,7 @@ fn work_out_points(@builtin(global_invocation_id) id: vec3<u32>) {
     rest += off;
 
     // From water at rest to water where it is now.
-    let tilt = solve(stretch, slope);
+    var tilt = solve(stretch, slope);
     let bent = bend - vec3(
         tilt.x * change.x + tilt.y * change.y,
         tilt.x * change.y + tilt.y * change.z,
@@ -507,6 +534,20 @@ fn work_out_points(@builtin(global_invocation_id) id: vec3<u32>) {
     let a = solve(stretch, along);
     let b = solve(stretch, across);
     let both = a.x * (bent.x * b.x + bent.y * b.y) + a.y * (bent.y * b.x + bent.z * b.y);
+
+    if grid.rises.count > 0u {
+        let here = vec3(at.x, grid.level + height, at.y);
+        let climbed = risen(here);
+        if climbed > 0.0 {
+            const STEP: f32 = 0.12;
+            let beside = vec2(
+                risen(here + vec3(STEP, STEP * tilt.x, 0.0)) - risen(here - vec3(STEP, STEP * tilt.x, 0.0)),
+                risen(here + vec3(0.0, STEP * tilt.y, STEP)) - risen(here - vec3(0.0, STEP * tilt.y, STEP)),
+            );
+            height += climbed;
+            tilt += beside / (2.0 * STEP);
+        }
+    }
 
     var out: Point;
     out.height = vec4(height, dot(tilt, along), r * dot(tilt, across), r * both + dot(tilt, across));

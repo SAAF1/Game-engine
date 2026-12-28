@@ -7,7 +7,7 @@ use crate::water::crossed::Crossed;
 use bevy::math::Vec3;
 use eng_core::{DT, DVec3, Motion, Pose};
 use eng_ocean::basin::Felt;
-use eng_sim::SimApi;
+use eng_sim::{Rise, SimApi};
 use std::{collections::VecDeque, sync::Arc};
 
 /// Steps kept: a little more than lead up to a picture. Beads that begin anew find their places in fewer.
@@ -32,6 +32,8 @@ pub struct Wave {
     pub moment: Moment,
     /// As the object feels it, in its own space, m/s.
     pub wind: Vec3,
+    /// How far the sea outside has climbed up its sides.
+    pub rises: Vec<Rise>,
 }
 
 /// One fixed step.
@@ -91,7 +93,8 @@ impl LooseTrail {
                 }
                 _ => DVec3::ZERO,
             };
-            each.push(Wave { held, moment: Moment::of(tank, pull, DT as f32), wind: wind.as_vec3() });
+            let rises = sim.rises(name).to_vec();
+            each.push(Wave { held, moment: Moment::of(tank, pull, DT as f32), wind: wind.as_vec3(), rises });
         }
         if each.is_empty() {
             return;

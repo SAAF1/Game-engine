@@ -88,6 +88,7 @@ pub struct GridTerms {
     side: f32,
     /// Highest the chop can add to the water between the points.
     chop: f32,
+    pub rises: super::rise::RiseTerms,
     /// Only the mesh reads these, so `view_grid.wesl` leaves them out. It finds their rings in `climbs`.
     pub corners: CornerTerms,
 }
@@ -108,6 +109,7 @@ impl Default for GridTerms {
             pixel: 0.0,
             side: 1.0,
             chop: 0.0,
+            rises: default(),
             corners: default(),
         }
     }
@@ -368,6 +370,7 @@ impl GridTerms {
             pixel: view.pixel * 1080.0 / lines.max(1.0),
             side: 1.0,
             chop: 0.0,
+            rises: default(),
             corners: default(),
         };
         (grid, best.coarser)

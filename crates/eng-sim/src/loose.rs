@@ -28,8 +28,13 @@ const PRESSES: f64 = 0.6;
 const RUNS_OFF: f64 = 1.0;
 /// Water that is stopped leaps up a side this many times as fast as it came.
 const LEAPS: f64 = 2.0;
-/// What part of the water that is stopped leaps, and what part of its speed it keeps when it falls inward.
-const SHEET: f64 = 0.25;
+/// The wave climbs the side as one body too, as high as this many times its speed would carry it.
+const CLIMBS_WHOLE: f64 = 2.25;
+/// How uneven its crest is, and how far along the side it evens out, metres.
+const RAGGED: f64 = 0.3;
+const EVENS: f64 = 1.6;
+/// What part of the water that is stopped leaps ahead of it, and what part of its speed it keeps when it falls inward.
+const SHEET: f64 = 0.1;
 const RUNS_ON: f64 = 0.5;
 /// How fast it still climbs past the edge, m/s.
 const CLIMBS: f32 = 1.0;
@@ -106,6 +111,16 @@ pub struct Came {
     pub open: bool,
 }
 
+/// How far the sea has climbed up the side of an object, at one place along its edge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rise {
+    /// Just outside the edge, and the way out, in the object's own space.
+    pub place: Vec3,
+    pub out: Vec3,
+    /// Metres above where the sea would stand without the object.
+    pub height: f32,
+}
+
 /// One of [`Tank::doors`], by its number.
 #[derive(Clone, Copy, Debug)]
 struct Opening {
@@ -130,6 +145,31 @@ struct Patch {
     /// The way out, or zero if that isn't sideways.
     out: DVec3,
     edges: bool,
+    climb: Climbing,
+}
+
+/// The body of water that climbs a side. It goes up as fast as it takes to get there, and falls freely.
+#[derive(Clone, Debug, Default)]
+struct Climbing {
+    /// The patches beside it along the edge, itself too, and how much each counts.
+    near: Vec<(usize, f64)>,
+    /// How high the waves would carry it now, before it evens out.
+    wanted: f64,
+    height: f64,
+    speed: f64,
+}
+
+impl Climbing {
+    fn step(&mut self, carried: f64) {
+        self.speed -= GRAVITY * DT;
+        if carried > self.height {
+            self.speed = self.speed.max((2.0 * GRAVITY * (carried - self.height)).sqrt());
+        }
+        self.height += self.speed * DT;
+        if self.height <= 0.0 {
+            (self.height, self.speed) = (0.0, 0.0);
+        }
+    }
 }
 
 /// A place where the sea is looked at.
@@ -177,6 +217,8 @@ pub(crate) struct Holder {
     pumped: f32,
     /// What came in during the last step.
     pub came: Vec<Came>,
+    /// One for each patch with an edge.
+    pub rises: Vec<Rise>,
 }
 
 impl Holder {
@@ -248,13 +290,30 @@ impl Holder {
             };
             let doors: Vec<_> = doors.iter().map(opening).collect();
             let edges = doors.iter().any(|door| door.edge);
-            Patch { doors, middle, spot, radius, out: if first.high { out } else { -out }, edges }
+            Patch {
+                doors,
+                middle,
+                spot,
+                radius,
+                out: if first.high { out } else { -out },
+                edges,
+                climb: Climbing::default(),
+            }
         });
-        let patches = patches.collect();
+        let mut patches: Vec<Patch> = patches.collect();
+        let edges: Vec<_> =
+            (patches.iter().enumerate()).filter(|(_, p)| p.edges).map(|(n, p)| (n, p.middle.with_y(0.0))).collect();
+        for (n, middle) in &edges {
+            let counts = |(m, other): &(usize, DVec3)| (*m, 1.0 - middle.distance(*other) / EVENS);
+            let near: Vec<_> = edges.iter().map(counts).filter(|(_, counts)| *counts > 0.0).collect();
+            let all: f64 = near.iter().map(|(_, counts)| counts).sum();
+            patches[*n].climb.near = near.into_iter().map(|(m, counts)| (m, counts / all)).collect();
+        }
         let spots = vec![Spot::default(); spots.len()];
         let (before, way, leapt) = (None, None, BTreeMap::new());
         let (pump, pumped) = (loose.pump, 0.0);
-        Ok(Self { patches, spots, steps: 0, tank, before, way, leapt, bottom, pump, sucks, pumped, came: Vec::new() })
+        let (came, rises) = (Vec::new(), Vec::new());
+        Ok(Self { patches, spots, steps: 0, tank, before, way, leapt, bottom, pump, sucks, pumped, came, rises })
     }
 
     /// Moves the water on by a step in which the object came to where it is now. No wave reaches above `highest`.
@@ -274,7 +333,8 @@ impl Holder {
         self.came.clear();
         self.steps = self.steps.wrapping_add(1);
         let size = f64::from(self.tank.settings().cell);
-        for patch in sea.map_or(&[][..], |_| &self.patches) {
+        for patch in &mut self.patches {
+            patch.climb.wanted = 0.0;
             let middle = pose.point_to_world(patch.middle);
             // What leaps gets higher than the wave that it came from.
             let reach = if patch.edges { 2.0 * highest } else { highest + 1.0 };
@@ -289,6 +349,16 @@ impl Holder {
             let deep = (here.height - pose.point_to_world(patch.middle.with_y(self.bottom)).y).clamp(0.0, STOPS);
             let piles_up = stopped * stopped / (stopped + RUNS_OFF);
             let level = here.height + piles_up * (deep / GRAVITY).sqrt();
+            // The body of the wave climbs the side, higher in one place than in the next, and stands over the edge.
+            if patch.edges {
+                let along = patch.middle.x + patch.middle.z;
+                let uneven = to_and_fro(0.23 * along + 0.4 * time) + to_and_fro(0.11 * along - 0.3 * time);
+                let carried = (CLIMBS_WHOLE * stopped).powi(2) / (2.0 * GRAVITY) * (1.0 + RAGGED * (uneven - 1.0));
+                patch.climb.wanted = carried.max(level - here.height) * deep.min(1.0);
+            }
+            let climbed = (patch.climb.height - (level - here.height)).max(0.0);
+            let edges = patch.doors.iter().filter(|door| door.edge).map(|door| door.place.y);
+            let edge_y = edges.reduce(f64::min).unwrap_or(f64::INFINITY) - 0.5 * size;
             // How high the sea stands over a place is a plane in the object's own space.
             let up = DVec3::new(-here.normal.x / here.normal.y, -1.0, -here.normal.z / here.normal.y);
             let up = pose.rotation.inverse() * up;
@@ -296,11 +366,13 @@ impl Holder {
             for Opening { door, place, open, edge } in &patch.doors {
                 let above = above + up.dot(*place);
                 let climbs = -above - 0.5 * size;
-                if climbs >= 0.0 && !edge {
+                if climbs >= 0.0 && !edge && climbs >= climbed {
                     // Most are high above the sea.
                     continue;
                 }
-                let outside = Outside { above: above as f32, speed: speed.as_vec3(), air: BREAKS };
+                // What climbs past a hole in the side doesn't press into it any harder.
+                let whole = if place.y > edge_y { above + climbed } else { above };
+                let outside = Outside { above: whole as f32, speed: speed.as_vec3(), air: BREAKS };
                 let amount = self.tank.stand(*door, &outside, DT as f32);
                 let width = size as f32;
                 if amount > 0 {
@@ -334,6 +406,17 @@ impl Holder {
                     climb(&mut self.tank, *door, climbs as f32, fastest, inward.as_vec3(), gust as f32, amount);
                 }
             }
+        }
+        let carried: Vec<f64> = (self.patches.iter())
+            .map(|patch| patch.climb.near.iter().map(|(n, counts)| self.patches[*n].climb.wanted * counts).sum())
+            .collect();
+        self.rises.clear();
+        for (patch, carried) in self.patches.iter_mut().zip(carried).filter(|(patch, _)| patch.edges) {
+            patch.climb.step(carried);
+            let edge = patch.doors.iter().filter(|door| door.edge).map(|door| door.place);
+            let count = edge.clone().count() as f64;
+            let place = (edge.sum::<DVec3>() / count).as_vec3();
+            self.rises.push(Rise { place, out: patch.out.as_vec3(), height: patch.climb.height as f32 });
         }
         self.pumped += self.pump * 1000.0 * DT as f32;
         let piece = self.tank.settings().piece;

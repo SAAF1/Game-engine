@@ -14,6 +14,8 @@ import bevy_pbr::render::{
     view_transformations::position_world_to_clip,
 };
 import super::splash::{left_by, Left, Mark};
+@if(GRID)
+import super::rise::{Rises, RISE_REACH, STATIONS, rise_at, rise_station};
 @if(!PREPASS_PIPELINE)
 import super::lamplight::lamp_glints;
 import super::breaker::{boil, topple, Curl, LIP, NO_CURL};
@@ -186,6 +188,8 @@ struct Grid {
     pixel: f32,
     side: f32,
     chop: f32,
+    @if(GRID)
+    rises: Rises,
     corners: Corners,
 }
 
@@ -603,6 +607,31 @@ fn square_corner(part: u32, at: vec2<f32>) -> Corner {
     return here;
 }
 
+@if(GRID)
+/// How high the sea has climbed up something at a place in the world, above where it would stand.
+fn risen(at: vec3<f32>) -> f32 {
+    var highest = 0.0;
+    for (var i = 0u; i < grid.rises.count; i++) {
+        let p = (grid.rises.each[i].ship_from_render * vec4(at, 1.0)).xyz;
+        let first = grid.rises.each[i].first;
+        let apart = grid.rises.each[i].apart;
+        let last = first + apart * f32(STATIONS - 1u);
+        let reach = RISE_REACH + grid.rises.each[i].highest;
+        if abs(p.x) > grid.rises.each[i].widest + reach || p.z < first - reach || p.z > last + reach {
+            continue;
+        }
+        let near = rise_station(p.z, first, apart);
+        let n = u32(near.x);
+        let once = rise_at(p, grid.rises.each[i].sides[n], grid.rises.each[i].sides[n + 1u], near.y, first, apart);
+        // Something that leans is closer or further away up there.
+        let up = p + once * (grid.rises.each[i].ship_from_render * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+        let there = rise_station(up.z, first, apart);
+        let m = u32(there.x);
+        highest = max(highest, rise_at(up, grid.rises.each[i].sides[m], grid.rises.each[i].sides[m + 1u], there.y, first, apart));
+    }
+    return highest;
+}
+
 @if(CORNERS)
 fn sea_at_corner(n: u32, spoke: u32) -> Hit {
     let ring = min(n, grid.corners.rings - 1u);
@@ -624,7 +653,8 @@ fn sea_at_corner(n: u32, spoke: u32) -> Hit {
         // enough, and what is left is made up for with the slope.
         let exact = real_water(at - drift, &moved, 1);
         let chop = chop_at(at - drift - moved, 0.0);
-        let height = exact.x + chop.x - dot(exact.yz, chop.yz - drift);
+        var height = exact.x + chop.x - dot(exact.yz, chop.yz - drift);
+        height += risen(vec3(at.x, grid.level + height, at.y));
         drift = chop.yz;
         water.height = mix(water.height, height, fine);
         water.moved = moved;
@@ -3025,6 +3055,13 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         let ragged = 0.5;
         let slapped = smoothstep(-0.5, 0.9, water.crest) * 0.7 + 0.3;
         churned = 0.85 * slapped * smoothstep(0.0, 0.3, ragged - 0.3 - 0.5 * max(ships.distance - 0.15, 0.0));
+    }
+    // Water that a side has thrown up is torn and full of air, most of all near its crest.
+    @if(GRID)
+    if ships.distance < RISE_REACH && grid.rises.count > 0u {
+        let climbed = risen(in.world);
+        let torn = noise(in.rest, 0.5) * 0.5 + noise(in.rest, 1.0) * 0.3 + noise(in.rest, 2.0) * 0.2;
+        churned = max(churned, 0.95 * smoothstep(0.25, 1.7, climbed) * smoothstep(0.1, 0.55, torn));
     }
     let open_sea = max(breaking * (1.0 - ground.share), churned);
     let along = ground.way * fall.stretch;
