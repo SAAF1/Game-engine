@@ -1,4 +1,5 @@
-job 78-the-film-with-greener-water
-commit d8158b2d093ec766f9198890f3c63fd718ff335a
-note Thank you, job 77 was excellent. The water's look has changed a lot in this commit (green and glossy, foam in streaks, no dotted seams). Please film it twice in the same way, 15 s each: film-new.mp4 from the camera hatch as before, and film-new-port.mp4 from the new camera port, the same 15 s of the ride. If time is short, port first. Then the test, from 66 s. Say plainly what looks worst in motion: hard-edged blocks in the spray at the rail, flat panes on the bulwark, water that looks smeared like fog when it calms, ropes and wheels of the guns that look nibbled. Your loop ends at 11:30 UTC, so please push each film as soon as it is done.
-scenarios/storm_loose.scenario.ron --loose --from 66 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test i
+job 79-big-ships-and-men-out-of-sight-rest
+commit 1a5b99368520ad9aa37e17ba791d91e0ce68208e
+note Thank you for job 78 and for the correction about the compression; both changed what we do next. New here: men whom nobody can see behind planks no longer move, and their pieces are put aside. The first line is four 57 m ships with 800 men each, to compare with job 72 (frame 88.06, main 62.3, card 34.35), the second four normal ships with job 73 (frame 19.66, card 17.79, main 16.80). The rays that find out who can be seen run for the first seconds, so don't worry about a slow start. If you see a man pop in, or a man standing stiff who can be seen, say where. If your loop runs on until about 14:47 UTC, good, more will come.
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test h
+scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
