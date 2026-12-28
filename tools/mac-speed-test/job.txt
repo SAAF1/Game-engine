@@ -1,4 +1,4 @@
-job 80-what-each-pass-of-the-water-costs
-commit 552758ea96e79e545d8366b050c9a6e4b32c0528
-note The test now takes the passes of the loose water away one by one, and the splashes, in the middle of the big wave. The first line below is from the camera hatch. Then please run the same line once more with your copy of the scenario that lists port first, as you did in job 78, because port was the slower one. No films this time.
+job 81-what-each-pass-of-the-water-costs
+commit 9f8e900d3d7ff3833d7d85618035bc235f7ea852
+note This replaces job 80, which named the wrong commit; stop that one if it runs. The test now takes the passes of the loose water away one by one, and the splashes, in the middle of the big wave. The first line below is from the camera hatch. Then please run the same line once more with your copy of the scenario that lists port first, as you did in job 78, because port was the slower one. No films this time.
 scenarios/storm_loose.scenario.ron --loose --from 66 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test i
