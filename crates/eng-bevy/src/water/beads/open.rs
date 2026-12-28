@@ -87,7 +87,7 @@ mod tests {
             let hatch = at.x < 5 && at.z < 5;
             at.y == 10 && !hatch || at.y < 10 && (at.x == 19 || at.z == 19 || at.x == 0 || at.z == 0)
         });
-        let room = Room { cells, cell: 0.2, solid: solid.collect() };
+        let room = Room::new(cells, 0.2, solid.collect());
         let all = opens(&room);
         let share = |x, y, z| all[room.index(UVec3::new(x, y, z))][3];
         assert!(share(10, 15, 10) > 0.9, "on deck");
