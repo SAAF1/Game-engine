@@ -1,6 +1,6 @@
 # TASK: ships that fight
 
-- **Status:** Two and four ships fight by themselves, 2026-12-28. Next: look at pictures of it, then let a player take command.
+- **Status:** Stopped where it is, 2026-12-28. `@saaf1`: it was built without a plan and serves the game, not the engine. The [engine plan](../../docs/specs/ENGINE-PLAN.md) comes first. This stays a small test for it.
 - **Lead:** the planning session, on `claude/relaxed-mccarthy-flg182`.
 - **Owns:** `sandboxes/skirmish/`; the events `Steer` and `Drive` and `Runner::order` in `crates/eng-sim/`.
 
@@ -11,7 +11,7 @@ Water and smoke are good enough. Move on, simple first, and don't depend on some
 `@saaf1` asked how this stays useful for the engine and doesn't rebuild one game.
 - The engine gets causes, not stories: "this was hit here, this hard", never "a cannonball makes a hole in a ship". Captains, reloading and winning stay in the sandbox, which stays small.
 - **A new mechanic is done when it also works on something that isn't a ship**, with the same code. For damage: a wall or tower on land. Show both.
-- Open: `Steer` and `Drive` have only been tried on things that float.
+- `Steer` and `Drive` also work on a sledge on ice (`a_sledge_on_land_steers_and_stops`).
 
 ## Steps
 - [x] Orders while a scene runs: steer, more or less sail, fire

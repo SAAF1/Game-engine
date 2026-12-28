@@ -40,6 +40,8 @@ fn battle(name: &str, strength: u32) -> Battle {
     let setup = Setup {
         scene: "start.scenario.ron".into(),
         sea: "m1_rough.sea.ron".into(),
+        light: None,
+        look: None,
         seed: 3,
         ships: vec![placed("hull", 0, 0.0), placed("target", 1, 85.0)],
         rules: PathBuf::from("test.rules.ron"),

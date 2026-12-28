@@ -431,7 +431,8 @@ impl<P: PhysicsApi> Runner<P> {
                 let off = ahead.cross(way).y.atan2(ahead.dot(way)) - state.motion.angular.y * helm.foresight;
                 // The stern has to go right for the bow to go left.
                 let side = ahead.normalize_or_zero().cross(DVec3::Y);
-                let force = side * (off * helm.force).clamp(-helm.most, helm.most);
+                // What isn't driven can't steer, or this force alone would keep it going.
+                let force = side * (off * helm.force).clamp(-helm.most, helm.most) * driven.share;
                 pushes.push(ForceAt { force, point: pose.point_to_world(helm.at) });
             }
             for (sails, sail) in push.sails.iter().flat_map(|sails| sails.each.iter().map(move |sail| (sails, sail))) {

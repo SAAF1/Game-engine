@@ -13,6 +13,11 @@ pub struct Setup {
     pub scene: PathBuf,
     /// Beside the scene, instead of its own.
     pub sea: PathBuf,
+    /// The scene's own without one. The look is named from the scene that is written.
+    #[serde(default)]
+    pub light: Option<eng_sim::Light>,
+    #[serde(default)]
+    pub look: Option<PathBuf>,
     pub seed: u64,
     pub ships: Vec<Placed>,
     pub rules: PathBuf,
@@ -124,5 +129,7 @@ pub fn arrange(mut scene: Scenario, setup: &Setup) -> Result<Scenario, Problem> 
     });
     scene.shots.clear();
     scene.sea = Some(setup.sea.clone());
+    scene.light = setup.light.unwrap_or(scene.light);
+    scene.look = setup.look.clone().or(scene.look);
     Ok(scene)
 }

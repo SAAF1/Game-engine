@@ -2,6 +2,8 @@
 (
     scene: "../../../scenarios/battle_four_ships.scenario.ron",
     sea: "seas_breeze.sea.ron",
+    light: Some(Morning),
+    look: Some("../assets/looks/golden-left.look.ron"),
     seed: 1,
     ships: [
         (name: "ship", side: 0, place: (0.0, 0.0), heading_deg: 5.0),

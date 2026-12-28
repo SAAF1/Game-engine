@@ -7,7 +7,7 @@ Ships that fight until one side gives up. The rules of the battle live here and 
 cargo run --release -p skirmish -- sandboxes/skirmish/battles/two_ships.battle.ron --out scenarios/fought.scenario.ron
 ```
 
-It prints how the fight goes and writes it as an ordinary scenario, with every order as an event. So `cargo xtask shot`, the window and the Mac loop can all show it without knowing about battles. The cameras `beside` and `above` follow the fight. Keep the file in `scenarios/`, since it names its models from there. It needs the detailed ship: `npm run detailed-ship --prefix tools/cooker`.
+It prints how the fight goes and writes it as an ordinary scenario, with every order as an event. So `cargo xtask shot`, the window and the Mac loop can all show it without knowing about battles. The cameras `beside`, `above`, `from side 0` and `from side 1` follow the fight. Keep the file in `scenarios/`, since it names its models from there. It needs the detailed ship: `npm run detailed-ship --prefix tools/cooker`.
 
 - **A battle** (`*.battle.ron`) names a scene, a sea, the rules, and who starts where on which side.
 - **The rules** (`*.rules.ron`) hold every number: guns, aim, range, how many hits a ship takes, what each hit costs her.

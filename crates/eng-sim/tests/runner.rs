@@ -731,3 +731,41 @@ fn the_latest_walk_counts_wherever_it_stands_in_the_file() {
     let [real, fake] = [real.frame(), fake.frame()].map(|frame| frame.characters[0].value.position.x);
     assert!((real - 0.6).abs() < 0.02 && (fake - 0.6).abs() < 0.02, "{real} and {fake}, not 0.6");
 }
+
+/// Nothing about steering needs water: a sledge on ice does it too.
+#[test]
+fn a_sledge_on_land_steers_and_stops() {
+    let land = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/land.scenario.ron");
+    let mut scene = Scenario::load(&land).unwrap();
+    scene.objects.truncate(2);
+    scene.objects[0].body.shape = Shape::Box { half: Vec3::new(400.0, 1.0, 400.0) };
+    scene.objects[0].body.friction = 0.04;
+    let helm =
+        Helm { at: DVec3::Z, force: 400.0, foresight: 1.0, most: 200.0, reach: 5.0, course: vec![(0.0, -300.0)] };
+    let sledge = &mut scene.objects[1];
+    sledge.body.shape = Shape::Box { half: Vec3::new(0.5, 0.2, 1.5) };
+    sledge.body.pose.position = DVec3::Y * 0.2;
+    sledge.body.mass = 200.0;
+    sledge.body.friction = 0.04;
+    sledge.push = Some(Push { force: DVec3::NEG_Z * 250.0, at: DVec3::ZERO, sails: None, helm: Some(helm) });
+    (scene.characters, scene.events, scene.duration) = (Vec::new(), Vec::new(), 60.0);
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("sledge.scenario.ron");
+    std::fs::write(&path, ron::to_string(&scene).unwrap()).unwrap();
+    let mut sim = Sim::load(&path).unwrap();
+    let object = "crate".to_string();
+    sim.order(Event::Steer { at: 0.0, object: object.clone(), course: vec![(300.0, 0.0)] }).unwrap();
+    for _ in 0..12 * 60 {
+        sim.step().unwrap();
+    }
+    let before = sim.frame().objects[1].value.position;
+    let ahead = sim.frame().objects[1].value.rotation * DVec3::NEG_Z;
+    assert!(ahead.x > 0.9 && before.x > 5.0, "{ahead} {before}");
+    sim.order(Event::Drive { at: sim.time(), object, share: 0.0 }).unwrap();
+    for _ in 0..46 * 60 {
+        sim.step().unwrap();
+    }
+    let after = sim.frame().objects[1].value.position;
+    sim.step().unwrap();
+    let moved = sim.frame().objects[1].value.position.distance(after);
+    assert!(moved < 0.01, "still {moved} m in a step");
+}

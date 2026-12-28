@@ -5,3 +5,5 @@ node_modules/
 __pycache__/
 .DS_Store
 *.bigger.scenario.ron
+# Battles written by sandboxes/skirmish.
+/scenarios/fought*.scenario.ron
