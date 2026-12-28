@@ -1,17 +1,23 @@
 //! Turns a [`SeaState`] into the numbers the shader needs, and adds the small ripples that only
 //! exist in pictures.
 
+use super::ripples::{Ripples, exceeded_by, whitecap_coverage};
 use bevy::math::DVec2;
 use bevy::{prelude::*, render::render_resource::ShaderType};
 use eng_core::{DVec3, GRAVITY};
-use eng_ocean::{SeaState, Wave};
+use eng_ocean::{SeaState, Wave, WindSea};
 use std::{f64::consts::TAU, ops::Range};
 
-/// The shader's array size.
-pub const MAX_WAVES: usize = 80;
+/// The shader's array size: the waves of a wind with two swells.
+pub const MAX_WAVES: usize = 128;
 const RIPPLES: usize = 54;
 const DISTANT: usize = 10;
-/// How many of the simulation's own waves fit. The shader's `phases_before` holds as many.
+/// Seas fold at 1. The steeper, the more rays just below the horizon run out of steps and get flat water: hardly
+/// any up to 0.6, up to one in eleven of those at 0.8, depending on the sea.
+const STEEPEST_TRACED: f64 = 0.8;
+/// The shader's `foam` tears holes into breaking water. This much of it stays white, measured from above.
+const FOAM_LEFT: f64 = 0.75;
+/// How many waves written by hand can be drawn.
 pub const MAX_REAL: usize = MAX_WAVES - RIPPLES - DISTANT;
 
 #[derive(ShaderType, Clone, Copy, Default, Debug)]
@@ -41,10 +47,18 @@ pub struct Swell {
     /// How sharply the real waves can curve, and how high they can rise, if all of their crests meet.
     pub bend: f32,
     pub height: f32,
+    /// Whether a spyglass can follow rays to the exact waves. Otherwise it shows the mesh.
+    pub traceable: bool,
     /// Slope variance of everything too small to draw one by one.
     pub roughness: f32,
-    /// How readily crests break, from 0 to 1.
+    /// How readily crests break, from 0 to 1. For a wind's sea: how many standard deviations above the
+    /// average the mix of crest and streak has to be, so that foam covers what was measured at sea.
     pub whitecaps: f32,
+    /// For a wind's sea: how steep the waves together are at a sharp crest. 0 for a sea written by hand,
+    /// where the shader works out what all crests together would be.
+    pub steepest: f32,
+    /// Only for a wind's sea. Other seas have ripples among their waves.
+    pub ripples: Option<Ripples>,
     /// Height of the highest third of the real waves, from trough to crest.
     pub significant: f32,
     /// Stands for all the real waves together where they run ashore: their mean rhythm and direction.
@@ -53,6 +67,9 @@ pub struct Swell {
 
 impl Swell {
     pub fn new(sea: &SeaState) -> Self {
+        if let Some(wind) = &sea.wind {
+            return Self::from_wind(wind);
+        }
         let mut waves = sea.waves.clone();
         if waves.len() > MAX_REAL {
             error!("the sea has {} waves, but only the first {MAX_REAL} can be drawn", waves.len());
@@ -61,6 +78,15 @@ impl Swell {
         let real = waves.len();
         let main = together(&waves);
         let bend = waves.iter().map(|w| w.amplitude * w.wavenumber().powi(2)).sum::<f64>() as f32;
+        // Close to folding, rays would need thousands of steps, and many would never arrive.
+        let bunched = waves.iter().map(|w| w.amplitude * w.steepness * w.wavenumber()).sum::<f64>();
+        let traceable = bunched <= STEEPEST_TRACED;
+        if !traceable {
+            warn!(
+                "the sum of k * amplitude * steepness is {bunched:.2}. Above {STEEPEST_TRACED} a spyglass shows this \
+                 sea less exactly, because following its waves takes too long"
+            );
+        }
         let highest = waves.iter().map(|w| w.amplitude).sum::<f64>() as f32;
         // The wind that would raise waves of this height, from the Pierson-Moskowitz spectrum.
         let height = 4.0 * (waves.iter().map(|w| w.amplitude * w.amplitude / 2.0).sum::<f64>()).sqrt();
@@ -81,10 +107,42 @@ impl Swell {
             distant,
             bend,
             height: highest,
+            traceable,
             roughness: (slopes * 0.05) as f32,
             significant: height as f32,
             main,
             whitecaps: ((wind - 4.0) / 10.0).clamp(0.0, 1.0) as f32,
+            steepest: 0.0,
+            ripples: None,
+        }
+    }
+
+    /// Has so many waves that nothing has to stand in for them far away.
+    fn from_wind(wind: &WindSea) -> Self {
+        let waves = wind.waves();
+        let real = waves.len();
+        // All crests of a hundred waves never meet, so these are what the waves reach together: a sum of many
+        // independent waves follows the bell curve.
+        let deviation = |size: fn(&Wave) -> f64| waves.iter().map(|w| size(w).powi(2) / 2.0).sum::<f64>().sqrt();
+        let bend = 3.5 * deviation(|w| w.amplitude * w.wavenumber().powi(2));
+        let height = 3.5 * deviation(|w| w.amplitude);
+        let steep = deviation(|w| w.amplitude * w.wavenumber());
+
+        let ripples = Ripples::new(wind, steep * steep);
+        Self {
+            significant: 4.0 * deviation(|w| w.amplitude) as f32,
+            main: together(&waves),
+            waves,
+            real,
+            distant: real,
+            bend: bend as f32,
+            height: height as f32,
+            // Too many waves to follow each ray through all of them.
+            traceable: false,
+            roughness: ripples.roughness,
+            whitecaps: exceeded_by(whitecap_coverage(wind.wind_speed_10m) / FOAM_LEFT) as f32,
+            steepest: (3.5 * steep) as f32,
+            ripples: Some(ripples),
         }
     }
 
@@ -115,8 +173,8 @@ impl Swell {
     }
 
     /// Phases of the real waves alone, as in [`Swell::terms`].
-    pub fn real_phases(&self, origin: DVec3, t: f64) -> [Vec4; MAX_REAL / 4] {
-        let mut phases = [Vec4::ZERO; MAX_REAL / 4];
+    pub fn real_phases(&self, origin: DVec3, t: f64) -> [Vec4; MAX_WAVES / 4] {
+        let mut phases = [Vec4::ZERO; MAX_WAVES / 4];
         for (i, w) in self.waves[..self.real].iter().enumerate() {
             phases[i / 4][i % 4] = phase(w, origin, t).rem_euclid(TAU) as f32;
         }
@@ -220,6 +278,17 @@ mod tests {
                 assert!((a - b).abs() < allowed, "wave {i}: {a} and {b}");
             }
         }
+    }
+
+    #[test]
+    fn only_seas_far_from_folding_are_traced() {
+        assert!(Swell::new(&ron_sea()).traceable && Swell::new(&SeaState::default()).traceable);
+        let mut steep = ron_sea();
+        for wave in &mut steep.waves {
+            // Three waves of 0.3 each.
+            (wave.steepness, wave.amplitude) = (1.0, 0.3 / wave.wavenumber());
+        }
+        assert!(steep.validate().is_ok() && !Swell::new(&steep).traceable);
     }
 
     #[test]

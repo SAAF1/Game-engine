@@ -17,7 +17,7 @@ use bevy::{
 };
 use std::f32::consts::{PI, TAU};
 
-/// The same numbers are in the shader. `RINGS` must be a multiple of 4.
+/// `RINGS` must be a multiple of 8, and the length of the radii in the shader is a quarter of it.
 pub const RINGS: usize = 320;
 pub const SECTORS: u32 = 176;
 /// The share of the sectors that lies inside the view.
@@ -46,6 +46,8 @@ pub struct Rings {
     pub middle: f32,
     /// How far the view reaches to either side of `middle`.
     pub half_width: f32,
+    pub rings: u32,
+    pub sectors: u32,
 }
 
 /// What the camera sees, as far as the water cares.
@@ -85,6 +87,30 @@ impl View {
         Self { eye: place.translation, sea_level, rays, sees_pole, pixel: 2.0 * y / 1080.0 }
     }
 
+    /// How steeply the steepest and the flattest ray in the picture fall towards the pole on this side: metres down,
+    /// or up if `pole` is 1, for each metre along the water.
+    pub fn falls(&self, pole: f32) -> [f32; 2] {
+        let fall = |ray: Vec3| pole * ray.y / ray.xz().length().max(1e-6);
+        if self.sees_pole && self.rays[0].y * pole > 0.0 {
+            return [f32::INFINITY, self.rays.into_iter().map(fall).fold(f32::MAX, f32::min)];
+        }
+        let corners = [1, 3, 5, 7].map(|i| self.rays[i]);
+        let (mut steepest, mut flattest) = (f32::MIN, f32::MAX);
+        for (i, corner) in corners.into_iter().enumerate() {
+            // Along an edge, rays are `a + s * b`, with `s` from -1 to 1. The one closest to the pole can lie
+            // anywhere between the corners, if the camera is rolled.
+            let next = corners[(i + 1) % 4];
+            let (a, b) = ((corner + next) / 2.0, (next - corner) / 2.0);
+            let (above, below) = (b.y * a.dot(a) - a.y * a.dot(b), a.y * b.dot(b) - b.y * a.dot(b));
+            let closest = if below == 0.0 { 0.0 } else { (above / below).clamp(-1.0, 1.0) };
+            for ray in [corner, a + closest * b] {
+                steepest = steepest.max(fall(ray));
+                flattest = flattest.min(fall(ray));
+            }
+        }
+        [steepest, flattest]
+    }
+
     /// Whether the lens is so narrow that the mesh can't be right to a pixel. The normal lens has 50 degrees.
     pub fn traced(&self) -> bool {
         self.pixel < 2.0 * (45f32.to_radians() / 2.0).tan() / 1080.0
@@ -105,7 +131,7 @@ impl Rings {
         // A little more than the view, because waves move the water sideways.
         let half_width = (widest * 1.05 + 0.01).min(IN_VIEW * PI);
 
-        Self { radii: *radii, center: view.eye.xz(), middle, half_width }
+        Self { radii: *radii, center: view.eye.xz(), middle, half_width, rings: RINGS as u32, sectors: SECTORS }
     }
 }
 
@@ -145,7 +171,7 @@ pub fn radii(swell: &Swell) -> [Vec4; RINGS / 4] {
     let steps = steps(coarse);
     let mut at = 0;
     let radii: [f32; RINGS] = std::array::from_fn(|ring| {
-        let wanted = steps[SAMPLES] * ring as f32 / (RINGS - 1) as f32;
+        let wanted = steps[SAMPLES] * ring.min(RINGS - 1) as f32 / (RINGS - 1) as f32;
         while at + 1 < SAMPLES && steps[at + 1] < wanted {
             at += 1;
         }
@@ -157,12 +183,12 @@ pub fn radii(swell: &Swell) -> [Vec4; RINGS / 4] {
 
 /// Vertices are (sector, 0, ring).
 pub fn sea_mesh() -> Mesh {
-    let rings = RINGS as u32;
-    let corners = (0..rings).flat_map(|ring| (0..SECTORS).map(move |s| [s as f32, 0.0, ring as f32]));
-    let vertex = |ring: u32, sector: u32| ring * SECTORS + sector % SECTORS;
+    let (rings, sectors) = (RINGS as u32, SECTORS);
+    let corners = (0..rings).flat_map(|ring| (0..sectors).map(move |s| [s as f32, 0.0, ring as f32]));
+    let vertex = |ring: u32, sector: u32| ring * sectors + sector % sectors;
     let mut indices = Vec::new();
     for ring in 0..rings - 1 {
-        for s in 0..SECTORS {
+        for s in 0..sectors {
             // The shader splits cells the same way in `sea_surface`.
             let (a, b) = (vertex(ring, s), vertex(ring, s + 1));
             let (c, d) = (vertex(ring + 1, s), vertex(ring + 1, s + 1));

@@ -4,6 +4,7 @@ Waves (`WaterSurface`) and `buoyancy`, as pure math. Knows nothing about physics
 | Need | Use |
 |---|---|
 | Read and check a sea file | `SeaState::from_ron` |
+| A sea made by a wind | `wind` in the sea file, see [below](#a-sea-made-by-a-wind) |
 | Height, normal and velocity of the water anywhere | `GerstnerOcean::sample`, or `FlatWater` in tests |
 | The forces on a hull for one step | `buoyancy` |
 | Columns for a box-like hull | `HullFloat::box_columns` |
@@ -17,3 +18,33 @@ Waves (`WaterSurface`) and `buoyancy`, as pure math. Knows nothing about physics
 - Columns are lines without width, so a hull lying at exactly 90° gets or loses each column's lift in one jump.
 - `drag_vertical` is also what damps rolling. Too little makes a hull roll hard in waves near its own rhythm.
 - `cargo bench -p eng-ocean` times the work for a 60-column hull.
+
+## A sea made by a wind
+A sea file holds either `waves`, written by hand, or `wind`. [`m2.sea.ron`](../../scenarios/m2.sea.ron) is the example. Wrong values are refused with a reason. A trial for job L7 of the proposed Milestone 2 plan.
+
+**What ships feel is a sum of waves, not a grid transform.** `WindSea::waves` cuts the spectrum into 96 waves, plus 16 for each swell. Each has its own length and direction, so nothing ever repeats, and the CPU and the GPU add up the same list with the same [formula](../../docs/specs/M1-INTERFACES.md#eng-ocean). A grid repeats every tile, and the CPU would have to work out the whole grid, or another sea.
+
+| Part | From |
+|---|---|
+| Energy by wave length | JONSWAP: Hasselmann et al. 1973. Swell has the same shape, only narrower: Goda 1983 |
+| Longest fetch allowed | Where JONSWAP reaches the fully developed sea of Pierson and Moskowitz 1964 |
+| Directions | `sech²` spreading: Donelan, Hamilton and Hui 1985, with Banner 1990 for short waves |
+| Swell's spread | Goda's `s_max` = 75, about 9°, for swell that has come a long way |
+| Steepness of the smallest ripples | Cox and Munk 1954. Only in pictures |
+
+- **Physics feels waves of 10 m and longer** (`SHORTEST_FELT`), and only those move the drawn surface. Shorter ones only tilt the light, so only they may depend on quality. `WindSea::density` describes them, and `eng-bevy` draws them from tiles. What physics leaves out has a standard deviation of about 8 cm in `m2.sea.ron`, and more near a coast in a gale: 14 cm at 30 m/s over 2 km. A wind too light for such waves leaves ships in flat water. Small boats need more thought.
+- **How CPU and GPU agree:** phases are worked out in `f64` relative to the render origin, and the shader adds the same waves in `f32`. What is left is the drawn triangles cutting off curves. Measured from pixels up to 150 m away: at worst 48 mm, at 1080 lines; 42 mm in 22 more views of 360 lines of two seas, also straight down from 130 m, 140 km from the world's origin and after an hour. The gate is 50 mm.
+- **Wind speed** is the project's one meaning, U10: the mean wind 10 m above the water, without gusts (`wind_speed_10m`), as in `eng-env`. Headings are where it blows to.
+- **Every machine gets the same sea.** Only plain arithmetic, square roots and `libm` are used, and a test compares the exact bits.
+- **Heights:** JONSWAP's spectrum adds up to about 30% more than its own separate height law. We use the spectrum as published. At the longest fetch it therefore ends up higher than a fully developed sea: 11.6 m at 20 m/s, where Pierson and Moskowitz give 9.0 m. The shipped sea is within a few percent of theirs.
+- **Sharp waves lower the mean level a little,** because their crests are narrow and their troughs wide: 25 cm at 20 m/s and the longest fetch.
+- **Folding:** the crests of a hundred waves never all meet, so the rule for waves written by hand would be far too strict. Folding must instead be at least 7 standard deviations away.
+- **Not covered:** shallow water. The shared formula is for deep water.
+
+**Cost** of `m2.sea.ron` (112 waves), measured on a shared cloud machine with `cargo bench`:
+
+| Work | Time | Share of a 60 Hz step |
+|---|---|---|
+| One sample | 1.8 µs | |
+| 600 samples | 1.05 ms | 6.3% |
+| A hull of 60 columns, with buoyancy | 0.23 ms | 1.4% (0.04 ms with three waves) |
