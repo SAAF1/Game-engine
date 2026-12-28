@@ -2,19 +2,18 @@
 //! steps, so it is the same however many pictures are drawn.
 
 use super::{Moment, field::Room};
+use crate::play::{Passed, Path};
 use crate::water::crossed::Crossed;
-use crate::{
-    play::{Passed, Path},
-    water::close_up::felt,
-};
 use bevy::math::Vec3;
-use eng_core::{DT, DVec3};
+use eng_core::{DT, DVec3, Motion, Pose};
 use eng_ocean::basin::Felt;
 use eng_sim::SimApi;
 use std::{collections::VecDeque, sync::Arc};
 
 /// Steps kept: a little more than lead up to a picture. Beads that begin anew find their places in fewer.
 const STEPS: usize = 40;
+/// See `JOLT` in `held.rs`.
+const JOLT: f64 = 40.0;
 
 /// What holds loose water.
 #[derive(Debug)]
@@ -102,5 +101,37 @@ impl LooseTrail {
         if self.0.len() > STEPS {
             self.0.pop_front();
         }
+    }
+}
+
+/// How something moved from one step to the next.
+fn motion(before: &Pose, after: &Pose) -> Motion {
+    let turned = after.rotation * before.rotation.inverse();
+    let turned = if turned.w < 0.0 { -turned } else { turned };
+    Motion { linear: (after.position - before.position) / DT, angular: turned.to_scaled_axis() / DT }
+}
+
+/// What was felt in a hull over the steps between two moments, on average.
+fn felt<'a>(path: impl IntoIterator<Item = &'a Arc<Passed>>, name: &str, [from, to]: [f64; 2]) -> Option<Felt> {
+    let poses: Vec<Pose> = (path.into_iter())
+        .filter(|step| step.time > from - 2.5 * DT && step.time < to + 0.5 * DT)
+        .filter_map(|step| step.pose(name))
+        .collect();
+    let all: Vec<Felt> = (poses.windows(3))
+        .map(|p| {
+            let mut felt = Felt::between(p[2].rotation, &motion(&p[0], &p[1]), &motion(&p[1], &p[2]), DT);
+            let still = Felt::still(p[2].rotation).pull;
+            felt.pull = still + (felt.pull - still).clamp_length_max(JOLT);
+            felt.turns_faster = felt.turns_faster.clamp_length_max(JOLT / 10.0);
+            felt
+        })
+        .collect();
+    let count = all.len() as f64;
+    let mean = |of: fn(&Felt) -> DVec3| all.iter().map(of).sum::<DVec3>() / count;
+    match poses.last() {
+        _ if !all.is_empty() => {
+            Some(Felt { pull: mean(|f| f.pull), turns: mean(|f| f.turns), turns_faster: mean(|f| f.turns_faster) })
+        }
+        last => last.map(|pose| Felt::still(pose.rotation)),
     }
 }

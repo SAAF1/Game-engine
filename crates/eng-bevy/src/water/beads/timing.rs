@@ -1,5 +1,6 @@
 //! How long drawing pieces as beads takes on this machine's graphics card, without a window, each pass by itself.
 
+use super::card::card;
 use super::{
     Moment,
     drawer::{Drawer, Spares},
@@ -8,7 +9,6 @@ use super::{
     stage::{Stage, View},
     tray::{Tray, VIEWS, boxes},
 };
-use crate::water::liquid::card;
 use bevy::math::{UVec2, Vec3};
 use std::time::{Duration, Instant};
 use wgpu::*;

@@ -1,12 +1,12 @@
 //! The buffers, pictures and passes on the card.
 
+use super::card::bytes;
 use super::{
     Moment,
     field::{Field, Part, Room},
     handfuls::{Asks, HANDFUL, MOST, handfuls},
     level::{SQUARE, squares},
 };
-use crate::water::liquid::bytes;
 use bevy::math::{IVec3, Mat4, UVec2, UVec3, Vec3, Vec4Swizzles};
 use eng_ocean::pieces::Piece;
 use half::{f16, slice::HalfFloatSliceExt};

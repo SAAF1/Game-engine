@@ -7,7 +7,7 @@ use eng_bevy::{
     bench_physics,
     options::SceneOptions,
     view::{CONTROLS, ViewSettings, view},
-    water::{beads, liquid},
+    water::beads,
 };
 use eng_sim::{Sim, SimApi, fake::FakeSim};
 use std::{
@@ -103,9 +103,6 @@ fn main() -> AppExit {
     }
     if let Some(report) = benchmark.as_deref().filter(|_| processor) {
         return measure_processor(&scene.scenario, report);
-    }
-    if let Some(report) = benchmark.as_deref().filter(|_| mac_test == Some(Part::X)) {
-        return without_window(report, |line| liquid::timing::measure(size, minutes, line));
     }
     if let Some(report) = benchmark.as_deref().filter(|_| mac_test == Some(Part::Y)) {
         return without_window(report, |line| {
