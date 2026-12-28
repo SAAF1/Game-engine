@@ -41,6 +41,8 @@ const MARGIN: usize = 3;
 /// Squares over which speeds are evened out, twice. Foam that rides on neighbors of very different speed is drawn out into
 /// threads.
 const EVEN: i32 = 4;
+/// What stands so near the ship's outline belongs to her sides, metres.
+const SIDES: f32 = 0.5;
 /// Metres from the eye beyond which no deck gets a surface.
 const SEEN: f32 = 120.0;
 /// Up to here every square has four corners of the mesh, further away one.
@@ -69,6 +71,12 @@ struct Drawn {
     /// For every row of squares, see [`rails`].
     rails: Vec<[f32; 4]>,
     shown: bool,
+}
+
+impl Drawn {
+    fn fits(&self, held: &Held) -> bool {
+        self.on.0 == held.squares && self.on.1 == held.floor
+    }
 }
 
 #[derive(ShaderType, Clone, Debug)]
@@ -171,7 +179,7 @@ pub struct Refreshed;
 /// deep the water is (less than 0 beside its edge), how much of it is foam, and its speed packed into one number.
 ///
 /// `None` if all is dry.
-fn squares(held: &Held, time: f64) -> Option<Vec<[f32; 4]>> {
+fn squares(held: &Held, rails: &[[f32; 4]], time: f64) -> Option<Vec<[f32; 4]>> {
     let count = held.squares.len();
     if held.volume <= 0.0 || count == 0 || [held.floor.len(), held.steps[0].len(), held.steps[1].len()] != [count; 3] {
         return None;
@@ -214,8 +222,13 @@ fn squares(held: &Held, time: f64) -> Option<Vec<[f32; 4]>> {
             let there = sum.2 / sum.0;
             let above = sum.1 / sum.0 - held.floor[i];
             if above < -STEP {
-                // Against a wall, whose face lies somewhere in the first square. Behind it there may be a hole.
-                (level[i], depth[i]) = (sum.1 / sum.0, if ring == 0 { there } else { -there.abs().max(0.03) });
+                // Against a wall, whose face lies somewhere in the first square. Behind one that stands inboard there may
+                // be a hole, such as a hatch.
+                let [left, right, ..] = rails[z as usize];
+                let at = held.squares.middle(x as usize, z as usize)[0];
+                let side = at - left < SIDES || right - at < SIDES;
+                let reaches = if side { there } else { 0.3 * there };
+                (level[i], depth[i]) = (sum.1 / sum.0, if ring == 0 { reaches } else { -there.abs().max(0.03) });
             } else {
                 // Its edge lies between here and there.
                 depth[i] = above.min(-0.6 * there.abs().max(0.01));
@@ -325,15 +338,18 @@ pub(super) fn lay(
     let sea = water.iter().find(|(water, _)| water.0 == 0).and_then(|(_, material)| seas.get(&material.0));
     let (Ok(eye), Some(sea)) = (camera.single(), sea) else { return };
     let low_quality = look.is_some_and(|look| look.quality == Quality::Low);
-    let mut wanted: HashMap<&str, (Vec<[f32; 4]>, f32)> = HashMap::new();
+    let mut wanted: HashMap<&str, (Vec<[f32; 4]>, Vec<[f32; 4]>, f32)> = HashMap::new();
     for (name, held) in &loose.0 {
         let Some(ship) = frame.0.objects.iter().find(|o| o.name == *name) else { continue };
         let far = to_render(ship.value.position, &origin).distance(eye.translation);
         if low_quality || far > SEEN {
             continue;
         }
-        if let Some(now) = squares(held, frame.0.time) {
-            wanted.insert(name, (now, far));
+        let Some(mask) = prepared.masks.get(name).filter(|_| held.volume > 0.0) else { continue };
+        let known = surfaces.0.get(name).filter(|drawn| drawn.fits(held));
+        let rails = known.map_or_else(|| rails(held, mask), |drawn| drawn.rails.clone());
+        if let Some(now) = squares(held, &rails, frame.0.time) {
+            wanted.insert(name, (now, rails, far));
         }
     }
     for (name, drawn) in &mut surfaces.0 {
@@ -344,7 +360,7 @@ pub(super) fn lay(
             }
         }
     }
-    for (name, (mut now, far)) in wanted {
+    for (name, (mut now, rails, far)) in wanted {
         let held = &loose.0[name];
         let size = UVec2::from(held.squares.count.map(|n| n as u32));
         let ship = frame.0.objects.iter().find(|o| o.name == name).expect("looked up above");
@@ -356,13 +372,12 @@ pub(super) fn lay(
             size,
             large: FlatsNear::default(),
         };
-        if surfaces.0.get(name).is_none_or(|drawn| drawn.on.0 != held.squares || drawn.on.1 != held.floor) {
+        if surfaces.0.get(name).is_none_or(|drawn| !drawn.fits(held)) {
             let on = things.iter().find(|(_, thing)| matches!(thing, Thing::Object(on) if on == name));
-            let (Some((on, _)), Some(mask)) = (on, prepared.masks.get(name)) else { continue };
+            let Some((on, _)) = on else { continue };
             if let Some(old) = surfaces.0.remove(name) {
                 commands.entity(old.entity).despawn();
             }
-            let rails = rails(held, mask);
             let mut first = now.clone();
             first.extend(&rails);
             let squares = buffers.add(ShaderBuffer::new(first, RenderAssetUsages::all()));
@@ -442,6 +457,8 @@ mod tests {
     use super::*;
     use eng_ocean::basin::Square;
 
+    const OPEN: [[f32; 4]; 1] = [[0.0, 1.0, 0.0, 0.0]];
+
     fn row(floor: Vec<f32>, depth: Vec<f32>) -> Held {
         let squares = Squares { count: [floor.len(), 1], size: 0.2, corner: [0.0; 2] };
         let step: Vec<_> = depth.iter().map(|depth| Square { depth: *depth, ..Square::default() }).collect();
@@ -450,14 +467,14 @@ mod tests {
 
     #[test]
     fn a_dry_deck_has_no_surface() {
-        assert!(squares(&row(vec![0.0; 5], vec![0.0; 5]), 0.0).is_none());
-        assert!(squares(&row(vec![], vec![]), 0.0).is_none());
+        assert!(squares(&row(vec![0.0; 5], vec![0.0; 5]), &OPEN, 0.0).is_none());
+        assert!(squares(&row(vec![], vec![]), &OPEN, 0.0).is_none());
     }
 
     #[test]
     fn water_stands_level_against_a_wall_and_thins_out_on_a_deck() {
         let held = row(vec![SOLID, 0.0, 0.0, 0.0, 0.0], vec![0.0, 0.3, 0.3, 0.0, 0.0]);
-        let water = squares(&held, 0.0).unwrap();
+        let water = squares(&held, &OPEN, 0.0).unwrap();
         assert_eq!(water[0][..2], [0.3, 0.3]);
         assert_eq!(water[1][..2], [0.3, 0.3]);
         assert!(water[3][1] < 0.0 && water[3][0] < 0.0, "the edge is before the first dry square");
@@ -468,7 +485,7 @@ mod tests {
         let mut held = row(vec![1.0; 3], vec![0.2; 3]);
         held.steps[1].iter_mut().for_each(|water| water.depth = 0.4);
         held.times = [1.0, 2.0];
-        assert!((squares(&held, 1.25).unwrap()[1][0] - 1.25).abs() < 1e-5);
+        assert!((squares(&held, &OPEN, 1.25).unwrap()[1][0] - 1.25).abs() < 1e-5);
     }
 
     #[test]
