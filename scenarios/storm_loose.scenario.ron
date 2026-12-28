@@ -16,6 +16,7 @@
         (name: "rail", follow: FollowPose("ship"), position: (1.8, 3.2, 3.4), look_at: (-2.6, 2.0, -3.5), fov_deg: 60.0),
         (name: "port", follow: FollowPose("ship"), position: (1.5, 3.0, -1.4), look_at: (-1.7, 1.7, -6.0), fov_deg: 60.0),
         (name: "starboard", follow: FollowPose("ship"), position: (-1.5, 3.0, -1.4), look_at: (1.7, 1.7, -6.0), fov_deg: 60.0),
+        (name: "outside", follow: FollowPose("ship"), position: (-7.5, 4.6, 1.5), look_at: (-3.4, 2.2, -5.0), fov_deg: 60.0),
     ],
     shots: [
         (at: 19.0, camera: "rail"),

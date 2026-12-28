@@ -428,6 +428,7 @@ fn direct<S: SimApi + Send + Sync + 'static>(
     mut cut: ResMut<CameraCut>,
     mut count: ResMut<FrameCount>,
     (cinema, look, without): (Option<Res<Cinema>>, Res<Look>, Res<Without>),
+    trails: Option<Res<Trails>>,
     shaders: Res<ShaderProblems>,
     status: Res<SceneStatus>,
     stats: Res<LastStats>,
@@ -527,6 +528,9 @@ fn direct<S: SimApi + Send + Sync + 'static>(
     let take = director.todo.pop_front().expect("checked in Next");
     let file = director.settings.out.join(&take.file);
     let stats = stats.get();
+    if let Some(pieces) = trails.as_ref().map(|trails| trails.3.pieces()).filter(|pieces| *pieces > 0) {
+        println!("{}: {:.2} s, {pieces} pieces of loose water", take.file, frame.0.time);
+    }
     director.report.shots.push(Picture {
         file: take.file,
         camera: match take.from {

@@ -32,9 +32,11 @@ const LEAPS: f64 = 2.0;
 const SHEET: f64 = 0.25;
 const RUNS_ON: f64 = 0.5;
 /// How fast it still climbs past the edge, m/s.
-const CLIMBS: f32 = 2.0;
+const CLIMBS: f32 = 1.0;
 /// It moves inward at least this fast from there on, m/s, or it falls back into the sea.
-const GETS_IN: f32 = 0.6;
+const GETS_IN: f64 = 0.6;
+/// How much of the difference in speed is between pieces side by side.
+const UNEVEN: f32 = 0.25;
 /// The sea is looked at once for openings this many cells apart, and again after so many steps. In between it goes on as
 /// it did, which is wrong by a centimetre or so.
 const PATCH: usize = 5;
@@ -325,7 +327,11 @@ impl Holder {
                 let amount = (*owed / f64::from(piece)) as u32 * piece;
                 if amount > 0 {
                     *owed -= f64::from(amount);
-                    climb(&mut self.tank, *door, climbs as f32, stopped as f32, patch.out.as_vec3(), amount);
+                    let along = place.x + place.z;
+                    let gust = (to_and_fro(0.31 * along + 1.3 * time) + to_and_fro(0.13 * along - 0.7 * time)) / 2.0;
+                    let inward = -(RUNS_ON * stopped).max(GETS_IN) * patch.out;
+                    let fastest = (LEAPS * stopped) as f32;
+                    climb(&mut self.tank, *door, climbs as f32, fastest, inward.as_vec3(), gust as f32, amount);
                 }
             }
         }
@@ -366,9 +372,11 @@ impl Holder {
     }
 }
 
-/// Sends water up the side below a door whose edge is `climbs` metres above the sea, so fast that it gets there with
-/// [`CLIMBS`]. It begins at the sea, or where the side bulges out.
-fn climb(tank: &mut Tank, door: usize, climbs: f32, stopped: f32, out: Vec3, amount: u32) {
+/// Sends water up the side below a door whose edge is `climbs` metres above the sea. A wave throws up some of its water
+/// slowly and some with `fastest`. What gets there at all had any speed between that and just enough, and keeps the rest.
+/// It begins at the sea, or where the side bulges out. `gust` from 0 to 1 is how fast this part of the wave is for one that
+/// gets over: what goes up side by side goes about as fast.
+fn climb(tank: &mut Tank, door: usize, climbs: f32, fastest: f32, inward: Vec3, gust: f32, amount: u32) {
     let (size, door) = (tank.settings().cell, tank.doors()[door]);
     let across = tank.cells().count[0];
     let below = (1..).map(|n| door.outside.checked_sub(n * across).filter(|cell| tank.kind(*cell) == Kind::Out));
@@ -376,12 +384,23 @@ fn climb(tank: &mut Tank, door: usize, climbs: f32, stopped: f32, out: Vec3, amo
     let deep = climbs.min(free).max(0.0);
     let beside = tank.middle(door.outside);
     let edge = beside.y - 0.5 * size;
+    // It must stay within the box.
+    let top = tank.cells().corner.y + (tank.cells().count[1] as f32 - 2.0) * size;
+    let double = 2.0 * GRAVITY as f32;
+    let up = |over: f32| (over + double * deep).max(0.0).sqrt();
+    let most = up((fastest * fastest - double * climbs).clamp(0.0, double * (top - edge).max(0.0)));
+    let least = up(CLIMBS * CLIMBS).min(most);
     // Close to the side.
-    let place = (beside - 0.25 * size * out).with_y(edge - deep);
-    let half = Vec3::splat(0.45 * size) * (Vec3::ONE - out.abs() * 0.6).with_y(0.0);
-    let speed = Vec3::Y * (CLIMBS * CLIMBS + 2.0 * GRAVITY as f32 * deep).sqrt();
-    let inward = -(RUNS_ON as f32 * stopped).max(GETS_IN) * out;
-    tank.climb(&Climb { place, half, speed, edge, inward, amount, air: BREAKS }, DT as f32);
+    let place = (beside + 0.25 * size * inward.normalize_or_zero()).with_y(edge - deep);
+    let half = Vec3::splat(0.45 * size) * (Vec3::ONE - inward.normalize_or_zero().abs() * 0.6).with_y(0.0);
+    let speed = Vec3::Y * (least + (most - least) * (1.0 - UNEVEN) * gust);
+    let faster = Vec3::Y * (most - least) * UNEVEN;
+    tank.climb(&Climb { place, half, speed, faster, edge, inward, amount, air: BREAKS }, DT as f32);
+}
+
+/// Goes up and down between 0 and 1, evenly.
+fn to_and_fro(x: f64) -> f64 {
+    (2.0 * (x - x.floor()) - 1.0).abs()
 }
 
 /// What each cell is.

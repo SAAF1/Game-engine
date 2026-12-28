@@ -182,7 +182,6 @@ fn all_that_came_in_is_told() {
         sim.step().unwrap();
         for came in sim.came("hull") {
             assert!(came.amount > 0 && came.width > 0.0 && (came.time - sim.frame().time).abs() < 0.02, "{came:?}");
-            assert!(came.open || came.speed.y != LEAPS, "{came:?} leapt into a hole");
             told += u64::from(came.amount);
             over += u64::from(if came.open { came.amount } else { 0 });
         }
@@ -193,9 +192,6 @@ fn all_that_came_in_is_told() {
     // Drops that fell to pieces lie as a film on what they wetted.
     assert!((told as f64 - (there + left) as f64).abs() < 0.02 * told as f64, "{told} ml, {there} there, {left} left");
 }
-
-/// How fast what leaps over an edge still rises there, m/s.
-const LEAPS: f32 = 2.0;
 
 /// Water that runs out through holes falls into the sea, and none of it is lost on the way.
 #[test]

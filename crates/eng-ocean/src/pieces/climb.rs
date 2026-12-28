@@ -10,6 +10,8 @@ pub struct Climb {
     pub place: Vec3,
     pub half: Vec3,
     pub speed: Vec3,
+    /// How much faster than that the fastest of them are. The others lie anywhere between.
+    pub faster: Vec3,
     /// The height of the edge, and what they gain when they pass it.
     pub edge: f32,
     pub inward: Vec3,
@@ -31,17 +33,20 @@ impl Tank {
     pub fn climb(&mut self, climb: &Climb, dt: f32) {
         let count = climb.amount / self.settings.piece;
         for n in 0..count {
-            if self.pieces.len() + self.climbing.len() >= self.settings.most || !climb.speed.is_finite() {
+            if self.pieces.len() + self.climbing.len() >= self.settings.most
+                || !(climb.speed + climb.faster).is_finite()
+            {
                 break;
             }
             let id = self.next;
             self.next = self.next.wrapping_add(1);
-            let part = |k: u32| random(id.wrapping_mul(4).wrapping_add(k));
+            let part = |k: u32| random(id.wrapping_mul(5).wrapping_add(k));
             let within = climb.half * Vec3::new(part(0), part(1), part(2)).map(|part| 2.0 * part - 1.0);
-            let place = climb.place + within - climb.speed * dt * part(3) - self.cells.corner;
+            let speed = climb.speed + climb.faster * part(4);
+            let place = climb.place + within - speed * dt * part(3) - self.cells.corner;
             let amount = climb.amount / count + u32::from(n < climb.amount % count);
             let slot = self.slots_left.pop().expect("as many slots as pieces");
-            let piece = Piece { place, speed: climb.speed, amount, air: climb.air, id, slot, ..Piece::default() };
+            let piece = Piece { place, speed, amount, air: climb.air, id, slot, ..Piece::default() };
             let edge = climb.edge - self.cells.corner.y;
             self.climbing.push(piece);
             self.ways.push(Way { edge, inward: climb.inward, over: false });
