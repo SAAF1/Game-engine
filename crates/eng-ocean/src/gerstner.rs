@@ -167,6 +167,20 @@ impl GerstnerOcean {
         self.chop.as_deref()
     }
 
+    /// How far the water that rests at x and z is from there, and its speed. Only of a sea [without
+    /// chop](Self::without_chop).
+    pub(crate) fn at_rest(&self, [x, z]: [f64; 2], t: f64) -> (DVec3, DVec3) {
+        debug_assert!(self.chop.is_none());
+        let p = self.particle(x, z, t, &[]);
+        (DVec3::new(p.x, p.height, p.z), p.velocity)
+    }
+
+    /// Where the water that is at (x, z) now rests when there are no waves.
+    pub fn rests(&self, x: f64, z: f64, t: f64) -> [f64; 2] {
+        let (_, x, z) = self.particle_above(x, z, t);
+        [x, z]
+    }
+
     /// `points` are those of the chop at the same time.
     fn particle(&self, x: f64, z: f64, t: f64, points: &[Vec<ChopPoint>]) -> Particle {
         if self.sea.wind.is_some() {

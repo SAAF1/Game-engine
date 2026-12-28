@@ -1,11 +1,11 @@
 //! Turns a [`SeaState`] into the numbers the shader needs, and adds the small ripples that only
 //! exist in pictures.
 
-use super::ripples::{Ripples, exceeded_by, whitecap_coverage};
+use super::ripples::{Ripples, exceeded_by};
 use bevy::math::DVec2;
 use bevy::{prelude::*, render::render_resource::ShaderType};
 use eng_core::{DVec3, GRAVITY};
-use eng_ocean::{Chop, SeaState, Wave, WindSea};
+use eng_ocean::{Chop, SeaState, Wave, WindSea, breaking::whitecap_coverage};
 use std::{f64::consts::TAU, ops::Range, sync::Arc};
 
 /// The shader's array size: the waves of a wind with two swells.

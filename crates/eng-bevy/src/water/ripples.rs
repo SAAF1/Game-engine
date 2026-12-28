@@ -336,11 +336,6 @@ fn twiddles(side: usize) -> Vec<Complex> {
         .collect()
 }
 
-/// How much of the sea is white in this wind, from 0 to 1 (Monahan and O'Muircheartaigh 1980).
-pub fn whitecap_coverage(wind_speed_10m: f64) -> f64 {
-    (3.84e-6 * wind_speed_10m.powf(3.41)).min(1.0)
-}
-
 /// The value that a bell curve with a standard deviation of 1 exceeds with this probability.
 pub fn exceeded_by(share: f64) -> f64 {
     // Abramowitz and Stegun 26.2.23, right to 0.0005 for up to one half.
@@ -375,7 +370,7 @@ impl Random {
 mod tests {
     use super::*;
     use bevy::math::DVec2;
-    use eng_ocean::SeaState;
+    use eng_ocean::{SeaState, breaking::whitecap_coverage};
 
     fn ripples() -> Ripples {
         let sea = SeaState::from_ron(include_str!("../../../../scenarios/m2.sea.ron")).unwrap();

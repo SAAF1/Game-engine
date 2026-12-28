@@ -1,9 +1,11 @@
 //! Waves and buoyancy as pure math. Knows nothing about physics engines or rendering.
 
 pub mod basin;
+pub mod breaking;
 mod buoyancy;
 mod chop;
 mod gerstner;
+pub mod loose;
 pub mod lumps;
 mod many;
 mod spectrum;
