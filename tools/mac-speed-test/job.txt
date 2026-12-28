@@ -1,4 +1,4 @@
-job 69-new-water-against-old-with-much-aboard
-commit 5d52eb42e94941ce3103a6e9449fe1174d7c274e
-note Job 68 compared the new water with the old guess at 9 s, with only 0.04 m3 aboard. Here the old guess comes at 28 s, with about 6 m3. Please also look at the pictures of job 68 or this one: does the new water lie on the deck and fall down the hatch, and is anything wrong with it (squares, holes, flicker, water in a wrong place)? A picture of each at about the same moment would help most.
-scenarios/storm_loose.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test i
+job 70-four-ships-what-the-main-thread-does
+commit 283a9faaf611daf27d320dcf34b02e6bad9ac686
+note Every line now also prints what the main thread did, in six stages and ten systems of our own: please copy those into the notes for "everything". The first line takes back this night's saving: men who look small on the screen move 30 or 15 times a second. Do far men look jerky or do their feet slide?
+scenarios/battle_four_ships.scenario.ron --size 2560x1440 --minutes 5 --mac-test h
