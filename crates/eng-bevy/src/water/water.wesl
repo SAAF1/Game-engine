@@ -224,6 +224,9 @@ struct Varyings {
     /// Where the same water was when the last picture was drawn.
     @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
     @location(5) before: vec3<f32>,
+    /// `Floor.share`. Where it is 0 everywhere in a triangle, the ground can't show through.
+    @if(CORNERS)
+    @location(6) share: f32,
 }
 
 @if(!SPRAY)
@@ -265,17 +268,36 @@ fn vertex(in: Vertex) -> Varyings {
     out.place = in.position.xz * select(PATCH_CELLS, vec2(1.0), part == 0u);
     out.cell = out.place;
     @if(CORNERS) {
-        let hit = corner(u32(in.position.z), u32(in.position.x));
-        out.world = hit.world;
-        out.rest = hit.rest;
+        var here: Corner;
+        if part >= FIRST_SQUARE {
+            out.place = in.position.xz * SQUARE_CELLS;
+            out.cell = out.place;
+            here = square_corner(part, in.position.xz);
+            // The ground shows through all of it, so the prepass has nothing to draw.
+            @if(PREPASS_PIPELINE)
+            if here.share >= 0.5 {
+                out.position = NOWHERE;
+                return out;
+            }
+        } else {
+            @if(ONLY_SHORE)
+            if !shore_beside(u32(in.position.z), u32(in.position.x)) {
+                out.position = NOWHERE;
+                return out;
+            }
+            here = corner(u32(in.position.z), u32(in.position.x));
+        }
+        out.world = here.world;
+        out.rest = here.rest;
+        out.share = here.share;
         out.position = position_world_to_clip(out.world);
         @if(SEA_NO_FAR) {
-            if distance(hit.world.xz, view.world_position.xz) > 1500.0 {
+            if distance(here.world.xz, view.world_position.xz) > 1500.0 {
                 out.position = vec4(2.0, 2.0, 2.0, 1.0);
             }
         }
         @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
-        out.before = hit.world - sea.since * water_motion(hit);
+        out.before = here.before;
         return out;
     }
     if part >= FIRST_SQUARE {
@@ -326,16 +348,160 @@ fn vertex(in: Vertex) -> Varyings {
     return out;
 }
 
-/// The water at a corner of the mesh of `corners.rs`. Those there is no use for all lie on the last ones.
+/// Straight away from the eye without end. A triangle with a corner there covers no pixel, wherever its others are.
 @if(CORNERS)
-fn corner(n: u32, spoke: u32) -> Hit {
-    let ring = min(n, grid.corners.rings - 1u);
-    let r = climbs[ring].x;
-    let before = u32(climbs[ring].y);
+const NOWHERE: vec4<f32> = vec4(0.0, 0.0, -1.0, 0.0);
+
+@if(CORNERS)
+struct Corner {
+    world: vec3<f32>,
+    rest: vec2<f32>,
+    /// Where the same water was when the last picture was drawn.
+    before: vec3<f32>,
+    share: f32,
+}
+
+@if(CORNERS)
+fn corner_turn(spoke: u32) -> f32 {
     let s = min(spoke, grid.corners.spokes - 1u);
-    let turn = min(grid.corners.turns[s / 4u][s % 4u], f32(grid.spokes) - 1.001);
-    let angle = grid.first_angle + turn * grid.step;
+    return min(grid.corners.turns[s / 4u][s % 4u], f32(grid.spokes) - 1.001);
+}
+
+/// Which way a corner of the mesh of `corners.rs` lies from the eye, and how far. Those there is no use for all lie on
+/// the last ones.
+@if(CORNERS)
+fn corner_way(n: u32, spoke: u32) -> vec3<f32> {
+    let angle = grid.first_angle + corner_turn(spoke) * grid.step;
     let along = grid.ahead * cos(angle) + vec2(-grid.ahead.y, grid.ahead.x) * sin(angle);
+    return vec3(along, climbs[min(n, grid.corners.rings - 1u)].x);
+}
+
+@if(CORNERS)
+fn corner_place(n: u32, spoke: u32) -> vec2<f32> {
+    let way = corner_way(n, spoke);
+    return grid.eye.xz + way.z * way.xy;
+}
+
+/// Whether the ground can show through any triangle at this corner.
+@if(CORNERS)
+fn shore_beside(n: u32, spoke: u32) -> bool {
+    if sea.shore.size.x == 0u {
+        return false;
+    }
+    // The first corner of a ring, or ring, has itself as its neighbour. See `corner_mesh`.
+    let n0 = max(n, 1u) - 1u;
+    let s0 = max(spoke, 1u) - 1u;
+    return floor_at(corner_place(n, spoke)).share > 0.0
+        || floor_at(corner_place(n0, spoke)).share > 0.0
+        || floor_at(corner_place(n + 1u, spoke)).share > 0.0
+        || floor_at(corner_place(n, s0)).share > 0.0
+        || floor_at(corner_place(n, spoke + 1u)).share > 0.0
+        || floor_at(corner_place(n0, s0)).share > 0.0
+        || floor_at(corner_place(n + 1u, spoke + 1u)).share > 0.0;
+}
+
+/// The water at a corner of the mesh, with the shore's own waves in place of the simulation's where it is shallow. Those
+/// count as standing still for motion vectors, and carry no water sideways, so there corners rest where they are.
+@if(CORNERS)
+fn corner(n: u32, spoke: u32) -> Corner {
+    let at = corner_place(n, spoke);
+    let ground = floor_at(at);
+    if ground.share >= 1.0 {
+        let world = shore_water(at, ground);
+        return Corner(world, at, world, 1.0);
+    }
+    let hit = sea_at_corner(n, spoke);
+    var here = Corner(hit.world, hit.rest, hit.world, ground.share);
+    @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
+    here.before = hit.world - sea.since * water_motion(hit);
+    if ground.share > 0.0 {
+        let own = shore_water(at, ground);
+        here.world = mix(here.world, own, ground.share);
+        here.before = mix(here.before, own, ground.share);
+        here.rest = mix(here.rest, at, ground.share);
+    }
+    return here;
+}
+
+/// The mesh's surface at any place where only the shore's own waves are: finds the triangle there and blends its corners.
+@if(CORNERS)
+fn corners_surface(rest: vec2<f32>) -> Corner {
+    let away = rest - grid.eye.xz;
+    let r = length(away);
+    var ring = 0u;
+    var end = grid.corners.rings - 1u;
+    while ring + 1u < end {
+        let middle = (ring + end) / 2u;
+        if climbs[middle].x <= r {
+            ring = middle;
+        } else {
+            end = middle;
+        }
+    }
+    let turn = turn_of(vec3(away.x, 0.0, away.y));
+    var spoke = 0u;
+    end = grid.corners.spokes - 1u;
+    while spoke + 1u < end {
+        let middle = (spoke + end) / 2u;
+        if corner_turn(middle) <= turn {
+            spoke = middle;
+        } else {
+            end = middle;
+        }
+    }
+    let a = corner_place(ring, spoke);
+    let b = corner_place(ring, spoke + 1u);
+    let c = corner_place(ring + 1u, spoke);
+    let d = corner_place(ring + 1u, spoke + 1u);
+    // Cells are split from `a` to `d`, as in `corner_mesh`.
+    let diagonal = d - a;
+    let first = cross2(diagonal, rest - a) * cross2(diagonal, b - a) > 0.0;
+    let third = select(c, b, first);
+    let whole = cross2(diagonal, third - a);
+    let to_third = cross2(diagonal, rest - a) / whole;
+    let to_d = cross2(rest - a, third - a) / whole;
+    let one = corner(ring, spoke);
+    let two = corner(ring + 1u, spoke + 1u);
+    let three = corner(ring + select(1u, 0u, first), spoke + select(0u, 1u, first));
+    let near = 1.0 - to_third - to_d;
+    return Corner(
+        one.world * near + two.world * to_d + three.world * to_third,
+        rest,
+        one.before * near + two.before * to_d + three.before * to_third,
+        1.0,
+    );
+}
+
+/// A corner of a square of breaking waves, see `breaker.rs`.
+@if(CORNERS)
+fn square_corner(part: u32, at: vec2<f32>) -> Corner {
+    let square = vec2(f32(part & 1023u), f32((part >> 10u) & 1023u));
+    let rest = onto_lip(sea.shore.low + (square + at) * SQUARE);
+    let ground = floor_at(rest);
+    var here = Corner(shore_water(rest, ground), rest, vec3(0.0), ground.share);
+    here.before = here.world;
+    if ground.share < 1.0 {
+        here.world = mix(raise(rest, SQUARE / SQUARE_CELLS, false), here.world, ground.share);
+        here.before = mix(raise(rest, SQUARE / SQUARE_CELLS, true), here.before, ground.share);
+    }
+    // At its edge it follows the sea's coarse triangles, so that the two meet.
+    let fine = smoothstep(0.0, 1.0, inside_squares(rest));
+    if fine < 1.0 {
+        let coarse = corners_surface(rest);
+        here.world = mix(coarse.world, here.world, fine);
+        here.before = mix(coarse.before, here.before, fine);
+    }
+    return here;
+}
+
+@if(CORNERS)
+fn sea_at_corner(n: u32, spoke: u32) -> Hit {
+    let ring = min(n, grid.corners.rings - 1u);
+    let before = u32(climbs[ring].y);
+    let turn = corner_turn(spoke);
+    let way = corner_way(n, spoke);
+    let along = way.xy;
+    let r = way.z;
     let cell = cell_at(before, turn);
     let x = saturate((r - cell.r) / cell.size);
     var drift = vec2(0.0);
@@ -490,14 +656,32 @@ fn inside_patches(rest: vec2<f32>) -> f32 {
 }
 
 /// Shallow water lets the ground show, so the ground has to be drawn there too.
+@if(!CORNERS)
 fn see_through(in: Varyings) -> bool {
     return floor_at(in.rest).share > 0.0;
 }
 
-/// Traced water draws all of the sea by itself, and so does the mesh of `corners.rs`.
-@if(TRACED || CORNERS || FROM_DEPTH)
+@if(CORNERS)
+fn see_through(in: Varyings) -> bool {
+    return in.share > 0.0;
+}
+
+/// Traced water draws all of the sea by itself.
+@if(TRACED || FROM_DEPTH)
 fn covered_by_patch(in: Varyings) -> bool {
     return false;
+}
+
+/// The mesh of `corners.rs` only leaves room for breaking waves.
+@if(CORNERS)
+fn covered_by_patch(in: Varyings) -> bool {
+    if in.share <= 0.0 {
+        return false;
+    }
+    if in.part >= FIRST_SQUARE {
+        return inside_squares(in.rest) < 0.0;
+    }
+    return inside_squares(in.rest) > 0.15;
 }
 
 /// The sea leaves out what a patch draws, except for a seam where both draw nearly the same surface. With a
@@ -2154,6 +2338,16 @@ fn spread_in(world: vec3<f32>, normal: vec3<f32>, at: vec4<f32>, body: vec3<f32>
 
 // ---------------------------------------------------------------- Picture
 
+/// What solid water writes as its alpha, see `specialize` in `mod.rs`. With a shore, blending adds it up.
+@if(!PREPASS_PIPELINE)
+fn solid() -> f32 {
+    @if(FROM_DEPTH)
+    let blended = false;
+    @if(!FROM_DEPTH)
+    let blended = sea.shore.size.x != 0u;
+    return select(1.0, 2.0, view.mip_bias < 0.0 && !blended);
+}
+
 @if(!PREPASS_PIPELINE)
 struct Picture {
     @location(0) color: vec4<f32>,
@@ -2228,6 +2422,11 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     @if(FROM_DEPTH)
     let upward = vec3(0.0);
     let ships = check_ships(in.world);
+    // The rest is worked out from the depth, see `once.rs`. Asked any earlier, Lavapipe crashed.
+    @if(ONLY_SHORE)
+    if !see_through(seen) {
+        discard;
+    }
     if ships.inside || covered_by_patch(in) {
         @if(!KEEP_EVERY_PIXEL)
         discard;
@@ -2251,7 +2450,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     }
 
     @if(SEA_FLAT) {
-        picture.color = vec4(vec3(0.02, 0.05, 0.06) * view.exposure * 1000.0, select(1.0, 2.0, view.mip_bias < 0.0 && sea.shore.size.x == 0u));
+        picture.color = vec4(vec3(0.02, 0.05, 0.06) * view.exposure * 1000.0, solid());
         return picture;
     }
     var start = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0, 1.0);
@@ -2498,7 +2697,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     if hides >= 0.995 {
         picture.color = main_pass_post_lighting_processing(pbr, light);
         // See `specialize` in `mod.rs`. With a shore, blending adds this up.
-        picture.color.a = select(1.0, 2.0, view.mip_bias < 0.0 && sea.shore.size.x == 0u);
+        picture.color.a = solid();
         return picture;
     }
     // What is reflected can't come up from the ground.

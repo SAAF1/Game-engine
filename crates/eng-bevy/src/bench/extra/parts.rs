@@ -151,6 +151,13 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("one shadow sample a pixel, not eight", |change| change.one_shadow_sample = true),
             ("without sky light", |change| change.without.sky_light = true),
         ],
+        Part::U => vec![
+            ("without water on deck", |change| change.without_overlay = Some(Overlay::Aboard)),
+            ("without the wet film on hulls", |change| change.without_overlay = Some(Overlay::Film)),
+            ("without spray", |change| change.without_overlay = Some(Overlay::Spray)),
+            ("water without wakes", |change| change.sea.without = SeaPiece::Wakes.bit()),
+            ("water without foam's pattern", |change| change.sea.without = SeaPiece::Foam.bit()),
+        ],
         Part::N | Part::W | Part::V => vec![
             ("without rain", |change| change.without.rain = true),
             ("without what wet things mirror", |change| change.without.wet_mirror = true),
@@ -190,6 +197,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
         ],
         Part::O => vec![
             ("a color for every triangle of the sea", |change| change.sea.color_on_mesh = true),
+            ("the coarse mesh at a shore", |change| change.sea.coarse_shore = true),
             ("not in the depth pass", |change| change.sea.without = SeaPiece::Depth.bit()),
             ("nothing beyond 1.5 km", |change| change.sea.without = SeaPiece::Far.bit()),
             ("without holes", |change| change.sea_keeps_pixels = true),
