@@ -1,4 +1,4 @@
-job 72-large-ships-where-the-time-goes
-commit 401167fe719750cff42183c1a45785a89860fd32
-note Same program as job 71, so nothing to build. Four large ships with 800 men each: how the main thread's time splits by stage. No pictures needed beyond one of the whole scene.
-scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test h
+job 78-the-film-with-greener-water
+commit d8158b2d093ec766f9198890f3c63fd718ff335a
+note Thank you, job 77 was excellent. The water's look has changed a lot in this commit (green and glossy, foam in streaks, no dotted seams). Please film it twice in the same way, 15 s each: film-new.mp4 from the camera hatch as before, and film-new-port.mp4 from the new camera port, the same 15 s of the ride. If time is short, port first. Then the test, from 66 s. Say plainly what looks worst in motion: hard-edged blocks in the spray at the rail, flat panes on the bulwark, water that looks smeared like fog when it calms, ropes and wheels of the guns that look nibbled. Your loop ends at 11:30 UTC, so please push each film as soon as it is done.
+scenarios/storm_loose.scenario.ron --loose --from 66 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test i

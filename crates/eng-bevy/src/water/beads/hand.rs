@@ -2,6 +2,7 @@
 //! steps, so it is the same however many pictures are drawn.
 
 use super::{Moment, field::Room};
+use crate::water::crossed::Crossed;
 use crate::{
     play::{Passed, Path},
     water::close_up::felt,
@@ -41,9 +42,9 @@ pub struct Step {
     pub each: Vec<Wave>,
 }
 
-/// Oldest first.
+/// Oldest first, and the sea that came over an edge in the last seconds.
 #[derive(Clone, Default)]
-pub struct LooseTrail(pub VecDeque<Arc<Step>>);
+pub struct LooseTrail(pub VecDeque<Arc<Step>>, pub Crossed);
 
 /// Steps are only ever added at the end, so the last one tells.
 impl PartialEq for LooseTrail {
@@ -56,6 +57,11 @@ impl PartialEq for LooseTrail {
 }
 
 impl LooseTrail {
+    /// How many there are now, of all objects.
+    pub fn pieces(&self) -> usize {
+        self.0.back().map_or(0, |step| step.each.iter().map(|wave| wave.moment.pieces.len()).sum())
+    }
+
     /// Call it after every step of `sim`, which `path` already knows of.
     pub fn record(&mut self, sim: &impl SimApi, path: &Path) {
         let last = self.0.back().cloned();
@@ -91,6 +97,7 @@ impl LooseTrail {
         if each.is_empty() {
             return;
         }
+        self.1.record(sim);
         self.0.push_back(Arc::new(Step { time: sim.frame().time, each }));
         if self.0.len() > STEPS {
             self.0.pop_front();

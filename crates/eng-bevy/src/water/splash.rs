@@ -6,7 +6,7 @@
 
 use super::{
     Prepared,
-    blows::{self, Blow, Blows},
+    blows::{self, Blow, Blows, Brings},
     film,
     sea::Swell,
     spouts::{Spout, Spouts},
@@ -369,7 +369,11 @@ fn strike(at: &Splashed, now: f64, origin: &Origin) -> Option<Strike> {
 fn slap(blow: &Blow, ship: &Pose, now: f64, origin: &Origin) -> Option<Strike> {
     let ago = now - blow.time;
     let (fastest, height) = (blow.fastest(), blow.height());
-    if blow.over > 0.0 || ago < 0.0 || ago > (SLAP + 1.7 * 2.0 * fastest / GRAVITY).min(blows::FLIGHT) {
+    if blow.over > 0.0
+        || blow.force <= 0.0
+        || ago < 0.0
+        || ago > (SLAP + 1.7 * 2.0 * fastest / GRAVITY).min(blows::FLIGHT)
+    {
         return None;
     }
     // She has moved since, and nothing flies through her side.
@@ -428,6 +432,9 @@ fn toss(toss: &Toss, now: f64, origin: &Origin) -> Option<Strike> {
 /// Seconds for which the sea is seen to heap up outside a rail before it comes over. The same as in `drops.wesl`.
 const HEAPS: f64 = 0.3;
 
+/// How much comes over each metre of a rail in half a second where it looks like the body of a wave, m².
+const WAVE: f64 = 0.25;
+
 /// The body of a wave comes over the rail. It stays with the ship from there on, wherever she is by then.
 fn pour(blow: &Blow, wind: DVec2, ship: &Pose, now: f64, origin: &Origin) -> Option<Strike> {
     let comes = blow.comes(wind)?;
@@ -437,19 +444,22 @@ fn pour(blow: &Blow, wind: DVec2, ship: &Pose, now: f64, origin: &Origin) -> Opt
         return None;
     }
     let (edge, much) = (blow.edge(), comes.much);
+    // A few litres are no wave.
+    let fills = if let Brings::Known(_) = blow.brings { (much / WAVE).sqrt().min(1.0) } else { 1.0 };
     let outward = ship.rotation * DVec3::new(blow.faces.x, 0.0, blow.faces.y);
     Some(Strike {
         place: to_render(ship.point_to_world(DVec3::new(edge.x, blow.stood + blow.rail.max(0.0), edge.y)), origin),
-        size: (0.8 + 0.7 * much) as f32,
+        size: (fills * (0.8 + 0.7 * much)) as f32,
         ago: ago as f32,
         radius: comes.inward as f32,
         seed: blow.seed.rem_euclid(4093.0) as f32,
         slender: comes.lasts as f32,
         height: (comes.upward.powi(2) / (2.0 * GRAVITY)) as f32,
-        share: (0.35 + 0.8 * much).min(0.9) as f32,
+        share: (fills * (0.35 + 0.8 * much)).min(0.9) as f32,
         half: comes.half as f32,
         outward: DVec2::new(outward.x, outward.z).normalize_or(blow.outward).as_vec2(),
-        push: Vec2::new(comes.after as f32, 0.0),
+        // The water itself is drawn where the simulation has it, and only its drops are missing.
+        push: Vec2::new(comes.after as f32, if let Brings::Known(_) = blow.brings { 1.0 } else { 0.0 }),
         rail: comes.flight as f32,
         pours: comes.falls as f32,
         much: 1.0,
@@ -785,6 +795,7 @@ mod tests {
             stood: 2.0,
             over,
             high: 1.0,
+            brings: Default::default(),
         };
         let origin = Origin(DVec3::ZERO);
         let slow = DVec3::new(0.0, 1.0, 4.0);
@@ -843,6 +854,7 @@ mod tests {
                 stood: 0.0,
                 over: 0.0,
                 high: 1.0,
+                brings: Default::default(),
             };
             slap_mark(&blow, now, &Origin(DVec3::ZERO))
         };

@@ -51,6 +51,15 @@ Two searches that didn't know of each other came to the same answer: [ours](../r
 - **7, the water's part: passed on the server** at 60, 120 and 180 degrees.
 - **1: fast enough, not good enough yet.** Drawing with at most 150,000 beads near by went from 16.3 to 3.0 ms on the Mac, 2.4 to 2.8 with 75,000 at the hardest moment, under 2.1 when most of it lies. The card now hides covered beads, and lying water is drawn from the level. The sea's own color is still missing and will cost more. Looks: falling water is gray smoke, drops are soap bubbles.
 
+**Test 4, as it stands, 10:30 UTC 28 December** (`storm_loose`, 120 s, on the server; the details are in the [task](../../collab/tasks/TASK-night-water.md)): **the handover works, the test is not passed yet.**
+- Works: one truth. The simulation lists what comes in (`Sim::came`: time, place, amount, speed, width), and the spray over the rail is made from that list alone. No burst without water aboard: the four at 26 to 26.8 s are gone. A test checks that the list is all that came in.
+- Works: at 66 to 70 s 14 m³ come over the rail, with 10.7 on deck at once, and run round the mast and down the hatch. In 120 s 43.5 m³ come over the rail and 6.5 through holes. 4.3 ms a step on the server.
+- Mended: clear green rags hung up to a metre over the rail. That was the old drawn sheet, on top of the same water from the tank. Now the list gives only drops: [before above, after below](../pictures/2026-12-28-night/new-water/rail-close-before-above-after-below.jpg).
+- Open: between the sea outside and the water inside there are only drops, no body of water that bends over the rail. In a very high wave that will show.
+- Open: drops in front of the bulwark have square, blocky edges close up. They had them before too.
+- Open: fine drops of the spray outside that the wind carries over the rail are only drawn, not in the tank.
+- Open: the Mac has played it only with the rags still there (job 75). `@saaf1` and the Mac decide whether anybody can point to the joint.
+
 If 1 fails after honest tuning, draw the falling part from a small 3D grid of density; the truth stays as it is. If 2 fails by more than two times, stop and think again.
 
 ## Rules
