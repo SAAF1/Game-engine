@@ -9,12 +9,12 @@ Two searches that didn't know of each other came to the same answer: [ours](../r
 ## Why it was paused, for whoever takes it up again
 What `@saaf1` saw: water that clumps and slides about as white puddles, a straight dry edge beside the hatch, water that appears from nowhere on deck, none that spreads, thins out and leaves wet wood behind. The cause is the choice of method, not its tuning:
 - **A piece of 2 litres can't become thin water.** It is a ball of 16 cm, and a puddle of 5 mm would need thousands of far smaller ones. Everything tried in the drawing only hid that.
-- **The cells of 20 cm are coarser than the wood.** On narrow floors, such as the strip beside a hatch, lying water is left out of the picture (`beads/field.rs`), and that shows as a dry strip.
+- **The cells of 20 cm are coarser than the wood.** The dry strip beside the hatch is most likely wall in the simulation, because the rim's cells are taken as solid all the way out. Not proven: look at `Tank::kind` beside the rim. Two rules of the drawing can add to it: narrow floors get no level (`beads/field.rs`), and `lit.wesl` leaves out lying water without a floor straight below.
 - **It is born a little inside the edge.** A repair (`from_edge`) is on branch `night/liquid`, commit `1c929100`, not merged: it changes the same lines as the wave that climbs the side. Not looked at in motion.
 
 Speed was not the reason: moving and drawing it cost 3.5 ms of the card and 1.9 ms of the frame on the Mac (job 87, part 8).
 
-**Try next time:** one thin layer on deck that runs downhill, thins out, drains and leaves the wood wet (`eng_ocean::basin` solves those equations already, on squares of 20 cm; it needs about 10 cm and a new drawing), and pieces only in the air, with one exact handover between the two. Say first to `@saaf1` that this is two kinds of water and not one.
+**Try next time:** one thin layer on deck that runs downhill, thins out, drains and leaves the wood wet (`eng_ocean::basin` solves those equations already, on squares of 20 cm; it needs about 10 cm and a new drawing), and pieces only in the air, with one exact handover between the two. Say first to `@saaf1` that this is two kinds of water and not one. Of the drawing, `level.wgsl` (smooth surface, ragged thin edge, streaks along the flow) needs only height, depth, air and speed for each square, which `basin` has. Drying and the way onto wood can stay too. `level.rs`, which guesses floors and shores, goes. Untried.
 
 **Worth keeping as it is:** the sea that climbs a side (`water/rise.rs`, only with loose water so far), wet wood that dries (`beads/damp.rs`), and the exact book. The last work (`--no-splashes` to compare, and what was found with it) is on the same branch, up to `516b6b66`, with a list of open faults in its `TASK-night-water.md`: falling water needs neighbouring pieces drawn as one sheet, larger pieces only made larger clumps.
 
