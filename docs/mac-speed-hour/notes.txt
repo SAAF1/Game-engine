@@ -1461,3 +1461,26 @@ PICTURES, from a replay with 6 pictures a second, 04:19 to 04:21, loop idle. Old
 - The nearest drops of the spray are smaller now, but some are still round white blobs.
 - "m3 on deck" reads 0.00 for the new water, so that counter only knows the old one.
 Picture job71-new-water-really-on.jpg: left old, right new, at about 19, 27, 28 and 29 s. Below, closer: water falling in, then lying below.
+
+Job 72-large-ships-where-the-time-goes (four large ships, 800 men each; 2560x1440, Medium, plugged in, heat level 0, no swap, no errors, no hangs)
+Everything, middle of 2 rounds: frame 88.06 ms (77.61 to 93.76), main thread 62.30, card 34.35. Job 66: 85.31, 60.07, 31.88, so the same.
+The scene ran at about 0.85 of real speed (64 s in 75.2 s in the first round), timed from outside by when lines appeared.
+The main thread by stage, ms:                everything   without men   so the men cost
+  before the simulation                      0.53         0.45          0.1
+  handing over the simulation's steps        0.24         0.13          0.1
+  scene, people and water                    20.98        14.92         6.1
+  joints of people                           20.26        4.32          15.9
+  where everything is                        11.32        0.68          10.6
+  what is seen, and the rest                 8.18         8.45          none
+  main thread                                62.30        29.66         32.6
+Within these, partly side by side: loose water moving 9.57 (5.27 without men, 4.25 in the line of the small men), wakes and the sea's
+numbers 1.93, loose water's surface 1.61, how wet hulls are 1.25, blows on hulls 0.80, levels of detail 0.38, drops 0.35, placing 0.17.
+- For 3200 men the first two to speed up are "joints of people" and "where everything is": 26.5 of the men's 32.6.
+- Loose water aboard is the largest single thing of the ten: 9.57, against 1.06 in job 70 with ships of normal size. It is about twice as
+  much when pictures are slow. My guess: a slow picture has to catch up on more steps.
+- Even without men the main thread takes 29.66, twice as much as the whole normal battle in job 70 (13.86).
+- Small men taking turns: nothing measurable here, frame 0.04 (-1.91 to 0.04), main thread even 4.3 less without it. It was measured at
+  about 10 s, before much water was aboard (4.25 against 9.57 for loose water), so the neighbours aren't quite fair.
+- Every man kept up to date: 34.86 dearer. "What is seen, and the rest" goes from 8.18 to 22.25 there.
+- 1280x720: 3.08 cheaper. The card isn't the limit.
+Pictures: all ships in view upright, crews standing on deck, also on the ship alongside.
