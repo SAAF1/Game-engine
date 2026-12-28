@@ -1,6 +1,5 @@
-job 42-four-ships-and-their-sea
-commit 77adcb018de41b7339ce95fb2177371b3ff7ecae
-note Same build as job 41, so nothing to make. In job 41 part b had time for one round only, so its small savings can't be told from chance. Part 1: with four ships the sea takes 3.8 ms of "depth and normals", with one ship 1.1; which piece is it? Part 2: is the water on deck also what makes the storm slow down? Part 3: which of the last steps cost 5.4 ms at the full width?
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test o
+job 43-new-water-on-deck
+commit 4f502096e7beaeddd2db01f8eaf64ce298215657
+note New: the water on deck is really calculated now, one body in each ship, and drawn by a new surface. The old thin water still runs beside it. Questions: does it still get slower with time, and what does it cost when much of the deck is awash? If you can, a few pictures of the deck in the storm with water running over it, about a second apart, and look for flicker, seams or squares in it.
 scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test u
-scenarios/breeze.scenario.ron --quality medium --mirror --size 3456x1944 --minutes 3 --mac-test s
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test u
