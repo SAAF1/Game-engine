@@ -1,0 +1,74 @@
+Benchmark 3
+scene: target_storm.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Sunset, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+
+everything was drawn once before measuring: 28 s
+
+camera behind, everything on, 2560 x 1440. What each part costs:
+  everything: frame 23.4 ms, graphics card 23.66 ms
+  water without foam: 2.59 ms of the graphics card, 2.0 ms of the frame
+  everything: NOT MEASURED, its shaders weren't ready
+  and without gusts and ragged foam: NOT MEASURED, its shaders weren't ready
+  everything: NOT MEASURED, its shaders weren't ready
+
+In the middle of 1 rounds (lowest to highest):
+  everything: graphics card 23.66 ms (23.65 to 23.66)  frame 23.41 ms (22.89 to 23.41)
+  water without foam: graphics card 2.59 ms (2.59 to 2.59)  frame 2.02 ms (2.02 to 2.02)
+  and without wakes: NOT MEASURED
+  and without gusts and ragged foam: NOT MEASURED
+  and without small waves: NOT MEASURED
+  and not left out inside ships: NOT MEASURED
+  and without mirrored ships: NOT MEASURED
+  and without shine and shore: NOT MEASURED
+  and without shadows: NOT MEASURED
+  and without the mirrored sky: NOT MEASURED
+  and without any light and air: NOT MEASURED
+  only one color: NOT MEASURED
+  without the sea: NOT MEASURED
+
+Everything, first: 23.66 ms of the graphics card, 23.4 ms of the frame. Last: 23.65 ms of the graphics card, 22.9 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 23.41 | 5.70 | 22.83 | 23.66 | 3.87 | 2.20 | 0.77 | 13.97 | 2.72 | 2560 x 1440 | 1 men move
+  water without foam: 21.14 | 5.56 | 20.57 | 21.07 | 3.75 | 2.20 | 0.74 | 11.73 | 2.65 | 2560 x 1440 | 1 men move
+  and without wakes: 20.68 | 5.49 | 20.13 | 22.18 | 3.85 | 2.17 | 0.78 | 12.54 | 2.65 | 2560 x 1440 | 1 men move
+  and without gusts and ragged foam: - | - | - | - | - | - | - | - | - | - | 0 men move
+  and without small waves: - | - | - | - | - | - | - | - | - | - | 0 men move
+  and not left out inside ships: - | - | - | - | - | - | - | - | - | - | 0 men move
+  and without mirrored ships: - | - | - | - | - | - | - | - | - | - | 0 men move
+  and without shine and shore: - | - | - | - | - | - | - | - | - | - | 0 men move
+  and without shadows: - | - | - | - | - | - | - | - | - | - | 0 men move
+  and without the mirrored sky: - | - | - | - | - | - | - | - | - | - | 0 men move
+  and without any light and air: - | - | - | - | - | - | - | - | - | - | 0 men move
+  only one color: - | - | - | - | - | - | - | - | - | - | 0 men move
+  without the sea: - | - | - | - | - | - | - | - | - | - | 0 men move
+
+Whether the card did its work, after each line, in the order measured:
+  everything: 60 pictures timed (62 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1060 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  water without foam: 68 pictures timed (70 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1061 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 61 pictures timed (63 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1061 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  and without wakes: 64 pictures timed (66 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1062 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+
+part 2, exit code 0, run as ./eng-view, ended 21:20:00
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 [2m2026-12-28T02:20:00.057768Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(523646454272)
+   1 [2m2026-12-28T02:17:00.191232Z[0m [31mERROR[0m [2mbevy_render::render_resource::pipeline_cache[0m[2m:[0m failed to process shader error:
+   1 [2m2026-12-28T02:16:11.727713Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+System-wide memory free percentage: 74%

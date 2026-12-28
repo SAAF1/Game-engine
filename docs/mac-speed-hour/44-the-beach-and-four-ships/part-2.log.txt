@@ -1,0 +1,123 @@
+[2m2026-12-28T02:16:11.222570Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-28T02:16:11.222876Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-28T02:16:11.288157Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-28T02:16:11.345220Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-28T02:16:11.345286Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-28T02:16:11.375562Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/target_storm.scenario.ron (65v0)
+[2m2026-12-28T02:16:11.727713Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+[2m2026-12-28T02:16:11.747910Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-28T02:16:12.188395Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 0, draws: 0, size: UVec2(960, 540), views: 1 }
+[2m2026-12-28T02:16:12.672639Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 12500, draws: 4, size: UVec2(960, 540), views: 1 }
+camera 1 of 4: behind
+[2m2026-12-28T02:16:17.345160Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 51988, draws: 34, size: UVec2(960, 540), views: 1 }
+[2m2026-12-28T02:16:17.638278Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-28T02:16:17.648346Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(960, 540), views: 1 }
+Benchmark 3
+scene: target_storm.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Sunset, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+drawn once: everything
+[2m2026-12-28T02:16:17.802047Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(853, 480), views: 1 }
+drawn once: water without foam
+drawn once: and without wakes
+drawn once: and without gusts and ragged foam
+drawn once: and without small waves
+drawn once: and not left out inside ships
+drawn once: and without mirrored ships
+drawn once: and without shine and shore
+drawn once: and without shadows
+drawn once: and without the mirrored sky
+drawn once: and without any light and air
+drawn once: only one color
+drawn once: without the sea
+
+everything was drawn once before measuring: 28 s
+
+camera behind, everything on, 2560 x 1440. What each part costs:
+[2m2026-12-28T02:16:40.923486Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(1, 1), views: 1 }
+[2m2026-12-28T02:16:40.943174Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 88705, draws: 62, size: UVec2(853, 480), views: 1 }
+  everything: frame 23.4 ms, graphics card 23.66 ms
+  water without foam: 2.59 ms of the graphics card, 2.0 ms of the frame
+[2m2026-12-28T02:17:00.191232Z[0m [31mERROR[0m [2mbevy_render::render_resource::pipeline_cache[0m[2m:[0m failed to process shader error:
+error: incorrect number of arguments to `_1eng_bevy_water_water_Foam`, expected `4`, got `3`
+    |
+152 |     var froth = Foam(0.0, 0.0, vec2(0.0));
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^ incorrect number of arguments to `_1eng_bevy_water_water_Foam`, expected `4`, got `3`
+    |
+    = note: in declaration of `fragment` in unknown module
+pipeline premultiplied_alpha_mesh_pipeline: Failed to process shader:
+error: incorrect number of arguments to `_1eng_bevy_water_water_Foam`, expected `4`, got `3`
+    |
+152 |     var froth = Foam(0.0, 0.0, vec2(0.0));
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^ incorrect number of arguments to `_1eng_bevy_water_water_Foam`, expected `4`, got `3`
+    |
+    = note: in declaration of `fragment` in unknown module
+  everything: NOT MEASURED, its shaders weren't ready
+pipeline premultiplied_alpha_mesh_pipeline: Failed to process shader:
+error: incorrect number of arguments to `_1eng_bevy_water_water_Foam`, expected `4`, got `3`
+    |
+152 |     var froth = Foam(0.0, 0.0, vec2(0.0));
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^ incorrect number of arguments to `_1eng_bevy_water_water_Foam`, expected `4`, got `3`
+    |
+    = note: in declaration of `fragment` in unknown module
+  and without gusts and ragged foam: NOT MEASURED, its shaders weren't ready
+pipeline premultiplied_alpha_mesh_pipeline: Failed to process shader:
+error: incorrect number of arguments to `_1eng_bevy_water_water_Foam`, expected `4`, got `3`
+    |
+152 |     var froth = Foam(0.0, 0.0, vec2(0.0));
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^ incorrect number of arguments to `_1eng_bevy_water_water_Foam`, expected `4`, got `3`
+    |
+    = note: in declaration of `fragment` in unknown module
+  everything: NOT MEASURED, its shaders weren't ready
+
+In the middle of 1 rounds (lowest to highest):
+  everything: graphics card 23.66 ms (23.65 to 23.66)  frame 23.41 ms (22.89 to 23.41)
+  water without foam: graphics card 2.59 ms (2.59 to 2.59)  frame 2.02 ms (2.02 to 2.02)
+  and without wakes: NOT MEASURED
+  and without gusts and ragged foam: NOT MEASURED
+  and without small waves: NOT MEASURED
+  and not left out inside ships: NOT MEASURED
+  and without mirrored ships: NOT MEASURED
+  and without shine and shore: NOT MEASURED
+  and without shadows: NOT MEASURED
+  and without the mirrored sky: NOT MEASURED
+  and without any light and air: NOT MEASURED
+  only one color: NOT MEASURED
+  without the sea: NOT MEASURED
+
+Everything, first: 23.66 ms of the graphics card, 23.4 ms of the frame. Last: 23.65 ms of the graphics card, 22.9 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 23.41 | 5.70 | 22.83 | 23.66 | 3.87 | 2.20 | 0.77 | 13.97 | 2.72 | 2560 x 1440 | 1 men move
+  water without foam: 21.14 | 5.56 | 20.57 | 21.07 | 3.75 | 2.20 | 0.74 | 11.73 | 2.65 | 2560 x 1440 | 1 men move
+  and without wakes: 20.68 | 5.49 | 20.13 | 22.18 | 3.85 | 2.17 | 0.78 | 12.54 | 2.65 | 2560 x 1440 | 1 men move
+  and without gusts and ragged foam: - | - | - | - | - | - | - | - | - | - | 0 men move
+  and without small waves: - | - | - | - | - | - | - | - | - | - | 0 men move
+  and not left out inside ships: - | - | - | - | - | - | - | - | - | - | 0 men move
+  and without mirrored ships: - | - | - | - | - | - | - | - | - | - | 0 men move
+  and without shine and shore: - | - | - | - | - | - | - | - | - | - | 0 men move
+  and without shadows: - | - | - | - | - | - | - | - | - | - | 0 men move
+  and without the mirrored sky: - | - | - | - | - | - | - | - | - | - | 0 men move
+  and without any light and air: - | - | - | - | - | - | - | - | - | - | 0 men move
+  only one color: - | - | - | - | - | - | - | - | - | - | 0 men move
+  without the sea: - | - | - | - | - | - | - | - | - | - | 0 men move
+
+Whether the card did its work, after each line, in the order measured:
+  everything: 60 pictures timed (62 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1060 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  water without foam: 68 pictures timed (70 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1061 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 61 pictures timed (63 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1061 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  and without wakes: 64 pictures timed (66 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1062 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+
+saved in results/part-2.txt
+[2m2026-12-28T02:20:00.057768Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(523646454272)
