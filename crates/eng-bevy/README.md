@@ -37,7 +37,8 @@ lamps: [
 ```
 Any scenario can have them, standing in the world or carried by an object. They burn only at `Night`, unless `burns` lists other lights.
 The sea shows each as a broken path of light (`water/lamplight.wesl`), because the water's own highlight is shaped to fit the sun alone.
-`shadows: true` draws everything within `reach` up to six more times: use it for one or two, and keep `reach` short. Quality `low` has no lamp shadows.
+`shadows: true` draws whatever is within `reach` again in up to six directions. On a ship, which is made of few big pieces, a shorter
+`reach` saves nothing: one lamp there costs 0.7 to 1.8 million triangles a picture. Use it for one. Quality `low` has no lamp shadows.
 
 ## The new look
 A scenario asks for it with `look: "../assets/looks/sea.look.ron"`, or you with `--look <file>`. Without either, `cinema` does
