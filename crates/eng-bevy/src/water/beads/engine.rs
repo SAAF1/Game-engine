@@ -52,6 +52,8 @@ pub struct LooseWater {
     pub everywhere: bool,
     /// Beads are drawn at a third of the picture's size, not at half. Only to measure.
     pub coarser: bool,
+    /// How many of its passes are left out, the last one first, see [`Pass`]. Only to measure.
+    pub passes_less: u8,
 }
 
 impl LooseWater {
@@ -59,9 +61,24 @@ impl LooseWater {
         Self { on, ..Default::default() }
     }
 
+    fn does(self, pass: Pass) -> bool {
+        self.passes_less < pass as u8
+    }
+
     fn spares(self) -> Spares {
         Spares { wet: !self.everywhere, coarse: Spares::default().coarse + self.coarser as u32 }
     }
+}
+
+/// What the card does for it, by how many passes have to be left out before this one is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pass {
+    Drops = 1,
+    Color,
+    EvenOut,
+    Softly,
+    Plates,
+    Moves,
 }
 
 /// About how many beads there may be.
@@ -94,7 +111,7 @@ struct Scene {
     light: f32,
     sky: AssetId<Image>,
     pictures: Pictures<AssetId<Image>>,
-    spares: Spares,
+    work: LooseWater,
 }
 
 #[derive(Clone)]
@@ -266,7 +283,6 @@ fn let_read_depth(mut cameras: Query<&mut Camera3d, Added<Camera3d>>) {
     }
 }
 
-/// After it was switched off.
 /// What was guessed to lie aboard goes away. It would stand still, because nothing moves it any more.
 fn forget(guessed: Option<ResMut<Loose>>) {
     if let Some(mut guessed) = guessed {
@@ -274,6 +290,7 @@ fn forget(guessed: Option<ResMut<Loose>>) {
     }
 }
 
+/// After it was switched off.
 fn hide(shown: Option<Res<Shown>>, mut visible: Query<&mut Visibility>) {
     if let Some(mut visible) = shown.and_then(|shown| visible.get_mut(shown.entity).ok()) {
         *visible = Visibility::Hidden;
@@ -364,7 +381,7 @@ fn show(
                 shown.pictures.opens = images.add(light(&held));
             }
             if let Ok(mut visible) = visible.get_mut(shown.entity) {
-                visible.set_if_neq(Visibility::Inherited);
+                visible.set_if_neq(if on.does(Pass::Color) { Visibility::Inherited } else { Visibility::Hidden });
             }
             let Some(mut skin) = skins.get_mut(&shown.material) else { return };
             skin.sea = sea.sea.clone();
@@ -427,7 +444,7 @@ fn show(
         light: sky.intensity * exposure.copied().unwrap_or_default().exposure(),
         sky: sky.specular_map.id(),
         pictures: pictures.expect("every picture has a number"),
-        spares,
+        work: *on,
     });
 }
 
@@ -485,11 +502,11 @@ fn move_on(
     let Some(view) = views.iter().next() else { return };
     let device = device.wgpu_device();
     let same = |(old, format, drawer): &(Arc<Held>, TextureFormat, Drawer)| {
-        Arc::ptr_eq(old, &scene.held) && *format == view.target_format && drawer.spares == scene.spares
+        Arc::ptr_eq(old, &scene.held) && *format == view.target_format && drawer.spares == scene.work.spares()
     };
     if !drawer.as_ref().is_some_and(same) {
         let Held { room, slots, .. } = &*scene.held;
-        let new = Drawer::new(device, &queue, room.clone(), [*slots, BEADS], view.target_format, scene.spares);
+        let new = Drawer::new(device, &queue, room.clone(), [*slots, BEADS], view.target_format, scene.work.spares());
         *drawer = Some((scene.held.clone(), view.target_format, new));
     }
     let Some((_, _, drawer)) = drawer else { return };
@@ -506,7 +523,9 @@ fn move_on(
         drawer.tuning.wind = wave.wind;
         drawer.take(&queue, &wave.moment, &asks);
         let mut encoder = device.create_command_encoder(&Default::default());
-        drawer.move_beads(&mut encoder);
+        if scene.work.does(Pass::Moves) {
+            drawer.move_beads(&mut encoder);
+        }
         queue.submit([encoder.finish()]);
     }
 }
@@ -552,10 +571,16 @@ fn draw(
     drawer.stand(ctx.render_device().wgpu_device(), around);
     drawer.look(&queue, Look { clip_from_view, box_from_view, sun: scene.sun, light: scene.light });
     let encoder = ctx.command_encoder();
-    drawer.copy_scene(encoder);
-    drawer.draw_plates(encoder);
-    drawer.draw_softly(encoder);
-    drawer.even_out(encoder);
+    if scene.work.does(Pass::Plates) {
+        drawer.copy_scene(encoder);
+        drawer.draw_plates(encoder);
+    }
+    if scene.work.does(Pass::Softly) {
+        drawer.draw_softly(encoder);
+    }
+    if scene.work.does(Pass::EvenOut) {
+        drawer.even_out(encoder);
+    }
 }
 
 /// Over everything, also what is seen through.
@@ -568,7 +593,10 @@ fn draw_drops(
     let (_, target, depth, _) = view.into_inner();
     let Some(depth) = depth.attachment.depth_stencil_views().depth_only_view() else { return };
     let Some(around) = around(&card, &images, target, depth) else { return };
-    let Card { scene: Some(_), drawer: Some((_, _, drawer)), .. } = &mut *card else { return };
+    let Card { scene: Some(scene), drawer: Some((_, _, drawer)), .. } = &mut *card else { return };
+    if !scene.work.does(Pass::Drops) {
+        return;
+    }
     let color = around.color.clone();
     drawer.stand(ctx.render_device().wgpu_device(), around);
     let encoder = ctx.command_encoder();

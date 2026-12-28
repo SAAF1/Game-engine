@@ -16,7 +16,7 @@ use crate::{
     shaders::ShaderProblems,
     stats::{JOBS, MainThread, RENDER_STAGES, RenderThread, STAGES},
     surface::{PlacesSeen, SurfaceNoise, WetPlaces},
-    water::{KeepEveryPixel, Loose, LooseWater, Overlay, SeaWork, WaterMirror},
+    water::{KeepEveryPixel, Loose, LooseWater, NoSplashes, Overlay, SeaWork, WaterMirror},
 };
 use bevy::{
     core_pipeline::{Skybox, tonemapping::Tonemapping},
@@ -66,6 +66,7 @@ struct Change {
     without_sea: bool,
     /// `None` leaves it as the program was started.
     loose: Option<LooseWater>,
+    without_splashes: bool,
     /// How many ships are drawn. All of them if `None`.
     ships: Option<usize>,
     without_ropes: bool,
@@ -127,6 +128,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         mirror: None,
         without_sea: false,
         loose: None,
+        without_splashes: false,
         ships: None,
         without_ropes: false,
         limits: &[],
@@ -435,11 +437,12 @@ fn switch(
         ResMut<PlacesSeen>,
         ResMut<TriangleOrder>,
     ),
-    (mut share, mut mirror, mut coarsest, mut loose): (
+    (mut share, mut mirror, mut coarsest, mut loose, mut calm): (
         ResMut<DrawnShare>,
         ResMut<WaterMirror>,
         ResMut<WithoutCoarsest>,
         ResMut<LooseWater>,
+        ResMut<NoSplashes>,
     ),
     (mut limits, mut maps, mut map_size): (ResMut<OtherLimits>, ResMut<WithoutMaps>, ResMut<DirectionalLightShadowMap>),
     (mut less, mut skip, mut crowd, mut join): (
@@ -472,6 +475,7 @@ fn switch(
     if let Some(change) = change.loose {
         loose.set_if_neq(change);
     }
+    calm.set_if_neq(NoSplashes(change.without_splashes));
     if let Some(on) = change.mirror.map(|on| on && !change.without_sea)
         && mirror.0 != on
     {
@@ -1242,6 +1246,7 @@ mod tests {
                     change.mirror != first.mirror,
                     change.without_sea,
                     change.loose != first.loose,
+                    change.without_splashes,
                     change.sea != first.sea,
                     change.ships.is_some(),
                     change.without_ropes,
