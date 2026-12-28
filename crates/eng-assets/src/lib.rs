@@ -53,21 +53,24 @@ impl MaskMesh {
     /// Whether `p` is inside: going straight up from it, more triangles lead out than in. The water's shader uses the
     /// same rule.
     pub fn contains(&self, p: Vec3) -> bool {
-        let mut out = 0.0;
-        for [a, b, c] in self.triangles.iter().map(|t| t.map(|i| self.vertices[i as usize])) {
+        self.crossed(p.x, p.z).filter(|(height, _)| *height > p.y).map(|(_, out)| out).sum::<f32>() != 0.0
+    }
+
+    /// The heights at which an upright line goes through it, in no order: 1 where it leads out going up, and -1 where it
+    /// leads in.
+    pub fn crossed(&self, x: f32, z: f32) -> impl Iterator<Item = (f32, f32)> {
+        self.triangles.iter().filter_map(move |triangle| {
+            let [a, b, c] = triangle.map(|i| self.vertices[i as usize]);
             let crosses = |a: Vec3, b: Vec3| {
                 let (low, high) = if a.z < b.z { (a, b) } else { (b, a) };
-                (a.z > p.z) != (b.z > p.z) && p.x < low.x + (p.z - low.z) / (high.z - low.z) * (high.x - low.x)
+                (a.z > z) != (b.z > z) && x < low.x + (z - low.z) / (high.z - low.z) * (high.x - low.x)
             };
             if (crosses(a, b) != crosses(b, c)) == crosses(c, a) {
-                continue;
+                return None;
             }
             let n = (b - a).cross(c - a);
-            if n.y != 0.0 && a.y - ((p.x - a.x) * n.x + (p.z - a.z) * n.z) / n.y > p.y {
-                out += n.y.signum();
-            }
-        }
-        out != 0.0
+            (n.y != 0.0).then(|| (a.y - ((x - a.x) * n.x + (z - a.z) * n.z) / n.y, n.y.signum()))
+        })
     }
 }
 

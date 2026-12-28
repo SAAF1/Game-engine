@@ -248,6 +248,17 @@ impl Object {
                 }
             }
         }
+        if let Some(loose) = &self.loose {
+            if let Err(message) = loose.check() {
+                say("loose", format!("`loose`: {message}"));
+            }
+            // It pushes back a step later. With more water than hull the two would throw each other about.
+            let most = loose.settings.most as f64 * f64::from(loose.settings.piece) * 1e-6 * WATER_DENSITY;
+            if body.kind == BodyKind::Dynamic && most > body.mass {
+                let message = "all its water could weigh {most} kg, more than itself; take a lower `most`";
+                say("loose", format!("`loose`: {}", message.replace("{most}", &format!("{most:.0}"))));
+            }
+        }
         if let Some(float) = &self.float {
             if body.kind != BodyKind::Dynamic {
                 say("float", "only `kind: Dynamic` can float; use `float: None` or change the kind".into());
