@@ -1024,3 +1024,46 @@ What the switches say (each line always falls at the same second of the scene, s
 - Without the sea 10.13 ms less (at 19 s), without haze 1.57 (at 67 s), without shadows 1.12 (at 10 s), without foam's pattern isn't in this test.
 - Two lines are SLOWER without the thing: without corner shading 1.72 ms (at 48 s), without drops in the air 2.30 (at 105 s, frame only, the card 0.02). For the first, the neighbours at 43 and 53 s differ less than that, so it may be real.
 - The 44 % alone has the wrong size again (1708 x 960), so I leave it out.
+
+Job 59, four ships, points (07b24899). Ran to the end: no errors, no hangs, no heat, no swap. The three rounds repeat each other within about 0.5 ms.
+- battle_four_ships, everything on: 19.56 ms (19.23 to 19.82), about 51 pictures a second. Job 51 had 22.14, job 53 with own files 22.36.
+- What each new way saves, taken back one at a time (frame, then card; every round has the same sign unless I say so):
+    the sea's triangles in strips:            1.12 ms (1.10 to 1.23), card 0.81
+    the models' triangles in a new order:     1.78 ms (1.72 to 1.98), card 1.19
+    no waves for spare corners of the sea:    NOTHING. The frame is 0.50 ms FASTER with the old way (0.48 to 0.52), the card 0.05 either way (-0.28 to 0.32)
+    all three together:                       2.02 ms (1.89 to 2.20), card 3.11 (2.74 to 3.19)
+  So the card gains 3.11 ms, but the frame only 2.02: something else than the card then holds it up.
+- Each line beside its two neighbours with everything on (ms of the card's five parts added up):
+    round
+       5 s    everything                                     18.74   72 pictures timed 
+       9 s    the sea's triangles in whole rings, not strips 19.40   70 pictures timed 
+      14 s    everything                                     18.42   73 pictures timed 
+      19 s    waves also for spare corners of the sea        18.77   72 pictures timed 
+      24 s    everything                                     19.19   71 pictures timed 
+      28 s    the models' triangles as in their files        20.38   67 pictures timed 
+      33 s    everything                                     19.15   70 pictures timed 
+      38 s    all three as before                            21.72   62 pictures timed 
+      43 s    everything                                     18.76   72 pictures timed 
+    round
+       5 s    everything                                     18.51   73 pictures timed 
+       9 s    the sea's triangles in whole rings, not strips 19.38   70 pictures timed 
+      14 s    everything                                     18.50   73 pictures timed 
+      19 s    waves also for spare corners of the sea        19.01   71 pictures timed 
+      24 s    everything                                     19.21   71 pictures timed 
+      28 s    the models' triangles as in their files        20.42   67 pictures timed 
+      33 s    everything                                     19.05   71 pictures timed 
+      38 s    all three as before                            21.63   63 pictures timed 
+      43 s    everything                                     18.68   73 pictures timed 
+    round
+       5 s    everything                                     18.43   73 pictures timed 
+       9 s    the sea's triangles in whole rings, not strips 19.38   70 pictures timed 
+      14 s    everything                                     19.01   71 pictures timed 
+      19 s    waves also for spare corners of the sea        18.79   72 pictures timed 
+      24 s    everything                                     19.20   71 pictures timed 
+      28 s    the models' triangles as in their files        20.24   67 pictures timed 
+      33 s    everything                                     19.20   70 pictures timed 
+      38 s    all three as before                            22.02   62 pictures timed 
+      43 s    everything                                     18.70   72 pictures timed 
+- Main thread: 14.10 ms with everything on (13.60 to 14.40 in the other lines). So still 2.6 above the 11.5 of job 42, 0.9 below the 15.0 of late. None of the three switches changes it by more than 0.5.
+- "Men move" says 379 with everything on, and 380, 263, 264 and 263 in the other lines. If fewer men are kept up to date in those lines, they aren't quite the same scene. Worth a look.
+- Pictures (job59-four-ships-points.jpg): I see nothing missing or torn in ships, sea or men. I have no picture of the old way from the same moment, so I can't say that they are the same. One thing on the men: a pale, sharp-edged patch on the skin of the neck beside the collar, on several of them, as if a scrap of shirt came through.
