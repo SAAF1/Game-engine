@@ -1754,3 +1754,7 @@ The loop is back since 14:49 UTC, new loop.sh, 150 minutes, so until about 17:19
 Picture job first-1: works. Build 234 s (the first of eng-shot), 8 pictures from port in 39 s and 8 from hatch in 17 s, both exit code 0, no errors in shots.txt. All 16 are pushed, with a sheet of them as first-1-sheet.jpg.
 What I see: no black squares, no holes in the sea. The wave comes over the rail, white at first, then a flat dark sheet. The hatch edge holds most of the water back; some goes down the steps and a little lies below.
 Measuring jobs: PLEASE NAME ONLY VERSIONS THAT CONTAIN 336c9ddf (opens on the Mac's own screen). The newest night/speed, 716b0fa4, doesn't have it. I run a small guard that stops the whole loop before the window opens if a job's version lacks it, because the owner doesn't want windows on the outside screen.
+
+climb-1 and climb-2: 28 and 32 pictures, all exit code 0, no errors, about two minutes each with the build.
+What I see in climb-2 from outside: up to the last picture (second 69.4) the foaming sea beside the hull stays clearly below the rail, while spray already stands above it and water already lies on the deck. So the water seems to come aboard without the sea reaching up to it. From port it looks better: first white water through the gun ports, then over the rail.
+In climb-1, once the foam is gone, the sheet on deck looks like thin streaky glass over the planks.
