@@ -473,3 +473,27 @@ MAC-LOOP, JOB 36-again-after-the-restart (a320486a)
   What would prove it: the same scene with no water let onto the deck, or a line that stops the work of moving it.
 - Four ships: 64 62 65 67 68 67 68 66 65 66 63 64 66 63 65 65 61, no slow stretch in 3 minutes.
 - Looks (job36.jpg): spyglass sea has no holes or bars; hats, clothes and wet deck look right in both sizes.
+
+MAC-LOOP, JOB 37-everything-joined (0895417d)
+- All five parts exit code 0. No crash, no hang in macOS's log, heat level 0, swap 0 MB throughout, the program at most 1.5 GB.
+- THE MEMORY IS FIXED: part 5, test j, went through "waves standing still" three times (once drawn, twice measured), swap stayed at 0.
+- "Everything", ms of the frame, middle (lowest to highest):
+    1 breeze        14.74 (13.99 to 19.50)   was 16.75 in job 36. First 14.2, was 15.8
+    2 four ships    19.44 (18.68 to 20.94)   was 21.29
+    3 live_sunset   17.58 (16.26 to 19.37)   was 18.1
+    4 storm         16.80 (15.96 to 17.78)   was 19.6
+    5 breeze        14.30 (14.01 to 15.29)   2 minutes, before the deck floods
+  live_sunset's gain is inside its spread. The others are clear.
+- Rain costs 0.91 ms of the frame in breeze, was 1.67. In four ships 1.13, was 2.11.
+- BREEZE STILL SLOWS DOWN WHEN THE DECK FLOODS. Pictures drawn in each "everything" line, in order:
+    100 100 100 95 92 98 102 96 98 98 93 99 96 87 89 90 88 69 73
+  job37.jpg, below: at 152 s the deck is damp, at 193 s most of it is under water. The fourth time it falls together with the flood.
+- WHAT I LOOKED FOR:
+  Ropes against the sky (job37-ropes.jpg, four quick pictures of part 3, and the same in part 1): whole, even, in the same place in all four. But the camera
+    rides on the ship, so they hardly move on the screen. Ropes of another ship in motion I didn't check.
+  Dark tones: no bands in the sky, the dark hull or the hatch that I could see.
+  Lantern glow: no lantern in any of these views, so not checked. A night scene would show it.
+  RAGGED EDGES on the bright reflection of the gun port on the wet deck in live_sunset, job37-ragged-reflection.jpg, enlarged one and a half times: the edges
+    are made of small steps and dots, and there is a small fainter copy beside it. Perhaps from the one ray a pixel. [guess] I didn't compare with three.
+  The new wood (job37-wood.jpg): deck gray and worn, dark seams, the sunny side warm and no longer glaring orange.
+- "Rays to the sea, no mesh" costs 162 ms of the frame in breeze.
