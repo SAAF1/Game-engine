@@ -2881,7 +2881,7 @@ fn off_breaker(card: u32) -> Thrown {
     } else {
         ahead = 1.45 + 0.4 * any;
         // The same lumps as in `boil`.
-        let much = smoothstep(0.3, 0.7, noise_at(along_it + 5.0, 0.45));
+        let much = smoothstep(0.3, 0.7, noise_at(along_it + 5.0, 0.4375));
         let hard = sqrt(now.high) * (0.4 + 0.6 * much);
         v = vec3(runs * mix(0.3, 0.9, chance(card, seed + 600.0, 2u)), hard * (2.0 + 5.5 * up * up), 2.4 * (chance(card, seed + 600.0, 1u) - 0.5));
         out.dense = select(1.0, 0.24, out.mist) * (0.3 + 0.7 * much) * (1.0 - smoothstep(1.3, 1.8, falls));

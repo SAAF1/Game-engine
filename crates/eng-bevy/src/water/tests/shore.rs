@@ -1,6 +1,7 @@
 //! Waves at a beach, measured in the picture.
 
 use super::*;
+use crate::water::NoSplashes;
 use eng_physics::{BodyKind, Layer, Shape};
 
 /// Metres it rises per metre, about as steep as the beach of the live scene.
@@ -319,4 +320,37 @@ fn foam_on_the_beach_has_a_white_edge_and_clear_gaps() {
     println!("light in a square metre: {clear}, {usual}, {white}. At the edge: {edge}");
     assert!(white > 5.0 * clear, "foam lies evenly over the beach");
     assert!(edge > 2.0 * usual, "the water's edge is not white while it climbs");
+}
+
+/// Where a wave falls over near the camera, mist and drops fly up, and the higher the wave the more. The air over it
+/// once was empty.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn mist_flies_off_waves_that_fall_over() {
+    let _alone = alone();
+    let thrown = |speed, quality| {
+        let mut studio = studio(&windy(speed));
+        studio.app.insert_resource(crate::look::Look { quality, ..default() });
+        let (mut covered, mut all) = (0, 0);
+        // A whole wave, because a fall takes less than a third of it.
+        for time in (0..12).map(|i| 30.0 + 0.6 * i as f64) {
+            studio.aim(DVec3::ZERO, DVec3::new(-3.0, 3.0, 0.0), Vec3::new(-1.0, -0.12, -0.5), 0.9, time);
+            let [with, without] = [false, true].map(|off| {
+                studio.app.insert_resource(NoSplashes(off));
+                studio.settle();
+                studio.photograph()
+            });
+            // It lightens dark water and dims the red light where nothing is drawn.
+            let changed = |a: f32, b: f32| (a - b).abs() > 0.25 * b.max(0.002);
+            covered += with.iter().zip(&without).filter(|(a, b)| (0..3).any(|i| changed(a.2[i], b.2[i]))).count();
+            all += with.len();
+        }
+        covered as f32 / all as f32
+    };
+    let (high, low, plain) = (thrown(20.0, Quality::Medium), thrown(5.0, Quality::Medium), thrown(20.0, Quality::Low));
+    println!("it covers {high} of the picture at 20 m/s and {low} at 5 m/s, and {plain} at low quality");
+    assert!(high > 0.007, "nothing flies off a wave that falls over");
+    assert!(low < 0.4 * high, "small waves throw as much as high ones");
+    // What is left there flies off crests in open water.
+    assert!(plain < 0.25 * high, "low quality pays for it too");
 }
