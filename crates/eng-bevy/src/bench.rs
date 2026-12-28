@@ -139,6 +139,9 @@ pub enum Part {
     W,
     /// The same with shadow maps for the light from above and each last step by itself.
     V,
+    /// No scene and no window: water of pieces that push on each other, 50,000 to 400,000 of them. See
+    /// [`crate::water::liquid::timing`].
+    X,
 }
 
 /// Rounds of a [`Part`].

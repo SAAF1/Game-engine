@@ -12,6 +12,7 @@ mod grid;
 mod held;
 mod hulls;
 mod kept;
+pub mod liquid;
 pub mod mirror;
 mod once;
 mod pools;
