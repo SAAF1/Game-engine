@@ -481,7 +481,8 @@ fn dress_cameras(
             camera.insert(ScreenSpaceAmbientOcclusion {
                 quality_level,
                 radius: cinema.file.corners.reach,
-                constant_object_thickness: cinema.file.corners.thickness,
+                // See `corners.wesl`.
+                constant_object_thickness: cinema.file.corners.thickness * if without.dry_corners { -1.0 } else { 1.0 },
             });
         }
         if step.haze {

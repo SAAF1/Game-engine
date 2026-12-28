@@ -741,3 +741,39 @@ fn water_and_smoothing_mean_the_same_alpha() {
     assert!(include_str!("smooth.wesl").contains("const RESTLESS: f32 = 2.0;"));
     assert!(include_str!("../water/water.wesl").contains("picture.color.a = select(1.0, 2.0, view.mip_bias < 0.0"));
 }
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn sky_without_corner_shading_changes_nothing() {
+    // Without smoothing over frames, which never takes two pictures alike.
+    let rail = |add: fn(&mut App)| {
+        let (mut app, target) = under(Light::Overcast, |choice| choice.rain = 0.0, Quality::Medium, add);
+        let floor = floor(&mut app, 0.4);
+        let world = app.world_mut();
+        world.entity_mut(floor).get_mut::<Transform>().unwrap().rotate_x(0.1);
+        let mesh = world.resource_mut::<Assets<Mesh>>().add(Cuboid::new(0.07, 1.6, 0.07));
+        let material = world.resource_mut::<Assets<StandardMaterial>>().add(Color::linear_rgb(0.4, 0.4, 0.4));
+        for i in 0..12 {
+            let at = Transform::from_xyz(0.2 * i as f32 - 1.1, 49.3, -2.0).with_rotation(Quat::from_rotation_z(0.2));
+            world.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), at));
+        }
+        view(&mut app, &target, Vec3::new(0.0, -0.3, -1.0))
+    };
+    let [without, everywhere, saving] = [
+        rail(|app| {
+            app.insert_resource(Without { smoothing: true, occlusion: true, ..default() });
+        }),
+        rail(|app| {
+            app.insert_resource(Without { smoothing: true, dry_corners: true, ..default() });
+        }),
+        rail(|app| {
+            app.insert_resource(Without { smoothing: true, ..default() });
+        }),
+    ];
+    let changed = |a: &Picture, b: &Picture, by: f32| {
+        a.iter().zip(b).filter(|(a, b)| (0..3).any(|i| (a[i] - b[i]).abs() > by * a[i].max(b[i]))).count()
+    };
+    let shaded = changed(&without, &everywhere, 0.02);
+    assert!(shaded > 1000, "hardly anything has corner shading here: {shaded} pixels");
+    assert_eq!(changed(&everywhere, &saving, 0.0), 0, "pixels changed");
+}
