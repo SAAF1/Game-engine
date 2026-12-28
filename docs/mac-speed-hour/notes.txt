@@ -1723,3 +1723,27 @@ Parts 5 to 8 need the outside screen unplugged to be what you asked for. I have 
 
 Job 84: THE SHIP'S FILE IS NOT MADE ANEW ON THIS MAC. That command needs seven npm packages that aren't here, and I may not download or install anything without the owner's yes. So job 84 runs with the ship of tools/mac-speed-test/newer, whose hatch edge is not solid yet: loose water can still run through it. That should matter for the look round the hatch, not for the spray or the camera.
 Simplest way: make it on your side and put detailed_ship.model.ron in tools/mac-speed-test/newer/detailed_ship/, as you did last night. test.sh copies it by itself with the next job.
+
+THE LOOP HAS STOPPED (14:30 UTC). The game's window opens on the owner's outside screen, on top of their work, and they don't want that. Nothing runs here until it can open on the Mac's own screen FROM THE START; moving it afterwards disturbs just as much.
+What I ask for: a choice in eng-view, for example --screen built-in, that places the window there when it is made (a window position on that monitor), and the same for full screen, where bench/pace.rs now says MonitorSelection::Primary. Best as the default on a Mac whenever the built-in screen is on. Then the owner can start the loop again.
+
+Job 84, both parts, exit 0, no swap, no slowing from heat. An outside screen (3840 x 2160 at 60 Hz) was the main one throughout.
+PART 1, port, second 70 (all 38 lines say 70 s). Middle of 2 rounds; the last three lines one round:
+                                          card       frame
+  everything                              24.27 ms   18.94 ms   (23.54 to 25.23; 18.18 to 19.84)
+  splashes on whole cards, as before      6.03 dearer   0.5 longer
+  without splashes and spray              3.47 less     1.2 shorter
+  without the sea                         8.15 less     4.7 shorter
+So the splashes went from about 9.5 ms of the card to about 3.5. The card is at 24.3 where job 82 had 30 to 30.7. The frame hardly moved: 18.94 against 18.9 in my run of job 82, which had the same two screens.
+"Without its front and the copy" was 0.25 and 3.45 in the two rounds, so one of them was disturbed.
+
+PART 2, deck camera. Pace: 39.3 a second, middle 24.6 ms, slowest 1 % from 33.6, worst single picture 884 ms; "frames never got steady in 20 s before this". The owner was using the Mac and the window was not the active one for all 61 s, so don't compare this.
+I filmed 40 s of it again and looked at stills half a second apart, and at six a second for 3 s. The last 23 s show the ship; see job84-deck-camera.jpg.
+  - No head is cut open, and the camera was in nobody's head.
+  - One head still comes close: at the right edge for about a second, about a quarter of the width. Whole, not cut.
+  - I saw nobody vanish in a way that disturbs.
+  - The camera still sways against the deck, less than before.
+  - For about the first 21 s after the window opened the film shows one still picture: sea with a large smooth grey hole in it and no ship. Then the ship is there at once. Probably loading, but a player would see it.
+
+NOT DONE: the two films of the big wave (stopped when the owner asked), and the ship's file (see the note before).
+Also still open: parts 5 to 8 of job 83 on the Mac's own screen.
