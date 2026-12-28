@@ -1,4 +1,5 @@
-job 59-four-ships-points
-commit 07b24899e4ad27b23bc984b646fa333740f6feab
-note Three savings for four ships and 400 men; the picture stays the same. Part r takes each one back and then all together, so a line below zero is what the new way saves. Each line has to be seen beside the four with everything on. Please also note the main thread: it was 11.5 ms in job 42 and 15.0 lately.
-scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test r
+job 60-loose-water-real-ship
+commit 532a0832638bc27dac11ffbf6afcf32c600b9c48
+note No window in both parts. Part 1 (y): the new water moving, now also inside the real ship in a storm; the last lines are the whole simulation with and without it. Part 2 (z): drawing the new water, new look (clear drops, foam as a net, stretch and spin). Compare part 2 with job 56, line by line, and please say which step of the drawing costs most.
+scenarios/seas_storm.scenario.ron --size 2560x1440 --minutes 4 --mac-test y
+scenarios/seas_storm.scenario.ron --size 2560x1440 --minutes 4 --mac-test z
