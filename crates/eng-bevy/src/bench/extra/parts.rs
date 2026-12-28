@@ -228,7 +228,6 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
                 change.loose = Some(LooseWater { coarser: true, ..LooseWater::drawn(true) });
             }),
             // The old guess is measured by a run of its own at the same moments: with it between the others only the moment showed.
-            ("everything again, as the great wave comes aboard", |_| {}),
         ],
         // Never drawn with a scene.
         Part::X | Part::Y | Part::Z => vec![],
