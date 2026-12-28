@@ -21,7 +21,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `pools.rs` | `Poured`: anything can pour water on a hull |
 | `aboard_film.wesl` | Wet planks, for materials that don't ask that themselves |
 | `aboard_surface.rs`, `aboard_surface.wesl` | Water that stands or runs on deck, as a surface with a height. It draws every `Held` of `eng_ocean::basin` found in `Loose` |
-| `beads/` | A trial, off: draws pieces of loose water that the processor moves as one skin. [README](beads/README.md) |
+| `beads/` | Off unless `--loose`: draws pieces of loose water that the processor moves as one skin. [README](beads/README.md) |
 | `liquid/`, `close_up/` | A trial, off unless `--close-up`: loose water near the eye as pieces that push on each other, on the graphics card. [README](liquid/README.md) |
 | `lace/` | The pattern of foam, and the script that made it from a picture |
 | `film.rs`, `film.wesl` | Wet planks, and what each bow throws up |
