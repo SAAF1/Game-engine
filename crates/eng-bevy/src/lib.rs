@@ -8,6 +8,7 @@
 //! | `cinema` | Sky and camera |
 //! | `character` | Characters |
 //! | `surface`, `drops` | Assets |
+//! | `smoke` | Sky and camera |
 
 pub mod ahead;
 pub mod bench;
@@ -34,6 +35,7 @@ pub mod shapes;
 pub mod shifted;
 pub mod show;
 pub mod skins;
+pub mod smoke;
 #[cfg(feature = "dev")]
 pub mod snapshot;
 pub mod stats;
@@ -107,6 +109,7 @@ impl PluginGroup for EnginePlugins {
             .add(surface::SurfacePlugin)
             .add(stats::StatsPlugin)
             .add(water::WaterPlugin)
+            .add(smoke::SmokePlugin)
             .add(character::CharacterPlugin)
     }
 }

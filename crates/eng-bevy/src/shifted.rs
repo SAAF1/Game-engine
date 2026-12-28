@@ -32,11 +32,12 @@ impl<S: SimApi> Shifted<S> {
 
     fn move_frame(&mut self) {
         self.frame = self.sim.frame().clone();
-        let Frame { objects, characters, projectiles, impacts, splashes, .. } = &mut self.frame;
+        let Frame { objects, characters, projectiles, impacts, splashes, blown, .. } = &mut self.frame;
         objects.iter_mut().chain(characters).for_each(|thing| thing.value.position += self.by);
         projectiles.iter_mut().for_each(|ball| ball.position += self.by);
         impacts.iter_mut().for_each(|impact| impact.point += self.by);
         splashes.iter_mut().for_each(|splash| splash.point += self.by);
+        blown.iter_mut().for_each(|blown| blown.place += self.by);
         self.flying.clear();
         self.flying.extend(self.sim.flying());
         self.flying.iter_mut().for_each(|piece| piece.place += self.by);

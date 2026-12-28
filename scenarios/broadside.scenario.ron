@@ -1,0 +1,47 @@
+#![enable(implicit_some)]
+// The ship of seas_breeze.scenario.ron fires one broadside to port, gun after gun, and then four guns to starboard.
+// The offsets are where the barrels of the detailed ship end.
+(
+    seed: 1,
+    duration: 100.0,
+    sea: "seas_breeze.sea.ron",
+    objects: [
+        // `push` stands in for her sails: it keeps her at about 4.5 m/s.
+        (name: "ship", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (119.225, 0.0, -154.497), rotation: (0.0, 0.9848077530122080, 0.0, 0.1736481776669304)), motion: (linear: (-1.88, 0.0, 5.17), angular: (0.0, 0.0, 0.0)), mass: 344723.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../out/detailed_ship/detailed_ship", push: (force: (0.0, 0.0, -18000.0), at: (-0.7, 0.411813, -0.286077), sails: (wind: 5.1, coefficient: 1.17, each: [(at: (-2.9, 6.8, 7.0), area: (30.9, 4.1, 16.9)), (at: (-1.5, 9.0, -14.2), area: (33.1, 12.5, 6.1)), (at: (-0.5, 6.7, -8.3), area: (6.5, 7.8, 35.0)), (at: (-0.5, 13.2, 2.0), area: (7.5, 7.1, 33.6)), (at: (-1.5, 8.4, -12.6), area: (29.8, 8.8, 7.5)), (at: (-0.5, 12.0, -8.5), area: (6.1, 6.2, 27.9)), (at: (-0.4, 18.1, 2.0), area: (3.7, 3.9, 17.7)), (at: (-0.4, 16.5, -8.4), area: (3.2, 3.0, 15.1))]), helm: (at: (0.0, 0.4, 13.0), force: 160000.0, foresight: 8.0, most: 30000.0, reach: 35.0, course: [(106, -117), (88, -70), (71, -23), (54, 24), (37, 71), (17, 127)]))),
+    ],
+    characters: [],
+    events: [
+        Smoke(at: 5.00, from: "ship", offset: (-3.55, 1.94, -8.57), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 5.30, from: "ship", offset: (-3.96, 1.91, -5.51), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 5.50, from: "ship", offset: (-3.97, 1.91, -2.5), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 5.95, from: "ship", offset: (-3.97, 1.91, 1.5), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 6.20, from: "ship", offset: (-3.95, 1.93, 4.51), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 6.65, from: "ship", offset: (-3.79, 1.95, 7.53), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 7.10, from: "ship", offset: (3.55, 1.94, -8.57), direction: (1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 7.35, from: "ship", offset: (3.96, 1.91, -5.51), direction: (1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 7.80, from: "ship", offset: (3.97, 1.91, -2.5), direction: (1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 8.05, from: "ship", offset: (3.97, 1.91, 1.5), direction: (1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+    ],
+    cameras: [
+        (name: "beside", follow: FollowPosition("ship"), position: (2.56, 3.2, 22.2), look_at: (5.6, 2.5, 2.0), fov_deg: 55.0),
+        (name: "near", follow: FollowPosition("ship"), position: (137.6, 4.0, 60.7), look_at: (0.0, 8.0, 0.0), fov_deg: 25.0),
+        (name: "far", follow: FollowPosition("ship"), position: (470.0, 6.0, 171.0), look_at: (0.0, 10.0, 0.0), fov_deg: 12.0),
+        (name: "deck", follow: FollowPosition("ship"), position: (3.0, 3.3, -5.3), look_at: (5.5, 2.6, 8.4), fov_deg: 65.0),
+        (name: "inside", follow: FollowPosition("ship"), position: (11.3, 2.5, 4.1), look_at: (0.0, 4.0, 8.0), fov_deg: 65.0),
+        (name: "wide", follow: FollowPosition("ship"), position: (45.0, 5.0, 45.0), look_at: (0.0, 7.0, 0.0), fov_deg: 50.0),
+    ],
+    shots: [
+        (at: 5.1, camera: "beside"),
+        (at: 5.3, camera: "beside"),
+        (at: 6.0, camera: "beside"),
+        (at: 8.0, camera: "near"),
+        (at: 8.0, camera: "far"),
+        (at: 6.5, camera: "deck"),
+        (at: 8.0, camera: "inside"),
+        (at: 15.0, camera: "near"),
+        (at: 35.0, camera: "near"),
+        (at: 95.0, camera: "near"),
+    ],
+    light: Sunset,
+    look: "../assets/looks/golden-left.look.ron",
+)

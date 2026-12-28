@@ -181,7 +181,7 @@ impl SimApi for FakeSim {
         let place = |name: &str| self.frame.objects.iter().find(|o| o.name == name).map(|o| o.value);
         for (number, event) in self.scenario.events.iter().enumerate() {
             let (at, from, offset, speed, radius, mass) = match event {
-                Event::Walk { .. } => continue,
+                Event::Walk { .. } | Event::Smoke { .. } => continue,
                 Event::Launch { at, from, offset, speed, radius, mass, .. }
                 | Event::LaunchAt { at, from, offset, speed, radius, mass, .. } => {
                     (at, from, offset, speed, radius, mass)
@@ -196,7 +196,7 @@ impl SimApi for FakeSim {
                     Event::LaunchAt { target, point, .. } => {
                         place(target).unwrap_or_default().point_to_world(*point) - position
                     }
-                    Event::Walk { .. } => continue,
+                    Event::Walk { .. } | Event::Smoke { .. } => continue,
                 };
                 let direction = aim.try_normalize().ok_or_else(|| match event {
                     Event::LaunchAt { target, .. } => load::no_aim(&self.path, number, *at, target),
@@ -207,9 +207,22 @@ impl SimApi for FakeSim {
                 self.shots.push((Projectile { id, position, radius: *radius }, velocity, *mass));
             }
         }
+        let blown = self.scenario.events.iter().filter_map(|event| {
+            let Event::Smoke { at, from, offset, direction, smoke } = event else { return None };
+            let source = place(from).filter(|_| (at / DT).round() as u64 == self.ticks)?;
+            Some(Blown {
+                time: self.ticks as f64 * DT,
+                place: source.point_to_world(*offset),
+                direction: source.rotation * direction.normalize(),
+                velocity: DVec3::ZERO,
+                smoke: *smoke,
+            })
+        });
+        let blown = blown.collect();
         self.ticks += 1;
         self.build_frame();
         self.frame.splashes = splashes;
+        self.frame.blown = blown;
         Ok(())
     }
 

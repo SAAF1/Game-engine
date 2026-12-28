@@ -262,6 +262,7 @@ impl<P: PhysicsApi> Runner<P> {
     fn start_events(&mut self) -> Result<(), SimError> {
         let due = |at: f64| (at / DT).round() as u64 == self.tick;
         let mut changed = vec![false; self.inputs.len()];
+        self.frame.blown.clear();
         // A jump is one push of a button; walking lasts until told otherwise.
         for (input, changed) in self.inputs.iter_mut().zip(&mut changed) {
             *changed = std::mem::take(&mut input.jump);
@@ -292,7 +293,7 @@ impl<P: PhysicsApi> Runner<P> {
                             aim(point - start, moving, *speed)
                                 .ok_or_else(|| load::no_aim(&self.path, number, *at, name))?
                         }
-                        Event::Walk { .. } => continue,
+                        Event::Walk { .. } | Event::Smoke { .. } => continue,
                     };
                     // A ball that starts in the side of what launched it would shove both away with a huge force.
                     let clear = self.physics.cast_ray(start, start + direction * (2.0 * radius), &[]);
@@ -331,6 +332,17 @@ impl<P: PhysicsApi> Runner<P> {
                         radius: *radius,
                         body: Some(ball),
                         meeting: Meeting::of_ball(*radius, *mass),
+                    });
+                }
+                Event::Smoke { at, from, offset, direction, smoke } if due(*at) => {
+                    let state = self.physics.body(self.bodies[self.object(from).ok_or(PhysicsError::NotFound)?])?;
+                    let place = state.pose.point_to_world(*offset);
+                    self.frame.blown.push(Blown {
+                        time: self.time(),
+                        place,
+                        direction: state.pose.rotation * direction.normalize(),
+                        velocity: state.motion.at(place, state.center_of_mass),
+                        smoke: *smoke,
                     });
                 }
                 _ => {}

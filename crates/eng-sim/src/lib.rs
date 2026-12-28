@@ -260,6 +260,56 @@ pub enum Event {
         radius: f64,
         mass: f64,
     },
+    /// Blows smoke out of object `from`, and fire with it if it is hot. `offset` and `direction` are in the space of
+    /// `from`, whose motion the smoke has at first. It pushes nothing.
+    Smoke {
+        at: f64,
+        from: String,
+        offset: DVec3,
+        direction: DVec3,
+        smoke: Smoke,
+    },
+}
+
+/// How smoke comes out of something, whatever that is.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Smoke {
+    /// Cubic metres that it fills thickly once it has slowed down. It goes on growing and gets thinner.
+    pub amount: f64,
+    /// Metres per second at which it comes out.
+    pub speed: f64,
+    /// Metres across of what it comes out of.
+    pub width: f64,
+    /// 0 is as cool as the air. Hotter smoke rises faster, and from about 0.3 it glows. 1 is burning powder.
+    #[serde(default)]
+    pub heat: f64,
+    /// Seconds for which it comes out.
+    #[serde(default = "a_moment")]
+    pub lasts: f64,
+    /// The share of red, green and blue light that it sends on.
+    #[serde(default = "white_smoke")]
+    pub color: [f32; 3],
+}
+
+fn a_moment() -> f64 {
+    0.05
+}
+
+fn white_smoke() -> [f32; 3] {
+    [0.93, 0.92, 0.9]
+}
+
+/// Smoke that something blew out, in the world. All that becomes of it follows from this, the wind and the time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Blown {
+    pub time: f64,
+    pub place: DVec3,
+    /// With length 1.
+    pub direction: DVec3,
+    /// Of what it came out of, m/s.
+    pub velocity: DVec3,
+    pub smoke: Smoke,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -357,6 +407,8 @@ pub struct Frame {
     pub projectiles: Vec<Projectile>,
     pub impacts: Vec<Impact>,
     pub splashes: Vec<Splash>,
+    /// What was blown out in this step.
+    pub blown: Vec<Blown>,
     /// What fell out of the world in this step, once each: 50 m below the lowest thing that can't move and, at sea,
     /// below calm water. Balls are gone then. Objects and people go on falling, and a game decides what to do.
     pub lost: Vec<Lost>,

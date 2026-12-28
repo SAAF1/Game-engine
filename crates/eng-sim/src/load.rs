@@ -134,9 +134,33 @@ impl Scenario {
                         }
                     }
                 }
+                Event::Smoke { at, from, offset, smoke, .. } => {
+                    has_step(*at).into_iter().for_each(|m| say("at", m));
+                    if !objects.contains(&from.as_str()) {
+                        say("from", missing("object", from, &objects));
+                    }
+                    if !offset.is_finite() {
+                        say("offset", "`offset` must be finite numbers".into());
+                    }
+                    for (field, number) in [("amount", smoke.amount), ("speed", smoke.speed), ("width", smoke.width)] {
+                        if !positive(number) {
+                            say(field, format!("`{field}` must be more than 0, not {number}"));
+                        }
+                    }
+                    for (field, number) in [("heat", smoke.heat), ("lasts", smoke.lasts)] {
+                        if !(number >= 0.0 && number.is_finite()) {
+                            say(field, format!("`{field}` must be at least 0, not {number}"));
+                        }
+                    }
+                    if !smoke.color.iter().all(|part| (0.0..=1.0).contains(part)) {
+                        say("color", format!("`color` must be shares from 0 to 1, not {:?}", smoke.color));
+                    }
+                }
             }
             match event {
-                Event::Launch { direction, .. } if direction.try_normalize().is_none() => {
+                Event::Launch { direction, .. } | Event::Smoke { direction, .. }
+                    if direction.try_normalize().is_none() =>
+                {
                     say("direction", "`direction` needs a length, such as (0.0, 0.0, -1.0)".into());
                 }
                 Event::LaunchAt { target, .. } if !objects.contains(&target.as_str()) => {

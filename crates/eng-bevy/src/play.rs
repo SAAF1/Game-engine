@@ -3,12 +3,13 @@
 use crate::{
     models::SceneStatus,
     scene::{CurrentFrame, Hit, Hits, SceneSet},
+    smoke::Smokes,
     water::LooseTrail,
 };
 use bevy::prelude::*;
 use eng_core::{DT, DVec3, Pose};
 use eng_physics::Stride;
-use eng_sim::{Frame, Named, Projectile, SimApi, SimError, Splash};
+use eng_sim::{Blown, Frame, Named, Projectile, SimApi, SimError, Splash};
 use std::{
     collections::{HashMap, VecDeque},
     path::PathBuf,
@@ -28,7 +29,13 @@ pub struct Player<S> {
 /// Where every object has been, one point every [`TRAIL_STEP`] seconds, oldest first. Recorded in the fixed
 /// steps, so it is the same however many pictures are drawn.
 #[derive(Resource, Clone, Default, PartialEq)]
-pub struct Trails(pub HashMap<String, VecDeque<TrailPoint>>, pub VecDeque<Splashed>, pub Path, pub LooseTrail);
+pub struct Trails(
+    pub HashMap<String, VecDeque<TrailPoint>>,
+    pub VecDeque<Splashed>,
+    pub Path,
+    pub LooseTrail,
+    pub VecDeque<Blown>,
+);
 
 /// Where everything was at every fixed step of the last [`PATH_STEPS`], oldest first, for what has to be worked out
 /// step by step beside the simulation.
@@ -111,6 +118,8 @@ impl Trails {
             let faintest = (0..self.1.len()).min_by(|a, b| shows(&self.1[*a]).total_cmp(&shows(&self.1[*b])));
             faintest.and_then(|i| self.1.remove(i));
         }
+        self.4.extend(&frame.blown);
+        self.4.retain(|old| old.time >= time - Smokes::LASTS);
         // Counted in whole steps, because adding up `DT` isn't exact.
         let every = (TRAIL_STEP / DT).round() as u64;
         if !((frame.time / DT).round() as u64).is_multiple_of(every) {
@@ -243,6 +252,7 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
         // Events, not motion: `Hits` and `Trails` collect them once per step.
         impacts: Vec::new(),
         splashes: Vec::new(),
+        blown: Vec::new(),
         lost: Vec::new(),
     }
 }

@@ -34,6 +34,7 @@ use crate::{
     look::{Look, Without, close_up, distance_to_person, sun_direction},
     models::{CameraCut, SceneStatus, check_status},
     scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneSet, to_render},
+    smoke::Smoky,
     surface::Wetness,
 };
 use bevy::{
@@ -512,6 +513,7 @@ fn dress_cameras(
             let (veil, drops, rings) = (!without.rain_veil, !without.rain_drops, !without.rain_rings);
             camera.insert(Rainy { sky, rotation, nits, sunlight, sun, detail, veil, drops, rings });
         }
+        camera.insert(Smoky { sky: sky.reflections.clone(), rotation, nits: scan.nits, sunlight, sun });
         if !without.wet_mirror && step.wet_mirror(look.quality) {
             let (sky, one_ray) = (sky.reflections.clone(), !without.one_mirror_ray);
             camera.insert(Gleam { sky, rotation, nits: scan.nits, sunlight, sun, one_ray });

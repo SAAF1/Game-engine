@@ -540,7 +540,7 @@ fn shots(scenario: &Scenario, flights: &[Flight]) -> ShotsReport {
         })
         .collect();
     ShotsReport {
-        planned: scenario.events.iter().filter(|e| !matches!(e, Event::Walk { .. })).count(),
+        planned: scenario.events.iter().filter(|e| matches!(e, Event::Launch { .. } | Event::LaunchAt { .. })).count(),
         launched: shots.len(),
         on_target: shots.iter().filter(|s| s.error_m.is_some_and(|error| error <= ON_TARGET)).count(),
         max_error_m: shots.iter().filter_map(|s| s.error_m).reduce(f64::max),
