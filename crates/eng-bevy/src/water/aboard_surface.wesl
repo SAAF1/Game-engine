@@ -45,6 +45,8 @@ struct Seen {
     @location(4) speed: vec2<f32>,
     /// How far the ship's inside reaches here, and how high her sides are.
     @location(5) rails: vec3<f32>,
+    /// How far a lump of tumbling water stands out here, -1 to 1.
+    @location(6) lump: f32,
 }
 
 /// See `pack` in `aboard.rs`.
@@ -54,7 +56,7 @@ fn unpacked(both: f32) -> vec2<f32> {
 }
 
 /// Seconds after which a pattern that the water carries along starts again, or it would be pulled out ever longer.
-const TURN: f32 = 0.9;
+const TURN: f32 = 0.5;
 
 /// How far the water has carried two patterns that take turns, and how much of the second one shows.
 fn carried(speed: vec2<f32>) -> array<vec3<f32>, 2> {
@@ -98,11 +100,13 @@ fn vertex(in: Corner) -> Seen {
         }
     }
     // Deep white water has lumps, a thin film has none.
-    let lumpy = 0.22 * smoothstep(0.15, 0.9, sum.z) * smoothstep(0.02, 0.25, sum.y);
+    let lumpy = 0.3 * smoothstep(0.2, 0.9, sum.z) * smoothstep(0.02, 0.25, sum.y);
+    var lump = 0.0;
     if lumpy > 0.0 {
         let p = in.position.xz;
         let high = heap(p, speed);
         sum.x += lumpy * high;
+        lump = 2.0 * high;
         slope += lumpy * (vec2(heap(p + vec2(0.05, 0.0), speed), heap(p + vec2(0.0, 0.05), speed)) - high) / 0.05;
     }
     var out: Seen;
@@ -112,7 +116,10 @@ fn vertex(in: Corner) -> Seen {
     out.slope = slope;
     out.deep = sum.yz;
     out.speed = speed;
-    out.rails = squares[deck.size.x * deck.size.y + u32(middle.y)].xyz;
+    out.lump = lump;
+    let row = clamp(i32(floor(at.y - 0.5)), 0, last.y - 1);
+    let rows = deck.size.x * deck.size.y + u32(row);
+    out.rails = mix(squares[rows].xyz, squares[rows + 1u].xyz, saturate(at.y - 0.5 - f32(row)));
     return out;
 }
 
@@ -145,18 +152,25 @@ fn fragment(in: Seen) -> @location(0) vec4<f32> {
     let steep = length(in.slope);
     let rim = (1.0 - smoothstep(0.008, 0.05, thin)) * (0.38 + 0.3 * min(fast, 1.5));
     let face = smoothstep(0.35, 0.9, steep) * smoothstep(0.3, 1.2, fast);
-    let amount = saturate(max(1.05 * in.deep.y, max(rim, 0.8 * face)));
+    // Between the lumps of a tumbling front one sees into the water.
+    // A thin sheet carries only threads.
+    let tumbles = in.deep.y * (0.95 + 0.45 * in.lump) * mix(0.42, 1.0, max(smoothstep(0.06, 0.3, in.deep.x), smoothstep(0.25, 0.8, steep)));
+    let amount = saturate(max(tumbles, max(rim, 0.8 * face)));
 
-    // Ripples and foam ride on the water.
+    // Ripples and foam ride on the water. A steep front has as much of them down its face as on level water.
     let runs = carried(in.speed);
+    let upward = in.speed / max(fast, 0.3);
+    let along = p + upward * in.place.y;
+    let long_x = dpdx(along) * finer;
+    let long_y = dpdy(along) * finer;
     var froth = Foam(0.0, 0.0, vec2(0.0));
     var ripples = vec4(0.0);
     for (var i = 0; i < 2; i++) {
-        let at = p - runs[i].xy + f32(i) * 13.7;
+        let at = along - runs[i].xy + f32(i) * 13.7;
         let share = runs[i].z;
-        let own = foam(at, amount, 0.0, dx, dy);
+        let own = foam(at, amount, 0.0, long_x, long_y);
         froth = Foam(froth.cover + share * own.cover, froth.thick + share * own.thick, froth.slope + share * own.slope);
-        ripples += share * (tile(1u, at, dx, dy) + 1.2 * tile(2u, at, dx, dy) + tile(3u, at, dx, dy));
+        ripples += share * (tile(1u, at, long_x, long_y) + 1.2 * tile(2u, at, long_x, long_y) + tile(3u, at, long_x, long_y));
     }
     let bubbles = saturate(froth.cover) * smoothstep(0.0, 0.006, thin);
     // A thin film lies as still as the planks do.
@@ -187,6 +201,9 @@ fn fragment(in: Seen) -> @location(0) vec4<f32> {
     let rough = sqrt(sqrt(sea.roughness * stirred + 2.0 * hidden + 1e-5));
     pbr.material.base_color = vec4(mix(color * hides, foam_color(froth.thick), bubbles), 1.0);
     pbr.material.perceptual_roughness = mix(rough, 0.95, bubbles);
+    // Little light reaches the hollows.
+    let hollow = mix(1.0, saturate(0.72 + 0.5 * in.lump), smoothstep(0.2, 0.8, in.deep.y));
+    pbr.diffuse_occlusion = vec3(hollow);
     let bell = mix(glint_shape(pbr.N, to_eye, rough), 1.0, bubbles);
     pbr.material.reflectance = vec3(0.354 * sqrt(bell));
     let square = max(dot(pbr.N, to_eye), 0.0001);
