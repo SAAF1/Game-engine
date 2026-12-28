@@ -687,7 +687,8 @@ Pictures: [`ship.jpg`](../../docs/pictures/2026-12-27-night/moon/ship.jpg), [`de
 - Tried without success: the ground's own formula for the film's reflection. It makes a dark film with a hard edge, because the sea's shader also turns its reflectance down for the sun's glitter.
 
 **Pieces, the truth of [One water](../../docs/specs/ONE-WATER.md): `eng_ocean::pieces`, wired to nothing.** What it does, its tests and its limits: [README of eng-ocean](../../crates/eng-ocean/README.md). The unfinished wiring of `lumps` stays in commit 05e891a5.
-- Tests 3, 6 (weight of still water only, no man) and 7 of the table pass. For 5, ten minutes give `6a4f6dd19fc1c4b4` on a server with an x86 processor: `cargo test -p eng-ocean --test pieces -- --include-ignored`. No Mac has run it yet.
-- Test 2 on that server, ms a step: 2.2 for 9,300 pieces in a tray, 5.8 for 60 m³ in a room (goal 5), 3.6 for four trays at once. The Mac hasn't timed it yet.
+- Tests 3, 6 (weight of still water only, no man) and 7 of the table pass. For 5, ten minutes give `da088a529e89c2aa` on a server with an x86 processor: `cargo test -p eng-ocean --test pieces -- --include-ignored`. No Mac has run that test yet; the four check numbers of `--mac-test y` were the same on both (job 52).
+- Test 2 on that server, ms a step: 2.4 for 9,400 pieces in a tray, 6.4 for 60 m³ in a room (goal 5), 2.5 to 2.7 for four trays at once. With cells of 25 cm and pieces of 4 l the room takes 3.3. A room also comes to rest with 30 steps a second, which halves it again.
+- Tried and left out: larger pieces deep down. Such rooms are only 3 to 4 cells deep, so few pieces would go, and coarse cells do the same without splitting and joining.
 - Found by a test: a hole let through only a third to two thirds of its water, for the still faces of the wall around it held it up. The dam's floor rubbed twice as much as planks do.
 - The dam is checked against Ritter's solution. The measurements of Martin and Moyce 1952 couldn't be read from here.

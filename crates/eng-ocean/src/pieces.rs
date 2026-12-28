@@ -93,6 +93,29 @@ pub struct Piece {
     pub rests: f32,
     /// Never used twice.
     pub id: u32,
+    /// Below [`Settings::most`], its own as long as it lives, and then another's.
+    pub slot: u32,
+    /// How it stretches and spins: how much faster water runs a metre further along x, y and z, 1/s. Alone in the air it
+    /// keeps what it had.
+    pub stretch: [Vec3; 3],
+}
+
+/// The water in a cell after a step.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Water {
+    /// In its middle.
+    pub speed: Vec3,
+    /// 1 is full. It can be a little more.
+    pub full: f32,
+    /// How surely it lies on something, 0 to 1.
+    pub rests: f32,
+    /// Where the surface above it is, metres from the low corner of the cells along the axis nearest to the pull, see
+    /// [`Tank::down`]. It counts all water right above and below it.
+    pub level: f32,
+    /// How white the pieces in it were, 0 to 1, and 0 without any.
+    pub air: f32,
+    /// Full, with nothing but full cells and walls at its six sides: no air is near.
+    pub deep: bool,
 }
 
 /// Water that comes in at once.
@@ -105,6 +128,8 @@ pub struct Put {
     /// Millilitres.
     pub amount: u32,
     pub air: f32,
+    /// How many seconds it has been coming for: that far along their way the pieces are spread. 0 for all at once.
+    pub over: f32,
 }
 
 /// What the water does to the box: newtons, and newton metres around the origin of its space.
@@ -151,6 +176,9 @@ struct Change {
     faces: [Vec4; 3],
     /// What its own depth presses with, m²/s².
     weight: f32,
+    /// Of the pieces in it: how much water, in parts of a cell, and that times how white it is.
+    water: f32,
+    white: f32,
 }
 
 const SPEED: usize = 0;
@@ -160,6 +188,8 @@ const TOUCHED: usize = 3;
 
 /// Less than this part of a cell doesn't count as water that stands or rests on other water.
 const THIN: f32 = 0.004;
+/// A cell this full has no surface in it. Water at rest is a few parts in a hundred off.
+const FULL: f32 = 0.9;
 
 const WALL: u8 = 1;
 const OUT: u8 = 2;
@@ -191,6 +221,8 @@ pub struct Tank {
     pressed: Vec<f32>,
     steps: u32,
     next: u32,
+    /// Slots that nobody has. The last one is given out first.
+    slots_left: Vec<u32>,
 
     // Room to work in. Nothing of it matters after a step.
     nodes: Vec<Node>,
@@ -279,6 +311,7 @@ impl Tank {
             pressed: vec![0.0; all],
             steps: 0,
             next: 0,
+            slots_left: (0..settings.most as u32).rev().collect(),
             nodes: vec![Node::default(); all],
             changes: vec![Change::default(); all],
             marks: vec![0; all / 64 + 2],
@@ -342,14 +375,16 @@ impl Tank {
             }
             let id = self.next;
             self.next = self.next.wrapping_add(1);
-            let part = |k: u32| 2.0 * random(id.wrapping_mul(3).wrapping_add(k)) - 1.0;
-            let place = put.place + put.half * Vec3::new(part(0), part(1), part(2)) - self.cells.corner;
+            let part = |k: u32| 2.0 * random(id.wrapping_mul(4).wrapping_add(k)) - 1.0;
+            let way = put.speed * put.over * 0.5 * (part(3) + 1.0);
+            let place = put.place + put.half * Vec3::new(part(0), part(1), part(2)) + way - self.cells.corner;
             // The first ones take what doesn't go into equal parts.
             let amount = put.amount / count + u32::from(n < put.amount % count);
             if self.cell(place).is_none_or(|cell| self.flags[cell] & (WALL | OUT) > 0) || !put.speed.is_finite() {
                 continue;
             }
-            self.pieces.push(Piece { place, speed: put.speed, amount, air: put.air, rests: 0.0, id });
+            let slot = self.slots_left.pop().expect("as many slots as pieces");
+            self.pieces.push(Piece { place, speed: put.speed, amount, air: put.air, id, slot, ..Piece::default() });
             came += amount;
         }
         self.book.shift(came.into(), Form::Sea, Form::Pieces);
@@ -359,24 +394,85 @@ impl Tank {
     /// The water at a place in the box's space, as the last step found it.
     pub fn at(&self, place: Vec3) -> Here {
         let Some(cell) = self.cell(place - self.cells.corner) else { return Here::default() };
-        let strides = self.cells.strides();
-        let stride = strides[self.down.0];
+        let (depth, _) = self.column(cell);
+        if depth == 0.0 {
+            return Here::default();
+        }
+        Here { depth, speed: self.speed(cell) }
+    }
+
+    /// How much water stands right above and below this cell, metres, and the lowest cell of it along that axis.
+    fn column(&self, cell: usize) -> (f32, usize) {
+        let stride = self.cells.strides()[self.down.0];
         // From here both ways until there is no water.
         let fill = |i: &usize| self.nodes[*i].fill;
         let wet = |i: &usize| *i < self.nodes.len() && fill(i) > THIN;
         let up = std::iter::successors(Some(cell), |i| Some(i + stride)).take_while(wet);
         let down = std::iter::successors(cell.checked_sub(stride), |i| i.checked_sub(stride)).take_while(wet);
-        let depth = up.chain(down).map(|i| least(fill(&i), 1.0)).sum::<f32>() * self.settings.cell;
-        if depth == 0.0 {
-            return Here::default();
+        let (mut sum, mut lowest) = (0.0, cell);
+        for i in up.chain(down) {
+            sum += least(fill(&i), 1.0);
+            lowest = lowest.min(i);
         }
-        let speed = std::array::from_fn(|axis| {
-            // Edges hold no water, so there is a next one.
-            let [a, b] = [&self.nodes[cell], &self.nodes[cell + strides[axis]]];
-            let mass = a.mass[axis] + b.mass[axis];
-            if mass > 0.0 { (a.speed[axis] * a.mass[axis] + b.speed[axis] * b.mass[axis]) / mass } else { 0.0 }
-        });
-        Here { depth, speed: Vec3::from_array(speed) }
+        (sum * self.settings.cell, lowest)
+    }
+
+    /// The axis nearest to the pull in the last step, and whether the pull is towards its low end.
+    pub fn down(&self) -> (usize, bool) {
+        self.down
+    }
+
+    /// What is in the cell with this number.
+    pub fn kind(&self, cell: usize) -> Kind {
+        match self.flags[cell] & (WALL | OUT) {
+            0 => Kind::Free,
+            WALL => Kind::Wall,
+            _ => Kind::Out,
+        }
+    }
+
+    /// The numbers of the cells that water was in or next to in the last step, upwards, and what is there. All others are
+    /// empty.
+    pub fn waters(&self) -> impl Iterator<Item = (usize, Water)> {
+        self.active.iter().map(|cell| (*cell as usize, self.water(*cell as usize)))
+    }
+
+    /// In the middle of a cell.
+    fn speed(&self, cell: usize) -> Vec3 {
+        let node = &self.nodes[cell];
+        let strides = self.cells.strides();
+        Vec3::from_array(std::array::from_fn(|axis| {
+            let Some(next) = self.nodes.get(cell + strides[axis]) else { return 0.0 };
+            let mass = node.mass[axis] + next.mass[axis];
+            if mass > 0.0 {
+                (node.speed[axis] * node.mass[axis] + next.speed[axis] * next.mass[axis]) / mass
+            } else {
+                0.0
+            }
+        }))
+    }
+
+    fn water(&self, cell: usize) -> Water {
+        let node = &self.nodes[cell];
+        let strides = self.cells.strides();
+        let (depth, lowest) = self.column(cell);
+        let (axis, low) = self.down;
+        let along = |cell: usize| (cell / strides[axis] % self.cells.count[axis]) as f32 * self.settings.cell;
+        let level = if low {
+            along(lowest) + depth
+        } else {
+            // It hangs from the other end.
+            let filled = (0..).map(|n| lowest + n * strides[axis]);
+            let wet = |i: &usize| self.nodes.get(*i).is_some_and(|node| node.fill > THIN);
+            along(lowest) + filled.take_while(wet).count() as f32 * self.settings.cell - depth
+        };
+        let change = &self.changes[cell];
+        let air = if change.water > 0.0 { change.white / change.water } else { 0.0 };
+        let shut = |i: usize| self.flags[i] & WALL > 0 || self.nodes[i].fill >= FULL;
+        let deep = node.fill >= FULL
+            && strides.iter().all(|stride| cell >= *stride && cell + stride < self.nodes.len())
+            && strides.iter().all(|stride| shut(cell - stride) && shut(cell + stride));
+        Water { speed: self.speed(cell), full: node.fill, rests: node.rests, level, air, deep }
     }
 
     /// The cell around a place that counts from the low corner.
