@@ -1,1 +1,2 @@
 shot 1, exit code 0, 11 s: scenarios/gun_show.scenario.ron --loose --fps 15 --light sunset --film quarter --start 8.8 --seconds 4 --quality medium --mirror --width 1280 --height 720
+shot 2, exit code 0, 10 s: scenarios/gun_show.scenario.ron --loose --fps 15 --light sunset --film above --start 13.8 --seconds 4.6 --quality medium --mirror --width 1280 --height 720
