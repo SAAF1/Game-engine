@@ -28,7 +28,7 @@ cd ~/ship-speed-hour/results-repo && git status --short && git fetch origin clau
 git show FETCH_HEAD:tools/mac-speed-test/loop.sh > ../loop.sh
 cd .. && nohup bash loop.sh ~/ship-speed-hour 120 > loop.log 2>&1 < /dev/null &
 ```
-`git status` must show nothing; commit and push what it shows first. Read `loop.sh` before you start it. The last number is how many minutes it runs: for a whole night write 600. It builds only commits of this project's own two working branches, stops when the minutes are over, and stops at once when the owner wants the Mac back (kill the `loop.sh` and `eng-view` that you started).
+`git status` must show nothing; commit and push what it shows first. Read `loop.sh` before you start it. The last number is how many minutes it runs: for a whole night write 600. It builds only commits of this project's own working branches (named at its top), stops when the minutes are over, and stops at once when the owner wants the Mac back (kill the `loop.sh` and `eng-view` that you started).
 
 ## 5. While it runs
 - Look at `loop.log` every minute or two. The first build takes the longest.
@@ -38,3 +38,11 @@ cd .. && nohup bash loop.sh ~/ship-speed-hour 120 > loop.log 2>&1 < /dev/null &
 
 ## 6. When it already runs and should run longer
 Wait until `loop.log` says that it waits for a job. Then stop the `loop.sh` that you started and start it again as in part 4 with the new number. Never run two at once: they would measure each other. The lid stays open and the charger in.
+
+## 7. Pictures
+The cloud machines have no graphics card: a film that takes this Mac seconds takes them twenty minutes. So a working branch can ask for pictures of its own newest commit in `tools/mac-speed-test/pictures.txt`:
+```
+pictures wet-1
+shot scenarios/storm_loose.scenario.ron --loose --film port --fps 1 --start 66 --seconds 8 --quality medium --mirror --width 1280 --height 720
+```
+The name must be new each time. No window opens, so the owner can go on working, only a little slower. At most 40 pictures a job, as `docs/mac-speed-hour/<name>/<shot>-….jpg` on `mac/speed-results`; `shots.txt` beside them holds the time each took and what went wrong. Ask for several variants at once. Measurements and pictures take turns.
