@@ -15,7 +15,7 @@ use crate::{
     shaders::ShaderProblems,
     stats::{MainThread, RenderThread},
     surface::{PlacesSeen, SurfaceNoise, WetPlaces},
-    water::{KeepEveryPixel, Overlay, SeaWork, WaterMirror},
+    water::{KeepEveryPixel, Loose, Overlay, SeaWork, WaterMirror},
 };
 use bevy::{
     core_pipeline::{Skybox, tonemapping::Tonemapping},
@@ -274,6 +274,8 @@ struct Health {
     /// Seconds in the scene.
     scene: f64,
     wet_places: usize,
+    /// Cubic metres of water on the decks of all ships.
+    aboard: f64,
 }
 
 /// While this exists, the cameras are done.
@@ -531,7 +533,7 @@ fn measure(
     mut occluded: MessageReader<WindowOccluded>,
     window: Single<&Window, With<PrimaryWindow>>,
     problems: Res<ShaderProblems>,
-    (mut again, now, wet): (Option<ResMut<PlayAgain>>, Res<CurrentFrame>, Res<WetPlaces>),
+    (mut again, now, wet, loose): (Option<ResMut<PlayAgain>>, Res<CurrentFrame>, Res<WetPlaces>, Option<Res<Loose>>),
     mut exit: MessageWriter<AppExit>,
 ) {
     let (extra, bench) = (&mut *extra, &mut *bench);
@@ -710,6 +712,7 @@ fn measure(
                 parts: card.map(|(parts, _)| parts),
                 scene: now.0.time,
                 wet_places: wet.count(),
+                aboard: loose.as_ref().map_or(0.0, |loose| loose.0.values().fold(0.0, |all, held| all + held.volume)),
             });
             finish(extra, bench, card, true, &problems.list());
         }
@@ -924,11 +927,12 @@ fn itself(extra: &Extra) -> String {
         PARTS.join(" | ")
     )
     .unwrap();
-    for Health { change, timed, faults, memory, parts, scene, wet_places } in &extra.health {
+    for Health { change, timed, faults, memory, parts, scene, wet_places, aboard } in &extra.health {
         let verdict = if *timed == 0 { "NOT VALID, the card gave no times. " } else { "" };
         let name = extra.changes[*change].name;
         let parts = parts.map(|parts| parts.map(|time| format!("{time:.2}")).join(" | ")).unwrap_or_default();
-        write!(text, "  {name}: {verdict}{parts}; {scene:.0} s, {wet_places} wet places; ").unwrap();
+        write!(text, "  {name}: {verdict}{parts}; {scene:.0} s, {wet_places} wet places, {aboard:.2} m³ on deck; ")
+            .unwrap();
         writeln!(text, "{timed} pictures timed ({faults}), {memory}").unwrap();
     }
     if let Some(Health { memory, .. }) = extra.health.last() {
