@@ -1,0 +1,230 @@
+//! Loose water: it is all still there, stays inside, lies level and does the same every time.
+
+use eng_core::{DQuat, Vec3};
+use eng_ocean::pieces::*;
+use std::collections::HashMap;
+
+const DT: f32 = 1.0 / 60.0;
+
+/// A closed box with so much room, its low corner at the origin.
+fn closed(settings: Settings, room: [usize; 3]) -> Tank {
+    let count = room.map(|count| count + 2);
+    let cells = Cells { count, corner: Vec3::splat(-settings.cell) };
+    Tank::new(settings, cells, |at| {
+        let edge = (0..3).any(|axis| at[axis] == 0 || at[axis] + 1 == count[axis]);
+        if edge { Kind::Wall } else { Kind::Free }
+    })
+}
+
+/// Fills a block between two corners.
+fn fill(tank: &mut Tank, low: Vec3, high: Vec3) -> i64 {
+    let size = high - low;
+    let amount = (size.x * size.y * size.z * 1e6) as u32;
+    let put = Put { place: 0.5 * (low + high), half: 0.5 * size, speed: Vec3::ZERO, amount, air: 0.0 };
+    tank.put(&put).into()
+}
+
+fn check_book(tank: &Tank, came: i64) {
+    let floating: i64 = tank.pieces().iter().map(|piece| i64::from(piece.amount)).sum();
+    let wet: i64 = tank.wet().iter().map(|wet| i64::from(*wet)).sum();
+    let book = tank.book();
+    assert_eq!((floating, wet), (book.has(Form::Pieces), book.has(Form::Wet)));
+    assert_eq!(floating + wet + book.has(Form::Gone), came);
+}
+
+#[test]
+fn it_comes_to_rest_level_and_none_is_lost() {
+    let mut tank = closed(Settings::default(), [20, 10, 15]);
+    let came = fill(&mut tank, Vec3::ZERO, Vec3::new(1.6, 1.8, 3.0));
+    for step in 0..1800 {
+        tank.step(&Felt::still(DQuat::IDENTITY), DT);
+        if step % 100 == 0 {
+            check_book(&tank, came);
+        }
+    }
+    check_book(&tank, came);
+    let weight = tank.push().force.y / (-9.81 * came as f64 * 1e-3 * 1.025);
+    let depths: Vec<f32> = (0..9).map(|i| tank.at(Vec3::new(0.3 + i as f32 * 0.4, 0.1, 1.5)).depth).collect();
+    assert!(depths.iter().all(|depth| (depth - 0.72).abs() < 0.02), "{depths:?}");
+    assert!((weight - 1.0).abs() < 0.05, "{weight}");
+}
+
+/// Ritter 1892, for thin water without friction: over the edge of a long lake of depth h that is let go run
+/// 8/27 h √(g h) for each metre of its width, and the front runs at 2 √(g h).
+#[test]
+fn a_dam_breaks_as_it_should() {
+    let (deep, lake) = (1.0, 8.0);
+    let mut tank = closed(Settings::default(), [100, 10, 5]);
+    fill(&mut tank, Vec3::ZERO, Vec3::new(lake, deep, 1.0));
+    let fast = (9.81 * deep).sqrt();
+    let seen = |tank: &Tank| {
+        let mut places: Vec<f32> = tank.pieces().iter().map(|piece| piece.place.x - 0.2 - lake).collect();
+        places.sort_by(f32::total_cmp);
+        let over = places.iter().filter(|x| **x > 0.0).count() as f32 * 0.002;
+        (places[places.len() * 998 / 1000], over)
+    };
+    for step in 1..=120 {
+        tank.step(&Felt::still(DQuat::IDENTITY), DT);
+        let time = step as f32 * DT;
+        let (front, over) = seen(&tank);
+        if step >= 20 {
+            // It needs a moment to begin, and a floor holds the thin front back.
+            let part = over / (8.0 / 27.0 * deep * fast * time);
+            assert!((0.88..1.05).contains(&part), "after {time} s {part} of the water that should have come");
+            assert!(front < 2.0 * fast * time, "after {time} s the front is at {front}");
+        }
+        if step == 120 {
+            assert!(front > 0.6 * 2.0 * fast * time, "the front is only at {front}");
+        }
+    }
+}
+
+/// To and fro by up to so many degrees, as a parabola: a sine differs by machine.
+fn rolled(step: u32, long: u32, degrees: f64) -> DQuat {
+    let at = f64::from(step % long) / f64::from(long) * 4.0;
+    let part = if at < 2.0 { at * (2.0 - at) } else { -(at - 2.0) * (4.0 - at) };
+    turned(part * degrees)
+}
+
+/// Around z.
+fn turned(degrees: f64) -> DQuat {
+    DQuat::from_rotation_z(degrees.to_radians())
+}
+
+/// Rolls for so many seconds and then lies still for half a minute.
+fn roll_and_rest(seconds: u32) -> Tank {
+    let mut tank = closed(Settings::default(), [20, 10, 10]);
+    let came = fill(&mut tank, Vec3::ZERO, Vec3::new(4.0, 0.6, 2.0));
+    for step in 0..seconds * 60 {
+        tank.step(&Felt::still(rolled(step, 420, 20.0)), DT);
+    }
+    check_book(&tank, came);
+    let still = Felt::still(DQuat::IDENTITY);
+    for _ in 0..1800 {
+        tank.step(&still, DT);
+    }
+    check_book(&tank, came);
+    let depths: Vec<f32> = (0..10).map(|i| tank.at(Vec3::new(0.2 + i as f32 * 0.4, 0.1, 1.1)).depth).collect();
+    assert!(depths.iter().all(|depth| (depth - 0.6).abs() < 0.02), "{depths:?}");
+    // What an eye would see.
+    let before: HashMap<_, _> = tank.pieces().iter().map(|piece| (piece.id, piece.place)).collect();
+    tank.step(&still, DT);
+    let mut moved: Vec<f32> =
+        tank.pieces().iter().map(|piece| (piece.place - before[&piece.id]).length() / DT).collect();
+    moved.sort_by(f32::total_cmp);
+    let [half, nearly] = [50, 99].map(|part| moved[moved.len() * part / 100]);
+    assert!(half < 0.005 && nearly < 0.03, "half of it moves at {half} m/s, one in a hundred at {nearly}");
+    tank
+}
+
+#[test]
+fn a_minute_of_rolling_loses_nothing_rests_again_and_is_always_the_same() {
+    assert_eq!(roll_and_rest(60).check(), roll_and_rest(60).check());
+}
+
+/// The number is the same on every machine: from a server with an x86 processor.
+#[test]
+#[ignore = "takes half a minute"]
+fn ten_minutes_of_rolling_lose_nothing_and_it_rests_again() {
+    assert_eq!(format!("{:016x}", roll_and_rest(600).check()), "6a4f6dd19fc1c4b4");
+}
+
+/// A room with a thin wall across it that has one hole, and an open side behind that. What is thrown at the wall gets
+/// through only there, and nobody finds water in a wall.
+#[test]
+fn water_goes_through_holes_but_not_through_walls() {
+    let count = [22, 12, 12];
+    let wall = |[x, y, z]: [usize; 3]| x == 11 && !(y == 3 && z == 6);
+    let kind = |at: [usize; 3]| match at {
+        [21, ..] => Kind::Out,
+        [0, ..] | [_, 0 | 11, _] | [.., 0 | 11] => Kind::Wall,
+        _ if wall(at) => Kind::Wall,
+        _ => Kind::Free,
+    };
+    let cell = Settings::default().cell;
+    let mut tank = Tank::new(Settings::default(), Cells { count, corner: Vec3::ZERO }, kind);
+    let (mut came, mut gone) = (0, 0);
+    for step in 0..1200 {
+        if step < 100 {
+            // As fast as anything that is thrown by a sea, in every direction.
+            let turn = turned(f64::from(step) * 37.0).as_quat();
+            let speed = turn * Vec3::new(40.0, 0.0, 13.0);
+            let put = Put { place: Vec3::new(1.0, 1.0, 1.2), half: Vec3::splat(0.6), speed, amount: 30_001, air: 0.5 };
+            came += i64::from(tank.put(&put));
+        }
+        tank.step(&Felt::still(DQuat::IDENTITY), DT);
+        for piece in tank.pieces() {
+            let at = (piece.place / cell).to_array().map(|x| x as usize);
+            assert!(kind(at) == Kind::Free, "{piece:?} is in cell {at:?}");
+        }
+        gone += tank.left().iter().map(|piece| i64::from(piece.amount)).sum::<i64>();
+        assert!(tank.left().iter().all(|piece| (piece.place.x / cell) as usize == 21));
+    }
+    assert!(came > 2_900_000 && gone > 100_000, "{came} ml came and {gone} left");
+    check_book(&tank, came - gone);
+    assert_eq!(tank.book().has(Form::Sea), gone - came);
+}
+
+/// Torricelli: through a square hole so far below the surface runs 0.6 A √(2 g h). One of a single cell lets less
+/// through, for its four pieces hardly fill it.
+#[test]
+fn a_hole_lets_through_what_it_should() {
+    for (side, least) in [(1, 0.6), (2, 0.8)] {
+        let count = [22, 12, 12];
+        let mut tank = Tank::new(Settings::default(), Cells { count, corner: Vec3::ZERO }, |[x, y, z]| {
+            let hole = (3..3 + side).contains(&y) && (6..6 + side).contains(&z);
+            let edge = y == 0 || y == 11 || z == 0 || z == 11 || x == 0;
+            if edge || x == 11 && !hole {
+                Kind::Wall
+            } else if x == 21 {
+                Kind::Out
+            } else {
+                Kind::Free
+            }
+        });
+        fill(&mut tank, Vec3::splat(0.2), Vec3::new(2.2, 1.2, 2.2));
+        let mut should = 0.0;
+        for _ in 0..180 {
+            tank.step(&Felt::still(DQuat::IDENTITY), DT);
+            let deep = tank.at(Vec3::new(1.0, 0.3, 1.0)).depth;
+            let wide = 0.2 * side as f32;
+            should += 0.6 * wide * wide * (2.0 * 9.81 * (deep - 0.4 - 0.5 * wide)).sqrt() * DT;
+        }
+        let inside: f32 = tank.pieces().iter().filter(|p| p.place.x < 2.2).map(|p| p.amount as f32 * 1e-6).sum();
+        let part = (4.0 - inside) / should;
+        assert!((least..1.2).contains(&part), "a hole {side} cells wide lets {part} of the water through");
+    }
+}
+
+#[test]
+fn it_lies_level_at_60_degrees_and_upside_down() {
+    let mut tank = closed(Settings::default(), [20, 15, 10]);
+    let came = fill(&mut tank, Vec3::ZERO, Vec3::new(4.0, 1.0, 2.0));
+    for degrees in [0.0, 60.0, 120.0, 180.0] {
+        let last = degrees - 60.0;
+        for step in 0..1800 {
+            let part = f64::from(step.min(300)) / 300.0;
+            tank.step(&Felt::still(turned(f64::max(last + part * 60.0, 0.0))), DT);
+        }
+        check_book(&tank, came);
+        let around = turned(degrees);
+        // Where the surface is along lines through the box that are the nearest to upright, and how high that is.
+        let tops: Vec<f32> = (2..13)
+            .filter_map(|i| {
+                let along = i as f32 * 0.2 + 0.1;
+                let on = match degrees as i32 {
+                    0 => Vec3::new(along, tank.at(Vec3::new(along, 0.1, 1.1)).depth, 0.0),
+                    180 => Vec3::new(along, 3.0 - tank.at(Vec3::new(along, 2.9, 1.1)).depth, 0.0),
+                    _ => Vec3::new(tank.at(Vec3::new(0.1, along, 1.1)).depth, along, 0.0),
+                };
+                // Lines that begin or end in a corner of the box don't count.
+                let whole = (0.4..3.6).contains(&on.x);
+                whole.then(|| (around * on.as_dvec3()).y as f32)
+            })
+            .collect();
+        let weight = (around * tank.push().force).y / (-9.81 * came as f64 * 1e-3 * 1.025);
+        assert!((weight - 1.0).abs() < 0.05, "at {degrees} degrees it weighs {weight}");
+        let middle = tops.iter().sum::<f32>() / tops.len() as f32;
+        assert!(tops.iter().all(|top| (top - middle).abs() < 0.02), "at {degrees} degrees: {tops:?}");
+    }
+}

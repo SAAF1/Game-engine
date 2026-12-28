@@ -50,7 +50,7 @@ We then built real loose water: pieces that push on each other (MLS-MPM on the g
 Looking right beats being exact, as long as nobody can tell and physics doesn't suffer.
 
 ## Read first, on the branch `claude/relaxed-mccarthy-flg182`
-`docs/specs/ONE-WATER.md` (our present plan: six forms of water. Is that one system, or the same hodge podge with nicer names?), `docs/specs/WATER-ABOARD.md`, your own `docs/research/round23/` and `docs/research/water-rendering-tricks.md`. Don't repeat those two: go past them, and correct them where the measurements above prove them wrong.
+`docs/specs/ONE-WATER.md` as of 8dcbbdd8 (our plan then: six forms of water. Is that one system, or the same hodge podge with nicer names?), `docs/specs/WATER-ABOARD.md`, your own `docs/research/round23/` and `docs/research/water-rendering-tricks.md`. Don't repeat those two: go past them, and correct them where the measurements above prove them wrong.
 
 ## How to work
 1. **Search widely.** Papers, talks, shipped games, demos with measured times on Apple chips, film effects, ship and dam engineering, weather, perception (what tells an eye "this is liquid"?).

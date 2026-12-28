@@ -116,6 +116,10 @@ struct Around {
     mean: vec3<f32>,
     counted: f32,
     squares: vec3<f32>,
+    /// What of `total` and `counted` shows the background, and what the solid things among the samples add up to.
+    through: vec2<f32>,
+    solid: vec3<f32>,
+    solids: f32,
     /// Depth, place and alpha of the nearest thing. The first sample is always near enough to count.
     nearest: f32,
     nearest_at: vec2<i32>,
@@ -140,13 +144,22 @@ fn add(
     @if(RAIN) light = mix(light, veil.light, behind);
     let color = to_tones(dim(light));
     let weight = sound * weights.x * weights.y;
-    (*around).sum += color * weight;
+    // A widened rope only covers part of its sample, see `thin.wesl`.
+    let covers = saturate(sample.a);
+    (*around).sum += color * weight * covers;
+    (*around).through.x += weight * (1.0 - covers);
     (*around).total += weight;
     // A thin dark rope whose color counts here but whose motion doesn't leaves a shadow beside it.
     let beside = far <= BESIDE;
     let near = select(0.0, sound * nears.x * nears.y, beside);
-    (*around).mean += color * near;
-    (*around).squares += color * color * near;
+    (*around).mean += color * near * covers;
+    (*around).squares += color * color * near * covers;
+    (*around).through.y += near * (1.0 - covers);
+    if sample.a > 0.99 {
+        let there = sound * nears.x * nears.y;
+        (*around).solid += color * there;
+        (*around).solids += there;
+    }
     (*around).counted += near;
     if depth > (*around).nearest && beside {
         (*around).nearest = depth;
@@ -226,6 +239,29 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     add(&around, own + vec2(0, 1), c.y, rain_last.x,
         vec2(weights_x.y, weights_y.z), vec2(nears_x.y, nears_y.z), far_x.y + far_y.z);
     add(&around, own + corner_at, corner_depth, rain_last.y, corner_weights, corner_nears, corner_far);
+    if around.through.x + around.through.y > 0.0 {
+        if around.solids <= 1e-6 {
+            // Ropes side by side. What is behind them shows farther away, above, below or beside.
+            for (var i = 0; i < 8 && around.solids < 2.0; i++) {
+                let far = select(2, 4, i > 3) * (1 - 2 * (i & 1));
+                let aside = select(vec2(0, far), vec2(far, 0), (i & 2) == 0);
+                let there = textureLoad(picture, clamp(own + aside, vec2(0), last), 0);
+                if there.a > 0.99 && !broken(there) {
+                    var light = there.rgb;
+                    @if(RAIN) light = mix(light, veil.light, max(rain_first.x, rain_last.x));
+                    around.solid += to_tones(dim(light));
+                    around.solids += 1.0;
+                }
+            }
+        }
+        var behind = around.mean / max(around.counted - around.through.y, 1e-9);
+        if around.solids > 0.0 {
+            behind = around.solid / around.solids;
+        }
+        around.sum += behind * around.through.x;
+        around.mean += behind * around.through.y;
+        around.squares += behind * behind * around.through.y;
+    }
     let nearest = around.nearest;
     let counted = max(around.counted, 1e-9);
     let mean = around.mean / counted;

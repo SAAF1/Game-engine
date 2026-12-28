@@ -2,9 +2,11 @@
 
 mod aboard;
 mod aboard_surface;
+pub mod beads;
 mod blows;
 mod breaker;
 mod chop;
+mod close_up;
 mod corners;
 mod film;
 mod floors;
@@ -76,6 +78,7 @@ use view_grid::{GridTerms, Spacings, TOO_ROUGH, ViewGrid};
 use wake::WakeTerm;
 
 pub use blows::Moments;
+pub use close_up::CloseUp;
 pub use held::{Below, Down, Loose};
 pub use pools::{Pour, Poured};
 pub use splash::{NoSplashes, Toss, Tossed};

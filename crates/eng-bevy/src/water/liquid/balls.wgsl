@@ -33,7 +33,7 @@ struct Ball {
 fn ball(@builtin(vertex_index) corner: u32, @builtin(instance_index) i: u32) -> Ball {
     let piece = pieces[i];
     let to = vec2(f32(corner & 1u), f32(corner >> 1u)) * 2.0 - 1.0;
-    let place = piece.place + (eye.right * to.x + eye.up * to.y) * eye.radius;
+    let place = piece.place + (eye.right * to.x + eye.up * to.y) * select(eye.radius, 0.0, piece.air < 0.0);
     // Paler the faster it is.
     let fast = clamp(length(piece.speed) / 6.0, 0.0, 1.0);
     let color = mix(vec3(0.02, 0.13, 0.22), vec3(0.55, 0.75, 0.82), fast);

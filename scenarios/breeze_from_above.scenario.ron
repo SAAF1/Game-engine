@@ -26,5 +26,5 @@
         (at: 30.0, camera: "man"),
     ],
     light: Overcast,
-    look: "../assets/looks/golden.look.ron",
+    look: "../assets/looks/golden-dry.look.ron",
 )
