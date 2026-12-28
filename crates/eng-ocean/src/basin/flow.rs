@@ -344,8 +344,9 @@ impl Line {
         for at in (0..long).step_by(WIDE) {
             self.change(at, short);
         }
-        for (depth, water) in self.depth[..count].iter_mut().zip(self.water.windows(2)) {
-            let comes = f64::from(water[0]) - f64::from(water[1]);
+        for ((depth, water), open) in self.depth[..count].iter_mut().zip(self.water.windows(2)).zip(&self.open[1..]) {
+            // What leaves through an opening is gone, also where the wall that it is in fills the next square.
+            let comes = (f64::from(water[0]) - f64::from(water[1])) * f64::from(*open);
             *depth += comes * part;
             *depth = if *depth > 0.0 { *depth } else { 0.0 };
         }
@@ -538,8 +539,10 @@ impl Line {
         let (after, before) = (*take(&self.push_after, at), *take(&self.push_before, at + 1));
         let (higher, later) = (*take(&self.higher, at), *take(&self.later, at));
         let [side, foam] = [&self.carries_side, &self.carries_foam].map(|list| [0, 1].map(|k| *take(list, at + k)));
+        let open = *take(&self.open, at + 1);
         let mut new = [&self.run, &self.side, &self.foam].map(|list| *take(list, at));
         for i in 0..WIDE {
+            let part = part * open[i];
             let press = 0.5 * (press[0][i] + press[1][i]);
             new[0][i] += (after[i] + before[i] - press * later[i] * higher[i]) * part;
             new[1][i] += (side[0][i] - side[1][i]) * part;

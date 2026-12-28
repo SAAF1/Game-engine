@@ -345,6 +345,33 @@ fn it_comes_in_over_the_edge_and_leaves_the_same_way() {
 }
 
 #[test]
+fn a_wall_with_openings_that_is_a_square_thick_keeps_nothing() {
+    let run = |thick: usize| {
+        let squares = squares(20 + thick, 5);
+        let mut floor = vec![0.0; squares.len()];
+        (0..5).for_each(|z| (20..20 + thick).for_each(|x| floor[squares.index(x, z)] = SOLID));
+        let edge =
+            |z: usize| Opening { square: squares.index(19, z), out: [1, 0], sill: 0.2, lid: f32::INFINITY, share: 1.0 };
+        let mut basin = Basin::new(squares, &floor, (0..5).map(edge).collect());
+        let mut all = Vec::new();
+        for step in 0..900 {
+            // First it comes in, then it runs out again.
+            let level = if step < 200 { 0.6 } else { -1.0 };
+            basin.step(&Felt::still(DQuat::IDENTITY), &[Outside { level, speed: [-1.0, 0.0], foam: 0.5 }; 5], DT);
+            let book = basin.book();
+            assert!((book.came - book.left - basin.volume()).abs() < 1e-9, "{book:?} {}", basin.volume());
+            all.push(basin.volume());
+        }
+        let held = shown(&basin, &floor);
+        assert!((0..squares.len()).all(|i| floor[i] < SOLID || held.steps[1][i].depth == 0.0));
+        all
+    };
+    let (thin, thick) = (run(0), run(1));
+    assert!(thin[199] > 1.0 && thin[899] < 0.8 * thin[199]);
+    assert!(thin.iter().zip(&thick).all(|(a, b)| (a - b).abs() < 1e-3), "the same with a wall as with the rim");
+}
+
+#[test]
 fn small_holes_drain_it_unless_the_water_outside_stands_as_high() {
     let still = Felt::still(DQuat::IDENTITY);
     let left = |level: f64| {

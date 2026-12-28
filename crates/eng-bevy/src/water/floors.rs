@@ -54,6 +54,9 @@ pub struct Shape {
     pub down: Vec<Option<usize>>,
     /// The middle of each of those, on the floor around it.
     pub hatches: Vec<Vec3>,
+    /// The holes at the height of the floor, and for each opening the number of the one that it is part of, if it is.
+    pub holes: Vec<Hole>,
+    pub hole: Vec<Option<usize>>,
 }
 
 impl Found {
@@ -209,7 +212,7 @@ impl Found {
         only_the_largest(&mut floor, squares);
         let (leads, hatches) = self.hatches(&mut floor, mask);
         let count = squares.count.map(|count| count as i32);
-        let (mut openings, mut down) = (Vec::new(), Vec::new());
+        let (mut openings, mut down, mut which) = (Vec::new(), Vec::new(), Vec::new());
         for square in (0..floor.len()).filter(|i| floor[*i] < SOLID) {
             let at = [(square % squares.count[0]) as i32, (square / squares.count[0]) as i32];
             for out in [[1, 0], [-1, 0], [0, 1], [0, -1_i32]] {
@@ -243,14 +246,18 @@ impl Found {
                 let side = f64::from(out[0]);
                 openings.extend(self.ports(square, out, floor[square], rail));
                 // One is a little wider than a square.
-                if holes.iter().any(|hole| hole.side == side && (hole.at.z as f32 - z).abs() <= SIZE) {
+                let at_hole = |hole: &Hole| hole.side == side && (hole.at.z as f32 - z).abs() <= SIZE;
+                if let Some(hole) = holes.iter().position(at_hole) {
                     let [high, share] = SCUPPER;
+                    which.resize(openings.len(), None);
+                    which.push(Some(hole));
                     openings.push(Opening { square, out, sill: floor[square], lid: floor[square] + high, share });
                 }
             }
         }
         down.resize(openings.len(), None);
-        Shape { squares, floor, openings, down, hatches }
+        which.resize(openings.len(), None);
+        Shape { squares, floor, openings, down, hatches, holes: holes.to_vec(), hole: which }
     }
 
     /// Takes stairways and open hatches out of the floor. Returns which one each square is part of, and their middles.
@@ -390,12 +397,13 @@ fn only_the_largest(floor: &mut [f32], squares: Squares) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
+    use eng_core::DVec3;
 
     /// A box of 6 by 10 m without a lid, 3 m high, with its floor at 2 m and a hole of 1 by 1.4 m in that. Port has a gap
     /// in its planks.
-    fn holder() -> Shape {
+    pub fn holder() -> Shape {
         let (low, high) = (Vec3::new(-3.0, 0.0, -5.0), Vec3::new(3.0, 3.0, 5.0));
         let vertices = (0..8).map(|i| {
             let part = |bit: u32| if i & bit > 0 { 1.0 } else { 0.0 };
@@ -426,7 +434,8 @@ mod tests {
             side(-3.0, [-1.0, 0.0], [2.7, 3.0]),
         ];
         sides.into_iter().flatten().for_each(|at| found.plank(at));
-        found.shape(&mask, &[])
+        let holes = [-4.0, 4.0].map(|z| Hole { at: DVec3::new(3.1, 2.03, z), side: 1.0, bulges: 0.0 });
+        found.shape(&mask, &holes)
     }
 
     #[test]
@@ -440,7 +449,11 @@ mod tests {
         let long = down.iter().map(|(opening, _)| opening.share).sum::<f32>() * SIZE;
         assert!((long - 4.8).abs() < 0.9, "{long} m");
         assert!(down.iter().all(|(opening, _)| opening.sill == 2.0));
-        let gaps: Vec<_> = shape.openings.iter().filter(|opening| opening.lid.is_finite()).collect();
+        let scuppers = shape.openings.iter().zip(&shape.hole).filter(|(_, hole)| hole.is_some());
+        assert!(scuppers.clone().count() >= 4 && scuppers.clone().all(|(o, _)| o.sill == 2.0 && o.out == [1, 0]));
+        let sides =
+            shape.openings.iter().zip(&shape.hole).filter(|(opening, hole)| opening.lid.is_finite() && hole.is_none());
+        let gaps: Vec<_> = sides.map(|(opening, _)| opening).collect();
         assert!(!gaps.is_empty() && gaps.iter().all(|gap| gap.out == [-1, 0]), "{gaps:?}");
         assert!(gaps.iter().all(|gap| (gap.sill - 2.2).abs() < 0.11 && (gap.lid - 2.7).abs() < 0.11), "{gaps:?}");
         let rails = shape.openings.iter().zip(&shape.down).filter(|(o, down)| o.lid.is_infinite() && down.is_none());

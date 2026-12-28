@@ -65,6 +65,13 @@ pub struct Piece {
     flares: f64,
 }
 
+#[cfg(test)]
+impl Piece {
+    pub fn at(middle: DVec3, outward: DVec3) -> Self {
+        Self { middle, outward, half: 1.0, rail: 1.0, flares: 0.0 }
+    }
+}
+
 /// A wave hit a hull.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Blow {
