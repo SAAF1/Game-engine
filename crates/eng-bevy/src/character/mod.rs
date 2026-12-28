@@ -13,6 +13,10 @@ mod person;
 mod surface;
 mod swatches;
 
+use crate::{
+    look::{Look, Quality},
+    models::choose_levels,
+};
 use bevy::{
     asset::embedded_asset,
     gltf::GltfMaterialExtras,
@@ -30,11 +34,13 @@ use surface::{Cloth, Eye, Hair, Skin, Strand};
 pub struct CharacterPlugin;
 
 /// How much work each man is. `Low` and `High` may change while he is on screen; `Plain` only before he is spawned.
+/// With a [`Look`], its quality chooses between those two whenever it changes.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CharacterDetail {
     /// Bevy's own material, for comparison.
     Plain,
-    /// For the Low tier and for men far away: no pores, threads, second shine or light through skin.
+    /// For the Low tier and for men far away: no pores, threads, second shine or light through skin,
+    /// and the fewest and thickest single hairs there are.
     Low,
     #[default]
     High,
@@ -87,13 +93,24 @@ impl Plugin for CharacterPlugin {
             ))
             .add_plugins((gaze::plugin, moves::plugin, person::plugin))
             .add_systems(Startup, surface::load_common)
-            .add_systems(Update, (dress, renew, retune, forget).chain());
+            .add_systems(Update, (follow_look, dress, renew, retune, forget).chain().before(choose_levels));
     }
 
     fn finish(&self, app: &mut App) {
         if app.is_plugin_added::<crate::shaders::DumpShaders>() {
             app.add_systems(Update, swatches::show);
         }
+    }
+}
+
+fn follow_look(look: Option<Res<Look>>, mut detail: ResMut<CharacterDetail>) {
+    if let Some(look) = look.filter(|look| look.is_changed())
+        && *detail != CharacterDetail::Plain
+    {
+        detail.set_if_neq(match look.quality {
+            Quality::Low => CharacterDetail::Low,
+            Quality::Medium => CharacterDetail::High,
+        });
     }
 }
 
