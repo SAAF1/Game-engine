@@ -1,0 +1,50 @@
+(
+    id: "pause",
+    title_key: "page.pause.title",
+    subtitle_key: Some("page.pause.subtitle"),
+    allow_back: true,
+    rows: [
+        (controls: [
+            (
+                id: "resume",
+                label_key: "control.pause.resume",
+                kind: Button(action: EmitEvent("resume_session")),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "open_save_load",
+                label_key: "control.nav.save_load",
+                kind: Button(action: OpenPage("save_load")),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "open_graphics",
+                label_key: "control.nav.graphics",
+                kind: Button(action: OpenPage("graphics")),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "open_sound",
+                label_key: "control.nav.sound",
+                kind: Button(action: OpenPage("sound")),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "open_controls",
+                label_key: "control.nav.controls",
+                kind: Button(action: OpenPage("controls")),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "return_main_menu",
+                label_key: "control.pause.return_main",
+                kind: Button(action: SwitchRoot("main_menu"), confirm_key: Some("confirm.return_main")),
+            ),
+        ]),
+    ],
+)

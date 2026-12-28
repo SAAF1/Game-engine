@@ -1,0 +1,57 @@
+(
+    id: "main_menu",
+    title_key: "page.main_menu.title",
+    subtitle_key: Some("page.main_menu.subtitle"),
+    allow_back: false,
+    rows: [
+        (controls: [
+            (
+                id: "start_session",
+                label_key: "control.main.start",
+                kind: Button(action: EmitEvent("start_session")),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "continue_session",
+                label_key: "control.main.continue",
+                kind: Button(action: EmitEvent("continue_session")),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "open_save_load",
+                label_key: "control.nav.save_load",
+                kind: Button(action: OpenPage("save_load")),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "open_graphics",
+                label_key: "control.nav.graphics",
+                kind: Button(action: OpenPage("graphics")),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "open_sound",
+                label_key: "control.nav.sound",
+                kind: Button(action: OpenPage("sound")),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "open_controls",
+                label_key: "control.nav.controls",
+                kind: Button(action: OpenPage("controls")),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "quit",
+                label_key: "control.main.quit",
+                kind: Button(action: EmitEvent("quit"), confirm_key: Some("confirm.quit")),
+            ),
+        ]),
+    ],
+)

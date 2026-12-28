@@ -1,0 +1,91 @@
+(
+    version: 1,
+    actions: [
+        (
+            id: "menu.up",
+            label_key: "binding.menu.up",
+            menu_command: Some(Up),
+            required_to_leave: false,
+            defaults: [Key("ArrowUp"), Gamepad("DPadUp")],
+        ),
+        (
+            id: "menu.down",
+            label_key: "binding.menu.down",
+            menu_command: Some(Down),
+            required_to_leave: false,
+            defaults: [Key("ArrowDown"), Gamepad("DPadDown")],
+        ),
+        (
+            id: "menu.left",
+            label_key: "binding.menu.left",
+            menu_command: Some(Left),
+            required_to_leave: false,
+            defaults: [Key("ArrowLeft"), Gamepad("DPadLeft")],
+        ),
+        (
+            id: "menu.right",
+            label_key: "binding.menu.right",
+            menu_command: Some(Right),
+            required_to_leave: false,
+            defaults: [Key("ArrowRight"), Gamepad("DPadRight")],
+        ),
+        (
+            id: "menu.accept",
+            label_key: "binding.menu.accept",
+            menu_command: Some(Accept),
+            required_to_leave: true,
+            defaults: [Key("Enter"), Gamepad("South")],
+        ),
+        (
+            id: "menu.back",
+            label_key: "binding.menu.back",
+            menu_command: Some(Back),
+            required_to_leave: true,
+            defaults: [Key("Escape"), Gamepad("East")],
+        ),
+        (
+            id: "menu.next_page",
+            label_key: "binding.menu.next_page",
+            menu_command: Some(NextPage),
+            required_to_leave: false,
+            defaults: [Key("KeyE"), Gamepad("RightShoulder")],
+        ),
+        (
+            id: "menu.prev_page",
+            label_key: "binding.menu.prev_page",
+            menu_command: Some(PrevPage),
+            required_to_leave: false,
+            defaults: [Key("KeyQ"), Gamepad("LeftShoulder")],
+        ),
+        (
+            id: "action.move_forward",
+            label_key: "binding.action.move_forward",
+            defaults: [Key("KeyW")],
+        ),
+        (
+            id: "action.move_back",
+            label_key: "binding.action.move_back",
+            defaults: [Key("KeyS")],
+        ),
+        (
+            id: "action.move_left",
+            label_key: "binding.action.move_left",
+            defaults: [Key("KeyA")],
+        ),
+        (
+            id: "action.move_right",
+            label_key: "binding.action.move_right",
+            defaults: [Key("KeyD")],
+        ),
+        (
+            id: "action.interact",
+            label_key: "binding.action.interact",
+            defaults: [Key("KeyF"), Gamepad("West")],
+        ),
+        (
+            id: "action.pause",
+            label_key: "binding.action.pause",
+            defaults: [Key("KeyP"), Gamepad("Start")],
+        ),
+    ],
+)

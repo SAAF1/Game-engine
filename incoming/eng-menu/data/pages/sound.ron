@@ -1,0 +1,62 @@
+(
+    id: "sound",
+    title_key: "page.sound.title",
+    tab_group: Some("settings"),
+    allow_back: true,
+    rows: [
+        (controls: [
+            (
+                id: "master_volume",
+                label_key: "setting.sound.master_volume",
+                kind: Slider(setting_id: "sound.master_volume"),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "effects_volume",
+                label_key: "setting.sound.effects_volume",
+                kind: Slider(setting_id: "sound.effects_volume"),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "music_volume",
+                label_key: "setting.sound.music_volume",
+                kind: Slider(setting_id: "sound.music_volume"),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "voice_volume",
+                label_key: "setting.sound.voice_volume",
+                kind: Slider(setting_id: "sound.voice_volume"),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "output_mode",
+                label_key: "setting.sound.output_mode",
+                kind: Choice(setting_id: "sound.output_mode"),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "mute_unfocused",
+                label_key: "setting.sound.mute_unfocused",
+                kind: Toggle(setting_id: "sound.mute_unfocused"),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "reset_settings",
+                label_key: "control.common.reset_defaults",
+                kind: Button(action: ResetSettings),
+            ),
+            (
+                id: "back",
+                label_key: "control.common.back",
+                kind: Button(action: Back),
+            ),
+        ]),
+    ],
+)

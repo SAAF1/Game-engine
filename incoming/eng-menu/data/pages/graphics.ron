@@ -1,0 +1,69 @@
+(
+    id: "graphics",
+    title_key: "page.graphics.title",
+    tab_group: Some("settings"),
+    allow_back: true,
+    rows: [
+        (controls: [
+            (
+                id: "display_mode",
+                label_key: "setting.graphics.display_mode",
+                kind: Choice(setting_id: "graphics.display_mode"),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "quality",
+                label_key: "setting.graphics.quality",
+                kind: Choice(setting_id: "graphics.quality"),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "resolution_scale",
+                label_key: "setting.graphics.resolution_scale",
+                kind: Slider(setting_id: "graphics.resolution_scale"),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "fov_deg",
+                label_key: "setting.graphics.fov_deg",
+                kind: Slider(setting_id: "graphics.fov_deg"),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "frame_limit",
+                label_key: "setting.graphics.frame_limit",
+                kind: Slider(setting_id: "graphics.frame_limit"),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "text_scale",
+                label_key: "setting.graphics.text_scale",
+                kind: Slider(setting_id: "graphics.text_scale"),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "vsync",
+                label_key: "setting.graphics.vsync",
+                kind: Toggle(setting_id: "graphics.vsync"),
+            ),
+        ]),
+        (controls: [
+            (
+                id: "reset_settings",
+                label_key: "control.common.reset_defaults",
+                kind: Button(action: ResetSettings, confirm_key: Some("confirm.reset_settings")),
+            ),
+            (
+                id: "back",
+                label_key: "control.common.back",
+                kind: Button(action: Back),
+            ),
+        ]),
+    ],
+)
