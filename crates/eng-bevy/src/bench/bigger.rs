@@ -1,10 +1,11 @@
 //! Makes a scene heavier, to find out what breaks first: every floating thing with a model of its own, larger, and with
 //! more people. Writes ordinary files, so that every program can play the result.
 
-use eng_assets::AssetManifest;
+use eng_assets::{AssetManifest, Hole, MaskMesh, Socket};
 use eng_core::{DVec3, Motion, Pose};
-use eng_physics::{BodyDesc, BodyKind, CharacterDesc, Layer, PhysicsApi, PhysicsError, Shape, World};
-use eng_sim::{Follow, Person, Scenario};
+use eng_ocean::{FloatColumn, HullFloat, Slices};
+use eng_physics::{BodyDesc, BodyKind, CharacterDesc, LadderDesc, Layer, PhysicsApi, PhysicsError, Shape, World};
+use eng_sim::{Follow, Helm, Loose, Object, Person, Push, Sail, Sails, Scenario};
 use std::path::{Path, PathBuf};
 
 #[derive(clap::Args, Clone, Copy, Debug, PartialEq)]
@@ -67,31 +68,14 @@ impl Bigger {
         for object in &mut scene.objects {
             object.body.pose.position = moved(object.body.pose.position);
         }
-        let (volume, turning) = (by.powi(3), by.powi(4));
         for (number, (i, model)) in ships.iter().enumerate() {
-            let object = &mut scene.objects[*i];
-            object.body.mass *= volume;
-            object.body.center_of_mass = object.body.center_of_mass.map(|at| at * by);
-            if let Some(push) = &mut object.push {
-                push.force *= volume;
-                push.at *= by;
-                for sail in push.sails.iter_mut().flat_map(|sails| &mut sails.each) {
-                    sail.at *= by;
-                    sail.area *= by * by;
-                }
-                if let Some(helm) = &mut push.helm {
-                    helm.at *= by;
-                    helm.force *= turning;
-                    helm.most *= turning;
-                    helm.reach *= by;
-                    helm.course.iter_mut().for_each(|(x, z)| (*x, *z) = (*x * by, *z * by));
-                }
-            }
+            enlarge_object(&mut scene.objects[*i], by);
             let people = &aboard[number];
             let more = self.people_each.saturating_sub(people.len());
             let floors = if more > 0 { floors(people) } else { Vec::new() };
             let name = format!("{number}");
             let (model, colliders) = copy(&file.with_file_name(format!("{model}.model.ron")), &name, by, &floors)?;
+            let object = &mut scene.objects[*i];
             object.model = Some(model);
             let pose = object.body.pose;
             let like = scene.characters.iter().find(|person| nearest(person.value.position / apart) == number);
@@ -120,6 +104,59 @@ impl Bigger {
         let result = file.with_file_name(format!("{name}.bigger.scenario.ron"));
         save(&result, &scene)?;
         Ok(result)
+    }
+}
+
+/// Makes everything a scenario says about a floating thing `by` times as large, but for its place and its model. Names
+/// every field, like [`enlarge`].
+fn enlarge_object(object: &mut Object, by: f64) {
+    let Object { name: _, body, float, model: _, ladders, push, loose } = object;
+    let (volume, turning) = (by.powi(3), by.powi(4));
+    let BodyDesc {
+        kind: _,
+        layer: _,
+        shape,
+        pose: _,
+        motion: _,
+        mass,
+        center_of_mass,
+        friction: _,
+        restitution: _,
+        continuous: _,
+    } = body;
+    stretch(shape, by);
+    *mass *= volume;
+    *center_of_mass = center_of_mass.map(|at| at * by);
+    float.iter_mut().for_each(|float| enlarge_float(float, by));
+    for LadderDesc { bottom, top, facing: _, width } in ladders {
+        *bottom *= by;
+        *top *= by;
+        *width *= by;
+    }
+    if let Some(Push { force, at, sails, helm }) = push {
+        *force *= volume;
+        *at *= by;
+        // The wind stays as it is.
+        if let Some(Sails { wind: _, coefficient: _, each }) = sails {
+            for Sail { at, area } in each {
+                *at *= by;
+                *area *= by * by;
+            }
+        }
+        if let Some(Helm { at, force, foresight: _, most, reach, course }) = helm {
+            *at *= by;
+            *force *= turning;
+            *most *= turning;
+            *reach *= by;
+            course.iter_mut().for_each(|(x, z)| (*x, *z) = (*x * by, *z * by));
+        }
+    }
+    // Neither the water itself nor how high it leaps depends on the size of what it runs about in.
+    if let Some(Loose { settings: _, above: _, holes }) = loose {
+        for Hole { middle, half } in holes {
+            *middle *= by as f32;
+            *half *= by as f32;
+        }
     }
 }
 
@@ -223,28 +260,70 @@ fn copy(manifest: &Path, name: &str, by: f64, floors: &[(DVec3, DVec3)]) -> Resu
             std::fs::copy(manifest.with_file_name(&other), to).map_err(|e| format!("{other}: {e}"))?;
         }
     }
-    let mut colliders = model.colliders.take().unwrap_or(Shape::Compound { parts: Vec::new() });
-    stretch(&mut colliders, by);
-    if let Shape::Compound { parts } = &mut colliders {
-        let slab = |(at, half): &(DVec3, DVec3)| {
-            (Pose { position: *at, ..Pose::IDENTITY }, Shape::Box { half: half.as_vec3() })
-        };
-        parts.extend(floors.iter().map(slab));
-    }
-    model.colliders = Some(colliders.clone());
-    model.center_of_mass = model.center_of_mass.map(|at| at * by);
-    for column in model.float.iter_mut().flat_map(|float| &mut float.columns) {
-        column.bottom *= by;
-        column.height *= by;
-        column.area *= by * by;
-    }
-    model.interior_mask.iter_mut().flat_map(|mask| &mut mask.vertices).for_each(|at| *at *= by as f32);
-    model.sockets.iter_mut().for_each(|socket| socket.pose.position *= by);
+    let colliders = enlarge(&mut model, by, floors);
     let stem = manifest.file_name().unwrap_or_default().to_string_lossy().replace(".model.ron", "");
     let folder = std::path::absolute(&folder).map_err(|e| e.to_string())?;
     let result = folder.join(&stem).display().to_string();
     save(&folder.join(format!("{stem}.model.ron")), &model)?;
     Ok((result, colliders))
+}
+
+fn enlarge_float(float: &mut HullFloat, by: f64) {
+    // The drags are for each second, whatever the size.
+    let HullFloat { columns, drag_vertical: _, drag_horizontal: _, slices } = float;
+    for FloatColumn { bottom, height, area } in columns {
+        *bottom *= by;
+        *height *= by;
+        *area *= by * by;
+    }
+    if let Some(Slices { bow, stern, count: _ }) = slices {
+        *bow *= by;
+        *stern *= by;
+    }
+}
+
+/// Makes everything about a model but its files `by` times as large and adds `floors`. Returns its collision shape. Names
+/// every field, without `..`, so that a new one doesn't compile until someone has thought about it here: a ship with one
+/// part left small turns over.
+fn enlarge(model: &mut AssetManifest, by: f64, floors: &[(DVec3, DVec3)]) -> Shape {
+    let AssetManifest {
+        // Files are made larger by themselves.
+        gltf_path: _,
+        gltf_path_astc: _,
+        // Shares of the picture.
+        lods: _,
+        colliders,
+        // Is in `colliders` once a model is loaded.
+        ground: _,
+        center_of_mass,
+        float,
+        interior_mask,
+        holes,
+        sockets,
+    } = model;
+    let small = by as f32;
+    let mut shape = colliders.take().unwrap_or(Shape::Compound { parts: Vec::new() });
+    stretch(&mut shape, by);
+    if let Shape::Compound { parts } = &mut shape {
+        let slab = |(at, half): &(DVec3, DVec3)| {
+            (Pose { position: *at, ..Pose::IDENTITY }, Shape::Box { half: half.as_vec3() })
+        };
+        parts.extend(floors.iter().map(slab));
+    }
+    *colliders = Some(shape.clone());
+    *center_of_mass = center_of_mass.map(|at| at * by);
+    float.iter_mut().for_each(|float| enlarge_float(float, by));
+    if let Some(MaskMesh { vertices, triangles: _ }) = interior_mask {
+        vertices.iter_mut().for_each(|at| *at *= small);
+    }
+    for Hole { middle, half } in holes {
+        *middle *= small;
+        *half *= small;
+    }
+    for Socket { name: _, pose } in sockets {
+        pose.position *= by;
+    }
+    shape
 }
 
 fn stretch(shape: &mut Shape, by: f64) {
@@ -299,13 +378,59 @@ fn save(file: &Path, what: &impl serde::Serialize) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eng_sim::SimApi;
+
+    /// A `.glb` file with this text and nothing to draw.
+    fn glb(text: &str) -> Vec<u8> {
+        let mut glb = [&b"glTF\x02\0\0\0"[..], &[0; 4], &(text.len() as u32).to_le_bytes(), b"JSON"].concat();
+        glb.extend([text.as_bytes(), b"\x04\0\0\0BIN\0abcd"].concat());
+        glb
+    }
+
+    #[test]
+    fn larger_ships_stay_upright_in_a_storm() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let temp = std::env::temp_dir().join(format!("bigger-{}", std::process::id()));
+        std::fs::create_dir_all(temp.join("ship")).unwrap();
+        let model = temp.join("ship/detailed_ship");
+        // The newest one in the repository. What is drawn doesn't matter here.
+        let newest = root.join("tools/mac-speed-test/newer/detailed_ship/detailed_ship.model.ron");
+        std::fs::copy(newest, model.with_extension("model.ron")).unwrap();
+        std::fs::write(model.with_extension("glb"), glb(r#"{"scenes":[],"nodes":[]}"#)).unwrap();
+        let mut scene = Scenario::load(&root.join("scenarios/battle_four_ships.scenario.ron")).unwrap();
+        scene.sea = scene.sea.map(|sea| root.join("scenarios").join(sea));
+        scene.characters.clear();
+        scene.events.clear();
+        for object in scene.objects.iter_mut().filter(|object| object.push.is_some()) {
+            object.model = Some(model.display().to_string());
+        }
+        let file = temp.join("battle.scenario.ron");
+        save(&file, &scene).unwrap();
+        let file = Bigger { own_models: true, stretch: 1.78, people_each: 0 }.write(&file).unwrap();
+        let mut sim = eng_sim::Sim::load(&file).unwrap();
+        std::fs::remove_dir_all(&temp).unwrap();
+        let mut most = 0.0_f64;
+        for step in 0..3600 {
+            sim.step().unwrap();
+            for (object, id) in scene.objects.iter().zip(sim.bodies()).filter(|(object, _)| object.push.is_some()) {
+                let up = sim.physics().body(*id).unwrap().pose.rotation * DVec3::Y;
+                let heel = up.angle_between(DVec3::Y).to_degrees();
+                assert!(
+                    heel < 20.0,
+                    "{} leans by {heel:.0} degrees at {:.1} s",
+                    object.name,
+                    f64::from(step) * eng_core::DT
+                );
+                most = most.max(heel);
+            }
+        }
+        assert!(most > 3.0, "the storm hardly moves them: {most:.1} degrees");
+    }
 
     #[test]
     fn a_larger_model_keeps_everything_but_its_size() {
         let nodes = r#"{"images":[{"uri":"../a.png"},{}],"scenes":[{"nodes":[1]}],"nodes":[{"name":"b"},{"children":[0],"translation":[1,2,3]}]}"#;
-        let mut glb = [&b"glTF\x02\0\0\0"[..], &[0; 4], &(nodes.len() as u32).to_le_bytes(), b"JSON"].concat();
-        glb.extend([nodes.as_bytes(), b"\x04\0\0\0BIN\0abcd"].concat());
-        let (large, needed) = larger(&glb, 2.0).unwrap();
+        let (large, needed) = larger(&glb(nodes), 2.0).unwrap();
         assert_eq!(needed, ["../a.png"]);
         assert_eq!(u32::from_le_bytes(large[8..12].try_into().unwrap()) as usize, large.len());
         assert!(large.ends_with(b"\x04\0\0\0BIN\0abcd"));
