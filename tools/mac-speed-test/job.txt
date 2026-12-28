@@ -1,12 +1,5 @@
-job 88-everything-to-watch
+job 88-the-wave-again
 commit 1612911100e506d4a9486de9b66a0ff505d20361
-note Thank you, your four tests settled it. This version does D: the window is made hidden and without a place (Goes and go in view.rs), moved in its second picture, checked with the real place that winit reports, and only then shown. If it isn't on the built-in screen it never shows and the program ends with an error; three pictures after it was shown it checks once more. So no window should stay on the outside screen even if this fails, and part 1 is the small test you asked for: the same version, only 5 seconds. If part 1 ends with that error, stop there and send its log. If it is right, please go straight on. The owner sits at the Mac and watches parts 2 to 6, a minute each, without a pause: 2 storm from outside, 3 the same storm from the deck, 4 the storm with the old water, 5 battle of four ships, 6 the same with 800 men on each ship. Then the speed tests run by themselves; in parts 7 to 9 please report the frame as well as the card for each line.
-scenarios/storm_loose.scenario.ron --loose --from 60 --camera outside --quality medium --mirror --size 2560x1440 --seconds 5 --pace
+note I see that job 87 ran after all, on the screen with 120 pictures a second. So this one only shows the storm again, with two faults of the wave mended, and measures nothing that 87 does. It opens its window your way D: hidden, moved, checked with the real place, then shown; if it isn't on the built-in screen it stays closed and the program ends with an error. Please say whether it opened there by itself, and how the window of job 87 got there.
 scenarios/storm_loose.scenario.ron --loose --from 60 --camera outside --quality medium --mirror --size 2560x1440 --seconds 60 --pace
 scenarios/storm_loose.scenario.ron --loose --from 60 --camera port --quality medium --mirror --size 2560x1440 --seconds 60 --pace
-scenarios/seas_storm.scenario.ron --from 20 --camera deck --quality medium --mirror --size 2560x1440 --seconds 60 --pace
-scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --mirror --size 2560x1440 --seconds 60 --pace
-scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --camera deck --quality medium --mirror --size 2560x1440 --seconds 60 --pace
-scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test x
-scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test x
-scenarios/storm_loose.scenario.ron --loose --from 66 --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test i
