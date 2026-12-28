@@ -2,7 +2,7 @@
 //! apart they fall, the thinner it is, until it tears.
 
 use super::{Moment, field::Field};
-use bevy::math::{UVec3, Vec3, Vec3Swizzles as _};
+use bevy::math::{UVec3, Vec3};
 use eng_ocean::pieces::Piece;
 
 /// Pieces farther apart than this don't hold together, metres.
@@ -158,8 +158,9 @@ mod tests {
         let of = |apart: f32| patch(&row(apart).nth(2).unwrap(), row(apart), Vec3::X);
         let near = of(0.3);
         assert!(near.across.x > 0.15, "it reaches half way to the next: {near:?}");
-        assert!(near.across.yz().length() < 1e-3 && near.holds > 0.9, "{near:?}");
-        assert!(of(0.45).across.x < near.across.x && of(0.6).holds == 0.0, "{:?}", of(0.45));
+        assert!(near.across.with_x(0.0).length() < 1e-3 && near.holds > 0.9, "{near:?}");
+        let far = of(0.5);
+        assert!(far.across.x < 0.6 * near.across.x && far.holds < 0.6 && of(0.6).holds == 0.0, "{far:?}");
     }
 
     #[test]
