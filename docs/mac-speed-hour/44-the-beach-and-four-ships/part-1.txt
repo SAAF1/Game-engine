@@ -1,0 +1,87 @@
+Benchmark 3
+scene: target_storm.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Sunset, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+
+everything was drawn once before measuring: 52 s
+
+camera behind, everything on, 2560 x 1440. What each part costs:
+  everything: frame 22.9 ms, graphics card 22.90 ms
+  without the sea: 11.93 ms of the graphics card, 11.3 ms of the frame
+  water of one color: NOT MEASURED, its shaders weren't ready
+  everything: NOT MEASURED, its shaders weren't ready
+  water without any light: NOT MEASURED, its shaders weren't ready
+  everything: NOT MEASURED, its shaders weren't ready
+
+In the middle of 1 rounds (lowest to highest):
+  everything: graphics card 24.24 ms (22.90 to 24.24)  frame 23.36 ms (22.91 to 23.36)
+  without the sea: graphics card 11.93 ms (11.93 to 11.93)  frame 11.32 ms (11.32 to 11.32)
+  water of one color: NOT MEASURED
+  water without any light: NOT MEASURED
+  water without the mirrored sky: NOT MEASURED
+  water without shadows on it: NOT MEASURED
+  water without mirrored ships: NOT MEASURED
+  water without small waves: NOT MEASURED
+  water without foam's pattern: NOT MEASURED
+  water with foam of one age: NOT MEASURED
+  water without wakes: NOT MEASURED
+  water without gusts and ragged foam at hulls: NOT MEASURED
+  water without the finest ripples near the eye: NOT MEASURED
+  water that isn't left out inside ships: NOT MEASURED
+  water without shine through crests: NOT MEASURED
+  with the whole of each wake looked at: NOT MEASURED
+  water without air before it: NOT MEASURED
+  waves standing still: NOT MEASURED
+  without corner shading: NOT MEASURED
+
+Everything, first: 22.90 ms of the graphics card, 22.9 ms of the frame. Last: 24.24 ms of the graphics card, 23.4 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 23.36 | 5.80 | 22.78 | 24.24 | 3.88 | 2.16 | 0.79 | 14.43 | 2.70 | 2560 x 1440 | 1 men move
+  without the sea: 11.81 | 5.16 | 11.15 | 11.64 | 3.20 | 0.32 | 0.94 | 4.60 | 2.57 | 2560 x 1440 | 1 men move
+  water of one color: - | 6.29 | 15.32 | - | - | - | - | - | - | - | 1 men move
+  water without any light: - | - | - | - | - | - | - | - | - | - | 0 men move
+  water without the mirrored sky: - | - | - | - | - | - | - | - | - | - | 0 men move
+  water without shadows on it: - | - | - | - | - | - | - | - | - | - | 0 men move
+  water without mirrored ships: - | - | - | - | - | - | - | - | - | - | 0 men move
+  water without small waves: - | - | - | - | - | - | - | - | - | - | 0 men move
+  water without foam's pattern: - | - | - | - | - | - | - | - | - | - | 0 men move
+  water with foam of one age: - | - | - | - | - | - | - | - | - | - | 0 men move
+  water without wakes: - | - | - | - | - | - | - | - | - | - | 0 men move
+  water without gusts and ragged foam at hulls: - | - | - | - | - | - | - | - | - | - | 0 men move
+  water without the finest ripples near the eye: - | - | - | - | - | - | - | - | - | - | 0 men move
+  water that isn't left out inside ships: - | - | - | - | - | - | - | - | - | - | 0 men move
+  water without shine through crests: - | - | - | - | - | - | - | - | - | - | 0 men move
+  with the whole of each wake looked at: - | - | - | - | - | - | - | - | - | - | 0 men move
+  water without air before it: - | - | - | - | - | - | - | - | - | - | 0 men move
+  waves standing still: - | - | - | - | - | - | - | - | - | - | 0 men move
+  without corner shading: - | - | - | - | - | - | - | - | - | - | 0 men move
+
+Whether the card did its work, after each line, in the order measured:
+  everything: 63 pictures timed (65 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1080 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  without the sea: 124 pictures timed (125 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1071 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 68%
+  everything: 59 pictures timed (61 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1080 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  water of one color: 80 pictures timed (82 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1082 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+
+part 1, exit code 0, run as ./eng-view, ended 21:16:06
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 [2m2026-12-28T02:16:06.642220Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(507608205824)
+   1 [2m2026-12-28T02:13:05.045729Z[0m [31mERROR[0m [2mbevy_render::render_resource::pipeline_cache[0m[2m:[0m failed to process shader error:
+   1 [2m2026-12-28T02:11:50.222838Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+System-wide memory free percentage: 75%
