@@ -73,7 +73,7 @@ const GLOWS: f64 = 0.3;
 /// Seconds after which air has taken smoke along.
 const TAKEN: f64 = 0.8;
 /// How fast smoke mixes with the air around it, m²/s.
-const MIXES: f64 = 0.8;
+const MIXES: f64 = 0.35;
 
 /// From 0 to 1, always the same for the same numbers.
 fn random(seed: u64, i: u32, which: u32) -> f64 {
@@ -161,11 +161,11 @@ fn puffs(blown: &Blown, wind: DVec3, now: f64, origin: &Origin, into: &mut Vec<P
         let (up, around) = (own(4) * 2.0 - 1.0, own(5) * f64::from(TAU));
         let level = (1.0 - up * up).sqrt();
         let wander =
-            DVec3::new(level * around.cos(), 0.6 * up, level * around.sin()) * 0.8 * (2.0 * MIXES * age).sqrt();
+            DVec3::new(level * around.cos(), 0.6 * up, level * around.sin()) * 1.5 * (2.0 * MIXES * age).sqrt();
         let rises = smoke.heat * (0.25 + 0.35 * own(6)) * 14.0 * (1.0 - (-age / 14.0).exp());
         // Wind is weaker near the sea.
         let height = (blown.place.y + rises).clamp(0.5, 20.0);
-        let wind = wind * (0.72 + 0.12 * (height / 10.0).ln() + 0.08 * own(7));
+        let wind = wind * (0.72 + 0.12 * (height / 10.0).ln() + 0.18 * own(7));
         let mut place = blown.place + blown.direction * far * gone + aside + wander + DVec3::Y * rises;
         place += drift(blown.velocity, wind, age);
         let step = 14.0 + 49.0 * age / (age + 9.0);
@@ -252,4 +252,78 @@ fn spread(
     let shows = |flash: &Flash| flash.candelas.x / (flash.place.distance_squared(eye) + 100.0);
     flashes.sort_by(|a, b| shows(b).total_cmp(&shows(a)));
     flashes.truncate(flashes::MOST);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+    use eng_sim::Smoke;
+
+    fn blown(time: f64, x: f64, heat: f64) -> Blown {
+        let smoke = Smoke { amount: 60.0, speed: 90.0, width: 0.3, heat, lasts: 0.05, color: [0.9; 3] };
+        Blown { time, place: DVec3::new(x, 2.0, 0.0), direction: DVec3::X, velocity: DVec3::ZERO, smoke }
+    }
+
+    fn world(all: Vec<Blown>) -> World {
+        let mut world = World::new();
+        world.insert_resource(Smokes([("test".into(), all)].into_iter().collect()));
+        world.init_resource::<NoSmoke>();
+        world.init_resource::<CurrentFrame>();
+        world.init_resource::<Eye>();
+        world.init_resource::<Origin>();
+        world.init_resource::<Puffs>();
+        world
+    }
+
+    fn at(world: &mut World, time: f64) -> Puffs {
+        world.resource_mut::<CurrentFrame>().0.time = time;
+        world.run_system_once(spread).unwrap();
+        world.resource::<Puffs>().clone()
+    }
+
+    #[test]
+    fn a_moment_looks_the_same_after_a_jump() {
+        let all = vec![blown(1.0, 0.0, 1.0), blown(1.4, 5.0, 1.0)];
+        let mut played = world(all.clone());
+        for step in 0..200 {
+            at(&mut played, f64::from(step) * 0.05);
+        }
+        at(&mut played, 60.0);
+        for time in [1.1, 2.0, 9.0] {
+            let (before, after) = (at(&mut played, time), at(&mut world(all.clone()), time));
+            assert!(!before.puffs.is_empty() && before.puffs == after.puffs && before.flashes == after.flashes);
+        }
+    }
+
+    #[test]
+    fn smoke_comes_and_goes() {
+        let mut world = world(vec![blown(1.0, 0.0, 1.0)]);
+        assert!(at(&mut world, 0.9).puffs.is_empty());
+        let (early, late) = (at(&mut world, 4.0).puffs, at(&mut world, 60.0).puffs);
+        let most = |puffs: &[Puff]| puffs.iter().map(|puff| puff.thick).fold(0.0, f32::max);
+        assert!(most(&late) > 0.0 && most(&late) < 0.1 * most(&early), "{} {}", most(&early), most(&late));
+        assert!(at(&mut world, 1.0 + Smokes::LASTS).puffs.is_empty());
+        world.resource_mut::<NoSmoke>().0 = true;
+        assert!(at(&mut world, 4.0).puffs.is_empty());
+    }
+
+    #[test]
+    fn only_fire_flashes_and_the_strongest_count() {
+        assert!(at(&mut world(vec![blown(1.0, 0.0, 0.0)]), 1.03).flashes.is_empty());
+        let mut many = world((0..40).map(|i| blown(1.0, f64::from(i) * 30.0, 1.0)).collect());
+        let flashes = at(&mut many, 1.03).flashes;
+        assert_eq!(flashes.len(), flashes::MOST);
+        assert!(flashes.iter().all(|flash| flash.place.x < 30.0 * 16.0), "the near ones");
+        assert!(at(&mut many, 2.0).flashes.is_empty());
+    }
+
+    #[test]
+    fn wind_takes_it_along() {
+        let (wind, long) = (DVec3::new(0.0, 0.0, 5.0), 40.0);
+        let moved = drift(DVec3::ZERO, wind, long);
+        assert!(moved.z > 190.0 && moved.z < 200.0, "{moved}");
+        // It leaves a moving source behind.
+        assert!(drift(wind, DVec3::ZERO, long).z < 5.0);
+    }
 }

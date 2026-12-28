@@ -206,15 +206,16 @@ fn puff(in: Card) -> @location(0) vec4<f32> {
     let middle = 1.0 / in.clip.w;
     let solid = far_at(stands_for(vec2<i32>(in.clip.xy)));
     let shown = clamp((min(middle + half, solid) - max(middle - half, 0.3)) / (2.0 * half), 0.0, 1.0);
-    let thick = puff.thick * cover * shown * smoothstep(0.2, 1.2, middle);
-    let covered = 1.0 - exp(-thick);
-
     // Squared, or the billows hardly show: the stored light has been scattered too often.
     let from_ahead = stored.ahead.rgb / max(cover, 0.02);
     let from_behind = stored.behind.rgb / max(cover, 0.02);
     // The light from in front was stored without any billows. Where little light gets in from the sides is a crease.
     let sides = 0.25 * (from_ahead.x + from_ahead.y + from_behind.x + from_behind.y);
     let open = min(1.35 * sides, 1.0);
+    // Thin smoke is torn: there is more of it where the billows were.
+    let torn = mix(3.0 * open * open * open, 1.0, saturate(puff.thick));
+    let thick = puff.thick * cover * torn * shown * smoothstep(0.2, 1.2, middle);
+    let covered = 1.0 - exp(-thick);
     let plus = 0.72 * vec3(from_ahead.xy * from_ahead.xy, open * open * sqrt(open));
     let minus = 0.72 * from_behind * from_behind;
     let all = dot(plus + minus, vec3(1.0 / 6.0));

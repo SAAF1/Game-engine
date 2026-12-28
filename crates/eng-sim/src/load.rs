@@ -515,6 +515,26 @@ mod tests {
     }
 
     #[test]
+    fn smoke_needs_a_source_a_way_and_sizes() {
+        let with = |from: &str, x: &str, smoke: &str| {
+            format!(
+                "events: [Smoke(at: 1.0, from: \"{from}\", offset: (0.0, 1.5, 0.0), direction: ({x}, 0.0, 0.0), smoke: ({smoke})),"
+            )
+        };
+        let sizes = "amount: 9.0, speed: 9.0, width: 0.1";
+        for (from, x, smoke, expected) in [
+            ("nobody", "1.0", sizes.to_string(), "nobody"),
+            ("raft", "0.0", sizes.to_string(), "`direction` needs a length"),
+            ("raft", "1.0", "amount: 0.0, speed: 9.0, width: 0.1".into(), "`amount` must be more than 0"),
+            ("raft", "1.0", format!("{sizes}, heat: -1.0"), "`heat` must be at least 0"),
+            ("raft", "1.0", format!("{sizes}, color: (2.0, 0.0, 0.0)"), "`color` must be shares from 0 to 1"),
+        ] {
+            let error = broken("events: [", &with(from, x, &smoke));
+            assert!(error.contains(expected), "{error}");
+        }
+    }
+
+    #[test]
     fn a_lamp_needs_a_place_and_light() {
         let with = |lamp: &str| format!("lamps: [(name: \"mast\", {lamp})],\n    shots: [");
         for (lamp, expected) in [
