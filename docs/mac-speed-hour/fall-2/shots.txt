@@ -1,0 +1,1 @@
+shot 1, exit code 0, 18 s: scenarios/storm_loose_edge.scenario.ron --loose --no-splashes --look assets/looks/golden-dry.look.ron --film port --fps 4 --start 67 --seconds 2 --quality medium --mirror --width 1280 --height 720
