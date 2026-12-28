@@ -1,6 +1,6 @@
 # TASK: gun flash, smoke and fire
 
-- **Status:** Started 2026-12-28. `@saaf1`: the water is good enough, "I really just want to move on to like cannon, smoke, and fire."
+- **Status:** Stopped. **The [plan of round 26](../../docs/research/round26/3-plan.md) replaces what is said here on air, drawing and steps**, once `@saaf1` has said yes. Started 2026-12-28. `@saaf1`: the water is good enough, "I really just want to move on to like cannon, smoke, and fire."
 - **Branch:** `night/smoke`, from `claude/relaxed-mccarthy-flg182`. Owner of the plan: the lead session. Part of [Milestone 5](../../docs/specs/OUTLINE-M4-M6.md).
 
 ## Goal of the first round

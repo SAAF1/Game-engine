@@ -8,29 +8,37 @@
 - **The air isn't the hard part.** Half a million coarse cells in a box that grows with the cloud (B) came out close to the finest one, and nearer to its place than Gemini's own favourite in all three cases (0.60, 0.38, 0.02 m off against 1.72, 0.58, 0.24 m). B smooths its curls away. The favourite keeps more of them, even too many.
 - **The look is the hard part.** All rows, the finest too, look like clay or wool: one closed skin, no wisps, no thin places. Better air won't cure that. Gemini's cure, a cauliflower pattern that the air carries, isn't in the sheet and so isn't proven.
 
+## Is it the water again under new names?
+Asked by `@saaf1`, rightly. The water failed because **the same water existed three times** (body, spray, foam): each had its own rules and its own look, and nothing was handed over cleanly. So the test is: does each thing exist once, is it drawn once, and where does one thing hand over to another? The first version of this plan failed in four places:
+
+| Where | What was wrong | Now |
+|---|---|---|
+| **Two clouds meet** | Each had its own box, so there would be two airs in one place. Nobody had looked at it, Gemini's trial neither | A box holds only **how far its cloud disturbs the wind**. Air = wind + all disturbances. Tried, see below |
+| **A box ends** | Its swirls would stop at once | It may only end when its swirls are weaker than the gusts. That takes longer than hoped, see below |
+| **Fine edges from a pattern** | A second look laid over the first: foam once more | Struck. Edges come from the pieces or not at all |
+| **"One air for all weather"** | Mostly a common name. Rain, spray, fog and clouds would share the wind with smoke, nothing else | Said as it is, see the end |
+
+Seams that stay, and must be shown on film: the first instant at a muzzle is fed in by a rule, because the gas is too fast. Swirls smaller than a cell have a computed strength but an invented shape. Many thin pieces become fewer.
+
+**Tried** ([program](./seam/seam.py), flat, two hot clouds in wind, no graphics card): two boxes that share the air this way against one large box. After 8 s the clouds' middles are 0.1 and 0.2 m off, and 84% of the smoke lies in the same half-metre squares. Boxes that don't know of each other: 1 and 2.3 m off, 18%. [Picture](./seam/seam.jpg). Ended too early, at 3 s with swirls of 1.4 m/s, the cloud ends up about 1 m off, and even at 6 s 0.5 m. So a box must live well beyond 8 s, and a battle has many at once. **That is the open question of speed.** Not tried: three dimensions, a hull between the clouds, more than two.
+
 ## Plan
 1. **One recipe file** for each explosion with Gemini's list of numbers, cut to what two of our recipes really need.
-2. **One box of air** that starts tight around the source, moves and grows with its cloud. At most 500,000 cells. Hot gas swells and pushes. Ship and sea are solid. Curls are kept by the usual second-order step (MacCormack), before anything rarer is tried.
-3. **Pieces of smoke** carried by it, many and small. They make the edges.
-4. **Light that bounces** inside the smoke, so that white smoke stays milky in its own shade and fire shines through cracks. One calculation for sun, sky and fire.
-5. Out: whirls, stored pictures, a second box, shimmer, a pattern laid over everything.
+2. **Air = wind + disturbances.** A box starts tight around its source, moves and grows with its cloud, and is zero at its edges. Each piece pushes in one box only and is moved by the sum of all. Hot gas swells and pushes. Ship and sea are solid. Curls are kept by the usual second-order step (MacCormack). Guns that fire close together share one box.
+3. **Smoke exists only as pieces.** Cells of smoke are summed from them anew for each picture, for light, and hold nothing.
+4. **Light that bounces** inside the smoke, so that white smoke stays milky in its own shade and fire shines through cracks. The flash on ship and sea is read from the same hot pieces.
+5. Out: whirls, stored pictures, shimmer, any pattern laid over smoke.
 
-## First step: clay or smoke?
-One gun and one barrel of oil, close up, beside `b/01-gunsmoke-*.jpg`. Same air for both. Two ways to get fine edges, side by side: (a) four to ten times as many, smaller pieces, thinner towards the rim; (b) detail that the air carries and tears, only near the eye. Judged by Gemini's eight questions and by `@saaf1`. Then the time on the Mac, at most 3 ms. If neither looks like smoke, stop.
+## First step: the weak places, not the pretty ones
+Two guns side by side, wind, the ship's hull. One film without a cut, from the shot until the smoke is gone.
+1. **Clay or smoke?** Two ways to draw the same pieces: (a) summed into cells, as on Gemini's sheet, where cells of a hundredth of the cloud make it look like clay; (b) each piece drawn itself, small and soft, with its light taken from the cells. Beside `b/01-gunsmoke-*.jpg`.
+2. **Can you see a seam?** Where the clouds meet, where they touch the hull, when the box ends.
+3. **Speed on the Mac** with as many boxes as a battle of four ships needs, before anything is added. At most 3 ms.
 
-## Fits into one air
-Asked by `@saaf1`: one system for all gases, or several? **Proposal: one air, one kind of thing carried by it, one light. But not one box of cells for all sizes:** a hurricane is some twenty million times as wide as a curl of smoke (1,000 km against 5 cm). Weather research nests sizes too.
+**Stop if one of the three fails** and can't be cured inside the one system. Curing it with a second one counts as failing. The barrel of oil comes after that, as the proof that a recipe is enough.
 
-| Layer | What it is | Today |
-|---|---|---|
-| **The great air:** wind, gusts, storms, a hurricane | A formula of place and time, `eng-env`. A hurricane or tornado would be one more shape of wind in it | Wind and gusts are there. Rain and clouds only as amounts |
-| **The near air:** where something stirs it (blast, fire, a hull, a wing) | Boxes of cells. They take their edges from the great air and vanish when it is calm again | This plan |
-| **What it carries:** smoke, dust, steam, embers, spray, rain, snow, leaves | Many small things with weight, size and color. Same rules for all, other numbers | Rain and spray have rules of their own |
-| **Light through it:** smoke, fog, haze, clouds | One way to light and draw what is thick or thin | Haze is a formula, clouds are a picture |
-
-What that asks of the first step, and costs nothing now:
-1. One question for everybody: "how does the air move here?" Great air plus near air. Sails, rain and smoke ask the same one.
-2. No word such as smoke in the part that computes air. Pieces carry plain numbers.
-3. Light and drawing take any box of thick and thin, so a cloud or a fog bank can use them later.
-
-Built only when needed: rain, spray, fog and clouds stay as they are until one of them is due. Water isn't part of it: it only trades push, spray and steam with the air.
+## What it shares with weather, and what not
+- **The same system:** smoke, fire, dust, steam, embers. Things that are carried by disturbed air.
+- **Shares the wind only:** rain, spray, snow, sails. They ask the same question, "how does the air move here?", which `eng-env` answers today. Later the answer includes the disturbances.
+- **Something else:** clouds in the sky, storms, a hurricane. They are formulas of place and time and stay so. An explosion doesn't change them. Perhaps the light through smoke serves fog and clouds one day. Nobody has shown it.
+- **Water** only trades push, spray and steam with the air.
