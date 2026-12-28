@@ -22,6 +22,10 @@ fn windy(speed: f64) -> SeaState {
 
 /// Only the beach, which is a wide and tilted box.
 fn studio(sea: &SeaState) -> Studio {
+    sloping_studio(sea, SLOPE)
+}
+
+fn sloping_studio(sea: &SeaState, slope: f64) -> Studio {
     Studio::new(&fake_sim(), false, |data| {
         data.sea = Some(sea.clone());
         let mut beach = data.scenario.objects[0].clone();
@@ -29,7 +33,7 @@ fn studio(sea: &SeaState) -> Studio {
         (beach.model, beach.float) = (None, None);
         (beach.body.kind, beach.body.layer) = (BodyKind::Static, Layer::World);
         beach.body.shape = Shape::Box { half: Vec3::new(80.0, 1.0, 80.0) };
-        let turn = DQuat::from_rotation_z(SLOPE.atan());
+        let turn = DQuat::from_rotation_z(slope.atan());
         beach.body.pose = Pose { position: turn * -DVec3::Y, rotation: turn };
         data.scenario.objects = vec![beach];
     })
@@ -408,4 +412,40 @@ fn mist_flies_off_waves_that_fall_over() {
     assert!(low < 0.4 * high, "small waves throw as much as high ones");
     // What is left there flies off crests in open water.
     assert!(plain < 0.25 * high, "low quality pays for it too");
+}
+
+/// The ground decides how a wave breaks. On a gentle beach it crumbles: it never hangs over. The same wave runs up a
+/// steep beach much higher.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn the_beach_decides_how_waves_break() {
+    let _alone = alone();
+    let (wide, high) = (WIDTH as usize, HEIGHT as usize);
+    // Pixels where a curl hides what is behind it, and the highest ground with water on it.
+    let mut look = |slope: f64| {
+        let mut studio = sloping_studio(&windy(20.0), slope);
+        studio.app.insert_resource(crate::look::Look { quality: Quality::Medium, ..default() });
+        // Where the water is about as deep as the waves are high.
+        let surf = DVec3::new(1.0 - 1.0 / slope, 0.0, 0.0);
+        let (mut under, mut top) = (0, 0.0f64);
+        for time in [30.0, 31.1, 32.2, 33.3, 34.4, 35.5] {
+            studio.aim(DVec3::ZERO, surf + DVec3::Y * 2.2, Vec3::new(-1.0, -0.12, -0.3), 0.9, time);
+            let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+            let away = |p: DVec3| p.xz().distance(surf.xz());
+            for x in 0..wide {
+                let column: Vec<_> = (0..high).map(|y| water[y * wide + x]).collect();
+                under += (column.windows(2))
+                    .filter(|two| matches!(two, [Some(a), Some(b)] if away(*b) > away(*a) + 0.15 && away(*b) < 25.0))
+                    .count();
+            }
+            studio.aim(DVec3::ZERO, DVec3::new(1.0 / slope, 30.0, 0.0), Vec3::new(0.0, -1.0, -0.01), 0.9, time);
+            let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+            top = water.into_iter().flatten().map(|p| p.x * slope).fold(top, f64::max);
+        }
+        println!("rising {slope} per metre: {under} pixels at the edge of a curl, water up to {top:.2} m");
+        (under, top)
+    };
+    let (gentle, usual, steep) = (look(0.03), look(SLOPE), look(0.5));
+    assert!(gentle.0 * 10 < usual.0, "waves curl over on a gentle beach");
+    assert!(gentle.1 < usual.1 && usual.1 * 1.5 < steep.1, "waves don't run up a steep beach further");
 }

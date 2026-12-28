@@ -682,7 +682,7 @@ fn covered_by_patch(in: Varyings) -> bool {
     if in.part >= FIRST_SQUARE {
         return inside_squares(in.rest) < 0.0;
     }
-    return inside_squares(in.rest) > 0.15;
+    return left_to_squares(in.rest);
 }
 
 /// The sea leaves out what a patch draws, except for a seam where both draw nearly the same surface. With a
@@ -692,7 +692,7 @@ fn covered_by_patch(in: Varyings) -> bool {
     if in.part >= FIRST_SQUARE {
         return inside_squares(in.rest) < 0.0;
     }
-    return in.part == 0u && (inside_patches(in.rest) > 0.5 || inside_squares(in.rest) > 0.15);
+    return in.part == 0u && (inside_patches(in.rest) > 0.5 || left_to_squares(in.rest));
 }
 
 // ---------------------------------------------------------------- Spyglass
@@ -2019,6 +2019,17 @@ fn swash(place: vec2<f32>, ground: Floor, ago: f32) -> Swash {
     // The flatter the beach, the further for the same height.
     let further = 1.0 / clamp(ground.steep, 0.07, 1.0);
     return Swash(height, part, broken, further * slid, number + step(0.45, part));
+}
+
+/// Whether the squares of `breaker.rs` draw this place, so that the sea needn't. Where the ground shows through, water
+/// drawn twice is twice as dark: a dashed line along the beach. So there they share nothing. In deep water that would
+/// leave empty pixels, and drawing it twice doesn't show.
+fn left_to_squares(rest: vec2<f32>) -> bool {
+    let inside = inside_squares(rest);
+    if inside <= 0.0 || inside > 0.15 {
+        return inside > 0.0;
+    }
+    return floor_at(rest).height > sea.level - 0.3;
 }
 
 /// How far inside the squares of `breaker.rs` a place lies, in metres. Below zero outside.
