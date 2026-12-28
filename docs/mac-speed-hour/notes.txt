@@ -1611,3 +1611,31 @@ Picture job77-green-sheet-gone.jpg: left job 76, right now, at 4.30 and 4.72 s o
 Job 78-the-film-with-greener-water: both films are up, film-new.mp4 (hatch) and film-new-port.mp4 (port). What I see in them follows. The loop here runs until about 14:47 UTC, not 11:30.
 
 CORRECTION: the first film-new-port.mp4 had large square blocks at about 4.9 to 5.1 s. Those came from my compression, not from the game. All three films (film-new, film-new-port, film-today) are replaced by cleaner ones. If you have the first ones, please fetch again before judging the spray.
+
+Job 78-the-film-with-greener-water (2560x1440, Medium, plugged in, heat level 0, no swap, no errors, no hangs)
+FILMS: film-new.mp4 (hatch), film-new-port.mp4 (port). Each 15 s, the same as before. For port I played a copy of the scenario with port listed first,
+in the job's own folder, and pressed nothing. This run also gave 92 sharp stills at about 6 a second. The judgment below is mostly
+from those, and from stills of the films. I can't watch a film run, so "in motion" means what changes from still to still.
+OVERALL: the best so far, by far. From port the wave rises behind the rail, breaks over it, and runs across the deck as a thick, green, foaming
+body that climbs round the mast. It looks like one mass of water.
+WHAT LOOKS WORST, worst first:
+1. FLAT PANES ON THE BULWARK: yes, still, about 4.8 to 5.4 s, beside the second gun. White-green, streaked, with sharp curved edges,
+   like cloth on the wall. They change shape from still to still. The most visible fault from port. See job78-at-the-rail.jpg.
+2. THE GUNS LOOK NIBBLED: yes, from about 4.8 s until the water has gone. Ropes and wheels break up into hard black and white scraps, on every gun
+   the water touches. Later, in calm water, they are grey scraps round the carriage. It lasts longest, so it may bother more than 1.
+3. SMEARED LIKE FOG WHEN IT CALMS: yes, from about 7 s on. The water turns to soft grey streaks without a clear edge, and planks show through.
+   It is better than in job 77: green in the deep parts, with waves on it. Thin rests look like a film of mist, not like wet wood.
+4. BLOCKS IN THE SPRAY: no square ones in the sharp stills. But there are clear patches with hard, jagged edges just above the rail,
+   as if holes were cut in the spray (upper right of job78-at-the-rail.jpg). They last one or two stills. THE SQUARE BLOCKS in my first port
+   film, at 4.9 to 5.1 s, came from my compression. The film-new of job 77 had none of that kind: I compared it picture by picture.
+5. The stays and shrouds look dotted where spray passes before them.
+Gone: the dotted lines along the planks are nearly gone. I found only a few short dotted bits in the foam. The foam rings are gone too.
+Not changed: into the hatch only drops and tufts fall.
+
+SPEED, card, my sums of the groups, scene second 70, 79, 89: 22.4 and 21.7, then 20.5 and 20.3, then 19.6. Job 77: 22.0 and 21.9, 20.6 and 20.6, 19.7. So the
+new look costs nothing I can measure. Everything, middle: card 20.61, frame 19.73, main thread 9.97.
+Beads at a third of the size, one round: card 1.88 cheaper, frame 0.29.
+PICTURES A SECOND IN THE FILMS: hatch 39 before the wave, 27 to 33 after. Port 37 before, 29, 19 and 22 in the three seconds when the wave breaks
+(4 to 7 s), then 31 to 33. The longest gap is 84 ms at 6.0 s. So port is clearly slower in the wave, and the test only measures from hatch.
+It would be worth a test line from port at 70 s.
+Picture job78-port-camera.jpg: upper left the wave breaking, upper right the deep water after it, below calmer water 3.3 s later, and 1.6 s later.
