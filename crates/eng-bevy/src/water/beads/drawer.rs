@@ -14,6 +14,8 @@ const DEPTH: TextureFormat = TextureFormat::Depth32Float;
 /// Bytes of a piece, of a bead that is kept, and of one that is drawn.
 const EACH: u64 = 32;
 const NEAR: f32 = 0.05;
+/// Of the small cells that beads tell where they are. The shader has the same along one side.
+const SMALL_CELLS: u64 = 64 * 64 * 64;
 
 macro_rules! code {
     ($file:literal) => {
@@ -45,7 +47,7 @@ pub struct Tuning {
 
 impl Default for Tuning {
     fn default() -> Self {
-        Self { draws_together: 0.12, stirs: 0.5 }
+        Self { draws_together: 0.7, stirs: 0.5 }
     }
 }
 
@@ -71,8 +73,9 @@ pub struct Drawer {
     handfuls: Buffer,
     flow: Texture,
     level: Texture,
-    moves: ComputePipeline,
-    moves_group: BindGroup,
+    small_cells: Buffer,
+    /// Tell the small cells, then move.
+    moves: [(ComputePipeline, BindGroup); 2],
     wood: RenderPipeline,
     wood_group: BindGroup,
     boxes: Buffer,
@@ -290,20 +293,28 @@ impl Drawer {
             ..Default::default()
         });
         let module = make.module("move beads", code!("move.wgsl"));
-        let moves = device.create_compute_pipeline(&ComputePipelineDescriptor {
-            label: Some("move beads"),
-            layout: None,
-            module: &module,
-            entry_point: Some("move_beads"),
-            compilation_options: Default::default(),
-            cache: None,
-        });
         let views = [&flow, &level, &walls].map(|texture| texture.create_view(&Default::default()));
-        let mut all: Vec<_> =
-            (0..).zip([&rules, &pieces, &handfuls, &beads, &drawn]).map(|(i, b)| (i, b.as_entire_binding())).collect();
-        all.extend((5..).zip(&views).map(|(i, view)| (i, BindingResource::TextureView(view))));
-        all.push((8, BindingResource::Sampler(&smoothly)));
-        let moves_group = make.group(&moves.get_bind_group_layout(0), all);
+        let small_cells = empty("small cells", SMALL_CELLS * 4, BufferUsages::STORAGE | BufferUsages::COPY_DST);
+        let moves =
+            [("gather", &[0, 1, 2, 3, 9][..]), ("move_beads", &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])].map(|(name, uses)| {
+                let pipeline = device.create_compute_pipeline(&ComputePipelineDescriptor {
+                    label: Some(name),
+                    layout: None,
+                    module: &module,
+                    entry_point: Some(name),
+                    compilation_options: Default::default(),
+                    cache: None,
+                });
+                let resource = |i: u32| match i {
+                    0..5 => [&rules, &pieces, &handfuls, &beads, &drawn][i as usize].as_entire_binding(),
+                    5..8 => BindingResource::TextureView(&views[i as usize - 5]),
+                    8 => BindingResource::Sampler(&smoothly),
+                    _ => small_cells.as_entire_binding(),
+                };
+                let all = uses.iter().map(|i| (*i, resource(*i))).collect();
+                let group = make.group(&pipeline.get_bind_group_layout(0), all);
+                (pipeline, group)
+            });
 
         let attributes = [0, 1].map(|i| VertexAttribute {
             format: VertexFormat::Float32x3,
@@ -346,7 +357,9 @@ impl Drawer {
         let far = [(); 2].map(|()| make.target(TextureFormat::R32Float, small));
         let [a, b] = far.each_ref().map(|view| (view.clone(), TextureFormat::R32Float));
         let shapes = [(); 2].map(|()| make.target(half4, small));
-        let even = |name: &str, source: &TextureView, to| make.filter(&skin, name, Some(&eye), &[source], vec![to]);
+        let even = |name: &str, source: &TextureView, to| {
+            make.filter(&skin, name, Some(&eye), &[source, &sums[0], &sums[1]], vec![to])
+        };
         let evens = vec![
             make.filter(&skin, "join", None, &[&front, &sums[0]], vec![a.clone()]),
             even("even_across_1", &far[0], b.clone()),
@@ -383,8 +396,8 @@ impl Drawer {
             handfuls,
             flow,
             level,
+            small_cells,
             moves,
-            moves_group,
             wood,
             wood_group,
             boxes: buffer(device, "boxes", BufferUsages::VERTEX, &bytes(boxes.iter().copied())),
@@ -413,10 +426,12 @@ impl Drawer {
             Mat4::from_cols(right.extend(0.0), up.extend(0.0), -ahead.extend(0.0), view.eye.extend(1.0)).inverse();
         let wide = self.size.x as f32 / self.size.y as f32;
         let high = (view.lens / 2.0).tan();
+        // A pixel of the half-size picture, at a distance of 1.
+        let pixel = 4.0 * high / self.size.y as f32;
         let mut numbers = (proj::perspective_infinite_reverse(view.lens, wide, NEAR) * to_eye).to_cols_array().to_vec();
         let sun = Vec3::new(0.4, 0.7, -0.5).normalize();
         let rest =
-            [right.extend(high * wide), up.extend(high), ahead.extend(NEAR), view.eye.extend(0.0), sun.extend(0.0)];
+            [right.extend(high * wide), up.extend(high), ahead.extend(NEAR), view.eye.extend(0.0), sun.extend(pixel)];
         numbers.extend(rest.iter().flat_map(|v| v.to_array()));
         queue.write_buffer(&self.eye, 0, &bytes(numbers));
     }
@@ -486,11 +501,14 @@ impl Drawer {
     }
 
     pub fn move_beads(&self, encoder: &mut CommandEncoder) {
+        encoder.clear_buffer(&self.small_cells, 0, None);
         let mut pass =
             encoder.begin_compute_pass(&ComputePassDescriptor { label: Some("move beads"), ..Default::default() });
-        pass.set_pipeline(&self.moves);
-        pass.set_bind_group(0, &self.moves_group, &[]);
-        pass.dispatch_workgroups(self.beads.div_ceil(64), 1, 1);
+        for (pipeline, group) in &self.moves {
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, group, &[]);
+            pass.dispatch_workgroups(self.beads.div_ceil(64), 1, 1);
+        }
     }
 
     /// What stands around the water. Not a part of its cost.

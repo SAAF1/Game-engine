@@ -84,21 +84,21 @@ pub fn measure(size: (u32, u32), minutes: f32, mut line: impl FnMut(String)) -> 
         let solid = water.solid.clone();
         let room = Room { cells: water.cells(), cell: water.cell(), solid: &solid };
         let slots = moments.iter().flat_map(|moment| &moment.pieces).map(|piece| piece.slot + 1).max().unwrap_or(1);
-        for (view, eye, at) in VIEWS.into_iter().filter(|(name, ..)| name.starts_with("rail")) {
-            let eye = Vec3::from_array(eye);
+        for (name, eye, at) in VIEWS.into_iter().filter(|(name, ..)| name.starts_with("rail")) {
+            let view = View { eye: Vec3::from_array(eye), at: Vec3::from_array(at), lens: 1.05 };
             for beads in BEADS {
                 if start.elapsed().as_secs_f32() > minutes * 60.0 {
                     line("The time was over, so the rest is missing.".into());
                     return Ok(());
                 }
                 let mut drawer = Drawer::new(&device, &queue, &room, slots, beads, &boxes(), size);
-                drawer.look(&queue, View { eye, at: Vec3::from_array(at), lens: 1.05 });
+                drawer.look(&queue, view);
                 let mut lists = Vec::new();
                 let mut count = 0;
                 for moment in &moments {
                     let begin = Instant::now();
                     // Everybody wishes for as many as there may be, so that the number is the one asked for.
-                    let list = handfuls(&moment.pieces, eye, 1000.0, beads);
+                    let list = handfuls(&moment.pieces, view, 1000.0, beads);
                     drawer.take(&queue, moment, &list);
                     lists.push(begin.elapsed().as_secs_f32() * 1000.0);
                     count = list.len() * 4;
@@ -115,7 +115,7 @@ pub fn measure(size: (u32, u32), minutes: f32, mut line: impl FnMut(String)) -> 
                     .map(|(middle, spread)| format!(" {middle:>8.2} ±{spread:>4.2}"))
                     .collect();
                 let there = moments[LONG - 1].pieces.len();
-                line(format!("{view:>10} {there:>7} {count:>7}{times} {:>7.2}", lists[LONG / 2]));
+                line(format!("{name:>10} {there:>7} {count:>7}{times} {:>7.2}", lists[LONG / 2]));
             }
         }
     }

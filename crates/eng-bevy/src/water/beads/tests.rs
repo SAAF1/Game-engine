@@ -54,15 +54,16 @@ fn pictures() {
             let mut drawer = Drawer::new(&device, &queue, &room, 16_000, most, &boxes(), size);
             drawer.tuning.draws_together = setting("DRAWS", drawer.tuning.draws_together);
             drawer.tuning.stirs = setting("STIRS", drawer.tuning.stirs);
-            drawer.look(&queue, View { eye: Vec3::from_array(eye), at: Vec3::from_array(at), lens: 1.05 });
-            (name, Vec3::from_array(eye), drawer)
+            let view = View { eye: Vec3::from_array(eye), at: Vec3::from_array(at), lens: 1.05 };
+            drawer.look(&queue, view);
+            (name, view, drawer)
         })
         .collect();
     for step in 0..(last * 60.0) as u32 {
         let moment = water.step();
         let shown = step as f32 / 60.0 >= first && step % every == 0;
-        for (name, eye, drawer) in &mut drawers {
-            drawer.take(&queue, &moment, &handfuls(&moment.pieces, *eye, 1.0, most));
+        for (name, view, drawer) in &mut drawers {
+            drawer.take(&queue, &moment, &handfuls(&moment.pieces, *view, 1.0, most));
             let mut encoder = device.create_command_encoder(&Default::default());
             drawer.move_beads(&mut encoder);
             if shown {

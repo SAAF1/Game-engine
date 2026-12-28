@@ -5,8 +5,8 @@ Draws the loose water of [ONE-WATER](../../../../../docs/specs/ONE-WATER.md), te
 | File | Does |
 |---|---|
 | `mod.rs` | What comes in after each step: a `Moment` of pieces and the cells they moved through |
-| `handfuls.rs` | How many beads each piece gets, by distance |
-| `move.wgsl` | Moves the beads. Falling water goes with the cells and draws together where it is densest, it is not stretched along its speed. Lying water is put on the level read from the cells |
+| `handfuls.rs` | How many beads each piece gets: more near the eye, more for falling than for lying water |
+| `move.wgsl` | Tells small cells of 6 cm where the beads are, then moves them. Falling water goes with the cells of the pieces, spreads over the room its piece has and draws together where the small cells are fullest. It is not stretched along its speed. Lying water is put on the level read from the cells |
 | `beads.wgsl` | At half size: the nearest bead, then the sums of all within 14 cm behind it |
 | `skin.wgsl` | One distance from those sums, evened out without crossing edges, then normal, thickness and air |
 | `color.wgsl` | Colors at full size. A stand-in until the sea's own function does it |

@@ -7,6 +7,7 @@ struct Eye {
     up: vec4f,
     ahead: vec4f,
     at: vec4f,
+    // And how wide a pixel of the half-size picture is at a distance of 1.
     sun: vec4f,
 }
 

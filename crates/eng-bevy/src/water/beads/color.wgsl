@@ -51,20 +51,29 @@ fn color(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
     var water = vec4f(0.0);
     var at = 0.0;
     var sum = 0.0;
+    var near = 0.0;
+    var cover = 0.0;
     for (var i = 0; i < 4; i++) {
-        if far[i] <= 0.0 || far[i] > nearest + 0.15 {
+        if far[i] <= 0.0 {
             continue;
         }
         let pixel = clamp(low + vec2i(i & 1, i >> 1u), vec2i(0), last);
         let w = weights[i] + 1e-4;
-        shape += w * textureLoad(shapes, pixel, 0);
-        water += w * textureLoad(waters, pixel, 0);
-        at += w * far[i];
-        sum += w;
+        let there = textureLoad(shapes, pixel, 0);
+        // Water farther back covers the pixel too, only its shape is another.
+        cover += w * there.a;
+        // Lying water keeps its edges, falling water runs together.
+        let kind = textureLoad(waters, pixel, 0);
+        let joined = w * (there.a + 1e-3) * mix(1.0, exp(-20.0 * (far[i] - nearest)), kind.z);
+        shape += joined * there;
+        water += joined * kind;
+        at += w * min(far[i], nearest + 0.15);
+        sum += joined;
+        near += w;
     }
-    let cover = min(shape.a, 1.0);
+    cover = min(cover, 1.0);
     water /= sum;
-    at /= sum;
+    at /= near;
     if at > wall || cover <= 0.0 {
         return vec4f(shown(back), 1.0);
     }
@@ -77,7 +86,7 @@ fn color(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
     let below = behind(pixel.xy + bends * size.y / (2.0 * eye.up.w), ahead);
     let half_way = normalize(eye.sun.xyz - ahead);
     let glint = pow(max(dot(half_way, normal), 0.0), 180.0) * 1.4;
-    let lit = 0.5 + 0.5 * max(dot(normal, eye.sun.xyz), 0.0);
+    let lit = 0.42 + 0.55 * smoothstep(-0.5, 1.0, dot(normal, eye.sun.xyz));
     var color = mix(below * through + vec3f(0.03, 0.075, 0.08) * (1.0 - through), sky(reflect(ahead, normal)), mirrors);
     color += glint;
     let white = clamp((water.y - 0.35) * 3.0, 0.0, 1.0) * 0.9 * (1.0 - exp(-30.0 * thick));

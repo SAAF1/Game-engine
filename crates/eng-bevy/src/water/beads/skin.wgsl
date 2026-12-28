@@ -28,13 +28,16 @@ fn join(@builtin(position) at: vec4f) -> @location(0) f32 {
 const TAPS: i32 = 6;
 const STEP: f32 = 0.12;
 
-fn even(at: vec2f, along: vec2f, metres: f32) -> f32 {
+// Lying water is smooth. What falls keeps its lumps.
+fn even(at: vec2f, along: vec2f, most: f32, pixels: f32) -> f32 {
     let middle = textureLoad(one, vec2u(at), 0).x;
+    let lies = textureLoad(three, vec2u(at), 0).z / max(textureLoad(two, vec2u(at), 0).x, 1e-3);
+    let metres = most * mix(0.25, 1.0, min(lies, 1.0));
     if middle <= 0.0 {
         return 0.0;
     }
     let size = vec2f(textureDimensions(one));
-    let wide = clamp(metres * size.y / (2.0 * eye.up.w * middle), 1.0, 24.0);
+    let wide = clamp(metres * size.y / (2.0 * eye.up.w * middle), 1.0, pixels);
     let stride = max(wide / f32(TAPS), 1.0);
     var sum = middle;
     var weight = 1.0;
@@ -57,21 +60,22 @@ fn even(at: vec2f, along: vec2f, metres: f32) -> f32 {
     return sum / weight;
 }
 
+// The first reaches far and skips pixels, the second fills in what that left.
 @fragment
 fn even_across_1(@builtin(position) at: vec4f) -> @location(0) f32 {
-    return even(at.xy, vec2f(1.0, 0.0), 0.1);
+    return even(at.xy, vec2f(1.0, 0.0), 0.1, 24.0);
 }
 @fragment
 fn even_down_1(@builtin(position) at: vec4f) -> @location(0) f32 {
-    return even(at.xy, vec2f(0.0, 1.0), 0.1);
+    return even(at.xy, vec2f(0.0, 1.0), 0.1, 24.0);
 }
 @fragment
 fn even_across_2(@builtin(position) at: vec4f) -> @location(0) f32 {
-    return even(at.xy, vec2f(1.0, 0.0), 0.04);
+    return even(at.xy, vec2f(1.0, 0.0), 0.04, 6.0);
 }
 @fragment
 fn even_down_2(@builtin(position) at: vec4f) -> @location(0) f32 {
-    return even(at.xy, vec2f(0.0, 1.0), 0.04);
+    return even(at.xy, vec2f(0.0, 1.0), 0.04, 6.0);
 }
 
 fn place(at: vec2i, far: f32) -> vec3f {
@@ -117,10 +121,16 @@ fn shape(@builtin(position) pixel: vec4f) -> Shape {
         normal = -normal;
     }
     let flat = smoothstep(0.2, 0.7, normal.y);
-    normal = normalize(normal + vec3f(lying.x, 0.0, lying.y) * flat);
     let lie = min(lying.z, 1.0);
+    let lies = normalize(normal + vec3f(lying.x, 0.0, lying.y) * flat);
+    // The beads' own sides are round where the distances of falling ones only jump.
+    let turned = clamp(lying.xy, vec2f(-0.9), vec2f(0.9));
+    let toward = sqrt(max(1.0 - dot(turned, turned), 0.1));
+    let round = normalize(eye.right.xyz * turned.x + eye.up.xyz * turned.y - eye.ahead.xyz * toward);
+    normal = normalize(mix(normalize(round + 0.5 * normal), lies, lie));
     let thick = mix(skin.w, lying.w / max(lying.z, 1e-3), lie);
     // A thin rim is still water if there is more behind it.
-    let cover = max(smoothstep(0.25, 0.45, skin.x), smoothstep(0.015, 0.04, skin.w));
+    let solid = max(smoothstep(0.2, 0.36, skin.x), smoothstep(0.006, 0.02, skin.w));
+    let cover = mix(1.0 - exp(-90.0 * skin.w), solid, lie);
     return Shape(vec4f(normal, cover), vec4f(thick, skin.z / skin.x, lie, 0.0));
 }

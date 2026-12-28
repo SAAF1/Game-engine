@@ -10,6 +10,12 @@ struct Corner {
     @location(1) @interpolate(flat) bead: u32,
 }
 
+// Seen from the side the thinnest would fall between pixels.
+fn radii_of(bead: Drawn) -> vec2f {
+    let pixel = eye.sun.w * dot(bead.place - eye.at.xyz, eye.ahead.xyz);
+    return max(unpack2x16float(bead.radii), vec2f(0.8 * pixel));
+}
+
 const NEAREST: f32 = 0.15;
 // Metres behind the front that still belong to the same skin.
 const SKIN: f32 = 0.14;
@@ -17,13 +23,13 @@ const SKIN: f32 = 0.14;
 @vertex
 fn corner(@builtin(vertex_index) which: u32, @builtin(instance_index) i: u32) -> Corner {
     let bead = drawn[i];
-    let radii = unpack2x16float(bead.radii);
+    let radii = radii_of(bead);
     let normal = normalize(unpack4x8snorm(bead.normal).xyz);
     let off = bead.place - eye.at.xyz;
     let far = dot(off, eye.ahead.xyz);
     var out: Corner;
     out.bead = i;
-    if far < NEAREST || radii.x <= 0.0 {
+    if far < NEAREST {
         out.place = vec4f(0.0, 0.0, -1.0, 1.0);
         return out;
     }
@@ -47,7 +53,7 @@ struct Hit {
 
 fn hit(corner: Corner) -> Hit {
     let bead = drawn[corner.bead];
-    let radii = unpack2x16float(bead.radii);
+    let radii = radii_of(bead);
     let normal = normalize(unpack4x8snorm(bead.normal).xyz);
     let wide = 1.0 / (radii.x * radii.x);
     let high = 1.0 / (radii.y * radii.y);
@@ -73,7 +79,7 @@ fn nearest(corner: Corner) -> @location(0) f32 {
 struct Sums {
     // Weight, distance behind the front, air, thickness.
     @location(0) skin: vec4f,
-    // Two slopes, lying, how deep.
+    // Two slopes where it lies, else how far its side turns to the right and up. Then lying, how deep.
     @location(1) lying: vec4f,
 }
 
@@ -89,9 +95,11 @@ fn close_behind(corner: Corner) -> Sums {
         return Sums(vec4f(0.0, 0.0, 0.0, 0.6 * hit.half * rim * length(corner.ahead)), vec4f(0.0));
     }
     let w = rim * rim;
+    let side = (corner.ahead * (hit.far - 0.4 * hit.half) + eye.at.xyz - bead.place) / radii_of(bead).x;
+    let turned = vec2f(dot(side, eye.right.xyz), dot(side, eye.up.xyz));
     let steep = max(-normalize(corner.ahead).y, 0.25);
     return Sums(
         vec4f(w, w * behind, w * kinds.x, 1.2 * hit.half * w * length(corner.ahead)),
-        w * vec4f(kinds.zw, kinds.y, kinds.y * bead.depth / steep),
+        w * vec4f(mix(turned, kinds.zw, kinds.y), kinds.y, kinds.y * bead.depth / steep),
     );
 }
