@@ -1,0 +1,49 @@
+//! Water with a height on a ship's deck.
+
+use super::super::aboard_surface::Pools;
+use super::*;
+use eng_ocean::basin::{Held, SOLID, Square, Squares};
+
+/// Three metres by three, half a metre deep, seen from the ship's own camera.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn water_on_deck_is_drawn_and_a_dry_deck_is_not() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let mut studio = Studio::new(&sim, true, |_| {});
+    studio.app.insert_resource(ActiveCamera("deck".into()));
+    let world = studio.app.world_mut();
+    // Four samples are what kills Linux's software driver if the shader leaves a loop early.
+    let camera = world.query_filtered::<Entity, With<SceneCamera>>().single(world).unwrap();
+    world.entity_mut(camera).insert(Msaa::Sample4);
+    world.spawn((DirectionalLight::default(), Transform::default().looking_to(Vec3::new(0.2, -1.0, -0.5), Vec3::Y)));
+    (0..4).for_each(|_| studio.settle());
+    let bare = studio.photograph();
+
+    let squares = Squares { count: [17, 17], size: 0.2, corner: [1.0, 5.0] };
+    let floor = (0..squares.len()).map(|i| {
+        let edge = |i: usize| i == 0 || i == 16;
+        if edge(i % 17) || edge(i / 17) { SOLID } else { 0.0 }
+    });
+    let dry = Held::dry(squares, floor.collect(), 0.0);
+    let mut changed = |depth: f32| {
+        let mut held = dry.clone();
+        let water = Square { depth, foam: 0.3, speed: [1.0, -2.0] };
+        for step in &mut held.steps {
+            step.iter_mut().zip(&dry.floor).filter(|(_, floor)| **floor < SOLID).for_each(|(square, _)| *square = water);
+        }
+        held.volume = f64::from(depth) * 9.0;
+        studio.app.world_mut().resource_mut::<Pools>().0.insert("hull".into(), held);
+        (0..4).for_each(|_| studio.settle());
+        let picture = studio.photograph();
+        let problems = studio.app.world().resource::<crate::shaders::ShaderProblems>().list();
+        assert!(problems.is_empty(), "{problems:?}");
+        assert!(picture.iter().all(|(.., color)| color.iter().all(|c| c.is_finite())), "a color is no number");
+        picture.iter().zip(&bare).filter(|(a, b)| (0..3).any(|i| (a.2[i] - b.2[i]).abs() > 1e-3)).count()
+    };
+    assert_eq!(changed(0.0), 0);
+    let wet = changed(0.5);
+    println!("{wet} pixels of water on deck");
+    assert!(wet > 1000, "there is no water on deck");
+    assert_eq!(changed(0.0), 0, "it stays after the deck is dry");
+}

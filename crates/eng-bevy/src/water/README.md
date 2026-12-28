@@ -17,6 +17,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `aboard.rs`, `aboard.wesl` | How wet every place on a ship is after spray came on board, for any material to ask |
 | `pools.rs` | How sea water runs over a deck: its depth, foam and speed on a small height map, around whatever stands there |
 | `aboard_film.wesl` | A film of water on deck, until materials ask that themselves |
+| `aboard_surface.rs`, `aboard_surface.wesl` | Water that stands or runs on deck, as a surface with a height. It draws any `Held` of `eng_ocean::basin` found in `Pools` under a ship's name. `ENG_SLOSH=1` pours seven tons on deck every six seconds, to look at it |
 | `lace/` | The pattern of foam, and the script that made it from a picture |
 | `film.rs`, `film.wesl` | Wet planks, and what each bow throws up |
 | `wet.rs`, `wet.wesl` | Wet ground above the water, as far as each of the last waves came. At low quality it is evenly damp |
