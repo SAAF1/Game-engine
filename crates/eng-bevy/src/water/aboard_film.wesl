@@ -16,6 +16,8 @@ struct WetFilm {
     air: Air,
     /// 0 where the surfaces themselves show that they are wet. Then this is only the water that runs over them.
     soaks: f32,
+    /// 0 where `aboard_surface.wesl` draws the water itself.
+    stands: f32,
     /// Sails and the like that still water mirrors.
     large: Flats,
 }
@@ -30,7 +32,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     // Must stay in front of the loop in `water_at`: the first look at the view. For hidden pixels Linux's software driver leaves
     // a loop too soon, and what was first looked up in there is lost after it. `tests/deck_film.rs` dies without this.
     let toward_eye = calculate_view(in.world_position, false);
-    let water = water_at(in.world_position.xyz);
+    var water = water_at(in.world_position.xyz);
+    water.depth *= deck.stands;
     let wetness = water.wet;
     if max(wetness * deck.soaks, 20.0 * water.depth) < 0.02 {
         discard;

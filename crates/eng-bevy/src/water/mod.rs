@@ -1,6 +1,7 @@
 //! The ocean's picture: the simulation's waves, drawn, and kept out of ships.
 
 mod aboard;
+mod aboard_surface;
 mod blows;
 mod breaker;
 mod chop;
@@ -615,6 +616,7 @@ impl Plugin for WaterPlugin {
                 update
                     .after(film::Soak)
                     .after(splash::Throw)
+                    .in_set(aboard_surface::Refreshed)
                     .in_set(SceneSet::Draw)
                     .run_if(resource_exists::<Prepared>),
             );
