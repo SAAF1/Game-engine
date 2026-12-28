@@ -11,7 +11,7 @@ The best games stopped painting light in by hand and let it travel: in at the wi
 
 ![Below deck, now and in the old trial](../pictures/2026-12-28-light/room-now-and-trial.jpg)
 
-Left is today: a closed room is as bright as outdoors, because sky light goes through walls. That is our largest fault in light. Right is our own [trial from 25 December](https://github.com/SAAF1/Game-engine/blob/m2/l5-light-trial/collab/tasks/TASK-L5-light-trial.md). Its ceiling is still wrong.
+All at noon, below deck. **1:** the engine alone. A closed room is as bright as outdoors, because sky light goes through walls. That is our largest fault in light. **2:** today. The ship's tool [paints the hold dark](../../tools/cooker/make-detailed-ship.mjs), so it works for that room only, stays dark if a wall breaks, and doesn't darken what else is in there. **3:** our own [trial from 25 December](https://github.com/SAAF1/Game-engine/blob/m2/l5-light-trial/collab/tasks/TASK-L5-light-trial.md), where light comes in by the hatch. Its ceiling is still wrong. 1 and 3 show an older ship.
 
 ## What the best do
 | Who | How | Cost they give | For us |
@@ -28,7 +28,7 @@ Left is today: a closed room is as bright as outdoors, because sky light goes th
 **What was read:** Epic's page, and [AMD's manual](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/v1.1.4/docs/techniques/brixelizer-gi.md) for the same idea. This machine can't open the other pages, so their rows come from search extracts and aren't checked against the source. None gives a number for an M1.
 
 ## Prepared beforehand, or live?
-Our trial prepared it: 9 to 18 seconds for each model. On deck it came within 13 to 19% of the exact answer, against 27 to 56% today. But **a hatch opened later stayed 98% too dark below.** An engine where doors open and walls break needs it live. The trial's exact but slow answer (`eng-light/src/truth.rs`) stays useful as the judge.
+Our trial prepared it: 9 to 18 seconds for each model. On deck it came within 13 to 19% of the exact answer, against 27 to 56% without it. But **a hatch opened later stayed 98% too dark below.** An engine where doors open and walls break needs it live. The trial's exact but slow answer (`eng-light/src/truth.rs`) stays useful as the judge.
 
 ## The design
 1. **Wall map.** Boxes of about 20 cm: solid or not, color, glowing or not. `eng-sim/src/solid.rs` already makes such a map from any shape, for loose water. **Light uses the same function**, so a hole that lets water through lets light through.
@@ -40,7 +40,7 @@ Our trial prepared it: 9 to 18 seconds for each model. On deck it came within 13
 Bevy's own `IrradianceVolume` can show such a grid: three reads for each dot, and it can ride on any object. Missing is only what fills it.
 
 ## "Surface scatter"
-Light that goes into a thing and comes out elsewhere: a red ear against the sun, a leaf, a candle, a sail, a lampshade. Sails, hair and shirts have a little of it, each in its own way; skin has none. It becomes one setting for every material: how thin, and what color shines through. Cheap, and it looks best once the grid gives it light to work with.
+Light that goes into a thing and comes out elsewhere: a red ear against the sun, a leaf, a candle, a sail, a lampshade. Skin, hair, shirts and sails already have some, each in its own way. It becomes one setting for every material: how thin, and what color shines through. Cheap, and it looks best once the grid gives it light to work with.
 
 ## Order, by what it gives for its cost
 | | Step | You see | Card, **guessed** |
@@ -59,7 +59,7 @@ At most **2 ms of the card's time** in a full battle at 60. The battle with guns
 ## First trial: one room on land
 A plain room with a window, a door, a red wall and a lamp, in `sandboxes/land`. No ship.
 - **Pictures:** door shut and open. Sun low and high. Lamp carried through at night. A hole knocked in the wall. The room tilting.
-- **Go on if:** within 20% of the exact answer in the middle of the room, no bright leaks a person would notice, the light follows a door within half a second, and at most 1.5 ms on the Mac. Then the same code in a ship's hold.
+- **Go on if:** within 20% of the exact answer in the middle of the room, no bright leaks a person would notice, the light follows a door within half a second, and at most 1.5 ms on the Mac. Then the same code in a ship's hold, without the dark paint.
 - **Stop and show it if** one round doesn't convince. The way back is the prepared version, with a state for each door.
 
 ## What could go wrong
