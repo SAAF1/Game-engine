@@ -103,6 +103,10 @@ impl Material for OverRail {
     ) -> Result<(), SpecializedMeshPipelineError> {
         // Seen from the deck and from the sea.
         descriptor.primitive.cull_mode = None;
+        // Rain hides what is far. Without a depth of its own, water before the sky would be as far as the sky.
+        if let Some(depth) = &mut descriptor.depth_stencil {
+            depth.depth_write_enabled = Some(true);
+        }
         Ok(())
     }
 }

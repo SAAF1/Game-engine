@@ -468,7 +468,7 @@ fn torn(in: Drop, to_eye: vec3<f32>, across: vec3<f32>, down: vec3<f32>, pixel: 
     let tears = mix(0.12, 0.36, in.right.y) + mix(0.75, 0.55, in.right.y) * thins + mix(0.3 + 0.5 * smoothstep(0.05, 0.25, in.state.x), 0.3, in.right.y) * (1.0 - smoothstep(0.0, 0.4, in.uv.w)) + 0.3 * ends;
     let whole = smoothstep(tears - 0.05, tears + mix(0.07, 0.25, in.right.y), water) * in.state.y
         // Then drops carry on. What is left of a sheet for longer looks like flakes.
-        * (1.0 - smoothstep(select(0.35, 0.1, in.right.x > 0.5), select(0.6, 0.3, in.right.x > 0.5), in.state.x));
+        * (1.0 - smoothstep(select(0.35, 0.04, in.right.x > 0.5), select(0.6, 0.18, in.right.x > 0.5), in.state.x));
     let rim = max(1.0 - smoothstep(0.02, 0.16, water - tears), 0.6 * in.right.y);
     let beaten = smoothstep(0.75 - 0.6 * in.right.x, 1.0 - 0.45 * in.right.x, 0.5 * ripple + 0.3 * fine + 0.2 * large + 0.15);
     let white = max(0.85 * rim, beaten);

@@ -61,12 +61,16 @@ fn way(s: Spill, metres: f32, born: f32) -> vec3<f32> {
     let broad = noise_at(q, 0.8) - 0.5;
     let narrow = noise_at(q + 31.0, 2.6) - 0.5;
     let ends = metres / s.half;
-    let faster = 1.0 + 0.55 * broad + 0.2 * narrow - 0.25 * ends * ends;
+    let faster = 1.0 + 0.6 * broad + 0.35 * narrow - 0.25 * ends * ends;
+    // What comes last has less behind it.
+    let late = saturate(born / s.lasts);
     let flies = max(age, 0.0);
     let inward = s.inward * faster * flies - 0.25 * min(age, 0.0) - 0.12;
-    let high = s.upward * (1.0 + 0.5 * broad + 0.3 * narrow - 0.4 * ends * ends * step(0.0, age)) * age - 0.5 * G * age * age;
+    let high = s.upward * (0.95 + 0.22 * broad + 0.06 * narrow - 0.3 * ends * ends - 0.6 * late * late) * age - 0.5 * G * age * age;
     let along = vec3(-s.outward.z, 0.0, s.outward.x);
-    return along * metres * (1.0 + 0.1 * flies) - s.outward * inward + vec3(0.0, high, 0.0);
+    // Its top is lumpy, and lumps move on with the water.
+    let lumps = (0.16 * narrow + 0.1 * (noise_at(q + 63.0, 5.5) - 0.5)) * smoothstep(-0.25, 0.05, age);
+    return along * metres * (1.0 + 0.1 * flies) - s.outward * inward + vec3(0.0, high + lumps, 0.0);
 }
 
 @vertex
@@ -115,7 +119,7 @@ fn fragment(in: Seen) -> @location(0) vec4<f32> {
     let q = in.mark + in.seed;
     let threads = 0.5 * noise_at(vec2(q.x, 0.45 * q.y), 3.2) + 0.3 * noise_at(vec2(q.x, 0.5 * q.y) + 5.0, 7.5) + 0.2 * noise_at(q + 11.0, 17.0);
     let falls = smoothstep(-0.1, 1.0, in.fallen);
-    let left = in.thick - mix(0.004, 0.075, falls) * threads;
+    let left = in.thick - mix(0.022, 0.12, falls) * threads;
     let whole = smoothstep(0.0, mix(0.008, 0.03, falls), left);
 
     // Clear and green where it stands over the rail, beaten white where it is thin and where it comes down.
@@ -156,6 +160,10 @@ fn fragment(in: Seen) -> @location(0) vec4<f32> {
     let light = min(apply_pbr_lighting(pbr).rgb, vec3(200.0));
 
     let cover = whole * (1.0 - (1.0 - hides) * (1.0 - share));
+    // What is left out must not leave its depth, see `over_rail.rs`.
+    if !(cover >= 0.04) {
+        discard;
+    }
     let shaded = main_pass_post_lighting_processing(pbr, vec4(light * whole, cover));
     return through_air(sea.air, shaded, in.world);
 }
