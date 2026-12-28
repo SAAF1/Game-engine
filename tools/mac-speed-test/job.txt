@@ -1,8 +1,8 @@
-job 88-outside-and-speed
+job 89-with-fewer-dots
 commit 8b96ef1263f8f836b906f08aecf66355b5dfdcdb
-note This takes the place of 88-everything-to-watch and 88-the-wave-again. Job 87 ran after all, on the screen with 120 pictures a second. The window opens your way D: hidden, moved, checked with its real place, then shown; if it isn't on the built-in screen it stays closed and the program ends with an error. Please say whether it opened there by itself, and how the window of job 87 got there. Part 1 is for the owner to watch, one minute. Parts 2 to 4 look for why the normal battle ran at 22.5 ms in a real window but at 17.8 ms in the test of job 87: the same window, a smaller window, and the full screen. Part 5 measures Speed's new work on hidden men (a68a5cae) in the huge battle.
-scenarios/storm_loose.scenario.ron --loose --from 60 --camera outside --quality medium --mirror --size 2560x1440 --seconds 60 --pace
-scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --mirror --size 2560x1440 --seconds 20 --pace
-scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --mirror --size 1920x1080 --seconds 20 --pace
-scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --mirror --size 2560x1440 --seconds 20 --pace --full-screen
-scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test x
+note Same build as job 88, nothing to compile. The windows of jobs 87 and 88 drew every dot, because their lines lacked --share; the tests drew 44%. These are the same windows with 44%, 20 to 30 seconds each. The last two find out what the heaviest storm costs. Please say whether the windows of job 88 opened on the built-in screen by themselves.
+scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --share 0.667 --mirror --size 2560x1440 --seconds 30 --pace
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --camera deck --quality medium --share 0.667 --mirror --size 2560x1440 --seconds 30 --pace
+scenarios/storm_loose.scenario.ron --from 60 --camera outside --quality medium --share 0.667 --mirror --size 2560x1440 --seconds 30 --pace
+scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --share 0.667 --mirror --size 2560x1440 --seconds 20 --pace --full-screen
+scenarios/target_storm.scenario.ron --quality medium --share 0.667 --mirror --size 2560x1440 --seconds 30 --pace
