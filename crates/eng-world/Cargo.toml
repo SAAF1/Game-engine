@@ -1,0 +1,18 @@
+[package]
+name = "eng-world"
+description = "Floating-origin coordinates, hybrid procedural/hand-authored terrain, multi-LOD chunk streaming, and deterministic biome scatter"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+eng-core.workspace = true
+glam.workspace = true
+libm.workspace = true
+ron.workspace = true
+serde.workspace = true
+thiserror.workspace = true
