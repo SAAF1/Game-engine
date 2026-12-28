@@ -192,6 +192,42 @@ fn the_sea_seen_from_below_is_the_same_on_the_mesh() {
     assert!(whole > 0.0 && change < 0.05 * whole, "{change} of {whole}");
 }
 
+/// Rays need other things from the points than the mesh. Waves that stand still right after rays had no mesh to stand
+/// on, and a Mac ran out of memory making one.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn waves_can_stand_still_after_any_other_way_to_draw_them() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let sea = wind_sea(1);
+    let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+    let mut studio = studio(&sim, &sea, false);
+    let (eye, fov) = (DVec3::Y * 12.0, 50f64.to_radians());
+    studio.aim(DVec3::ZERO, eye, Vec3::new(0.3, -0.35, -1.0), fov, 12.0);
+    let still = SeaWork { frozen: true, ..default() };
+    let rays = SeaWork { rays: true, ..default() };
+    let ways = [
+        ("the mesh", SeaWork::default()),
+        ("rays", rays),
+        ("a second look less", SeaWork { without_second_look: true, ..rays }),
+        ("each pixel", SeaWork { added_up_per_pixel: true, ..default() }),
+        ("no kept waves", SeaWork { added_up: true, ..default() }),
+    ];
+    for (name, work) in ways {
+        for (step, work) in
+            [("before", work), ("standing still", still), ("still with rays", SeaWork { rays: true, ..still })]
+        {
+            studio.app.insert_resource(work);
+            let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+            let e = errors(&water, &ocean, 12.0, eye, fov, |p| p.distance(eye) < 150.0);
+            println!("{name}, {step}: {} pixels, {:.0}% of the limit", e.count, e.used_up * 100.0);
+            // Adding up the waves for each pixel uses a rougher mesh of its own.
+            let rough = step == "before" && work.added_up_per_pixel;
+            assert!(e.count > 30_000 && (rough || e.used_up <= 1.0), "{name}, {step}: {} of the limit", e.used_up);
+        }
+    }
+}
+
 /// Gate 5's own measurement, at 1080 lines. Run it with `-- --nocapture` for the table.
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
