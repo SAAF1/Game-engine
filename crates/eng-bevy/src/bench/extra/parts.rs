@@ -218,13 +218,14 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without the sea", |change| change.without_sea = true),
         ],
         Part::I => vec![
-            ("the old guess of what lies aboard", |change| change.loose = Some(LooseWater::drawn(false))),
             ("its skin also where there is none", |change| {
                 change.loose = Some(LooseWater { everywhere: true, ..LooseWater::drawn(true) });
             }),
             ("its beads at a third of the size", |change| {
                 change.loose = Some(LooseWater { coarser: true, ..LooseWater::drawn(true) });
             }),
+            // Last, because only then does much water lie aboard.
+            ("the old guess of what lies aboard", |change| change.loose = Some(LooseWater::drawn(false))),
         ],
         // Never drawn with a scene.
         Part::X | Part::Y | Part::Z => vec![],
