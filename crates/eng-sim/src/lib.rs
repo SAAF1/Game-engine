@@ -53,6 +53,8 @@ pub enum Light {
     Morning,
     Sunset,
     Overcast,
+    /// Under the moon.
+    Night,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
