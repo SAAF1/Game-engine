@@ -1649,3 +1649,29 @@ Normal ships (part 2), against job 73: frame 19.28 ms (18.43 to 19.98) against 1
 Looking: I filmed both scenes again afterwards and looked at stills, half a second apart in the stretches I checked (about 5 s of the large ships, 6 s of the normal ones). I saw no man pop in on deck or in the hatch, and the men below are there throughout. The hatch is empty only while "without men" and "100 men" are drawn once. The stills are too coarse to rule out a pop lasting a few pictures, or to judge stiffness of men on the other ships.
 Also seen: the deck camera does not keep its place on the deck. On the normal ships one man's head swings across and covers up to a third of the picture, and once the camera is nearly inside it. On the large ships it drops lower for about a second at the start.
 The picture job79-hidden-men-rest.jpg: large ships, ten stills half a second apart, left to right, then down.
+
+Job 81, passes of the loose water, 2560x1440, Medium. Hatch by the loop, then the same line with port first. Both exit 0, no swap, no slowing from heat.
+Job 80 ran to its end before 81 arrived, on the wrong commit, so it had only the two older lines. Its port run was stopped half way when 81 came. Use 81.
+
+Card, ms saved against "everything" next to it in time (middle of 2 rounds; the last two lines one round). "And without" lines add up:
+                                             hatch   port
+  its drops                                   0.67   0.11
+  and its color                               2.53   1.43
+  and evening it out                          4.41   3.24
+  and the beads added up                      4.89   3.19
+  and its front and the copy of the scene     4.92   4.48
+  and moving its beads                        3.45   2.97   (one round; less than the line before, which can't be real, see below)
+  splashes and spray of waves                 1.76   3.33   (one round, see below)
+  skin also where there is none               0.97   6.55   (see below)
+  beads at a third of the size                1.86   2.86
+Taken as steps (subtracting my way, so roughly): hatch: color 1.9, evening out 1.9, drops 0.7, beads added up 0.5, front and copy about 0. Port: evening out 1.8, color 1.3, front and copy 1.3, the rest about 0.
+All passes together: about 5 ms of 21.5 at hatch and 4.5 of 20.6 at port. Frame 4.2 and 4.1 ms shorter.
+
+THE BIG WAVE ITSELF IS NOT SPLIT UP. Card for "everything" by the scene's time (both rounds):
+  second 70:  hatch 21.9 and 21.6   port 29.9 and 30.4 (added up from the parts)
+  second 155: hatch 22.9            port 27.1 (one round)
+  seconds 79 to 146 at port: 18.8 to 21.3
+At port the part "ships, things, sea and sky" is 20.5 and 21.0 ms at second 70 and 17.6 at second 155, against 9.6 to 12.1 between them. That is the slowness of port, and only "everything" was measured at those moments. No pass was taken away there. There are only 5000 loose pieces at second 70 but 8000 to 9500 around second 140, when it is cheap, so the number of pieces does not explain it. How much of the picture they cover might; I have not tested that.
+For the same reason don't trust these: "skin also where there is none" at port (its neighbour is second 70, so the 6.55 is mostly the wave ending) and at hatch (same, smaller), and "splashes and spray" (its neighbour is second 155, both cameras). Its own part at port was 10.56 against 10.49 four seconds before, so splashes may cost close to nothing there.
+
+What would answer it: each pass taken away at second 70 itself, from port, with the scene started again for each line, or the scene's clock held still. I can run that if you send the line.
