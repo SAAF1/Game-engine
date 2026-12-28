@@ -24,10 +24,11 @@ mod view_grid;
 mod wake;
 mod wet;
 
-use crate::cinema::{Air, Rain, Rainy, rings};
+use crate::cinema::{Air, Rain, Rainy, falls_or_drips, rings};
 use crate::look::Look;
 use crate::play::Trails;
 use crate::scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render};
+use crate::surface::HowWet;
 
 use bevy::{
     asset::{AssetEventSystems, AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
@@ -76,7 +77,7 @@ pub use splash::{NoSplashes, Toss, Tossed};
 
 pub struct WaterPlugin;
 
-/// Whether the camera is in the water that the picture shows. Only kept up to date while it rains.
+/// Whether the camera is in the water that the picture shows. Only kept up to date while rain falls or drips.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct EyeInWater(pub bool);
 
@@ -139,7 +140,7 @@ pub struct SeaWork {
     /// Every pixel near a wake looks at the whole of it, instead of only at the pieces that matter there.
     pub whole_wakes: bool,
     /// What isn't worked out for the water's pixels, as bits of [`SeaPiece`].
-    pub without: u16,
+    pub without: u32,
 }
 
 /// What makes up the color of a pixel of water, to measure each by itself.
@@ -173,22 +174,25 @@ pub enum SeaPiece {
     Depth,
     /// Everything further away than 1.5 km, only on [`corners`]' mesh.
     Far,
+    /// Torn lace behind crests and grey streaks along the wind. Without them all foam of the open sea is of one age.
+    Ages,
     /// The shortest ripples, only near the eye.
     Finest,
 }
 
 impl SeaPiece {
-    pub const fn bit(self) -> u16 {
-        1 << self as u16
+    pub const fn bit(self) -> u32 {
+        1 << self as u32
     }
 
     /// Their names in the shader. `None` for what Bevy's own shader does.
-    const NAMES: [(Self, &str); 12] = [
+    const NAMES: [(Self, &str); 13] = [
         (Self::Hulls, "SEA_NO_HULLS"),
         (Self::Wakes, "SEA_NO_WAKES"),
         (Self::Ripples, "SEA_NO_RIPPLES"),
         (Self::Noise, "SEA_NO_NOISE"),
         (Self::Foam, "SEA_NO_FOAM"),
+        (Self::Ages, "SEA_NO_AGES"),
         (Self::Mirror, "SEA_NO_MIRROR"),
         (Self::Shine, "SEA_NO_SHINE"),
         (Self::Shadows, "SEA_NO_SHADOWS"),
@@ -230,7 +234,7 @@ struct WaterMaterial {
     traced_twice: bool,
     added_up_per_pixel: bool,
     without_second_look: bool,
-    without: u16,
+    without: u32,
     corners: bool,
     /// See [`once`]. Of the two parts, this one is only drawn into the depth prepass.
     only_depth: bool,
@@ -316,7 +320,7 @@ fn fit_mirror(
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct WaterKey {
     /// See [`SeaPiece`].
-    without: u16,
+    without: u32,
     /// Without `discard`.
     keep_every_pixel: bool,
     traced_twice: bool,
@@ -396,6 +400,8 @@ struct SeaTerms {
     /// Standard deviation of how much the chop squeezes the water, which decides with the long waves where
     /// crests break. Shorter waves change so fast that foam would flicker.
     bunching: f32,
+    /// Metres per second.
+    wind: f32,
     /// Up to where the two tiles of chop have a shape, in metres. Further out it would be less than a pixel.
     chop_ends: Vec2,
     mark_count: u32,
@@ -518,15 +524,26 @@ type Surface = (
 struct SeaMeshes {
     /// See [`Rings`]. Also a ball around the eye for traced water.
     rings: Handle<Mesh>,
-    /// For [`corners`], by how many rings and spokes they have.
-    corners: HashMap<UVec2, Handle<Mesh>>,
+    /// For [`corners`], by how many rings and spokes they have. The one used last comes last.
+    corners: Vec<(UVec2, Handle<Mesh>)>,
 }
 
+/// Meshes that aren't used now are kept up to this many corners in all, at 48 bytes each. A new one takes a moment.
+const CORNERS_KEPT: u32 = 6_000_000;
+
 impl SeaMeshes {
-    /// One with at least this many rings and spokes. There are only a few sizes, so that new ones are rare.
+    /// One with at least this many rings and spokes. They grow in steps, so that new ones are rare.
     fn corners(&mut self, terms: &CornerTerms, meshes: &mut Assets<Mesh>) -> Handle<Mesh> {
         let size = UVec2::new(terms.rings, terms.spokes).map(|n| 1.2f32.powf((n as f32).log(1.2).ceil()).ceil() as u32);
-        self.corners.entry(size).or_insert_with(|| meshes.add(grid::corner_mesh(size.x, size.y))).clone()
+        let used = match self.corners.iter().position(|(other, _)| *other == size) {
+            Some(place) => self.corners.remove(place),
+            None => (size, meshes.add(grid::corner_mesh(size.x, size.y))),
+        };
+        while self.corners.iter().map(|(size, _)| size.element_product()).sum::<u32>() > CORNERS_KEPT {
+            self.corners.remove(0);
+        }
+        self.corners.push(used.clone());
+        used.1
     }
 }
 
@@ -823,12 +840,14 @@ const UNSEEN: u32 = u32::MAX;
 type UnseenOnly = (With<Unseen>, Without<once::WholePicture>, Without<Water>);
 type ToUnseen = (&'static mut Visibility, &'static MeshMaterial3d<WaterMaterial>);
 
+type Weather<'w> = (Option<Res<'w, Rain>>, Option<Res<'w, HowWet>>);
+
 #[allow(clippy::too_many_arguments)]
 fn update(
     (prepared, mut drawn): (Res<Prepared>, Local<Drawn>),
     frame: Res<CurrentFrame>,
     (origin, trails): (Res<Origin>, Res<Trails>),
-    (rain, rainy, mut eye_in_water): (Option<Res<Rain>>, Query<&Rainy>, ResMut<EyeInWater>),
+    ((rain, wet), rainy, mut eye_in_water): (Weather, Query<&Rainy>, ResMut<EyeInWater>),
     (checks, mirror, look): (Res<WaterChecks>, Res<WaterMirror>, Option<Res<Look>>),
     (keep_every_pixel, work, rays_first): (Res<KeepEveryPixel>, Res<SeaWork>, Res<RaysFirst>),
     camera: Query<(&Transform, &Projection, &Camera, Has<NormalPrepass>, &Msaa), CameraOnly>,
@@ -882,8 +901,14 @@ fn update(
         info!("the sea is drawn as: {kind}");
         told.0 = kind;
     }
+    let missed = view_grid.missed();
+    if missed || work.added_up {
+        kept.forget();
+    }
+    // Rays and the mesh need different things from it, in the same buffers.
+    let there = !missed && view_grid.is_for(terms.pixel > 0.0, cornered);
     view_grid.traced = terms.pixel > 0.0;
-    view_grid.worked_out = !windy || (work.frozen && view_grid.place.exists()) || (work.added_up_per_pixel && meshed);
+    view_grid.worked_out = !windy || (work.frozen && there) || (work.added_up_per_pixel && meshed);
     if !view_grid.worked_out {
         let lines = camera.physical_target_size().map_or(1080.0, |size| size.y as f32);
         view_grid.place = GridTerms::new(&view, &prepared.swell, &prepared.spacings, lines);
@@ -902,9 +927,6 @@ fn update(
             .place
             .see(eye.y >= water, prepared.swell.chop.as_ref().map_or(0.0, |c| chop::highest(c, frame.0.time)));
         view_grid.waves = terms.waves;
-        if view_grid.missed() || work.added_up {
-            kept.forget();
-        }
         let plan = || view_grid.place.plan(&mut kept, origin.0, &terms.waves, frame.0.time, view.pixel * 1080.0);
         view_grid.plan = (!work.added_up).then(plan).flatten().map(Arc::new);
     }
@@ -920,12 +942,13 @@ fn update(
     (terms.bursts, terms.bows) = (bursts.bursts, bursts.bows);
     (terms.marks, terms.mark_count) = (marks.0, marks.1);
     terms.rain = rings(rain.as_deref(), &rainy);
-    eye_in_water.0 =
-        rain.is_some_and(|rain| rain.share() > 0.0) && in_water(&prepared, &frame, view.eye.as_dvec3() + origin.0);
+    eye_in_water.0 = falls_or_drips(rain.as_deref(), wet.as_deref()) > 0.0
+        && in_water(&prepared, &frame, view.eye.as_dvec3() + origin.0);
     terms.air = *air;
     for (_, spray) in sprays.iter_mut() {
         spray.sea = terms.clone();
-        spray.crest_cards = spray::crest_cards(quality, off.0);
+        // Mist in front of the water would hide what is measured.
+        spray.crest_cards = spray::crest_cards(quality, off.0 || terms.show_depth != 0);
     }
     // Traced water is exact everywhere, and that of `corners` around ships, so they need no patches. The mirror still asks them
     // where ships are.
@@ -1127,6 +1150,7 @@ fn sea_terms(
         top: swell.height,
         pixel: if view.traced() && swell.traceable { view.pixel } else { 0.0 },
         bunching: swell.chop.as_ref().map_or(0.0, |chop| chop.variances()[2].sqrt().max(1e-6) as f32),
+        wind: swell.wind,
         chop_ends: swell.chop.as_ref().map_or(Vec2::ZERO, |chop| {
             let end = |i: usize| 4.5 * chop.tiles[i].variances()[0].sqrt() as f32 / (0.2 * view.pixel);
             Vec2::new(end(0), end(1))

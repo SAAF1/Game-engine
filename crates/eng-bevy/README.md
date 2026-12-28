@@ -1,7 +1,7 @@
 # eng-bevy
 Draws `Frame`s in Bevy 0.20.1. Reads the simulation and never changes it.
 
-**Before you change how people move, act, look or get hurt:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
+**Before you change how people move, act, look or get hurt, or how things are hit and break:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
 
 ```sh
 cargo xtask shot scenarios/fake.scenario.ron --fake   # pictures and shots.json in out/shot
@@ -26,7 +26,7 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 
 `character` gives skin, eyes, hair and cloth their own materials. Load a man from `tools/characters` like any glTF scene: his materials say in their extras what they are, and are swapped as he is spawned. `CharacterDetail` picks high, low or Bevy's plain material. It reads the scene's lights, so nothing about him is set per light. What darkens a nostril is his own baked sheet, not the shading found in the picture, which would turn whole feet beside a deck dark red ([before and after](../../docs/pictures/2026-12-27-night/men/5-feet-before-after.jpg)).
 
-People of a scenario who share a model get `Looks`: height, build, bearing, step and the colours of skin, hair and clothes, all from the man's name, so he is the same man near, far and after a jump in time ([before and after](../../docs/pictures/2026-12-27-night/men/6-many-men-before-after.jpg), [the same five men at four levels](../../docs/pictures/2026-12-27-night/men/7-same-men-at-four-levels.jpg)). What there is to choose from stands in the model's materials (`add_dyes` in [`tools/characters`](../../tools/characters/README.md)). His number travels in the `MeshTag` of his meshes, so all share their materials and are drawn together. Whoever has a model of his own stays as it was made. Faces are still the same.
+People of a scenario who share a model get `Looks`: height, build, bearing, step, a hat, a cap or neither, and the colours of skin, hair and clothes, all from the man's name, so he is the same man near, far and after a jump in time ([before and after](../../docs/pictures/2026-12-27-night/men/6-many-men-before-after.jpg), [the same five men at four levels](../../docs/pictures/2026-12-27-night/men/7-same-men-at-four-levels.jpg)). What there is to choose from stands in the model's materials (`add_hats` and `add_dyes` in [`tools/characters`](../../tools/characters/README.md)). His number travels in the `MeshTag` of his meshes, so all share their materials and are drawn together. A hat is one more part on his head, hidden on men without one (`NotWorn`). Whoever has a model of his own stays as it was made. Faces are still the same.
 
 ## The new look
 A scenario asks for it with `look: "../assets/looks/sea.look.ron"`, or you with `--look <file>`. Without either, `cinema` does
@@ -56,7 +56,7 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
   `Wetness`, add to them. Wetness never makes a scene drier than it asks to be.
 - **Rain is one number**, from 0 to 1 (`cinema/rain.rs`): 0.2 is a light drizzle, 1 a heavy storm. It sets how many drops there are, how large they
   are and how fast they fall. Drops have places in the world, so a moving camera passes them, and streaks are as long as a
-  drop moves past the camera while a shutter is open. Farther than about 60 m they are veils. Both take their light from the sky
+  drop moves past the camera while a shutter is open. Farther than about 60 m they are an even veil, as bright as the sky behind it. Both take their light from the sky
   behind them and from the sun. Dry, under water, or with `rain: Off` in a quality step, it draws nothing.
 - **Where drops land** they splash: within 14 m of the eye on decks, roofs, sea and beach. They also leave rings on water and in puddles (`drops.wesl`), and farther out
   small white spots. Clothes, hair and skin get as wet as everything else. Only `rain: Full` has the rings.
@@ -66,6 +66,8 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
 - **A still picture averages its frames evenly** after a cut, so the first one doesn't stay visible (`smooth.wesl`).
 - **Wet floors mirror what stands on them** (`cinema/gleam.rs`), as far as the picture shows it. The surfaces themselves only
   mirror the sky. It draws nothing while nothing is wet, or with `wet_mirror: false` in a quality step.
+- **Large flat things are in a list** (`cinema/flats.rs`), so wet floors mirror them where the picture doesn't show them too. Sails are found by themselves,
+  once per ship when something first gets wet. Put `Flats` on anything else that should join. The nearest 12 within 60 m count.
 - **Order of effects:** solid things, mirrors on wet floors, haze, see-through things, smoothing over frames, rain, glare, tone mapping, then `finish` (sharpness, corners, grain).
   An upscaler takes the place of the smoothing. Glare and everything after it then run at the size of the screen. Grain
   before an upscaler would be blown up or taken for detail.

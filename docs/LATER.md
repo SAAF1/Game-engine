@@ -52,3 +52,20 @@ Will touch: `docs/specs/SPEC-M5`
 - **What it does shows up as numbers that movement and minds already read,** such as strength in the left arm, not as a special animation for each wound.
 
 **Settle with:** Milestone 5. Today balls pass through people.
+
+## Things that break the way they were hit
+Touches: `crates/eng-physics/src/lib.rs`, `crates/eng-physics/src/contacts.rs`, `crates/eng-sim/src/lib.rs`, `crates/eng-bevy/src/marks.rs`, `tools/cooker/`
+Will touch: `crates/eng-destruction/`, `docs/specs/SPEC-M5`
+
+**The wish** (2026-12-27): no choice of three ready-made ways to break. A hatchet or sword that chops at a rail, a box, a person or a kraken leaves a cut where it struck, as deep as that blow could go. The right splinter flies off, and the wood looks broken there. The second blow goes deeper. A ball goes through thin planks, slows down, throws splinters inside and may stay stuck in a thick beam. Flesh parts, bleeds and gives way. Any action can change what is around it.
+
+**Keep to this:**
+- **One rule for every blow.** An axe, a ball, a falling mast and a claw all give the same facts: where, which way, how much energy, how sharp and how wide. Never `hit_by_axe`. Today `Contact` has the place, the direction and the push, not the edge.
+- **One rule for every thing that is hit.** What it is made of says how it answers: how tough, which way the grain runs, whether it splits, shatters, dents, tears or bleeds. Today no body says what it is made of. A new material is a text file, not code.
+- **Damage stays and adds up.** It is kept in the thing's own space, saved, and the same in every replay. Pictures are drawn from it, never the other way round.
+- **Real parts, really joined.** Models keep planks, frames and spars apart and know the grain and what holds what, so that what is left hanging falls. Don't melt them into one surface, except for drawing far away.
+- **Surfaces have an inside:** pale fresh wood under grey old wood, flesh under skin.
+- **Work only where something is hit,** and only as finely as anyone can see. Dents and cuts first, pieces that come loose next, a few big ones as real bodies, splinters by formula. Untouched things cost nothing.
+- **What the damage does follows from it:** a hole below the waterline lets water in, a chopped mast falls, a hurt arm is weak.
+
+**Settle with:** the breaking part of Milestone 5. The smallest trial first: one plank, one axe, ten blows. A first design with sizes for oak, to be checked: [round 18](./research/round18/2-breaking.md). Background: [encyclopedia, chapter 7](./AAA_ENGINE_ENCYCLOPEDIA.md#7-destruction-fracture-cloth-ropes--soft-bodies).

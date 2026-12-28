@@ -7,7 +7,7 @@ use crate::{bench::Part, water::SeaPiece};
 const EARLIER_LEVELS: &[f32] = &[0.9, 0.65, 0.25, f32::INFINITY];
 
 /// The first pieces that [`Part::M`] takes away.
-fn up_to(count: usize) -> u16 {
+fn up_to(count: usize) -> u32 {
     use SeaPiece::*;
     let order = [Foam, Wakes, Noise, Ripples, Hulls, Mirror, Shine, Shore, Shadows, Sky, Light, Air, Color];
     order[..count].iter().fold(0, |all, piece| all | piece.bit())
@@ -154,6 +154,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
         Part::N | Part::W | Part::V => vec![
             ("without rain", |change| change.without.rain = true),
             ("without what wet things mirror", |change| change.without.wet_mirror = true),
+            ("three rays for that, not one", |change| change.without.one_mirror_ray = true),
             ("without haze", |change| change.without.haze = true),
             ("without glow", |change| change.without.glow = true),
             ("without tones", |change| change.without_tones = true),
@@ -206,6 +207,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("water without mirrored ships", |change| change.sea.without = SeaPiece::Mirror.bit()),
             ("water without small waves", |change| change.sea.without = SeaPiece::Ripples.bit()),
             ("water without foam's pattern", |change| change.sea.without = SeaPiece::Foam.bit()),
+            ("water with foam of one age", |change| change.sea.without = SeaPiece::Ages.bit()),
             ("water without wakes", |change| change.sea.without = SeaPiece::Wakes.bit()),
             ("water without gusts and ragged foam at hulls", |change| change.sea.without = SeaPiece::Noise.bit()),
             ("water without the finest ripples near the eye", |change| change.sea.without = SeaPiece::Finest.bit()),

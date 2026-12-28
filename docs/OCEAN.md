@@ -11,10 +11,10 @@
 | Strong wind, whitecaps | Even foam | Three ages of foam, green bubbles below it | P3 | Not measured |
 | Storm | Better, not there | Dark troughs, lit crests, waves that break in open water | P4, P5 | Open water, one ship: 129 ms by rays, 24.8 as a mesh, 2.3 of them the sea, **19.2** since. With one sky and the cheaper rain, battle 23.3 (**19.5** since), four ships and 400 men 30.8, then 26.4 with cheaper exact water around far ships, 24.1 with simpler men far away and **21.2** without shadow maps in overcast |
 | Along a hull, bow and wake | Better, spray like petals | Fine mist, smooth dark strip behind, light thrown on the hull | P6, P14 | In the numbers above |
-| Water on deck | Good start | Parts around masts, no white like snow | P5 | Not measured |
+| Water on deck | **Bad**, says the owner: looks projected, vanishes, doesn't roll around | Real water, held in by the ship: [WATER-ABOARD](specs/WATER-ABOARD.md) | P1 | Not measured |
 | Shore | From F- to fair | A curl without a needle, a thin mirror running back | P7 | At sunset 18.1 ms, 6 of them the sea. **In a storm 31.1 ms, about 10 of them the sea: now the slowest view there is** ([job 24](SPEED-IDEAS.md)) |
 | Rain on the sea | Rings and drops | Flattens the small ripples | P8 | Not measured |
-| Night | Not looked at in this round | Lanterns drawn out over the water | P11 | Not measured |
+| Night | No light of our own for it yet. `@saaf1`: "the night version of this looked terrible". After the six faults | Lanterns drawn out over the water | P11 | Not measured |
 | Shallow and clear | Not there | The bottom, moving light on it | P10 | Not measured |
 | From under water | Not there | Everything | P16 | Not measured |
 

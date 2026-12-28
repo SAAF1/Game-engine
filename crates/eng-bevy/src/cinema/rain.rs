@@ -1,5 +1,5 @@
 //! Rain that falls in the world. Near drops are streaks as long as they fall while the shutter is open. Farther ones
-//! run together into veils that hang and lean with the wind. Where drops land on something solid near the eye, they splash.
+//! run together into an even veil, as bright as the sky behind it. Where drops land on something solid near the eye, they splash.
 //! Drawn after smoothing over frames, which would erase it. The rings on water are in `drops.wesl`.
 //!
 //! No drop is stored. Each has a fixed place in one of three boxes that repeat through the whole world, so its place
@@ -18,7 +18,7 @@ use crate::{
 };
 use bevy::{
     anti_alias::taa::temporal_anti_alias,
-    asset::load_embedded_asset,
+    asset::{embedded_asset, load_embedded_asset},
     camera::CameraUpdateSystems,
     core_pipeline::{
         FullscreenShader,
@@ -44,7 +44,6 @@ use bevy::{
         texture::{CachedTexture, GpuImage, TextureCache},
         view::{ExtractedView, ViewDepthStencilTexture, ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms},
     },
-    shader::load_shader_library,
 };
 use eng_core::DVec3;
 use eng_ocean::SeaState;
@@ -80,7 +79,7 @@ impl Rain {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum RainDetail {
     Off,
-    /// A third of the drops, and no rings. Veils are plain, without the pass's costly noise.
+    /// A third of the drops, and no rings. Far rain is equally thick everywhere.
     Few,
     Full,
 }
@@ -143,16 +142,14 @@ const FLOCKS: usize = 8;
 const AHEAD: f64 = 0.42;
 /// Seconds that the shutter is open.
 const SHUTTER: f32 = 1.0 / 50.0;
-/// Metres to the three shells in which the veils show their folds, and the size of a fold and of a wisp in each.
-const SHELLS: [[f64; 3]; 3] = [[28.0, 11.0, 0.45], [95.0, 36.0, 1.5], [340.0, 130.0, 5.0]];
-/// The same for the curtains of heavy showers far off: metres to them, and the size of one.
-const CURTAINS: [f64; 2] = [1000.0, 330.0];
-/// Noise repeats after this many folds. The same as in the shader.
+/// Far rain is a little thicker here and thinner there: metres to where that is worked out, and the size of such a place.
+const SHOWERS: [f64; 2] = [400.0, 260.0];
+/// By how much, at most.
+const UNEVEN: f32 = 0.3;
+/// Noise repeats after this many of them. The same as in the shader.
 const REPEAT: f64 = 256.0;
-/// A wisp is this many times longer than wide.
-const WISP: f64 = 30.0;
-/// Lines of the small picture that shows how thick the veils are. Even the thinnest wisp is then a few pixels wide in it.
-const FOLDS: u32 = 288;
+/// Lines of the small picture of far rain. Its light is as soft as the blurred sky it comes from.
+const FAR_LINES: u32 = 144;
 /// Seconds that a splash takes.
 const SPLASH: f64 = 0.2;
 
@@ -164,12 +161,8 @@ pub struct RainTerms {
     falls: [Vec4; FLOCKS],
     /// From the eye to the middle of each box, and its side.
     boxes: [Vec4; 3],
-    /// Where the eye is in the noise of each shell: folds across, then wisps across.
-    folds: [Vec4; 3],
-    /// How far the wisps have fallen, the metres to the shell, and the sizes of a fold and a wisp.
-    shells: [Vec4; 3],
-    /// Where the eye is in the noise of the curtains, then [`CURTAINS`].
-    curtains: Vec4,
+    /// Where the eye is in the noise of far rain, then [`SHOWERS`].
+    showers: Vec4,
     /// From the world to a roof's own box, where x and z go from 0 to 1.
     roofs: [Mat4; MOST_NEAR],
     /// And back.
@@ -189,11 +182,9 @@ pub struct RainTerms {
     shutter: f32,
     /// How the camera moves, in metres per second.
     eye_speed: Vec3,
-    /// Whether the veils have folds.
-    folded: u32,
+    /// How much thicker or thinner than ordinary far rain gets.
+    uneven: f32,
     drops: u32,
-    /// How much darker the veils are than the sky. Thick clouds come with hard rain.
-    gloom: f32,
     splashes: u32,
     /// How many splashes there have been one after the other in each place, and how far the latest is.
     splash: u32,
@@ -226,15 +217,15 @@ pub struct RainPictures {
 struct Falling(RainTerms, Handle<Image>, Handle<ShaderBuffer>, Vec<Range<u32>>);
 
 impl SyncComponent<RenderApp> for Rainy {
-    type Target = (RainTerms, RainPictures, RainPipeline, RainFolds);
+    type Target = (RainTerms, RainPictures, RainPipeline, RainFar);
 }
 
 pub struct RainPlugin;
 
 impl Plugin for RainPlugin {
     fn build(&self, app: &mut App) {
-        // `join.wesl` needs it too.
-        load_shader_library!(app, "rain.wesl");
+        // Loaded by whoever needs it, or `cargo xtask shaders` would miss it in a scene without rain.
+        embedded_asset!(app, "rain.wesl");
         app.init_resource::<Rain>()
             .init_resource::<Roofs>()
             .init_resource::<LitFromAbove>()
@@ -244,24 +235,31 @@ impl Plugin for RainPlugin {
             .add_systems(Update, remember_jumps.in_set(SceneSet::Draw))
             .add_systems(
                 PostUpdate,
-                ((roofs::measure, roofs::follow).chain().run_if(roofs_matter), let_it_fall)
+                (
+                    // Light from above stops at roofs too, whether or not a camera sees rain.
+                    (roofs::measure, roofs::follow).chain().run_if(roofs_matter),
+                    let_it_fall.run_if(any_with_component::<Rainy>),
+                )
                     .chain()
                     .after(TransformSystems::Propagate)
-                    .after(CameraUpdateSystems)
-                    .run_if(any_with_component::<Rainy>),
+                    .after(CameraUpdateSystems),
             );
         // There is none without graphics, as in tests.
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
         render
             .add_systems(ExtractSchedule, extract)
-            .add_systems(Render, (prepare, prepare_folds).in_set(RenderSystems::Prepare))
+            .add_systems(Render, (prepare, prepare_far).in_set(RenderSystems::Prepare))
             .add_systems(Core3d, draw.after(temporal_anti_alias).in_set(Core3dSystems::EarlyPostProcess));
     }
 }
 
-/// Or everything still drips from it.
 fn roofs_matter(rain: Res<Rain>, wet: Option<Res<HowWet>>, above: Res<LitFromAbove>) -> bool {
-    above.roofed || rain.share() > 0.0 || wet.is_some_and(|wet| wet.dripping() > 0.0)
+    above.roofed || falls_or_drips(Some(&rain), wet.as_deref()) > 0.0
+}
+
+/// How hard it rains, or how much still drips from everything afterwards.
+pub(crate) fn falls_or_drips(rain: Option<&Rain>, wet: Option<&HowWet>) -> f32 {
+    wet.map_or(0.0, HowWet::dripping).max(rain.map_or(0.0, |rain| rain.share()))
 }
 
 /// Whether the camera jumped since rain was last drawn. [`CameraCut`] is over by then.
@@ -367,7 +365,7 @@ fn let_it_fall(
     let time = frame.0.time;
     let speed = eye_speed(&mut before, eye.position, time, std::mem::take(&mut jumped.0));
     let wind = wind(data.as_ref().and_then(|data| data.sea.as_ref()));
-    let dripping = wet.map_or(0.0, |wet| wet.dripping()).max(rain.share());
+    let dripping = falls_or_drips(Some(&rain), wet.as_deref());
     let dry = dripping == 0.0 || cameras.is_empty();
     // Rain that begins, or that nothing drew for a while, has no places to keep.
     let fallen = if dry {
@@ -433,20 +431,11 @@ fn terms(rain: Rain, wind: DVec3, eye: &Eye, fallen: &Fallen, rainy: &Rainy) -> 
         flocks,
         falls: falls.map(|(fall, size)| fall.as_vec3().extend(size)),
         boxes: BOXES.map(|side| (ahead * AHEAD * side).as_vec3().extend(side as f32)),
-        folds: SHELLS.map(|[_, fold, wisp]| {
-            let [a, b] = [drifted.x, drifted.z].map(|at| noise(at, fold));
-            let [c, d] = [drifted.x, drifted.z].map(|at| noise(at, wisp));
-            Vec4::new(a, b, c, d)
-        }),
-        shells: SHELLS.map(|[away, fold, wisp]| {
-            let fallen = noise(eye.position.y - fallen.flocks[FLOCKS / 2].y, wisp * WISP);
-            Vec4::new(fallen, away as f32, fold as f32, wisp as f32)
-        }),
-        curtains: Vec4::new(
-            noise(drifted.x, CURTAINS[1]),
-            noise(drifted.z, CURTAINS[1]),
-            CURTAINS[0] as f32,
-            CURTAINS[1] as f32,
+        showers: Vec4::new(
+            noise(drifted.x, SHOWERS[1]),
+            noise(drifted.z, SHOWERS[1]),
+            SHOWERS[0] as f32,
+            SHOWERS[1] as f32,
         ),
         roofs: [Mat4::ZERO; MOST_NEAR],
         on_roofs: [Mat4::ZERO; MOST_NEAR],
@@ -459,9 +448,8 @@ fn terms(rain: Rain, wind: DVec3, eye: &Eye, fallen: &Fallen, rainy: &Rainy) -> 
         sun: rainy.sun * (-density * 600.0).exp(),
         shutter: SHUTTER,
         eye_speed: Vec3::ZERO,
-        folded: u32::from(rainy.detail == RainDetail::Full),
+        uneven: if rainy.detail == RainDetail::Full { UNEVEN } else { 0.0 },
         drops: (f32::from(rainy.drops) * rainy.detail.drops() as f32 * rain.share().powf(1.2)) as u32,
-        gloom: 0.4 * rain.share(),
         splashes: (f32::from(rainy.drops) * rainy.detail.splashes() as f32 * rain.share().powf(0.8)) as u32,
         splash: (fallen.time / SPLASH).rem_euclid(65_536.0) as u32,
         splashed: (fallen.time / SPLASH).rem_euclid(1.0) as f32,
@@ -491,7 +479,7 @@ fn extract(mut commands: Commands, cameras: Extract<Query<(RenderEntity, &Rainy,
 
 #[derive(Component)]
 pub struct RainPipeline {
-    folds: CachedRenderPipelineId,
+    far: CachedRenderPipelineId,
     veil: CachedRenderPipelineId,
     drops: CachedRenderPipelineId,
     splashes: CachedRenderPipelineId,
@@ -500,14 +488,14 @@ pub struct RainPipeline {
     /// Whether it is drawn while the picture is joined, together with what is kept for the next one.
     joining: bool,
     layout: BindGroupLayoutDescriptor,
-    folds_layout: BindGroupLayoutDescriptor,
+    far_layout: BindGroupLayoutDescriptor,
 }
 
-/// How thick the veils are in every direction the camera sees.
+/// The light and thickness of far rain in every direction the camera sees.
 #[derive(Component)]
-pub struct RainFolds(CachedTexture);
+pub struct RainFar(CachedTexture);
 
-fn prepare_folds(
+fn prepare_far(
     mut commands: Commands,
     device: Res<RenderDevice>,
     mut textures: ResMut<TextureCache>,
@@ -515,10 +503,10 @@ fn prepare_folds(
 ) {
     for (camera, view) in &cameras {
         let (width, height) = (view.viewport.z.max(1), view.viewport.w.max(1));
-        let lines = height.min(FOLDS);
+        let lines = height.min(FAR_LINES);
         let size = Extent3d { width: (width * lines / height).max(1), height: lines, depth_or_array_layers: 1 };
         let picture = TextureDescriptor {
-            label: Some("rain_folds"),
+            label: Some("rain_far"),
             size,
             mip_level_count: 1,
             sample_count: 1,
@@ -527,7 +515,7 @@ fn prepare_folds(
             usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         };
-        commands.entity(camera).insert(RainFolds(textures.get(&device, picture)));
+        commands.entity(camera).insert(RainFar(textures.get(&device, picture)));
     }
 }
 
@@ -547,11 +535,16 @@ fn prepare(
             continue;
         }
         let layout = layout();
-        let folds_layout = BindGroupLayoutDescriptor::new(
-            "rain_folds",
-            &BindGroupLayoutEntries::sequential(
+        let far_layout = BindGroupLayoutDescriptor::new(
+            "rain_far",
+            &BindGroupLayoutEntries::with_indices(
                 ShaderStages::FRAGMENT,
-                (uniform_buffer::<ViewUniform>(true), uniform_buffer::<RainTerms>(true)),
+                (
+                    (0, uniform_buffer::<ViewUniform>(true)),
+                    (1, uniform_buffer::<RainTerms>(true)),
+                    (3, texture_cube(TextureSampleType::Float { filterable: true })),
+                    (4, sampler(SamplerBindingType::Filtering)),
+                ),
             ),
         );
         let shader: Handle<Shader> = load_embedded_asset!(assets.as_ref(), "rain.wesl");
@@ -564,6 +557,8 @@ fn prepare(
             let left_alone = |format| Some(ColorTargetState { format, blend: None, write_mask: ColorWrites::empty() });
             targets.extend([left_alone(HDR), left_alone(NEAREST)]);
         }
+        // Two triangles share two corners, so each is worked out once.
+        let strip = PrimitiveState { topology: PrimitiveTopology::TriangleStrip, ..default() };
         let pipeline = |name: &'static str, vertex: VertexState| RenderPipelineDescriptor {
             label: Some(name.into()),
             layout: vec![layout.clone()],
@@ -574,15 +569,17 @@ fn prepare(
                 targets: targets.clone(),
                 ..default()
             }),
+            // The whole picture is one triangle, which is a strip too.
+            primitive: strip,
             ..default()
         };
-        let folds = RenderPipelineDescriptor {
-            label: Some("rain_folds".into()),
-            layout: vec![folds_layout.clone()],
+        let far = RenderPipelineDescriptor {
+            label: Some("rain_far".into()),
+            layout: vec![far_layout.clone()],
             vertex: whole_picture.to_vertex_state(),
             fragment: Some(FragmentState {
                 shader: shader.clone(),
-                entry_point: Some("rain_folds".into()),
+                entry_point: Some("rain_far".into()),
                 targets: vec![Some(TextureFormat::Rgba16Float.into())],
                 ..default()
             }),
@@ -592,7 +589,7 @@ fn prepare(
         let drip = VertexState { shader: shader.clone(), entry_point: Some("drip".into()), ..default() };
         let splash = VertexState { shader: shader.clone(), entry_point: Some("splash".into()), ..default() };
         commands.entity(camera).insert(RainPipeline {
-            folds: pipelines.queue_render_pipeline(folds),
+            far: pipelines.queue_render_pipeline(far),
             veil: pipelines.queue_render_pipeline(pipeline("rain_veil", whole_picture.to_vertex_state())),
             drops: pipelines.queue_render_pipeline(pipeline("rain_drops", streak)),
             splashes: pipelines.queue_render_pipeline(pipeline("rain_splashes", splash)),
@@ -600,7 +597,7 @@ fn prepare(
             format,
             joining,
             layout,
-            folds_layout,
+            far_layout,
         });
     }
 }
@@ -610,7 +607,7 @@ type RainView = (
     &'static ViewDepthStencilTexture,
     &'static RainPipeline,
     &'static RainPictures,
-    &'static RainFolds,
+    &'static RainFar,
     &'static ViewUniformOffset,
     &'static DynamicUniformIndex<RainTerms>,
     &'static RainTerms,
@@ -658,14 +655,14 @@ fn draw(view: ViewQuery<RainView, Without<Shifting>>, shared: Shared, mut ctx: R
     draw_rain(&rain, true, &mut pass);
 }
 
-/// Draws the folds of the veils, which the rest reads.
+/// Draws the small picture of far rain, which the rest reads.
 fn ready<'a>(
-    (_, depth, rain, pictures, folded, view, index, terms): <RainView as QueryData>::Item<'a, '_>,
+    (_, depth, rain, pictures, small, view, index, terms): <RainView as QueryData>::Item<'a, '_>,
     (pipelines, views, uniforms, images, buffers): &'a Shared,
     ctx: &mut RenderContext,
 ) -> Option<RainReady<'a>> {
-    let (Some(folds), Some(veil), Some(drops), Some(splashes), Some(drips)) = (
-        pipelines.get_render_pipeline(rain.folds),
+    let (Some(far), Some(veil), Some(drops), Some(splashes), Some(drips)) = (
+        pipelines.get_render_pipeline(rain.far),
         pipelines.get_render_pipeline(rain.veil),
         pipelines.get_render_pipeline(rain.drops),
         pipelines.get_render_pipeline(rain.splashes),
@@ -683,23 +680,28 @@ fn ready<'a>(
         return None;
     };
     let offsets = [view.offset, index.index()];
-    if terms.density > 0.0 && terms.folded != 0 && pictures.veil {
+    if terms.density > 0.0 && pictures.veil {
         let bindings = ctx.render_device().create_bind_group(
-            "rain_folds",
-            &pipelines.get_bind_group_layout(&rain.folds_layout),
-            &BindGroupEntries::sequential((views.clone(), uniforms.clone())),
+            "rain_far",
+            &pipelines.get_bind_group_layout(&rain.far_layout),
+            &BindGroupEntries::with_indices((
+                (0, views.clone()),
+                (1, uniforms.clone()),
+                (3, &sky.texture_view),
+                (4, &sky.sampler),
+            )),
         );
         let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
-            label: Some("rain_folds"),
+            label: Some("rain_far"),
             color_attachments: &[Some(RenderPassColorAttachment {
-                view: &folded.0.default_view,
+                view: &small.0.default_view,
                 depth_slice: None,
                 resolve_target: None,
                 ops: Operations { load: LoadOp::Clear(default()), store: StoreOp::Store },
             })],
             ..default()
         });
-        pass.set_pipeline(folds);
+        pass.set_pipeline(far);
         pass.set_bind_group(0, &bindings, &offsets);
         pass.draw(0..3, 0..1);
     }
@@ -714,7 +716,7 @@ fn ready<'a>(
             &sky.sampler,
             &roofs.texture_view,
             places.buffer.as_entire_binding(),
-            &folded.0.default_view,
+            &small.0.default_view,
         )),
     );
     Some(RainReady { pipelines: [veil, drops, splashes, drips], bindings, offsets, terms, pictures })
@@ -762,13 +764,13 @@ pub(super) fn draw_rain(rain: &RainReady, veil: bool, pass: &mut wgpu::RenderPas
             pass.draw(0..3, 0..1);
         }
         pass.set_pipeline(drops);
-        pass.draw(0..6, 0..terms.drops);
+        pass.draw(0..4, 0..terms.drops);
         pass.set_pipeline(splashes);
-        pass.draw(0..6, 0..terms.splashes);
+        pass.draw(0..4, 0..terms.splashes);
     }
     pass.set_pipeline(drips);
     for places in &pictures.dripping {
-        pass.draw(0..6, places.clone());
+        pass.draw(0..4, places.clone());
     }
 }
 

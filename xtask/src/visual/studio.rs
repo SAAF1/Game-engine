@@ -58,7 +58,7 @@ pub struct SnapArgs {
     /// How hard it rains, from 0 to 1
     #[arg(long, value_parser = number)]
     rain: Option<f64>,
-    /// Leave out effects: shadows, occlusion, smoothing, glow
+    /// Leave out effects: shadows, occlusion, smoothing, glow, wet_mirror, one_mirror_ray
     #[arg(long, value_delimiter = ',')]
     off: Vec<String>,
     /// Change the plain material of this object or character, with --color, --roughness and --metallic

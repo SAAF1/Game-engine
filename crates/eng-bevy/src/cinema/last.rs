@@ -9,6 +9,7 @@ use super::{
 };
 use bevy::{
     asset::{embedded_asset, load_embedded_asset},
+    camera::CameraUpdateSystems,
     core_pipeline::{
         FullscreenShader,
         schedule::{Core2d, Core2dSystems},
@@ -48,6 +49,7 @@ impl Plugin for LastPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "last.wesl");
         app.init_resource::<OneLastStep>();
+        app.add_systems(PostUpdate, fit_glow.after(CameraUpdateSystems).run_if(resource_exists::<RenderDevice>));
         // There is none without graphics, as in tests.
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
         render
@@ -61,6 +63,24 @@ impl Plugin for LastPlugin {
             )
             .add_systems(Core2d, draw.in_set(Core2dSystems::PostProcess));
     }
+}
+
+/// Glow is worked out in a picture of a fixed height, so in a wide and very low window that picture would get wider than
+/// graphics cards allow, which ends the program. Bevy's own step has the same limit.
+fn fit_glow(device: Res<RenderDevice>, mut cameras: Query<(&Camera, &mut Bloom)>) {
+    for (camera, mut glow) in &mut cameras {
+        let Some(size) = camera.physical_viewport_size() else { continue };
+        let height = glow_height(size, device.limits().max_texture_dimension_2d);
+        if glow.max_mip_dimension != height {
+            glow.max_mip_dimension = height;
+        }
+    }
+}
+
+fn glow_height(picture: UVec2, widest: u32) -> u32 {
+    // A little less, because a picture drawn smaller and built up isn't of quite the same shape.
+    let fits = 0.9 * widest as f32 * picture.y as f32 / picture.x.max(1) as f32;
+    (fits as u32).clamp(8, Bloom::NATURAL.max_mip_dimension)
 }
 
 /// The glow that Bevy would add in a step of its own.
@@ -457,4 +477,21 @@ fn spread(
         step(&pair[1], &pair[0], up, Some(share_of(glow, level as u32 + 1, small.levels)));
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn glow_fits_the_graphics_card_in_a_window_of_any_shape() {
+        assert_eq!(glow_height(UVec2::new(2560, 1440), 16384), 512);
+        assert_eq!(glow_height(UVec2::new(1200, 3000), 8192), 512);
+        for (x, y) in [(1920, 115), (1920, 55), (3840, 60), (7680, 120), (5120, 20)] {
+            for widest in [8192, 16384] {
+                let height = glow_height(UVec2::new(x, y), widest);
+                assert!(height >= 8 && x * height / y < widest, "{x} by {y}: {height} on {widest}");
+            }
+        }
+    }
 }
