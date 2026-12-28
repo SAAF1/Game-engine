@@ -436,6 +436,28 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 - **Pictures:** all six are in [`round13/`](https://github.com/SAAF1/Game-engine/tree/gemini/speed-brainstorm/docs/research/speed-brainstorm/round13): good targets for the light and the layers. Three things in them not to copy: jets of fire that run along the hull instead of straight out of the gun, most splinters flying out of the ship (a ball that comes in throws most of them inward), and turquoise smoke. The ball in the water shows what our spray lacks today: a thick white core, soft mist above it and sharp single drops, all at once.
 
 ## Four ships and 400 men, on the Mac
+### Where the time goes, and how to 60 a second
+Goal: 16.7 ms, all 400 men, 2560×1440, best quality. Now **22.4** ([job 53, part 2](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/53-climb-and-larger-ships), middle of three rounds, wet decks with 10 to 34 m³ on them):
+
+| | ms | What we know of it |
+|---|---|---|
+| **Graphics card** | **21.4** | At 1280×720 still 17.6, so pixels are the small part |
+| Ships, men, sea, sky | 9.4 | The new water on deck is in here. In `breeze` this step goes from 5 or 6 dry to 10 with 19 m³ |
+| Depth and normals | 6.7 | Working out the waves is in here |
+| The end: glow, tones, smooth edges, joining, far rain | 3.4 | 1.5 at 1280×720 |
+| Sky light, reflections, corner shading | 1.1 | |
+| Choosing what is drawn, shadows | 0.5 | |
+| **Main thread** | **15.0** | 10.8 without men. It was 11.5 in job 42; nobody knows yet what grew |
+
+What goes away with a part left out: the sea 5.3 (waves alone about 3), all men 3.1, rain, haze and glow about 0.7 each. The main thread runs beside the card, so it only counts once the card gets below 15.
+
+**Three savings that keep the picture. Not yet timed on the Mac;** `--mac-test r` takes each back and then all three. A card remembers the last few points it worked out, and a triangle that shares them is cheaper:
+1. **The sea's triangles in strips of 8**, not in whole rings of 600 and more. Counted with a memory of 16 points: each is worked out 1.1 times, not twice.
+2. **No waves for the sea mesh's spare corners.** The mesh grows in steps, so it has up to 1.2 times too many each way.
+3. **Triangles of models in a better order** (`reuse.rs`, done while loading). The points of the sailor's face were worked out 4.2 times each, now 1.3. The ship keeps its own order: it would save little, and other drops would fall from it.
+
+Checked here at 30 s from three cameras: old and new differ only where two runs of the old one do, in the moving sea.
+
 **Where it stands, 2026-12-28.** Everything joined ([job 37](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/37-everything-joined), [job 38](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/38-newest-foam-and-full-screen)), best quality, whole picture. 60 a second needs 16.7 ms.
 
 | Scene | Yesterday morning | Now | As wide as the screen, 3456×1944 |
@@ -511,7 +533,9 @@ No single part is the culprit any more: five parts take 3 to 6 ms each, and 60 p
 - **Shadows in the storm battle: 4 ms, and no single part of them** (map, size, men, ships) saves anything sure. Only two rounds, and they differ a lot.
 
 ## Four larger ships of different kinds
-Would a battle of four different ships of the line (about 57×16 m, 800 men each) hurt? Tried with our own ship: `eng-view --benchmark` takes `--own-models` (each ship with files of its own, so nothing is shared), `--stretch 1.78` (57 m long, own files too) and `--people-each 800` (most on two floors below deck). Counted here without a graphics card. **Picture times on the Mac are still missing.**
+Would a battle of four different ships of the line (about 57×16 m, 800 men each) hurt? Tried with our own ship: `eng-view --benchmark` takes `--own-models` (each ship with files of its own, so nothing is shared), `--stretch 1.78` (57 m long, own files too) and `--people-each 800` (most on two floors below deck). The table was counted here without a graphics card.
+
+**On the Mac** ([job 53](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/53-climb-and-larger-ships)): 22.1 ms as today, 22.4 with own files, 22.3 at 57 m: larger and different ships cost nothing one can see. With 800 men each **351 ms**, and the battle runs at 0.29 of real speed: the main thread needs 333, all of it for moving the men. The card takes 41.
 
 | `battle_four_ships` | Today, 32 m, 400 men in all | Own files | And 57 m long | And 800 men each |
 |---|---|---|---|---|

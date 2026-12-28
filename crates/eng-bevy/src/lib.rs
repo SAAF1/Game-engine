@@ -26,6 +26,7 @@ pub mod orbit;
 pub mod play;
 #[cfg(feature = "dev")]
 pub mod remote;
+pub mod reuse;
 pub mod scene;
 pub mod shaders;
 pub mod shapes;
@@ -97,6 +98,7 @@ impl PluginGroup for EnginePlugins {
             .add(look::LookPlugin)
             .add(cinema::CinemaPlugin)
             .add(models::ModelPlugin)
+            .add(reuse::ReusePlugin)
             .add(marks::MarkPlugin)
             .add(lamps::LampPlugin)
             .add(surface::SurfacePlugin)

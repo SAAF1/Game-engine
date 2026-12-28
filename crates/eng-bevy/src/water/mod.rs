@@ -150,6 +150,10 @@ pub struct SeaWork {
     pub coarse_shore: bool,
     /// Every pixel near a wake looks at the whole of it, instead of only at the pieces that matter there.
     pub whole_wakes: bool,
+    /// The triangles of the mesh go around in whole rings, instead of in strips of [`grid::STRIP`].
+    pub whole_rings: bool,
+    /// Waves are added up also for the mesh's spare corners, which lie past the last ring or spoke that is used.
+    pub spare_corners: bool,
     /// What isn't worked out for the water's pixels, as bits of [`SeaPiece`].
     pub without: u32,
 }
@@ -568,8 +572,9 @@ type Surface = (
 struct SeaMeshes {
     /// See [`Rings`]. Also a ball around the eye for traced water.
     rings: Handle<Mesh>,
-    /// For [`corners`], by how many rings and spokes they have. The one used last comes last.
-    corners: Vec<(UVec2, Handle<Mesh>)>,
+    /// For [`corners`], by how many rings and spokes they have, and how wide the strips are. The one used last comes
+    /// last.
+    corners: Vec<((UVec2, u32), Handle<Mesh>)>,
 }
 
 /// Meshes that aren't used now are kept up to this many corners in all, at 48 bytes each. A new one takes a moment.
@@ -577,13 +582,13 @@ const CORNERS_KEPT: u32 = 6_000_000;
 
 impl SeaMeshes {
     /// One with at least this many rings and spokes. They grow in steps, so that new ones are rare.
-    fn corners(&mut self, terms: &CornerTerms, meshes: &mut Assets<Mesh>) -> Handle<Mesh> {
+    fn corners(&mut self, terms: &CornerTerms, strip: u32, meshes: &mut Assets<Mesh>) -> Handle<Mesh> {
         let size = UVec2::new(terms.rings, terms.spokes).map(|n| 1.2f32.powf((n as f32).log(1.2).ceil()).ceil() as u32);
-        let used = match self.corners.iter().position(|(other, _)| *other == size) {
+        let used = match self.corners.iter().position(|(other, _)| *other == (size, strip)) {
             Some(place) => self.corners.remove(place),
-            None => (size, meshes.add(grid::corner_mesh(size.x, size.y))),
+            None => ((size, strip), meshes.add(grid::corner_mesh(size.x, size.y, strip))),
         };
-        while self.corners.iter().map(|(size, _)| size.element_product()).sum::<u32>() > CORNERS_KEPT {
+        while self.corners.iter().map(|((size, _), _)| size.element_product()).sum::<u32>() > CORNERS_KEPT {
             self.corners.remove(0);
         }
         self.corners.push(used.clone());
@@ -970,6 +975,7 @@ fn update(
                 &terms.patches[..terms.patch_count as usize],
             );
             (view_grid.place.corners, view_grid.corners) = (corners, Arc::new(rings));
+            view_grid.place.corners.spare = work.spare_corners as u32;
         }
         let eye = view.eye.as_dvec3() + origin.0;
         let water = prepared.ocean.sample(eye.x, eye.z, frame.0.time).height;
@@ -1047,7 +1053,9 @@ fn update(
         if water.0 == 0 {
             once.depth = (only_depth && !shore_in_view).then_some(entity);
             let corners = &view_grid.place.corners;
-            let wanted = if cornered { sea_meshes.corners(corners, &mut meshes) } else { sea_meshes.rings.clone() };
+            let strip = if work.whole_rings { u32::MAX } else { grid::STRIP };
+            let wanted =
+                if cornered { sea_meshes.corners(corners, strip, &mut meshes) } else { sea_meshes.rings.clone() };
             mesh.set_if_neq(Mesh3d(wanted));
         }
         let shown = match square {

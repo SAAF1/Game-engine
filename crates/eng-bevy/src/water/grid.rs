@@ -194,14 +194,21 @@ pub fn radii(swell: &Swell) -> [Vec4; RINGS / 4] {
     std::array::from_fn(|i| Vec4::from_slice(&radii[i * 4..i * 4 + 4]))
 }
 
+/// How many cells wide the strips of [`corner_mesh`] are. A graphics card remembers at least the last 16 points or so.
+/// In whole rings of hundreds it has forgotten each when the next ring asks for it, and works nearly all of them out
+/// twice.
+pub const STRIP: u32 = 8;
+
 /// Vertices are (spoke, 0, ring). For [`super::corners`]. Fewer than two of either have no triangle between them.
-pub fn corner_mesh(rings: u32, spokes: u32) -> Mesh {
+/// The triangles come in strips this many cells wide, which lie beside each other.
+pub fn corner_mesh(rings: u32, spokes: u32, strip: u32) -> Mesh {
     let places = (0..rings).flat_map(|ring| (0..spokes).map(move |s| [s as f32, 0.0, ring as f32]));
     let vertex = |ring: u32, spoke: u32| ring * spokes + spoke;
     // One less than none would be four billion, and more memory than any machine has.
     let (across, along) = (spokes.saturating_sub(1), rings.saturating_sub(1));
-    let cells = (0..along).flat_map(|ring| (0..across).map(move |s| (ring, s)));
-    // From the eye outwards, so that water behind a crest is hidden before its pixels are worked out.
+    let strips = (0..across).step_by(strip.max(1) as usize).map(|from| from..across.min(from.saturating_add(strip)));
+    let cells = strips.flat_map(|strip| (0..along).flat_map(move |ring| strip.clone().map(move |s| (ring, s))));
+    // Each from the eye outwards, so that water behind a crest is hidden before its pixels are worked out.
     let indices = cells.flat_map(|(ring, s)| {
         let (a, b) = (vertex(ring, s), vertex(ring, s + 1));
         let (c, d) = (vertex(ring + 1, s), vertex(ring + 1, s + 1));
@@ -278,8 +285,26 @@ mod tests {
     #[test]
     fn a_mesh_without_corners_is_empty() {
         for (rings, spokes, triangles) in [(0, 0, 0), (0, 5, 0), (1, 5, 0), (5, 1, 0), (2, 2, 2), (3, 5, 16)] {
-            assert_eq!(corner_mesh(rings, spokes).indices().unwrap().len(), triangles * 3, "{rings} by {spokes}");
+            for strip in [STRIP, u32::MAX] {
+                let mesh = corner_mesh(rings, spokes, strip);
+                assert_eq!(mesh.indices().unwrap().len(), triangles * 3, "{rings} by {spokes}");
+            }
         }
+    }
+
+    #[test]
+    fn strips_have_the_triangles_of_whole_rings() {
+        let [strips, rings] = [STRIP, u32::MAX].map(|strip| {
+            let mesh = corner_mesh(30, 45, strip);
+            let corners: Vec<usize> = mesh.indices().unwrap().iter().collect();
+            corners.chunks_exact(3).map(<[usize]>::to_vec).collect::<Vec<_>>()
+        });
+        assert_ne!(strips, rings);
+        let sorted = |mut triangles: Vec<Vec<usize>>| {
+            triangles.sort();
+            triangles
+        };
+        assert_eq!(sorted(strips), sorted(rings));
     }
 
     fn view(fov_deg: f32, look: Vec3) -> View {
