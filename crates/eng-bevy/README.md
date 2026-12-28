@@ -16,6 +16,7 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 |---|---|
 | `scene` | Entities, cameras, `Origin`, marks where something was hit |
 | `walls` | Which people the planks of a ship hide, so that they rest until a hatch, a gun port or the camera shows them |
+| `skins` | Gives each mesh of a man only the bones that it hangs on |
 | `play` | Steps a simulation and blends between steps |
 | `models` | glTF files, detail levels, and `SceneStatus`: when everything has loaded |
 | `look` | Sun, sky, haze, exposure and the quality presets |

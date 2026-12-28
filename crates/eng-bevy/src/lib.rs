@@ -32,6 +32,7 @@ pub mod shaders;
 pub mod shapes;
 pub mod shifted;
 pub mod show;
+pub mod skins;
 #[cfg(feature = "dev")]
 pub mod snapshot;
 pub mod stats;
