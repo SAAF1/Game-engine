@@ -17,3 +17,20 @@
 
 ## First step: clay or smoke?
 One gun and one barrel of oil, close up, beside `b/01-gunsmoke-*.jpg`. Same air for both. Two ways to get fine edges, side by side: (a) four to ten times as many, smaller pieces, thinner towards the rim; (b) detail that the air carries and tears, only near the eye. Judged by Gemini's eight questions and by `@saaf1`. Then the time on the Mac, at most 3 ms. If neither looks like smoke, stop.
+
+## Fits into one air
+Asked by `@saaf1`: one system for all gases, or several? **Proposal: one air, one kind of thing carried by it, one light. But not one box of cells for all sizes:** a hurricane is some twenty million times as wide as a curl of smoke (1,000 km against 5 cm). Weather research nests sizes too.
+
+| Layer | What it is | Today |
+|---|---|---|
+| **The great air:** wind, gusts, storms, a hurricane | A formula of place and time, `eng-env`. A hurricane or tornado would be one more shape of wind in it | Wind and gusts are there. Rain and clouds only as amounts |
+| **The near air:** where something stirs it (blast, fire, a hull, a wing) | Boxes of cells. They take their edges from the great air and vanish when it is calm again | This plan |
+| **What it carries:** smoke, dust, steam, embers, spray, rain, snow, leaves | Many small things with weight, size and color. Same rules for all, other numbers | Rain and spray have rules of their own |
+| **Light through it:** smoke, fog, haze, clouds | One way to light and draw what is thick or thin | Haze is a formula, clouds are a picture |
+
+What that asks of the first step, and costs nothing now:
+1. One question for everybody: "how does the air move here?" Great air plus near air. Sails, rain and smoke ask the same one.
+2. No word such as smoke in the part that computes air. Pieces carry plain numbers.
+3. Light and drawing take any box of thick and thin, so a cloud or a fog bank can use them later.
+
+Built only when needed: rain, spray, fog and clouds stay as they are until one of them is due. Water isn't part of it: it only trades push, spray and steam with the air.
