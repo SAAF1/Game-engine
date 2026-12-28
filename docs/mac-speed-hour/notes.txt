@@ -1223,3 +1223,39 @@ PART 2, four ships, 400 men in all, is fair:
   swaying. The pale patches on their necks are still there.
 Picture job61-resting-men.jpg. Top row: larger ships early on, then about 20 s later. Next two rows: part 2, 0.2 s
 apart. Below: more pictures from both parts, among them the men hanging upside down.
+
+Job 62-water-at-the-beach (2560x1440, Medium, plugged in, heat level 0, no swap, no errors, no hangs)
+ANSWER: near the beach, yes. The water at the beach is most of what makes the storm slow there.
+NOT ANSWERED: open sea (91 to 157 s). Each of the 3 rounds starts the ride again and ends at 62 s, so every option was
+measured at one moment of the ride only, three times. "Without the water at the beach" was measured only at 38 s, "of
+one color" only at 28 s. For open sea I can only compare with job 58, which rode on.
+Card, ms, my sum of the five groups of passes, middle of 3 rounds (the rounds agree within 0.4, at 33 s within 1.5):
+  scene s                              all    ships, things, sea and sky
+   5  everything                       21.21  12.10
+  14  everything                       21.79  13.07
+  19  open water of one color          16.85   8.28
+  24  everything                       23.67  14.71
+  28  water at the beach of one color  19.14   9.99
+  33  everything                       30.73  20.90
+  38  without the water at the beach   22.54  12.53
+  43  everything                       27.58  17.39
+  47  all water of one color           16.83   6.99
+  52  everything                       26.86  16.97
+  57  without the sea                  11.82   5.27
+  62  everything                       26.54  17.25
+- Without it at 38 s: 22.54, against 29.16 for the mean of its neighbours at 33 and 43 s: 6.6 less. The program itself
+  says 6.63 (6.15 to 6.70), and 7.01 for the frame.
+- 22.54 is about what job 58 measured at open sea with everything on (21.8 to 22.1 from 91 to 138 s). So without this
+  water the slow stretch is about as fast as open sea.
+- Of one color at 28 s: 7.99 less (7.28 to 8.40), frame 6.48. The cost climbs steeply between its neighbours (23.67 to
+  30.73), so this is rougher. Don't rank it against the 6.63: they are different moments.
+- Not explained by it: "depth and normals" is 2.56 at 38 s without the water at the beach, and 1.5 at the start.
+- One shader for both waters: 0.36 more expensive than two would need no change; it reads -0.36 (-0.38 to -0.16), at 9 s.
+CAUTION: 6.6 is the most that could be won, not what a cheaper water would win. Without it, bare seabed is drawn there.
+In the picture taken during "all water of one color" the open water is flat blue, but the water at the beach can't be
+seen at all: the seabed shows, up to a straight edge beside the ship. So "one color" may in truth mean "not drawn" or
+"see-through" for this water. Please check. The same pictures show that this water reaches out to under the ship and
+covers about half of the sea in view, so where it ends and the open water takes over may matter as much as its shader.
+That last part is my reading of the pictures, not measured.
+Picture job62-water-at-the-beach.jpg, in order of time: the third and the sixth were taken during "all water of one
+color", the others are from earlier in the ride.
