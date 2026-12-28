@@ -61,6 +61,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without the grey of far rain", |change| change.without.rain_veil = true),
             ("without drops in the air and their splashes", |change| change.without.rain_drops = true),
             ("without rings of drops on the sea and on wet things", |change| change.without.rain_rings = true),
+            ("without the wet deck's mirror", |change| change.without.wet_mirror = true),
             ("without glow", |change| change.without.glow = true),
             ("without the ships' ropes", |change| change.without_ropes = true),
             ("without surface noise", |change| change.surface_noise = SurfaceNoise::Constant),

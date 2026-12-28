@@ -128,6 +128,9 @@ Each job adds its own part here when it ends a step: done, left, tried without s
 | – glow from 256 pixels of height, not 512 | – | – | worked out from two pictures with small lights added: small lights flicker 2 to 3 times as much | dropped |
 | – Bevy's own step against bands (`DebandDither`) off, because the grain does the same | part of 1.5 ms | 6 powers a pixel, not timed | the grain is now at least one step of 8 bits, in dark tones too | kept, to be timed |
 | – a cheaper join | 1 ms | nothing | – | dropped |
+| Corner shading skips the sea and the sky (`cinema/corners.wesl`) | part of 0.48–1.35 ms, now timed in its own column | not timed on a real card | none: 0 pixels differ in the test without smoothing over frames | kept, `Without.dry_corners` turns it off |
+| Haze is skipped where it covers less than 0.02%, and asks for the horizon's color once | part of 0.54–1.36 ms | not timed on a real card | battle and sunset: 6 of 255 at most, as between two runs of the same program | kept, `Without.sparing_haze` turns it off |
+| Roofs and rings of drops | up to 0.75 ms each | looked into only: [why there is little to win](../../docs/SPEED-IDEAS.md#nineteenth-round-what-a-ship-costs-checked-in-the-code) | – | nothing changed |
 | The spyglass's shader is made ready on a triangle outside the picture | – | one picture of 330–422 ms at the start | none | kept. The old way hung the card in 4 of 27 starts of rough scenes, the new way in 0 of 33 (jobs 19 to 23): likely the cause, not proven (chance 1 in 20). A wind's sea no longer needs that shader at all |
 
 **Measured frames** (2560×1440, `Max`, wet, ms):

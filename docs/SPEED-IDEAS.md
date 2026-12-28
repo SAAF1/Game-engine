@@ -585,6 +585,29 @@ So the shadow maps were the saving. One last step instead of several moves about
 
 **The pictures** ([78 of them](https://github.com/SAAF1/Game-engine/tree/gemini/pictures/docs/research/pictures), all invented) give targets: the same grey sea in five weathers, our own pictures improved one step at a time, and usable patterns for foam in four ages, smoke, spray and wood. What they show and ours lacks: water is dark, foam is mostly grey and full of holes, every slope has ripples of a few centimetres, wet wood is dark and mirrors the sails, and smoke glows orange from inside.
 
+## Nineteenth round: what a ship costs, checked in the code
+[Gemini's list](research/round19/1-what-a-ship-costs.md) says where the 7 to 9 ms of "ships, things, sea and sky" go that stay without a sea.
+
+**Which column a pass lands in** (`gputime.rs`):
+
+| Column | What it holds |
+|---|---|
+| Shadows, or depth | also the waves worked out for the mesh |
+| Corner shading and mirror | since 2026-12-28 really both. Before, most of their time landed one column further on, in "ships, things, sea and sky", though not in every run |
+| Ships, things, sea and sky | also gleam (what wet things mirror), haze, the wet film, spray, hair and glass |
+| Glow, tones, smooth edges | also far rain, joining the pictures, and the finish |
+
+So **these two columns can't be compared with runs from before that day**, only their sum.
+
+| Its number | In the code | Done |
+|---|---|---|
+| 4, corner shading | Right: wrong column, and it ran for sea and sky, which never show it | Both are skipped. "corner shading on sea and sky too" times it |
+| 2, haze | Right: the sky's color at the horizon was worked out up to three times. It also blended nothing over near things and most of the sky | Once, and pixels with less than 0.02% of haze are skipped. "haze also where nobody sees it" times it. Low clouds are untouched |
+| 6, light under roofs | 0.38 to 0.75 ms is too much. The whole test for roofs takes about 0.2 ms ([job 22](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/22-roofs-and-spyglass): 0.22 and 0.19, single rounds -0.64 to 0.63). The second lighting only runs where something is overhead | Nothing: a cheaper test could save a part of 0.2 ms, which can't be measured |
+| 7, rings of drops | They already end where a pixel is 3 cm wide. The small ones can't be seen from 1.8 cm on, but that is about 26 m away at the Mac's size, farther than one's own deck reaches | Nothing. Built, and taken out again unmeasured |
+
+No saving here was timed on a real graphics card yet.
+
 ## What multiplies, what overlaps
 - **Ideas 3, 4, 5, 8 and 9 shrink when idea 1 is in.** At half size, 8 ms of noise are 2 ms, and only those 2 can still be saved.
 - **Ideas 2 and 7 don't shrink with pixels.** Idea 1 alone can't get below about 20 ms. So **do 1 and 2 first**.
