@@ -1,0 +1,11 @@
+Loose water on the processor, 1200 steps of a sixtieth of a second each. Milliseconds a step.
+processor: macos aarch64
+                                              pieces    full    all    1 %  worst   give  press   take  check number
+0.2 m, 2 l: 20 m3 in an open tray               9279    2768   1.89   2.12  15.67   0.47   0.94   0.49  4aee446bc259dfbc
+0.2 m, 2 l: 60 m3 in a closed room             30000    7713   4.74   5.10   8.17   1.16   2.12   1.46  7b2d032aa1b86d63
+0.2 m, 2 l: 20 m3 in an open tray, 4 at once    9279    2768   1.88   2.18   2.26   0.47   0.93   0.49  4aee446bc259dfbc
+0.2 m, 2 l: 60 m3 in a closed room, 4 at once   30000    7713   4.94   5.19   5.27   1.22   2.22   1.50  7b2d032aa1b86d63
+0.25 m, 4 l: 20 m3 in an open tray              4683    1656   0.98   1.15   1.20   0.25   0.50   0.23  bf463d5dadf704d1
+0.25 m, 4 l: 60 m3 in a closed room            15000    4086   2.42   2.54   2.62   0.60   1.12   0.70  c7115465c90956f2
+0.25 m, 4 l: 20 m3 in an open tray, 4 at once    4683    1656   0.99   1.15   1.29   0.25   0.50   0.23  bf463d5dadf704d1
+0.25 m, 4 l: 60 m3 in a closed room, 4 at once   15000    4086   2.50   2.62   2.70   0.62   1.16   0.72  c7115465c90956f2
