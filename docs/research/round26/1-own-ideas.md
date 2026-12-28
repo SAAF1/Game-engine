@@ -14,7 +14,7 @@ Nobody writes "a mushroom" or "a white cone". A **recipe** says what is let loos
 | What floats in it: smoke, soot, dust, steam, drops | kg, color, how fast it settles | White, black, brown; hangs for minutes or falls |
 | What flies out | pieces, speed | Splinters, stones, sparks. Each may be a small source of its own and draws a trail |
 
-Examples of the scale: a gun with 3 kg of powder holds about 9 MJ. If two thirds stay as heat, that is 17 m³ of hot gas, a ball 3.2 m across. Ten tonnes of powder: 55 m across. The same rule, no new effect.
+Examples of the scale: a gun with 3 kg of powder holds about 9 MJ. If two thirds stay as heat, that is 17 m³ of hot gas, a ball 3.2 m across. Ten tonnes of powder, reckoned the same way: 48 m across. The same rule, no new effect.
 
 | Recipe | Should come out by itself |
 |---|---|
