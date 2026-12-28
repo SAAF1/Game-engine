@@ -1920,13 +1920,15 @@ fn glint_shape(
     let bevys = (1.0 + steep_shown) * (1.0 + steep_shown);
     @if(!SEA_NO_GLINTS)
     if sea.windy == 2u && steep < GLINTS_END {
-        // Most of what a pixel can't show leans one way in it and another way in the next, so the sun breaks into points.
-        let lean = sqrt(0.5 * GLINTS * spread) * small_leans(rest, dx, dy);
+        // Part of what a pixel can't show leans one way in it and another way in the next, so the sun breaks into points.
+        // The more water a pixel holds, the more ripples in it lean every way and only widen the path, and so do the few
+        // that still mirror the sun far beside it: single dots there would look like dust.
+        let holds = sqrt(length(dx) * length(dy));
+        let alike = mix(GLINTS_FAR, GLINTS, 1.0 / (1.0 + holds / HOLDS_MANY)) * (1.0 - smoothstep(0.1 * GLINTS_END, GLINTS_END, steep));
+        let lean = sqrt(0.5 * alike * spread) * small_leans(rest, dx, dy);
         let leaning = normalize(normal - vec3(lean.x, 0.0, lean.y));
         let there = max(dot(leaning, between), 0.03);
-        let points = exp((1.0 - 1.0 / (there * there)) / ((1.0 - GLINTS) * spread)) / (1.0 - GLINTS);
-        let end = smoothstep(0.7 * GLINTS_END, GLINTS_END, steep);
-        let shape = mix(points, exp(-steep), end);
+        let shape = exp((1.0 - 1.0 / (there * there)) / ((1.0 - alike) * spread)) / (1.0 - alike);
         return vec2(clamp(shape * bevys, 0.02, 16.0), shape / (3.14159 * spread));
     }
     return vec2(max(exp(-steep) * bevys, 0.02), exp(-steep) / (3.14159 * spread));
@@ -1964,10 +1966,13 @@ fn far_glitter(in: Varyings, normal: vec3<f32>, to_eye: vec3<f32>, density: f32)
 /// How much brighter than its density says, chosen to go on from where Bevy's light ends.
 const FAR_GLITTER: f32 = 0.15;
 
-/// Share of the ripples too small to see that lean alike across a pixel, and how far from the middle of the sun's path
-/// that is worked out, in squared slopes.
+/// Share of the ripples too small to see that lean alike across a pixel, when it shows a speck of water and when it shows
+/// a lot. Half way between them it is `HOLDS_MANY` metres wide.
 const GLINTS: f32 = 0.85;
-const GLINTS_END: f32 = 8.0;
+const GLINTS_FAR: f32 = 0.12;
+const HOLDS_MANY: f32 = 0.15;
+/// How far from the middle of the sun's path there are points, in squared slopes.
+const GLINTS_END: f32 = 3.0;
 /// Size of a glint in pixels.
 const GLINT: f32 = 2.2;
 
