@@ -4,6 +4,8 @@
 //! `wgpu`, so tests and measurements run it without Bevy.
 
 mod balls;
+pub mod columns;
+pub mod following;
 #[cfg(test)]
 mod tests;
 pub mod timing;
@@ -77,6 +79,8 @@ pub struct Piece {
     pub speed: Vec3,
     /// How full the water around it is. 1 at rest.
     pub full: f32,
+    /// How much of it is air, 0 to 1. It is only carried along.
+    pub air: f32,
 }
 
 /// What the liquid is like.
@@ -121,7 +125,7 @@ pub fn filled(space: &Space, piece: f32, inside: impl Fn(Vec3) -> bool) -> Vec<P
         .map(|i| UVec3::new(i % count.x, i / count.x % count.y, i / count.x / count.y).as_vec3());
     let places = places.map(|at| (at + 0.5) * piece).filter(|at| inside(*at));
     let shift = |i: u32| Vec3::new(chance(3 * i), chance(3 * i + 1), chance(3 * i + 2)) * UNEVEN * piece;
-    (0..).zip(places).map(|(i, at)| Piece { place: at + shift(i), speed: Vec3::ZERO, full: 1.0 }).collect()
+    (0..).zip(places).map(|(i, at)| Piece { place: at + shift(i), speed: Vec3::ZERO, full: 1.0, air: 0.0 }).collect()
 }
 
 /// The graphics card without any window, and its name.
@@ -143,11 +147,63 @@ const PARTS: [&str; 4] = ["clear_cells", "give", "push_cells", "take"];
 pub struct Liquid {
     pub space: Space,
     pub nature: Nature,
-    count: u32,
+    /// Of pieces, with those that are nowhere now.
+    room: u32,
     rules: Buffer,
     pub pieces: Buffer,
     pipelines: [ComputePipeline; PARTS.len()],
+    layout: BindGroupLayout,
     group: BindGroup,
+}
+
+/// A group of whole buffers for compute shaders, numbered in their order.
+fn bindings(device: &Device, kinds: &[BufferBindingType], buffers: &[&Buffer]) -> (BindGroupLayout, BindGroup) {
+    let entries: Vec<_> = (0..)
+        .zip(kinds)
+        .map(|(binding, ty)| BindGroupLayoutEntry {
+            binding,
+            visibility: ShaderStages::COMPUTE,
+            ty: BindingType::Buffer { ty: *ty, has_dynamic_offset: false, min_binding_size: None },
+            count: None,
+        })
+        .collect();
+    let layout =
+        device.create_bind_group_layout(&BindGroupLayoutDescriptor { label: Some("liquid"), entries: &entries });
+    let entries: Vec<_> = (0..)
+        .zip(buffers)
+        .map(|(binding, buffer)| BindGroupEntry { binding, resource: buffer.as_entire_binding() })
+        .collect();
+    let group =
+        device.create_bind_group(&BindGroupDescriptor { label: Some("liquid"), layout: &layout, entries: &entries });
+    (layout, group)
+}
+
+fn pipelines<const N: usize>(
+    device: &Device,
+    code: &str,
+    layouts: &[&BindGroupLayout],
+    names: [&str; N],
+) -> [ComputePipeline; N] {
+    let module = device.create_shader_module(ShaderModuleDescriptor {
+        label: Some("liquid"),
+        source: ShaderSource::Wgsl(code.into()),
+    });
+    let layouts: Vec<_> = layouts.iter().copied().map(Some).collect();
+    let layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
+        label: Some("liquid"),
+        bind_group_layouts: &layouts,
+        immediate_size: 0,
+    });
+    names.map(|name| {
+        device.create_compute_pipeline(&ComputePipelineDescriptor {
+            label: Some(name),
+            layout: Some(&layout),
+            module: &module,
+            entry_point: Some(name),
+            compilation_options: Default::default(),
+            cache: None,
+        })
+    })
 }
 
 pub(crate) fn bytes(numbers: impl IntoIterator<Item = f32>) -> Vec<u8> {
@@ -167,13 +223,27 @@ pub(crate) fn buffer(device: &Device, label: &str, usage: BufferUsages, data: &[
 
 impl Liquid {
     pub fn new(device: &Device, space: Space, nature: Nature, pieces: &[Piece], walls: &[Vec4]) -> Self {
+        Self::with_room(device, space, nature, pieces, pieces.len(), walls)
+    }
+
+    /// With room for so many pieces in all. Those that aren't there yet cost little.
+    pub fn with_room(
+        device: &Device,
+        space: Space,
+        nature: Nature,
+        pieces: &[Piece],
+        room: usize,
+        walls: &[Vec4],
+    ) -> Self {
         assert_eq!(walls.len(), space.count() as usize);
-        let packed = pieces.iter().flat_map(|p| {
-            let [a, b] = [p.place.extend(p.full), p.speed.extend(0.0)].map(|v| v.to_array());
+        let nowhere = Piece { place: space.size() / 2.0, speed: Vec3::ZERO, full: 1.0, air: -1.0 };
+        let room = room.max(pieces.len());
+        let packed = pieces.iter().copied().chain((pieces.len()..room).map(|_| nowhere)).flat_map(|p| {
+            let [a, b] = [p.place.extend(p.full), p.speed.extend(p.air)].map(|v| v.to_array());
             a.into_iter().chain(b).chain([0.0; 12])
         });
         let storage = BufferUsages::STORAGE;
-        let pieces_buffer =
+        let pieces =
             buffer(device, "pieces", storage | BufferUsages::COPY_SRC | BufferUsages::COPY_DST, &bytes(packed));
         let cells = device.create_buffer(&BufferDescriptor {
             label: Some("cells"),
@@ -194,50 +264,13 @@ impl Liquid {
             BufferBindingType::Storage { read_only: false },
             BufferBindingType::Storage { read_only: true },
         ];
-        let entries: Vec<_> = (0..)
-            .zip(kinds)
-            .map(|(binding, ty)| BindGroupLayoutEntry {
-                binding,
-                visibility: ShaderStages::COMPUTE,
-                ty: BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None },
-                count: None,
-            })
-            .collect();
-        let layout =
-            device.create_bind_group_layout(&BindGroupLayoutDescriptor { label: Some("liquid"), entries: &entries });
-        let entries: Vec<_> = (0..)
-            .zip([&rules, &pieces_buffer, &cells, &walls])
-            .map(|(binding, buffer)| BindGroupEntry { binding, resource: buffer.as_entire_binding() })
-            .collect();
-        let group = device.create_bind_group(&BindGroupDescriptor {
-            label: Some("liquid"),
-            layout: &layout,
-            entries: &entries,
-        });
-        let module = device.create_shader_module(ShaderModuleDescriptor {
-            label: Some("liquid moves"),
-            source: ShaderSource::Wgsl(include_str!("moves.wgsl").into()),
-        });
-        let layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
-            label: Some("liquid"),
-            bind_group_layouts: &[Some(&layout)],
-            immediate_size: 0,
-        });
-        let pipelines = PARTS.map(|name| {
-            device.create_compute_pipeline(&ComputePipelineDescriptor {
-                label: Some(name),
-                layout: Some(&layout),
-                module: &module,
-                entry_point: Some(name),
-                compilation_options: Default::default(),
-                cache: None,
-            })
-        });
-        Self { space, nature, count: pieces.len() as u32, rules, pieces: pieces_buffer, pipelines, group }
+        let (layout, group) = bindings(device, &kinds, &[&rules, &pieces, &cells, &walls]);
+        let pipelines = pipelines(device, include_str!("moves.wgsl"), &[&layout], PARTS);
+        Self { space, nature, room: room as u32, rules, pieces, pipelines, layout, group }
     }
 
-    pub fn count(&self) -> u32 {
-        self.count
+    pub fn room(&self) -> u32 {
+        self.room
     }
 
     /// From the next submit on.
@@ -252,7 +285,7 @@ impl Liquid {
             with(feels.pivot, sound * sound / STIFF),
             [thick, 0.25 * piece, 0.9 * cell / step, 0.0],
         ];
-        let mut data: Vec<u8> = cells.extend(self.count).to_array().into_iter().flat_map(u32::to_ne_bytes).collect();
+        let mut data: Vec<u8> = cells.extend(self.room).to_array().into_iter().flat_map(u32::to_ne_bytes).collect();
         data.extend(bytes(numbers.into_iter().flatten()));
         queue.write_buffer(&self.rules, 0, &data);
     }
@@ -261,7 +294,7 @@ impl Liquid {
         let mut pass =
             encoder.begin_compute_pass(&ComputePassDescriptor { label: Some("liquid"), ..Default::default() });
         pass.set_bind_group(0, &self.group, &[]);
-        let [each_cell, each_piece] = [self.space.count(), self.count].map(|count| count.div_ceil(64));
+        let [each_cell, each_piece] = [self.space.count(), self.room].map(|count| count.div_ceil(64));
         for _ in 0..steps {
             for (pipeline, groups) in self.pipelines.iter().zip([each_cell, each_piece, each_cell, each_piece]) {
                 pass.set_pipeline(pipeline);
@@ -270,12 +303,13 @@ impl Liquid {
         }
     }
 
-    /// Waits for the card. For tests and films, not for a game.
+    /// All pieces that are somewhere. Waits for the card: for tests and films, not for a game.
     pub fn read(&self, device: &Device, queue: &Queue) -> Vec<Piece> {
-        let data = read(device, queue, &self.pieces, self.count as u64 * PIECE as u64);
+        let data = read(device, queue, &self.pieces, self.room as u64 * PIECE as u64);
         let numbers: Vec<f32> = data.chunks_exact(4).map(|b| f32::from_ne_bytes([b[0], b[1], b[2], b[3]])).collect();
-        let piece = |n: &[f32]| Piece { place: Vec3::from_slice(n), full: n[3], speed: Vec3::from_slice(&n[4..]) };
-        numbers.chunks_exact(PIECE / 4).map(piece).collect()
+        let piece =
+            |n: &[f32]| Piece { place: Vec3::from_slice(n), full: n[3], speed: Vec3::from_slice(&n[4..]), air: n[7] };
+        numbers.chunks_exact(PIECE / 4).map(piece).filter(|piece| piece.air >= 0.0).collect()
     }
 }
 
