@@ -2455,10 +2455,10 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
             let others = mixed - 0.65 * 3.5 * water.crest;
             let torn = others + 0.65 * (0.71 * 3.5 * water.crest + 0.71 * water.behind);
             let long_ago = 0.8 * streak.x + 0.6 * (0.9 * water.behind - 0.4 * 3.5 * water.crest);
-            let fresh = min(1.35 * smoothstep(-0.65 * soft, soft, mixed - least), 0.94);
-            breaking = max(fresh, 0.45 * smoothstep(-0.8 * soft, soft, torn - least));
+            let fresh = min(1.45 * smoothstep(-0.85 * soft, soft, mixed - least), 0.94);
+            breaking = max(fresh, 0.62 * smoothstep(-0.95 * soft, 0.8 * soft, torn - least));
             // Only strong winds blow foam into streaks. Far away they would be a grey haze.
-            old = 0.6 * smoothstep(-0.7, 1.3, long_ago - least + 1.0) * smoothstep(7.0, 16.0, sea.wind) * (1.0 - 0.7 * smoothstep(0.1, 0.6, pixel)) * (1.0 - ground.share);
+            old = 0.5 * smoothstep(-0.6, 1.5, long_ago - least + 1.0) * smoothstep(7.0, 16.0, sea.wind) * (1.0 - 0.7 * smoothstep(0.1, 0.6, pixel)) * (1.0 - ground.share);
         }
     }
     // Along a hull at rest, waves slap and leave ragged patches: wide in some places, none in others. The
