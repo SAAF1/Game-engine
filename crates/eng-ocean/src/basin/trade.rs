@@ -33,12 +33,12 @@ pub struct Holder {
 
 impl Holder {
     /// The speed of something in the world that has `speed` as seen from the holder, at a place in the holder's space.
-    fn to_world(&self, place: DVec3, speed: DVec3) -> DVec3 {
+    fn to_world(self, place: DVec3, speed: DVec3) -> DVec3 {
         let arm = self.pose.rotation * place;
         self.motion.linear + self.motion.angular.cross(arm) + self.pose.rotation * speed
     }
 
-    fn to_local(&self, place: DVec3, speed: DVec3) -> DVec3 {
+    fn to_local(self, place: DVec3, speed: DVec3) -> DVec3 {
         self.pose.rotation.inverse() * (speed - self.to_world(place, DVec3::ZERO))
     }
 }

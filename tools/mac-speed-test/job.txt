@@ -1,4 +1,7 @@
-job 48-loose-water
-commit a6d473632f7ba5c9975a7987160761597e111516
-note How many pieces of water that push on each other can this card move and draw in 3 ms? In a box, without a window. Job 47 comes after it.
-scenarios/benchmark.scenario.ron --quality medium --size 2560x1440 --minutes 5 --mac-test x
+job 51-bigger-ships
+commit 5fa88682d50219918ce96e17983721e92b911ed9
+note What ships of Victory's size with their own files and 800 men each cost. First today's battle, to compare. In the last part, please also note whether the men move in slow motion.
+scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
+scenarios/battle_four_ships.scenario.ron --own-models --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
