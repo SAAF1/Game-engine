@@ -207,6 +207,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("water without mirrored ships", |change| change.sea.without = SeaPiece::Mirror.bit()),
             ("water without small waves", |change| change.sea.without = SeaPiece::Ripples.bit()),
             ("water without foam's pattern", |change| change.sea.without = SeaPiece::Foam.bit()),
+            ("water with foam of one age", |change| change.sea.without = SeaPiece::Ages.bit()),
             ("water without wakes", |change| change.sea.without = SeaPiece::Wakes.bit()),
             ("water without gusts and ragged foam at hulls", |change| change.sea.without = SeaPiece::Noise.bit()),
             ("water that isn't left out inside ships", |change| change.sea.without = SeaPiece::Hulls.bit()),

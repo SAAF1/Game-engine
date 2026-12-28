@@ -1,6 +1,6 @@
 //! Gate 5 on a sea made by a wind, with the limits of 2026-12-27 in SPEC-M1, see [`used_up`].
 
-use super::super::SeaWork;
+use super::super::{SeaPiece, SeaWork};
 use super::*;
 use eng_ocean::SeaState;
 
@@ -159,6 +159,53 @@ fn a_light_wind_ruffles_the_water() {
     let (light, strong) = (grain(&light_wind), grain(&wind_sea(1)));
     println!("neighbouring pixels differ by {light:.4} in a light wind, {strong:.4} in a strong one");
     assert!(light > 0.2 * strong, "{light} and {strong}");
+}
+
+/// Foam of three ages is as white in all as the measured share, which foam of one age has. A strong wind adds grey
+/// streaks to that, and a calm has neither.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn foam_of_three_ages_is_as_white_as_measured() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let mut found = Vec::new();
+    for speed in [2.0, 18.0] {
+        let mut sea = wind_sea(1);
+        sea.wind.as_mut().unwrap().wind_speed_10m = speed;
+        let mut studio = studio(&sim, &sea, false);
+        studio.app.world_mut().spawn((
+            DirectionalLight { illuminance: 1e5, ..default() },
+            Transform::from_xyz(0.3, 1.0, -0.2).looking_at(Vec3::ZERO, Vec3::Y),
+        ));
+        // How much of the water is white, and how much is grey.
+        found.push([SeaPiece::Foam.bit(), SeaPiece::Ages.bit(), 0].map(|without| {
+            studio.app.insert_resource(SeaWork { without, ..default() });
+            let mut pixels = Vec::new();
+            for time in [12.0, 47.0, 95.0] {
+                studio.aim(DVec3::ZERO, DVec3::Y * 60.0, Vec3::new(0.01, -1.0, 0.0), 60f64.to_radians(), time);
+                studio.shoot(WaterChecks::default());
+                pixels.extend(studio.photograph().iter().map(|(.., pixel)| pixel[1]));
+            }
+            pixels
+        }));
+    }
+    let share = |bright: &[f32], from: f32, to: f32| {
+        bright.iter().filter(|b| (from..to).contains(*b)).count() as f64 / bright.len() as f64
+    };
+    let [bare, one_age, three] = &found[1];
+    let part = |bright: &[f32], part: f64| {
+        let mut sorted = bright.to_vec();
+        sorted.sort_by(f32::total_cmp);
+        sorted[(part * sorted.len() as f64) as usize]
+    };
+    // Not the very brightest pixels: those are glints of the sun. Hardly any bare water is as bright as `grey`.
+    let (grey, white) = (part(bare, 0.995), 0.5 * (part(bare, 0.5) + part(one_age, 0.995)));
+    let whites = [one_age, three].map(|p| share(p, white, f32::MAX));
+    let greys = [one_age, three].map(|p| share(p, grey, white));
+    println!("white: {whites:.4?}, grey: {greys:.4?} with one age and with three");
+    assert!((whites[1] / whites[0] - 1.0).abs() < 0.25, "{whites:?}");
+    assert!(greys[1] > 1.2 * greys[0], "{greys:?}");
+    assert!(found[0][2] == found[0][0], "a calm has foam");
 }
 
 /// The mesh has to know which side of the water the eye is on, as a ray for each pixel does. From below, the light of
