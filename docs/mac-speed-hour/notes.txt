@@ -513,3 +513,19 @@ MAC-LOOP, JOB 38-newest-foam-and-full-screen (06832d3b)
   gray streaks on the slopes. No hard edges or repeating pattern that I could see. The pictures of part 1 were taken while test l switched things off, so I
   can't say for each that everything was on. The waves aren't at the same place either, so it is no exact before and after.
   job38-full-width.jpg: four ships at 3456 x 1944, and below it the deck in part 2 at 173 and 193 s.
+
+MAC-LOOP, JOB 39-full-screen-stretched (06832d3b), 3456 x 1944
+- Both parts exit code 0. No crash, no hang in macOS's log, heat level 0, swap 0 MB.
+- ms of the frame, middle; in brackets what is saved, lowest to highest of 3 rounds:
+                              four ships                     breeze
+    44%, as now               26.02                          21.54
+    33%                       23.84 (2.12 to 2.16)           18.33 (2.68 to 3.79)
+    25%                       22.51 (2.53 to 4.27)           17.20 (4.21 to 4.63)
+    25% and four samples      saves 4.92 (4.13 to 5.87)      saves 5.38 (4.67 to 5.38)
+- All of it comes out of "ships, things, sea and sky": 13.1 to 9.7 ms and 12.6 to 8.0. Glow, tones and smooth edges stay at 5.4 to 5.5 ms, whatever the share.
+  In breeze 25% at full width still costs more than 44% at 2560 x 1440 (17.2 against 14.7 to 15.1), and those 5.4 ms are part of why.
+- BY EYE: job39-25-against-44.jpg, breeze, left 25%, right 44%, about 5 s apart, 640 x 480 dots cut out and enlarged 1.6 times without smoothing. Whole windows in
+  job39-breeze-25.jpg and job39-breeze-44.jpg. Which is which I worked out from the order of the test and the seconds, not from a label in the picture.
+  At 25% the thin ropes have a rough, stepped edge like a twisted cord, where at 44% they are smooth. The thinnest cross ropes are a bit fainter. The man, the
+  planks, the gun and the sea look the same to me in still pictures. I can't judge shimmer in motion from stills.
+- 33% gives most of breeze's gain (3.2 of 4.3 ms) and over half of the four ships' (2.2 of 3.5). I have no picture of it.
