@@ -101,7 +101,8 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
 
 ## Good to know
 - **Splashes, spray on the hull and wet decks** need nothing from you: `water` draws them from `Frame::splashes` and the recorded
-  trails, as functions of time. Insert `NoSplashes` to turn all of it off.
+  trails, as functions of time. Insert `NoSplashes` to turn all of it off. Where an object holds loose water that is drawn,
+  what pours over its edge follows `Sim::came`, not a guess from the waves (`water/crossed.rs`).
 - **Positions:** Bevy only has `f32`, so (0, 0, 0) moves with the camera in whole kilometres. Convert with
   `to_render(world, &origin)` in `SceneSet::Draw`, every frame. The camera is at `Eye`, not at `Origin`.
 - **Plugins:** start from `bevy_plugins()`, not `DefaultPlugins`, or models outside `assets/` won't load. It lets files

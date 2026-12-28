@@ -5,7 +5,7 @@
 //! kept moving the way she does, so spray leaves the hull when the wave hits it and not when the next point is there.
 
 use super::{
-    Prepared,
+    LooseWater, Prepared,
     aboard::DRY,
     film::{STATIONS, Sides},
     hulls::MAX_HULLS,
@@ -108,6 +108,19 @@ pub struct Blow {
     pub over: f64,
     /// How far it stood above where calm water does, metres.
     pub high: f64,
+    pub brings: Brings,
+}
+
+/// How much of a wave comes over the rail.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Brings {
+    /// As much as waves like it do.
+    #[default]
+    Likely,
+    /// None: the simulation says what comes over, and that is a [`Blow`] of its own.
+    Nothing,
+    /// What the simulation let in.
+    Known(Comes),
 }
 
 /// The sea beside one piece of a hull at one moment: its height with what piles up against the hull, and how fast its
@@ -197,6 +210,11 @@ impl Comes {
 impl Blow {
     /// Nothing if the sea stayed below the rail and too little was thrown over it, or the hull moved away from under it.
     pub fn comes(&self, wind: DVec2) -> Option<Comes> {
+        match self.brings {
+            Brings::Likely => {}
+            Brings::Nothing => return None,
+            Brings::Known(comes) => return Some(comes),
+        }
         let meets = (DVec2::new(self.velocity.x, self.velocity.z) - wind * PUSHED).dot(self.outward);
         let inward = meets + RUNS_ON * self.force;
         let over = self.over.min(1.5);
@@ -349,6 +367,7 @@ impl Course {
                 flares: piece.flares,
                 over: Some(above - piece.rail).filter(|over| (0.0..SWAMPED).contains(over)).unwrap_or(0.0),
                 high: above.max(0.0),
+                brings: Brings::Likely,
             };
             let height = sea.height + heaps(above, sea.height);
             let presses = blow.force * blow.force / (2.0 * GRAVITY);
@@ -499,7 +518,7 @@ pub fn feel(
     (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
     camera: Query<&Transform, With<SceneCamera>>,
     mut hulls: ResMut<Struck>,
-    (mut found, off, most): (ResMut<Blows>, Res<NoSplashes>, Res<Moments>),
+    (mut found, off, most, loose): (ResMut<Blows>, Res<NoSplashes>, Res<Moments>, Res<LooseWater>),
 ) {
     let _time = crate::stats::time(5);
     if off.0 {
@@ -527,6 +546,15 @@ pub fn feel(
     let near_ones = hulls.iter_mut().filter(|(name, _)| near.contains(name)).map(|(_, known)| known);
     look_out(&*prepared.past, near_ones, now, most.0);
     found.0 = near.iter().map(|name| (name.to_string(), hulls[*name].blows(now))).collect();
+    let held = trails.3.0.back().filter(|_| loose.on);
+    for (name, blows) in &mut found.0 {
+        if held.is_some_and(|step| step.each.iter().any(|wave| wave.held.name == *name)) {
+            // One truth: what comes over is in the water that lies there.
+            blows.retain(|blow| blow.over == 0.0);
+            blows.iter_mut().for_each(|blow| blow.brings = Brings::Nothing);
+            blows.extend(trails.3.1.blows(name, now));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -618,6 +646,7 @@ mod tests {
             stood: 0.0,
             over,
             high: 1.0,
+            brings: Brings::Likely,
         };
         let calm = DVec2::ZERO;
         assert_eq!(hit(0.0, 0.5).comes(calm), None);

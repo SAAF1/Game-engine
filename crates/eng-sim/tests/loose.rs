@@ -173,6 +173,30 @@ fn a_storm_throws_water_over_the_rail() {
     assert_eq!(once, again);
 }
 
+/// Every litre that the sea adds is in the list, and what leaps over an edge isn't thrown into the holes below it.
+#[test]
+fn all_that_came_in_is_told() {
+    let mut sim = ship("told", "storm.sea.ron", 0.0, HOLES);
+    let (mut told, mut left, mut over) = (0, 0, 0);
+    for _ in 0..70 * 60 {
+        sim.step().unwrap();
+        for came in sim.came("hull") {
+            assert!(came.amount > 0 && came.width > 0.0 && (came.time - sim.frame().time).abs() < 0.02, "{came:?}");
+            assert!(came.open || came.speed.y != LEAPS, "{came:?} leapt into a hole");
+            told += u64::from(came.amount);
+            over += u64::from(if came.open { came.amount } else { 0 });
+        }
+        left += sim.loose("hull").unwrap().left().iter().map(|piece| u64::from(piece.amount)).sum::<u64>();
+    }
+    let there: u64 = sim.loose("hull").unwrap().pieces().iter().map(|piece| u64::from(piece.amount)).sum();
+    assert!(over > 20_000, "{over} ml came over the edges");
+    // Drops that fell to pieces lie as a film on what they wetted.
+    assert!((told as f64 - (there + left) as f64).abs() < 0.02 * told as f64, "{told} ml, {there} there, {left} left");
+}
+
+/// How fast what leaps over an edge still rises there, m/s.
+const LEAPS: f32 = 2.0;
+
 /// Water that runs out through holes falls into the sea, and none of it is lost on the way.
 #[test]
 fn what_runs_out_flies_until_it_meets_the_sea() {

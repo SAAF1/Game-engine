@@ -752,6 +752,10 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         Some(&self.loose[self.object(object)?].as_ref()?.tank)
     }
 
+    fn came(&self, object: &str) -> &[Came] {
+        self.object(object).and_then(|at| self.loose[at].as_ref()).map_or(&[], |holder| &holder.came)
+    }
+
     fn flying(&self) -> &[Flying] {
         &self.flying
     }
