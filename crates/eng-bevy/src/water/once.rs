@@ -30,15 +30,19 @@ use bevy::{
 pub struct Once {
     /// The mesh, only for the depth prepass.
     pub depth: Option<Entity>,
-    /// The triangle over the whole picture, only for the color.
-    pub color: Option<Entity>,
+    /// The triangles over the whole picture, only for the color: for the open sea, and for water at a shore.
+    pub color: [Option<Entity>; 2],
 }
 
-/// Marks [`Once::color`].
+/// Marks [`Once::color`]. Each shader leaves out the other's pixels. That of the open sea knows nothing of shores, and that
+/// at a shore nothing of ground that shows through, or of curling waves.
 #[derive(Component)]
-pub struct WholePicture;
+pub struct WholePicture {
+    pub ashore: bool,
+}
 
-pub type Whole = (Entity, &'static mut Visibility, &'static mut MeshMaterial3d<WaterMaterial>);
+pub type Whole =
+    (Entity, &'static WholePicture, &'static mut Visibility, &'static mut MeshMaterial3d<WaterMaterial>);
 /// Lets Bevy see that it is never one of the others.
 pub type WholeOnly = (With<WholePicture>, Without<super::Water>);
 
@@ -58,9 +62,9 @@ impl Plugin for OncePlugin {
     }
 }
 
-pub fn spawn(commands: &mut Commands, meshes: &mut Assets<Mesh>, material: Handle<WaterMaterial>) {
+pub fn spawn(commands: &mut Commands, meshes: &mut Assets<Mesh>, material: Handle<WaterMaterial>, ashore: bool) {
     commands.spawn((
-        WholePicture,
+        WholePicture { ashore },
         MeshTag::new(0),
         Mesh3d(meshes.add(super::grid::one_triangle())),
         MeshMaterial3d(material),
@@ -82,7 +86,7 @@ fn leave_out(
         opaque.values_mut().for_each(|phase| phase.remove(depth.into()));
         holes.values_mut().for_each(|phase| phase.remove(depth.into()));
     }
-    if let Some(color) = once.color {
+    for color in once.color.into_iter().flatten() {
         opaque_depth.values_mut().for_each(|phase| phase.remove(color.into()));
         holes_depth.values_mut().for_each(|phase| phase.remove(color.into()));
     }
