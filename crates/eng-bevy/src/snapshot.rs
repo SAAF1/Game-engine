@@ -40,6 +40,8 @@ pub struct Snapshot {
     pub rain: f32,
     #[serde(default)]
     pub mirror: bool,
+    /// See [`SceneOptions`].
+    pub one_water: bool,
     pub width: u32,
     pub height: u32,
     /// With `-dirty` if there were changes that weren't committed.
@@ -73,6 +75,7 @@ impl Snapshot {
             wet: self.wet,
             rain: self.rain,
             mirror: self.mirror,
+            one_water: self.one_water,
             share: None,
             sea_rays: false,
             coarse_shore: false,
@@ -139,6 +142,7 @@ fn save(
         wet: source.0.wet,
         rain: source.0.rain,
         mirror: source.0.mirror,
+        one_water: source.0.one_water,
         width: window.physical_width(),
         height: window.physical_height(),
         commit: String::new(),

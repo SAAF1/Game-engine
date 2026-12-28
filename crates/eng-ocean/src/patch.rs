@@ -197,7 +197,7 @@ impl Patch {
     /// foam out into streaks.
     pub fn add(&mut self, change: &Change, wind: [f64; 2]) {
         match change {
-            Change::Tore { rests, lump } => self.rings.push(Ring {
+            Change::Tore { rests, lump, .. } => self.rings.push(Ring {
                 born: lump.born,
                 middle: *rests,
                 half: [lump.reach.x, lump.reach.z],

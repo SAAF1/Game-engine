@@ -291,7 +291,7 @@ impl GridTerms {
         // What is in view: from the steepest ray to the flattest.
         let up = view.eye.y - view.sea_level;
         let chop = swell.chop.as_ref().map_or(0.0, |chop| 5.0 * chop.variances()[0].sqrt() as f32);
-        let reach = (swell.height * 1.3 + chop + 0.1).max(view.shore_waves);
+        let reach = (swell.height * 1.3 + chop + view.raised + 0.1).max(view.shore_waves);
         let (mut nearest, mut furthest) = (0.0, EDGE);
         if up.abs() > reach {
             let [steepest, flattest] = view.falls(-up.signum());

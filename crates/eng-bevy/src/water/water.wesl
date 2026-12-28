@@ -149,6 +149,9 @@ struct Sea {
     marks: array<Mark, 24>,
     /// The real waves' phases when the last picture was drawn, four to a vector.
     phases_before: array<vec4<f32>, 32>,
+    /// Where the picture of `broken.rs` lies, and its middle. Then how far that reaches, 0 if there is none.
+    laid: vec4<f32>,
+    laid_reach: f32,
     /// For the spray. The haze pass covers the sea itself.
     air: Air,
 }
@@ -165,11 +168,14 @@ struct Sea {
 @group(constants::MATERIAL_BIND_GROUP) @binding(12) var streaks: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(13) var chop_shape: texture_2d_array<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(14) var chop_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(15) var laid_picture: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(17) var lace: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(18) var clusters: texture_2d<f32>;
 /// How many cards of the spray look for breaking crests.
 @if(SPRAY)
 @group(constants::MATERIAL_BIND_GROUP) @binding(19) var<uniform> crest_cards: u32;
+@if(SPRAY)
+@group(constants::MATERIAL_BIND_GROUP) @binding(20) var<uniform> torn: AllTorn;
 
 /// Filled in by `view_grid.rs`.
 struct Grid {
@@ -919,7 +925,9 @@ fn moved_there(water: RingWater) -> Moved {
 /// curves as in `chop.rs` of `eng-ocean`, with four reads for sixteen points (Sigg and Hadwiger 2005).
 @if(GRID)
 fn chop_at(rest: vec2<f32>, t: f32) -> vec3<f32> {
-    return chop_curves(rest, t, 0u);
+    var chop = chop_curves(rest, t, 0u);
+    chop.x += stands(rest, laid_share(rest));
+    return chop;
 }
 
 /// `kind` is 0 for that, and 2 for how fast it changes.
@@ -1799,6 +1807,35 @@ fn left_of(turn: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
     return exp(-0.7 * dot(step, step));
 }
 
+/// So much air, in metres, hides all but 1/e of the water under it: in froth, and in what is left of it.
+const FROTH_HIDES: f32 = 0.04;
+const FOAM_HIDES: f32 = 0.008;
+/// Metres along the picture that `laid_picture` shows, and along one of its squares, as in `patch.rs` of `eng-ocean`.
+const LAID_WIDE: f32 = 153.6;
+const LAID_SQUARE: f32 = 0.6;
+
+/// From 0 to 1, how much what really broke counts here, instead of a pattern that only looks like it.
+fn laid_share(rest: vec2<f32>) -> f32 {
+    if sea.laid_reach <= 0.0 {
+        return 0.0;
+    }
+    return 1.0 - smoothstep(0.75 * sea.laid_reach, sea.laid_reach, distance(rest, sea.laid.zw));
+}
+
+/// Metres of water above the waves, of air in froth and of air in thin foam.
+fn laid_at(rest: vec2<f32>) -> vec3<f32> {
+    return textureSampleLevel(laid_picture, chop_sampler, rest / LAID_WIDE + sea.laid.xy, 0.0).xyz;
+}
+
+/// How high the sea stands above its waves here, foam included.
+fn stands(rest: vec2<f32>, share: f32) -> f32 {
+    if share <= 0.0 {
+        return 0.0;
+    }
+    let laid = laid_at(rest);
+    return share * (laid.x + laid.y);
+}
+
 /// See `noise_at`.
 fn noise(rest: vec2<f32>, scale: f32) -> f32 {
     return noise_at(rest + sea.noise_origin, scale);
@@ -2622,6 +2659,16 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         let fell = left_by(sea.marks[i], in.rest, pixel);
         passed = Wake(max(passed.foam, fell.foam), max(passed.milky, fell.milky), passed.slope + fell.slope);
     }
+    // What broke here: the froth, thin foam, and how the sea's top slopes.
+    let laid_here = laid_share(in.rest);
+    var laid = vec3(0.0);
+    if laid_here > 0.0 {
+        laid = laid_at(in.rest);
+        let step = max(LAID_SQUARE, pixel);
+        let east = stands(in.rest + vec2(step, 0.0), 1.0) - stands(in.rest - vec2(step, 0.0), 1.0);
+        let south = stands(in.rest + vec2(0.0, step), 1.0) - stands(in.rest - vec2(0.0, step), 1.0);
+        passed.slope += laid_here * vec2(east, south) / (2.0 * step);
+    }
     let fallen = drops(in.rest + sea.noise_origin, dx, dy, sea.time, sea.rain);
     var slope = water.slope + passed.slope;
     // Not from where the water is, because the eye can be right on it.
@@ -2777,6 +2824,11 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
             old = 0.5 * smoothstep(-0.6, 1.5, long_ago - least + 1.0) * smoothstep(7.0, 16.0, sea.wind) * (1.0 - 0.7 * smoothstep(0.1, 0.6, pixel)) * (1.0 - ground.share);
         }
     }
+    if laid_here > 0.0 {
+        let froth_there = 1.0 - exp(-laid.y / FROTH_HIDES);
+        breaking = mix(breaking, max(froth_there, 0.6 * (1.0 - exp(-laid.z / FOAM_HIDES))), laid_here);
+        old = mix(old, 0.9 * (1.0 - exp(-2.0 * laid.z / FOAM_HIDES)), laid_here);
+    }
     // Along a hull at rest, waves slap and leave ragged patches: wide in some places, none in others. The
     // foam rides on the water, so it stays behind when the ship moves on.
     var churned = 0.0;
@@ -2801,6 +2853,10 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         let lumpy = smoothstep(0.0, 0.4, fall.heap);
         froth = Foam(mix(froth.cover, on_lumps.cover, lumpy), mix(froth.thick, on_lumps.thick, lumpy), mix(froth.slope, on_lumps.slope, lumpy), froth.lump);
     }
+    // Froth has holes only where it is thin.
+    let closed = laid_here * smoothstep(0.05, 0.2, laid.y);
+    froth.cover = mix(froth.cover, 1.0, closed);
+    froth.thick = mix(froth.thick, max(froth.thick, 0.35 + 0.65 * froth.lump), closed);
     var shaded = vec3(1.0);
     @if(!SEA_NO_AGES && !SEA_NO_FOAM)
     if windy && breaking > 0.0 {
@@ -2999,6 +3055,23 @@ fn fragment(in: Varyings) {
 const CARDS_PER_BURST: u32 = 220u;
 const BURST_CARDS: u32 = 16u * CARDS_PER_BURST;
 const CARDS_PER_CELL: u32 = 18u;
+const CARDS_PER_LUMP: u32 = 160u;
+
+/// See `spray.rs`.
+@if(SPRAY)
+struct Torn {
+    place: vec4<f32>,
+    speed: vec4<f32>,
+    reach: vec4<f32>,
+    wind: vec4<f32>,
+    lands: vec4<f32>,
+}
+
+@if(SPRAY)
+struct AllTorn {
+    lumps: array<Torn, 32>,
+    count: u32,
+}
 const CELLS: u32 = 12u;
 /// Metres. Around these cells lie as many three times as large, with fewer and larger clouds of spray.
 const CELL: f32 = 10.0;
@@ -3039,6 +3112,28 @@ fn thrown(v: vec3<f32>, t: f32) -> vec3<f32> {
 fn thrown_speed(v: vec3<f32>, t: f32) -> vec3<f32> {
     let left = exp(-1.3 * t);
     return v * left - vec3(0.0, 7.5 * (1.0 - left), 0.0);
+}
+
+/// The place and the speed of something after `t` seconds in this wind, as `Lump::at` in `lumps.rs` of `eng-ocean`.
+@if(SPRAY)
+struct Flown {
+    place: vec3<f32>,
+    speed: vec3<f32>,
+}
+
+@if(SPRAY)
+fn flown(place: vec3<f32>, speed: vec3<f32>, wind: vec3<f32>, drag: f32, t: f32) -> Flown {
+    let x = max(drag * t, 0.0);
+    let left = exp(-x);
+    // The quotients lose their digits near 0, their series doesn't.
+    var f = 1.0 - x / 2.0 + x * x / 6.0;
+    var h = 0.5 - x / 6.0 + x * x / 24.0;
+    if x > 0.05 {
+        f = (1.0 - left) / x;
+        h = (1.0 - f) / x;
+    }
+    let push = vec3(0.0, -9.81, 0.0) + drag * wind;
+    return Flown(place + t * f * speed + t * t * h * push, left * speed + t * f * push);
 }
 
 /// How much a crest breaks `ago` seconds before now, from 0 to 1.
@@ -3213,6 +3308,45 @@ fn vertex(in: Vertex) -> Card {
             size = select(0.14 + 0.35 * age, 0.25 + 0.7 * age, mist) * (0.6 + 0.9 * chance(card, seed, 4u));
             // The mass low down is thick. What flies high is only drops.
             dense = (0.6 + 0.6 * smoothstep(0.0, 0.5, b.strength)) * (1.15 - 0.75 * up) * smoothstep(0.0, 0.08, b.strength);
+        }
+    } else if card < BURST_CARDS + torn.count * CARDS_PER_LUMP {
+        // A piece of a lump that a crest lost. Its bulk is part of the sea's own surface. These are what comes off it, all
+        // along its way: heavy ones that fly on ahead, and fine ones that the wind takes.
+        let lump = torn.lumps[(card - BURST_CARDS) / CARDS_PER_LUMP];
+        seed = lump.wind.w;
+        let gale = smoothstep(7.0, 22.0, sea.wind);
+        let off = lump.lands.x * chance(card, seed, 0u);
+        age = lump.place.w - off;
+        mist = chance(card, seed, 1u) < 0.12 + 0.35 * gale;
+        let up = chance(card, seed, 2u);
+        life = select(0.55 + 0.35 * up, 0.7 + 0.6 * up, mist);
+        if age >= 0.0 && age < life {
+            let parent = flown(lump.place.xyz, lump.speed.xyz, lump.wind.xyz, lump.speed.w, off);
+            let wide = 2.0 * chance(card, seed, 3u) - 1.0;
+            // Many small ones for each large one.
+            let some = chance(card, seed, 4u);
+            let piece = lump.reach.w * mix(0.02, 0.13, some * some * some);
+            // A drop falls no faster than about 4 m/s times the root of its size in millimetres.
+            let drag = select(9.81 / (4.0 * sqrt(1000.0 * piece)), 3.5, mist);
+            let ahead = normalize(vec3(lump.speed.x, 0.0, lump.speed.z) + vec3(1e-4, 0.0, 0.0));
+            let start = parent.place + lump.reach.xyz * wide * 1.15 + vec3(0.0, 0.12 * lump.reach.w, 0.0)
+                + ahead * lump.reach.w * 0.9 * (chance(card, seed, 11u) - 0.3);
+            let strays = vec3(chance(card, seed, 12u) - 0.5, 0.0, chance(card, seed, 13u) - 0.5) * 2.0 * lump.lands.y;
+            let v = parent.speed * vec3(1.0, 0.4, 1.0) * (0.8 + 0.35 * chance(card, seed, 14u)) + strays
+                + vec3(0.0, lump.lands.y * (0.4 + 2.6 * up * up), 0.0);
+            let now = flown(start, v, lump.wind.xyz, drag, age);
+            place = now.place;
+            velocity = now.speed;
+            // Where the water under it rests.
+            let first = raise(place.xz, 0.5, false);
+            water = raise(2.0 * place.xz - first.xz, 0.5, false).y;
+            size = select(1.3 * piece + 0.12 * age, 0.2 + 0.7 * age, mist);
+            if mist {
+                let blow = length(lump.wind.xz);
+                sheet = vec3(0.35 + 0.08 * blow * age, 0.5 + 0.5 * age, size);
+                blows = lump.wind.xz / max(blow, 0.1);
+            }
+            dense = select(1.0, 0.55 * gale, mist) * (1.0 - wide * wide * wide * wide);
         }
     } else if card < BURST_CARDS + crest_cards {
         // Each cell of a grid around the camera looks for a breaking crest, once in a while.

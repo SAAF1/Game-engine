@@ -14,7 +14,7 @@ use crate::{
     sort_lamps,
     stats::{LastStats, Stats},
     surface::Wetness,
-    water::{SeaWork, WaterMirror},
+    water::{OneWater, SeaWork, WaterMirror},
 };
 use bevy::{
     app::ScheduleRunnerPlugin,
@@ -58,6 +58,8 @@ pub struct CaptureSettings {
     pub rain: f32,
     /// See [`WaterMirror`].
     pub mirror: bool,
+    /// See [`OneWater`].
+    pub one_water: bool,
     /// See [`DrawnShare`].
     pub share: f32,
     /// See [`SeaWork::rays`].
@@ -95,6 +97,7 @@ impl Default for CaptureSettings {
             wetness: 0.0,
             rain: 0.0,
             mirror: false,
+            one_water: false,
             share: 1.0,
             sea_rays: false,
             coarse_shore: false,
@@ -358,6 +361,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         .insert_resource(Wetness(settings.wetness))
         .insert_resource(Rain(settings.rain))
         .insert_resource(WaterMirror(settings.mirror))
+        .insert_resource(OneWater(settings.one_water))
         .insert_resource(DrawnShare(settings.share))
         .insert_resource(settings.overhead)
         .insert_resource(settings.last_steps)

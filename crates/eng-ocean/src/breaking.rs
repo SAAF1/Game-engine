@@ -58,8 +58,17 @@ pub struct Breaks {
 /// Something happened to the surface. `rests` is where that water rests when there are no waves.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Change {
-    Tore { rests: [f64; 2], lump: Lump },
-    Landed { rests: [f64; 2], landed: Landed, at: f64 },
+    /// It comes down at `lands`, unless something gets in its way.
+    Tore {
+        rests: [f64; 2],
+        lump: Lump,
+        lands: f64,
+    },
+    Landed {
+        rests: [f64; 2],
+        landed: Landed,
+        at: f64,
+    },
 }
 
 /// One watched place, and what the last two looks at it found.
@@ -269,7 +278,7 @@ impl BreakingSea {
             // What comes down first makes room.
             Self::land(&mut self.lumps, &self.crests, lump.born, &mut changes);
             if self.lumps.tear(Form::Sea, lump, Some(lands)).is_some() {
-                changes.push(Change::Tore { rests, lump });
+                changes.push(Change::Tore { rests, lump, lands });
             }
         }
         Self::land(&mut self.lumps, &self.crests, time, &mut changes);

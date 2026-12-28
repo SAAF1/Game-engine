@@ -32,6 +32,9 @@ pub struct Scene {
     /// Mirror ships in the water
     #[arg(long)]
     pub mirror: bool,
+    /// Let crests really break near the eye (unfinished)
+    #[arg(long)]
+    pub one_water: bool,
 }
 
 impl Scene {
@@ -51,6 +54,9 @@ impl Scene {
         }
         if self.mirror {
             options.push("--mirror");
+        }
+        if self.one_water {
+            options.push("--one-water");
         }
         if let Some(wet) = &self.wet {
             options.extend(["--wet", wet]);

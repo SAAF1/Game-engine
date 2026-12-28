@@ -68,6 +68,31 @@ pub struct Bow {
     pub length: f32,
 }
 
+/// Most lumps that are drawn in pieces at once, and cards for each.
+pub const MOST_LUMPS: usize = 32;
+const CARDS_PER_LUMP: u32 = 160;
+
+/// A lump that tore off a crest, for the shader: all of its pieces follow from this. In Bevy's space.
+#[derive(ShaderType, Clone, Copy, Default, Debug)]
+pub struct Torn {
+    /// Where it tore off, and seconds since.
+    pub place: Vec4,
+    /// And how fast the wind takes it along, 1/s.
+    pub speed: Vec4,
+    /// To one end of its longest side, and the side of a cube with its water, metres.
+    pub reach: Vec4,
+    /// And a number that makes it different, below 4096.
+    pub wind: Vec4,
+    /// Seconds from its birth to its landing, and how fast its pieces leave its middle, m/s.
+    pub lands: Vec4,
+}
+
+#[derive(ShaderType, Clone, Copy, Default, Debug)]
+pub struct AllTorn {
+    pub lumps: [Torn; MOST_LUMPS],
+    pub count: u32,
+}
+
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
 pub struct SprayMaterial {
     #[uniform(0)]
@@ -82,6 +107,9 @@ pub struct SprayMaterial {
     /// How many of the cards for breaking crests are drawn, the near ones first.
     #[uniform(19)]
     pub crest_cards: u32,
+    /// Lumps whose pieces are drawn with those cards instead.
+    #[uniform(20)]
+    pub torn: AllTorn,
 }
 
 impl Material for SprayMaterial {
@@ -176,6 +204,7 @@ pub fn spray(
             lace,
             clusters: CLUSTERS,
             crest_cards: CREST_CARDS,
+            torn: default(),
         })),
         super::Overlay::Spray,
         NoFrustumCulling,
@@ -195,8 +224,11 @@ mod tests {
             format!("const BURST_CARDS: u32 = {BURSTS}u * CARDS_PER_BURST;"),
             format!("const CARDS_PER_CELL: u32 = {CARDS_PER_CELL}u;"),
             format!("const CELLS: u32 = {CELLS}u;"),
+            format!("const CARDS_PER_LUMP: u32 = {CARDS_PER_LUMP}u;"),
+            format!("lumps: array<Torn, {MOST_LUMPS}>,"),
         ] {
             assert!(shader.contains(&line), "{line}");
         }
+        assert!(MOST_LUMPS as u32 * CARDS_PER_LUMP <= CREST_CARDS);
     }
 }

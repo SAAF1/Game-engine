@@ -4,6 +4,7 @@ mod aboard;
 mod aboard_surface;
 mod blows;
 mod breaker;
+mod broken;
 mod chop;
 mod corners;
 mod film;
@@ -58,6 +59,8 @@ use bevy::{
     transform::TransformSystems,
 };
 use breaker::Square;
+use broken::Broken;
+pub use broken::OneWater;
 use corners::{CornerTerms, Straight};
 use eng_assets::MaskMesh;
 use eng_core::{DVec3, Pose};
@@ -280,6 +283,9 @@ struct WaterMaterial {
     #[texture(13, dimension = "2d_array")]
     #[sampler(14)]
     shape: Handle<Image>,
+    /// What crests near the eye lost, got back and left, see [`broken`]. Tiny without that.
+    #[texture(15)]
+    laid: Handle<Image>,
     /// The pattern of foam, see [`ripples::lace`].
     #[texture(17)]
     lace: Handle<Image>,
@@ -428,6 +434,9 @@ struct SeaTerms {
     marks: [splash::Mark; splash::MARKS],
     /// The real waves' phases when the last picture was drawn, for motion vectors.
     phases_before: [Vec4; MAX_WAVES / 4],
+    /// Where the picture of [`broken`] lies, and its middle. Then how far that reaches, 0 if there is none.
+    laid: Vec4,
+    laid_reach: f32,
     air: Air,
 }
 
@@ -628,6 +637,7 @@ impl Plugin for WaterPlugin {
             .init_resource::<WaterMirror>()
             .init_resource::<Trails>()
             .add_plugins((
+                broken::BrokenPlugin,
                 mirror::MirrorPlugin,
                 once::OncePlugin,
                 film::FilmPlugin,
@@ -659,8 +669,15 @@ fn spawn(
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     mut images: ResMut<Assets<Image>>,
     mut sprays: ResMut<Assets<SprayMaterial>>,
+    one_water: Res<OneWater>,
 ) {
     let Some(sea) = &data.sea else { return };
+    let broken = one_water.0.then(|| Broken::new(sea, &mut images)).flatten();
+    let laid = broken.as_ref().map(|broken| broken.picture.clone());
+    let laid = laid.unwrap_or_else(|| images.add(broken::picture(1, vec![0; 8])));
+    if let Some(broken) = broken {
+        commands.insert_resource(broken);
+    }
     let mut interiors = Vec::new();
     let mut hulls = Vec::new();
     let mut floating = Vec::new();
@@ -764,6 +781,7 @@ fn spawn(
         ripples_3,
         streaks,
         shape,
+        laid,
         lace: lace.clone(),
         interiors: interiors.clone(),
         sea: sea_terms(
@@ -886,6 +904,7 @@ fn update(
     (mut materials, mut small_waves): (ResMut<Assets<WaterMaterial>>, ResMut<SmallWaves>),
     (mut view_grid, mut kept, mut sprays): (ResMut<ViewGrid>, ResMut<Kept>, ResMut<Assets<SprayMaterial>>),
     (bursts, marks, air, off): (Res<film::Bursts>, Res<splash::Marks>, Res<Air>, Res<NoSplashes>),
+    broken: Option<Res<Broken>>,
     (mut sea_meshes, mut meshes, mut told): (ResMut<SeaMeshes>, ResMut<Assets<Mesh>>, ResMut<SeaDrawn>),
     mut last: Local<Option<f64>>,
 ) {
@@ -897,6 +916,11 @@ fn update(
     let shore_in_view = terms.shore.in_view(view.sea_level, &frustum);
     if shore_in_view {
         view.shore_waves = terms.shore.highest();
+    }
+    let raised = broken.as_ref().map_or(0.0, |broken| broken.highest());
+    if let Some(broken) = &broken {
+        (terms.laid, terms.laid_reach) = broken.place(&origin);
+        view.raised = raised;
     }
     if work.whole_wakes {
         terms.wakes.iter_mut().for_each(WakeTerm::forget_order);
@@ -955,7 +979,7 @@ fn update(
         let water = prepared.ocean.sample(eye.x, eye.z, frame.0.time).height;
         view_grid
             .place
-            .see(eye.y >= water, prepared.swell.chop.as_ref().map_or(0.0, |c| chop::highest(c, frame.0.time)));
+            .see(eye.y >= water, raised + prepared.swell.chop.as_ref().map_or(0.0, |c| chop::highest(c, frame.0.time)));
         view_grid.waves = terms.waves;
         let plan = || view_grid.place.plan(&mut kept, origin.0, &terms.waves, frame.0.time, view.pixel * 1080.0);
         view_grid.plan = (!work.added_up).then(plan).flatten().map(Arc::new);
@@ -977,8 +1001,12 @@ fn update(
     terms.air = *air;
     for (_, spray) in sprays.iter_mut() {
         spray.sea = terms.clone();
-        // Mist in front of the water would hide what is measured.
-        spray.crest_cards = spray::crest_cards(quality, off.0 || terms.show_depth != 0);
+        // Mist in front of the water would hide what is measured. And a crest that really breaks needs none of them.
+        spray.crest_cards = spray::crest_cards(quality, off.0 || terms.show_depth != 0 || broken.is_some());
+        spray.torn = match &broken {
+            Some(broken) if !off.0 && terms.show_depth == 0 => broken.torn(&origin, frame.0.time),
+            _ => default(),
+        };
     }
     // Traced water is exact everywhere, and that of `corners` around ships, so they need no patches. The mirror still asks them
     // where ships are.
@@ -1189,6 +1217,8 @@ fn sea_terms(
         mark_count: 0,
         since: (t - before) as f32,
         phases_before: swell.real_phases(origin.0, before),
+        laid: Vec4::ZERO,
+        laid_reach: 0.0,
         air: Air::default(),
     }
 }

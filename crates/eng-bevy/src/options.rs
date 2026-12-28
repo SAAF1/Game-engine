@@ -34,6 +34,9 @@ pub struct SceneOptions {
     /// Mirror ships in the water.
     #[arg(long)]
     pub mirror: bool,
+    /// Let crests really break near the eye: water leaves them, flies, comes back and leaves foam. Unfinished.
+    #[arg(long)]
+    pub one_water: bool,
     /// Draw the scene this much smaller, 0.4 to 1 of the width and height, and build the full picture out of several.
     /// Usually 1, and two thirds with `--around`.
     #[arg(long, value_parser = share)]
