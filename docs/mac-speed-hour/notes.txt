@@ -629,3 +629,12 @@ Job 45, cheaper last steps (5aeb680c)
 - Four ships (test s): 21.40 ms (20.13 to 24.26). Glow and tones while joining: -0.37 ms (-0.37 to 0.35), sharpness too: -0.89 ms (-1.26 to 0.35). So on this Mac it is NOT faster, if anything a little slower. Without any of these steps: 1.97 ms (1.95 to 1.99), that is all there is to win. The last line had the wrong size (1708 x 960), so I leave it out.
 - What slows the beach: first and last round compared, about half of the added time goes away with the sea switched off and half stays. The half that stays may be the water on deck; that is a guess, no line here switches it off.
 - Pictures (job45-cheaper-last-steps.jpg): water on deck is back. At the beach it is nearly all white and reads as snow more than water, and it covers most of the deck. With four ships it is clearer and looks more like water, but beside the hatch a smooth pale sheet stands up with a hard edge. The black sea in the fourth picture is only the test's switch.
+
+Job 46, does it still climb (b62521e3)
+- Breeze: yes. 14.20 ms at first, up to 21.24 ms; the middle is 17.17. Pictures timed per line go down slowly: 98 99 96 95 89 ... 74 80 77 ... 67 69 61. Job 43 had 18.45, job 41 (before the new water) 14.99.
+- Storm: no steady climb, but it swings a lot. 17.07 to 23.09 ms, the middle is 19.42 (job 43: 20.18). Pictures per line: 77 82 75 ... 59 64 51 ... 75 81 52 75.
+- None of the five switches explains it. In the middle each is about 1 ms or less, and every one is below zero in at least one round. Without water on deck: 0.11 ms in the breeze (-1.99 to 0.97), 0.50 ms in the storm (-1.99 to 0.99). So drawing the water aboard doesn't look like the cause; whether that switch also stops its calculation I haven't checked.
+- No shader errors, no hangs, no heat (52 readings, all at level 0), no swap. So the climb isn't a warm Mac.
+- Pictures (job46-does-it-still-climb.jpg; left breeze, right storm; about 50 s, 193 s and the end): the water itself looks good now, the best so far. But there is far too much of it in a light breeze: dry at 50 s, waist-deep at 193 s, up to the man's chest or higher at the end, and heaped above the rail. The open hatch stays a dry hole with water standing around it like a wall. At the end of the storm the spray is long white streaks across the picture.
+
+The loop on the Mac ended after job 46, a little after 10 PM as planned. No job is running and no new one will be started until the owner says so.
