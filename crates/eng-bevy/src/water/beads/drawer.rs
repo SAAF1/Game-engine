@@ -6,6 +6,7 @@ use super::{
     field::{Field, Part, Room},
     handfuls::{Asks, HANDFUL, MOST, handfuls},
     level::{SQUARE, squares},
+    sheets::{Patch, Sheets},
 };
 use bevy::math::{IVec3, Mat4, UVec2, UVec3, Vec3, Vec4Swizzles};
 use eng_ocean::pieces::Piece;
@@ -148,6 +149,7 @@ pub struct Drawer {
     pub tuning: Tuning,
     pub spares: Spares,
     field: Field,
+    sheets: Sheets,
     /// Of steps.
     step: u32,
     seconds: f32,
@@ -451,6 +453,7 @@ impl Drawer {
             tuning: Tuning::default(),
             spares,
             field: Field::new(room),
+            sheets: Sheets::default(),
             step: 1,
             seconds: 0.0,
             slots,
@@ -616,7 +619,8 @@ impl Drawer {
         let room = (self.squares.size() / SQUARE) as usize;
         self.lying = (data.len() / SQUARE as usize).min(room) as u32;
         queue.write_buffer(&self.squares, 0, &data[..self.lying as usize * SQUARE as usize]);
-        queue.write_buffer(&self.pieces, 0, &self.packed(&moment.pieces));
+        let patches = self.sheets.take(moment, &self.field);
+        queue.write_buffer(&self.pieces, 0, &self.packed(&moment.pieces, &patches));
         self.fill_cells(queue);
     }
 
@@ -639,19 +643,21 @@ impl Drawer {
         fill(queue, &self.level, *changed, &floats16(self.levels().as_flattened()));
     }
 
-    fn packed(&self, pieces: &[Piece]) -> Vec<u8> {
+    fn packed(&self, pieces: &[Piece], patches: &[Patch]) -> Vec<u8> {
         let slots = pieces.iter().map(|piece| piece.slot as usize + 1).max().unwrap_or(0);
         assert!(slots <= self.slots as usize, "more pieces than slots");
         let mut out = vec![0; slots * PIECE as usize];
-        for piece in pieces {
+        for (piece, patch) in pieces.iter().zip(patches) {
             let part = |share: f32| (share.clamp(0.0, 1.0) * 255.0).round() as u32;
             let holds = piece.amount.min(0xffff) | part(piece.air) << 16 | part(self.field.lies(piece)) << 24;
             let [p, v] = [piece.place, piece.speed].map(|v| v.to_array().map(f32::to_bits));
             let words = [p[0], p[1], p[2], piece.id, v[0], v[1], v[2], holds];
             let to = &mut out[piece.slot as usize * PIECE as usize..][..PIECE as usize];
             to[..32].copy_from_slice(&words.map(u32::to_ne_bytes).concat());
-            for (to, part) in to[32..].chunks_exact_mut(2).zip(piece.stretch.iter().flat_map(Vec3::to_array)) {
-                to.copy_from_slice(&f16::from_f32(part.clamp(-20.0, 20.0)).to_ne_bytes());
+            let stretch = piece.stretch.iter().flat_map(Vec3::to_array).map(|part| part.clamp(-20.0, 20.0));
+            let numbers = (stretch.chain([patch.holds])).chain(patch.across.to_array()).chain(patch.along.to_array());
+            for (to, part) in to[32..].chunks_exact_mut(2).zip(numbers) {
+                to.copy_from_slice(&f16::from_f32(part).to_ne_bytes());
             }
         }
         out

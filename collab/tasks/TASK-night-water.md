@@ -758,3 +758,8 @@ Pictures: [`ship.jpg`](../../docs/pictures/2026-12-27-night/moon/ship.jpg), [`de
   - thin water soaks into the planks and vanishes, and leaves them wet (`Damp`); the pieces keep a `wet` map that nobody draws
   - only the four nearest hulls within 300 m are worked out; every object with `loose` always is
   - time can jump back and the deck is emptied; a `Tank` can be cloned for that, but nobody keeps old ones
+- **Where the drawing stopped** (28 December, 14:45 UTC, on the lead's word), see [the beads' README](../../crates/eng-bevy/src/water/beads/README.md):
+  - Done ([before left, after right](../../docs/pictures/2026-12-28-night/new-water/hatch-sheets-before-left-after-right.jpg), 69.5 and 70 against 69.55 and 69.8 s, both without the solid rim): guns and panes stay whole. Pieces that fall side by side are one clear sheet that thins out and tears to strings. The dark patches in the spray were beads that counted as decimetres of water because they are drawn large; they count what they hold now.
+  - With the solid rim much less falls into the hatch at 70 s: water comes in at the ladder's head and along the starboard side. So the falling sheet was looked at mostly without the rim. A strip of deck one cell wide is left inside the starboard rim in the simulation; water that rests there is drawn as going over.
+  - Not measured: what `sheets.rs` costs the processor, and all of this on the Mac.
+  - Open: thin water on the planks is a gray haze instead of a clear film with a sharp edge; straight-edged dry spots in calm water; dark dotted lines along steep edges of deep water; a lone falling piece is still a white ball. Then the 4 to 5 ms of the passes (Mac job 81: color and evening out are the two large ones).

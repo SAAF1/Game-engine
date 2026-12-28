@@ -11,6 +11,7 @@ mod hand;
 mod handfuls;
 mod level;
 mod open;
+mod sheets;
 mod stage;
 #[cfg(test)]
 mod tests;

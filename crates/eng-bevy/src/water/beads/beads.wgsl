@@ -76,6 +76,8 @@ struct Corner {
     @location(1) turned: vec2f,
     // Half thickness, air, how much it lies, how deep the water is there.
     @location(2) @interpolate(flat) holds: vec4f,
+    // Which streaks it has, and how much of a strand it is.
+    @location(3) @interpolate(flat) streaks: vec3f,
 }
 
 @vertex
@@ -90,18 +92,28 @@ fn corner(@builtin(vertex_index) which: u32, @builtin(instance_index) i: u32) ->
     let at = vec2f(f32(which & 1u), f32(which >> 1u)) * 2.0 - 1.0;
     let place = oval.middle + oval.long * at.x + oval.short * at.y;
     let kinds = unpack4x8snorm(bead.kinds);
-    let side = oval.side * at.x + oval.up * at.y;
+    // The flatter it is, the more of it turns the way its face does.
+    let radii = unpack2x16float(bead.radii);
+    let flat = 1.0 - clamp(radii.y / max(radii.x, 1e-4), 0.0, 1.0);
+    let face = normalize(unpack4x8snorm(bead.normal).xyz);
+    let side = mix(oval.side * at.x + oval.up * at.y, face * select(1.0, -1.0, dot(face, oval.ahead) > 0.0), flat * flat);
     let steep = max(-oval.ahead.y, 0.25);
     out.place = nearer(place, FRONT * oval.half + SKIN);
     out.at = vec3f(at, dot(place - eye.at.xyz, eye.ahead.xyz));
     out.turned = mix(vec2f(dot(side, eye.right.xyz), dot(side, eye.up.xyz)), kinds.zw, kinds.y);
-    out.holds = vec4f(oval.half, kinds.xy, bead.depth / steep);
+    out.holds = vec4f(oval.half, kinds.xy, mix(bead.depth, bead.depth / steep, kinds.y));
+    out.streaks = vec3f(kinds.zw * 40.0, smoothstep(1.2, 2.5, radii.y / max(radii.x, 1e-4)) * (1.0 - kinds.y));
     return out;
 }
 
 @fragment
 fn close_behind(corner: Corner) -> Sums {
-    let rim = max(1.0 - dot(corner.at.xy, corner.at.xy), 0.0);
+    // A strand is many threads side by side, each as long as it likes, and its air lies along them.
+    let own = corner.streaks.xy;
+    let bent = corner.at.x + 0.12 * sin(corner.at.y * 2.5 + own.x);
+    let threads = (0.6 * sin(bent * 8.0 + own.y) + 0.4 * sin(bent * 19.0 + own.x)) * corner.streaks.z;
+    let at = corner.at.xy * vec2f(1.0, 1.0 + 0.45 * threads);
+    let rim = max(1.0 - dot(at, at), 0.0);
     let half = corner.holds.x * sqrt(rim);
     let far = max(corner.at.z - FRONT * half, 0.05);
     let front = nearness(eye, textureLoad(front, vec2u(corner.place.xy), 0).x);
@@ -109,7 +121,7 @@ fn close_behind(corner: Corner) -> Sums {
     let w = rim * rim * near_the_front(behind);
     let lies = corner.holds.z;
     return Sums(
-        vec4f(w, w * (1.0 / far - front), w * corner.holds.y, w * mix(1.2 * half, corner.holds.w, lies)),
+        vec4f(w, w * (1.0 / far - front), w * clamp(corner.holds.y + 0.35 * threads, 0.0, 1.0), w * mix(2.0 * half * min(corner.holds.w, 1.0) * (1.0 + 0.9 * threads), corner.holds.w, lies)),
         w * vec4f(corner.turned, lies, 0.0),
     );
 }

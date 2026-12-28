@@ -7,7 +7,9 @@ use eng_ocean::pieces::{Kind, Piece, Tank, Water};
 
 /// Beads look this many cells beyond the water.
 const BEYOND: u32 = 3;
-/// A floor not more than this many cells wide, between two drops of as many, is an edge such as the top of a rail.
+/// A floor not more than this many cells wide is an edge if it falls off by more than as many on one side and at all on
+/// the other: the top of a rail, or the rim of a hatch. So is a strip of one cell between a wall and a deep drop: cells
+/// round up, there is hardly any floor to see.
 const NARROW: i32 = 2;
 /// So many cells above it water goes over the edge.
 const OVER: u32 = 4;
@@ -56,16 +58,23 @@ impl Room {
     fn is_edge(&self, at: UVec3) -> bool {
         let at = at.as_ivec3();
         let solid = |at: IVec3| {
-            at.cmpge(IVec3::ZERO).all()
-                && at.cmplt(self.cells.as_ivec3()).all()
-                && self.solid[self.index(at.as_uvec3())]
+            // Nothing is known outside, so nothing falls off there.
+            let inside = at.cmpge(IVec3::ZERO).all() && at.cmplt(self.cells.as_ivec3()).all();
+            !inside || self.solid[self.index(at.as_uvec3())]
         };
-        // How many cells to the side it drops, if nothing stands before that.
+        // How many cells to the side it drops, if nothing stands before that, and whether it is deep there.
         let drop = |side: IVec3| {
             let next = (1..=NARROW).find(|i| solid(at + side * *i) || !solid(at + side * *i - IVec3::Y))?;
-            (0..=NARROW).all(|down| !solid(at + side * next - IVec3::Y * down)).then_some(next)
+            let free = (0..=NARROW).take_while(|down| !solid(at + side * next - IVec3::Y * *down)).count() as i32;
+            (free > 1).then_some((next, free > NARROW))
         };
-        let narrow = |side: IVec3| drop(side).zip(drop(-side)).is_some_and(|(one, other)| one + other <= NARROW + 1);
+        let narrow = |side: IVec3| {
+            let sides = drop(side).zip(drop(-side));
+            let ledge = |side: IVec3| drop(side) == Some((1, true)) && solid(at - side);
+            sides.is_some_and(|((one, deep), (other, too))| (deep || too) && one + other <= NARROW + 1)
+                || ledge(side)
+                || ledge(-side)
+        };
         !solid(at) && solid(at - IVec3::Y) && (narrow(IVec3::X) || narrow(IVec3::Z))
     }
 
@@ -180,5 +189,19 @@ mod tests {
         assert_eq!([lies(5, 8), lies(5, 9)], [0.0, 1.0], "above it");
         assert_eq!([2, 4, 7, 9].map(|x| lies(x, 1)), [1.0; 4], "on the floor beside it");
         assert_eq!(lies(10, 2), 1.0, "on a step");
+    }
+
+    #[test]
+    fn water_goes_over_the_rim_of_a_hatch() {
+        // A deck open between 5 and 8, with rims one cell high. On one side a strip of deck is left inside the rim.
+        let solid = |at: UVec3| {
+            let deck = at.y == 4 && !(5..8).contains(&at.x);
+            at.y == 0 || deck || (at.y == 5 && (at.x == 3 || at.x == 8))
+        };
+        let all = (0..8).flat_map(|z| (0..12).flat_map(move |y| (0..12).map(move |x| UVec3::new(x, y, z))));
+        let room = Room::new(UVec3::new(12, 12, 8), 0.2, all.map(solid).collect());
+        let lies = |x, y| room.lies(room.index(UVec3::new(x, y, 4)), 1.0);
+        assert_eq!([lies(8, 6), lies(4, 5)], [0.0; 2], "on the rim, and on the strip inside it");
+        assert_eq!([lies(1, 5), lies(2, 5), lies(9, 5), lies(6, 1)], [1.0; 4], "on deck and below");
     }
 }
