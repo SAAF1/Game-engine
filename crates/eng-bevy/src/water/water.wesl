@@ -482,15 +482,6 @@ fn hidden_from_depth(shows: f32) -> bool {
 @if(CORNERS)
 fn corner(n: u32, spoke: u32) -> Corner {
     let at = corner_place(n, spoke);
-<<<<<<< HEAD
-    // The mesh has some to spare, all on the last ring or spoke. What hangs down from the water there can't be seen from
-    // above, so they need no waves. The last spoke is out of view, or behind the eye.
-    if (n >= grid.corners.rings || spoke >= grid.corners.spokes) && grid.side > 0.0 && grid.corners.spare == 0u {
-        let below = vec3(at.x, grid.level - sea.top - 1.0, at.y);
-        return Corner(below, at, below, 0.0, 0.0);
-    }
-=======
->>>>>>> origin/night/speed
     let ground = floor_at(at);
     if ground.share >= 1.0 {
         let world = shore_water(at, ground);
