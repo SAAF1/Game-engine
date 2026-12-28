@@ -1,8 +1,7 @@
-job 37-everything-joined
-commit 0895417db429e2fa95220058e9eb28018f6714f1
-note New since job 36: the end of the picture reads less (glow, joining, no step for dark tones), rain reads three depths, new wood, and "waves standing still" can't fill the memory any more. Before: breeze 15.8 to 16.8 ms, four ships 21.3, live_sunset 18.1, storm 19.6. Look closely at thin ropes against the sky while the ship moves, at the lantern glow and at dark tones: is anything flickering, banded or missing? Part 5 is the test that filled the memory in job 34, so it comes last. It should end by itself with "STOPPED:" if it goes wrong. Keep your own guard on, and stop it by hand if swap grows.
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test n
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --wet 1 --mac-test n
-scenarios/live_sunset.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
-scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test b
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test j
+job 38-newest-foam-and-full-screen
+commit 06832d3b9ba0dad43c1353587e2367b5b79505c7
+note New since job 37: sea foam in three ages. Before, at 2560x1440: breeze 14.7 ms, four ships 19.4, storm 16.8. Part 1: what the new foam costs. Part 2: five minutes, does breeze still jump up after about 2.5 minutes? Parts 3 and 4: as wide as the whole screen, 29.7 and 24.7 ms before. The water on deck is being built again, so no notes on that are needed.
+scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test l
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test n
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 3456x1944 --minutes 2 --mac-test b
+scenarios/breeze.scenario.ron --quality medium --mirror --size 3456x1944 --minutes 2 --mac-test b
