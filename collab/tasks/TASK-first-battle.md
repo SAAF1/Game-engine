@@ -7,6 +7,12 @@
 ## What `@saaf1` said
 Water and smoke are good enough. Move on, simple first, and don't depend on somebody at the Mac: the ships fight by themselves and the pictures come as short clips.
 
+## General, not one game
+`@saaf1` asked how this stays useful for the engine and doesn't rebuild one game.
+- The engine gets causes, not stories: "this was hit here, this hard", never "a cannonball makes a hole in a ship". Captains, reloading and winning stay in the sandbox, which stays small.
+- **A new mechanic is done when it also works on something that isn't a ship**, with the same code. For damage: a wall or tower on land. Show both.
+- Open: `Steer` and `Drive` have only been tried on things that float.
+
 ## Steps
 - [x] Orders while a scene runs: steer, more or less sail, fire
 - [x] A simple captain for each ship, hits that count, a side that wins
