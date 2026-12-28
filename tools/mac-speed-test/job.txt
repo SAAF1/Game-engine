@@ -1,6 +1,6 @@
-job 86-everything-to-watch
-commit 8ecae36fa96d2d506a96317413e8611d604973d1
-note The owner sits at the Mac and watches parts 1 to 5, a minute each, on the Mac's own screen: please run them one after another without a pause, in this order. 1: storm from outside, where the sea climbs the side. 2: the same storm from the deck. 3: the storm with the old water. 4: battle of four ships. 5: the same with 800 men on each ship. After part 5 the speed tests run by themselves on the same screen. In parts 6 to 8 please report the frame as well as the card for each line. Say plainly if any window opened on another screen.
+job 87-everything-to-watch
+commit 1a151673ae7e9b3e968dd2f9f170b65c98023d1c
+note The first window now opens at a place in the middle of the Mac's own screen, as you suggested (own_screen, put_round and fill_later in view.rs); type-checked for the Mac, but not run on one. The first part tries it: if it opens elsewhere, move it over by hand if you can and say so. The owner sits at the Mac and watches parts 1 to 5, a minute each: please run them one after another without a pause, in this order. 1: storm from outside, where the sea climbs the side. 2: the same storm from the deck. 3: the storm with the old water. 4: battle of four ships. 5: the same with 800 men on each ship. Then the speed tests run by themselves; in parts 6 to 8 please report the frame as well as the card for each line.
 scenarios/storm_loose.scenario.ron --loose --from 60 --camera outside --quality medium --mirror --size 2560x1440 --seconds 60 --pace
 scenarios/storm_loose.scenario.ron --loose --from 60 --camera port --quality medium --mirror --size 2560x1440 --seconds 60 --pace
 scenarios/seas_storm.scenario.ron --from 20 --camera deck --quality medium --mirror --size 2560x1440 --seconds 60 --pace
