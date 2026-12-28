@@ -37,7 +37,10 @@ struct Args {
     film: Option<String>,
     #[arg(long, default_value_t = 30)]
     fps: u32,
-    /// Length of the film. The whole scenario if left out.
+    /// When the film starts, seconds.
+    #[arg(long, default_value_t = 0.0)]
+    start: f64,
+    /// Length of the film. The rest of the scenario if left out.
     #[arg(long)]
     seconds: Option<f64>,
     /// Draw nothing yet. Stay open and take pictures when `cargo xtask snap` asks.
@@ -73,7 +76,8 @@ fn run<S: SimApi + Send + Sync + 'static>(args: Args) -> AppExit {
         }
     };
     let duration = sim.scenario().duration;
-    let filming = args.film.map(|camera| film(&camera, args.fps, args.seconds.unwrap_or(duration)));
+    let filming =
+        args.film.map(|camera| film(&camera, args.fps, args.start, args.seconds.unwrap_or(duration - args.start)));
     let settings = CaptureSettings {
         out: args.out,
         width: args.width,
@@ -84,6 +88,7 @@ fn run<S: SimApi + Send + Sync + 'static>(args: Args) -> AppExit {
         wetness: args.scene.wet,
         rain: args.scene.rain,
         mirror: args.scene.mirror,
+        close_up: args.scene.close_up,
         share: args.scene.share.unwrap_or(1.0),
         sea_rays: args.scene.sea_rays,
         coarse_shore: args.scene.coarse_shore,

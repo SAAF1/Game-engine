@@ -102,7 +102,7 @@ pub fn film(
         let mut encoder = device.create_command_encoder(&Default::default());
         trial.liquid.move_on(&mut encoder, until - done);
         done = until;
-        balls.draw(&mut encoder, trial.liquid.count());
+        balls.draw(&mut encoder, trial.liquid.room());
         queue.submit([encoder.finish()]);
         let mut data = format!("P6 {} {} 255\n", size.0, size.1).into_bytes();
         data.extend(balls.picture(device, queue).chunks_exact(4).flat_map(|pixel| [pixel[0], pixel[1], pixel[2]]));
