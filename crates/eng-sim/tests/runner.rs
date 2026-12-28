@@ -582,3 +582,91 @@ fn the_latest_walk_counts_wherever_it_stands_in_the_file() {
     let [real, fake] = [real.frame(), fake.frame()].map(|frame| frame.characters[0].value.position.x);
     assert!((real - 0.6).abs() < 0.02 && (fake - 0.6).abs() < 0.02, "{real} and {fake}, not 0.6");
 }
+
+/// What `Scenario::load` accepts, `Sim::load` takes, and it plays to its end.
+#[test]
+fn a_scenario_that_loads_also_plays() {
+    let numbers =
+        [0.0, 1e-300, 1e-40, 1e-9, 1e-3, 0.02, 0.3, 1.0, 59.0, 61.0, 495.0, 600.0, 1e4, 1e6, 1e7, 2e7, 1e12, 1e300];
+    // A light raft that moves fast, so that recoil and its own speed matter.
+    let person =
+        "characters: [(name: \"ann\", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (0.0, 0.6, 0.0)))]";
+    let base = [
+        ("characters: []", person),
+        ("duration: 10.0", "duration: 3.0"),
+        ("at: 2.0", "at: 1.0"),
+        ("at: 5.0", "at: 2.0"),
+    ];
+    let fields = [
+        "mass: 65600.0",
+        "mass: 20.0",
+        "mass: 14.5",
+        "mass: 80.0",
+        "radius: 0.08",
+        "radius: 0.3",
+        "speed: 400.0",
+        "height: 1.8",
+        "friction: 0.8",
+        "drag_vertical: 0.8",
+        "drag_horizontal: 0.15",
+        "half: (0.4",
+        "half: (4.0",
+        "linear: (0.0",
+        "offset: (0.0",
+    ];
+    let (mut plays, mut refused) = (0, 0);
+    let mut check = |changes: &[(&str, &str)]| {
+        let path = edited(&[&base, changes].concat());
+        match Scenario::load(&path) {
+            Err(error) => {
+                assert!(error.to_string().contains("line "), "{changes:?}: {error}");
+                refused += 1;
+            }
+            Ok(_) => {
+                let mut sim = Sim::load(&path).unwrap_or_else(|e| panic!("{changes:?} loads, but: {e}"));
+                play(&mut sim, 3.0).unwrap_or_else(|e| panic!("{changes:?} doesn't play: {e}"));
+                plays += 1;
+            }
+        }
+        std::fs::remove_file(path).unwrap();
+    };
+    for field in fields {
+        for number in numbers {
+            let name = &field[..field.rfind([' ', '(']).unwrap() + 1];
+            check(&[(field, &format!("{name}{number:?}"))]);
+        }
+    }
+    for shape in [
+        "Compound(parts: [])",
+        "Sphere(radius: 0.0)",
+        "Hull(points: [])",
+        "Capsule(half_height: 0.0, radius: 0.5)",
+        "Ground((columns: 2, rows: 2, spacing: 1.0, heights: [0.0, 0.0, 0.0, 0.0]))",
+    ] {
+        check(&[("Box(half: (0.4, 0.4, 0.4))", shape)]);
+    }
+    assert!(plays > 100 && refused > 60, "{plays} play, {refused} are refused");
+}
+
+#[test]
+fn a_launch_that_is_too_fast_is_cut_and_says_so() {
+    // The raft goes at 300 m/s already.
+    let path = edited(&[("linear: (0.0, 0.0, 0.0)", "linear: (0.0, 0.0, -300.0)"), ("at: 2.0", "at: 0.0")]);
+    let mut sim = Sim::load(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    let report = play(&mut sim, 0.5).unwrap().0;
+    assert!(report.shots.shots[0].cut);
+    assert!((sim.flights()[0].velocity.length() - FASTEST).abs() < 1e-6);
+    let whole = play(&mut Sim::load(&scenario("raft.scenario.ron")).unwrap(), 3.0).unwrap().0;
+    assert!(!whole.shots.shots[0].cut);
+}
+
+#[test]
+fn both_simulations_refuse_the_same_sea() {
+    let path = edited(&[]);
+    let sea = path.with_file_name("m1.sea.ron");
+    let wave = "(waves: [(amplitude: 1.0, wavelength: -5.0, heading_deg: 0.0, steepness: 0.4, phase: 0.0)])";
+    std::fs::write(&sea, wave).unwrap();
+    let errors = [Sim::load(&path).err().unwrap().to_string(), FakeSim::load(&path).err().unwrap().to_string()];
+    assert_eq!(errors[0], errors[1]);
+}

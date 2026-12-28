@@ -383,3 +383,13 @@ fn wind_has_an_answer_at_any_height() {
         assert_eq!(wind(f64::NEG_INFINITY), DVec3::ZERO);
     }
 }
+
+#[test]
+fn wind_at_no_place_is_no_number() {
+    let storm = preset("storm", 7);
+    let moment = storm.at(100.0);
+    for bad in [DVec3::Y * f64::NAN, DVec3::new(f64::INFINITY, 5.0, 0.0), DVec3::new(0.0, 5.0, f64::NEG_INFINITY)] {
+        assert!(moment.wind(bad, 0.0, 1.0).is_nan(), "{bad}");
+    }
+    assert!(moment.wind(DVec3::new(1e300, 5.0, -1e300), 0.0, 1.0).is_finite());
+}

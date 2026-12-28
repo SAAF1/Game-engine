@@ -27,6 +27,8 @@ pub fn fade(t: f64) -> f64 {
 }
 
 fn cell(x: f64) -> (i64, f64) {
+    // Infinity is a caller's mistake and gives not-a-number. Anything else this far out only has to stay countable.
+    let x = if x.is_finite() { x.clamp(-1e15, 1e15) } else { f64::NAN };
     let mut i = x as i64;
     if x < i as f64 {
         i -= 1;

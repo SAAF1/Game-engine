@@ -123,6 +123,9 @@ pub struct ShotReport {
     pub hit: Option<(String, [f64; 3])>,
     /// Distance between the two, if they are on the same object.
     pub error_m: Option<f64>,
+    /// See [`Flight::cut`].
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cut: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -537,6 +540,7 @@ fn shots(scenario: &Scenario, flights: &[Flight]) -> ShotsReport {
                 (Some(a), Some(b)) if a.object == b.object => Some(a.local.distance(b.local)),
                 _ => None,
             },
+            cut: flight.cut,
         })
         .collect();
     ShotsReport {

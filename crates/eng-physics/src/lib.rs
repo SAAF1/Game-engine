@@ -23,6 +23,9 @@ pub use world::World;
 use eng_core::*;
 use serde::{Deserialize, Serialize};
 
+/// Nothing in the world moves faster than this, m/s.
+pub const FASTEST: f64 = 499.0;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct BodyId(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

@@ -121,7 +121,7 @@ fn gives_way(body: &oxijolt::BodyRef<'_>) -> bool {
 
 /// Jolt refuses speeds above 500 m/s, and one refusal would stop the world for everybody.
 fn speed_in(v: DVec3) -> oxijolt::Vec3 {
-    vec_in(v.clamp_length_max(499.0))
+    vec_in(v.clamp_length_max(FASTEST))
 }
 
 pub fn solid() -> [oxijolt::ObjectLayer; 3] {
