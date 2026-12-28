@@ -163,6 +163,10 @@ fn fragment(in: Seen) -> @location(0) vec4<f32> {
     let along = p - 0.8 * upward * in.deep.x;
     let long_x = dpdx(along) * finer;
     let long_y = dpdy(along) * finer;
+    // The mesh covers the whole deck. After the last of the slopes, since those need their neighbours.
+    if body <= 0.0 {
+        return vec4(0.0);
+    }
     var froth = Foam(0.0, 0.0, vec2(0.0), 0.0);
     var ripples = vec4(0.0);
     for (var i = 0; i < 2; i++) {

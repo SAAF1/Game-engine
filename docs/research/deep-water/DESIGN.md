@@ -23,10 +23,10 @@ A slice of deck, 7 m wide and 6 m long, rolling 12 degrees each way in 7 s, with
 | Question | Result [measured here] |
 |---|---|
 | Pieces needed | 7,182 at most for 14.4 m³ |
-| Does the book balance? | To within rounding, each step, over 216 s with eight seas and 215 m³ taken aboard. A 10-minute run was planned; it was stopped at 216 s by my time limit |
-| Does it stay sane? | No blow-up. The hold filled to 61 m³ |
+| Does the book balance? | Yes, to the 6 decimals printed, at every step of a 150 s run: five seas, 71.8 m³ taken aboard, up to 21,020 pieces. Ten minutes was the aim and is still to do |
+| Does it stay sane? | No blow-up in 216 s and eight seas (a second run, cut off by my time limit). The hold filled to 61 m³ |
 | Does crowding lose volume? | Second solve cut the worst cell from 4.5 to 2.5 times full; usually about 1.5. Good, not finished |
-| Cost, plain unoptimised code | 4.4 ms a step for 6,000 pieces and 1,750 full cells: about 450 ns a piece, 1 µs a cell |
+| Cost, plain unoptimised code | 4.4 ms a step for 6,000 pieces and 1,750 full cells; 8.8 ms for 11,900 and 3,300. About 450 ns a piece, 1 µs a cell |
 | Cost of the piece loops when laid out well | 85 ns a piece. A separate bench with simplified weights, so a target, not a result |
 | 30 steps a second | Holds together; more crowding, foam needs retuning |
 | 8-litre pieces | 1,794 pieces. Fine in deep water, lumpy in thin water |
@@ -65,7 +65,7 @@ One function, `move(millilitres, from, to)`, is the only way water changes form.
 **The book:** came aboard = in pieces + in wet + given back + dried, checked every step in whole millilitres.
 
 ### Pushing ship and men, the same on every machine
-The pressure on each wall cell times its area gives push and turn on the hull. It is used in the next ship step, always exactly one step later, so nobody waits. Men, barrels and guns ask the same cells for depth and speed. To give equal answers: one task per ship, fixed order, plain add, multiply, divide and square root, no system sine, no reading from the card. ADR rules and a test on two machines must confirm it.
+The pressure on each wall cell times its area gives push and turn on the hull. It is used in the next ship step, always exactly one step later, so nobody waits. Men, barrels and guns ask the same cells for depth and speed. To give equal answers: one task per ship, fixed order, plain add, multiply, divide and square root, no system sine, no reading from the card. This is not tested yet; test 6 decides.
 
 ### Becoming one skin
 1. Each piece has a set of beads with fixed home places in its shape. Lying water: wide and flat. Falling: long. Beads near the eye: 32 to 64 a piece; at a distance 10; far 2 to 4.
@@ -165,3 +165,15 @@ If 1 or 2 fails after one day of tuning, try density-grid drawing before anythin
 
 ## 10. Confidence
 **About 70%** that this looks like real liquid at 1 m within 3 ms net on the M1 Pro [guess]. About 85% for water crossing and lying on deck, about 60% for falling water close up. It hangs on three things: the Mac's cost of soft beads, falling water, and the joint at the rail.
+
+## 11. For whoever builds it
+**Falling water, in this order:** 1. Scatter a piece's birth, and its crossing of a hatch's edge, inside the step; the prototype does so at the rail only. 2. Give beads the speed differences around their parent, so that a sheet spreads and tears: now they share one speed, probably the cause of the upright streaks. 3. Join less as water thins: sheet, threads, drops. 4. Real hatch edges: cells of 20 cm make the pour square. 5. Only then a density grid.
+
+**Fragile in the prototype:**
+- Air is gained per step, not per second: at 30 steps everything turned white. Mend this first.
+- Resting weight starts at half full and rises 2.5 times as fast as the fill. It decides lying or falling, so errors pop.
+- "Full" starts at 0.25, with 30 rounds of pressure and 15 of room; the room push is at most 0.4 of a cell. Fewer rounds of room are untested.
+- 97% FLIP is lively but settles slowly: the tank was not level after 12 s.
+- Without home places beads bunch up and holes open. Spread (1.5 to 1.6) and join limit (0.28 to 0.40) belong together.
+- Smoothing over 12 to 14 cm: more smears edges, less shows pebbles.
+- "Up" is the ship's own up, tried to 12 degrees only.

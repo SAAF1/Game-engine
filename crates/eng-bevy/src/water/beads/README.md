@@ -12,6 +12,6 @@ Draws the loose water of [ONE-WATER](../../../../../docs/specs/ONE-WATER.md), te
 | `color.wgsl` | Colors at full size. A stand-in until the sea's own function does it |
 | `drawer.rs` | Buffers, pictures and passes |
 | `stand_in.rs` | Moves pieces like the [prototype](../../../../../docs/research/deep-water/prototype/), only until `eng-ocean` has them |
-| `timing.rs` | The Mac test: `--mac-test y` |
+| `timing.rs` | The Mac test: `--mac-test z` |
 
 Pictures: `BEADS=<folder> cargo test -p eng-bevy --features dev --lib beads -- --ignored`. `VIEWS`, `FIRST`, `LAST`, `EVERY`, `WIDTH`, `LITRES`, `DRAWS` and `STIRS` change them, see `tests.rs`.

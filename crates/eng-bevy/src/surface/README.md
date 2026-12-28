@@ -6,7 +6,9 @@ Scanned materials that vary, wear, gather dirt and get wet. The scans and their 
 - **Which materials:** any with `extras.surface`. All others stay as Bevy made them.
 - **Second texture coordinates** steer it. `x` is a random number for each plank or block. `y` is 0.5 for plain
   places, below that for dirty corners, above it for edges that wear, and above 1 for thin ropes: 1 plus the
-  radius in metres. Those are never drawn thinner than 1.4 pixels, or they would break into dots. Without them the surface still varies and wets.
+  radius in metres. Those are never drawn thinner than 1.4 pixels, or they would break into dots.
+  Where small pictures are joined, these are small pixels, and what that adds fades out through an alpha below 1 ([`thin.wesl`](./thin.wesl),
+  mixed by `cinema/join.wesl`). Without these coordinates the surface still varies and wets.
 - **Marks are placed in metres on the model**, so they don't slide, repeat or follow the scan's edges.
 - **The uneven marks** (wear, dirt, puddles) read their randomness from small stored blocks, made at start and repeated
   every 128 cells ([`noise.rs`](./noise.rs)). One read gives lumps of four sizes, and a blurred copy far away. `SurfaceNoise::OneBySize`

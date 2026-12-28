@@ -399,6 +399,7 @@ pub(super) fn lay(
             );
             let entity = commands
                 .spawn((
+                    super::Overlay::Aboard,
                     Mesh3d(both[0].clone()),
                     MeshMaterial3d(material.clone()),
                     Visibility::Inherited,

@@ -25,9 +25,10 @@ Two searches that didn't know of each other came to the same answer: [ours](../r
 | | Choice | Why |
 |---|---|---|
 | Cells and pieces | 20 cm and 2 l to start, both plain settings. Try 25 cm and 4 l | The first is tried, the second is half as dear |
-| Pressure | "No cell fuller than full, never pull", as in the prototype, then a second round for crowding | It ran 216 s and 215 m³ with the book balanced |
+| Pressure | "No cell fuller than full, never pull", as in the prototype, then a second round for crowding | The book balanced over 150 s and 72 m³; a longer run (216 s) didn't blow up, but its book was not checked |
 | Merging pieces | Only in flooded holds, 8 l, by place, never by camera. Later | Gemini tried it for the whole ship and dropped it: a deck wave has no deep water |
 | Beads | Set on the water level read from the cells where water lies; carried by the cells' speed where it flies | The first turned pebbles into water in our pictures. The second is Gemini's cure for upright streaks |
+| **Groups that carry drops** (`@saaf1`'s idea, [written up by Gemini](../research/round24/4-rescue-notes-for-claude.md), section 9) | Taken for how water moves in detail: a piece also carries its **stretch and spin** (3 × 3 numbers the cells give for nearly nothing), its beads ride on them and on the pieces around it, as skin rides on bones, and **let go** when it is pulled too far, hits hard or meets the wind. In open air and at sea a piece may be far bigger | One shared speed per piece made the upright streaks. Not taken: a few hundred big groups on deck too. They can't lie level as a puddle, part round a mast or run through a scupper; there water must press on water, which the cells do |
 | Tearing | From where the pieces are. **No cut-out pattern** over a finished sheet until everything else has failed | A pattern of holes is the old fault again: paint instead of water |
 | More cores | Several for one ship only if one is too slow | Simpler |
 
@@ -42,6 +43,13 @@ Two searches that didn't know of each other came to the same answer: [ours](../r
 | 6 | **Push on hull and men** | Weight within 5% of amount times density | Pieces |
 | 7 | **Steep**: 60 degrees, then over | No leaks, level stays flat | Pieces |
 | 8 | **Swap and delete**, storm and battle | At most 3 ms net, the old files gone, `@saaf1` has seen the film | Lead |
+
+**Where it stands, 05:45 UTC 28 December** (Mac jobs 52 to 54):
+- **2: passed on the Mac.** Deck 1.89 ms, full hold 4.74, four decks 1.88, four full holds 4.94.
+- **3: passed on the server.** 10 minutes of rolling, 0 ml lost, level again within 2 cm. A broken dam lets through 88 to 105% of Ritter's solution.
+- **5: same bits on Mac and server for 22 seconds.** 10 minutes still to do.
+- **7, the water's part: passed on the server** at 60, 120 and 180 degrees.
+- **1: promising from 5 m, wrong from 1 m** (gray balls, opaque white). **Drawing is 3.4 to 6.5 times too slow** (8.6 to 16.3 ms): every hidden layer of beads is shaded too. Next: let the card hide them, draw lying water from the level, no beads inside full water. If that fails too, the 3D grid of density.
 
 If 1 fails after honest tuning, draw the falling part from a small 3D grid of density; the truth stays as it is. If 2 fails by more than two times, stop and think again.
 

@@ -1,6 +1,6 @@
 //! Shared math types, units and constants. No logic lives here.
 
-pub use glam::{DQuat, DVec2, DVec3, Vec3};
+pub use glam::{DQuat, DVec2, DVec3, Vec3, Vec4};
 use serde::{Deserialize, Serialize};
 
 /// Fixed simulation step, seconds.

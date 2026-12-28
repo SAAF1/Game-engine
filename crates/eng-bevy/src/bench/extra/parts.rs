@@ -213,7 +213,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without the sea", |change| change.without_sea = true),
         ],
         // Never drawn with a scene.
-        Part::X | Part::Y => vec![],
+        Part::X | Part::Y | Part::Z => vec![],
         Part::L => vec![
             ("without the sea", |change| change.without_sea = true),
             ("water of one color", |change| change.sea.without = SeaPiece::Color.bit()),
