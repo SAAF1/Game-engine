@@ -1,5 +1,5 @@
 # Light research, 28 December 2026
-Behind the [light plan](../../specs/LIGHT-PLAN.md). Two agents worked apart, each forming its own view before reading the plan. Many talks are blocked from here, so most outside numbers come from search extracts; each is marked.
+Behind the [light plan](../../specs/LIGHT-PLAN.md). Two agents worked apart, each forming its own view before reading the plan. Most of their outside numbers come from search extracts, each marked. The main talks could be opened afterwards; what they say is in the [light plan](../../specs/LIGHT-PLAN.md#what-the-best-do), marked as read, and counts over the reports.
 
 - [1: the best games](1-best-games.md): what they do, and what gives the most look
 - [2: cheaply on a Mac](2-cheaply-on-a-mac.md): methods, leaks, the chip, what we pay twice
