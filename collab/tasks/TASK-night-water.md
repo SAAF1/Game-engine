@@ -577,3 +577,13 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - Also looked at 5 and 10 m/s.
 - Left: that film and ground meet without a step was only checked by eye. A test would need water without foam.
 - Tried without success: the ground's own formula for the film's reflection. It makes a dark film with a hard edge, because the sea's shader also turns its reflectance down for the sun's glitter.
+
+**Step 11, mist and drops off a falling wave: done.** Pictures, the same moment and camera before and after: [`11-mist.jpg`](../../docs/pictures/2026-12-27-night/shore/11-mist.jpg), [`11-landing.jpg`](../../docs/pictures/2026-12-27-night/shore/11-landing.jpg).
+- Mist and drops fly off the edge of a curl in gusts and stay behind it. Where the edge lands they burst up, most where the water itself bursts up (`boil`). The air over a falling wave used to be empty. The higher the wave the more, almost none at 5 m/s.
+- `off_breaker` in `water.wesl`. Hooks in Splash's files: 5,000 more cards in `spray.rs`, a branch in the vertex shader of the spray, whiter mist from these cards, and Splash's own crest cards fade out where these are thrown.
+- Test: `mist_flies_off_waves_that_fall_over`. At 20 m/s it changes 1.4% of the picture, without these cards 0.2%, at 5 m/s 0.1%.
+- Cost: 10,000 triangles. For cards near a shore the vertex shader works out the wave about eight times for each corner. Not timed on a real GPU. Without a shore each card ends at once. **Off:** at `Quality::Low`, and with `NoSplashes`.
+- Left: flat pale blobs beyond 26 m, where waves don't curl (Splash's cards). The hollow under the edge is nearly black.
+- Tried without success: cards all over the sea near the shore, each at a random moment. They looked like balls of cotton wool. Now each has its own moment of every fall and starts on the line where waves begin to break.
+
+**What the ground decides** (`@saaf1` asked). Where and when a wave breaks, how high it then is, and which way it runs come from the real ground, worked out once at load. The kind of break and the run-up don't: every beach gets the same curl. Next step: let the slope choose between waves that crumble, curl and surge. A full water simulation would cost GPU time each frame and still couldn't curl over.
