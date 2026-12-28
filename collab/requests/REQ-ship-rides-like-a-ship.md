@@ -1,6 +1,6 @@
 # REQ: The ship doesn't ride the water like a ship
 
-- **Status:** OPEN, being worked on (night/hull)
+- **Status:** points 1 to 3 done on `night/hull`: [what was built](../../crates/eng-ocean/README.md#the-water-around-a-hull), [measured before and after, with sources](../../sandboxes/naval/README.md#how-movements-die-out-in-calm-water). Points 4 and 5 are for Splash and Swell
 - **From:** `@saaf1`, 2026-12-28: "I'm also suspicious that the ship isn't sitting in the water like a normal ship would and is suffering as a result". Splash had just found her pitching far too much in a light wind
 - **Engine revision:** `d6c8efda`
 - **Crates:** `eng-ocean` (`buoyancy.rs`, `HullFloat`), `eng-sim`, and the ship's file (`tools/cooker/make-ship.mjs`, `src/ship.mjs`)

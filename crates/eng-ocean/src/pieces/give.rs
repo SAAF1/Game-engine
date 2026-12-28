@@ -77,6 +77,9 @@ impl Tank {
                 }
             }
             let amount = piece.amount as f32 * per_cell;
+            let change = &mut self.changes[among.cell];
+            change.water += amount;
+            change.white += amount * piece.air;
             let speed = piece.speed.to_array();
             for (lane, speed) in speed.into_iter().enumerate() {
                 let (x, others) = among.shares(lane);

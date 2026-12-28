@@ -56,6 +56,7 @@ fn hull_model(name: &str, extra: Option<(Pose, Shape)>) -> AssetManifest {
             // roll: 0.8 gives the least roll of all in the test sea, 8 degrees against 11.
             drag_vertical: 0.4,
             drag_horizontal: 0.15,
+            slices: None,
         }),
         interior_mask: Some(MaskMesh {
             vertices: (0..8).map(inside).collect(),
@@ -103,7 +104,7 @@ fn object(name: String, layer: Layer, shape: Shape, pose: Pose, mass: f64) -> Ob
         restitution: 0.0,
         continuous: false,
     };
-    Object { name, body, float: None, model: None, ladders: Vec::new(), push: None }
+    Object { name, body, float: None, model: None, ladders: Vec::new(), push: None, loose: None }
 }
 
 fn hull(name: &str, model: &str, pose: Pose) -> Object {

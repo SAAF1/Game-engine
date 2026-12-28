@@ -43,6 +43,10 @@ impl PhysicsApi for FakeWorld {
         let mass = (desc.kind == BodyKind::Dynamic).then_some(desc.mass);
         Ok(BodyState { pose: desc.pose, motion: desc.motion, center_of_mass: center, mass, asleep: false })
     }
+    /// Nothing turns here.
+    fn inverse_inertia(&self, id: BodyId) -> Result<DMat3, PhysicsError> {
+        self.bodies.get(&id).map(|_| DMat3::ZERO).ok_or(PhysicsError::NotFound)
+    }
     fn set_pose(&mut self, id: BodyId, pose: Pose) -> Result<(), PhysicsError> {
         self.get(id)?.0.pose = pose;
         Ok(())

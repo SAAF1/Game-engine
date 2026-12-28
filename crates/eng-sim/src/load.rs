@@ -78,6 +78,11 @@ impl Scenario {
             if !lamp.position.is_finite() {
                 say("position", "`position` must be finite numbers".into());
             }
+            if let Some(hangs) = lamp.hangs
+                && !(hangs.arm.is_finite() && hangs.rope >= lamp.size && hangs.rope <= 10.0)
+            {
+                say("hangs", "`arm` must be finite numbers, and `rope` at least `size` and at most 10".into());
+            }
             for (field, number, most) in
                 [("lumens", lamp.lumens, 1e6), ("size", lamp.size, 5.0), ("reach", lamp.reach, 200.0)]
             {
@@ -248,6 +253,18 @@ impl Object {
                 }
             }
         }
+        if let Some(loose) = &self.loose {
+            if let Err(message) = loose.check() {
+                say("loose", format!("`loose`: {message}"));
+            }
+            // It pushes back a step later. With more water than hull the two would throw each other about.
+            let most = loose.settings.most as f64 * f64::from(loose.settings.piece) * 1e-6 * WATER_DENSITY;
+            if body.kind == BodyKind::Dynamic && most > body.mass {
+                let message =
+                    format!("`loose`: all its water could weigh {most:.0} kg, more than itself; take a lower `most`");
+                say("loose", message);
+            }
+        }
         if let Some(float) = &self.float {
             if body.kind != BodyKind::Dynamic {
                 say("float", "only `kind: Dynamic` can float; use `float: None` or change the kind".into());
@@ -269,8 +286,11 @@ pub(crate) fn check_float(float: &HullFloat) -> Result<(), String> {
     {
         return Err(format!("float column {i}: `height` and `area` must be more than 0 and `bottom` finite"));
     }
-    if ![float.drag_vertical, float.drag_horizontal].iter().all(|drag| *drag >= 0.0 && drag.is_finite()) {
-        return Err("float drag must be a number from 0 up".into());
+    if ![float.drag_vertical, float.drag_horizontal].iter().all(|drag| (0.0..DRAG_LIMIT).contains(drag)) {
+        return Err(format!("float drag must be from 0 to less than {DRAG_LIMIT}"));
+    }
+    if let Some(problem) = float.slices.and_then(|slices| slices.problem()) {
+        return Err(format!("float slices: {problem}"));
     }
     Ok(())
 }
@@ -477,6 +497,10 @@ mod tests {
             ("position: (0.0, 3.0, 0.0), lumens: 0.0", "lamp `mast`: `lumens` must be more than 0"),
             ("position: (0.0, 3.0, 0.0), lumens: 90.0, reach: 5000.0", "`reach` must be more than 0 and at most 200"),
             ("position: (0.0, 3.0, 0.0), lumens: 90.0, color: (0.0, 0.0, 0.0)", "`color` must be"),
+            (
+                "position: (0.0, 3.0, 0.0), lumens: 90.0, hangs: (rope: 0.01, arm: (0.0, 3.0, 1.0))",
+                "`rope` at least `size`",
+            ),
             ("follow: FollowPose(\"boat\"), position: (0.0, 3.0, 0.0), lumens: 90.0", "no object called `boat`"),
         ] {
             let error = broken("shots: [", &with(lamp));

@@ -540,6 +540,9 @@ fn dress_cameras(
 /// What a grey card reflects. Contrast leaves it as it is.
 const MIDDLE_GREY: f32 = 0.18;
 
+/// Twice a grey card. Less light than this is dim.
+const DIM: f32 = 0.36;
+
 fn color(film: &Grade) -> ColorGrading {
     // Bevy's own contrast cuts dark colors off to black. A power curve bends them like film does.
     let part = ColorGradingSection {
@@ -547,10 +550,11 @@ fn color(film: &Grade) -> ColorGrading {
         gain: MIDDLE_GREY.powf(1.0 / film.contrast - 1.0),
         ..default()
     };
-    ColorGrading {
-        global: ColorGradingGlobal { temperature: film.warmth, post_saturation: film.saturation, ..default() },
-        shadows: part,
-        midtones: part,
-        highlights: part,
+    let mut global = ColorGradingGlobal { temperature: film.warmth, post_saturation: film.saturation, ..default() };
+    if film.dim_saturation != 1.0 {
+        // Bevy 0.20.1 mixes highlights into the edge between shadows and midtones, so all that is dim is a midtone here.
+        global.midtones_range = -1.0..DIM;
     }
+    let dim = ColorGradingSection { saturation: film.dim_saturation, ..part };
+    ColorGrading { global, shadows: dim, midtones: dim, highlights: part }
 }

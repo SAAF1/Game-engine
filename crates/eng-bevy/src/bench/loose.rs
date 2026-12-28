@@ -26,6 +26,11 @@ struct Scene {
 const TRAY: Scene = Scene { name: "20 m3 in an open tray", size: Vec3::new(8.0, 1.0, 25.0), open: true, water: 20.0 };
 const ROOM: Scene = Scene { name: "60 m3 in a closed room", size: Vec3::new(7.0, 3.0, 12.0), open: false, water: 60.0 };
 
+const SMALL: Scene = Scene { name: "5 m3 in a small room", size: Vec3::new(4.0, 2.0, 2.0), open: false, water: 5.0 };
+/// Steps in ten minutes, and what [`SMALL`] has to show after them, from a server with an x86 processor.
+const LONG: u32 = 36_000;
+const SAME: u64 = 0x4d48_501e_735b_2156;
+
 impl Scene {
     fn tank(self, settings: Settings) -> Tank {
         let count = (self.size / settings.cell).round();
@@ -54,7 +59,7 @@ impl Scene {
         let mut missing = (self.water * 1e6) as u32;
         while missing >= settings.piece {
             let place = Vec3::new(0.0, half.y, 0.0);
-            missing -= tank.put(&Put { place, half, speed: Vec3::ZERO, amount: missing, air: 0.0 });
+            missing -= tank.put(&Put { place, half, speed: Vec3::ZERO, amount: missing, air: 0.0, over: 0.0 });
         }
         tank
     }
@@ -117,11 +122,22 @@ fn report(name: &str, tank: &Tank, times: &[[f32; 3]]) -> String {
     )
 }
 
+/// Ten minutes in a row, where the smallest difference between two machines has grown into another sea.
+fn long() -> String {
+    let start = Instant::now();
+    let mut tank = SMALL.tank(Settings::default());
+    (0..LONG).for_each(|step| tank.step(&felt(step), DT));
+    let (check, took) = (tank.check(), start.elapsed().as_secs_f32());
+    let same = if check == SAME { "the same" } else { "NOT THE SAME" };
+    format!("Ten minutes of {} in {took:.0} s: check number {check:016x}, {same} as on a server.", SMALL.name)
+}
+
 /// Each finished line goes to `line`.
 pub fn measure(minutes: f32, mut line: impl FnMut(String)) {
     let start = Instant::now();
     line(format!("Loose water on the processor, {STEPS} steps of a sixtieth of a second each. Milliseconds a step."));
     line(format!("processor: {} {}", std::env::consts::OS, std::env::consts::ARCH));
+    line(long());
     line(format!(
         "{:<44} {:>7} {:>7} {:>6} {:>6} {:>6} {:>6} {:>6} {:>6}  check number",
         "", "pieces", "full", "all", "1 %", "worst", "give", "press", "take"

@@ -1,4 +1,5 @@
 use crate::facing::Facing;
+use crate::loose::Holder;
 use crate::metrics::outline;
 use crate::players::Player;
 use crate::splash::Meeting;
@@ -57,6 +58,10 @@ pub struct Runner<P> {
     holds: Vec<Option<[Vec3; 2]>>,
     /// What the sea does to each object.
     forces: Vec<Vec<ForceAt>>,
+    /// What else pushes each object in this step, except gravity and what it touches.
+    pushes: Vec<Vec<ForceAt>>,
+    /// The loose water of each object that has any, in the scenario's order.
+    loose: Vec<Option<Holder>>,
     frame: Frame,
 }
 
@@ -110,7 +115,7 @@ impl<P: PhysicsApi> Runner<P> {
         let models = load_models(path, &scenario)?;
 
         let (mut bodies, mut floats) = (Vec::new(), Vec::new());
-        let mut meetings = Vec::new();
+        let (mut meetings, mut loose) = (Vec::new(), Vec::new());
         let mut lowest = sea.as_ref().map(|_| 0.0);
         for object in &scenario.objects {
             let fail = |message: String| SimError::Scenario {
@@ -126,6 +131,9 @@ impl<P: PhysicsApi> Runner<P> {
                 lowest = Some(lowest.map_or(low.y, |lowest: f64| lowest.min(low.y)));
             }
             meetings.push(Meeting::of(&body));
+            let mask = models.get(&object.name).and_then(|model| model.interior_mask.as_ref());
+            let holder = object.loose.as_ref().map(|loose| Holder::new(loose, &body.shape, mask)).transpose();
+            loose.push(holder.map_err(|message| fail(format!("`loose`: {message}")))?);
             let body = physics.add_body(&body).map_err(|e| fail(e.to_string()))?;
             for ladder in &object.ladders {
                 physics.add_ladder(body, ladder).map_err(|e| fail(e.to_string()))?;
@@ -190,6 +198,8 @@ impl<P: PhysicsApi> Runner<P> {
             highest_water,
             holds,
             forces: Vec::new(),
+            pushes: Vec::new(),
+            loose,
             frame,
         };
         runner.update_frame()?;
@@ -322,12 +332,15 @@ impl<P: PhysicsApi> Runner<P> {
 
     fn push_objects(&mut self) -> Result<(), SimError> {
         self.steering_for.resize(self.bodies.len(), 0);
-        for ((object, id), next) in self.scenario.objects.iter().zip(&self.bodies).zip(&mut self.steering_for) {
+        self.pushes.resize_with(self.bodies.len(), Vec::new);
+        let objects = self.scenario.objects.iter().zip(&self.bodies);
+        for (((object, id), next), pushes) in objects.zip(&mut self.steering_for).zip(&mut self.pushes) {
+            pushes.clear();
             let Some(push) = &object.push else { continue };
             let state = self.physics.body(*id)?;
             let pose = state.pose;
             let force = ForceAt { force: pose.rotation * push.force, point: pose.point_to_world(push.at) };
-            self.physics.add_force(*id, force)?;
+            pushes.push(force);
             if let Some(helm) = &push.helm {
                 let to = |(x, z): (f64, f64)| DVec3::new(x - pose.position.x, 0.0, z - pose.position.z);
                 let after = (*next + 1) % helm.course.len();
@@ -344,15 +357,15 @@ impl<P: PhysicsApi> Runner<P> {
                 // The stern has to go right for the bow to go left.
                 let side = ahead.normalize_or_zero().cross(DVec3::Y);
                 let force = side * (off * helm.force).clamp(-helm.most, helm.most);
-                self.physics.add_force(*id, ForceAt { force, point: pose.point_to_world(helm.at) })?;
+                pushes.push(ForceAt { force, point: pose.point_to_world(helm.at) });
             }
-            let Some(sails) = &push.sails else { continue };
-            for sail in &sails.each {
+            for (sails, sail) in push.sails.iter().flat_map(|sails| sails.each.iter().map(move |sail| (sails, sail))) {
                 let point = pose.point_to_world(sail.at);
                 let moving = pose.rotation.inverse() * state.motion.angular.cross(point - state.center_of_mass);
                 let force = -AIR_DENSITY * sails.coefficient * sails.wind * sail.area * moving;
-                self.physics.add_force(*id, ForceAt { force: pose.rotation * force, point })?;
+                pushes.push(ForceAt { force: pose.rotation * force, point });
             }
+            pushes.iter().try_for_each(|force| self.physics.add_force(*id, *force))?;
         }
         Ok(())
     }
@@ -367,8 +380,22 @@ impl<P: PhysicsApi> Runner<P> {
         for (i, (float, forces)) in self.floats.iter().zip(&mut self.forces).enumerate() {
             let Some(float) = float else { continue };
             let (state, mass) = (self.physics.body(self.bodies[i])?, self.scenario.objects[i].body.mass);
+            let (pose, center_of_mass, motion) = (state.pose, state.center_of_mass, state.motion);
+            let inverse_inertia = match float.slices {
+                Some(_) => self.physics.inverse_inertia(self.bodies[i])?,
+                None => DMat3::ZERO,
+            };
+            let pushes = &self.pushes[i];
             let work = move || {
-                buoyancy(ocean, float, mass, &state.pose, state.center_of_mass, &state.motion, t, forces);
+                buoyancy(ocean, float, mass, &pose, center_of_mass, &motion, t, forces);
+                if float.slices.is_some() {
+                    let own = forces.len();
+                    forces.extend(pushes);
+                    let body = Afloat { mass, inverse_inertia, pose, center_of_mass, motion };
+                    hull_water(ocean, float, &body, t, forces);
+                    // They are on their way already.
+                    forces.drain(own..own + pushes.len());
+                }
             };
             hulls.push((float.columns.len(), work));
         }
@@ -393,6 +420,45 @@ impl<P: PhysicsApi> Runner<P> {
             }
         }
         Ok(())
+    }
+
+    /// What the loose water did to each object in the step before. The water around a hull has to know of it too.
+    fn weigh_down(&mut self) -> Result<(), SimError> {
+        for (i, holder) in self.loose.iter().enumerate() {
+            let Some(holder) = holder else { continue };
+            if self.scenario.objects[i].body.kind == BodyKind::Dynamic {
+                let pose = self.physics.body(self.bodies[i])?.pose;
+                for force in holder.forces(&pose).into_iter().flatten() {
+                    self.physics.add_force(self.bodies[i], force)?;
+                    self.pushes[i].push(force);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Side by side, like [`Self::float_objects`]: no object's water depends on another's.
+    fn run_loose(&mut self) -> Result<(), SimError> {
+        let (time, highest, sea) = (self.time(), self.highest_water, self.ocean.as_deref());
+        let mut work = Vec::new();
+        for (holder, id) in self.loose.iter_mut().zip(&self.bodies) {
+            let Some(holder) = holder else { continue };
+            let body = self.physics.body(*id)?;
+            work.push(move || holder.step(&body, sea, highest, time));
+        }
+        std::thread::scope(|scope| {
+            let mine = work.pop();
+            work.into_iter().for_each(|work| drop(scope.spawn(work)));
+            mine.into_iter().for_each(|mut work| work());
+        });
+        Ok(())
+    }
+
+    /// Pours water into an object with [`Object::loose`], in its own space, and returns how much it took, millilitres.
+    /// What finds no room stays with the caller.
+    pub fn pour(&mut self, object: &str, put: &eng_ocean::pieces::Put) -> u32 {
+        let holder = self.object(object).and_then(|i| self.loose[i].as_mut());
+        holder.map_or(0, |holder| holder.put(put))
     }
 
     /// Follows each ball's ideal path through the coming step, to know where it should hit.
@@ -617,6 +683,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         self.start_events()?;
         self.obey()?;
         self.push_objects()?;
+        self.weigh_down()?;
         self.float_objects()?;
         self.expect_hits()?;
         let mut balls = Vec::new();
@@ -627,6 +694,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         }
         self.physics.step()?;
         self.tick += 1;
+        self.run_loose()?;
         for i in 0..self.characters.len() {
             let person = self.physics.character(self.characters[i])?;
             let pose = |body| self.physics.body(body).ok().map(|body| body.pose);
@@ -642,6 +710,10 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
 
     fn frame(&self) -> &Frame {
         &self.frame
+    }
+
+    fn loose(&self, object: &str) -> Option<&eng_ocean::pieces::Tank> {
+        Some(&self.loose[self.object(object)?].as_ref()?.tank)
     }
 }
 

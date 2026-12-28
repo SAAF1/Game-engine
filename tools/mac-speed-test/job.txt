@@ -1,5 +1,4 @@
-job 54-loose-water-both-halves
-commit a5322fa125e4969b2ce5f8b74e2fe0237fee4d21
-note The two halves of the new loose water, each without a window. y: the processor moves it (again, quicker now). Check numbers we expect at 0.2 m: tray 4aee446bc259dfbc, room 7b2d032aa1b86d63. z: the graphics card draws it, for the first time on a real card; please copy the whole table, and any refused shader word for word.
-scenarios/battle_four_ships.scenario.ron --size 2560x1440 --minutes 2 --mac-test y
-scenarios/battle_rock.scenario.ron --size 2560x1440 --minutes 6 --mac-test z
+job 58-where-a-storm-costs
+commit 7a5c7991589750767da01a8364f0aa8d8268cb15
+note One ship in a storm still takes 23 ms, and between 33 and 72 s it is far slower than later (20 against 12 ms for ships, things, sea and sky), though more water lies on deck later. What is in those pictures? Please compare the parts of those seconds with the parts from 91 to 157 s, and say which one grows. One part, 9 minutes.
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test b
