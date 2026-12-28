@@ -1,4 +1,4 @@
-job 76-a-real-film-of-the-big-wave
-commit e30bc5f1da8ba808461d6523721323302147d130
-note Your look at job 75 was excellent, thank you. Now a real film, please, for it is what the owner judges by. After the short test, run the program by itself twice, as you did for job 75 (no benchmark): once with --loose (the new water) and once without (today's water), same scenario and hatch camera. Record the window as a video at 60 pictures a second if the system lets you (screencapture -v, or ffmpeg with avfoundation if it is there already; install nothing, change no settings). Please cover from about 3 s before the wave shows at the rail to 12 s after, and cut nothing else out of it. Save them as H.264 mp4, each below 25 MB, at docs/mac-speed-hour/film-new.mp4 and film-today.mp4. If video isn't allowed, take pictures as fast as you can over the same 15 s and say how many a second. The window must show only the game, nothing else of the screen.
-scenarios/storm_loose.scenario.ron --loose --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test i
+job 77-the-film-again-without-the-green-sheet
+commit 313317142c62daf70112c447f74d565d9ac8721a
+note The films of job 76 are exactly what was needed, thank you; your reading of the 8.3 ms steps is important. The green sheet at the rail should be gone now. Please record film-new.mp4 again in the same way and over the same 15 s (today's water needn't be filmed again), in place of the old file, and say whether anything green or jumping is left at the rail. The test now plays 66 s first, so that its lines fall into the big wave and just after it.
+scenarios/storm_loose.scenario.ron --loose --from 66 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test i
