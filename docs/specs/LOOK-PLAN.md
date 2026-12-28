@@ -94,6 +94,8 @@ Planning numbers, **not measured**, replaced after the first run on the real M1.
 
 That is about 270 jobs if everything works the first time. Look work usually takes 1.5 to 2.5 times as long, so **expect 350 to 500**. A job is about one agent-hour plus review.
 
+**Under consideration (not decided yet):** interior indirect sun-bounce, volumetric light shafts through openings, and visible dust in suspension as a possible extension to L5 and L18 after the decision point. Needs discussion and assessment before committing: [TASK-L5-L18-volumetric-indirect-dust.md](../../collab/tasks/TASK-L5-L18-volumetric-indirect-dust.md).
+
 ## What only `@saaf1` can do
 - Run the ready-made benchmark at three checkpoints on that Mac, and once on the 4090. One double-click, one file to paste back.
 - Pick 5 to 10 pictures or games that look right. "This light", "this water".

@@ -39,7 +39,7 @@ The public scene uses the generated ship, CC0 scans and the public man. The real
 
 | Job | Builds | Waits for | Smooth |
 |---|---|---|---|
-| **L5 Bounced light** | Fixed probes that store how much sky each spot sees, relit live. Sails block light as they move. Captured reflections for everything but the sea. Starts with a 2-job trial on a moving ship | Decision | 8 |
+| **L5 Bounced light** | Fixed probes that store how much sky each spot sees, relit live. Sails block light as they move. Captured reflections for everything but the sea. Starts with a 2-job trial on a moving ship *(also under consideration, not decided: [interior bounce, volumetric shafts & dust](../../collab/tasks/TASK-L5-L18-volumetric-indirect-dust.md))* | Decision | 8 |
 | **L8b Richer water** | Light through crests, spray, wet hull line, shallow water and shoreline foam | L8a | 4 |
 | **L11b The set** | The rest of the ship, light through sails, boathouse and shore, detail levels | L11a | 3 |
 | **L12 People** | The sailor at mid-distance: skin, eyes, hair and cloth that hold up there. Continues C2 | L5, C2 | 8 to 10 |
@@ -53,6 +53,8 @@ The public scene uses the generated ship, CC0 scans and the public man. The real
 Volumetric clouds (L9), a boathouse interior, people up close, longer views and denser sea on the 4090, and a trial of Bevy's ray tracing (Solari). About 45 more jobs if smooth.
 
 **L18 Lamps, fog and night**, a rough guess of 8 to 10 jobs more: lanterns and lit windows, their light in fog and on the water, fog banks, moon and stars, exposure for the dark. Pictures to aim at: plates 4 and 8 of the [look-dev plates](../LOOKDEV_BRIG_SUBSYSTEMS.md).
+
+**Under consideration (not decided yet):** expanding L5 and L18 (plus interiors like the boathouse and below-decks) to add warm interior indirect sun-bounce, volumetric light shafts through windows/ports/hatches, and visible dust in suspension. This is a candidate to discuss and assess—not committed yet: [TASK-L5-L18-volumetric-indirect-dust.md](../../collab/tasks/TASK-L5-L18-volumetric-indirect-dust.md).
 
 ## Two traps
 1. **The mirror can switch the upscaler off.** `bevy_metalfx` 0.5.0 refuses to run when it finds two 3D cameras, and it counts offscreen ones too. An ordinary reflection camera is a second one. L3 tries drawing the reflection in our own view without a camera, and patching the crate if that fails. L3b and L8a aren't planned further until this is settled.
