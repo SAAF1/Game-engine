@@ -41,6 +41,9 @@ pub struct Scenario {
     /// Only changes the pictures, never the simulation.
     #[serde(default)]
     pub light: Light,
+    /// What shines besides the sky. Only changes the pictures, never the simulation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lamps: Vec<Lamp>,
     /// A `*.look.ron`: how it is filmed. None keeps the plain look.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<PathBuf>,
@@ -53,6 +56,53 @@ pub enum Light {
     Morning,
     Sunset,
     Overcast,
+    /// Under the moon.
+    Night,
+}
+
+/// A flame or another small thing that shines all around.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Lamp {
+    pub name: String,
+    #[serde(default)]
+    pub follow: Follow,
+    /// The middle of the glass.
+    pub position: DVec3,
+    /// An oil lantern gives about 100. A lens needs more of it than an eye that got used to the dark, as of the moon.
+    pub lumens: f32,
+    /// Red, green and blue parts of the light itself, not of paint. Oil burns orange.
+    #[serde(default = "flame")]
+    pub color: [f32; 3],
+    /// Metres across of what glows.
+    #[serde(default = "lamp_glass")]
+    pub size: f32,
+    /// Metres after which it is taken to light nothing. Everything nearer pays for it.
+    #[serde(default = "lamp_reach")]
+    pub reach: f32,
+    /// Whether things stop its light. All that is near is then drawn up to six more times, so this is for one or two.
+    /// The lowest quality leaves it out.
+    #[serde(default)]
+    pub shadows: bool,
+    /// In which lights it burns. In the others it isn't there at all.
+    #[serde(default = "at_night")]
+    pub burns: Vec<Light>,
+}
+
+fn flame() -> [f32; 3] {
+    [1.0, 0.5, 0.16]
+}
+
+fn lamp_glass() -> f32 {
+    0.16
+}
+
+fn lamp_reach() -> f32 {
+    40.0
+}
+
+fn at_night() -> Vec<Light> {
+    vec![Light::Night]
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -188,9 +238,10 @@ pub enum Event {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum Follow {
     /// `position` and `look_at` are world coordinates.
+    #[default]
     World,
     /// Offsets from the object's position in world axes. The horizon stays level.
     FollowPosition(String),

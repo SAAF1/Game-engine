@@ -1,4 +1,4 @@
-job 47-open-sea-without-the-shore
-commit 883557cc0a3b8ba1dca159984c7c312378b353a9
-note Open sea now has its own program without the shore's lines. Is that faster? And what do open water and the beach's water each cost?
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test g
+job 50-breeze-without-the-flood
+commit 9c9f86ecd3e66527dc9d4d1c00dbbcb8bc78d598
+note Job 49 still had the flooded deck. Most of that water is gone now. Does the time in light wind still climb? One part.
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test u

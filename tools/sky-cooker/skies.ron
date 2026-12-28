@@ -56,4 +56,15 @@
         tint: (0.93, 1.0, 1.02),
         size: 1024,
     ),
+    (
+        // Four times as bright as a real full moon, for a lens instead of eyes that got used to the dark.
+        name: "night",
+        night: (moon_size: 0.95, clouds: 0.5, stars: 2600, seed: 7),
+        sun_elevation: 19.44,
+        sun_lux: 1.0,
+        // Colder than the disc looks, or moonlit wood looks like a dull day.
+        sun_color: (0.70, 1.0, 1.45),
+        sky_lux: 0.06,
+        size: 1024,
+    ),
 ]

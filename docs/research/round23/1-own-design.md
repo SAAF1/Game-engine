@@ -1,0 +1,64 @@
+# One Water: Independent Design (Written Before Reading `ONE-WATER.md`)
+
+1. **One conserved substance, not five effects:** Every drop is tracked as liquid volume $V$ plus trapped-air fraction $\phi \in [0, 1]$ on one shared mass-and-momentum ledger; tearing, foaming, deck flow, hatch waterfalls, and wet wood are state changes of the same water, never separate rules. `[worked out]`
+2. **One surface shader hides the joints:** The far ocean and all coherent 3D water write into one shared screen-space depth, normal, thickness, and air-fraction buffer before shading—so there is no visual seam when a wave lifts off the sea or pours onto a deck. `[worked out]` `[source]`
+3. **Run the ship's 3D water in the ship's own frame:** Solving active 3D parcels inside a sparse brick grid locked to each ship turns moving rails, masts, guns, and open hatches into a static signed-distance field, unifying deck flow, splashes, and falling hatch water in one solver. `[worked out]`
+4. **Never tie physics splitting to the camera:** `@saaf1`'s "mega molecules that break up" idea is right for physics only when driven by stress (Weber number, shear, solid contact); camera distance may split *drawn* micro-drops, never simulated mass or impact force. `[worked out]`
+5. **Respect where the M1 Pro actually spends time:** Today's frame time is mostly coloring sea pixels, not moving the sheet—so stepping the sheet at `1 Hz` saves almost nothing, while capping transparent spray overdraw and solving pressure at `30 Hz` fits a `+3 ms` budget. `[worked out]` `[guess]`
+
+---
+
+## 1. The Architecture: One Ledger, Three Physical Regimes, One Shader
+
+Water fails when a sheet, a deck grid, foam paint, and spray cards never trade volume. To act as one thing within `+3 ms` on an M1 Pro (`~1707×960` render target before upscale, `16 GB` shared memory), represent **all water** as two conserved quantities—liquid volume $V$ and air fraction $\phi \in [0,1]$—moving seamlessly across one coupled pipeline:
+
+### A. Far Sea + Local Conserved Coupling Patch (Mass Ledger for the Ocean)
+- **Beyond active events:** The open sea to the horizon stays an analytical wave field $(\eta_0, \mathbf{u}_0)$. `[worked out]`
+- **Around any active body or impulse (ship, breaker, cannonball, giant's arm):** A small local 2D perturbation grid $(\Delta\eta, \Delta\mathbf{u})$ rides on top of $\eta_0$ using Shallow Water Equations (SWE) with absorbing Perfectly Matched Layer borders so waves leave cleanly ([Chentanez & Müller 2010](https://matthias-research.github.io/pages/publications/hfFluid.pdf) `[source]`; ran `128×128`–`256×256` SWE in `0.75–1.28 ms` on a 2010 GTX 480 `[source]`).
+- **Two-way detachment & re-entry:** When local steepness, crest acceleration, or a solid's swept volume $(p, V, \mathbf{v})$ tears liquid out of the sea, we spawn 3D parcels of total volume $V_{\text{out}}$ and subtract $\Delta\eta \mathrel{-}= V_{\text{out}}/\Delta x^2$ plus matching momentum from the patch ([Chentanez & Müller 2010](https://matthias-research.github.io/pages/publications/hfFluid.pdf) `[source]`). When airborne or deck parcels fall back in, they add $+V/\Delta x^2$ and momentum right back, creating real ripples instead of vanishing. `[worked out]`
+
+### B. One 3D Active Parcel Pool (APIC on Sparse Active Bricks)
+Replace the separate deck grid, hull cards, and rail curtain with **one GPU parcel pool** carrying `(pos, vel, affine_C, volume V, air_phi, age)` inside sparse `8³` bricks allocated only where parcels live (as in [Wu et al. 2018 GVDB FLIP](https://people.csail.mit.edu/kuiwu/GVDB_FLIP/gvdb_flip.pdf) `[source]`, narrowed to a thin surface band as in [Ferstl et al. 2016 Narrow Band FLIP](https://www.cs.cit.tum.de/cg/research/publications/2016/narrow-band-flip-for-liquid-simulations/) `[source]`):
+- **Why APIC (`affine_C`), not pure balls:** Storing a local $3\times 3$ affine velocity gradient per parcel conserves angular momentum without FLIP noise ([Jiang et al. 2015](https://disneyanimation.com/publications/the-affine-particle-in-cell-method/) `[source]`) **and** gives us each parcel's exact stretch/shear tensor for free. `[worked out]`
+- **Deck, hatches, masts, and scuppers for free:** Each ship owns a sparse brick domain in **ship-local space** (adding rigid-body roll/pitch/heave fictitious acceleration $-\mathbf{a}_{\text{ship}} - \boldsymbol{\alpha}\times\mathbf{r} - \boldsymbol{\omega}\times(\boldsymbol{\omega}\times\mathbf{r}) - 2\boldsymbol{\omega}\times\mathbf{v}$). The entire ship—deck, rails, guns, masts, and open hatch holes—is a **static precomputed 3D SDF**. Water that vaults the rail flows across planks, slams bulwarks, pours through an open hatch and visibly falls onto the deck below with zero special cases. `[worked out]`
+- **Tearing into sheets, threads, and drops (not marbles):** Real liquid breaks in stages—sheets open holes, rims gather into corrugated ligaments, and ligaments pinch into drops ([Villermaux 2020](https://www.cambridge.org/core/journals/journal-of-fluid-mechanics/article/fragmentation-versus-cohesion/B21FBC08A4C64585FFE4D594316B5AF4) `[source]`). A parcel's Weber number $\mathrm{We} = \rho_{\text{air}} |\mathbf{v}_{\text{rel}}|^2 d / \sigma$ (critical bag breakup around $\mathrm{We} \approx 12$ in cross-flow, [JFM 2023](https://www.cambridge.org/core/journals/journal-of-fluid-mechanics/article/size-distribution-of-a-drop-undergoing-breakup-at-moderate-weber-numbers/787AFF191FC5D0D16D3EF3696A211A17) `[source]`) plus stretch from `affine_C` splits a coarse `15 cm` coherent parcel into `2–4` child parcels along the stretch axis (conserving $\sum V_k = V$ and momentum), and merges slow crowded parcels back together (as in adaptive split/merge SPH, [Winchenbach et al. 2017 / Bournemouth 2022](https://eprints.bournemouth.ac.uk/37975/1/Spatial%20adaptivity%20with%20boundary%20refinement%20for%20smoothed%20particle%20hydrodynamics.pdf) `[source]`).
+- **3D Foam from $\phi$, not white paint:** High velocity-difference impacts and steep crests pump air fraction $\phi$ into parcels (adapted from [Ihmsen et al. 2012 / SPlisHSPlasH](https://github.com/InteractiveComputerGraphics/SPlisHSPlasH/blob/master/doc/FoamGenerator.md) `[source]`). Trapped air physically **expands** parcel radius by $(1 - \phi)^{-1/3}$ and adds buoyancy so foam rises to the top of deck water and wave troughs with real thickness; draining $\dot{\phi} = -k_{\text{drain}}\phi$ thins it into lace and returns clear water. `[worked out]`
+- **Wet wood, dripping, and drying:** When any parcel contacts a solid SDF, a small conserved slice $\Delta V_{\text{film}}$ transfers into a lightweight 2D surface-film atlas (`h_film`, `v_film`) on the hull/deck/rock. Gravity drags `h_film` down vertical rails; at sharp downward edges where `h_film > h_drip`, it spawns real dripping parcels back into the 3D pool. Wind and air humidity evaporate `h_film` over minutes, driving albedo darkening and glossy roughness continuously. `[worked out]`
+
+```text
+# One unified step (camera-independent physics):
+1. Trigger check: solid sweeps, crest steepness, or generic impulse (pos, vol, vel)
+   -> subtract vol from local (d_eta, d_u) patch, emit 3D parcels with (V, vel, C, phi)
+2. Active sparse bricks (30 Hz pressure, 60 Hz ballistic free-flight):
+   -> P2G / SDF solid-wall + hatch-hole projection / G2P (APIC)
+   -> split if We > 12 & air-exposed; merge if slow & interior (conserve V, p)
+   -> update phi (entrainment & buoyancy); transfer grazing dV to surface film h_film
+3. Re-entry: parcels crossing sea return +V, +momentum to (d_eta, d_u) + foam phi
+4. Surface film (10 Hz): gravity flow on walls -> edge drips spawn 3D parcels -> dry
+```
+
+### C. Unified Screen-Space Surface + Optical Handoff (Camera-Adaptive Rendering)
+1. Draw the ocean sheet **and** coherent 3D parcels (oriented as anisotropic ellipsoids from `affine_C`, smoothed with a fast Narrow-Range depth filter, [Truong & Yuksel 2018](https://ttnghia.github.io/posts/narrow-range-filter/) `[source]`) into **one shared water G-buffer** (`depth, smooth_normal, thickness, phi`).
+2. Run **one water pixel shader** across that unified buffer—same Fresnel, same sky reflection, same Beer-Lambert depth color, same foam thickness scattering. A wave rising off the sea, slamming a rail, and running across planks shares one optical material with zero edge seam ([Chentanez & Müller 2010 §2.5.3](https://matthias-research.github.io/pages/publications/hfFluid.pdf) `[source]`).
+3. Only genuinely atomized spray (`We > 12`, low neighbor density) draws as velocity-stretched micro-drop ribbons/impostors, strictly capped in overdraw (`≤ 4–6` layers, half-res mist) so M1 Pro tile memory never stalls. `[worked out]` `[guess]`
+
+---
+
+## 2. Verdict on `@saaf1`'s Ideas (What to Build On, What Is Wrong)
+
+| `@saaf1`'s idea | Verdict | Build on this / Why parts are wrong |
+|---|---|---|
+| **Sheet + detach particles by force + add/subtract from sheet** | **Right — core backbone** | Mass/momentum subtraction into a local SWE patch `(Δη, Δu)` fixes the "detached cards" look and makes cannonballs, hulls, and breakers use one rule. `[source]` `[worked out]` |
+| **Thin water layer (a few cm) above the sheet for spray** | **Right if narrow-band, wrong if ocean-wide** | A thin layer over flat troughs wastes compute. Narrow-Band FLIP ([Ferstl 2016](https://www.cs.cit.tum.de/cg/research/publications/2016/narrow-band-flip-for-liquid-simulations/) `[source]`) puts a `10–30 cm` particle skin *only* on steep crests and near hulls—giving tearing thickness without simulating deep water. `[worked out]` |
+| **Recognize when to calculate and when not** | **Right — sparse bricks** | Activate `8³` bricks only around ships, steep crests, and impulses. Calm open sea costs zero 3D compute. `[worked out]` |
+| **Mega-molecules that break into 1,000 pieces when visible to camera** | **Half right, half trap** | **Right:** Coarse parent parcels splitting on high stress and merging in pools cuts count `5–10×` while keeping volume exact ([Winchenbach / Bournemouth 2022](https://eprints.bournemouth.ac.uk/37975/1/Spatial%20adaptivity%20with%20boundary%20refinement%20for%20smoothed%20particle%20hydrodynamics.pdf) `[source]`). **Wrong:** Splitting *physics* by camera breaks camera-independent facts (water weight on deck cannot change when you turn away). Fix: split *physics* by Weber/contact; spawn extra *visual* micro-drops per parent by camera distance. `[worked out]` |
+| **Mega-batch calculations & cache so 1M look like a few** | **Right for GPU, misses pixel cost** | Brick sorting + parent-driven visual instancing (`1` simulated parcel renders `8–16` correlated micro-drops from its cached velocity/stretch) works great on M1 Pro UMA. **Wrong if unguarded:** Caching physics does not shrink *pixel coloring* (today's bottleneck). Overdrawing translucent drops will eat `+3 ms` fast unless coherent liquid is shaded once via the unified buffer. `[worked out]` `[guess]` |
+| **Different update rates (`sheet 1 Hz`, `deck 30 Hz`, `spray 60 Hz`)** | **Wrong rates, right instinct** | **`1 Hz` ocean sheet is wrong:** Moving the sheet is already cheap (coloring pixels is the cost), and `1 Hz` makes buoyancy and overtopping stutter. **Flip the rates:** Run expensive 3D pressure projection at `30 Hz` (extrapolating positions to `60 Hz`), surface wetness/drying at `10 Hz`, and airborne ballistic spray analytically at `60 Hz` (nearly free). `[worked out]` `[guess]` |
+| **Heuristics & batched predictions in advance (not films)** | **Right for ocean & flight, wrong for deck chaos** | **Works brilliantly in two places:** (1) The open-sea wave formula is known `1 s` ahead, so you can batch-predict hull impacts and pre-allocate bricks without spikes; (2) free-flying drops obey a closed-form gravity+drag arc—compute launch state once in a batch, then evaluate `x(t)` at render time with zero per-frame physics until impact. **Fails on deck:** Sloshing around guns, hatches, and player steering is chaotic; multi-frame lookahead diverges and must be stepped live. `[worked out]` |
+
+---
+
+## 3. Scale & M1 Pro Reality Check (`+3 ms` Budget)
+
+- One heavy storm wave puts `12–35 m³` on a `60 m` deck. At `15 cm` base parcel size (`~3.4 L`), `35 m³` is `~10,000` parcels; with `2×` surface/spray splitting across 4 ships, the **entire active battle** fits inside **`40,000–80,000` GPU parcels** and `~2,000–4,000` active `8³` bricks. `[worked out]`
+- Because `128×128` SWE + `56K` particles ran in `~2.0 ms` total simulation on a 2010 GTX 480 ([Chentanez & Müller 2010](https://matthias-research.github.io/pages/publications/hfFluid.pdf) `[source]`), a `30 Hz` sparse APIC + `60 Hz` analytical spray step + unified Narrow-Range screen-space filter is plausible inside `+3 ms` on M1 Pro—*provided* we ruthlessly cap transparent spray overdraw and never allocate a dense 3D grid across open sea. `[guess]`

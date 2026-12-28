@@ -284,6 +284,16 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **Where:** `spar` and `deck` in `assets/surfaces/`, the tints in `tools/cooker/src/detail.mjs`, the wood lines in `surface/surface.wesl`. Tone, contrast, exposure and clouds are untouched. No texture read more than before, so I expect no cost. No off switch: it is the color of the material.
 - **Left:** in low sun the red bulwark still glows orange; most of that is the light. A mast close by is smoother than a real one, without cracks. Worn paths wait, as agreed.
 
+**Step 15, the water aboard is one body ([`WATER-ABOARD`](../../docs/specs/WATER-ABOARD.md), A1 and A2: done).** Pictures: [`splash/20-one-body-of-water.jpg`](../../docs/pictures/2026-12-27-night/splash/20-one-body-of-water.jpg), the storm at 27.5, 29.5, 25.9 and 33.5 s. Deck draws the surface.
+- `eng_ocean::basin` holds and moves it, `water/held.rs` steps it with each hull, `water/floors.rs` finds floor, masts, rail, open ports, scuppers and hatches in the hull's mesh. How it works is in the [water README](../../crates/eng-bevy/src/water/README.md).
+- **In and out only at edges:** the rail, the sills of open ports, the scuppers (by depth and by the sea outside), hatches with the height of their frames, and what a wave throws over that burst against the side. 0.3 mm/s soaks into the planks, so squares run really dry.
+- **Storm, measured from 11 to 45 s:** three big seas bring 9.3, 5.4 and 8.2 m³ aboard, 0.6 to 1.2 m deep on the low side, and 0.6 to 0.7 m³/s runs off.
+- **The old thin pools are gone** (`pools.rs`, and most of `aboard_film.wesl`). Planks get wet and scuppers run from the same water. `Poured` works as before.
+- **A mistake on the way:** what ran out over a rail or into a hatch also stayed in the solid square behind it, was drawn there and only seeped away. `a_wall_with_openings_that_is_a_square_thick_keeps_nothing` holds it.
+- **For A4:** `Below` says for each hatch and stairway how much runs down now and how much did in all.
+- **Hooks in files of others:** in Deck's `aboard_surface.rs` an unused function removed, one lint allowed, and `DeckWater` renamed `LooseWater`, because `cargo xtask check` allows no such word in a public name. **Off switch:** `NoSplashes`; `Low` doesn't draw it. **Cost:** nothing on a dry hull. 35 by 125 squares with 15 m³ take 0.32 ms a step on the shared cloud machine, 1 step in 100 above 0.57. Not measured on a Mac.
+- **Left:** A3 waits for the lead. The sea that comes over an edge follows the simulation's sea, without the pile-up against the side.
+
 ### Rain (`night/rain`)
 **Step 1, rain in the world: done.** The streaks over the picture are gone from `haze.*`. How it works is in the [README of `eng-bevy`](../../crates/eng-bevy/README.md#the-new-look), pictures are in `docs/pictures/2026-12-27-night/rain/`.
 - **Use it:** `Rain(0.0..=1.0)`, `--rain 0.7` for `shot`, `snap` and the viewer, `rain:` for a light in a look file. The old name `drizzle:` still works there, so no look file changed. `xtask snap` also takes `--wet`.
@@ -342,6 +352,22 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **Hook in Join's file:** `cinema/join.rs` loads `rain.wesl` itself. It was loaded in dry scenes too since the grey moved into the join, and `cargo xtask shaders` failed for it.
 - **Not measured on a Mac.** The tests of the grey and the drops that job 26 ran show what it saves. `rain: Few` is evenly thick, `Off` draws nothing.
 - **Still bad:** hard rain hides the clouds, so the sky above it is plain. The pictures were taken before the merge with the newer calm sea, which no longer has the bright band below the horizon.
+
+**NIGHT, first round.** `@saaf1`: "the night version of this looked terrible". What makes a night at sea believable:
+1. The moon is the only strong light: its path glitters on the water, clouds near it have silver edges, and everything away from it is nearly black and slightly blue-grey.
+2. Dark, but shapes stay readable: hull, sails and horizon stand out against each other, and moonlit planks are cold and pale, not brown as by day.
+3. Lanterns are small, warm and close: they light the wood and the sail beside them and draw long broken gold paths on the water. A day sky made dark has none of this.
+
+Pictures: [`ship.jpg`](../../docs/pictures/2026-12-27-night/moon/ship.jpg), [`deck.jpg`](../../docs/pictures/2026-12-27-night/moon/deck.jpg), [`sea.jpg`](../../docs/pictures/2026-12-27-night/moon/sea.jpg). Above: overcast, the darkest light until now. Below: night, the same moment and camera.
+- **`Light::Night`** can be picked like noon: `--light night`, key L, `light: Night` in scenes, two new stops in the tour. Moon 19 degrees high, where the sunset's sun is, so its path lies behind the ship.
+- **The sky is computed, not a scan** (`tools/sky-cooker/src/night.rs`): moon with a halo, clouds with silver edges, 2,600 faint stars. Nobody else's picture is in it. 4.1 MB, as heavy as the others. Moon 1 lux, about four times a real full moon, and the sky 0.06 lux, set by eye so that the deck stays readable.
+- **`lamps` in a scenario:** see the [README](../../crates/eng-bevy/README.md#lamps). They burn only at night unless told otherwise, so no day changes. `live_sunset` has two, at the stern and at the foremast, because the ship's model has none. New camera `astern`.
+- **Noon, sunset, morning and overcast did not change:** open sea and deck in each, eight pairs before and after at 640x360 without smoothing over time, not one pixel differs. Taken before the last change, which only makes water load a shader file itself.
+- **Cost, counted, not measured on a Mac:** without lamps nothing. A lamp without shadows is one light and seven small things, and the sea works out one more highlight per pixel within its reach. **The foremast's shadows are dear:** at 30 s from the deck 1.77 million triangles and 375 draws more (320,000 to 2.09 million in shadow maps), from astern 0.67 million and 200 draws. A shorter reach saved nothing.
+- **Off:** `shadows: true` away from the lamp, quality `low` or `--off shadows` for its shadows, no `lamps` for all of it.
+- **Flicker:** two films of 2 seconds, 30 pictures a second, 480x270, from the deck and from astern. Stars, lamps, planks and sails hold still. Only the glitter and thin ropes change from picture to picture, by 4.2 of 255 on the water, less than at sunset (5.1). Longer films were not made.
+- **Hooks elsewhere:** `water.wesl` (one import, one line after the sea's lighting, not in Look's lines), `scene.rs` (only lamps *with* shadows keep unseen people drawn), `character/mod.rs` (`load_lamps`, so that water can read lamps without people). `cinema/file.rs` allows an exposure down to -4, was 0, because a night is darker than that range reached.
+- **Left:** the moon's path is pure white nearby and has a gap in the calm sea. The stern's planks look like slats under the lamp beside them. Lanterns don't flicker or swing, hang on nothing, and are not mirrored as things in the water. The other scenes have no lamps yet.
 
 ### Look
 **Step 1, fog.** Pictures: [`fog.jpg`](../../docs/pictures/2026-12-27-night/look/fog.jpg), [`thick-fog.jpg`](../../docs/pictures/2026-12-27-night/look/thick-fog.jpg), [`storm.jpg`](../../docs/pictures/2026-12-27-night/look/storm.jpg). They were taken just before the last change, so they still show a faint line at the horizon that should be gone now.
@@ -517,10 +543,20 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 **Long rows of high waves: a trial, off.** `docs/pictures/2026-12-27-night/swell/rows.jpg`, as it is on the left. Its foam is from just before the last change of the shading, the same on both sides.
 - **How:** `rows: 1.0` next to `sharpness` in a sea file, from 0 (as now, and when left out) to 1. It moves only the longest waves, from 0.31 times the main length up and fully from 0.7, towards the narrow peak and the 9° spread of swell. That is more even than waves are measured to be in the wind that raises them. All shorter waves stay exactly the same. No scene uses it.
 - **Rows:** heights stay alike over 2 to 2.5 times the distance along a crest: 40 and 80 m in the strong wind, 80 and 204 m in the storm (0 and 1). At 0.5 it is 60 and 132 m.
-- **Pictures:** the maps of the heights show the rows plainly. From 20 m up hardly anything of it is seen at one moment, and from low down it is mostly another wave that happens to pass. No video was made.
+- **Pictures:** the maps of the heights show the rows plainly. From 20 m up hardly anything of it is seen at one moment, and from low down it is mostly another wave that happens to pass. The films below show them moving.
 - **Heights:** the significant height is kept on purpose, or the sharper peak would raise it: 3.5 m strong and 7.9 m storm with and without. Highest wave in the sample 16.2 m without, 15.0 m with rows in the storm, 7.3 and 7.5 m in the strong wind.
 - **Ship, worst heel with rows 0, 0.5, 1:** storm (600 s) 30.6, 25.2, 27.5°; the two ships of the battle in this storm (200 s) 24.2 and 22.7, 24.2 and 24.7, 18.6 and 19.0°; strong (300 s) 17.6° at 0 and 12.9° at 1. Time over 20° in the storm: 1.0, 0.9, 1.2%. One seed each, so small differences mean nothing. Nobody and no crate went overboard.
 - **Gate 5** in the storm through 2.5° (the kept waves) and 20°: at most 80% of the limit with rows, 86% without. `open_water_in_a_high_storm_is_right` now measures both. Not measured with rows: the strong wind, 0.5, and water beside a hull.
+- **Films:** `rows-storm-deck.mp4`, `rows-storm-eight.mp4`, `rows-strong-deck.mp4` and `rows-strong-eight.mp4` in `docs/pictures/2026-12-27-night/swell/`: rows 0, 0.6 and 1.0 side by side at the same moments, 12 s each at 10 pictures a second, 3.5 MB together. `eight` stays in one place 8 m above the water. They were drawn before the sharper small waves and the new spray came in.
+
+**Spray off the crests: done.** `docs/pictures/2026-12-27-night/swell/spray.jpg`, before on the left.
+- **What:** the pale puffs are gone. A strong wind now tears thin, ragged sheets off a breaking crest. Each starts on the crest's line, as fast as the wave, and the wind makes it faster and draws it out. It lies low, is gone after 0.8 to 1.4 s, is soft where it meets the water and lights up against the sun. None below 11 m/s of wind, all of it from 13.5.
+- **Where the line is:** the shader looks for a breaking place as before, then climbs from there to the top of the long waves (`lip` in `water.wesl`).
+- **Way of the wind:** the shader doesn't know it, so spray flies the way the waves run, all together. With a strong swell from another side that is a little off.
+- **Cost:** the same number of cards. Pixels shaded for everything see-through, `low` at 640 × 360, mean of the last 14 readings of a 16 s film: storm 1,398 before and 1,429 now, strong 519 and 355. The worst reading in the storm rose from 5,090 to 8,874, of 230,400. Each flying card adds up the waves about twice more, and in less than 11 m/s away from a shore none is worked out at all. Not timed on a real card.
+- **Bow and surf:** bow spray keeps its own code. The surf's mist has the new shape too, and three pictures of `c_shore` look the same as before.
+- **Left:** in the storm a few sheets still read as separate soft patches rather than one torn veil. Against the sun it is faint. From the deck hardly any shows at the moment pictured, before or now. Seen in still pictures and a few frames of a film only.
+- **Also mended:** the water aboard did not draw after two branches were joined, because the foam had got one more field.
 
 ### Shore
 **Step 1, no wall of water: done.**

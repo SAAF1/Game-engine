@@ -222,8 +222,10 @@ impl Found {
                     continue;
                 }
                 down.resize(openings.len(), None);
-                if let Some(hatch) = (!border).then(|| leads[(next[1] * count[0] + next[0]) as usize]).flatten() {
-                    let (out, sill) = (out.map(|out| out as i8), floor[square]);
+                let beyond = (!border).then(|| (next[1] * count[0] + next[0]) as usize);
+                if let Some((beyond, hatch)) = beyond.and_then(|i| Some((i, leads[i]?))) {
+                    let sill = floor[square] + self.frame([square, beyond], floor[square]);
+                    let out = out.map(|out| out as i8);
                     openings.push(Opening { square, out, sill, lid: f32::INFINITY, share: 1.0 });
                     down.push(Some(hatch));
                     continue;
@@ -258,6 +260,16 @@ impl Found {
         down.resize(openings.len(), None);
         which.resize(openings.len(), None);
         Shape { squares, floor, openings, down, hatches, holes: holes.to_vec(), hole: which }
+    }
+
+    /// How high a frame around a hatch stands above the floor between two squares, metres. One as thick as a square is
+    /// floor itself, but most are thinner.
+    fn frame(&self, squares: [usize; 2], floor: f32) -> f32 {
+        let first = ((floor + 0.02 - self.from) / SLICE).ceil().max(0.0) as usize;
+        let stands = |slice: &usize| squares.iter().any(|i| self.walls[i * self.slices + slice] > 0.6 * SIZE);
+        let top = (first..self.slices).take_while(stands).last();
+        // It ends somewhere between this slice and the next one.
+        top.map_or(0.0, |slice| self.from + (slice as f32 + 0.5) * SLICE - floor)
     }
 
     /// Takes stairways and open hatches out of the floor. Returns which one each square is part of, and their middles.
@@ -404,6 +416,11 @@ pub(super) mod tests {
     /// A box of 6 by 10 m without a lid, 3 m high, with its floor at 2 m and a hole of 1 by 1.4 m in that. Port has a gap
     /// in its planks.
     pub fn holder() -> Shape {
+        framed(0.0)
+    }
+
+    /// The same with a frame of so many metres around the hole in the floor, as thin as a plank.
+    fn framed(tall: f32) -> Shape {
         let (low, high) = (Vec3::new(-3.0, 0.0, -5.0), Vec3::new(3.0, 3.0, 5.0));
         let vertices = (0..8).map(|i| {
             let part = |bit: u32| if i & bit > 0 { 1.0 } else { 0.0 };
@@ -434,6 +451,11 @@ pub(super) mod tests {
             side(-3.0, [-1.0, 0.0], [2.7, 3.0]),
         ];
         sides.into_iter().flatten().for_each(|at| found.plank(at));
+        let up = |a: [f32; 2], b: [f32; 2]| {
+            two([(a, 2.0), (b, 2.0), (b, 2.0 + tall), (a, 2.0 + tall)].map(|([x, z], y)| Vec3::new(x, y, z)))
+        };
+        let [a, b, c, d] = [[-0.52, 0.98], [0.52, 0.98], [0.52, 2.42], [-0.52, 2.42]];
+        [up(a, b), up(b, c), up(c, d), up(d, a)].into_iter().flatten().for_each(|at| found.wall(at));
         let holes = [-4.0, 4.0].map(|z| Hole { at: DVec3::new(3.1, 2.03, z), side: 1.0, bulges: 0.0 });
         found.shape(&mask, &holes)
     }
@@ -449,6 +471,12 @@ pub(super) mod tests {
         let long = down.iter().map(|(opening, _)| opening.share).sum::<f32>() * SIZE;
         assert!((long - 4.8).abs() < 0.9, "{long} m");
         assert!(down.iter().all(|(opening, _)| opening.sill == 2.0));
+        for high in [0.15, 0.35] {
+            let framed = framed(high);
+            let sills = framed.openings.iter().zip(&framed.down).filter(|(_, down)| down.is_some());
+            let sills: Vec<f32> = sills.map(|(opening, _)| opening.sill - 2.0).collect();
+            assert!(sills.iter().all(|sill| (sill - high).abs() < 0.06), "{high}: {sills:?}");
+        }
         let scuppers = shape.openings.iter().zip(&shape.hole).filter(|(_, hole)| hole.is_some());
         assert!(scuppers.clone().count() >= 4 && scuppers.clone().all(|(o, _)| o.sill == 2.0 && o.out == [1, 0]));
         let sides =
