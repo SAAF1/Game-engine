@@ -1,0 +1,38 @@
+Benchmark 3
+scene: storm_loose.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3840 x 2160 at 60 Hz, scale 2; 3456 x 2234 at 120 Hz, scale 2
+picture: 3840 x 2160, Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+
+camera hatch: 41.2 FPS on average, 2471 frames
+  whole frame: median 23.4 ms, 95% 32.9, 99% 39.7, worst 80.4
+  graphics card time: NOT MEASURED, the timer gave no usable times
+  note: this window wasn't the active one for 54 s
+  triangles 1257142 + 0 in shadows, draws 84 + 0, textures 109.3 MB
+  kinds of passes Bevy names: 13
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  OVER BUDGET: 1257142 triangles, budget 650000
+pace, not waiting, full screen, 3840 x 2160: middle 23.4 ms, slowest 1 % from 39.7 ms; of 2471 pictures 1461 took 1 step of 16.67 ms, 991 took 2, 16 took 3, 2 took 4, 1 more
+  From one picture handed over to the next. When the screen showed it, nobody tells us.
+
+part 8, exit code 0, run as ./eng-view, ended 09:10:42
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 [2m2026-12-28T14:10:42.859569Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(535381674496)
+   1 [2m2026-12-28T14:09:34.531307Z[0m [33m WARN[0m [2meng_bevy::water::beads::engine[0m[2m:[0m loose water needs a scene with a sea and a look
+   1 [2m2026-12-28T14:09:34.450508Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+System-wide memory free percentage: 68%
