@@ -5,14 +5,15 @@
 @group(0) @binding(2) var two: texture_2d<f32>;
 @group(0) @binding(3) var three: texture_2d<f32>;
 
-// The farthest of four, so that nothing seen is lost.
+// The farthest of those it stands for, so that nothing seen is lost.
 @fragment
 fn scene_smaller(@builtin(position) at: vec4f) -> @builtin(frag_depth) f32 {
-    let low = vec2u(at.xy) * 2u;
+    let wide = u32(eye.at.w);
+    let low = vec2u(at.xy) * wide;
     let last = textureDimensions(one) - 1u;
     var far = 1.0;
-    for (var i = 0u; i < 4u; i++) {
-        far = min(far, textureLoad(one, min(low + vec2u(i & 1u, i >> 1u), last), 0).x);
+    for (var i = 0u; i < wide * wide; i++) {
+        far = min(far, textureLoad(one, min(low + vec2u(i % wide, i / wide), last), 0).x);
     }
     return far;
 }
@@ -20,21 +21,26 @@ fn scene_smaller(@builtin(position) at: vec4f) -> @builtin(frag_depth) f32 {
 // 0 where there is no water.
 @fragment
 fn join(@builtin(position) at: vec4f) -> @location(0) f32 {
-    let front = textureLoad(one, vec2u(at.xy), 0).x;
     let sums = textureLoad(two, vec2u(at.xy), 0);
-    return select(0.0, 1.0 / max(front, 1e-4) + sums.y / max(sums.x, 1e-4), front > 0.0 && sums.x > 0.12);
+    if sums.x < 0.05 {
+        return 0.0;
+    }
+    return eye.ahead.w / textureLoad(one, vec2u(at.xy), 0).x + sums.y / sums.x;
 }
 
 const TAPS: i32 = 6;
 const STEP: f32 = 0.12;
 
-fn even(at: vec2f, along: vec2f, metres: f32) -> f32 {
+// Lying water is smooth. What falls keeps its lumps.
+fn even(at: vec2f, along: vec2f, most: f32, pixels: f32) -> f32 {
     let middle = textureLoad(one, vec2u(at), 0).x;
+    let lies = textureLoad(three, vec2u(at), 0).z / max(textureLoad(two, vec2u(at), 0).x, 1e-3);
+    let metres = most * mix(0.6, 1.0, min(lies, 1.0));
     if middle <= 0.0 {
         return 0.0;
     }
     let size = vec2f(textureDimensions(one));
-    let wide = clamp(metres * size.y / (2.0 * eye.up.w * middle), 1.0, 24.0);
+    let wide = clamp(metres * size.y / (2.0 * eye.up.w * middle), 1.0, pixels);
     let stride = max(wide / f32(TAPS), 1.0);
     var sum = middle;
     var weight = 1.0;
@@ -58,20 +64,12 @@ fn even(at: vec2f, along: vec2f, metres: f32) -> f32 {
 }
 
 @fragment
-fn even_across_1(@builtin(position) at: vec4f) -> @location(0) f32 {
-    return even(at.xy, vec2f(1.0, 0.0), 0.1);
+fn even_across(@builtin(position) at: vec4f) -> @location(0) f32 {
+    return even(at.xy, vec2f(1.0, 0.0), 0.05, 12.0);
 }
 @fragment
-fn even_down_1(@builtin(position) at: vec4f) -> @location(0) f32 {
-    return even(at.xy, vec2f(0.0, 1.0), 0.1);
-}
-@fragment
-fn even_across_2(@builtin(position) at: vec4f) -> @location(0) f32 {
-    return even(at.xy, vec2f(1.0, 0.0), 0.04);
-}
-@fragment
-fn even_down_2(@builtin(position) at: vec4f) -> @location(0) f32 {
-    return even(at.xy, vec2f(0.0, 1.0), 0.04);
+fn even_down(@builtin(position) at: vec4f) -> @location(0) f32 {
+    return even(at.xy, vec2f(0.0, 1.0), 0.05, 12.0);
 }
 
 fn place(at: vec2i, far: f32) -> vec3f {
@@ -116,11 +114,12 @@ fn shape(@builtin(position) pixel: vec4f) -> Shape {
     if dot(normal, place(at, far)) > 0.0 {
         normal = -normal;
     }
-    let flat = smoothstep(0.2, 0.7, normal.y);
-    normal = normalize(normal + vec3f(lying.x, 0.0, lying.y) * flat);
+    // The water's own sides are smooth where its distances jump.
     let lie = min(lying.z, 1.0);
-    let thick = mix(skin.w, lying.w / max(lying.z, 1e-3), lie);
-    // A thin rim is still water if there is more behind it.
-    let cover = max(smoothstep(0.25, 0.45, skin.x), smoothstep(0.015, 0.04, skin.w));
-    return Shape(vec4f(normal, cover), vec4f(thick, skin.z / skin.x, lie, 0.0));
+    let turned = clamp(lying.xy, vec2f(-0.95), vec2f(0.95));
+    let toward = sqrt(max(1.0 - dot(turned, turned), 0.05));
+    let round = normalize(eye.right.xyz * turned.x + eye.up.xyz * turned.y - eye.ahead.xyz * toward);
+    normal = normalize(round + 0.5 * (1.0 - lie) * normal);
+    let cover = smoothstep(0.05, 0.12, skin.x);
+    return Shape(vec4f(normal, cover), vec4f(skin.w, skin.z / skin.x, lie, 0.0));
 }

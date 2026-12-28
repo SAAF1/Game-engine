@@ -45,11 +45,11 @@ Two searches that didn't know of each other came to the same answer: [ours](../r
 | 8 | **Swap and delete**, storm and battle | At most 3 ms net, the old files gone, `@saaf1` has seen the film | Lead |
 
 **Where it stands, 05:45 UTC 28 December** (Mac jobs 52 to 54):
-- **2: passed on the Mac.** Deck 1.89 ms, full hold 4.74, four decks 1.88, four full holds 4.94.
+- **2: passed on the Mac.** Deck 1.89 ms, full hold 4.74, four decks 1.88, four full holds 4.94. With stretch and spin 1.98, 5.09 (just over), 2.04, 5.40.
 - **3: passed on the server.** 10 minutes of rolling, 0 ml lost, level again within 2 cm. A broken dam lets through 88 to 105% of Ritter's solution.
-- **5: same bits on Mac and server for 22 seconds.** 10 minutes still to do.
+- **5: passed.** Same bits on Mac and server after 10 minutes.
 - **7, the water's part: passed on the server** at 60, 120 and 180 degrees.
-- **1: promising from 5 m, wrong from 1 m** (gray balls, opaque white). **Drawing is 3.4 to 6.5 times too slow** (8.6 to 16.3 ms): every hidden layer of beads is shaded too. Next: let the card hide them, draw lying water from the level, no beads inside full water. If that fails too, the 3D grid of density.
+- **1: fast enough, not good enough yet.** Drawing with at most 150,000 beads near by went from 16.3 to 3.0 ms on the Mac, 2.4 to 2.8 with 75,000 at the hardest moment, under 2.1 when most of it lies. The card now hides covered beads, and lying water is drawn from the level. The sea's own color is still missing and will cost more. Looks: falling water is gray smoke, drops are soap bubbles.
 
 If 1 fails after honest tuning, draw the falling part from a small 3D grid of density; the truth stays as it is. If 2 fails by more than two times, stop and think again.
 
