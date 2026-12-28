@@ -104,7 +104,7 @@ pub struct Hanging {
 }
 
 fn flame() -> [f32; 3] {
-    [1.0, 0.34, 0.06]
+    [1.0, 0.4, 0.07]
 }
 
 fn lamp_glass() -> f32 {

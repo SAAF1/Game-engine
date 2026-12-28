@@ -352,7 +352,7 @@ impl Fallen {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn let_it_fall(
     mut commands: Commands,
     rain: Res<Rain>,

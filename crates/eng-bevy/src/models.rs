@@ -42,8 +42,8 @@ pub struct Model {
 }
 
 struct Parts {
-    /// Every mesh, with a flag per detail level that shows it.
-    meshes: Vec<(Entity, Vec<bool>)>,
+    /// Every mesh, with a flag per detail level that shows it, and whether it is worth drawing for a lamp's shadows.
+    meshes: Vec<(Entity, Vec<bool>, bool)>,
     /// A sphere around the model, in its own space.
     center: Vec3,
     radius: f32,
@@ -67,8 +67,13 @@ struct Detail {
     small: bool,
     /// The coarsest level is made for things a few pixels tall.
     speck: bool,
+    /// Whether lamps draw its shadow.
+    by_lamp: bool,
 }
 
+/// A lamp draws its shadows in up to six directions, so a part of a ship costs six times its triangles. Parts with
+/// more than this cast none by lamplight.
+const HEAVY: usize = 5_000;
 /// Metres from the middle to the farthest corner. A person has about 1.1.
 const SMALL: f32 = 2.0;
 /// A level only drawn below this share of the picture's height is a speck.
@@ -176,7 +181,7 @@ impl Model {
 
     /// The meshes of the finest detail level, or `None` while the model is loading.
     pub(crate) fn finest(&self) -> Option<impl Iterator<Item = Entity> + '_> {
-        Some(self.parts.as_ref()?.meshes.iter().filter(|(_, shown)| shown[0]).map(|(mesh, _)| *mesh))
+        Some(self.parts.as_ref()?.meshes.iter().filter(|(_, shown, _)| shown[0]).map(|(mesh, ..)| *mesh))
     }
 
     /// The detail level being drawn, 0 being the finest.
@@ -272,7 +277,8 @@ pub(crate) fn check_status(
 fn find_parts(
     ready: On<WorldInstanceReady>,
     mut models: Query<&mut Model>,
-    nodes: Query<(Option<&Name>, &Transform, Option<&Children>, Option<&Aabb>, Has<Mesh3d>)>,
+    nodes: Query<(Option<&Name>, &Transform, Option<&Children>, Option<&Aabb>, Option<&Mesh3d>)>,
+    shapes: Res<Assets<Mesh>>,
     mut status: ResMut<SceneStatus>,
     assets: Res<AssetServer>,
 ) {
@@ -290,7 +296,7 @@ fn find_parts(
         .map(|&child| (child, Transform::IDENTITY, vec![levels == 0; levels.max(1)]))
         .collect();
     while let Some((entity, parent, mut shown)) = todo.pop() {
-        let Ok((name, local, children, bounds, has_mesh)) = nodes.get(entity) else { continue };
+        let Ok((name, local, children, bounds, mesh)) = nodes.get(entity) else { continue };
         for (level, lod) in model.lods.iter().enumerate() {
             if let Some(name) = name
                 && let Some(i) = lod.nodes.iter().position(|n| n == name.as_str())
@@ -300,8 +306,10 @@ fn find_parts(
             }
         }
         let place = parent * *local;
-        if has_mesh {
-            meshes.push((entity, shown.clone()));
+        if let Some(mesh) = mesh {
+            let corners =
+                shapes.get(&mesh.0).map_or(0, |mesh| mesh.indices().map_or(mesh.count_vertices(), |i| i.len()));
+            meshes.push((entity, shown.clone(), lamplit(&shown, corners / 3)));
             if let Some(bounds) = bounds {
                 let corner = |sign: Vec3| place * (Vec3::from(bounds.center) + Vec3::from(bounds.half_extents) * sign);
                 boxes.extend((0..8).map(|i| {
@@ -397,11 +405,11 @@ fn choose_levels(
         if parts.level != Some(level) || parts.drawn != drawn {
             commands.entity(entity).insert(Visibility::Inherited);
             (parts.level, parts.drawn) = (Some(level), drawn);
-            for (mesh, shown) in &parts.meshes {
+            for (mesh, shown, by_lamp) in &parts.meshes {
                 let levels = shown.iter().enumerate().fold(0, |bits, (level, shown)| bits | (*shown as u8) << level);
                 let now = if levels & drawn != 0 { Visibility::Inherited } else { Visibility::Hidden };
                 let mut mesh = commands.entity(*mesh);
-                mesh.insert((now, Detail { levels, seen: level, last, small, speck }));
+                mesh.insert((now, Detail { levels, seen: level, last, small, speck, by_lamp: *by_lamp }));
                 if now == Visibility::Inherited {
                     // Its place may be old.
                     mesh.remove::<Disabled>().entry::<Transform>().and_modify(|mut place| place.set_changed());
@@ -431,9 +439,11 @@ fn pick_levels(
             meshes.retain(|mesh| belongs(*mesh, &|detail| detail.seen));
         }
     }
-    // A lamp's shadows are soft and near, and drawn in up to six directions.
+    // A lamp's shadows are soft and near.
     for side in lamps.iter_mut().flat_map(|sides| sides.into_inner().iter_mut()) {
-        side.entities.retain(|mesh| belongs(*mesh, &|detail| detail.last));
+        side.entities.retain(|mesh| {
+            details.get(*mesh).map_or(true, |detail| detail.by_lamp && detail.levels & 1 << detail.last != 0)
+        });
     }
     for (maps, sun, cascades, mut casters) in &mut suns {
         for (&eye, view) in &mut casters.entities {
@@ -487,6 +497,12 @@ fn change(now: Option<usize>, ready: Option<usize>, wanted: usize) -> usize {
     now.filter(|_| ready != Some(wanted)).unwrap_or(wanted)
 }
 
+/// Whether a mesh casts shadows by lamplight. Nobody simplified what every level shares, because it is hardly seen, such
+/// as the inside of a hull.
+fn lamplit(shown: &[bool], triangles: usize) -> bool {
+    triangles <= HEAVY && (shown.len() < 2 || shown.contains(&false))
+}
+
 /// The first level whose limit is met, or the last one. A level is kept until the size is 10% past
 /// its limit, so that a ship bobbing at the edge doesn't flicker.
 fn choose(limits: &[f32], height: f32, current: Option<usize>) -> usize {
@@ -529,6 +545,12 @@ mod tests {
         assert_eq!([20.0, 71.0, 250.0].map(|reach| level(reach, 0)), [20.0, 71.0, 250.0].map(|reach| level(reach, 1)));
         assert_eq!(shadow_level(Quality::Low, 150.0, (false, false, false), 0, 2), 2);
         assert_eq!(shadow_level(Quality::Medium, 250.0, (false, false, false), 0, 0), 0, "a model without levels");
+    }
+
+    #[test]
+    fn lamps_leave_out_heavy_parts_and_what_every_level_shares() {
+        assert!(lamplit(&[false, false, true], HEAVY) && lamplit(&[true], 12), "a model without levels too");
+        assert!(!lamplit(&[false, false, true], HEAVY + 1) && !lamplit(&[true, true, true], 12));
     }
 
     #[test]
