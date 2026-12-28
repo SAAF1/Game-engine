@@ -54,7 +54,7 @@ impl Scene {
         let mut missing = (self.water * 1e6) as u32;
         while missing >= settings.piece {
             let place = Vec3::new(0.0, half.y, 0.0);
-            missing -= tank.put(&Put { place, half, speed: Vec3::ZERO, amount: missing, air: 0.0 });
+            missing -= tank.put(&Put { place, half, speed: Vec3::ZERO, amount: missing, air: 0.0, over: 0.0 });
         }
         tank
     }

@@ -93,6 +93,22 @@ pub struct Piece {
     pub rests: f32,
     /// Never used twice.
     pub id: u32,
+    /// Below [`Settings::most`], its own as long as it lives, and then another's.
+    pub slot: u32,
+    /// How it stretches and spins: how much faster water runs a metre further along x, y and z, 1/s. Alone in the air it
+    /// keeps what it had.
+    pub stretch: [Vec3; 3],
+}
+
+/// The water in a cell after a step.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Water {
+    /// In its middle.
+    pub speed: Vec3,
+    /// 1 is full. It can be a little more.
+    pub full: f32,
+    /// How surely it lies on something, 0 to 1.
+    pub rests: f32,
 }
 
 /// Water that comes in at once.
@@ -105,6 +121,8 @@ pub struct Put {
     /// Millilitres.
     pub amount: u32,
     pub air: f32,
+    /// How many seconds it has been coming for: that far along their way the pieces are spread. 0 for all at once.
+    pub over: f32,
 }
 
 /// What the water does to the box: newtons, and newton metres around the origin of its space.
@@ -191,6 +209,8 @@ pub struct Tank {
     pressed: Vec<f32>,
     steps: u32,
     next: u32,
+    /// Slots that nobody has. The last one is given out first.
+    slots_left: Vec<u32>,
 
     // Room to work in. Nothing of it matters after a step.
     nodes: Vec<Node>,
@@ -279,6 +299,7 @@ impl Tank {
             pressed: vec![0.0; all],
             steps: 0,
             next: 0,
+            slots_left: (0..settings.most as u32).rev().collect(),
             nodes: vec![Node::default(); all],
             changes: vec![Change::default(); all],
             marks: vec![0; all / 64 + 2],
@@ -342,14 +363,16 @@ impl Tank {
             }
             let id = self.next;
             self.next = self.next.wrapping_add(1);
-            let part = |k: u32| 2.0 * random(id.wrapping_mul(3).wrapping_add(k)) - 1.0;
-            let place = put.place + put.half * Vec3::new(part(0), part(1), part(2)) - self.cells.corner;
+            let part = |k: u32| 2.0 * random(id.wrapping_mul(4).wrapping_add(k)) - 1.0;
+            let way = put.speed * put.over * 0.5 * (part(3) + 1.0);
+            let place = put.place + put.half * Vec3::new(part(0), part(1), part(2)) + way - self.cells.corner;
             // The first ones take what doesn't go into equal parts.
             let amount = put.amount / count + u32::from(n < put.amount % count);
             if self.cell(place).is_none_or(|cell| self.flags[cell] & (WALL | OUT) > 0) || !put.speed.is_finite() {
                 continue;
             }
-            self.pieces.push(Piece { place, speed: put.speed, amount, air: put.air, rests: 0.0, id });
+            let slot = self.slots_left.pop().expect("as many slots as pieces");
+            self.pieces.push(Piece { place, speed: put.speed, amount, air: put.air, id, slot, ..Piece::default() });
             came += amount;
         }
         self.book.shift(came.into(), Form::Sea, Form::Pieces);
@@ -370,13 +393,37 @@ impl Tank {
         if depth == 0.0 {
             return Here::default();
         }
+        Here { depth, speed: self.water(cell).speed }
+    }
+
+    /// What is in the cell with this number.
+    pub fn kind(&self, cell: usize) -> Kind {
+        match self.flags[cell] & (WALL | OUT) {
+            0 => Kind::Free,
+            WALL => Kind::Wall,
+            _ => Kind::Out,
+        }
+    }
+
+    /// The numbers of the cells that water was in or next to in the last step, upwards, and what is there. All others are
+    /// empty.
+    pub fn waters(&self) -> impl Iterator<Item = (usize, Water)> {
+        self.active.iter().map(|cell| (*cell as usize, self.water(*cell as usize)))
+    }
+
+    fn water(&self, cell: usize) -> Water {
+        let node = &self.nodes[cell];
+        let strides = self.cells.strides();
         let speed = std::array::from_fn(|axis| {
-            // Edges hold no water, so there is a next one.
-            let [a, b] = [&self.nodes[cell], &self.nodes[cell + strides[axis]]];
-            let mass = a.mass[axis] + b.mass[axis];
-            if mass > 0.0 { (a.speed[axis] * a.mass[axis] + b.speed[axis] * b.mass[axis]) / mass } else { 0.0 }
+            let Some(next) = self.nodes.get(cell + strides[axis]) else { return 0.0 };
+            let mass = node.mass[axis] + next.mass[axis];
+            if mass > 0.0 {
+                (node.speed[axis] * node.mass[axis] + next.speed[axis] * next.mass[axis]) / mass
+            } else {
+                0.0
+            }
         });
-        Here { depth, speed: Vec3::from_array(speed) }
+        Water { speed: Vec3::from_array(speed), full: node.fill, rests: node.rests }
     }
 
     /// The cell around a place that counts from the low corner.

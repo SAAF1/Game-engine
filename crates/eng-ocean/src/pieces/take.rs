@@ -33,12 +33,18 @@ impl Tank {
         let (nodes, changes, flags) = (&self.nodes[..], &self.changes[..], &self.flags[..]);
         let (mut force, mut turn) = (DVec3::ZERO, DVec3::ZERO);
         let (mut gone, mut stuck) = (0, 0);
+        let (steps, mut seen) = (self.steps, 0);
         self.left.clear();
         let left = &mut self.left;
-        let wets = &mut self.wet;
+        let (wets, slots_left) = (&mut self.wet, &mut self.slots_left);
         self.pieces.retain_mut(|piece| {
             let among = Among::new(piece.place, per_metre, strides);
             let (mut shared, mut gain, mut room) = ([0.0; 3], [0.0; 3], [0.0; 3]);
+            // It takes long and changes slowly, so half of the pieces look at a time. In long runs, which a
+            // processor guesses right.
+            let looks = ((seen / 1024) ^ steps) & 1 == 0;
+            seen += 1;
+            let mut stretch = [[0.0; 3]; 3];
             let beside = flags[among.cell] & BESIDE > 0;
             let shut = |face: usize, lane: usize| (flags[face] | flags[face - strides[lane]]) & WALL > 0;
             for lane in 0..3 {
@@ -62,6 +68,22 @@ impl Tank {
                     sum += a.faces[lane] * (other * x[0]) + b.faces[lane] * (other * x[1]);
                 }
                 room[lane] = sum[ROOM];
+                if looks {
+                    let near = |corner: usize| changes[low + pairs[corner >> 1] + (corner & 1)].faces[lane];
+                    let near: [Vec4; 8] = std::array::from_fn(near);
+                    for axis in 0..3 {
+                        // The four pairs of corners along this axis, and how near the piece is to each.
+                        let [side, up] = [(axis + 1) % 3, (axis + 2) % 3];
+                        let [first, second] =
+                            [side, up].map(|of| if of == lane { among.faces[of] } else { among.middles[of] });
+                        for n in 0..4 {
+                            let corner = ((n & 1) << side) | ((n >> 1) << up);
+                            let (a, b) = (near[corner], near[corner | (1 << axis)]);
+                            let both = a[TOUCHED] * b[TOUCHED];
+                            stretch[axis][lane] += both * first[n & 1] * second[n >> 1] * (b[SPEED] - a[SPEED]);
+                        }
+                    }
+                }
                 if sum[TOUCHED] > 1e-6 {
                     shared[lane] = sum[SPEED] / sum[TOUCHED];
                     gain[lane] = sum[GAIN] / sum[TOUCHED];
@@ -77,6 +99,9 @@ impl Tank {
             let moves = speed + (shared - speed) * joined + Vec3::from_array(room);
             piece.speed = speed;
             piece.rests = joined;
+            for (old, new) in piece.stretch.iter_mut().zip(stretch).filter(|_| looks) {
+                *old += (Vec3::from_array(new) * per_metre - *old) * joined;
+            }
             let rough = (speed - before).length();
             let air = least(piece.air + most(rough - ROUGH * dt, 0.0) * WHITENS, 1.0);
             piece.air = air * (1.0 - CLEARS * dt);
@@ -97,7 +122,11 @@ impl Tank {
             if flags[here] & OUT > 0 {
                 gone += u64::from(piece.amount);
                 left.push(*piece);
+                slots_left.push(piece.slot);
                 return false;
+            }
+            if piece.amount == 0 {
+                slots_left.push(piece.slot);
             }
             piece.amount > 0
         });
