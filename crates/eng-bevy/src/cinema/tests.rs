@@ -427,6 +427,9 @@ fn rain_stands_still_with_the_time() {
     assert!(greatest < 0.5, "beside ropes a pixel changed by {greatest:.2} of a drop");
 }
 
+/// Our own surface with nothing special about it.
+const PLAIN: &str = r#"{"surface":{"variation":0,"wear":0,"wearColor":[0,0,0],"grime":0,"soak":1,"patina":0,"patinaColor":[0,0,0],"translucent":0,"grain":[0,1],"untile":false}}"#;
+
 /// A level wooden floor 1.5 m below the eye of [`view`].
 fn floor(app: &mut App, light: f32) -> Entity {
     let world = app.world_mut();
@@ -434,9 +437,8 @@ fn floor(app: &mut App, light: f32) -> Entity {
     let mesh = world.resource_mut::<Assets<Mesh>>().add(floor);
     let look = StandardMaterial { base_color: Color::linear_rgb(light, light, light), ..default() };
     let material = world.resource_mut::<Assets<StandardMaterial>>().add(look);
-    let extras = r#"{"surface":{"variation":0,"wear":0,"wearColor":[0,0,0],"grime":0,"soak":1,"patina":0,"patinaColor":[0,0,0],"translucent":0,"grain":[0,1],"untile":false}}"#;
     let flat = Transform::from_xyz(0.0, 48.5, 0.0);
-    world.spawn((Mesh3d(mesh), MeshMaterial3d(material), flat, GltfMaterialExtras { value: extras.into() })).id()
+    world.spawn((Mesh3d(mesh), MeshMaterial3d(material), flat, GltfMaterialExtras { value: PLAIN.into() })).id()
 }
 
 #[test]
@@ -797,6 +799,82 @@ fn far_rain_does_not_cut_ropes() {
     println!("{through} on them, {beside} beside them");
     assert!(through < 0.08, "{:.0}% of the sky shines through them", through * 100.0);
     assert!(beside > 0.95, "they leave a shadow beside them: {beside}");
+}
+
+/// Ropes half a pixel wide slide along before the sky. Drawn with a quarter of the pixels they had holes in 8% of the rows,
+/// because one with three sides looks narrower than its radius says.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn thin_moving_ropes_stay_whole_in_a_quarter_of_the_pixels() {
+    let (mut app, target) = under(
+        Light::Noon,
+        |_| {},
+        Quality::Medium,
+        |app| {
+            app.add_plugins(SurfacePlugin).insert_resource(DrawnShare(0.5));
+        },
+    );
+    let world = app.world_mut();
+    let (radius, ahead) = (0.022, 10.0);
+    let mut rope = Cylinder::new(radius, 24.0).mesh().resolution(3).without_caps().build();
+    // What marks a rope, see `thin.wesl`.
+    rope.insert_attribute(Mesh::ATTRIBUTE_UV_1, vec![[0.0, 1.0 + radius]; rope.count_vertices()]);
+    rope.generate_tangents().unwrap();
+    let mesh = world.resource_mut::<Assets<Mesh>>().add(rope);
+    let look = StandardMaterial { base_color: Color::BLACK, perceptual_roughness: 1.0, reflectance: 0.0, ..default() };
+    let material = world.resource_mut::<Assets<StandardMaterial>>().add(look);
+    let tilt = |i: usize| 0.03 + 0.04 * i as f32;
+    let ropes = [0, 1, 2, 3, 4].map(|i| {
+        let at = Transform::from_xyz(1.5 * i as f32 - 3.0, 50.0, -ahead).with_rotation(Quat::from_rotation_z(tilt(i)));
+        let extras = GltfMaterialExtras { value: PLAIN.into() };
+        world.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), at, extras)).id()
+    });
+    view(&mut app, &target, Vec3::NEG_Z);
+    let slide = |app: &mut App| {
+        for rope in ropes {
+            app.world_mut().get_mut::<Transform>(rope).unwrap().translation.x += 0.01;
+        }
+        update(app);
+    };
+    (0..12).for_each(|_| slide(&mut app));
+    let pixel = 2.0 * ahead * 30_f32.to_radians().tan() / SIZE as f32;
+    let half = SIZE as f32 / 2.0;
+    let (mut rows, mut holes) = (0, 0);
+    for _ in 0..8 {
+        let picture = Arc::new(Mutex::new(None));
+        let into = picture.clone();
+        app.world_mut().spawn(Screenshot::image(target.clone())).observe(move |captured: On<ScreenshotCaptured>| {
+            *into.lock().unwrap() = Some(captured.image.clone().try_into_dynamic().unwrap().to_rgba32f());
+        });
+        let picture = (0..100)
+            .find_map(|_| {
+                slide(&mut app);
+                picture.lock().unwrap().take()
+            })
+            .expect("a picture arrives");
+        for (i, rope) in ropes.into_iter().enumerate() {
+            let middle = app.world().get::<Transform>(rope).unwrap().translation.x;
+            // How much of the sky's light each row of the rope takes away. The picture is a few steps old.
+            let taken: Vec<_> = (8..SIZE - 8)
+                .filter_map(|y| {
+                    let up = (half - y as f32 - 0.5) * pixel;
+                    let x = ((middle - up * tilt(i).tan()) / pixel + half) as u32;
+                    let light = |x: u32| picture.get_pixel(x, y).0[1];
+                    let around = x.checked_sub(3)?..x + 3;
+                    (around.end < SIZE).then(|| 1.0 - around.map(light).fold(f32::MAX, f32::min) / light(4))
+                })
+                .collect();
+            let mut sorted = taken.clone();
+            sorted.sort_by(f32::total_cmp);
+            let usual = sorted[sorted.len() / 2];
+            assert!(usual > 0.3, "rope {i} hides only {:.0}% of the sky", usual * 100.0);
+            rows += taken.len();
+            holes += taken.iter().filter(|taken| **taken < 0.5 * usual).count();
+        }
+    }
+    let share = holes as f32 / rows as f32;
+    println!("holes in {:.1}% of {rows} rows", share * 100.0);
+    assert!(share < 0.02, "the ropes have holes in {:.1}% of their rows", share * 100.0);
 }
 
 #[test]
