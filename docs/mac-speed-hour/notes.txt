@@ -863,3 +863,76 @@ Part 2, breeze with the new ride:
     273 s: 0.00, 5.77, 111
     283 s: 0.00, 6.09, 106
 - Pictures (job55-the-new-ride.jpg; about 1, 3, 4 and 5 minutes after the start): dry deck all the way, only a few dark wet patches at the sides late. That looks right for a light breeze. Whether the movement of the ship looks right can't be seen in still pictures.
+
+Job 56, drawing the water cheaper (2fcdeadf). Ran to the end. No shader was refused, nothing in the log about trouble, no swap.
+- At 1.1 s (most water in the air) the cheapest line is "third of size", rail-far, 74 904 beads: 2.40 ms, INSIDE the goal of 2.5. From close by the cheapest is also "third of size", 74 956 beads: 2.83, 0.33 over. With as many beads as it may have: 3.01 near, 2.79 far. With 11 294 pieces: 2.86 near and 2.44 far at 75 040 beads, 3.59 and 3.37 at 150 000.
+- What each way brings at 1.1 s, 7485 pieces, together in ms, near / far:
+                       about 75 000 beads      at most 150 000
+    nothing spared        3.87 / 5.34            4.80 / 7.00
+    plates hide           3.24 / 4.89            4.00 / 6.34    saves 0.63 / 0.45 and 0.80 / 0.66
+    none inside           3.25 / 4.71            4.01 / 6.03    saves nothing near, 0.18 and 0.31 far
+    level                 3.48 / 2.84            3.68 / 3.27    far saves 1.87 and 2.76; NEAR IT COSTS 0.23 MORE with as many beads. Its other gain near (0.33) has 91 904 beads, not 150 008
+    third of size         2.83 / 2.40            3.01 / 2.79    saves 0.65 / 0.44 and 0.67 / 0.48
+- At 2 s (water lying): "level" is what does it, 6.42 to 1.86 near and 4.89 to 2.07 far, because it needs only 9 472 and 25 280 beads. All eight lines with "level" or "third of size" at 2 s are inside the goal, 1.58 to 2.08.
+- Now "color" is the largest part, 1.01 to 1.53 ms in "third of size", about half of the 2.83. Near at 1.1 s there is nothing else as large left to save.
+- "nothing spared" at 2 s near is 8.81 with 150 000 beads; job 54 had 16.30 with as many. So the code before these ways got cheaper too.
+- "list" is 0.63 to 1.35 ms on the processor, more with "level" (0.90 against 0.74).
+- How it looks at a third of the size can't be judged here: no window, no picture.
+
+The whole table:
+Pieces of water drawn as beads joined to one skin, without a window
+graphics: Apple M1 Pro
+2560 x 1440, beads and skin at half that, or a third in the last way. The color is a stand-in for the sea's own.
+Milliseconds for each picture. Behind each, how much it varied. Goal: together at most 2.5.
+"list" is the processor's part: which piece gets how many beads, and handing everything to the card.
+The ways are one saving after the other, each with those above it. Beads there are at most; fewer if all have as many as they may.
+            way       seen seconds  pieces   beads         move       plates       softly       smooth        color     together   list
+ nothing spared  rail-near     1.1    7485   75056   0.30 ±0.00   0.25 ±0.00   1.06 ±0.00   0.70 ±0.00   1.56 ±0.00   3.87 ±0.01   0.76
+ nothing spared  rail-near     1.1    7485  149992   0.52 ±0.00   0.36 ±0.00   1.45 ±0.00   0.68 ±0.00   1.64 ±0.00   4.80 ±0.01   0.68
+ nothing spared   rail-far     1.1    7485   75004   0.31 ±0.00   0.36 ±0.01   3.16 ±0.01   0.40 ±0.00   1.07 ±0.00   5.34 ±0.03   0.63
+ nothing spared   rail-far     1.1    7485  150000   0.52 ±0.00   0.48 ±0.00   4.24 ±0.03   0.39 ±0.00   1.09 ±0.01   7.00 ±0.07   0.77
+    plates hide  rail-near     1.1    7485   75056   0.31 ±0.00   0.24 ±0.00   0.42 ±0.00   0.70 ±0.01   1.56 ±0.00   3.24 ±0.01   0.67
+    plates hide  rail-near     1.1    7485  149992   0.53 ±0.01   0.36 ±0.00   0.63 ±0.00   0.69 ±0.00   1.65 ±0.00   4.00 ±0.01   0.66
+    plates hide   rail-far     1.1    7485   75004   0.31 ±0.00   0.36 ±0.01   2.69 ±0.03   0.40 ±0.00   1.07 ±0.00   4.89 ±0.02   0.63
+    plates hide   rail-far     1.1    7485  150000   0.52 ±0.01   0.48 ±0.01   3.58 ±0.05   0.39 ±0.00   1.09 ±0.00   6.34 ±0.03   0.73
+    none inside  rail-near     1.1    7485   75048   0.31 ±0.00   0.24 ±0.00   0.42 ±0.01   0.70 ±0.00   1.56 ±0.00   3.25 ±0.01   0.76
+    none inside  rail-near     1.1    7485  150008   0.52 ±0.00   0.36 ±0.00   0.66 ±0.00   0.68 ±0.00   1.64 ±0.00   4.01 ±0.01   0.85
+    none inside   rail-far     1.1    7485   74996   0.30 ±0.00   0.36 ±0.01   2.51 ±0.01   0.40 ±0.00   1.07 ±0.00   4.71 ±0.03   0.74
+    none inside   rail-far     1.1    7485  149988   0.52 ±0.00   0.47 ±0.01   3.26 ±0.03   0.39 ±0.00   1.10 ±0.00   6.03 ±0.07   0.77
+          level  rail-near     1.1    7485   74956   0.31 ±0.00   0.31 ±0.00   0.62 ±0.00   0.73 ±0.00   1.52 ±0.00   3.48 ±0.00   0.92
+          level  rail-near     1.1    7485   91904   0.36 ±0.00   0.34 ±0.00   0.69 ±0.00   0.73 ±0.00   1.53 ±0.00   3.68 ±0.01   0.85
+          level   rail-far     1.1    7485   74904   0.31 ±0.00   0.37 ±0.01   0.67 ±0.01   0.38 ±0.00   1.04 ±0.00   2.84 ±0.01   0.90
+          level   rail-far     1.1    7485  107136   0.40 ±0.00   0.43 ±0.01   0.81 ±0.01   0.38 ±0.00   1.04 ±0.00   3.27 ±0.02   0.90
+  third of size  rail-near     1.1    7485   74956   0.31 ±0.00   0.29 ±0.00   0.35 ±0.00   0.35 ±0.00   1.47 ±0.00   2.83 ±0.01   0.90
+  third of size  rail-near     1.1    7485   91904   0.37 ±0.00   0.31 ±0.00   0.39 ±0.00   0.35 ±0.00   1.48 ±0.00   3.01 ±0.01   0.91
+  third of size   rail-far     1.1    7485   74904   0.31 ±0.00   0.36 ±0.01   0.45 ±0.00   0.19 ±0.00   1.01 ±0.00   2.40 ±0.01   0.92
+  third of size   rail-far     1.1    7485  107136   0.40 ±0.00   0.42 ±0.00   0.55 ±0.01   0.19 ±0.00   1.02 ±0.00   2.79 ±0.01   0.91
+ nothing spared  rail-near       2   10053   75036   0.31 ±0.01   0.29 ±0.00   4.20 ±0.01   0.47 ±0.00   1.14 ±0.00   6.47 ±0.03   0.83
+ nothing spared  rail-near       2   10053  150012   0.51 ±0.00   0.43 ±0.00   5.96 ±0.04   0.47 ±0.00   1.15 ±0.00   8.81 ±0.07   0.89
+ nothing spared   rail-far       2   10053   75016   0.30 ±0.00   0.35 ±0.01   2.99 ±0.02   0.45 ±0.00   1.11 ±0.00   5.24 ±0.02   0.82
+ nothing spared   rail-far       2   10053  150008   0.54 ±0.00   0.49 ±0.00   4.01 ±0.03   0.44 ±0.00   1.12 ±0.00   6.94 ±0.04   0.77
+    plates hide  rail-near       2   10053   75036   0.30 ±0.00   0.29 ±0.00   3.92 ±0.03   0.47 ±0.00   1.13 ±0.00   6.19 ±0.01   0.89
+    plates hide  rail-near       2   10053  150012   0.52 ±0.00   0.43 ±0.00   5.57 ±0.03   0.47 ±0.00   1.15 ±0.00   8.44 ±0.06   0.85
+    plates hide   rail-far       2   10053   75016   0.32 ±0.00   0.35 ±0.01   2.65 ±0.01   0.45 ±0.00   1.11 ±0.00   4.93 ±0.04   0.79
+    plates hide   rail-far       2   10053  150008   0.54 ±0.00   0.49 ±0.00   3.60 ±0.05   0.44 ±0.00   1.12 ±0.00   6.51 ±0.03   0.81
+    none inside  rail-near       2   10053   75084   0.31 ±0.00   0.30 ±0.00   4.11 ±0.05   0.48 ±0.00   1.14 ±0.00   6.42 ±0.04   0.98
+    none inside  rail-near       2   10053  150000   0.52 ±0.00   0.44 ±0.00   5.79 ±0.05   0.48 ±0.00   1.16 ±0.00   8.66 ±0.06   0.98
+    none inside   rail-far       2   10053   75120   0.31 ±0.00   0.35 ±0.01   2.61 ±0.02   0.45 ±0.00   1.11 ±0.00   4.89 ±0.03   0.97
+    none inside   rail-far       2   10053  150108   0.54 ±0.00   0.49 ±0.00   3.46 ±0.02   0.45 ±0.00   1.13 ±0.00   6.36 ±0.03   1.01
+          level  rail-near       2   10053    9472   0.08 ±0.00   0.20 ±0.00   0.16 ±0.00   0.44 ±0.00   1.08 ±0.00   1.86 ±0.01   1.06
+          level   rail-far       2   10053   25280   0.14 ±0.00   0.23 ±0.00   0.26 ±0.00   0.43 ±0.00   1.09 ±0.00   2.07 ±0.01   1.09
+  third of size  rail-near       2   10053    9472   0.08 ±0.01   0.19 ±0.00   0.09 ±0.00   0.23 ±0.00   1.06 ±0.00   1.58 ±0.01   1.06
+  third of size   rail-far       2   10053   25280   0.14 ±0.00   0.23 ±0.00   0.17 ±0.00   0.22 ±0.00   1.07 ±0.00   1.78 ±0.00   1.07
+          level  rail-near     1.1   11294   75040   0.31 ±0.00   0.31 ±0.00   0.54 ±0.00   0.77 ±0.00   1.57 ±0.01   3.49 ±0.01   1.08
+          level  rail-near     1.1   11294  150068   0.53 ±0.00   0.43 ±0.00   0.75 ±0.00   0.77 ±0.00   1.60 ±0.00   4.26 ±0.01   1.13
+          level   rail-far     1.1   11294   75040   0.31 ±0.00   0.38 ±0.00   0.64 ±0.00   0.38 ±0.00   1.03 ±0.00   2.82 ±0.02   1.06
+          level   rail-far     1.1   11294  150040   0.54 ±0.00   0.52 ±0.00   0.98 ±0.02   0.38 ±0.00   1.05 ±0.01   3.82 ±0.04   1.13
+  third of size  rail-near     1.1   11294   75040   0.31 ±0.00   0.29 ±0.00   0.31 ±0.00   0.37 ±0.00   1.52 ±0.01   2.86 ±0.01   1.08
+  third of size  rail-near     1.1   11294  150068   0.53 ±0.00   0.43 ±0.00   0.44 ±0.00   0.37 ±0.00   1.53 ±0.01   3.59 ±0.02   1.09
+  third of size   rail-far     1.1   11294   75040   0.31 ±0.00   0.36 ±0.01   0.48 ±0.00   0.19 ±0.00   1.01 ±0.01   2.44 ±0.00   1.11
+  third of size   rail-far     1.1   11294  150040   0.53 ±0.00   0.51 ±0.00   0.74 ±0.00   0.19 ±0.00   1.03 ±0.00   3.37 ±0.01   1.12
+          level  rail-near       2   15146   12544   0.09 ±0.00   0.20 ±0.00   0.26 ±0.00   0.42 ±0.00   1.06 ±0.00   1.94 ±0.01   1.35
+          level   rail-far       2   15146   34112   0.17 ±0.00   0.26 ±0.00   0.19 ±0.00   0.43 ±0.00   1.09 ±0.00   2.08 ±0.01   1.33
+  third of size  rail-near       2   15146   12544   0.08 ±0.00   0.19 ±0.00   0.30 ±0.00   0.22 ±0.00   1.04 ±0.01   1.80 ±0.00   1.34
+  third of size   rail-far       2   15146   34112   0.17 ±0.00   0.25 ±0.00   0.18 ±0.00   0.22 ±0.00   1.07 ±0.00   1.87 ±0.00   1.31
+
