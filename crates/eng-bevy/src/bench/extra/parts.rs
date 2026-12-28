@@ -13,6 +13,11 @@ fn up_to(count: usize) -> u32 {
     order[..count].iter().fold(0, |all, piece| all | piece.bit())
 }
 
+/// The loose water with its last passes left out.
+fn without_passes(passes_less: u8) -> Option<LooseWater> {
+    Some(LooseWater { passes_less, ..LooseWater::drawn(true) })
+}
+
 /// Every level but the last is only for things larger than the picture.
 const COARSEST: &[f32] = &[f32::INFINITY, f32::INFINITY, f32::INFINITY, f32::INFINITY];
 /// Far too little for a picture. 256 x 144 of 2560 x 1440.
@@ -227,6 +232,14 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("its beads at a third of the size", |change| {
                 change.loose = Some(LooseWater { coarser: true, ..LooseWater::drawn(true) });
             }),
+            // Each leaves out one more, so what it adds to the line before is what that pass takes.
+            ("without its drops", |change| change.loose = without_passes(1)),
+            ("and without its color", |change| change.loose = without_passes(2)),
+            ("and without evening it out", |change| change.loose = without_passes(3)),
+            ("and without the beads added up", |change| change.loose = without_passes(4)),
+            ("and without its front and the copy of the scene", |change| change.loose = without_passes(5)),
+            ("and without moving its beads", |change| change.loose = without_passes(6)),
+            ("without splashes and spray of waves", |change| change.without_splashes = true),
             // The old guess is measured by a run of its own at the same moments: with it between the others only the moment showed.
         ],
         // Never drawn with a scene.
