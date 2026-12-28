@@ -8,27 +8,35 @@ One ship fires one broadside, gun after gun. In the picture: a tongue of fire at
 
 What it should look like, invented pictures on branch `gemini/pictures`, `docs/research/pictures/`: `b/01-gunsmoke-*.jpg` (0.1 s to 90 s of one gun) and `e/01-broadside-line.jpg`, `e/02-smoke-bank-flash.jpg` (a battle). Put ours beside them.
 
-## One thing, not three
-The [design we had](../../docs/research/round19/2-smoke.md) hands smoke from puffs to a map to a box of haze. Three systems with seams between them is what went wrong with [the water on deck](../../docs/specs/ONE-WATER.md). So start with **one: puffs**, from birth to the last veil. Add a second only if a number from the Mac or a picture shows that puffs can't do it, and ask the lead first.
+## Smoke is carried by air that is really computed
+Changed 2026-12-28, after the first picture. The first plan played stored pictures of smoke on cards and remembered nothing. `@saaf1` stopped it: fake effects are what went wrong with the water, smoke should be particles that move by physics and group and ungroup, cheaply. Commit a5d82af0 on `night/smoke` holds that version, only to compare with.
 
-- **A source gives plain inputs:** where, which way, how much, how fast, how hot, how long, what color, how wide. A gun, a chimney, a burning sail, dust and a whale's breath are all the same thing with other numbers. No word of guns in `crates/`. In a scenario it is an event tied to an object, like `Launch`; in code, a list by the name of its source, like `Tossed` in `water/splash.rs`.
-- **Nothing is remembered between pictures.** Where each puff is, how large and how thin follows from its source, the wind and the time, as with `Tossed`. A replay and a jump in time look the same.
-- **Look of a puff:** the stored pictures lit from six sides, `f/smoke-64-*.png` (64 steps) and `f/gunfire-16-*.png` (fire and first smoke, 16 steps). `f/proof-*.jpg` show them. Blend between steps, turn and mirror them, so that no two are alike. They thin out by age, because their last step isn't empty.
-- **Light:** the sun or moon, the sky, and a short list of flashes (at most 16, ranked by how much they do on screen). A flash is our own number, **not a Bevy lamp:** one lamp makes every unseen man move again (`place_things` in `scene.rs`). Surfaces, sails, skin and the sea read the same list; nothing in the list costs next to nothing. Smoke in the shade of other smoke is darker on that side, or a broadside looks like cotton wool.
-- **Drawing:** at half the size of the scene's picture, like the rain, joined back with sharp edges at masts and ropes. Soft where a puff meets something solid, and near the eye. Work for each pixel has a limit, so that standing inside the cloud can't stop the picture. Ships fight at 100 to 1,000 m: far puffs stay, with less work each.
-- **Later, only keep it possible:** things that burn for minutes (fire is the same puff, hot for longer), rain that washes smoke down, smoke that hides men and ships from the simulation, sound, rings on the water from the blast.
+**One system with two halves that need each other:**
+
+- **The air:** a box of cells (start with 128 × 64 × 128 of 0.4 m) on the graphics card. Air has speed and heat, is pushed by the blast, rises when hot, goes with the wind of `eng-env` at the box's edges, can't be squeezed (pressure, solved coarse to fine) and can't pass through the ship or the sea. A moving ship drags it along. What swirls smaller than a cell is lost by such a box, so carry its strength along as one more number and give it back as small swirls to what the air carries.
+- **The smoke:** many small pieces (start with 60,000), each with an amount of smoke, a heat and a size that grows as it mixes. The air carries them. They push back through heat and speed. No piece ever follows a path written by us.
+- **Grouping:** near the eye and young, pieces are small and many. Old and thin ones join into fewer, larger ones, at last into the cells themselves, with the total amount kept. A second box of the same kind with cells four times as large comes only after the first one looks right.
+- **Fire is the same pieces while they are hot.** They glow by their heat, so the tongue, its rim and its end follow from cooling. No picture of a flame.
+- **Drawing:** pieces are summed into cells of smoke, light is swept through them once from the sun and once for the sky, and the eye steps through them at half size or less (the half-size picture and its joining stay). So the shade inside, smoke on smoke and light on it are one calculation. Fine ragged edges come from the pieces near the eye, not from one pattern laid over everything.
+- **A source gives plain inputs:** where, which way, how much, how fast, how hot, how long, what color, how wide. The event `Smoke` and the list `Smokes` stay. A gun, a chimney, a burning sail, dust: other numbers. No word of guns in `crates/`.
+- **A flash** is our own number from the hot pieces of a source (at most 16), **not a Bevy lamp:** one lamp makes every unseen man move again (`place_things` in `scene.rs`).
+- **Fixed steps**, so that a scenario gives the same picture each time however many pictures are drawn. Nothing in the simulation reads it back yet. Keep that possible: smoke that hides ships from a gunner, hot air that fills a sail.
+
+**What is not computed, and we say so:** gas leaves a gun at hundreds of metres a second, far too fast for such cells. For about the first tenth of a second the source feeds the box what a known law for a turbulent jet gives a few widths ahead of the muzzle. From there on it is the air.
+
+**Why this isn't the water again:** water needs a sharp skin a few centimetres thin, which cells of 20 cm can't hold. Smoke has no skin. Its likely faults are other ones: blurred, or too slow. So both are tried first.
 
 ## Budget
-At most 1.5 ms of the Mac's card at 2560×1440 on `Medium`, from outside and from inside the cloud, and nothing measurable when nothing smokes. Add a part to `--mac-test` that tells it with and without.
+At most 3 ms of the Mac's card at 2560×1440 on `Medium` while a broadside smokes, from outside and from inside the cloud, spread evenly over the pictures so that it doesn't stutter, and nothing when nothing smokes. Nobody has measured it yet. Add a part to `--mac-test` that tells air, pieces, light and drawing apart.
 
 ## Steps
-1. The event, the list and puffs with the stored pictures, lit by sun and sky. A scene `broadside.scenario.ron`: the detailed ship, ten guns or so, 0.2 to 0.5 s apart, breeze, low sun; cameras beside the muzzles, 150 m off, 500 m off, on deck, inside the smoke. **Push a first picture as soon as there is one, even if it is ugly.**
-2. The flash: fire at the muzzle, light inside the smoke and on ship, sails, sea and men.
-3. Drift, thinning, shade of smoke on smoke, joining at ropes. Pictures at 0.1, 0.3, 1, 3, 10, 30 and 90 s beside the invented ones.
-4. Measured on the Mac. Then four ships.
+1. **Trial, the smallest that can fail:** one gun, wind, sea and ship as solid things, air and pieces, plain light. Pictures at 0.1, 0.3, 1, 3 and 10 s beside `b/01-gunsmoke-*.jpg`, and a short film. **Stop and send it.**
+2. The same on the Mac: the milliseconds of each part, and pictures.
+3. **Lead and `@saaf1` decide here.** Better than a5d82af0 and affordable: go on. Otherwise stop, before anything is built on it.
+4. Fire, flash on ship, sails, sea and men, the whole broadside, smoke drawn through sails and rigging. Then grouping, the large box and four ships.
 
 ## Rules for this round
-- Usage is short. Read only what you touch: `water/splash.rs` (a list without memory), `cinema/rain.rs` and `rain.wesl` (a half-size picture and how it is joined), `cinema/join.rs`, `eng-sim/src/lib.rs` and `load.rs` (events). No agents of your own, no research round.
+- Usage is short. Read only what you touch: `water/beads/` (`engine.rs`, `hand.rs`, `drawer.rs`: fixed steps on the card, inside the scene), `cinema/rain.rs` and `rain.wesl` (a half-size picture and how it is joined), `cinema/join.rs`, `eng-sim/src/lib.rs` and `load.rs` (events). No agents of your own, no research round.
 - Record the stored pictures in `assets/CREDITS.md` before copying them in. Only the ones you use.
 - Fast tests for the event and for the list. `cargo xtask check` before you hand over, not after each step.
 - Risks on the Mac that Linux hides: `pow` of a negative number, `smoothstep` of no width, 0/0, `discard`. Linux in turn crashes on loops that are left early with 4 samples.
