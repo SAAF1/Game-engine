@@ -195,6 +195,8 @@ struct Corners {
     rings: u32,
     spokes: u32,
     spare: u32,
+    twice: u32,
+    searched: u32,
 }
 
 /// `view_grid.wesl` says what is in them.
@@ -276,13 +278,12 @@ fn vertex(in: Vertex) -> Varyings {
         if part >= FIRST_SQUARE {
             out.place = in.position.xz * SQUARE_CELLS;
             out.cell = out.place;
-            here = square_corner(part, in.position.xz);
-            // The ground shows through all of it, so the prepass has nothing to draw.
             @if(PREPASS_PIPELINE)
-            if here.share >= 0.5 {
+            if hidden_from_depth(square_rest(part, in.position.xz)) {
                 out.position = NOWHERE;
                 return out;
             }
+            here = square_corner(part, in.position.xz);
         } else {
             @if(ONLY_SHORE && SEA_NO_BEACH) {
                 out.position = NOWHERE;
@@ -290,6 +291,11 @@ fn vertex(in: Vertex) -> Varyings {
             }
             @if(ONLY_SHORE)
             if !shore_beside(u32(in.position.z), u32(in.position.x)) {
+                out.position = NOWHERE;
+                return out;
+            }
+            @if(PREPASS_PIPELINE)
+            if hidden_from_depth(corner_place(u32(in.position.z), u32(in.position.x))) {
                 out.position = NOWHERE;
                 return out;
             }
@@ -394,6 +400,9 @@ fn shore_beside(n: u32, spoke: u32) -> bool {
     // The first corner of a ring, or ring, has itself as its neighbour. See `corner_mesh`.
     let n0 = max(n, 1u) - 1u;
     let s0 = max(spoke, 1u) - 1u;
+    if grid.corners.searched == 0u && far_from_shore(n0, n, s0, spoke) {
+        return false;
+    }
     return floor_at(corner_place(n, spoke)).share > 0.0
         || floor_at(corner_place(n0, spoke)).share > 0.0
         || floor_at(corner_place(n + 1u, spoke)).share > 0.0
@@ -401,6 +410,35 @@ fn shore_beside(n: u32, spoke: u32) -> bool {
         || floor_at(corner_place(n, spoke + 1u)).share > 0.0
         || floor_at(corner_place(n0, s0)).share > 0.0
         || floor_at(corner_place(n + 1u, spoke + 1u)).share > 0.0;
+}
+
+/// Whether shallow water is further away than any neighbour of a corner. Most of the sea is, and this takes one look
+/// instead of seven.
+@if(CORNERS)
+fn far_from_shore(n0: u32, n: u32, s0: u32, spoke: u32) -> bool {
+    let r = climbs[min(n, grid.corners.rings - 1u)].x;
+    let outer = climbs[min(n + 1u, grid.corners.rings - 1u)].x;
+    let inner = climbs[min(n0, grid.corners.rings - 1u)].x;
+    let turn = corner_turn(spoke);
+    let step = max(corner_turn(spoke + 1u) - turn, turn - corner_turn(s0)) * grid.step;
+    let furthest = max(outer - r, r - inner) + outer * abs(step);
+    // In nodes, and the larger of both axes. All shallow water lies between the first node and the last.
+    let at = (corner_place(n, spoke) - sea.shore.low) * sea.shore.nodes_per_metre;
+    let size = sea.shore.size;
+    let inside = clamp(at, vec2(0.0), vec2<f32>(size - 1u));
+    let out = abs(at - inside);
+    let node = vec2<u32>(inside + 0.5);
+    let i = node.y * size.x + node.x;
+    let away = interiors[sea.shore.first + size.x * size.y + i / 4u][i % 4u] - 0.5;
+    // A little more, against rounding.
+    return max(max(out.x, out.y), away) > 1.01 * furthest * sea.shore.nodes_per_metre + 0.01;
+}
+
+/// Whether the ground shows through all triangles at a corner that would rest at `rest`: `see_through` then leaves out
+/// each of their pixels, so the prepass has nothing to draw.
+@if(CORNERS)
+fn hidden_from_depth(rest: vec2<f32>) -> bool {
+    return grid.corners.twice == 0u && floor_at(rest).share > 0.0;
 }
 
 /// The water at a corner of the mesh, with the shore's own waves in place of the simulation's where it is shallow. Those
@@ -481,11 +519,16 @@ fn corners_surface(rest: vec2<f32>) -> Corner {
     );
 }
 
+@if(CORNERS)
+fn square_rest(part: u32, at: vec2<f32>) -> vec2<f32> {
+    let square = vec2(f32(part & 1023u), f32((part >> 10u) & 1023u));
+    return onto_lip(sea.shore.low + (square + at) * SQUARE);
+}
+
 /// A corner of a square of breaking waves, see `breaker.rs`.
 @if(CORNERS)
 fn square_corner(part: u32, at: vec2<f32>) -> Corner {
-    let square = vec2(f32(part & 1023u), f32((part >> 10u) & 1023u));
-    let rest = onto_lip(sea.shore.low + (square + at) * SQUARE);
+    let rest = square_rest(part, at);
     let ground = floor_at(rest);
     var here = Corner(shore_water(rest, ground), rest, vec3(0.0), ground.share);
     here.before = here.world;

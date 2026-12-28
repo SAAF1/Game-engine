@@ -201,8 +201,11 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("the sea's triangles in whole rings, not strips", |change| change.sea.whole_rings = true),
             ("waves also for spare corners of the sea", |change| change.sea.spare_corners = true),
             ("the models' triangles as in their files", |change| change.triangles = TriangleOrder::AsInFile),
-            ("all three as before", |change| {
+            ("a beach's water drawn in the depth pass too", |change| change.sea.beach_twice = true),
+            ("shallow water looked for all over the sea", |change| change.sea.shore_everywhere = true),
+            ("all of these as before", |change| {
                 (change.sea.whole_rings, change.sea.spare_corners) = (true, true);
+                (change.sea.beach_twice, change.sea.shore_everywhere) = (true, true);
                 change.triangles = TriangleOrder::AsInFile;
             }),
         ],
