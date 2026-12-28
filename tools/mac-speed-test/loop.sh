@@ -7,7 +7,7 @@ base=$(cd "$1" && pwd) || exit 1
 end=$(( $(date +%s) + ${2:-120} * 60 ))
 home=claude/relaxed-mccarthy-flg182
 branches="$home night/speed night/liquid night/smoke"
-most_pictures=40
+most_pictures=130
 source=$base/source results=$base/results-repo
 export RUSTUP_HOME=$base/rustup CARGO_HOME=$base/cargo CARGO_TARGET_DIR=$base/target
 export PATH=$base/cargo/bin:$base/python/bin:$PATH
