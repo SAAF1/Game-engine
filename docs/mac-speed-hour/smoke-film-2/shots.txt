@@ -1,3 +1,5 @@
 shot 1, exit code 0, 37 s: scenarios/battle_guns.scenario.ron --film ship --fps 20 --start 31.8 --seconds 6.4 --quality medium --mirror --width 1280 --height 720
 shot 2, exit code 0, 9 s: scenarios/broadside.scenario.ron --film film --fps 20 --start 4.8 --seconds 6.4 --quality medium --mirror --width 1280 --height 720
 only the first 130 pictures are sent
+shot 3, exit code 0, 15 s: scenarios/broadside.scenario.ron --film film --fps 2 --start 11 --seconds 54 --quality medium --mirror --width 1280 --height 720
+only the first 130 pictures are sent
