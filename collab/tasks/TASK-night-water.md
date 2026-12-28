@@ -458,6 +458,13 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - To make such pictures: `cargo xtask snap` with a studio on `scenarios/seas_<calm|breeze|strong|storm>.scenario.ron` and `assets/looks/golden-left.look.ron`, `--camera <out|down|deck|ship> --light <overcast|noon|sunset> --at 30 --size 1280x720 --rain 0 --wet 0.2`.
 - Left: `FAR_GLITTER` was chosen by eye to go on from Bevy's light, not worked out.
 
+**Step 9, clean low clouds.** Picture: [`clouds-clean.jpg`](../../docs/pictures/2026-12-27-night/look/clouds-clean.jpg) (breeze under an overcast sky with `golden`, and the target scene at sunset; left before, right after).
+- Under a closed grey sky the low clouds had yellow heads and purple bellies, like stickers: their colors were fixed numbers made for the evening. Now only sunlight in the air (`glow`) gives warm heads. Without it they are grey rags, a little darker than the sky behind.
+- In the evening the bellies were the warm horizon times a dark blue, so pink-brown. Now they take only its brightness and are cool. The lit heads are as before, a little less yellow.
+- `low_clouds()` in `haze.wesl` only: no change to the tone, the exposure or the sky. Test: `low_clouds_are_only_warm_when_the_sun_is_out`. The clouds were 1.34 times as warm as the overcast sky, now 0.99.
+- Cost: none, no new lookups. **Off:** as before, `low_clouds: 0` in a look, or `Quality::Low`.
+- Tried without success: weaker heads (1.95, 1.72, 1.45) made the evening's clouds pale.
+
 **A rock in the test scene hid the open sea from two tests.** `far_water_and_waterlines_are_right_in_a_wind` and `water_beside_a_hull_is_exact_in_a_wind` failed (0.17 and 0.29 m off, 0.05 allowed) since `c82d80a4` put a rock into `fake.scenario.ron`. With any ground, a wind's sea is drawn on its coarser mesh, a gap that [`REQ-gate-5-water.md`](../requests/REQ-gate-5-water.md) knows. The two tests now leave the ground out, as before the rock, with the same limits, and are 0.01 m off. The gap itself is still there: in a scene with a shore, the sea at a hull can be 0.29 m off the simulation's.
 
 ### Swell
