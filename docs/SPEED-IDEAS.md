@@ -462,6 +462,8 @@ Checked here at 30 s from three cameras: old and new differ only where two runs 
 1. **The depth pass drew the beach's water only to leave out each of its pixels,** with all of its waves. Now those triangles end at their corners.
 2. **Every point of the whole sea looked for shallow water around it, seven times.** Now each spot of the sea floor's map knows how far shallow water is, so most points look once.
 
+Three views at the beach, old against new: water at most 3 of 255 apart, dry land no further apart than two runs of the old one. Not yet timed.
+
 **Wet places: nothing left to win by looking at fewer.** Each pixel already asks only the places in its own box of the ship (16×4×16). Asking all of them costs 0.6 ms more at most. The 1.1 to 2 ms that go away without wet places are the look of wet wood itself: film, puddles, gloss, mirror.
 
 **Where it stands, 2026-12-28.** Everything joined ([job 37](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/37-everything-joined), [job 38](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/38-newest-foam-and-full-screen)), best quality, whole picture. 60 a second needs 16.7 ms.
