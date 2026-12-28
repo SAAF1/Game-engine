@@ -1,5 +1,4 @@
-job 55-ten-minutes-and-the-new-ride
-commit 73979fa8e40894091f0c8aa79006f53ba6c0a02c
-note Part 1, no window: do Mac and server still agree to the last bit after ten minutes of loose water? The line "Ten minutes of ..." says "the same" or "NOT THE SAME"; please copy it and the whole table. Part 2: the ship rides differently now and should take almost no water over the rail in light wind. Does the time still climb? Please write down how many m3 lie on deck with each time, as in job 53 (13.68 ms in the middle there).
-scenarios/battle_four_ships.scenario.ron --size 2560x1440 --minutes 2 --mac-test y
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test u
+job 59-four-ships-points
+commit 07b24899e4ad27b23bc984b646fa333740f6feab
+note Three savings for four ships and 400 men; the picture stays the same. Part r takes each one back and then all together, so a line below zero is what the new way saves. Each line has to be seen beside the four with everything on. Please also note the main thread: it was 11.5 ms in job 42 and 15.0 lately.
+scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test r

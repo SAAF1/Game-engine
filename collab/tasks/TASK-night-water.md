@@ -377,6 +377,16 @@ Pictures: [`ship.jpg`](../../docs/pictures/2026-12-27-night/moon/ship.jpg), [`de
 - **Hooks elsewhere:** `water.wesl` (one import, one line after the sea's lighting, not in Look's lines), `scene.rs` (only lamps *with* shadows keep unseen people drawn), `character/mod.rs` (`load_lamps`, so that water can read lamps without people). `cinema/file.rs` allows an exposure down to -4, was 0, because a night is darker than that range reached.
 - **Left:** the moon's path is pure white nearby and has a gap in the calm sea. The stern's planks look like slats under the lamp beside them. Lanterns don't flicker or swing, hang on nothing, and are not mirrored as things in the water. The other scenes have no lamps yet.
 
+**NIGHT, second round: a darker sky, a brighter moon, cheaper lantern shadows.** Pictures: [`night.jpg`](../../docs/pictures/2026-12-28-night/night.jpg) (from the top: before, after, target).
+- **Sky:** slate grey and darker overhead, a little lighter at the horizon, with a softer halo round the moon (`tools/sky-cooker/src/night.rs`, 0.036 lux instead of 0.06).
+- **Look:** more contrast, and dim parts lose a third of their color, as eyes do at night: `dim_saturation` in a look's grade, 1 (off) unless given. Only the Night light of our looks has it.
+- **Lanterns:** `hangs` puts a lamp on a rope and an arm, upright while the ship heels. Their paths on the water are longer and more broken, and rain near one is lit by it (the two nearest). The lantern at the stern now hangs clear of the planks.
+- **Shadow cost, counted:** the foremast's lantern now draws 92,000 triangles a picture from the deck, before it was 1.77 million. It draws only the coarsest detail, and no parts over 5,000 triangles or shared by every detail level (`lamplit` in `models.rs`). So ironwork and the inside of the hull cast no shadows by lamplight.
+- **Hooks elsewhere:** `models.rs`, `cinema/file.rs`, `cinema/mod.rs`, `Lamp` in `eng-sim`.
+- **Daylight is unchanged as far as can be told:** live_sunset at sunset (deck), noon (astern) and overcast (man), against 9c9f86ec with its own files. At sunset 911 of 129,600 pixels differ, by at most 19 of 255. Two pictures of the *old* version differ as much from each other (927 pixels, at most 20). At noon it is 72 pixels, by 1. Overcast: about 4,000 to 4,700 pixels, at most 73, and three pictures of the old version differ from each other by 3,600 to 4,700, at most 73.
+- **Checks:** `cargo xtask check`, clippy, tests of `eng-sim` and `sky-cooker`, and the 228 of `eng-bevy` outside `water::tests` pass. The slow `water::tests` were **not run** on this version. `cargo xtask shaders` fails because `fake.scenario.ron` never uses `aboard_surface.wesl`. It fails the same way at 9c9f86ec.
+- **Still bad:** hard white specks on the sea toward the moon (Look has them). The foremast's lantern lights less of the deck, and less golden, than in the target and before this round. Lanterns don't swing.
+
 ### Look
 **Step 1, fog.** Pictures: [`fog.jpg`](../../docs/pictures/2026-12-27-night/look/fog.jpg), [`thick-fog.jpg`](../../docs/pictures/2026-12-27-night/look/thick-fog.jpg), [`storm.jpg`](../../docs/pictures/2026-12-27-night/look/storm.jpg). They were taken just before the last change, so they still show a faint line at the horizon that should be gone now.
 - Haze grows with the distance cubed. The one setting is still `visibility_km`. A look with a small number, like the game's own, gets clear air around the ship without being changed. New and optional: `haze_glow`, the sun's color in the haze.
@@ -686,9 +696,19 @@ Pictures: [`ship.jpg`](../../docs/pictures/2026-12-27-night/moon/ship.jpg), [`de
 - Left: that film and ground meet without a step was only checked by eye. A test would need water without foam.
 - Tried without success: the ground's own formula for the film's reflection. It makes a dark film with a hard edge, because the sea's shader also turns its reflectance down for the sun's glitter.
 
-**Pieces, the truth of [One water](../../docs/specs/ONE-WATER.md): `eng_ocean::pieces`, wired to nothing.** What it does, its tests and its limits: [README of eng-ocean](../../crates/eng-ocean/README.md). The unfinished wiring of `lumps` stays in commit 05e891a5.
-- Tests 3, 6 (weight of still water only, no man) and 7 of the table pass. For 5, ten minutes give `da088a529e89c2aa` on a server with an x86 processor: `cargo test -p eng-ocean --test pieces -- --include-ignored`. No Mac has run that test yet; the four check numbers of `--mac-test y` were the same on both (job 52).
+**Pieces, the truth of [One water](../../docs/specs/ONE-WATER.md): `eng_ocean::pieces`, in a hull if a scenario says `loose: ()`, drawn by nobody yet.** What it does, its tests and its limits: [README of eng-ocean](../../crates/eng-ocean/README.md). The unfinished wiring of `lumps` stays in commit 05e891a5.
+- Tests 3, 6 (weight of still water only, no man) and 7 of the table pass. For 5, ten minutes give `da088a529e89c2aa` on a server with an x86 processor: `cargo test -p eng-ocean --test pieces -- --include-ignored`. `--mac-test y` rolls 5 m³ for ten minutes too: `4d48501e735b2156` on the Mac and on the server, so test 5 is met (job 55).
 - Test 2 on that server, ms a step: 2.4 for 9,400 pieces in a tray, 6.4 for 60 m³ in a room (goal 5), 2.5 to 2.7 for four trays at once. With cells of 25 cm and pieces of 4 l the room takes 3.3. A room also comes to rest with 30 steps a second, which halves it again.
 - Tried and left out: larger pieces deep down. Such rooms are only 3 to 4 cells deep, so few pieces would go, and coarse cells do the same without splitting and joining.
 - Found by a test: a hole let through only a third to two thirds of its water, for the still faces of the wall around it held it up. The dam's floor rubbed twice as much as planks do.
 - The dam is checked against Ritter's solution. The measurements of Martin and Moyce 1952 couldn't be read from here.
+- **Test 2 is met on the Mac** (job 54), ms a step: tray 1.89 (goal 3.5), full room 4.74 (5), four trays 1.88, four rooms 4.94 (6). With 25 cm cells 0.98 and 2.42.
+- **In a real hull** (`Object::loose` in [eng-sim](../../crates/eng-sim/README.md), off by default). On the test ship: 5 m³ in the hold weigh 50.2 kN, which is exact, and press her down 2.6 cm. Let go with the rail under water she takes 7 m³. `storm` throws 0.8 m³ on board in a minute, `seas_storm` 4.7 m³. Without water she moves the same to the last bit as without the setting. `buoyancy.rs` needed no change.
+- **How much a storm throws over** was set by running today's `held.rs` over the same two runs for a minute each: 2.1 and 2.2 m³. Only roughly the same, and matched to today's look, not to a measured ship. It is sensitive: a sixth more push (`PRESSES` in eng-sim's `loose.rs`) gives 1.6 to 2.3 times the water.
+- **What today's water aboard does that the pieces don't yet**, before the old files can go:
+  - scuppers and gun ports are found in the drawn planks; the pieces need them written as `holes`, for the collision shape has none
+  - the floor is the drawn planks; the pieces' floor is up to 10 cm off
+  - what leaves falls as drops and rejoins the sea (`trade.rs`); the pieces only hand it over in `Tank::left`
+  - thin water soaks into the planks and vanishes, and leaves them wet (`Damp`); the pieces keep a `wet` map that nobody draws
+  - only the four nearest hulls within 300 m are worked out; every object with `loose` always is
+  - time can jump back and the deck is emptied; a `Tank` can be cloned for that, but nobody keeps old ones

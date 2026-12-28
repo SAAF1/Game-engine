@@ -1,4 +1,5 @@
 use crate::facing::Facing;
+use crate::loose::Holder;
 use crate::metrics::outline;
 use crate::players::Player;
 use crate::splash::Meeting;
@@ -59,6 +60,8 @@ pub struct Runner<P> {
     forces: Vec<Vec<ForceAt>>,
     /// What else pushes each object in this step, except gravity and what it touches.
     pushes: Vec<Vec<ForceAt>>,
+    /// The loose water of each object that has any, in the scenario's order.
+    loose: Vec<Option<Holder>>,
     frame: Frame,
 }
 
@@ -112,7 +115,7 @@ impl<P: PhysicsApi> Runner<P> {
         let models = load_models(path, &scenario)?;
 
         let (mut bodies, mut floats) = (Vec::new(), Vec::new());
-        let mut meetings = Vec::new();
+        let (mut meetings, mut loose) = (Vec::new(), Vec::new());
         let mut lowest = sea.as_ref().map(|_| 0.0);
         for object in &scenario.objects {
             let fail = |message: String| SimError::Scenario {
@@ -128,6 +131,9 @@ impl<P: PhysicsApi> Runner<P> {
                 lowest = Some(lowest.map_or(low.y, |lowest: f64| lowest.min(low.y)));
             }
             meetings.push(Meeting::of(&body));
+            let mask = models.get(&object.name).and_then(|model| model.interior_mask.as_ref());
+            let holder = object.loose.as_ref().map(|loose| Holder::new(loose, &body.shape, mask)).transpose();
+            loose.push(holder.map_err(|message| fail(format!("`loose`: {message}")))?);
             let body = physics.add_body(&body).map_err(|e| fail(e.to_string()))?;
             for ladder in &object.ladders {
                 physics.add_ladder(body, ladder).map_err(|e| fail(e.to_string()))?;
@@ -193,6 +199,7 @@ impl<P: PhysicsApi> Runner<P> {
             holds,
             forces: Vec::new(),
             pushes: Vec::new(),
+            loose,
             frame,
         };
         runner.update_frame()?;
@@ -413,6 +420,45 @@ impl<P: PhysicsApi> Runner<P> {
             }
         }
         Ok(())
+    }
+
+    /// What the loose water did to each object in the step before. The water around a hull has to know of it too.
+    fn weigh_down(&mut self) -> Result<(), SimError> {
+        for (i, holder) in self.loose.iter().enumerate() {
+            let Some(holder) = holder else { continue };
+            if self.scenario.objects[i].body.kind == BodyKind::Dynamic {
+                let pose = self.physics.body(self.bodies[i])?.pose;
+                for force in holder.forces(&pose).into_iter().flatten() {
+                    self.physics.add_force(self.bodies[i], force)?;
+                    self.pushes[i].push(force);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Side by side, like [`Self::float_objects`]: no object's water depends on another's.
+    fn run_loose(&mut self) -> Result<(), SimError> {
+        let (time, highest, sea) = (self.time(), self.highest_water, self.ocean.as_deref());
+        let mut work = Vec::new();
+        for (holder, id) in self.loose.iter_mut().zip(&self.bodies) {
+            let Some(holder) = holder else { continue };
+            let body = self.physics.body(*id)?;
+            work.push(move || holder.step(&body, sea, highest, time));
+        }
+        std::thread::scope(|scope| {
+            let mine = work.pop();
+            work.into_iter().for_each(|work| drop(scope.spawn(work)));
+            mine.into_iter().for_each(|mut work| work());
+        });
+        Ok(())
+    }
+
+    /// Pours water into an object with [`Object::loose`], in its own space, and returns how much it took, millilitres.
+    /// What finds no room stays with the caller.
+    pub fn pour(&mut self, object: &str, put: &eng_ocean::pieces::Put) -> u32 {
+        let holder = self.object(object).and_then(|i| self.loose[i].as_mut());
+        holder.map_or(0, |holder| holder.put(put))
     }
 
     /// Follows each ball's ideal path through the coming step, to know where it should hit.
@@ -637,6 +683,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         self.start_events()?;
         self.obey()?;
         self.push_objects()?;
+        self.weigh_down()?;
         self.float_objects()?;
         self.expect_hits()?;
         let mut balls = Vec::new();
@@ -647,6 +694,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         }
         self.physics.step()?;
         self.tick += 1;
+        self.run_loose()?;
         for i in 0..self.characters.len() {
             let person = self.physics.character(self.characters[i])?;
             let pose = |body| self.physics.body(body).ok().map(|body| body.pose);
@@ -662,6 +710,10 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
 
     fn frame(&self) -> &Frame {
         &self.frame
+    }
+
+    fn loose(&self, object: &str) -> Option<&eng_ocean::pieces::Tank> {
+        Some(&self.loose[self.object(object)?].as_ref()?.tank)
     }
 }
 

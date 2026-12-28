@@ -20,6 +20,11 @@ struct Ship {
 impl Ship {
     /// Starts `lift` metres too high, turned by `turn` (pitch and roll, degrees), and moving.
     fn new(lift: f64, turn: (f64, f64), motion: Motion) -> Self {
+        Self::balanced(lift, turn, motion, None)
+    }
+
+    /// The same with her centre of mass at height `weight`, if given, instead of where her file has it.
+    fn balanced(lift: f64, turn: (f64, f64), motion: Motion, weight: Option<f64>) -> Self {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/cooked/test_ship/test_ship.model.ron");
         let model = AssetManifest::load(&path).unwrap();
         // She is made for one drag. Here the water works on her shape, as on ships cooked without that.
@@ -29,6 +34,7 @@ impl Ship {
         let rotation = DQuat::from_rotation_x(turn.0.to_radians()) * DQuat::from_rotation_z(turn.1.to_radians());
         // She turns about her centre of mass, so that nothing else starts to move.
         let center = model.center_of_mass.unwrap();
+        let center = center.with_y(weight.unwrap_or(center.y));
         let position = DVec3::Y * (rest + lift) + center - rotation * center;
         let mut world = World::new();
         let id = world
@@ -148,4 +154,24 @@ fn swings_die_out_like_a_real_brigs() {
     let (time, held) = rolls(10.0);
     within("seconds for a roll", time, 6.0..=8.5);
     within("damping of roll", held, 0.02..=0.1);
+}
+
+/// With the ballast of the detailed ship. Nothing but her shape and weights decides whether she comes back.
+#[test]
+fn with_low_ballast_she_comes_back_from_her_side_but_can_turn_over() {
+    let from = |heel: f64| Ship::balanced(0.0, (0.0, heel), Motion::default(), Some(-0.338));
+    let (time, held) = swing("low ballast, roll from 10 degrees", from(10.0), 25.0, |b, _| roll(b));
+    within("seconds for a roll", time, 5.0..=6.5);
+    within("damping of roll", held, 0.02..=0.1);
+    let upright = |heel: f64| {
+        let mut ship = from(heel);
+        for _ in 0..(90.0 / DT) as usize {
+            ship.step(DVec3::ZERO);
+        }
+        let up = (ship.world.body(ship.id).unwrap().pose.rotation * DVec3::Y).y;
+        println!("low ballast, let go at {heel} degrees: after 90 s her mast points {up:.2} up");
+        up
+    };
+    assert!(upright(85.0) > 0.9);
+    assert!(upright(115.0) < -0.5);
 }

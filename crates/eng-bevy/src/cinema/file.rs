@@ -106,16 +106,24 @@ pub struct Corners {
 pub struct Grade {
     pub contrast: f32,
     pub saturation: f32,
+    /// What dim parts keep of their color, before `saturation`. Eyes see little color by moonlight, but do near a lamp.
+    #[serde(default = "all")]
+    pub dim_saturation: f32,
     /// Above 0 is warmer.
     pub warmth: f32,
     /// Share of the light that spreads in the lens. A wide bright sky lifts all blacks with it.
     pub glare: f32,
 }
 
+fn all() -> f32 {
+    1.0
+}
+
 impl Grade {
     fn check(&self) -> Result<(), String> {
         within("contrast", self.contrast, 0.5, 2.0)?;
         within("saturation", self.saturation, 0.0, 2.0)?;
+        within("dim_saturation", self.dim_saturation, 0.0, 1.0)?;
         within("warmth", self.warmth, -1.0, 1.0)?;
         within("glare", self.glare, 0.0, 0.5)
     }

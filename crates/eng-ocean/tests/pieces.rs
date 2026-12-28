@@ -304,3 +304,58 @@ fn cells_tell_what_a_picture_needs() {
         assert!((300..=400).contains(&deep), "{deep} of {}", waters.len());
     }
 }
+
+/// A room of 2 by 2 m whose far wall is open above `sill` cells, or at one cell in it if `hole`.
+fn beside_the_sea(sill: usize, hole: bool) -> Tank {
+    let count = [12, 14, 12];
+    let cells = Cells { count, corner: Vec3::splat(-0.2) };
+    Tank::new(Settings::default(), cells, |[x, y, z]| {
+        let open = if hole { y == 1 + sill && z == 6 } else { y > sill && z > 0 && z + 1 < count[2] };
+        if x + 1 == count[0] && open {
+            Kind::Out
+        } else if x == 0 || y == 0 || z == 0 || x + 1 == count[0] || y + 1 == count[1] || z + 1 == count[2] {
+            Kind::Wall
+        } else {
+            Kind::Free
+        }
+    })
+}
+
+/// One step beside a sea that stands so high over the floor.
+fn step_beside(tank: &mut Tank, sea: f32) -> u32 {
+    let mut came = 0;
+    for door in 0..tank.doors().len() {
+        let above = sea - tank.middle(tank.doors()[door].outside).y;
+        came += tank.stand(door, &Outside { above, speed: Vec3::ZERO, air: 0.0 }, DT);
+    }
+    tank.step(&Felt::still(DQuat::IDENTITY), DT);
+    came
+}
+
+/// The sea comes over an edge as it does over a weir: 2/3 of 0.6 h √(2 g h) for each metre. It fills the room until both
+/// stand level, through a hole too, and stays there.
+#[test]
+fn the_sea_comes_in_until_it_is_level() {
+    let mut tank = beside_the_sea(5, false);
+    let (sea, deep) = (1.4_f32, 0.4_f32);
+    let came: u32 = (0..30).map(|_| step_beside(&mut tank, sea)).sum();
+    let weir = 0.6 * 2.0 / 3.0 * deep * (2.0 * 9.81 * deep).sqrt() * 2.0 * 0.5 * 1e6;
+    let part = came as f32 / weir;
+    assert!((0.9..1.1).contains(&part), "{part} of what a weir lets in");
+    for (sill, hole) in [(5, false), (1, true)] {
+        let mut tank = beside_the_sea(sill, hole);
+        for _ in 0..5000 {
+            step_beside(&mut tank, sea);
+        }
+        let mut book = [0_i64; 2];
+        for _ in 0..600 {
+            book[0] += i64::from(step_beside(&mut tank, sea));
+            book[1] += tank.left().iter().map(|piece| i64::from(piece.amount)).sum::<i64>();
+        }
+        let depth = tank.at(Vec3::new(0.5, 0.1, 1.0)).depth;
+        assert!((depth - sea).abs() < 0.08, "it stands {depth} deep beside a sea of {sea}, {book:?} came and went");
+        // It must not be pumped round.
+        assert!(book[0] < 400_000, "{book:?}");
+        check_book(&tank, -tank.book().has(Form::Sea));
+    }
+}

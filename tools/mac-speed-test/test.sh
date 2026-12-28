@@ -9,6 +9,14 @@ mkdir -p results
 # The screen must stay on, or the window counts as hidden.
 if command -v caffeinate > /dev/null; then caffeinate -di -w $$ & fi
 
+# Files that changed since the package was made (the pictures and shapes of the ship did not). The first ones stay as *.first.
+newer=$(cd -P assets/.. 2> /dev/null && pwd)/tools/mac-speed-test/newer
+(cd "$newer" 2> /dev/null && find . -type f) | while read -r file; do
+  [ -d "out/$(dirname "$file")" ] || continue
+  [ -e "out/$file.first" ] || cp "out/$file" "out/$file.first"
+  cp "$newer/$file" "out/$file" && echo "newer: $file"
+done
+
 about() {
   echo "commit $(cat commit.txt)"
   sw_vers -productVersion
