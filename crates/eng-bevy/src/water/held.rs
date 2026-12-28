@@ -632,6 +632,7 @@ mod tests {
             flares: 0.0,
             over: 0.0,
             high: 1.0,
+            brings: Default::default(),
         };
         let sum = |blows: &[Blow]| {
             let each = |pour: Pour| pour.deep * std::f64::consts::PI / 2.0 * pour.half.x * pour.half.y;

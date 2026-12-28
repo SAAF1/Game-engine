@@ -3,7 +3,7 @@
 use eng_assets::AssetManifest;
 use eng_core::DVec3;
 use eng_ocean::{SeaState, pieces::Tank};
-use eng_sim::{Follow, Frame, Scenario, SimApi, SimError};
+use eng_sim::{Came, Follow, Frame, Scenario, SimApi, SimError};
 use std::path::Path;
 
 pub struct Shifted<S> {
@@ -54,6 +54,9 @@ impl<S: SimApi> SimApi for Shifted<S> {
     }
     fn loose(&self, object: &str) -> Option<&Tank> {
         self.sim.loose(object)
+    }
+    fn came(&self, object: &str) -> &[Came] {
+        self.sim.came(object)
     }
     fn step(&mut self) -> Result<(), SimError> {
         self.sim.step()?;
