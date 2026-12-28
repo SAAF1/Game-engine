@@ -154,9 +154,9 @@ impl Blow {
         let over = self.over.min(1.5);
         let hard = ((self.height() - self.rail - 1.0) / 4.0).clamp(0.0, 1.0) * ((inward - 0.5) / 2.5).clamp(0.0, 1.0);
         let (climbs, falls, upward, inward, lasts, much) = if over > 0.0 {
-            (0.0, self.over + BULWARK, 1.2 + over, 1.5 + 0.9 * over, 0.8 + 0.6 * over, 0.2 + 0.55 * over)
+            (0.0, self.over + BULWARK, 1.2 + over, 1.5 + 0.9 * over, 0.8 + 0.6 * over, 0.25 + 0.6 * over)
         } else if hard > 0.05 {
-            (self.rail.max(0.0), BULWARK, 2.8 + 2.2 * hard, 1.3 + 1.1 * hard, 0.6 + 0.6 * hard, 0.08 + 0.42 * hard)
+            (self.rail.max(0.0), BULWARK, 2.8 + 2.2 * hard, 1.3 + 1.1 * hard, 0.6 + 0.6 * hard, 0.15 + 0.65 * hard)
         } else {
             return None;
         };
@@ -481,14 +481,14 @@ mod tests {
 
     #[test]
     fn only_a_high_sea_or_a_hard_hit_comes_over_the_rail() {
-        let hit = |over: f64, up: f64| Blow {
+        let hit = |over: f64, force: f64| Blow {
             time: 0.0,
             place: DVec3::ZERO,
             outward: DVec2::X,
             half: 1.0,
-            force: 1.0,
+            force,
             slams: 0.0,
-            velocity: DVec3::new(3.0, up, 0.0),
+            velocity: DVec3::X * 3.0,
             rail: if over > 0.0 { 0.0 } else { 1.5 },
             flares: 0.2,
             seed: 1.0,
@@ -498,15 +498,15 @@ mod tests {
             over,
         };
         let calm = DVec2::ZERO;
-        assert_eq!(hit(0.0, 1.0).comes(calm), None);
-        let (hard, high) = (hit(0.0, 14.0).comes(calm).unwrap(), hit(0.8, 1.0).comes(calm).unwrap());
+        assert_eq!(hit(0.0, 0.5).comes(calm), None);
+        let (hard, high) = (hit(0.0, 3.5).comes(calm).unwrap(), hit(0.8, 1.0).comes(calm).unwrap());
         assert!(hard.after > 0.0 && high.after == 0.0, "only what starts below the rail has to climb");
         for comes in [hard, high] {
             // It is down on the planks when its flight ends.
             let fell = comes.upward * comes.flight - GRAVITY * comes.flight.powi(2) / 2.0;
             assert!((fell + comes.falls).abs() < 1e-9 && comes.lands() > 0.5, "{comes:?}");
         }
-        assert!(hit(0.0, 14.0).comes(DVec2::X * 20.0).is_none(), "the wind takes it away from her");
+        assert!(hit(0.0, 3.5).comes(DVec2::X * 20.0).is_none(), "the wind takes it away from her");
     }
 
     /// Drops without a way to go would have no place in the picture either.

@@ -843,8 +843,13 @@ mod tests {
         assert_eq!(deep(1.0, onto_her), None);
         assert_eq!(deep(hard, -onto_her), None, "the wind took it away");
         // Far more if the sea itself comes over the rail. It lands inside of it and goes on.
-        let sea = pour(&Blow { over: 0.5, ..blow(2.0) }, DVec2::ZERO, DVec2::new(0.0, 1.0)).unwrap();
-        assert!(sea.deep > 0.3 && sea.speed.x < -2.0 && sea.middle == DVec2::new(1.8, -5.0), "{sea:?}");
+        let high = Blow { over: 0.5, ..blow(2.0) };
+        let sea = pour(&high, DVec2::ZERO, DVec2::new(0.0, 1.0)).unwrap();
+        // Where and when its body is down on the planks.
+        let comes = high.comes(DVec2::ZERO).unwrap();
+        assert_eq!(sea.middle, DVec2::new(3.0 - comes.lands(), -5.0));
+        assert_eq!((sea.time, sea.lasts), (high.time + comes.flight, comes.lasts));
+        assert!(sea.deep > 0.3 && sea.speed.x < -2.0 && (0.5..2.5).contains(&sea.middle.x), "{sea:?}");
     }
 
     #[test]

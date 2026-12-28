@@ -422,13 +422,13 @@ fn pour(blow: &Blow, wind: DVec2, ship: &Pose, now: f64, origin: &Origin) -> Opt
     let outward = ship.rotation * DVec3::new(blow.faces.x, 0.0, blow.faces.y);
     Some(Strike {
         place: to_render(ship.point_to_world(DVec3::new(edge.x, blow.stood + blow.rail.max(0.0), edge.y)), origin),
-        size: (0.8 + 1.0 * much) as f32,
+        size: (0.8 + 0.7 * much) as f32,
         ago: ago as f32,
         radius: comes.inward as f32,
         seed: blow.seed.rem_euclid(4093.0) as f32,
         slender: comes.lasts as f32,
         height: (comes.upward.powi(2) / (2.0 * GRAVITY)) as f32,
-        share: (0.3 + 0.8 * much).min(0.8) as f32,
+        share: (0.35 + 0.8 * much).min(0.9) as f32,
         half: comes.half as f32,
         outward: DVec2::new(outward.x, outward.z).normalize_or(blow.outward).as_vec2(),
         push: Vec2::new(comes.after as f32, 0.0),

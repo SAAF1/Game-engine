@@ -577,15 +577,17 @@ fn strands(p: vec3<f32>, far: vec2<f32>) -> vec3<f32> {
 fn poured(in: Drop, to_eye: vec3<f32>, across: vec3<f32>, down: vec3<f32>, pixel: f32) -> Skin {
     let p = vec3(in.uv.xy, in.right.z * 1.7);
     let far = vec2(smoothstep(0.04, 0.14, pixel), smoothstep(0.015, 0.05, pixel));
+    let last = smoothstep(0.5, 1.0, in.uv.w);
     let sums = vec3(0.4, 0.35, 0.25);
-    let here = strands(p, far);
+    // What comes last is no longer pulled out by what falls before it: lumps and crumbs, not strands.
+    let crumbs = vec3(p.x * 0.8, p.y * mix(1.0, 2.6, last), p.z);
+    let here = mix(strands(p, far), strands(crumbs.yxz, far), last);
     let high = dot(here, sums);
     let water = saturate(0.5 + 1.9 * (high - 0.5));
     let age = in.state.x;
     // Torn at both ends, where it began and where it stops, and in holes on its way down.
     let ends = smoothstep(0.55, 1.0, abs(2.0 * in.uv.z - 1.0));
     let first = 1.0 - smoothstep(0.0, 0.3, in.uv.w);
-    let last = smoothstep(0.6, 1.0, in.uv.w);
     let outside = smoothstep(-0.7, -1.1, age * in.right.x);
     let tears = -0.05 + 0.42 * smoothstep(0.1, 1.0, age) + 0.6 * ends + 0.45 * first + 0.6 * last + 0.7 * outside;
     // Fine drops along the edges, so they end softly.
@@ -600,7 +602,7 @@ fn poured(in: Drop, to_eye: vec3<f32>, across: vec3<f32>, down: vec3<f32>, pixel
     let slope = vec2(dot(strands(p + vec3(step_far, 0.0, 0.0), far), sums), dot(strands(p + vec3(0.0, step_far, 0.0), far), sums)) - high;
     let aside = normalize(cross(flat_one, in.up) + 1e-5);
     let side = aside * select(-1.0, 1.0, dot(aside, vec3(in.out_of.z, 0.0, -in.out_of.x)) > 0.0);
-    let bumps = clamp(slope * 0.16 / step_far, vec2(-1.5), vec2(1.5));
+    let bumps = clamp((1.0 - last) * slope * 0.16 / step_far, vec2(-1.5), vec2(1.5));
     let normal = normalize(flat_one - side * bumps.x - in.up * bumps.y);
     let deep = 1.0 - pow(0.35, 1.0 / max(abs(dot(normal, to_eye)), 0.2));
 

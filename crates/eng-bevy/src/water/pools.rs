@@ -32,7 +32,7 @@ const _: () = assert!(HIDDEN + EVERY + FADES + FLIGHT < DRY);
 const AHEAD: usize = 2;
 /// Planks and what stands on them slow running water down, each second by so much, and a thin layer more: by this for
 /// each m/s and metre of depth.
-const SLOWS: f32 = 0.22;
+const SLOWS: f32 = 0.45;
 const RUBS: f32 = 0.05;
 /// What the ship's own moves add to its weight at most, as a part of that, and the steepest it then seems to stand.
 const SHOVES: f64 = 0.7;
@@ -50,9 +50,9 @@ const FASTEST: f32 = 4.0;
 /// Shallower than this it is only wet, metres.
 const WET: f32 = 0.004;
 /// Seconds until most of the foam is gone from water that has come to rest.
-const CLEARS: f32 = 1.1;
+const CLEARS: f32 = 1.2;
 /// Water that runs faster than this goes on foaming, m/s.
-const FOAMS: f32 = 1.3;
+const FOAMS: f32 = 1.1;
 /// Steps between two states that are kept to go back to. Hits of the last half second can still change a little.
 const KEPT: u32 = 8;
 /// Higher than the deck around it by this, it is something that stands there, metres.
