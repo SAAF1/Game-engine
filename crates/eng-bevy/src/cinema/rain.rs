@@ -556,7 +556,7 @@ fn prepare(
         let mut layouts = vec![layout.clone()];
         layouts.extend(toned.into_iter().flat_map(|_| [default(), last::layout()]));
         let mut targets = vec![Some(ColorTargetState {
-            format: toned.map_or(format, Toned::format),
+            format,
             blend: Some(BlendState::ALPHA_BLENDING),
             write_mask: ColorWrites::COLOR,
         })];

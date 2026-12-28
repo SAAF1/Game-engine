@@ -3,7 +3,7 @@
 //! mistaken for detail.
 
 use super::{
-    join::{Histories, Joining},
+    join::Joining,
     last::{LastSteps, Toned},
 };
 use crate::scene::CurrentFrame;
@@ -136,22 +136,13 @@ fn prepare(
     }
 }
 
-type FinishedView = (
-    &'static ViewTarget,
-    &'static FinishPipeline,
-    &'static DynamicUniformIndex<FinishTerms>,
-    Has<ViewUpscalingPipeline>,
-    Option<&'static Histories>,
-);
-
 fn draw(
-    view: ViewQuery<FinishedView>,
+    view: ViewQuery<(&ViewTarget, &FinishPipeline, &DynamicUniformIndex<FinishTerms>, Has<ViewUpscalingPipeline>)>,
     pipelines: Res<PipelineCache>,
     terms: Res<ComponentUniforms<FinishTerms>>,
     mut ctx: RenderContext,
 ) {
-    let (target, finish, index, copied, joined) = view.into_inner();
-    let joined = joined.and_then(Histories::toned);
+    let (target, finish, index, copied) = view.into_inner();
     let (Some(pipeline), Some(terms)) = (pipelines.get_render_pipeline(finish.id), terms.binding()) else { return };
     let (picture, attachment) = if finish.to_screen {
         // It was only just made, and the copy would write over it.
@@ -160,12 +151,12 @@ fn draw(
         }
         // A screen that nothing was drawn on shows whatever was in its memory.
         let Some(screen) = target.out_texture_color_attachment(Some(LinearRgba::BLACK)) else { return };
-        (joined.unwrap_or(target.main_texture_view()), screen)
+        (target.main_texture_view(), screen)
     } else {
         let picture = target.post_process_write();
         let ops = Operations::default();
         (
-            joined.unwrap_or(picture.source),
+            picture.source,
             RenderPassColorAttachment { view: picture.destination, depth_slice: None, resolve_target: None, ops },
         )
     };
