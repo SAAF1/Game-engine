@@ -1,7 +1,5 @@
-job 51-bigger-ships
-commit 5fa88682d50219918ce96e17983721e92b911ed9
-note What ships of Victory's size with their own files and 800 men each cost. First today's battle, to compare. In the last part, please also note whether the men move in slow motion.
-scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
-scenarios/battle_four_ships.scenario.ron --own-models --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
-scenarios/battle_four_ships.scenario.ron --stretch 1.78 --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
-scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
+job 52-loose-water-processor
+commit cfef82e3873ea1aa4ec2e895070c074b024b82af
+note The most important test of the night: can the processor move loose water fast enough? No window, no graphics card, about a minute. Please let nothing else heavy run, and copy the whole table with the check numbers at the end of each line. We expect 46333aed01291824 and d0715cfa8e6083e1 (0.2 m), 0464bb4d17383930 and a77da876e8a2012d (0.25 m); different ones are a finding, not a fault of yours. The larger ships come again after this, repaired.
+scenarios/battle_four_ships.scenario.ron --size 2560x1440 --minutes 2 --mac-test y
+scenarios/battle_four_ships.scenario.ron --size 2560x1440 --minutes 2 --mac-test y
