@@ -62,6 +62,8 @@ pub struct CaptureSettings {
     pub share: f32,
     /// See [`SeaWork::rays`].
     pub sea_rays: bool,
+    /// See [`SeaWork::coarse_shore`].
+    pub coarse_shore: bool,
     /// See [`crate::one_sky`].
     pub many_skies: bool,
     /// See [`crate::sort_lamps`].
@@ -96,6 +98,7 @@ impl Default for CaptureSettings {
             mirror: false,
             share: 1.0,
             sea_rays: false,
+            coarse_shore: false,
             many_skies: false,
             no_card_clusters: false,
             overhead: OverheadLight::default(),
@@ -359,7 +362,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         .insert_resource(DrawnShare(settings.share))
         .insert_resource(settings.overhead)
         .insert_resource(OneLastStep(settings.one_last_step))
-        .insert_resource(SeaWork { rays: settings.sea_rays, ..default() })
+        .insert_resource(SeaWork { rays: settings.sea_rays, coarse_shore: settings.coarse_shore, ..default() })
         .insert_resource(CurrentFrame(sim.frame().clone()))
         .insert_resource(Director {
             // The lead-up to a picture may start before the picture before it was taken.

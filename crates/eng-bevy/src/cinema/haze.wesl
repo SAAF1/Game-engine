@@ -11,6 +11,8 @@ struct Haze {
     /// Where Bevy's (0, 0, 0) lies in the mist, in metres.
     mist_origin: vec3<f32>,
     low_clouds: f32,
+    /// Less cover than this isn't drawn.
+    least: f32,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -98,13 +100,21 @@ fn billows(way: vec2<f32>, up: f32, row: f32, stretch: f32) -> f32 {
     return 0.5 + 1.45 * (mean - 0.5);
 }
 
+/// The low clouds end here, see [`steepness`].
+const HIGHEST: f32 = 0.26;
+
+/// The tangent of the angle above the horizon.
+fn steepness(away: vec3<f32>) -> f32 {
+    return away.y / max(length(away.xz), 1e-4);
+}
+
 /// Small clouds with flat feet, painted on the sky in rows that get closer and smaller toward the horizon: their color, times
-/// how much of the sky they cover, and that.
-fn low_clouds(away: vec3<f32>) -> vec4<f32> {
+/// how much of the sky they cover, and that. `low_sky` is the light of [`horizon`].
+fn low_clouds(away: vec3<f32>, low_sky: vec3<f32>) -> vec4<f32> {
     const FIRST: f32 = 0.028;
     let level = length(away.xz);
-    let steep = away.y / max(level, 1e-4);
-    if terms.low_clouds <= 0.0 || steep < FIRST || steep > 0.26 {
+    let steep = steepness(away);
+    if terms.low_clouds <= 0.0 || steep < FIRST || steep > HIGHEST {
         return vec4(0.0);
     }
     let way = away.xz / level;
@@ -126,16 +136,18 @@ fn low_clouds(away: vec3<f32>) -> vec4<f32> {
     let side = vec2(-way.y, way.x);
     let nearer = normalize(way + 0.012 * clamp(3.0 * dot(side, terms.air.sun.xz), -1.0, 1.0) * side);
     let bright = smoothstep(0.0, 1.0, 0.5 + 2.8 * (billow - billows(nearer, up + 0.12, row, stretch)) + (up - 0.3) - 0.8 * thick);
-    let color = horizon(away) * mix(vec3(0.52, 0.55, 0.68), vec3(2.6, 1.95, 1.3), bright);
-    let covers = 0.92 * smoothstep(0.0, 0.13, thick) * smoothstep(0.01, 0.06, steep) * (1.0 - smoothstep(0.17, 0.26, steep));
+    let color = low_sky * mix(vec3(0.52, 0.55, 0.68), vec3(2.6, 1.95, 1.3), bright);
+    let covers = 0.92 * smoothstep(0.0, 0.13, thick) * smoothstep(0.01, 0.06, steep) * (1.0 - smoothstep(0.17, HIGHEST, steep));
     return vec4(color * covers, covers);
 }
 
-/// Mist over the haze behind it.
-fn with_mist(haze: vec3<f32>, amount: f32, away: vec3<f32>) -> vec4<f32> {
-    let through = through_mist(away);
+/// Mist over the haze behind it. `through` is what [`through_mist`] says, and `low_sky` the light of [`horizon`].
+fn with_mist(haze: vec3<f32>, amount: f32, away: vec3<f32>, through: f32, low_sky: vec3<f32>) -> vec4<f32> {
+    if through == 1.0 {
+        return vec4(haze, amount);
+    }
     let covered = 1.0 - (1.0 - amount) * through;
-    let mist = horizon(away) + sunlit(terms.air, normalize(away)) * view.exposure;
+    let mist = low_sky + sunlit(terms.air, normalize(away)) * view.exposure;
     return vec4((haze * amount * through + mist * (1.0 - through)) / max(covered, 1e-6), covered);
 }
 
@@ -149,14 +161,25 @@ fn haze(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         // As far down as up: below the horizon, looking into a wave's trough, there is no bright sky to blend into.
         let low = away.y / terms.air.band;
         let covered = exp(-low * low) * (1.0 - light_left(terms.air, vec3(20000.0, 0.0, 0.0)));
-        let front = with_mist(horizon(away), covered, away * 20000.0);
-        let behind = low_clouds(away) * (1.0 - front.a);
+        let through = through_mist(away * 20000.0);
+        // Most of the sky: nothing to blend.
+        if covered < terms.least && through == 1.0 && (terms.low_clouds <= 0.0 || steepness(away) > HIGHEST) {
+            discard;
+        }
+        let low_sky = horizon(away);
+        let front = with_mist(low_sky, covered, away * 20000.0, through, low_sky);
+        let behind = low_clouds(away, low_sky) * (1.0 - front.a);
         let all = front.a + behind.a;
         return vec4((front.rgb * front.a + behind.rgb) / max(all, 1e-6), all);
     }
     let away = from_eye(spot(in.uv), distance_code);
     let left = light_left(terms.air, away);
+    let through = through_mist(away);
+    if 1.0 - left < terms.least && through == 1.0 {
+        discard;
+    }
+    let low_sky = horizon(away);
     // The sky behind has the sunlight already, so at the far end only its own color is left.
-    let color = horizon(away) + sunlit(terms.air, normalize(away)) * view.exposure * left;
-    return with_mist(color, 1.0 - left, away);
+    let color = low_sky + sunlit(terms.air, normalize(away)) * view.exposure * left;
+    return with_mist(color, 1.0 - left, away, through, low_sky);
 }

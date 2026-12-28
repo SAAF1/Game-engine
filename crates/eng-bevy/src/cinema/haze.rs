@@ -58,6 +58,8 @@ pub struct Haze {
     pub mist: f32,
     /// Small clouds low over the horizon, from 0 to 1. 0 costs nothing.
     pub low_clouds: f32,
+    /// Works it out for every pixel, also where there is too little to see. Only to measure what leaving those out saves.
+    pub everywhere: bool,
 }
 
 /// How haze thickens with the distance. All zeros is clear air. The same as in `air.wesl`.
@@ -94,7 +96,12 @@ pub struct HazeTerms {
     /// Where Bevy's (0, 0, 0) lies in the mist, in metres, see [`mist_origin`].
     mist_origin: Vec3,
     low_clouds: f32,
+    least: f32,
 }
+
+/// Less cover than this isn't drawn. The brightest haze over pure black is half a step out of 255 then. It spares most of
+/// the sky, and everything nearer than about a twenty-fifth of the visibility.
+const LEAST: f32 = 2e-4;
 
 #[derive(Component)]
 pub struct HazeSky(AssetId<Image>);
@@ -180,6 +187,7 @@ fn extract(
             mist: haze.mist,
             mist_origin,
             low_clouds: haze.low_clouds,
+            least: if haze.everywhere { -1.0 } else { LEAST },
         };
         commands.entity(entity).insert((terms, HazeSky(haze.sky.id())));
     }

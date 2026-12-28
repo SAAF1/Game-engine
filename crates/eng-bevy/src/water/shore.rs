@@ -11,7 +11,12 @@ use crate::{
     scene::{Origin, SceneData, to_render},
     shapes,
 };
-use bevy::{mesh::Indices, prelude::*, render::render_resource::ShaderType};
+use bevy::{
+    camera::primitives::{Aabb, Frustum},
+    mesh::Indices,
+    prelude::*,
+    render::render_resource::ShaderType,
+};
 use eng_core::{DVec3, Pose};
 use eng_physics::{BodyKind, Layer, Shape};
 use eng_sim::Object;
@@ -89,6 +94,22 @@ pub fn ground(data: &SceneData) -> Vec<(String, Pose)> {
 impl ShoreTerm {
     pub fn exists(&self) -> bool {
         self.size != UVec2::ZERO
+    }
+
+    /// None of the shore's own waves, or what runs up the beach, gets higher over the sea's middle level.
+    pub fn highest(&self) -> f32 {
+        0.2 + 2.0 * self.height
+    }
+
+    /// Whether any place the ground could show through may be in the picture.
+    pub fn in_view(&self, level: f32, frustum: &Frustum) -> bool {
+        let half = 0.5 * self.size.as_vec2() / self.nodes_per_metre;
+        let middle = self.low + half;
+        // No wave of the shore's own carries water further than this.
+        let more = 5.0 + self.highest();
+        let half_extents = Vec3::new(half.x + more, more, half.y + more).into();
+        let space = Aabb { center: Vec3::new(middle.x, level, middle.y).into(), half_extents };
+        self.exists() && frustum.intersects_obb_identity(&space)
     }
 }
 

@@ -100,6 +100,61 @@ fn no_wall_of_water_stands_on_the_beach() {
     assert!(problems.is_empty(), "{problems:?}");
 }
 
+/// Two parts draw the water: one where the ground can show through, and one for all of the rest. No pixel may be empty
+/// where they meet, and the rest has to be the simulation's water, as far from land.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn deep_water_at_a_shore_is_the_simulated_water() {
+    let _alone = alone();
+    let mut problems = Vec::new();
+    for speed in [5.0, 20.0] {
+        let sea = windy(speed);
+        let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+        let deep = super::super::shore::parts(Swell::new(&sea).significant).x as f64 + 0.5;
+        let mut studio = studio(&sea);
+        for (eye, fov_deg) in [
+            (DVec3::new(-20.0, 9.0, 4.0), 50.0),
+            (DVec3::new(6.0, 3.0, 0.0), 50.0),
+            (DVec3::new(-70.0, 14.0, 60.0), 60.0),
+            (DVec3::new(12.0, 6.0, 20.0), 5.0),
+        ] {
+            let fov = f64::to_radians(fov_deg);
+            for time in [30.0, 47.3] {
+                // At the place where the two meet.
+                let look = (DVec3::new(-deep / SLOPE, 0.0, 0.0) - eye).as_vec3();
+                studio.aim(DVec3::ZERO, eye, look, fov, time);
+                let picture = studio.shoot(WaterChecks { show_depth: true, ..default() });
+                let turn = Transform::default().looking_to(look, Vec3::Y).rotation.as_dquat();
+                let half = (fov / 2.0).tan();
+                let gaps = (picture.empty.iter().enumerate())
+                    .filter(|(i, empty)| {
+                        let (x, y) = ((*i as u32 % WIDTH) as f64 + 0.5, (*i as u32 / WIDTH) as f64 + 0.5);
+                        let right = (x / WIDTH as f64 * 2.0 - 1.0) * half * WIDTH as f64 / HEIGHT as f64;
+                        let ray = turn * DVec3::new(right, (1.0 - y / HEIGHT as f64 * 2.0) * half, -1.0).normalize();
+                        // Dry land is no gap: only what lies below the sea's middle level, or all where no beach is.
+                        let to_beach = (beach(eye) - eye.y) / (ray.y - SLOPE * ray.x);
+                        let covered = to_beach < 0.0 || beach(eye + ray * to_beach) < -0.05;
+                        **empty && ray.y < -0.002 && covered
+                    })
+                    .count();
+                let e = errors(&picture.water, &ocean, time, eye, fov, |p| beach(p) < -deep);
+                println!(
+                    "{speed} m/s from {eye:.0}, lens {fov_deg}, {time} s: {gaps} gaps, {} pixels of deep water off by \
+                     at most {:.3} m, {:.0}% of what gate 5 allows",
+                    e.count,
+                    e.metres,
+                    100.0 * e.used_up
+                );
+                assert!(e.count > 5_000, "too little deep water");
+                if gaps > 0 || e.used_up > 1.0 {
+                    problems.push((speed, eye, fov_deg, time, gaps, e.used_up));
+                }
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{problems:?}");
+}
+
 /// Seen from the beach, a sheet of heights is ever nearer the lower one looks. Under a wave that curls over it is
 /// further away again.
 #[test]
