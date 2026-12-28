@@ -200,6 +200,37 @@ impl Floor {
         })
     }
 
+    /// For each node, how many nodes it is along either axis, whichever is more, to a cell where water is shallower than
+    /// `deep`. Four to a vector. The shader's `far_from_shore` looks here.
+    pub fn far_from(&self, deep: f32) -> Vec<Vec4> {
+        let (wide, high) = (self.size.x as usize, self.size.y as usize);
+        // Further than any two nodes are apart.
+        let mut away = vec![2.0 * (wide + high) as f32; wide * high];
+        // A hair deeper, because the shader's numbers are rounded.
+        for (from, to) in self.cells(-deep - 0.01, f32::MAX) {
+            let [from, to] = [from, to].map(|at| (at / self.cell).round().as_uvec2());
+            for (x, z) in [(from.x, from.y), (to.x, from.y), (from.x, to.y), (to.x, to.y)] {
+                away[z as usize * wide + x as usize] = 0.0;
+            }
+        }
+        // Forwards and backwards once each is exact for steps to all eight neighbours.
+        for back in [false, true] {
+            for n in 0..wide * high {
+                let n = if back { wide * high - 1 - n } else { n };
+                let (x, z) = ((n % wide) as i64, (n / wide) as i64);
+                let side = if back { 1 } else { -1 };
+                for (i, j) in [(-1, side), (0, side), (1, side), (side, 0)] {
+                    let (x, z) = (x + i, z + j);
+                    if x >= 0 && z >= 0 && x < wide as i64 && z < high as i64 {
+                        away[n] = away[n].min(away[z as usize * wide + x as usize] + 1.0);
+                    }
+                }
+            }
+        }
+        let four = |four: &[f32]| Vec4::from_array(std::array::from_fn(|i| four.get(i).copied().unwrap_or(0.0)));
+        away.chunks(4).map(four).collect()
+    }
+
     /// `first` is where the nodes start in the buffer.
     pub fn term(&self, first: u32, swell: &Swell, origin: &Origin, time: f64) -> ShoreTerm {
         let main = swell.main;
@@ -449,6 +480,23 @@ pub mod tests {
         assert!(coast * 9.0 < 0.35 && coast < 0.1 * nodes);
         let ashore = floor.nodes.iter().zip(&floor.coast).filter(|(n, _)| (-1.0..1.0).contains(&n.x));
         assert!(ashore.clone().count() > 1000 && ashore.into_iter().all(|(_, way)| way.x > 0.6));
+    }
+
+    /// Against looking at every pair of a node and a cell.
+    #[test]
+    fn nodes_know_how_far_shallow_water_is() {
+        let floor = beach();
+        let far = floor.far_from(4.5);
+        let shallow: Vec<_> = floor.cells(-4.51, f32::MAX).map(|(a, b)| [a / floor.cell, b / floor.cell]).collect();
+        let mut furthest = 0.0f32;
+        for i in (0..floor.nodes.len()).step_by(37) {
+            let at = UVec2::new(i as u32 % floor.size.x, i as u32 / floor.size.x).as_vec2();
+            let to = |[a, b]: &[Vec2; 2]| (*a - at).max(at - *b).max(Vec2::ZERO).max_element().round();
+            let nearest = shallow.iter().map(to).fold(f32::MAX, f32::min);
+            assert_eq!(far[i / 4][i % 4], nearest, "at {at}");
+            furthest = furthest.max(nearest);
+        }
+        assert!(furthest > 5.0, "{furthest}");
     }
 
     #[test]

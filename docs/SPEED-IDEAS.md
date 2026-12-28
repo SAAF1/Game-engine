@@ -451,12 +451,18 @@ Goal: 16.7 ms, all 400 men, 2560×1440, best quality. Now **22.4** ([job 53, par
 
 What goes away with a part left out: the sea 5.3 (waves alone about 3), all men 3.1, rain, haze and glow about 0.7 each. The main thread runs beside the card, so it only counts once the card gets below 15.
 
-**Three savings that keep the picture. Not yet timed on the Mac;** `--mac-test r` takes each back and then all three. A card remembers the last few points it worked out, and a triangle that shares them is cheaper:
+**Three savings that keep the picture. Not yet timed on the Mac;** `--mac-test r` takes each back and then all, with the beach's two below. A card remembers the last few points it worked out, and a triangle that shares them is cheaper:
 1. **The sea's triangles in strips of 8**, not in whole rings of 600 and more. Counted with a memory of 16 points: each is worked out 1.1 times, not twice.
 2. **No waves for the sea mesh's spare corners.** The mesh grows in steps, so it has up to 1.2 times too many each way.
 3. **Triangles of models in a better order** (`reuse.rs`, done while loading). The points of the sailor's face were worked out 4.2 times each, now 1.3. The ship keeps its own order: it would save little, and other drops would fall from it.
 
 Checked here at 30 s from three cameras: old and new differ only where two runs of the old one do, in the moving sea.
+
+**Two more for water near a beach.** In `target_storm` that water costs 8.7 ms ([job 49, part 3](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/49-does-it-stay-fast)), only 4.3 of it color. The open sea already has a program of its own without any shore, in the same picture (saves 1.9). What was left:
+1. **The depth pass drew the beach's water only to leave out each of its pixels,** with all of its waves. Now those triangles end at their corners.
+2. **Every point of the whole sea looked for shallow water around it, seven times.** Now each spot of the sea floor's map knows how far shallow water is, so most points look once.
+
+**Wet places: nothing left to win by looking at fewer.** Each pixel already asks only the places in its own box of the ship (16×4×16). Asking all of them costs 0.6 ms more at most. The 1.1 to 2 ms that go away without wet places are the look of wet wood itself: film, puddles, gloss, mirror.
 
 **Where it stands, 2026-12-28.** Everything joined ([job 37](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/37-everything-joined), [job 38](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/38-newest-foam-and-full-screen)), best quality, whole picture. 60 a second needs 16.7 ms.
 

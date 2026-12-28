@@ -154,6 +154,10 @@ pub struct SeaWork {
     pub whole_rings: bool,
     /// Waves are added up also for the mesh's spare corners, which lie past the last ring or spoke that is used.
     pub spare_corners: bool,
+    /// Where the ground shows through the water, the mesh is drawn in the depth pass too, which leaves out all of it.
+    pub beach_twice: bool,
+    /// Every corner of the mesh looks for shallow water around it, instead of only those near some.
+    pub shore_everywhere: bool,
     /// What isn't worked out for the water's pixels, as bits of [`SeaPiece`].
     pub without: u32,
 }
@@ -720,15 +724,16 @@ fn spawn(
             }
         }
     }
+    let swell = Swell::new(sea);
     let floor = Floor::new(&data).map(|floor| {
         let first = interiors.len() as u32;
         interiors.extend(floor.packed());
+        interiors.extend(floor.far_from(shore::parts(swell.significant).x));
         (floor, first)
     });
     if interiors.is_empty() {
         interiors.push(Vec4::ZERO); // The GPU refuses an empty buffer.
     }
-    let swell = Swell::new(sea);
     let ocean = || -> Box<dyn WaterSurface> {
         match GerstnerOcean::new(sea.clone()) {
             Ok(ocean) => Box::new(ocean),
@@ -975,7 +980,9 @@ fn update(
                 &terms.patches[..terms.patch_count as usize],
             );
             (view_grid.place.corners, view_grid.corners) = (corners, Arc::new(rings));
-            view_grid.place.corners.spare = work.spare_corners as u32;
+            let corners = &mut view_grid.place.corners;
+            corners.spare = work.spare_corners as u32;
+            (corners.twice, corners.searched) = (work.beach_twice as u32, work.shore_everywhere as u32);
         }
         let eye = view.eye.as_dvec3() + origin.0;
         let water = prepared.ocean.sample(eye.x, eye.z, frame.0.time).height;
