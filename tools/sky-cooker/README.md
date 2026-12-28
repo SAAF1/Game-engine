@@ -23,5 +23,6 @@ For each sky it writes to `assets/skies/`:
 - **Below the horizon** it paints the sea, which lights ships from below. The lowest degrees become haze, because the scans have
   painted-in streaks there.
 - **BC6H** works on Macs, Windows and Linux computers, not on phones.
+- **A night is computed,** not scanned: `night: (..)` in `skies.ron` in place of a `source` gives moon, clouds and stars (`src/night.rs`).
 - **To add a sky:** choose one from Poly Haven whose name ends in `puresky`, add it to `skies.ron` and to
   [`assets/CREDITS.md`](../../assets/CREDITS.md), and cook it. Keep files under 10 MB.

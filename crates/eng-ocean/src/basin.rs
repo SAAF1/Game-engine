@@ -5,8 +5,10 @@
 //! else about it. [`Held`] is all that whoever draws the water, or floats something in it, needs to know.
 
 mod flow;
+mod trade;
 
 pub use flow::{Basin, Book, Felt, Opening, Outside};
+pub use trade::{Holder, Spills};
 
 use serde::{Deserialize, Serialize};
 

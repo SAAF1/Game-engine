@@ -14,6 +14,8 @@ import bevy_pbr::render::{
     view_transformations::position_world_to_clip,
 };
 import super::splash::{left_by, Left, Mark};
+@if(!PREPASS_PIPELINE)
+import super::lamplight::lamp_glints;
 import super::breaker::{boil, topple, Curl, LIP, NO_CURL};
 import super::swash::{between, climb_of, climbed, early, faces, filled_at, noise_at, random, size_of, unpacked, Bed, RISING, ShoreTerm};
 @if(PREPASS_PIPELINE)
@@ -281,6 +283,10 @@ fn vertex(in: Vertex) -> Varyings {
                 return out;
             }
         } else {
+            @if(ONLY_SHORE && SEA_NO_BEACH) {
+                out.position = NOWHERE;
+                return out;
+            }
             @if(ONLY_SHORE)
             if !shore_beside(u32(in.position.z), u32(in.position.x)) {
                 out.position = NOWHERE;
@@ -292,11 +298,6 @@ fn vertex(in: Vertex) -> Varyings {
         out.rest = here.rest;
         out.share = here.share;
         out.position = position_world_to_clip(out.world);
-        @if(SEA_NO_FAR) {
-            if distance(here.world.xz, view.world_position.xz) > 1500.0 {
-                out.position = vec4(2.0, 2.0, 2.0, 1.0);
-            }
-        }
         @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
         out.before = here.before;
         return out;
@@ -1436,22 +1437,27 @@ struct Mixed {
     crest: f32,
 }
 
+@if(GRID)
+fn mixed_pair(share: vec4<f32>, one: u32, two: u32, three: u32, four: u32) -> vec2<f32> {
+    return share.x * unpack2x16float(one) + share.y * unpack2x16float(two) + share.z * unpack2x16float(three)
+        + share.w * unpack2x16float(four);
+}
+
 /// What is mixed evenly between the four points around a hit.
 @if(GRID)
 fn mix_points(hit: Hit) -> Mixed {
     let near = ring_water(hit.ring, hit.turn);
     let far = ring_water(hit.ring + 1u, hit.turn);
     let share = vec4((1.0 - hit.between) * vec2(1.0 - near.between, near.between), hit.between * vec2(1.0 - far.between, far.between));
-    let at = array(near.a, near.b, far.a, far.b);
+    // One after another, not looked up in a list: a graphics card can put aside slow memory for that.
+    let one = points[near.a];
+    let two = points[near.b];
+    let three = points[far.a];
+    let four = points[far.b];
     var out = Mixed(vec2(0.0), vec2(0.0), 0.0, 0.0);
-    var looks = vec2(0.0);
-    for (var i = 0u; i < 4u; i++) {
-        var place = at;
-        let point = points[place[i]];
-        out.moved += share[i] * unpack2x16float(point.moved);
-        out.slope += share[i] * unpack2x16float(point.slope);
-        looks += share[i] * unpack2x16float(point.looks);
-    }
+    out.moved = mixed_pair(share, one.moved, two.moved, three.moved, four.moved);
+    out.slope = mixed_pair(share, one.slope, two.slope, three.slope, four.slope);
+    let looks = mixed_pair(share, one.looks, two.looks, three.looks, four.looks);
     out.hidden = looks.x;
     out.crest = looks.y;
     return out;
@@ -2880,6 +2886,8 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     var light = apply_pbr_lighting(pbr);
     @if(SEA_NO_LIGHT)
     var light = vec4(pbr.material.base_color.rgb * view.exposure * 1000.0, 1.0);
+    @if(!SEA_NO_LIGHT)
+    light += vec4(lamp_glints(pbr) * (view.exposure * (1.0 - bubbles) * open), 0.0);
     let edge = pow(1.0 - saturate(dot(pbr.N, to_eye)), 5.0);
     light += vec4(ship.rgb * share * water.open, 0.0);
     @if(!SEA_NO_GLINTS)

@@ -105,6 +105,7 @@ fn light(name: &str) -> Result<Light, String> {
         "morning" => Light::Morning,
         "sunset" => Light::Sunset,
         "overcast" => Light::Overcast,
-        _ => return Err("expected noon, morning, sunset or overcast".into()),
+        "night" => Light::Night,
+        _ => return Err("expected noon, morning, sunset, overcast or night".into()),
     })
 }

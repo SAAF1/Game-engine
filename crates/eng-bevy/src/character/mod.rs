@@ -67,6 +67,11 @@ struct Made {
     lines: HashSet<AssetId<Mesh>>,
 }
 
+/// Loads what reads a scene's lamps, for shaders outside this module. They must not depend on people being drawn too.
+pub(crate) fn load_lamps(app: &mut App) {
+    bevy::shader::load_shader_library!(app, "common.wesl");
+}
+
 impl Plugin for CharacterPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "common.wesl");
