@@ -1,5 +1,4 @@
-job 57-the-ride-with-the-new-ship
-commit 0f3e3500a88f5a75f32b01eefbbceb1dd23d0023
-note Correction: in job 55 the ship still had her old file, so that was not the new ride. test.sh now brings the new file (out/detailed_ship/detailed_ship.model.ron, the first one stays beside it as .first; the pictures are unchanged). Please check that run-1.log says "newer: ./detailed_ship/detailed_ship.model.ron". Part 1: light wind, as in jobs 53 and 55. Part 2: storm. Again, please note m3 on deck with each time, and one picture of each after about 2 minutes: does she sit well in the water?
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test u
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test u
+job 58-where-a-storm-costs
+commit 7a5c7991589750767da01a8364f0aa8d8268cb15
+note One ship in a storm still takes 23 ms, and between 33 and 72 s it is far slower than later (20 against 12 ms for ships, things, sea and sky), though more water lies on deck later. What is in those pictures? Please compare the parts of those seconds with the parts from 91 to 157 s, and say which one grows. One part, 9 minutes.
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test b
