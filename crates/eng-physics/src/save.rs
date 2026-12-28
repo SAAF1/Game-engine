@@ -6,7 +6,7 @@
 
 use crate::character::{Character, Footing};
 use crate::climbing::{Hold, Ladder};
-use crate::contacts::Pair;
+use crate::contacts::{Pair, Pairs};
 use crate::exact::{self, JoltState};
 use crate::units::*;
 use crate::world::{Body, World};
@@ -214,7 +214,7 @@ impl Saved {
         let raw = |id: oxijolt::BodyId| world.jolt.body(id).is_ok().then(|| id.to_raw());
         let ours: BTreeMap<oxijolt::BodyId, BodyId> = world.bodies.iter().map(|(id, body)| (body.jolt, *id)).collect();
         let pair = |pair: &Pair| (pair.bodies.map(oxijolt::BodyId::to_raw), pair.parts);
-        let pairs = |set: &std::collections::HashSet<Pair>| {
+        let pairs = |set: &Pairs| {
             let there = set.iter().filter(|p| p.bodies.iter().all(|id| raw(*id).is_some()));
             let mut list: Vec<_> = there.map(pair).collect();
             list.sort_unstable();

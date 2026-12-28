@@ -35,6 +35,8 @@ pub struct World {
     pub(crate) ladders: BTreeMap<LadderId, Ladder>,
     seen_from: Arc<SeenFrom>,
     pub(crate) contacts: Contacts,
+    /// Empty between steps. Only kept for its memory.
+    before: Before,
     /// Kinematic bodies given a target for the next step.
     pub(crate) moving: BTreeSet<BodyId>,
     /// Kinematic bodies that arrived in the last step and stop unless they get a new target.
@@ -93,6 +95,7 @@ impl World {
             characters: BTreeMap::new(),
             ladders: BTreeMap::new(),
             contacts: Contacts::default(),
+            before: Before::default(),
             moving: BTreeSet::new(),
             arrived: BTreeSet::new(),
             targets: BTreeMap::new(),
@@ -209,21 +212,28 @@ impl World {
         Ok(())
     }
 
-    fn before_step(&self) -> Before {
+    fn before_step(&mut self) -> Before {
         let approach = |b: &Body| {
-            let body = self.jolt.body(b.jolt).ok().filter(|_| b.desc.kind != BodyKind::Static)?;
+            if b.desc.kind == BodyKind::Static {
+                return None;
+            }
+            let body = self.jolt.body(b.jolt).ok()?;
             let mut motion = motion(&body);
             let start = motion.linear;
             if b.desc.kind == BodyKind::Dynamic && body.is_active() {
                 motion.linear -= DVec3::Y * GRAVITY * DT;
             }
             let mass = (b.desc.kind == BodyKind::Dynamic).then_some(b.desc.mass);
-            Some((
-                b.jolt,
-                Approach { motion, start, center: point_out(body.center_of_mass_position()), mass, swept: b.swept },
-            ))
+            let center = point_out(body.center_of_mass_position());
+            Some(Approach { motion, start, center, mass, swept: b.swept, after: motion, hit_center: center })
         };
-        self.bodies.values().filter_map(approach).collect()
+        let mut before = std::mem::take(&mut self.before);
+        for body in self.bodies.values() {
+            if let Some(approach) = approach(body) {
+                before.insert(body.jolt, approach);
+            }
+        }
+        before
     }
 }
 
@@ -391,10 +401,13 @@ impl PhysicsApi for World {
             character.brace(&mut self.jolt)?;
         }
         self.turn_slowly()?;
-        let before = self.before_step();
+        let mut before = self.before_step();
         let report = self.jolt.step_with_collision_steps(DT as f32, COLLISION_STEPS).map_err(invalid)?;
         self.arrived = std::mem::take(&mut self.moving);
+        before.look_after(&self.jolt);
         self.contacts.update(&mut self.jolt, &before);
+        before.clear();
+        self.before = before;
         self.keep_passengers_awake()?;
         if !report.is_complete() {
             return Err(invalid(format!("too many contacts, so some were ignored: {report:?}")));
