@@ -296,11 +296,6 @@ fn vertex(in: Vertex) -> Varyings {
         out.rest = here.rest;
         out.share = here.share;
         out.position = position_world_to_clip(out.world);
-        @if(SEA_NO_FAR) {
-            if distance(here.world.xz, view.world_position.xz) > 1500.0 {
-                out.position = vec4(2.0, 2.0, 2.0, 1.0);
-            }
-        }
         @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
         out.before = here.before;
         return out;

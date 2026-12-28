@@ -152,6 +152,17 @@ impl Costs {
         extra::cost_count(self)
     }
 
+    /// Whether the scene goes back to its beginning before the next line, so that a line is measured at the same moment in
+    /// every round and by every program. Never in the part that looks for what grows.
+    fn begins_a_round<T>(&self, rounds: &[(usize, T)]) -> bool {
+        let changes = rounds.iter().filter(|(change, _)| *change > 0).count();
+        match rounds {
+            [] => true,
+            [.., (1.., _), (0, _)] => self.part != Some(Part::U) && changes % self.count().max(1) == 0,
+            _ => false,
+        }
+    }
+
     /// `rounds` are the changes measured so far, 0 for none.
     fn done<T>(&self, rounds: &[(usize, T)], running: f32) -> bool {
         let most = self.count();
@@ -239,6 +250,8 @@ struct Bench {
     result: Measured,
     /// The report so far.
     text: String,
+    /// What the card or its driver said about our shaders. Nothing measured without them is worth much.
+    refused: Vec<String>,
     /// Pictures the screen shows per second.
     rate: Option<f32>,
     /// Since the first camera.
@@ -335,19 +348,35 @@ fn why_again(measured: bool, resized: bool) -> Option<String> {
     measured.then(|| format!("measured again, because {why}"))
 }
 
+/// Keeps each problem once, for the top of the report.
+fn refuse(refused: &mut Vec<String>, broken: &[String]) {
+    for problem in broken {
+        if !refused.contains(problem) {
+            refused.push(problem.clone());
+        }
+    }
+}
+
 impl Bench {
+    fn whole(&self) -> String {
+        if self.refused.is_empty() {
+            return self.text.clone();
+        }
+        format!("{REFUSED}\n{}\n\n{}", self.refused.join("\n"), self.text)
+    }
+
     /// Adds to the report. It is saved each time, so that something is left if the benchmark ends too early.
     fn add(&mut self, text: &str) {
         print!("{text}");
         self.text += text;
-        if let Err(error) = std::fs::write(&self.report, format!("{UNFINISHED}\n\n{}", self.text)) {
+        if let Err(error) = std::fs::write(&self.report, format!("{UNFINISHED}\n\n{}", self.whole())) {
             eprintln!("{}: {error}", self.report.display());
         }
     }
 
     /// Saves the report without the line that says it isn't finished.
     fn finish(&self) -> AppExit {
-        match std::fs::write(&self.report, &self.text) {
+        match std::fs::write(&self.report, self.whole()) {
             Ok(()) => {
                 println!("\nsaved in {}", self.report.display());
                 // On GitHub's Windows machine the program was still there minutes later. Nothing is left to do.
@@ -366,6 +395,8 @@ impl Bench {
     }
 }
 
+/// Before the names of shaders that never became ready.
+const REFUSED: &str = "ERROR: A SHADER WAS REFUSED. Whatever it draws was missing from the pictures.";
 /// First line of a report until the benchmark is done.
 const UNFINISHED: &str = "NOT FINISHED. Please run the benchmark again.";
 
@@ -415,6 +446,7 @@ impl Plugin for Benchmark {
             since: Instant::now(),
             result: Measured::default(),
             text: String::new(),
+            refused: Vec::new(),
             rate: None,
             running: 0.0,
             watch: Watch::default(),
@@ -589,7 +621,9 @@ fn measure(
             _ => bench.elapsed >= PARTS_SETTLE,
         };
         if ready {
-            bench.incomplete = !shaders.list().is_empty();
+            let broken = shaders.list();
+            bench.incomplete = !broken.is_empty();
+            refuse(&mut bench.refused, &broken);
             if bench.stage == Stage::Frames && bench.calm < SETTLE {
                 result.notes.push(format!("frames never got steady in {LONGEST_SETTLE:.0} s before this"));
             }
@@ -616,6 +650,7 @@ fn measure(
             let broken = shaders.list();
             if bench.incomplete || !broken.is_empty() {
                 eprintln!("{}", broken.join("\n"));
+                refuse(&mut bench.refused, &broken);
                 result.notes.push("NOT VALID, parts of the picture are missing: their shaders weren't ready".into());
             }
             result.stats = stats.get();
@@ -879,6 +914,14 @@ mod tests {
         assert!(!watch.hide(9.0) && watch.hidden == 9.0);
         assert!(watch.show() && !watch.show());
         assert_eq!((0..40).filter(|_| watch.hide(0.1)).count(), 1, "said once");
+    }
+
+    #[test]
+    fn a_missing_shader_is_named_once() {
+        let mut refused = Vec::new();
+        refuse(&mut refused, &["pipeline sea: no".into()]);
+        refuse(&mut refused, &["pipeline sea: no".into(), "pipeline sky: no".into()]);
+        assert_eq!(refused, ["pipeline sea: no", "pipeline sky: no"]);
     }
 
     #[test]

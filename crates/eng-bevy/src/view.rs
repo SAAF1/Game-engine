@@ -114,6 +114,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
             // Only the file's name: a whole path can hold the name of whoever ran this.
             let name = path.file_name().unwrap_or_default().display();
             benchmark.scene = format!("{name}, {motion}");
+            app.insert_resource(PlayAgain { scenario: path.clone(), now: false });
             app.insert_resource(WinitSettings::continuous()).add_plugins(benchmark);
         }
         None if around => println!("{}", show::KEYS.join("\n")),

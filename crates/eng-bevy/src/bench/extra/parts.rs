@@ -160,6 +160,8 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without spray", |change| change.without_overlay = Some(Overlay::Spray)),
             ("water without wakes", |change| change.sea.without = SeaPiece::Wakes.bit()),
             ("water without foam's pattern", |change| change.sea.without = SeaPiece::Foam.bit()),
+            ("every pixel looks at all wet places", |change| change.places = PlacesSeen::All),
+            ("without wet places", |change| change.places = PlacesSeen::None),
         ],
         Part::N | Part::W | Part::V => vec![
             ("without rain", |change| change.without.rain = true),
@@ -205,7 +207,6 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("a color for every triangle of the sea", |change| change.sea.color_on_mesh = true),
             ("the coarse mesh at a shore", |change| change.sea.coarse_shore = true),
             ("not in the depth pass", |change| change.sea.without = SeaPiece::Depth.bit()),
-            ("nothing beyond 1.5 km", |change| change.sea.without = SeaPiece::Far.bit()),
             ("without holes", |change| change.sea_keeps_pixels = true),
             ("waves standing still", |change| change.sea.frozen = true),
             ("one color", |change| change.sea.without = SeaPiece::Color.bit()),

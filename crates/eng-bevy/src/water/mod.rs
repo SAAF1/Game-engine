@@ -179,8 +179,6 @@ pub enum SeaPiece {
     Color,
     /// Its place in the depth prepass, only on [`corners`]' mesh.
     Depth,
-    /// Everything further away than 1.5 km, only on [`corners`]' mesh.
-    Far,
     /// Torn lace behind crests and grey streaks along the wind. Without them all foam of the open sea is of one age.
     Ages,
     /// The shortest ripples, only near the eye.
@@ -217,8 +215,7 @@ impl SeaPiece {
         (Self::Finest, "SEA_NO_FINEST"),
     ];
     /// The same for the mesh's corners.
-    const CORNERS: [(Self, &str); 3] =
-        [(Self::Depth, "SEA_NO_DEPTH"), (Self::Far, "SEA_NO_FAR"), (Self::Beach, "SEA_NO_BEACH")];
+    const CORNERS: [(Self, &str); 2] = [(Self::Depth, "SEA_NO_DEPTH"), (Self::Beach, "SEA_NO_BEACH")];
     /// Bevy's names for what only its own shader does.
     const BEVYS: [(Self, &str); 2] = [(Self::Sky, "ENVIRONMENT_MAP"), (Self::Air, "DISTANCE_FOG")];
 }
