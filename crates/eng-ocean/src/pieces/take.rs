@@ -1,7 +1,7 @@
 //! Each piece takes its new speed from the cells around it, and moves.
 
-use super::{Form, OUT, Push, Tank, WALL, give::Among, least, most};
-use eng_core::{DVec3, Vec3, WATER_DENSITY};
+use super::{BESIDE, Form, GAIN, OUT, Push, ROOM, SPEED, TOUCHED, Tank, WALL, give::Among, least, most};
+use eng_core::{DVec3, Vec3, Vec4, WATER_DENSITY};
 
 /// A piece is taken for part of the water around it if its cell is at least this full.
 const JOINED: f32 = 0.7;
@@ -39,25 +39,32 @@ impl Tank {
         self.pieces.retain_mut(|piece| {
             let among = Among::new(piece.place, per_metre, strides);
             let (mut shared, mut gain, mut room) = ([0.0; 3], [0.0; 3], [0.0; 3]);
+            let beside = flags[among.cell] & BESIDE > 0;
+            let shut = |face: usize, lane: usize| (flags[face] | flags[face - strides[lane]]) & WALL > 0;
             for lane in 0..3 {
                 let (x, others) = among.shares(lane);
                 let low = among.low + among.up[lane];
-                let mut sum = 0.0;
-                for (pair, other) in pairs.into_iter().zip(others) {
-                    let near = nodes[low + pair..low + pair + 2].iter().zip(&changes[low + pair..low + pair + 2]);
-                    for ((node, change), x) in near.zip(x) {
-                        let share = other * x;
-                        room[lane] += share * change.room[lane];
-                        // Faces between two walls hold nothing.
-                        let share = if node.mass[lane] > 0.0 { share } else { 0.0 };
-                        sum += share;
-                        shared[lane] += share * node.speed[lane];
-                        gain[lane] += share * change.gain[lane];
+                let mut sum = Vec4::ZERO;
+                // Its own two faces across this axis.
+                let own = if beside { [0, strides[lane]].map(|up| shut(among.cell + up, lane)) } else { [true; 2] };
+                for (n, (pair, other)) in pairs.into_iter().zip(others).enumerate() {
+                    let mut x = x;
+                    if own != [true; 2] {
+                        // What goes through a hole isn't held up by the wall around it.
+                        for side in 0..2 {
+                            let along = [side, n & 1, n >> 1][lane];
+                            if !own[along] && shut(low + pair + side, lane) {
+                                x[side] = 0.0;
+                            }
+                        }
                     }
+                    let [a, b] = &changes[low + pair..low + pair + 2] else { unreachable!() };
+                    sum += a.faces[lane] * (other * x[0]) + b.faces[lane] * (other * x[1]);
                 }
-                if sum > 1e-6 {
-                    shared[lane] /= sum;
-                    gain[lane] /= sum;
+                room[lane] = sum[ROOM];
+                if sum[TOUCHED] > 1e-6 {
+                    shared[lane] = sum[SPEED] / sum[TOUCHED];
+                    gain[lane] = sum[GAIN] / sum[TOUCHED];
                 }
             }
             let [shared, gain, room] = [shared, gain, room].map(Vec3::from_array);

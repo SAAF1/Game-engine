@@ -1,6 +1,6 @@
 //! Each piece gives its water and its speed to the cells around it.
 
-use super::{Change, Felt, NEAR, Node, Tank, WALL};
+use super::{Change, Felt, GAIN, NEAR, Node, Tank, WALL};
 use eng_core::Vec3;
 
 /// Where a piece is among the cells.
@@ -128,7 +128,9 @@ impl Tank {
                         (node.speed[lane], node.mass[lane]) = (0.0, 0.0);
                     }
                 }
-                self.changes[i].gain = node.speed;
+                for lane in 0..3 {
+                    self.changes[i].faces[lane][GAIN] = node.speed[lane];
+                }
                 self.active.push(i as u32);
             }
         }

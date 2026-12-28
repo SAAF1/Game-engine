@@ -20,7 +20,7 @@ mod take;
 pub use crate::basin::Felt;
 pub use book::{Book, Form};
 
-use eng_core::{DVec3, Vec3};
+use eng_core::{DVec3, Vec3, Vec4};
 use press::Row;
 use serde::{Deserialize, Serialize};
 
@@ -142,17 +142,21 @@ struct Node {
     rests: f32,
 }
 
+/// What a step changes, side by side as pieces read it.
 #[derive(Clone, Copy, Debug, Default)]
-#[repr(C, align(32))]
+#[repr(C, align(64))]
 struct Change {
-    /// The speeds before the pressure, and after it how much faster they became.
-    gain: [f32; 3],
+    /// For each low face its speed, how much of that is new, how far crowded pieces are moved through it, in cells, and
+    /// 1 if water can touch it, else 0. In this order so that all four are worked on at once.
+    faces: [Vec4; 3],
     /// What its own depth presses with, m²/s².
     weight: f32,
-    /// How far crowded pieces are moved, in cells.
-    room: [f32; 3],
-    _pad: f32,
 }
+
+const SPEED: usize = 0;
+const GAIN: usize = 1;
+const ROOM: usize = 2;
+const TOUCHED: usize = 3;
 
 /// Less than this part of a cell doesn't count as water that stands or rests on other water.
 const THIN: f32 = 0.004;
@@ -161,6 +165,10 @@ const WALL: u8 = 1;
 const OUT: u8 = 2;
 /// One of the eight cells from here on up is a wall.
 const NEAR: u8 = 4;
+/// The cell lies at the edge of a wall: beside a face of it that is open is one that a wall shuts.
+const BESIDE: u8 = 8;
+/// Every other cell, like on a chess board.
+const BLACK: u8 = 16;
 
 /// Steps between two sortings of the pieces.
 const SORTS: u32 = 8;
@@ -190,6 +198,7 @@ pub struct Tank {
     /// Cells with water around them, one bit each, and as a list.
     marks: Vec<u64>,
     active: Vec<u32>,
+    /// The [`BLACK`] ones and then the others.
     rows: Vec<Row>,
     press: Vec<f32>,
     /// The row of each cell, 0 for none.
@@ -209,7 +218,7 @@ impl Tank {
             for y in 0..high {
                 for x in 0..across {
                     let edge = x == 0 || y == 0 || z == 0 || x + 1 == across || y + 1 == high || z + 1 == long;
-                    flags.push(match kind([x, y, z]) {
+                    let kind = match kind([x, y, z]) {
                         Kind::Wall => WALL,
                         Kind::Out => OUT,
                         Kind::Free => {
@@ -219,7 +228,8 @@ impl Tank {
                                 0
                             }
                         }
-                    });
+                    };
+                    flags.push(if (x + y + z).is_multiple_of(2) { kind | BLACK } else { kind });
                 }
             }
         }
@@ -229,6 +239,29 @@ impl Tank {
             let corners = [0, 1, row, row + 1, layer, layer + 1, layer + row, layer + row + 1];
             if corners.iter().any(|corner| flags[i + corner] & WALL > 0) {
                 flags[i] |= NEAR;
+            }
+        }
+        for z in 1..long - 1 {
+            for y in 1..high - 1 {
+                for x in 1..across - 1 {
+                    let i = x + row * y + layer * z;
+                    let steps = [1, row, layer];
+                    let walls = |face: usize, step: usize| [face, face - step].map(|cell| flags[cell] & WALL > 0);
+                    let edge = (0..3).any(|lane| {
+                        let step = steps[lane];
+                        let (across, up) = (steps[(lane + 1) % 3], steps[(lane + 2) % 3]);
+                        [i, i + step].into_iter().any(|face| {
+                            let around = (0..9).map(|n| face - across - up + n % 3 * across + n / 3 * up);
+                            walls(face, step) == [false; 2]
+                                && around
+                                    .into_iter()
+                                    .any(|near| matches!(walls(near, step), [true, false] | [false, true]))
+                        })
+                    });
+                    if edge {
+                        flags[i] |= BESIDE;
+                    }
+                }
             }
         }
         // As many cells as pieces can touch, or all of them.
