@@ -74,8 +74,11 @@ pub struct Lamp {
     pub name: String,
     #[serde(default)]
     pub follow: Follow,
-    /// The middle of the glass.
+    /// The middle of the glass. For one that hangs: where that is while what carries it stands upright.
     pub position: DVec3,
+    /// Without this it is fixed to what carries it, and leans with it.
+    #[serde(default)]
+    pub hangs: Option<Hanging>,
     /// An oil lantern gives about 100. A lens needs more of it than an eye that got used to the dark, as of the moon.
     pub lumens: f32,
     /// Red, green and blue parts of the light itself, not of paint. Oil burns orange.
@@ -87,7 +90,8 @@ pub struct Lamp {
     /// Metres after which it is taken to light nothing. Everything nearer pays for it.
     #[serde(default = "lamp_reach")]
     pub reach: f32,
-    /// Whether things stop its light. All that is near is then drawn up to six more times, so this is for one or two.
+    /// Whether things stop its light. The coarsest detail of all that is near is then drawn up to six more times, so this is
+    /// for one or two.
     /// The lowest quality leaves it out.
     #[serde(default)]
     pub shadows: bool,
@@ -96,8 +100,18 @@ pub struct Lamp {
     pub burns: Vec<Light>,
 }
 
+/// A lamp on a short rope or ring. It stays upright while what carries it rolls.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hanging {
+    /// Metres from the middle of the glass up to what it hangs on.
+    pub rope: f32,
+    /// The other end of the arm it hangs on, on the mast or wall that holds it, in the same space as the lamp's `position`.
+    pub arm: DVec3,
+}
+
 fn flame() -> [f32; 3] {
-    [1.0, 0.5, 0.16]
+    [1.0, 0.4, 0.07]
 }
 
 fn lamp_glass() -> f32 {

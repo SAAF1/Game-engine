@@ -36,6 +36,8 @@ struct Rain {
     /// Pixels of the finished picture beside each other in one of the depth.
     finer: vec2<f32>,
     time: f32,
+    /// For each of the two nearest lamps, where it is, and its candelas. Then w is 1, or 0 if there is none.
+    lamps: array<vec4<f32>, 4>,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -71,6 +73,19 @@ fn light(ray: vec3<f32>, blur: f32) -> vec3<f32> {
     let ahead = dot(ray, rain.to_sun);
     let scattered = 0.0796 * 0.51 / pow(1.49 - 1.4 * ahead, 1.5);
     return (around + rain.sun * scattered) * view.exposure;
+}
+
+/// The same for what lamps send to a drop at `place`, which the eye sees in the direction `ray`.
+fn lamplight(place: vec3<f32>, ray: vec3<f32>) -> vec3<f32> {
+    var sum = vec3(0.0);
+    for (var i = 0; i < 4 && rain.lamps[i + 1].w > 0.0; i += 2) {
+        let way = rain.lamps[i].xyz - place;
+        // A lamp is no point.
+        let far = dot(way, way) + 0.04;
+        let ahead = dot(ray, way) / sqrt(far);
+        sum += rain.lamps[i + 1].rgb * (0.0796 * 0.51 / (pow(1.49 - 1.4 * ahead, 1.5) * far));
+    }
+    return sum * view.exposure;
 }
 
 /// Where the picture of the shaken camera shows what a steady one sees at `spot`. See haze.wesl.
@@ -219,7 +234,7 @@ fn drawn(corner: u32, away: vec3<f32>, end: vec3<f32>, near: f32, size: f32, sho
     out.shake = steady(vec2(0.0));
     // Mostly the sky above and behind the drop.
     let ray = normalize(away);
-    out.color = vec4(as_seen(0.5 * (light(normalize(ray + vec3(0.0, 0.5, 0.0)), 5.0) + light(ray, 5.0))), hidden);
+    out.color = vec4(as_seen(0.5 * (light(normalize(ray + vec3(0.0, 0.5, 0.0)), 5.0) + light(ray, 5.0)) + lamplight(view.world_position + away, ray)), hidden);
     return out;
 }
 
@@ -372,7 +387,7 @@ fn splash(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u
     out.shake = steady(vec2(0.0));
     let ray = normalize(place - view.world_position);
     // Part of what a droplet shows is the dark floor below it.
-    out.color = vec4(as_seen(0.7 * light(normalize(vec3(ray.x, 0.6, ray.z)), 5.0)), shown * mix(0.2, 0.75, kind.y * kind.y));
+    out.color = vec4(as_seen(0.7 * light(normalize(vec3(ray.x, 0.6, ray.z)), 5.0) + lamplight(place, ray)), shown * mix(0.2, 0.75, kind.y * kind.y));
     // Few throw droplets that can be seen.
     out.state = vec4(age, own.z, 1.0 / (tall * metre), smoothstep(0.35, 1.0, kind.z));
     return out;

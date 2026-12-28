@@ -13,7 +13,7 @@
         ),
         (
             light: Night, sky: "../skies/night.sky.ron", ev100: -1.4, visibility_km: 6, turn: -92,
-            grade: Some((contrast: 1.2, saturation: 0.95, warmth: 0.0, glare: 0.05)),
+            grade: Some((contrast: 1.3, saturation: 0.95, dim_saturation: 0.65, warmth: 0.0, glare: 0.04)),
         ),
     ],
     film: (

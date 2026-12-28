@@ -199,6 +199,8 @@ pub struct RainTerms {
     /// How many pixels of the finished picture lie beside each other in one that the camera drew.
     finer: Vec2,
     time: f32,
+    /// For each of the two nearest lamps, where it is, and its candelas. Then w is 1, or 0 if there is none.
+    lamps: [Vec4; 4],
 }
 
 /// An hour. Whatever repeats in the shader does so a whole number of times in it.
@@ -350,7 +352,7 @@ impl Fallen {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn let_it_fall(
     mut commands: Commands,
     rain: Res<Rain>,
@@ -359,7 +361,7 @@ fn let_it_fall(
     data: Option<Res<SceneData>>,
     (mut roofs, wet): (ResMut<Roofs>, Option<Res<HowWet>>),
     cameras: Query<(Entity, &Rainy, &Camera, Has<Falling>)>,
-    finished: Query<(&Joined, &Camera)>,
+    (finished, lamps): (Query<(&Joined, &Camera)>, Query<(&PointLight, &GlobalTransform)>),
     mut before: Local<Option<Before>>,
     mut fallen: Local<Option<Fallen>>,
 ) {
@@ -394,6 +396,8 @@ fn let_it_fall(
         terms.sea = -origin.0.y as f32;
         // Sails and hulls keep half of the wind off.
         terms.dripping = (0.5 * wind).as_vec3().extend(dripping);
+        terms.lamps =
+            nearest(to_render(eye.position, &origin), lamps.iter().map(|(lamp, at)| (lamp, at.translation())));
         terms.time = time.rem_euclid(HOUR) as f32;
         let mut drips = Vec::new();
         for (i, near) in roofs.near(to_render(eye.position, &origin), time).into_iter().enumerate() {
@@ -408,6 +412,18 @@ fn let_it_fall(
         }
         commands.entity(camera).insert(Falling(terms, roofs.picture(), roofs.drips(), drips));
     }
+}
+
+/// What [`RainTerms::lamps`] says.
+fn nearest<'a>(eye: Vec3, lamps: impl Iterator<Item = (&'a PointLight, Vec3)>) -> [Vec4; 4] {
+    let mut lamps: Vec<_> = lamps.collect();
+    lamps.sort_by(|(_, a), (_, b)| a.distance_squared(eye).total_cmp(&b.distance_squared(eye)));
+    let mut said = [Vec4::ZERO; 4];
+    for (said, (lamp, place)) in said.chunks_mut(2).zip(lamps) {
+        let candelas = lamp.color.to_linear().to_vec3() * lamp.intensity / (4.0 * std::f32::consts::PI);
+        (said[0], said[1]) = (place.extend(0.0), candelas.extend(1.0));
+    }
+    said
 }
 
 fn terms(rain: Rain, wind: DVec3, eye: &Eye, fallen: &Fallen, rainy: &Rainy) -> RainTerms {
@@ -459,6 +475,7 @@ fn terms(rain: Rain, wind: DVec3, eye: &Eye, fallen: &Fallen, rainy: &Rainy) -> 
         passing: [Vec4::ZERO; MOST_NEAR],
         finer: Vec2::ONE,
         time: 0.0,
+        lamps: [Vec4::ZERO; 4],
     }
 }
 
@@ -809,6 +826,17 @@ mod tests {
         let side = terms.boxes[b].w;
         let inside = (own + shift).fract() - 0.5;
         eye.position + (terms.boxes[b].truncate() + inside * side).as_dvec3()
+    }
+
+    #[test]
+    fn rain_is_lit_by_the_two_lamps_nearest_to_the_eye() {
+        let lamp = PointLight { color: Color::WHITE, intensity: 4.0 * std::f32::consts::PI, ..default() };
+        let said = |far: &[f32]| nearest(Vec3::X, far.iter().map(|x| (&lamp, Vec3::X * *x)));
+        assert_eq!(said(&[]), [Vec4::ZERO; 4]);
+        let both = said(&[9.0, 2.0, 3.0]);
+        assert_eq!([both[0].x, both[2].x], [2.0, 3.0]);
+        assert!(both[1].abs_diff_eq(Vec4::ONE, 1e-5) && both[3].abs_diff_eq(Vec4::ONE, 1e-5), "{both:?}");
+        assert_eq!(said(&[5.0])[2..], [Vec4::ZERO; 2]);
     }
 
     #[test]

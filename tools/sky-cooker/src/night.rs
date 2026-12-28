@@ -19,8 +19,9 @@ pub struct Night {
     seed: u32,
 }
 
-/// Brightness of the moon's disc. 1 is about the clear sky overhead.
-const MOON: f32 = 2500.0;
+/// Brightness of the moon's disc, 1 being about the clear sky at the horizon. Little more than white in a picture, or its rim
+/// has steps and its dark seas are gone. The light it gives comes from `sun_lux`.
+const MOON: f32 = 34.0;
 /// Almost grey, as an eye sees it, and not a blue day made dark.
 const SKY: Vec3 = Vec3::new(0.78, 0.98, 1.32);
 const MOONLIGHT: Vec3 = Vec3::new(0.93, 1.0, 1.1);
@@ -76,15 +77,15 @@ impl Night {
         let up = way.y.max(0.0);
         let away = way.angle_between(moon).to_degrees();
         // Air near the horizon is thicker, and so are the last traces of light in it.
-        let clear = SKY * (0.85 + 1.5 * (-up / 0.16).exp());
-        let halo = MOONLIGHT * (30.0 * (-away / 1.6).exp() + 5.5 * (-away / 6.0).exp() + 0.9 * (-away / 24.0).exp());
-        let edge = 0.04;
+        let clear = SKY * (0.17 + 2.0 * (-up / 0.2).exp());
+        let halo = MOONLIGHT * (6.0 * (-away / 1.4).exp() + 4.5 * (-away / 5.0).exp() + 0.6 * (-away / 20.0).exp());
+        let edge = 0.06;
         let radius = 0.5 * self.moon_size;
         let disc = smoothstep(radius + edge, radius - edge, away);
         // The dark seas on it.
         let side = Vec3::Y.cross(moon).normalize();
         let spot = Vec2::new(way.dot(side), way.dot(moon.cross(side))).to_array().map(|x| x.to_degrees() / radius);
-        let seas = 1.0 - 0.45 * smoothstep(0.45, 0.62, billows(Vec2::from(spot) * 1.3 + 9.0, self.seed + 80));
+        let seas = 1.0 - 0.62 * smoothstep(0.45, 0.62, billows(Vec2::from(spot) * 1.3 + 9.0, self.seed + 80));
         let thick = self.thickness(way);
         let through = (-1.5 * thick).exp();
         // Thin parts send the light on toward us, most of all near the moon. Thick ones are only grey.
@@ -160,7 +161,7 @@ mod tests {
         let moon = Vec3::new(0.0, 0.35f32.sin(), -0.35f32.cos());
         let light = |way: Vec3| crate::lum(night.color(way, moon));
         let overhead = light(Vec3::Y);
-        assert!(light(moon) > 200.0 * overhead);
+        assert!(light(moon) > 50.0 * overhead);
         // Far from the moon it is dark on all sides.
         assert!((0..32).all(|i| {
             let (sin, cos) = (i as f32 * 0.09 - 1.4).sin_cos();

@@ -10,7 +10,8 @@ fn lamp_glints(p: PbrInput) -> vec3<f32> {
     if list.first == list.end {
         return sum;
     }
-    let rough = p.material.perceptual_roughness * p.material.perceptual_roughness;
+    // The water's roughness is chosen to spread the wide sky, and would make a pool of a lamp. Half of it leaves streaks.
+    let rough = 0.5 * p.material.perceptual_roughness * p.material.perceptual_roughness;
     let spread = max(rough * rough, 1e-6);
     let NoV = max(dot(p.N, p.V), 0.02);
     for (var i = list.first; i < list.end; i++) {
