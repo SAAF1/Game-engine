@@ -20,17 +20,48 @@ pub struct Bank {
     pub impact_least: f64,
     pub walls: Muffling,
     pub weather: WeatherSounds,
+    /// Sounds that go on for as long as something rushes past something else. See [`Flow`](crate::Flow).
+    #[serde(default)]
+    pub flows: BTreeMap<String, FlowSound>,
     /// Footsteps. Without it nobody makes any.
     #[serde(default)]
     pub steps: Option<Steps>,
+}
+
+/// Endless noise in a band of tones, whose level and pitch follow a speed.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FlowSound {
+    /// Average level 1 m away, at a speed of `at_mps`.
+    pub loudness_db: f64,
+    /// m/s.
+    pub at_mps: f64,
+    /// The level grows with this power of the speed: 3 means 18 dB more at twice the speed.
+    pub level_power: f64,
+    /// It never gets more than this much louder than `loudness_db`.
+    #[serde(default = "twenty")]
+    pub most_db: f64,
+    /// The tones it has at `at_mps`.
+    pub low_hz: f64,
+    pub high_hz: f64,
+    /// Its tones move with this power of the speed: 0 is never, 1 is twice as high at twice the speed.
+    #[serde(default)]
+    pub pitch_power: f64,
+    /// Swells and sinks by up to this share of its level...
+    #[serde(default)]
+    pub flutter: f64,
+    /// ...about this often, in seconds.
+    #[serde(default = "one")]
+    pub flutter_seconds: f64,
+    /// Within this distance, metres, it doesn't get louder. For large things.
+    #[serde(default = "one")]
+    pub size_m: f64,
 }
 
 /// What people's feet sound like, for [`Foley`](crate::Foley).
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Steps {
-    /// Metres from one footstep to the next at 1.5 m/s. Faster people take longer ones.
-    pub stride_m: f64,
     /// The sound for each material under the feet. As loud as the sound says at 1.5 m/s.
     pub on: BTreeMap<String, String>,
     /// For materials that aren't listed.
@@ -126,6 +157,10 @@ fn one() -> f64 {
     1.0
 }
 
+fn twenty() -> f64 {
+    20.0
+}
+
 /// Upper limit of hearing, and of what our sample rate can hold, Hz.
 pub(crate) const HIGHEST_HZ: f64 = 20_000.0;
 
@@ -208,6 +243,19 @@ impl Bank {
                 }
             }
         }
+        for (name, flow) in &self.flows {
+            let place = format!("flow `{name}`");
+            within(&place, "loudness_db", flow.loudness_db, -80.0, 40.0)?;
+            within(&place, "at_mps", flow.at_mps, 0.01, 1000.0)?;
+            within(&place, "level_power", flow.level_power, 0.0, 6.0)?;
+            within(&place, "most_db", flow.most_db, 0.0, 60.0)?;
+            within(&place, "low_hz", flow.low_hz, 10.0, 15_000.0)?;
+            within(&place, "high_hz", flow.high_hz, flow.low_hz, 15_000.0)?;
+            within(&place, "pitch_power", flow.pitch_power, 0.0, 2.0)?;
+            within(&place, "flutter", flow.flutter, 0.0, 1.0)?;
+            within(&place, "flutter_seconds", flow.flutter_seconds, 0.01, 60.0)?;
+            within(&place, "size_m", flow.size_m, 0.1, 1000.0)?;
+        }
         for (i, impact) in self.impacts.iter().enumerate() {
             let (a, b) = &impact.between;
             let twice = |other: &Impact| {
@@ -222,11 +270,10 @@ impl Bank {
         if let Some(name) = self.impacts.iter().map(|i| &i.sound).chain([&self.other_impacts]).find(missing) {
             return refuse(format!("impacts: there is no sound called `{name}`"));
         }
-        if let Some(steps) = &self.steps {
-            within("steps", "stride_m", steps.stride_m, 0.1, 10.0)?;
-            if let Some(name) = steps.on.values().chain([&steps.other]).find(missing) {
-                return refuse(format!("steps: there is no sound called `{name}`"));
-            }
+        if let Some(steps) = &self.steps
+            && let Some(name) = steps.on.values().chain([&steps.other]).find(missing)
+        {
+            return refuse(format!("steps: there is no sound called `{name}`"));
         }
         Ok(())
     }

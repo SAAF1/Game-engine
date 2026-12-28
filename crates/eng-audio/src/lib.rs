@@ -1,6 +1,7 @@
 //! Turns what happens in a simulation into sound, placed around a listener. Knows nothing about rendering or games.
 
 mod bank;
+mod flow;
 mod foley;
 mod limiter;
 mod mixer;
@@ -12,7 +13,7 @@ mod speakers;
 mod synth;
 mod weather;
 
-pub use bank::{Bank, Impact, Mode, Muffling, Noise, Recipe, Samples, Sound, Steps, WeatherSounds};
+pub use bank::{Bank, FlowSound, Impact, Mode, Muffling, Noise, Recipe, Samples, Sound, Steps, WeatherSounds};
 pub use foley::Foley;
 pub use player::Player;
 pub use record::write_wav;
@@ -56,6 +57,20 @@ pub enum Kind {
     Impact { materials: [String; 2], impulse: f64 },
     /// A sound by its name in the bank. `strength` 1 is as loud as the bank says, 0.5 is 6 dB less.
     Named { sound: String, strength: f64 },
+}
+
+/// Something that goes on sounding, such as water rushing along a wall or wind past a rope. Its sound follows a speed.
+#[derive(Clone, Debug)]
+pub struct Flow {
+    /// The same for as long as it goes on.
+    pub id: u64,
+    /// Its name under `flows` in the bank.
+    pub sound: String,
+    pub position: DVec3,
+    /// How fast it rushes past, m/s.
+    pub speed: f64,
+    /// Things that don't muffle it, because it runs along them.
+    pub bodies: Vec<BodyId>,
 }
 
 /// Who hears it. Several listeners each have their own [`Player`].

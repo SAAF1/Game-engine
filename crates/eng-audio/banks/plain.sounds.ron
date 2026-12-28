@@ -14,7 +14,11 @@
     (between: ("metal", "stone"), sound: "metal-on-stone"),
     (between: ("wood", "grass"), sound: "thud"),
   ],
-  steps: (stride_m: 0.75, on: {"wood": "step on wood", "grass": "step"}, other: "step"),
+  steps: (on: {"wood": "step on wood", "grass": "step"}, other: "step"),
+  flows: {
+    // Water along something, or wind in a tree: 6 dB more at 1.4 times the speed.
+    "rush": (loudness_db: -30.0, at_mps: 5.0, level_power: 2.0, low_hz: 300.0, high_hz: 3000.0, pitch_power: 0.3, flutter: 0.4, flutter_seconds: 0.7),
+  },
   sounds: {
     "wood-on-wood": (
       loudness_db: -6.0, loudness_spread_db: 1.5, pitch_spread: 0.08,
