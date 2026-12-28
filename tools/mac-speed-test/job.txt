@@ -1,4 +1,4 @@
-job 74-beach-water-only-where-needed
-commit bca5e809b7a9c0183624de8489e14ef937c71ca4
-note Four savings at the beach, each switched off once. Please also look beside the ship at about 37 and 39 s of the ride: the thin slit that was there should be gone.
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test g
+job 75-the-big-wave-in-the-new-water
+commit f79b95abac4beb1f428a47f5bc097bcf228d3031
+note The rail is mended: from 66 to 72 s of the ride a real wave of about 14 m3 comes over the side near the bow, runs round the mast and down the hatch. The test's rounds end before that. So after the test please run the same program once by itself (the scenario with --loose, no benchmark), go to the hatch camera with Tab, and take pictures often from 64 to 76 s, as you did for jobs 69 and 74. Does it look like one body of water that comes over, spreads and falls? Does anything jump from one picture to the next, flicker, or show dotted lines? A picture of the best and one of the worst moment, please.
+scenarios/storm_loose.scenario.ron --loose --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test i
