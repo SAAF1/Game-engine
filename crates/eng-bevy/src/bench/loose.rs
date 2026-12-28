@@ -1,8 +1,10 @@
-//! How long loose water takes on this machine's processor: [`eng_ocean::pieces`] in a few rolling boxes, by itself.
-//! The check number behind each line is the same on every machine that runs it.
+//! How long loose water takes on this machine's processor: [`eng_ocean::pieces`] in a few rolling boxes, by itself,
+//! and in whatever a scenario pushes over a sea. The check number behind each line is the same on every machine that runs it.
 
 use bevy::math::{DQuat, DVec3, Vec3};
 use eng_ocean::pieces::{Cells, Felt, Kind, Part, Put, Settings, Tank};
+use eng_sim::{Loose, Scenario, Sim, SimApi};
+use std::path::Path;
 use std::time::Instant;
 
 const DT: f32 = 1.0 / 60.0;
@@ -132,12 +134,55 @@ fn long() -> String {
     format!("Ten minutes of {} in {took:.0} s: check number {check:016x}, {same} as on a server.", SMALL.name)
 }
 
+/// Steps of the scenario, 90 seconds of it.
+const AT_SEA: u32 = 5400;
+
+/// The whole simulation of `scenario` without loose water and with it, in everything that has a push and a model.
+fn at_sea(scenario: &Path, line: &mut impl FnMut(String)) -> Result<(), String> {
+    let mut scene = Scenario::load(scenario).map_err(|e| e.to_string())?;
+    let name = scenario.file_name().unwrap_or_default().to_string_lossy().replace(".scenario.ron", "");
+    // Beside it, for the names of files in it count from there.
+    let copy = scenario.with_file_name(format!("{name}.loose.scenario.ron"));
+    line(format!("The whole simulation of {name}, {AT_SEA} steps:"));
+    for (loose, what) in [(None, "without loose water"), (Some(Loose::default()), "with it")] {
+        let holds = scene.objects.iter_mut().filter(|object| object.push.is_some() && object.model.is_some());
+        holds.for_each(|object| object.loose.clone_from(&loose));
+        let text = ron::to_string(&scene).map_err(|e| e.to_string())?;
+        std::fs::write(&copy, text).map_err(|e| format!("{}: {e}", copy.display()))?;
+        let sim = Sim::load(&copy).map_err(|e| e.to_string());
+        let _ = std::fs::remove_file(&copy);
+        let mut sim = sim?;
+        let (mut times, mut pieces, mut most) = (Vec::new(), 0, 0);
+        for _ in 0..AT_SEA {
+            let start = Instant::now();
+            sim.step().map_err(|e| e.to_string())?;
+            times.push(start.elapsed().as_secs_f32() * 1000.0);
+            let now = scene.objects.iter().filter_map(|object| sim.loose(&object.name));
+            let now: usize = now.map(|tank| tank.pieces().len()).sum();
+            (pieces, most) = (pieces + now, most.max(now));
+        }
+        let mean = times.iter().sum::<f32>() / times.len() as f32;
+        times.sort_by(f32::total_cmp);
+        let (slow, worst) = (times[times.len() * 99 / 100], times[times.len() - 1]);
+        let tanks = scene.objects.iter().filter_map(|object| sim.loose(&object.name));
+        let check = tanks.fold(0, |all: u64, tank| all.rotate_left(1) ^ tank.check());
+        let pieces = pieces / times.len();
+        line(format!(
+            "  {what}: {mean:.2} ms a step, 1 % take {slow:.2}, worst {worst:.2}, {pieces} pieces, at most {most}, {check:016x}"
+        ));
+    }
+    Ok(())
+}
+
 /// Each finished line goes to `line`.
-pub fn measure(minutes: f32, mut line: impl FnMut(String)) {
+pub fn measure(minutes: f32, scenario: &Path, mut line: impl FnMut(String)) {
     let start = Instant::now();
     line(format!("Loose water on the processor, {STEPS} steps of a sixtieth of a second each. Milliseconds a step."));
     line(format!("processor: {} {}", std::env::consts::OS, std::env::consts::ARCH));
     line(long());
+    if let Err(problem) = at_sea(scenario, &mut line) {
+        line(problem);
+    }
     line(format!(
         "{:<44} {:>7} {:>7} {:>6} {:>6} {:>6} {:>6} {:>6} {:>6}  check number",
         "", "pieces", "full", "all", "1 %", "worst", "give", "press", "take"
