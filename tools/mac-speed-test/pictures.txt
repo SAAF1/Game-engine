@@ -1,2 +1,2 @@
-pictures gun-show-4
-shot scenarios/gun_show.scenario.ron --loose --fps 3 --share 0.667 --film wide --start 13.6 --seconds 42 --quality medium --mirror --width 1280 --height 720
+pictures gun-show-5
+shot scenarios/gun_show_storm.scenario.ron --loose --fps 15 --share 0.667 --film rail --start 21.8 --seconds 8.5 --quality medium --mirror --width 1280 --height 720
