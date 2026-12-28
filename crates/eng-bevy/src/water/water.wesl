@@ -282,7 +282,7 @@ fn vertex(in: Vertex) -> Varyings {
             out.place = in.position.xz * SQUARE_CELLS;
             out.cell = out.place;
             @if(PREPASS_PIPELINE)
-            if hidden_from_depth(floor_at(square_rest(part, in.position.xz)).share) {
+            if hidden_from_depth(square_shows(part, in.position.xz)) {
                 out.position = NOWHERE;
                 return out;
             }
@@ -309,6 +309,9 @@ fn vertex(in: Vertex) -> Varyings {
         out.share = here.share;
         out.shows = here.shows;
         out.position = position_world_to_clip(out.world);
+        @if(ONLY_SHORE && SEA_BEACH_UNSEEN) {
+            out.position = NOWHERE;
+        }
         @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS)
         out.before = here.before;
         return out;
@@ -415,11 +418,32 @@ fn shows(place: vec2<f32>, ground: Floor) -> f32 {
     @if(SEA_NO_BEACH || SEA_BEACH_OVER) {
         return ground.share;
     }
-    // A little further than the squares reach.
-    if ground.share <= 0.0 || distance(place, sea.eye.xz) < sea.shore.curls + 1.0 {
+    if ground.share <= 0.0 {
+        return 0.0;
+    }
+    let near = distance(place, sea.eye.xz) < sea.shore.curls + 1.0;
+    @if(SEA_NEAR_OVER)
+    if near {
         return ground.share;
     }
-    return max(comes_through(place, ground) - UNSEEN_GROUND, 0.0);
+    let through = max(comes_through(place, ground) - UNSEEN_GROUND, 0.0);
+    if near && through <= 0.0 {
+        return select(0.0, ground.share, curls_over(place, ground));
+    }
+    return through;
+}
+
+/// Whether a wave falls over here just now, or what is left of its fall lies here. A little more than what `topple` moves,
+/// so that no triangle beside it is missed.
+@if(CORNERS)
+fn curls_over(place: vec2<f32>, ground: Floor) -> bool {
+    // No wave stands too tall for so deep water, see `standing`.
+    if sea.level - ground.height > 2.2 * sea.shore.height {
+        return false;
+    }
+    let w = front_at(place, ground, swash(place, ground, 0.0));
+    let ahead = w.ahead / w.long;
+    return w.strength > 0.0 && w.stage > -0.1 && w.stage < 3.6 && ahead > -0.3 && ahead < 1.1;
 }
 
 @if(CORNERS)
@@ -563,17 +587,19 @@ fn square_rest(part: u32, at: vec2<f32>) -> vec2<f32> {
     return onto_lip(sea.shore.low + (square + at) * SQUARE);
 }
 
+@if(CORNERS)
+fn square_shows(part: u32, at: vec2<f32>) -> f32 {
+    let rest = square_rest(part, at);
+    return shows(rest, floor_at(rest));
+}
+
 /// A corner of a square of breaking waves, see `breaker.rs`.
 @if(CORNERS)
 fn square_corner(part: u32, at: vec2<f32>) -> Corner {
     let rest = square_rest(part, at);
     let ground = floor_at(rest);
-    var here = Corner(shore_water(rest, ground), rest, vec3(0.0), ground.share, ground.share);
+    var here = Corner(shore_water(rest, ground), rest, vec3(0.0), ground.share, shows(rest, ground));
     here.before = here.world;
-    if ground.share < 1.0 {
-        here.world = mix(raise(rest, SQUARE / SQUARE_CELLS, false), here.world, ground.share);
-        here.before = mix(raise(rest, SQUARE / SQUARE_CELLS, true), here.before, ground.share);
-    }
     // At its edge it follows the sea's coarse triangles, so that the two meet.
     let fine = smoothstep(0.0, 1.0, inside_squares(rest));
     if fine < 1.0 {
@@ -1253,6 +1279,12 @@ fn water_at(eye: vec3<f32>, ray: vec3<f32>, t: f32, water: ptr<function, Look>) 
     return Hit(true, points[0].side >= 0.0, at, at.xz - (*water).moved - drift, (*water).slope, ring, x, cell.turn);
 }
 
+/// The last swash that `lift_ashore` worked out, and where. `fragment` mostly wants the same one.
+@if(FROM_DEPTH_ASHORE)
+var<private> swash_there: Swash;
+@if(FROM_DEPTH_ASHORE)
+var<private> swash_place: vec2<f32>;
+
 /// Puts the shore's own waves in place of the simulation's, as `corner` does.
 @if(FROM_DEPTH_ASHORE && DEPTH_PREPASS && !PREPASS_PIPELINE)
 fn lift_ashore(hit: Hit, pixel: vec4<f32>, water: ptr<function, Look>) {
@@ -1260,8 +1292,9 @@ fn lift_ashore(hit: Hit, pixel: vec4<f32>, water: ptr<function, Look>) {
     if ground.share <= 0.0 {
         return;
     }
-    let own = sea.level + swash(hit.world.xz, ground, 0.0).height - grid.level;
-    (*water).height = mix((*water).height, own, ground.share);
+    swash_there = swash(hit.world.xz, ground, 0.0);
+    swash_place = hit.world.xz;
+    (*water).height = mix((*water).height, sea.level + swash_there.height - grid.level, ground.share);
     (*water).slope = lies(pixel);
 }
 
@@ -2234,19 +2267,39 @@ fn swash(place: vec2<f32>, ground: Floor, ago: f32) -> Swash {
 
     // The beach throws the broken wave's water up as a thin tongue.
     let usual = sea.shore.run_up * faces(ground.coast, sea.shore.travel);
-    var tongue = tongue_at(place, number, part, usual, depth);
-    // Where the next one starts, the last one is still running back: without it the water would jump there.
-    if part > 0.7 {
-        tongue = max(tongue, tongue_at(place, number + 1.0, part - 1.0, usual, depth));
-    } else if part < 0.3 {
-        tongue = max(tongue, tongue_at(place, number - 1.0, part + 1.0, usual, depth));
+    let most = max(usual, 0.01);
+    var height = wave;
+    // No tongue stands higher than 0.8 times `most` above still water: `climb_of` stays below 1.67 and `thick` below 0.48.
+    // Where even that is too low for `smooth_max` to notice, none is worked out.
+    @if(SEA_SWASH_AGAIN)
+    let reaches = true;
+    @if(!SEA_SWASH_AGAIN)
+    let reaches = 0.8 * most - depth > wave - 0.3 * most;
+    if reaches {
+        var tongue = tongue_at(place, number, part, usual, depth);
+        // Where the next one starts, the last one is still running back: without it the water would jump there.
+        if part > 0.7 {
+            tongue = max(tongue, tongue_at(place, number + 1.0, part - 1.0, usual, depth));
+        } else if part < 0.3 {
+            tongue = max(tongue, tongue_at(place, number - 1.0, part + 1.0, usual, depth));
+        }
+        height = smooth_max(wave, tongue, 0.3 * most);
     }
-    let height = smooth_max(wave, tongue, 0.3 * max(usual, 0.01));
     // The whole tongue slides as one, by the time at the water's edge, and without the smaller bends of the crest: they
     // would tear its foam into streaks.
     let edge = 256.0 + sea.shore.turns - sea.shore.rate * ago + ahead.x + 0.23;
     let slid = usual * max(climbed(fract(edge)), 0.0) * (1.0 - smoothstep(0.0, 7.0 * max(usual, 0.01), depth));
     return Swash(height, part, broken, 7.0 * slid, number + step(0.45, part));
+}
+
+/// How much the shore's own wave rises towards x and z, and then the ground. `here` is the wave at `rest`.
+fn slopes_at(rest: vec2<f32>, ground: Floor, here: Swash, step: f32) -> vec4<f32> {
+    let ground_east = floor_at(rest + vec2(step, 0.0));
+    let ground_south = floor_at(rest + vec2(0.0, step));
+    let east = swash(rest + vec2(step, 0.0), ground_east, 0.0);
+    let south = swash(rest + vec2(0.0, step), ground_south, 0.0);
+    return vec4(east.height - here.height, south.height - here.height, ground_east.height - ground.height,
+        ground_south.height - ground.height) / step;
 }
 
 /// How far inside the squares of `breaker.rs` a place lies, in metres. Below zero outside.
@@ -2256,7 +2309,11 @@ fn inside_squares(rest: vec2<f32>) -> f32 {
         return near;
     }
     let depth = sea.level - floor_at(rest).height;
-    return min(near, 4.0 * min(depth + 0.2 * sea.shore.height, sea.shore.parts.y - depth));
+    // Only where `floor_at` has none of the simulation's waves, and a metre further, so that no triangle reaches into them.
+    // Those carry water sideways, so beside a hull the squares and the mesh around them would each end somewhere else, with
+    // bare ground between.
+    let clear = -9.0 - inside_patches(rest);
+    return min(min(near, clear), 4.0 * min(depth + 0.2 * sea.shore.height, sea.shore.parts.y - depth));
 }
 
 /// The wave whose front is here, for `topple`.
@@ -2646,6 +2703,16 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let dx = dpdx(in.rest) * finer;
     @if(!TRACED && !FROM_DEPTH)
     let dy = dpdy(in.rest) * finer;
+    // How the shore's own wave and the ground slope here, from the pixels beside this one. Those of `in.rest` lie on one
+    // triangle, so nothing jumps between them. Before any `discard`: a pixel that is gone has no numbers for its neighbours.
+    @if(ONLY_SHORE && !SEA_SLOPES_AGAIN)
+    let seen_ground = floor_at(in.rest);
+    @if(ONLY_SHORE && !SEA_SLOPES_AGAIN)
+    let seen_wave = swash(in.rest, seen_ground, 0.0);
+    @if(ONLY_SHORE && !SEA_SLOPES_AGAIN)
+    let to_right = vec4(dpdx(in.rest), dpdx(seen_wave.height), dpdx(seen_ground.height));
+    @if(ONLY_SHORE && !SEA_SLOPES_AGAIN)
+    let to_below = vec4(dpdy(in.rest), dpdy(seen_wave.height), dpdy(seen_ground.height));
     @if(TRACED || FROM_DEPTH)
     let ray = normalize(in.world - view.world_position);
     @if(TRACED || FROM_DEPTH)
@@ -2797,18 +2864,48 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     var ground_slope = vec2(0.0);
     if ground.share > 0.0 {
         let step = max(0.08, pixel);
+        @if(ONLY_SHORE && !SEA_SLOPES_AGAIN)
+        let here = seen_wave;
+        @if((!FROM_DEPTH_ASHORE || SEA_SWASH_AGAIN) && !(ONLY_SHORE && !SEA_SLOPES_AGAIN))
         let here = swash(in.rest, ground, 0.0);
+        @if(FROM_DEPTH_ASHORE && !SEA_SWASH_AGAIN)
+        var here = swash_there;
+        @if(FROM_DEPTH_ASHORE && !SEA_SWASH_AGAIN)
+        if any(swash_place != in.rest) {
+            here = swash(in.rest, ground, 0.0);
+        }
         depth = depth_ashore(depth, ground, here);
         if depth <= 0.0 {
             @if(!KEEP_EVERY_PIXEL)
             discard;
         }
-        let ground_east = floor_at(in.rest + vec2(step, 0.0));
-        let ground_south = floor_at(in.rest + vec2(0.0, step));
-        ground_slope = vec2(ground_east.height - ground.height, ground_south.height - ground.height) / step;
-        let east = swash(in.rest + vec2(step, 0.0), ground_east, 0.0);
-        let south = swash(in.rest + vec2(0.0, step), ground_south, 0.0);
-        let own = vec2(east.height - here.height, south.height - here.height) / step;
+        // Water that is colored from the depth is too deep for a roll or film, and too far away for curls.
+        @if(!FROM_DEPTH)
+        fall = falling(in.rest, ground, here);
+        var own = vec2(0.0);
+        @if(ONLY_SHORE && !SEA_SLOPES_AGAIN) {
+            let area = cross2(to_right.xy, to_below.xy);
+            var known = abs(area) > 0.1 * length(to_right.xy) * length(to_below.xy);
+            if known {
+                let east_of = vec2(to_below.y, -to_right.y) / area;
+                let south_of = vec2(-to_below.x, to_right.x) / area;
+                own = vec2(dot(east_of, vec2(to_right.z, to_below.z)), dot(south_of, vec2(to_right.z, to_below.z)));
+                ground_slope = vec2(dot(east_of, vec2(to_right.w, to_below.w)), dot(south_of, vec2(to_right.w, to_below.w)));
+                // On triangles seen edge-on at a crest the pixel beside this one can lie far away.
+                known = dot(own, own) < 0.25;
+            }
+            // Where a wave falls over, `in.rest` hardly moves from pixel to pixel.
+            if !known || any(fall.moved != vec2(0.0)) {
+                let slopes = slopes_at(in.rest, ground, here, step);
+                own = slopes.xy;
+                ground_slope = slopes.zw;
+            }
+        }
+        @if(!(ONLY_SHORE && !SEA_SLOPES_AGAIN)) {
+            let slopes = slopes_at(in.rest, ground, here, step);
+            own = slopes.xy;
+            ground_slope = slopes.zw;
+        }
         beyond = ground.share * max(-dot(own, to_eye.xz), 0.0);
         slope = mix(slope, own + 0.6 * passed.slope + 0.35 * water.slope * smoothstep(0.0, 0.5, depth), ground.share);
         // White from where the front falls over, thinning out behind it until the next wave comes.
@@ -2825,14 +2922,13 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
             roll = (1.0 - smoothstep(0.03, mix(0.06, 0.14, climbing), depth + 0.05 * (noise(in.rest + carried, 2.0) - 0.5))) * mix(0.35, 1.0, climbing) * ground.share;
         }
         surf = ground.share * max(here.broken * max(front * (0.7 + 0.3 * noise(in.rest, 0.5)), 0.08 + 0.8 * trail), 0.95 * roll);
-        // Water that is colored from the depth is too deep for a roll or film, and too far away for curls.
-        @if(!FROM_DEPTH)
-        fall = falling(in.rest, ground, here);
         @if(!FROM_DEPTH)
         if any(fall.moved != vec2(0.0)) {
             let at = shore_water(in.rest, ground);
-            let to_east = shore_water(in.rest + vec2(step, 0.0), ground_east) - at;
-            let to_south = shore_water(in.rest + vec2(0.0, step), ground_south) - at;
+            let east = in.rest + vec2(step, 0.0);
+            let south = in.rest + vec2(0.0, step);
+            let to_east = shore_water(east, floor_at(east)) - at;
+            let to_south = shore_water(south, floor_at(south)) - at;
             // Instead of the plain wave's slope, which `slope` holds.
             let face = normalize(cross(to_south, to_east));
             leaning = face - normalize(vec3(-own.x, 1.0, -own.y));
