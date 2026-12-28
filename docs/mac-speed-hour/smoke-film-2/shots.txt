@@ -1,0 +1,1 @@
+shot 1, exit code 0, 37 s: scenarios/battle_guns.scenario.ron --film ship --fps 20 --start 31.8 --seconds 6.4 --quality medium --mirror --width 1280 --height 720
