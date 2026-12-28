@@ -1,4 +1,4 @@
-job 67-deep-water-at-the-beach-once
-commit 6fb6198fd7e9e13d43f80c67142c95ad8541fe93
-note The big try at the 6.6 ms of the water at the beach: deeper water there is colored once now. The line "all water at the beach over the ground" is the old way, so it should come out dearer by what this saves; "without the water at the beach" is what is still left. Please also say whether the picture still has the slit that shows bare ground, and in which of the two ways.
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test g
+job 68-new-water-aboard-real-ship
+commit e9e619b1d5c302f807c87d22826554df79a6e1a1
+note For the first time the new water aboard is DRAWN on the real ship on the Mac. What does it cost against the old guess, and are there refused shaders? Please look at the pictures: does the water lie on the deck, or is something wrong with it (squares, holes, flicker, wrong place)?
+scenarios/storm_loose.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test i
