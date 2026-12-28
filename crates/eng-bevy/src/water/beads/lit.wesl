@@ -17,6 +17,7 @@ struct Skin {
     size: vec3<f32>,
     coarse: f32,
     large: Flats,
+    in_full: u32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(20) var<uniform> skin: Skin;
@@ -208,13 +209,11 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
     let amount = saturate(max(1.15 * smoothstep(0.15, 0.85, water.air) * threads, max(0.6 * edge, torn)));
     let runs = carried(water.speed);
     var froth = Foam(0.0, 0.0, vec2(0.0), 0.0);
-    var ripples = vec4(0.0);
     for (var i = 0; i < 2; i++) {
         let at = p - runs[i].xy + f32(i) * 13.7;
         let share = runs[i].z;
         let spot = foam(at, amount, 0.0, dx, dy);
         froth = Foam(froth.cover + share * spot.cover, froth.thick + share * spot.thick, froth.slope + share * spot.slope, froth.lump + share * spot.lump);
-        ripples += share * (tile(1u, at, dx, dy) + 1.2 * tile(2u, at, dx, dy) + tile(3u, at, dx, dy));
     }
     // Water that falls carries its foam in its strands: a pattern from outside would run around every bump of it.
     let strings = smoothstep(0.35, 0.95, water.air + 0.6 * torn + 0.22 * (saturate(froth.cover) - 0.5));
@@ -223,6 +222,19 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
     froth.slope *= water.lies;
     froth.lump *= water.lies;
     let bubbles = saturate(froth.cover) * mix(1.0 - exp(-120.0 * through), smoothstep(0.0, 0.006, deep), water.lies);
+    // Froth is dull and has bumps of its own: of the ripples in it only the largest show, and no sail.
+    let whole = select(0.0, 1.0, skin.in_full > 0u);
+    let fine = max(1.0 - smoothstep(0.6, 0.9, bubbles), whole);
+    let glossy = max(1.0 - smoothstep(0.75, 0.95, bubbles), whole);
+    var ripples = vec4(0.0);
+    for (var i = 0; i < 2; i++) {
+        let at = p - runs[i].xy + f32(i) * 13.7;
+        var spot = tile(1u, at, dx, dy);
+        if fine > 0.0 {
+            spot += fine * (1.2 * tile(2u, at, dx, dy) + tile(3u, at, dx, dy));
+        }
+        ripples += runs[i].z * spot;
+    }
     // Even a film has waves while it runs, else it lies as still as the planks.
     let film = 0.7 * smoothstep(0.2, 1.5, fast) * smoothstep(0.0, 0.008, deep);
     let stirred = mix(0.3, max(smoothstep(0.0, 0.12, deep) * (0.45 + 0.55 * smoothstep(0.1, 1.5, fast)), film), water.lies);
@@ -278,15 +290,18 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
     var most = 0.0;
     var which = 0u;
     var fills = 0.0;
-    for (var i = 0u; i < u32(MOST_FLATS); i++) {
+    // Behind a wall no sail is seen.
+    let sails = select(0u, min(skin.large.count, u32(MOST_FLATS)), glossy > 0.0 && (side < 1.0 || skin.in_full > 0u));
+    for (var i = 0u; i < sails; i++) {
         let met = meets(skin.large.flats[i], world, level_ray, 0.06);
-        let part = select(0.0, met.y / (1.0 + met.x), i < skin.large.count);
+        let part = met.y / (1.0 + met.x);
         if part > most {
             most = part;
             which = i;
             fills = met.y;
         }
     }
+    fills *= glossy;
     let sail = skin.large.flats[which];
     let blocked = 1.0 - (1.0 - side) * (1.0 - fills);
     pbr.specular_occlusion = corrected * mix(0.9 * (1.0 - blocked), 0.8 * lit, bubbles);

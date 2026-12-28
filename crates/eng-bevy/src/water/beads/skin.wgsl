@@ -71,14 +71,19 @@ fn join(@builtin(position) at: vec4f) -> @location(0) f32 {
 
 const TAPS: i32 = 6;
 const STEP: f32 = 0.12;
+// Water of which more than this lies is one level sheet already.
+const LEVEL: f32 = 0.95;
 
 // Lying water is smooth. What falls keeps its lumps.
-fn even(at: vec2f, along: vec2f, most: f32, pixels: f32) -> f32 {
+fn even(at: vec2f, along: vec2f, most: f32, pixels: f32, all: bool) -> f32 {
     let middle = textureLoad(one, vec2u(at), 0).x;
     let lies = textureLoad(three, vec2u(at), 0).z / max(textureLoad(two, vec2u(at), 0).x, 1e-3);
     let metres = most * mix(0.6, 1.0, min(lies, 1.0));
     if middle <= 0.0 {
         return 0.0;
+    }
+    if !all && lies > LEVEL {
+        return middle;
     }
     let size = vec2f(textureDimensions(one));
     let wide = clamp(metres * size.y / (2.0 * eye.up.w * middle), 1.0, pixels);
@@ -106,11 +111,19 @@ fn even(at: vec2f, along: vec2f, most: f32, pixels: f32) -> f32 {
 
 @fragment
 fn even_across(@builtin(position) at: vec4f) -> @location(0) f32 {
-    return even(at.xy, vec2f(1.0, 0.0), 0.05, 12.0);
+    return even(at.xy, vec2f(1.0, 0.0), 0.05, 12.0, false);
 }
 @fragment
 fn even_down(@builtin(position) at: vec4f) -> @location(0) f32 {
-    return even(at.xy, vec2f(0.0, 1.0), 0.05, 12.0);
+    return even(at.xy, vec2f(0.0, 1.0), 0.05, 12.0, false);
+}
+@fragment
+fn even_across_all(@builtin(position) at: vec4f) -> @location(0) f32 {
+    return even(at.xy, vec2f(1.0, 0.0), 0.05, 12.0, true);
+}
+@fragment
+fn even_down_all(@builtin(position) at: vec4f) -> @location(0) f32 {
+    return even(at.xy, vec2f(0.0, 1.0), 0.05, 12.0, true);
 }
 
 fn place(at: vec2i, far: f32) -> vec3f {

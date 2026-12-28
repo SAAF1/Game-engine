@@ -225,6 +225,19 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
                 change.triangles = TriangleOrder::AsInFile;
             }),
         ],
+        // Below zero is what the new way saves.
+        Part::X => vec![
+            ("the card groups what is drawn, as before", |change| change.grouping = Grouping::ByCard),
+            ("the sea's far points closer together, as before", |change| change.sea.fine_points = true),
+            ("these two as before", |change| {
+                (change.grouping, change.sea.fine_points) = (Grouping::ByCard, true);
+            }),
+            // Not the normal way: above zero is what each would save.
+            ("men's coarser levels from 1.4 times the size", |change| change.coarser_men = 1.4),
+            ("glow of half the height", |change| change.half_glow = true),
+            ("without shadows", |change| change.without.shadows = true),
+            ("without the people", |change| change.people = Some(0)),
+        ],
         Part::O => vec![
             ("a color for every triangle of the sea", |change| change.sea.color_on_mesh = true),
             ("the coarse mesh at a shore", |change| change.sea.coarse_shore = true),
@@ -240,6 +253,12 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             }),
             ("its beads at a third of the size", |change| {
                 change.loose = Some(LooseWater { coarser: true, ..LooseWater::drawn(true) });
+            }),
+            ("level water evened out too, as before", |change| {
+                change.loose = Some(LooseWater { level_too: true, ..LooseWater::drawn(true) });
+            }),
+            ("froth with every ripple and sails in it, as before", |change| {
+                change.loose = Some(LooseWater { froth_in_full: true, ..LooseWater::drawn(true) });
             }),
             // Each leaves out one more, so what it adds to the line before is what that pass takes.
             ("without its drops", |change| change.loose = without_passes(1)),

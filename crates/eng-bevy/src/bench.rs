@@ -137,6 +137,8 @@ pub enum Part {
     Q,
     /// The newest savings, taken back one at a time.
     R,
+    /// The savings of 28 December 2026, taken back one at a time, and some that aren't the normal way.
+    X,
     /// Building the finished picture: what the rain and the joining cost.
     T,
     /// What grows while a sea throws itself at a ship: a line at a time, as often as the time allows.

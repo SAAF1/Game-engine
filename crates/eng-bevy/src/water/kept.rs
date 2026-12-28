@@ -384,7 +384,7 @@ mod tests {
         let lens = PerspectiveProjection { fov: fov.to_radians(), aspect_ratio: 16.0 / 9.0, ..default() };
         let ahead = Vec3::new(turn.sin(), if fov < 20.0 { -0.01 } else { -0.1 }, -turn.cos());
         let place = Transform::from_xyz(5.0, height, 7.0).looking_to(ahead, Vec3::Y);
-        GridTerms::new(&View::new(&place, &Projection::Perspective(lens), 0.0), swell, spacings, 1440.0)
+        GridTerms::new(&View::new(&place, &Projection::Perspective(lens), 0.0), swell, spacings, 1440.0, false)
     }
 
     /// Two seconds of a camera that turns and moves. The points of every picture need water that is there, and all

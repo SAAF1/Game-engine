@@ -15,6 +15,7 @@ pub mod bench_physics;
 pub mod capture;
 pub mod character;
 pub mod cinema;
+pub mod draws;
 mod drops;
 pub mod gputime;
 mod lamps;
@@ -117,6 +118,7 @@ struct UploadsFirst;
 
 impl Plugin for UploadsFirst {
     fn build(&self, app: &mut App) {
+        draws::plugin(app);
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
             // Bevy doesn't let its own systems be ordered from outside, so one that does nothing stands between them.
             render.add_systems(Render, (|| ()).after(RenderSystems::PrepareAssets).before(create_surfaces));

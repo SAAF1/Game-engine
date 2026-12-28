@@ -25,7 +25,7 @@ pub(crate) use haze::draw as draw_haze;
 pub use haze::{Air, Haze};
 pub use join::{DrawnShare, JoinWork, SkipEmptyPass};
 pub(crate) use join::{Joining, Shifted};
-pub use last::LastSteps;
+pub use last::{HalfGlow, LastSteps};
 pub use rain::{Rain, RainDetail, Rainy};
 pub(crate) use rain::{falls_or_drips, rings};
 pub(crate) use roofs::{MOST_NEAR, Roofs, follow as follow_roofs};

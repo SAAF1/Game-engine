@@ -86,7 +86,7 @@ pub struct LastPlugin;
 impl Plugin for LastPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "tones.wesl");
-        app.init_resource::<LastSteps>();
+        app.init_resource::<LastSteps>().init_resource::<HalfGlow>();
         app.add_systems(PostUpdate, fit_glow.after(CameraUpdateSystems).run_if(resource_exists::<RenderDevice>));
         // There is none without graphics, as in tests.
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
@@ -104,12 +104,16 @@ impl Plugin for LastPlugin {
     }
 }
 
+/// Works the glow out in a picture of half the height. Only to measure what that brings.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct HalfGlow(pub bool);
+
 /// Glow is worked out in a picture of a fixed height, so in a wide and very low window that picture would get wider than
 /// graphics cards allow, which ends the program. Bevy's own step has the same limit.
-fn fit_glow(device: Res<RenderDevice>, mut cameras: Query<(&Camera, &mut Bloom)>) {
+fn fit_glow(device: Res<RenderDevice>, half: Res<HalfGlow>, mut cameras: Query<(&Camera, &mut Bloom)>) {
     for (camera, mut glow) in &mut cameras {
         let Some(size) = camera.physical_viewport_size() else { continue };
-        let height = glow_height(size, device.limits().max_texture_dimension_2d);
+        let height = glow_height(size, device.limits().max_texture_dimension_2d) >> half.0 as u32;
         if glow.max_mip_dimension != height {
             glow.max_mip_dimension = height;
         }

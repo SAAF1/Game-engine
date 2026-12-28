@@ -153,6 +153,8 @@ pub struct SeaWork {
     pub whole_rings: bool,
     /// Where the ground shows through the water, the mesh is drawn in the depth pass too, which leaves out all of it.
     pub beach_twice: bool,
+    /// Points beyond [`view_grid`]'s nearest part are as close together in a wide view as through a spyglass.
+    pub fine_points: bool,
     /// Every corner of the mesh looks for shallow water around it, instead of only those near some.
     pub shore_everywhere: bool,
     /// What isn't worked out for the water's pixels, as bits of [`SeaPiece`].
@@ -995,7 +997,7 @@ fn update(
     view_grid.worked_out = !windy || (work.frozen && there) || (work.added_up_per_pixel && meshed);
     if !view_grid.worked_out {
         let lines = camera.physical_target_size().map_or(1080.0, |size| size.y as f32);
-        view_grid.place = GridTerms::new(&view, &prepared.swell, &prepared.spacings, lines);
+        view_grid.place = GridTerms::new(&view, &prepared.swell, &prepared.spacings, lines, work.fine_points);
         if cornered {
             let (corners, rings) = CornerTerms::new(
                 &view_grid.place,

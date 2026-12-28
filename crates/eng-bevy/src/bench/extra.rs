@@ -7,9 +7,10 @@ use super::{
     *,
 };
 use crate::{
-    cinema::{Cinema, DrawnShare, JoinWork, LastSteps, Occlusion, OverheadLight, SkipEmptyPass},
+    cinema::{Cinema, DrawnShare, HalfGlow, JoinWork, LastSteps, Occlusion, OverheadLight, SkipEmptyPass},
+    draws::Grouping,
     look::Without,
-    models::{LessInShadows, OtherLimits, WithoutCoarsest, WithoutMaps},
+    models::{CoarserMen, LessInShadows, OtherLimits, WithoutCoarsest, WithoutMaps},
     play::{PlayAgain, Trails},
     reuse::TriangleOrder,
     scene::{Crowd, CurrentFrame, LeftOut, SceneCamera, Thing},
@@ -94,6 +95,10 @@ struct Change {
     last_steps: LastSteps,
     places: PlacesSeen,
     triangles: TriangleOrder,
+    grouping: Grouping,
+    /// See [`CoarserMen`].
+    coarser_men: f32,
+    half_glow: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -154,6 +159,9 @@ fn changes(kind: Kind) -> Vec<Change> {
         last_steps: LastSteps::default(),
         places: PlacesSeen::default(),
         triangles: TriangleOrder::default(),
+        grouping: Grouping::default(),
+        coarser_men: 1.0,
+        half_glow: false,
     };
     if let Kind::Costs(Costs { size, part: Some(part), .. }) = kind {
         let everything =
@@ -451,7 +459,14 @@ fn switch(
         ResMut<NoSplashes>,
         ResMut<WholeCards>,
     ),
-    (mut limits, mut maps, mut map_size): (ResMut<OtherLimits>, ResMut<WithoutMaps>, ResMut<DirectionalLightShadowMap>),
+    (mut limits, mut maps, mut map_size, mut grouping, mut coarser_men, mut half_glow): (
+        ResMut<OtherLimits>,
+        ResMut<WithoutMaps>,
+        ResMut<DirectionalLightShadowMap>,
+        ResMut<Grouping>,
+        ResMut<CoarserMen>,
+        ResMut<HalfGlow>,
+    ),
     (mut less, mut skip, mut crowd, mut bones, mut join): (
         ResMut<LessInShadows>,
         ResMut<SkipEmptyPass>,
@@ -518,6 +533,10 @@ fn switch(
     steps.set_if_neq(change.last_steps);
     places.set_if_neq(change.places);
     triangles.set_if_neq(change.triangles);
+    // Only a new camera notices, see below.
+    grouping.set_if_neq(change.grouping);
+    coarser_men.set_if_neq(CoarserMen(change.coarser_men));
+    half_glow.set_if_neq(HalfGlow(change.half_glow));
     skip.set_if_neq(SkipEmptyPass(change.skip_empty_pass));
     maps.set_if_neq(WithoutMaps(change.without_maps));
     crowd.set_if_neq(change.crowd);
@@ -1283,6 +1302,10 @@ mod tests {
                     change.overhead != first.overhead,
                     change.last_steps != first.last_steps,
                     change.places != first.places,
+                    change.triangles != first.triangles,
+                    change.grouping != first.grouping,
+                    change.coarser_men != first.coarser_men,
+                    change.half_glow,
                 ];
                 let changed = switches.iter().filter(|on| **on).count() + (change.size != first.size) as usize;
                 assert_eq!(changed, 1, "{}", change.name);

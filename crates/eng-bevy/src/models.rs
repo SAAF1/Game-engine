@@ -113,6 +113,17 @@ pub struct WithoutCoarsest(pub usize);
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct OtherLimits(pub &'static [f32]);
 
+/// How many times larger than its file says a man may still be when a level coarser than the first ones begins. Only to
+/// measure what that brings.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct CoarserMen(pub f32);
+
+impl Default for CoarserMen {
+    fn default() -> Self {
+        Self(1.0)
+    }
+}
+
 /// Shadow maps that nothing is drawn into, one bit each, the nearest first. Only to measure what they cost.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct WithoutMaps(pub u8);
@@ -229,6 +240,7 @@ impl Plugin for ModelPlugin {
             .init_resource::<CameraCut>()
             .init_resource::<WithoutCoarsest>()
             .init_resource::<OtherLimits>()
+            .init_resource::<CoarserMen>()
             .init_resource::<WithoutMaps>()
             .init_resource::<LessInShadows>()
             .add_systems(PreUpdate, (add_scenes, check_status))
@@ -390,13 +402,20 @@ fn rest(
     }
 }
 
+#[allow(clippy::type_complexity)]
 fn choose_levels(
     (camera, places): (Query<(&Transform, &Projection), With<SceneCamera>>, TransformHelper),
     mut models: Query<(Entity, &mut Model, Option<&ChildOf>)>,
     placed: Query<&Visibility, With<Thing>>,
     (mut cut, crowd): (ResMut<CameraCut>, Res<Crowd>),
     (suns, lamps): (Query<&CascadeShadowConfig>, Query<&PointLight>),
-    (look, without, other, less): (Option<Res<Look>>, Res<WithoutCoarsest>, Res<OtherLimits>, Res<LessInShadows>),
+    (look, without, other, less, sooner): (
+        Option<Res<Look>>,
+        Res<WithoutCoarsest>,
+        Res<OtherLimits>,
+        Res<LessInShadows>,
+        Res<CoarserMen>,
+    ),
     mut commands: Commands,
 ) {
     let _time = crate::stats::time(1);
@@ -429,6 +448,10 @@ fn choose_levels(
         if small {
             limits.iter_mut().zip(other.0).for_each(|(limit, other)| *limit = *other);
             limits.truncate(limits.len().saturating_sub(without.0).max(1));
+            // Only people have that many.
+            if limits.len() > 5 {
+                limits.iter_mut().filter(|limit| **limit < 0.45).for_each(|limit| *limit *= sooner.0);
+            }
         }
         let now = parts.level.filter(|_| !cut);
         let wanted = choose(&limits, height, now);
@@ -628,6 +651,7 @@ mod tests {
         world.init_resource::<Crowd>();
         world.init_resource::<WithoutCoarsest>();
         world.init_resource::<OtherLimits>();
+        world.init_resource::<CoarserMen>();
         world.init_resource::<LessInShadows>();
         let eye = world.spawn((SceneCamera, Transform::from_xyz(0.0, 0.0, 3.0), Projection::default())).id();
         let place = world.spawn((Thing::Character("man".into()), Transform::default(), Visibility::Hidden)).id();
