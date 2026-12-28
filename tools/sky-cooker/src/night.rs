@@ -149,3 +149,22 @@ impl Night {
         Scan { width: WIDTH, height: HEIGHT, pixels }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_moon_outshines_a_dark_sky() {
+        let night = Night { moon_size: 1.0, clouds: 0.5, stars: 0, seed: 7 };
+        let moon = Vec3::new(0.0, 0.35f32.sin(), -0.35f32.cos());
+        let light = |way: Vec3| crate::lum(night.color(way, moon));
+        let overhead = light(Vec3::Y);
+        assert!(light(moon) > 200.0 * overhead);
+        // Far from the moon it is dark on all sides.
+        assert!((0..32).all(|i| {
+            let (sin, cos) = (i as f32 * 0.09 - 1.4).sin_cos();
+            light(Vec3::new(sin, 0.4, cos).normalize()) < 6.0 * SKY.y
+        }));
+    }
+}
