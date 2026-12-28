@@ -109,6 +109,8 @@ pub enum Part {
     E,
     /// Cheaper work for each pixel that could become the normal way.
     F,
+    /// The sea near a beach: the open water and what the ground shows through, each by itself.
+    G,
     /// What keeps the processor busy.
     H,
     /// What following a ray to the sea for each pixel costs.

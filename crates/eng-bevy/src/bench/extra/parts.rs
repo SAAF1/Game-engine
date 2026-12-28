@@ -231,6 +231,14 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("waves standing still", |change| change.sea.frozen = true),
             ("without corner shading", |change| change.without.occlusion = true),
         ],
+        Part::G => vec![
+            ("one shader for open water and beach", |change| change.sea.without = SeaPiece::OwnShader.bit()),
+            ("open water of one color", |change| change.sea.without = SeaPiece::OpenColor.bit()),
+            ("water at the beach of one color", |change| change.sea.without = SeaPiece::BeachColor.bit()),
+            ("without the water at the beach", |change| change.sea.without = SeaPiece::Beach.bit()),
+            ("all water of one color", |change| change.sea.without = SeaPiece::Color.bit()),
+            ("without the sea", |change| change.without_sea = true),
+        ],
         Part::M => vec![
             ("water without foam", |change| change.sea.without = up_to(1)),
             ("and without wakes", |change| change.sea.without = up_to(2)),

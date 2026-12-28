@@ -185,6 +185,14 @@ pub enum SeaPiece {
     Ages,
     /// The shortest ripples, only near the eye.
     Finest,
+    /// The shader of its own that the open sea has, without anything about shores. Without it both have the same one.
+    OwnShader,
+    /// Like [`Self::Color`], but only the open sea where [`once`] colors it.
+    OpenColor,
+    /// Like [`Self::Color`], but only the water that the ground shows through.
+    BeachColor,
+    /// The water that the ground shows through, only on [`corners`]' mesh.
+    Beach,
 }
 
 impl SeaPiece {
@@ -209,7 +217,8 @@ impl SeaPiece {
         (Self::Finest, "SEA_NO_FINEST"),
     ];
     /// The same for the mesh's corners.
-    const CORNERS: [(Self, &str); 2] = [(Self::Depth, "SEA_NO_DEPTH"), (Self::Far, "SEA_NO_FAR")];
+    const CORNERS: [(Self, &str); 3] =
+        [(Self::Depth, "SEA_NO_DEPTH"), (Self::Far, "SEA_NO_FAR"), (Self::Beach, "SEA_NO_BEACH")];
     /// Bevy's names for what only its own shader does.
     const BEVYS: [(Self, &str); 2] = [(Self::Sky, "ENVIRONMENT_MAP"), (Self::Air, "DISTANCE_FOG")];
 }
@@ -502,6 +511,17 @@ impl Material for WaterMaterial {
         }
         let WaterKey { traced, grid, corners, from_depth, only_shore, .. } = key.bind_group_data;
         let colored = !descriptor.label.as_ref().is_some_and(|label| label.contains("prepass"));
+        if let Some(fragment) = descriptor.fragment.as_mut().filter(|_| colored) {
+            let without = |piece: SeaPiece| without & piece.bit() != 0;
+            // The ground shows through nothing there. A card keeps room for the longest way through a shader, also
+            // where it takes a short one.
+            if from_depth && !without(SeaPiece::OwnShader) && key.bind_group_data.shore {
+                fragment.shader_defs.push("SEA_NO_SHORE".into());
+            }
+            if without(if from_depth { SeaPiece::OpenColor } else { SeaPiece::BeachColor }) {
+                fragment.shader_defs.push("SEA_FLAT".into());
+            }
+        }
         if from_depth && colored {
             once::over_everything(descriptor);
         }

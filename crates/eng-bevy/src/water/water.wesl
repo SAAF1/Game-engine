@@ -281,6 +281,10 @@ fn vertex(in: Vertex) -> Varyings {
                 return out;
             }
         } else {
+            @if(ONLY_SHORE && SEA_NO_BEACH) {
+                out.position = NOWHERE;
+                return out;
+            }
             @if(ONLY_SHORE)
             if !shore_beside(u32(in.position.z), u32(in.position.x)) {
                 out.position = NOWHERE;
