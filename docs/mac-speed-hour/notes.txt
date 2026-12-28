@@ -1559,3 +1559,28 @@ WHAT DOESN'T LOOK RIGHT, worst first:
 FLICKER: none. No picture lacks the water while its neighbours have it; that was counted by bright pixels over all 195, and I looked at
 about 80. I can't see faster flicker than about 6 pictures a second.
 Picture job75-big-wave.jpg: upper left the best moment, upper right the worst (the green sheet), below the water about 1.5 and 3.5 s later.
+
+Job 76-a-real-film-of-the-big-wave (2560x1440, Medium, plugged in, no swap, no errors, no hangs; heat not watched)
+The short test, middle of 2 rounds: card 18.30 ms (17.03 to 18.82), frame 17.51. Skin everywhere: card 0.87 dearer, frame 1.07 cheaper.
+Beads at a third: card 0.68 cheaper, frame 0.21. All as in job 75.
+
+THE FILMS: film-new.mp4 (--loose, 23 MB) and film-today.mp4 (without, 22 MB). H.264, 1920x1080, 15 s, no sound, one piece each.
+- Recorded with a small recorder of my own using the system's ScreenCaptureKit. It sees only the game's window, never the screen, so
+  nothing else can be in them. I cut off the window's title bar and made them smaller from 2560x1440 to stay below 25 MB.
+- Both cover the same 15 s of the ride, counted from when the window opened. In film-new the first splash shows at the bow at about
+  2.7 s. In film-today no great wave comes. The water comes in at the guns from about 5 s.
+- PICTURES A SECOND: the films hold every new picture the window showed, at the time it was shown, not a fixed 60. The new water shows 39 a
+  second before the wave, 26 to 31 while it falls and spreads, then 30 to 34. Today's shows 39 to 43 throughout. The longest gap is
+  55 ms (new, at 4.5 s) and 46 ms (today's).
+- That is fewer than the test's 17.5 ms would give (57 a second). Nearly all gaps are 25 or 33 ms, so multiples of 8.3, the 120 Hz
+  screen's step. The benchmark doesn't wait for the screen, but the game by itself does. So a picture of 17.5 ms just misses the second
+  step (16.7) and waits for the third (25). Getting below 16.7 would then jump from 40 to 60 a second. That is my reading, not tried.
+  Recording costs something as well. I didn't measure how much.
+WHAT THE FILMS SHOW:
+- New: spray first, then a white wall over the rail, a sheet over the deck and round the mast, water falling and foaming in the hatch.
+- New, still wrong: the green sheet by the first gun, at about 4.3 to 4.8 s. It changes shape at nearly every step. The dotted line at the foot
+  of the bulwark. Only drops fall into the hatch.
+- Today's: thin foamy patches come in at the guns and slide over the deck. Nothing falls into the hatch in the stills I looked at, though
+  a patch laps over its edge. At 6.2 s there are small square holes at the patch's edge.
+Picture job76-film-stills.jpg: left new, right today's, at 6.2 s and 9.5 s of the films.
+I looked at stills from the films (about 50), not at them running, so please judge the motion yourselves.
