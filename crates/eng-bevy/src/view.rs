@@ -16,7 +16,7 @@ use crate::{
     show::{self, Tour},
     sort_lamps,
     surface::Wetness,
-    water::{CloseUp, LooseWater, Moments, RaysFirst, SeaWork, WaterMirror},
+    water::{LooseWater, Moments, RaysFirst, SeaWork, WaterMirror},
 };
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
@@ -37,6 +37,8 @@ pub struct ViewSettings {
     pub start: Option<(f64, Eye)>,
     /// Seconds played before anything is shown, if `start` is not given. Playing again begins there too.
     pub from: f64,
+    /// Begin with this camera of the scenario. A benchmark then measures no other.
+    pub camera: Option<String>,
     pub benchmark: Option<Benchmark>,
     /// Look around with the mouse, see [`crate::orbit`].
     pub around: bool,
@@ -48,10 +50,14 @@ pub struct ViewSettings {
 
 /// Opens a window and plays `sim`, which was loaded from the scenario in `settings`.
 pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Result<AppExit, String> {
-    let ViewSettings { scene, start, from, benchmark, around, tour, in_line } = settings;
+    let ViewSettings { scene, start, from, camera, benchmark, around, tour, in_line } = settings;
     let path = &scene.scenario;
-    let data = SceneData::new(&sim, path, scene.allow_stand_ins())?;
+    let mut data = SceneData::new(&sim, path, scene.allow_stand_ins())?;
+    if let Some(name) = camera {
+        begin_with(&mut data.scenario.cameras, &name, benchmark.is_some())?;
+    }
     data.report_stand_ins();
+    let first = data.scenario.cameras.first().filter(|_| !around).map(|camera| camera.name.clone());
     let look = Look { light: scene.light.unwrap_or(sim.scenario().light), quality: scene.quality };
     let mut window = Window { title: format!("eng-view: {}", path.display()), ..default() };
     if benchmark.is_some() {
@@ -74,7 +80,6 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     .insert_resource(Wetness(scene.wet))
     .insert_resource(Rain(scene.rain))
     .insert_resource(WaterMirror(scene.mirror))
-    .insert_resource(CloseUp(scene.close_up))
     .insert_resource(LooseWater::drawn(scene.loose))
     .insert_resource(scene.overhead)
     .insert_resource(scene.last_steps)
@@ -98,12 +103,12 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
             commands.spawn((SceneCamera, Camera3d::default()));
         });
     }
-    match (start, sim.scenario().cameras.first().filter(|_| !around)) {
+    match (start, first) {
         (Some((_, eye)), _) => {
             app.insert_resource(eye);
         }
         (None, Some(camera)) => {
-            app.insert_resource(ActiveCamera(camera.name.clone()));
+            app.insert_resource(ActiveCamera(camera));
         }
         (None, None) => {}
     }
@@ -141,6 +146,18 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         Err(problem) => eprintln!("no remote access: {problem}"),
     }
     Ok(app.run())
+}
+
+fn begin_with(cameras: &mut Vec<eng_sim::Camera>, name: &str, alone: bool) -> Result<(), String> {
+    let Some(at) = cameras.iter().position(|camera| camera.name == name) else {
+        let names: Vec<_> = cameras.iter().map(|camera| camera.name.as_str()).collect();
+        return Err(format!("the scenario has no camera \"{name}\", only {}", names.join(", ")));
+    };
+    cameras[..=at].rotate_right(1);
+    if alone {
+        cameras.truncate(1);
+    }
+    Ok(())
 }
 
 fn next_camera(

@@ -1,4 +1,5 @@
-job 78-the-film-with-greener-water
-commit d8158b2d093ec766f9198890f3c63fd718ff335a
-note Thank you, job 77 was excellent. The water's look has changed a lot in this commit (green and glossy, foam in streaks, no dotted seams). Please film it twice in the same way, 15 s each: film-new.mp4 from the camera hatch as before, and film-new-port.mp4 from the new camera port, the same 15 s of the ride. If time is short, port first. Then the test, from 66 s. Say plainly what looks worst in motion: hard-edged blocks in the spray at the rail, flat panes on the bulwark, water that looks smeared like fog when it calms, ropes and wheels of the guns that look nibbled. Your loop ends at 11:30 UTC, so please push each film as soon as it is done.
-scenarios/storm_loose.scenario.ron --loose --from 66 --quality medium --mirror --size 2560x1440 --minutes 1 --mac-test i
+job 83-men-behind-planks-sooner
+commit 9dba211b310890b632843e3be8362cd41c50cde6
+note The lid may be closed for a while; carry on when it is open again. If that cut job 82 short, please run job 82's line again first, with its own commit. This job: finding out who is hidden behind planks takes less than half as long, and each mesh of a man keeps only the bones it hangs on. Please look at "men move" of the early and the late "everything" (how soon it stops falling), and at the new first line, "all bones for each mesh of a man".
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test h
+scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test h

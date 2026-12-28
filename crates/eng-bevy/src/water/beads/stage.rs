@@ -1,7 +1,7 @@
 //! Wood, a plain sky and a stand-in for the sea's light, to see the water in without an engine. Only for trials.
 
+use super::card::{buffer, bytes};
 use super::drawer::{Around, DEPTH, Drawer, FAR, HALF, Look, Maker, Spares, TILES, onto, run, run_wet};
-use crate::water::liquid::{buffer, bytes};
 use bevy::math::{Mat4, UVec2, UVec3, Vec3, proj};
 use wgpu::*;
 

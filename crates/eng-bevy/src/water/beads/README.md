@@ -17,6 +17,7 @@ Draws the loose water of [ONE-WATER](../../../../../docs/specs/ONE-WATER.md), te
 | `drops.wgsl` | Beads that are alone, as lenses at full size: what is behind them upside down, smeared along their way as a camera would |
 | `lit.wesl` | Colors at full size with the sea's own light, ripples and foam, inside the scene's transparent pass. Leaves out lying water where one sees no floor under it, because the cells of 20 cm are coarser than the wood. What falls fast takes in air |
 | `color.wgsl`, `stage.rs`, `scene.wgsl` | A stand-in for the engine with a plain sky and wooden boxes. Only for trials |
+| `card.rs` | The graphics card without a window, and buffers on it |
 | `drawer.rs` | Buffers, pictures and passes |
 | `tray.rs` | A tray with rail, post and hatch for tests: pours water into a `Tank` of `eng-ocean` |
 | `timing.rs` | The Mac test `--mac-test z`: the tray, one way of drawing after the other. `--mac-test i --loose` compares it with the old guess in a real scene with loose water. Give it `--from` a second at which there is any (24 for `storm_loose`); each line of the report says how many pieces there were |

@@ -33,7 +33,7 @@ struct Strike {
     /// For a wave against a hull, `radius` is how far out her rail is now from where the wave struck and has drifted
     /// since, and `rail` how high above that. `push` is the same for the place in her side that was struck.
     /// Above 0, `radius` is how fast that comes in over the rail, `rail` how many seconds it falls, and `slender` for how
-    /// many it goes on. `ago` counts from when it is over the rail, and `push.x` is how many seconds it climbed before. With `push.y` above 0 there are only drops, no sheet. See `Comes` in `blows.rs`: the water on deck follows the same.
+    /// many it goes on. `ago` counts from when it is over the rail, and `push.x` is how many seconds it climbed before. With `push.y` above 0 there are only drops, no sheet, and they are fewer toward both ends and toward its beginning and end, because the next one overlaps it. See `Comes` in `blows.rs`: the water on deck follows the same.
     pours: f32,
     /// How strongly it is drawn, from 0 to 1.
     much: f32,
@@ -88,6 +88,12 @@ fn chance(card: u32, seed: f32, which: u32) -> f32 {
     h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
     h = ((h >> 22u) ^ h) * 747796405u;
     return f32((h ^ (h >> 16u)) >> 8u) / 16777215.0;
+}
+
+/// Moves an even number from 0 to 1 toward the middle, so that few are left at both ends. Two of these, half beside each
+/// other, are even again.
+fn toward_middle(even: f32) -> f32 {
+    return select(1.0 - sqrt(0.5 * (1.0 - even)), sqrt(0.5 * even), even < 0.5);
 }
 
 fn in_tile(tile: u32, corner: vec2<f32>) -> vec2<f32> {
@@ -337,10 +343,15 @@ fn vertex(in: Vertex) -> Drop {
     } else if pours {
         // What tears off the sheet that falls over the rail, and what splashes up where that lands.
         let along_hull = vec3(-s.outward.y, 0.0, s.outward.x);
-        let part = 2.0 * (tongue + 0.5 + aside) / tongues - 1.0;
-        let metres = part * s.half * 1.25;
+        var part = 2.0 * (tongue + 0.5 + aside) / tongues - 1.0;
+        var metres = part * s.half * 1.25;
         let late = its_part(s, metres, part, 0.0).z;
-        let leaves_at = late + max(s.slender - late, 0.0) * one;
+        var leaves_at = late + max(s.slender - late, 0.0) * one;
+        if s.push.y > 0.0 {
+            part = 2.0 * toward_middle(saturate(0.5 * part + 0.5)) - 1.0;
+            metres = part * s.half;
+            leaves_at = s.slender * toward_middle(one);
+        }
         let its_way = its_part(s, metres, part, leaves_at);
         let fast = its_way.x;
         starts = along_hull * metres;
@@ -420,6 +431,10 @@ fn vertex(in: Vertex) -> Drop {
         from_middle = 0.12 * s.size * chance(card, seed, 6u);
         slows = 2.0;
         size = s.size * mix(0.08, 0.17, chance(card, seed, 5u));
+    }
+    if pours && s.push.y > 0.0 {
+        // While more comes, more cards are needed. They come in softly.
+        thins *= saturate(4.0 * (1.0 - in.position.z / (s.share * thrown.cards)));
     }
     let age = s.ago - born;
     if age < 0.0 {

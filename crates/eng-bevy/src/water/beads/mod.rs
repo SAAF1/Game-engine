@@ -3,6 +3,7 @@
 //! The processor moves the pieces and nothing is read back. All but `engine` and `hand` needs only `wgpu`, so tests and
 //! measurements run it without Bevy.
 
+mod card;
 mod drawer;
 mod engine;
 mod field;

@@ -17,7 +17,7 @@ use crate::{
     skins::Bones,
     stats::{JOBS, MainThread, RENDER_STAGES, RenderThread, STAGES},
     surface::{PlacesSeen, SurfaceNoise, WetPlaces},
-    water::{KeepEveryPixel, Loose, LooseWater, Overlay, SeaWork, WaterMirror},
+    water::{KeepEveryPixel, Loose, LooseWater, NoSplashes, Overlay, SeaWork, WaterMirror},
 };
 use bevy::{
     core_pipeline::{Skybox, tonemapping::Tonemapping},
@@ -67,6 +67,7 @@ struct Change {
     without_sea: bool,
     /// `None` leaves it as the program was started.
     loose: Option<LooseWater>,
+    without_splashes: bool,
     /// How many ships are drawn. All of them if `None`.
     ships: Option<usize>,
     without_ropes: bool,
@@ -129,6 +130,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         mirror: None,
         without_sea: false,
         loose: None,
+        without_splashes: false,
         ships: None,
         without_ropes: false,
         limits: &[],
@@ -438,11 +440,12 @@ fn switch(
         ResMut<PlacesSeen>,
         ResMut<TriangleOrder>,
     ),
-    (mut share, mut mirror, mut coarsest, mut loose): (
+    (mut share, mut mirror, mut coarsest, mut loose, mut calm): (
         ResMut<DrawnShare>,
         ResMut<WaterMirror>,
         ResMut<WithoutCoarsest>,
         ResMut<LooseWater>,
+        ResMut<NoSplashes>,
     ),
     (mut limits, mut maps, mut map_size): (ResMut<OtherLimits>, ResMut<WithoutMaps>, ResMut<DirectionalLightShadowMap>),
     (mut less, mut skip, mut crowd, mut bones, mut join): (
@@ -476,6 +479,7 @@ fn switch(
     if let Some(change) = change.loose {
         loose.set_if_neq(change);
     }
+    calm.set_if_neq(NoSplashes(change.without_splashes));
     if let Some(on) = change.mirror.map(|on| on && !change.without_sea)
         && mirror.0 != on
     {
@@ -644,11 +648,15 @@ fn measure(
         if extra.current >= extra.changes.len() {
             exit.write(bench.finish());
         }
-        if extra.costs.is_some_and(|costs| costs.begins_a_round(&extra.rounds))
+        if let Some(costs) = extra.costs
             && let Some(again) = &mut again
         {
-            // The last line without a change belongs to the round before, at another moment.
-            (again.now, extra.current) = (true, 0);
+            if costs.begins_a_round(&extra.rounds) {
+                // The last line without a change belongs to the round before, at another moment.
+                (again.now, extra.current) = (true, 0);
+            }
+            // A wave aboard is over in seconds, so with `--from` each of these lines sees the same ones.
+            again.now |= costs.part == Some(Part::I) && again.from > 0.0;
         }
         extra.go(Step::Switch);
         return;
@@ -676,7 +684,10 @@ fn measure(
         }
         return;
     }
-    extra.elapsed += frame;
+    // The first picture after a change took as long as playing the scene from its beginning, if that was asked for.
+    if extra.step != Step::Settle || extra.pictures > 0 {
+        extra.elapsed += frame;
+    }
     extra.pictures += 1;
     match extra.step {
         Step::Next | Step::Switch => {}
@@ -1247,6 +1258,7 @@ mod tests {
                     change.mirror != first.mirror,
                     change.without_sea,
                     change.loose != first.loose,
+                    change.without_splashes,
                     change.sea != first.sea,
                     change.ships.is_some(),
                     change.without_ropes,

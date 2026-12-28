@@ -7,7 +7,7 @@ use eng_bevy::{
     bench_physics,
     options::SceneOptions,
     view::{CONTROLS, ViewSettings, view},
-    water::{beads, liquid},
+    water::beads,
 };
 use eng_sim::{Sim, SimApi, fake::FakeSim};
 use std::{
@@ -61,6 +61,9 @@ struct Args {
     /// Play this many seconds before anything is shown or measured. Every round of `--mac-test` begins there too.
     #[arg(long, default_value_t = 0.0)]
     from: f64,
+    /// Begin with this camera of the scenario instead of the first. `--benchmark` then measures no other.
+    #[arg(long, conflicts_with = "around")]
+    camera: Option<String>,
     /// Stops to step through with the space bar while looking around: a `*.tour.ron`.
     #[arg(long, requires = "around")]
     tour: Option<PathBuf>,
@@ -89,6 +92,7 @@ fn main() -> AppExit {
         tour,
         in_line,
         from,
+        camera,
     } = Args::parse();
     if upscaler == Upscaler::Metalfx {
         eprintln!("MetalFX isn't built in yet, so nothing was measured. Leave out --upscaler to measure without it");
@@ -103,9 +107,6 @@ fn main() -> AppExit {
     }
     if let Some(report) = benchmark.as_deref().filter(|_| processor) {
         return measure_processor(&scene.scenario, report);
-    }
-    if let Some(report) = benchmark.as_deref().filter(|_| mac_test == Some(Part::X)) {
-        return without_window(report, |line| liquid::timing::measure(size, minutes, line));
     }
     if let Some(report) = benchmark.as_deref().filter(|_| mac_test == Some(Part::Y)) {
         return without_window(report, |line| {
@@ -131,7 +132,7 @@ fn main() -> AppExit {
         return match snapshot {
             Ok(snapshot) => {
                 let start = Some((snapshot.time, snapshot.eye));
-                open(ViewSettings { scene: snapshot.options(), start, from, benchmark, around, tour, in_line })
+                open(ViewSettings { scene: snapshot.options(), start, from, camera, benchmark, around, tour, in_line })
             }
             Err(error) => {
                 eprintln!("{error}");
@@ -139,7 +140,7 @@ fn main() -> AppExit {
             }
         };
     }
-    open(ViewSettings { scene, start: None, from, benchmark, around, tour, in_line })
+    open(ViewSettings { scene, start: None, from, camera, benchmark, around, tour, in_line })
 }
 
 fn measure_processor(scenario: &Path, report: &Path) -> AppExit {

@@ -73,7 +73,6 @@ impl Snapshot {
             wet: self.wet,
             rain: self.rain,
             mirror: self.mirror,
-            close_up: false,
             loose: false,
             share: None,
             sea_rays: false,

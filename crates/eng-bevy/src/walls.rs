@@ -372,7 +372,11 @@ pub(crate) struct LookedAt;
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Hulls>().add_systems(
         Update,
-        (build, look_out).chain().after(crate::scene::place_things).in_set(crate::scene::SceneSet::Draw),
+        // Without materials nothing is drawn that a man could hide behind.
+        (build.run_if(resource_exists::<Assets<SurfaceMaterial>>), look_out)
+            .chain()
+            .after(crate::scene::place_things)
+            .in_set(crate::scene::SceneSet::Draw),
     );
 }
 
