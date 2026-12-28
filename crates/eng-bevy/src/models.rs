@@ -8,7 +8,9 @@ use bevy::{
     asset::{AssetPath, RecursiveDependencyLoadState, RenderAssetUsages, UntypedAssetLoadFailedEvent},
     camera::{
         primitives::Aabb,
-        visibility::{CascadesVisibleEntities, NoFrustumCulling, VisibilitySystems, VisibleEntities},
+        visibility::{
+            CascadesVisibleEntities, CubemapVisibleEntities, NoFrustumCulling, VisibilitySystems, VisibleEntities,
+        },
     },
     ecs::entity_disabling::Disabled,
     gltf::GltfLoaderSettings,
@@ -358,7 +360,7 @@ fn choose_levels(
     places: TransformHelper,
     mut models: Query<(Entity, &mut Model)>,
     mut cut: ResMut<CameraCut>,
-    suns: Query<&CascadeShadowConfig>,
+    (suns, lamps): (Query<&CascadeShadowConfig>, Query<&PointLight>),
     (look, without, other, less): (Option<Res<Look>>, Res<WithoutCoarsest>, Res<OtherLimits>, Res<LessInShadows>),
     mut commands: Commands,
 ) {
@@ -366,6 +368,7 @@ fn choose_levels(
     let Ok((eye, projection)) = camera.single() else { return };
     let fov = if let Projection::Perspective(lens) = projection { lens.fov } else { 1.0 };
     let cut = std::mem::take(&mut cut.0);
+    let lamps = lamps.iter().any(|lamp| lamp.shadow_maps_enabled);
     for (entity, mut model) in &mut models {
         let Model { lods, parts: Some(parts), .. } = &mut *model else { continue };
         let Ok(place) = places.compute_global_transform(entity) else { continue };
@@ -390,7 +393,7 @@ fn choose_levels(
                 .flat_map(|maps| &maps.bounds)
                 .map(|&reach| shadow_level(quality, reach, (small, speck, less.light_people), seen, last));
             shadows.fold(drawn | 1 << seen, |drawn, level| drawn | 1 << level)
-        });
+        }) | (lamps as u8) << last;
         if parts.level != Some(level) || parts.drawn != drawn {
             commands.entity(entity).insert(Visibility::Inherited);
             (parts.level, parts.drawn) = (Some(level), drawn);
@@ -416,6 +419,7 @@ fn pick_levels(
     eyes: Query<(&GlobalTransform, &Projection)>,
     bodies: Query<(&GlobalTransform, &Aabb, Has<SkinnedMesh>), Without<NoFrustumCulling>>,
     mut suns: Query<(&CascadeShadowConfig, &GlobalTransform, &Cascades, &mut CascadesVisibleEntities)>,
+    mut lamps: Query<&mut CubemapVisibleEntities>,
 ) {
     let quality = look.map(|look| look.quality).unwrap_or_default();
     // Things without detail levels belong everywhere.
@@ -426,6 +430,10 @@ fn pick_levels(
         if let Some(meshes) = seen.entities.get_mut(&TypeId::of::<Mesh3d>()) {
             meshes.retain(|mesh| belongs(*mesh, &|detail| detail.seen));
         }
+    }
+    // A lamp's shadows are soft and near, and drawn in up to six directions.
+    for side in lamps.iter_mut().flat_map(|sides| sides.into_inner().iter_mut()) {
+        side.entities.retain(|mesh| belongs(*mesh, &|detail| detail.last));
     }
     for (maps, sun, cascades, mut casters) in &mut suns {
         for (&eye, view) in &mut casters.entities {

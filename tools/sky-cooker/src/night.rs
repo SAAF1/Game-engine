@@ -77,7 +77,7 @@ impl Night {
         let up = way.y.max(0.0);
         let away = way.angle_between(moon).to_degrees();
         // Air near the horizon is thicker, and so are the last traces of light in it.
-        let clear = SKY * (0.24 + 2.0 * (-up / 0.2).exp());
+        let clear = SKY * (0.17 + 2.0 * (-up / 0.2).exp());
         let halo = MOONLIGHT * (6.0 * (-away / 1.4).exp() + 4.5 * (-away / 5.0).exp() + 0.6 * (-away / 20.0).exp());
         let edge = 0.06;
         let radius = 0.5 * self.moon_size;

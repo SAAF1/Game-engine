@@ -43,8 +43,8 @@
     ],
     // Both burn only in the light Night.
     lamps: [
-        (name: "stern", follow: FollowPose("ship"), position: (0.0, 3.75, 16.15), lumens: 400.0, size: 0.34, reach: 60.0),
-        (name: "foremast", follow: FollowPose("ship"), position: (0.0, 3.3, -6.1), lumens: 150.0, reach: 25.0, shadows: true),
+        (name: "stern", follow: FollowPose("ship"), position: (0.0, 3.7, 16.9), lumens: 300.0, size: 0.34, reach: 60.0, hangs: (rope: 0.45, arm: (0.0, 3.35, 15.9))),
+        (name: "foremast", follow: FollowPose("ship"), position: (0.0, 3.3, -5.9), lumens: 90.0, reach: 9.0, shadows: true, hangs: (rope: 0.35, arm: (0.0, 3.4, -6.8))),
     ],
     light: Sunset,
     look: "../assets/looks/golden.look.ron",

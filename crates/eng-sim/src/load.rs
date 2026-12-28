@@ -78,6 +78,11 @@ impl Scenario {
             if !lamp.position.is_finite() {
                 say("position", "`position` must be finite numbers".into());
             }
+            if let Some(hangs) = lamp.hangs
+                && !(hangs.arm.is_finite() && hangs.rope >= lamp.size && hangs.rope <= 10.0)
+            {
+                say("hangs", "`arm` must be finite numbers, and `rope` at least `size` and at most 10".into());
+            }
             for (field, number, most) in
                 [("lumens", lamp.lumens, 1e6), ("size", lamp.size, 5.0), ("reach", lamp.reach, 200.0)]
             {
@@ -477,6 +482,10 @@ mod tests {
             ("position: (0.0, 3.0, 0.0), lumens: 0.0", "lamp `mast`: `lumens` must be more than 0"),
             ("position: (0.0, 3.0, 0.0), lumens: 90.0, reach: 5000.0", "`reach` must be more than 0 and at most 200"),
             ("position: (0.0, 3.0, 0.0), lumens: 90.0, color: (0.0, 0.0, 0.0)", "`color` must be"),
+            (
+                "position: (0.0, 3.0, 0.0), lumens: 90.0, hangs: (rope: 0.01, arm: (0.0, 3.0, 1.0))",
+                "`rope` at least `size`",
+            ),
             ("follow: FollowPose(\"boat\"), position: (0.0, 3.0, 0.0), lumens: 90.0", "no object called `boat`"),
         ] {
             let error = broken("shots: [", &with(lamp));
