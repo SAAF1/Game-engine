@@ -94,6 +94,9 @@ impl PhysicsApi for FakeWorld {
         self.characters.get_mut(&id).ok_or(PhysicsError::NotFound)?.2 = input;
         Ok(())
     }
+    fn wake_character(&mut self, id: CharacterId) -> Result<(), PhysicsError> {
+        self.characters.get(&id).map(|_| ()).ok_or(PhysicsError::NotFound)
+    }
     fn character(&self, id: CharacterId) -> Result<CharacterState, PhysicsError> {
         let (position, height, input) = self.characters.get(&id).ok_or(PhysicsError::NotFound)?;
         let height =
@@ -106,6 +109,7 @@ impl PhysicsApi for FakeWorld {
             ladder: None,
             height,
             stride: Stride::default(),
+            resting: false,
         })
     }
     fn step(&mut self) -> Result<(), PhysicsError> {

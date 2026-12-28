@@ -437,32 +437,57 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 
 ## Four ships and 400 men, on the Mac
 ### Where the time goes, and how to 60 a second
-Goal: 16.7 ms, all 400 men, 2560×1440, best quality. Now **22.4** ([job 53, part 2](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/53-climb-and-larger-ships), middle of three rounds, wet decks with 10 to 34 m³ on them):
+Goal: 16.7 ms, all 400 men, 2560×1440, best quality. Now **19.5** ([job 59](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/59-four-ships-points) and [job 61, part 2](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/61-resting-men), middle of three rounds). It was 22.1 before the two savings below:
 
 | | ms | What we know of it |
 |---|---|---|
-| **Graphics card** | **21.4** | At 1280×720 still 17.6, so pixels are the small part |
-| Ships, men, sea, sky | 9.4 | The new water on deck is in here. In `breeze` this step goes from 5 or 6 dry to 10 with 19 m³ |
-| Depth and normals | 6.7 | Working out the waves is in here |
-| The end: glow, tones, smooth edges, joining, far rain | 3.4 | 1.5 at 1280×720 |
+| **Graphics card** | **18.7** | At 1280×720 still 15.8, so pixels are the small part |
+| Ships, men, sea, sky | 8.3 | The new water on deck is in here. In `breeze` this step goes from 5 or 6 dry to 10 with 19 m³ |
+| Depth and normals | 5.0 | Working out the waves is in here |
+| The end: glow, tones, smooth edges, joining, far rain | 3.5 | 1.5 at 1280×720 |
 | Sky light, reflections, corner shading | 1.1 | |
-| Choosing what is drawn, shadows | 0.5 | |
-| **Main thread** | **15.0** | 10.8 without men. It was 11.5 in job 42; nobody knows yet what grew |
+| Choosing what is drawn, shadows | 1.1 | |
+| **Main thread** | **14.1** | 9.6 without men. It was 11.5 in job 42. What grew is below |
 
-What goes away with a part left out: the sea 5.3 (waves alone about 3), all men 3.1, rain, haze and glow about 0.7 each. The main thread runs beside the card, so it only counts once the card gets below 15.
+What goes away with a part left out: the sea 5.3 (waves alone about 3), all men 1.7, rain, haze and glow about 0.7 each. The main thread runs beside the card, so it only counts once the card gets below 15.
 
-**Three savings that keep the picture. Not yet timed on the Mac;** `--mac-test r` takes each back and then all three. A card remembers the last few points it worked out, and a triangle that shares them is cheaper:
-1. **The sea's triangles in strips of 8**, not in whole rings of 600 and more. Counted with a memory of 16 points: each is worked out 1.1 times, not twice.
-2. **No waves for the sea mesh's spare corners.** The mesh grows in steps, so it has up to 1.2 times too many each way.
-3. **Triangles of models in a better order** (`reuse.rs`, done while loading). The points of the sailor's face were worked out 4.2 times each, now 1.3. The ship keeps its own order: it would save little, and other drops would fall from it.
+**Two savings that keep the picture: 22.1 → 19.6 ms** ([job 59](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/59-four-ships-points)). `--mac-test r` takes each back and then all, with the beach's two below. A card remembers the last few points it worked out, and a triangle that shares them is cheaper:
+1. **The sea's triangles in strips of 8**, not in whole rings of 600 and more: 1.1 ms of the picture, 0.8 of the card. Counted with a memory of 16 points: each is worked out 1.1 times, not twice.
+2. **Triangles of models in a better order** (`reuse.rs`, done while loading): 1.8 and 1.2 ms. The points of the sailor's face were worked out 4.2 times each, now 1.3. The ship keeps its own order: it would save little, and other drops would fall from it.
+
+Tried and taken out: no waves for the sea mesh's spare corners. It saved nothing, if anything it cost 0.5 ms.
 
 Checked here at 30 s from three cameras: old and new differ only where two runs of the old one do, in the moving sea.
+
+**Two more for water near a beach.** In `target_storm` that water costs 8.7 ms ([job 49, part 3](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/49-does-it-stay-fast)), only 4.3 of it color. The open sea already has a program of its own without any shore, in the same picture (saves 1.9). What was left:
+1. **The depth pass drew the beach's water only to leave out each of its pixels,** with all of its waves. Now those triangles end at their corners.
+2. **Every point of the whole sea looked for shallow water around it, seven times.** Now each spot of the sea floor's map knows how far shallow water is, so most points look once.
+
+Three views at the beach, old against new: water at most 3 of 255 apart, dry land no further apart than two runs of the old one. [Job 64](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/64-two-savings-at-the-beach), 26 to 31 ms near the beach: the first saves 0.3 to 0.8 ms, the second nothing one can see in the picture. The better order of the models' triangles doesn't show there either, with one ship.
+
+**The main thread of four ships: 11.5 → 14.1 ms between jobs 42 and 61.** Both versions here with time marks on every system (this machine is slow and plays more steps a picture, so only shares count):
+- **New by name: the loose water aboard.** Moving it 1.5 ms, its surface 1.0. Looking for what is wet aboard fell from 1.3 to nothing. Everything else differs by less than two runs do.
+- **Largest, then and now: the joints of people**, about 13 of 50 ms: 6.7 for their poses, 4.6 for where each joint then is, 1 to 2 for marking what moved.
+
+**Small men take turns** (`character/moves.rs`): a man under a twentieth of the picture's height moves 30 times a second, one under a fiftieth 15 times. He still goes along with his ship in every picture. A hand skips a pixel or two at 1440 lines. Here the poses take 4.4 ms, not 6.7, at the share of turns that 60 pictures a second would give. Where each joint is must still be worked out, because the ships never lie still. On the Mac ([job 70](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/70-four-ships-what-the-main-thread-does)) that is worth 0.4 ms. Nobody has watched it in a film yet.
+
+Each `--mac-test` now also says what the main thread did, stage by stage, and what our own systems took. `h` has the line for small men.
+
+**A shorter main thread hardly helps four ships now: the picture waits for the graphics card.** Job 70: 19.6 ms, main thread 13.9, card 17.9. Without men the main thread needs 4.2 ms less and the picture only 0.7. In all six lines the picture takes 1.2 to 2.4 ms longer than the card says, whether it is large or small. Whether the card stands idle then, or copies the picture to the window, isn't known. Each `--mac-test` now says how long the card has nothing of a picture to do between two of them, and what the render thread did, with its wait for the window.
+
+**Four ships of 57 m with 800 men each** ([job 66](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/66-four-large-ships-800-men-each)): 85 ms, main thread 60; with the men hidden 36 and 28.5. There the processor holds it up. Looked at here with time marks:
+- **Not the simulation's steps.** About five go into a picture of 85 ms, but they run in a thread of their own. Taking one over costs the main thread 0.2 ms. A picture plays 0.1 s at most, so below 10 pictures a second the game slows down instead of piling up steps.
+- **Joints**: 89 of 155 ms (poses 34, marking 10, where each is 45).
+- **Handing the joints to the render thread** (`extract_skins`): 11 ms on one core while both threads wait. No table showed it until now.
+- **Hidden men still cost**: their boxes and what is seen are worked out for every level of detail of all 3,200.
+
+**Wet places: nothing left to win by looking at fewer.** Each pixel already asks only the places in its own box of the ship (16×4×16). Asking all of them costs 0.6 ms more at most. The 1.1 to 2 ms that go away without wet places are the look of wet wood itself: film, puddles, gloss, mirror.
 
 **Where it stands, 2026-12-28.** Everything joined ([job 37](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/37-everything-joined), [job 38](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/38-newest-foam-and-full-screen)), best quality, whole picture. 60 a second needs 16.7 ms.
 
 | Scene | Yesterday morning | Now | As wide as the screen, 3456×1944 |
 |---|---|---|---|
-| `battle_four_ships`, 400 men | 37.1 ms | **19.4** | 26.5 (29.7 before the join) |
+| `battle_four_ships`, 400 men | 37.1 ms | **19.5** | 26.5 (29.7 before the join) |
 | `storm`, one ship | 24.8 | **16.9** | not measured |
 | `breeze` | 23.0 | **14.3 to 15.1** | 21.8 (24.7 before) |
 | `live_sunset`, near a shore | 20.5 | **15.6**, 3.9 of it the sea | not measured |
@@ -479,6 +504,7 @@ Checked here at 30 s from three cameras: old and new differ only where two runs 
 - **A likely cause of the climb: wet places.** Each splash on a ship leaves one that dries in 240 s, and every pixel of ships, men and sails asked all of them. Counted: `breeze` 3 at 10 s, 22 at 50 s, 32 (the most) from 130 to 330 s; `target_storm` 12, 29, 32; four ships 32 from the start. Now each pixel asks only those near it, and the picture stays the same. On the Mac (jobs 49 and 50) that saves 0.6 to 0.8 ms, but the climb is still there.
 - **The rest of the climb: probably the new water on deck.** In job 50 the pass with ships, things and sea grows from 6.2 to about 8.7 ms, and water comes aboard at the same time. "Without water on deck" saved nothing only because that switch hid the old thin film and left the new surface in the picture. It hides both now, and each line says how many m³ lie on deck. Found on the way: its mesh covers the whole deck, and dry places went through all of its light, foam and mirrors before turning out invisible. They stop early now, with the same picture. Not yet timed.
 - **The last steps at full width** (same job, `breeze` at 3456×1944): 21.9 ms in all. Glow, tones and sharpness in one step save 0.2 (0.8 of the card), small pictures only stretched and not joined 2.2 (3.1 of the card), no last steps at all 7.0. Joining the pictures is the largest piece.
+- **The last steps with four ships** (same job, 21.4 ms in all): doing glow and tones while joining the small pictures is 0.37 ms slower, sharpness too 0.89 slower. Leaving out every last step saves only 1.97, so there is little to win here.
 - **What made a picture slower with the minutes:** the old water on deck, 0.6 to 5 ms in a storm, 0 to 4.7 in a breeze (jobs 40 and 42). Nothing else grows. The new water replaces it.
 - **Why `breeze` gets slower while it runs:** the old water on deck. It costs 0.0 to 0.5 ms in the first minutes and 4.7 after about five, as much as the whole picture loses (13.9 to 18.7). Wet hulls, spray, wakes and foam don't grow. It is being replaced ([WATER-ABOARD](specs/WATER-ABOARD.md)); what replaces it may cost only what one can see of it.
 
@@ -547,7 +573,17 @@ Would a battle of four different ships of the line (about 57×16 m, 800 men each
 
 The simulation ran on one core of a slower machine than the Mac, without anything beside it. Only the ratios carry over.
 
-- **The men stop it first, not the hulls.** Each costs about 0.02 ms a step, one after another on one core, seen or not: 800 in all take 15 ms here, 3,200 take 70. Then the battle runs in slow motion, however fast the pictures are. Men who stand still below deck need a cheaper way to stand, or the steps of the men have to share the cores. Nobody has tried either. They also add 2.6 M triangles to the view from the deck.
+- **The men stop it first, not the hulls.** Each costs about 0.02 ms a step, one after another on one core, seen or not: 800 in all take 15 ms here, 3,200 take 70. Then the battle runs in slow motion, however fast the pictures are. They also add 2.6 M triangles to the view from the deck.
+- **Men who stand still now rest** (`eng-physics/src/rest.rs`), so they cost next to nothing. One whole step of the storm battle, middle of 300, on a machine about 1.5 times slower than the one of the table:
+
+  | | Before | A tenth walk | All stand still |
+  |---|---|---|---|
+  | 400 men | 11.6 ms | 4.5 | 3.7 |
+  | 3,200 men | 105 | 19 to 21 | 9.8 |
+
+  The ships alone take 2.4 to 3.5 of that. On the machine of the table that should be about 13 and 3 ms with a tenth walking (worked out, not measured). The goal was 8 and 2.5. What is left is the men who walk, about 0.035 ms each here: half of it is sliding along walls, a quarter finding the floor. Next would be to share them between cores, which needs changes in our copy of `oxijolt`. **Not yet timed on the Mac**: `--people-each 800` again, against the 351 ms of job 53.
+- **The benchmark used to put about 150 of 3,200 men where they don't fit**, in gaps narrower than a man, where they shook by 15 cm. Now it tries each place first. One man still ends up wedged and is pushed out through the hull.
+- **The larger ships of job 61 turned over within 5 seconds**, so its numbers with 800 men each say nothing: the ship file had got `slices` and `holes`, which nobody made larger. Now they are, a new field no longer compiles until someone has thought about it, and a test holds the larger ships upright in the storm for a minute. The table above was measured with the ship file from before, whose ships leaned by 14 degrees at most. With the new file, middle of 300 steps on the same slower machine: 3,200 men 17 to 18 ms with a tenth walking (2,828 rest) and 8.2 with all standing still; 400 men 4.7 and 4.2. The larger ships lean by 15.5 degrees at most.
 - **Different ships cost memory, hardly any draws.** Four sets of pictures are 250 MB more, the whole battle about 500 MB.
 - **Larger hulls alone cost next to nothing** in triangles, draws or simulation. What a longer hull adds is work for each square: 0.2 m squares of floors and basins on deck (`water/floors.rs`), about 3 times as many; the mesh of the water on deck (0.12 m, `water/aboard_surface.rs`), the same. The rest has a fixed size, so it gets coarser and not slower: roofs and light from above (256 across, four ships at most), wet film (32 places along), the hull's lists for leaving out the sea inside it (48 squares along), squares of loose water in `water/aboard.rs` (16 by 64).
 - **More than eight hulls don't fit** (`MAX_HULLS`): the nearest eight in view are used, the others get sea inside, no foam and no spray of their own.

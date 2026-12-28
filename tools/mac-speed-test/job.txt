@@ -1,4 +1,4 @@
-job 59-four-ships-points
-commit 07b24899e4ad27b23bc984b646fa333740f6feab
-note Three savings for four ships and 400 men; the picture stays the same. Part r takes each one back and then all together, so a line below zero is what the new way saves. Each line has to be seen beside the four with everything on. Please also note the main thread: it was 11.5 ms in job 42 and 15.0 lately.
-scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test r
+job 74-beach-water-only-where-needed
+commit bca5e809b7a9c0183624de8489e14ef937c71ca4
+note Four savings at the beach, each switched off once. Please also look beside the ship at about 37 and 39 s of the ride: the thin slit that was there should be gone.
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test g

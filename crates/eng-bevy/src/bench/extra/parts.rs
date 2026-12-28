@@ -117,6 +117,9 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             }),
         ],
         Part::H => vec![
+            ("men too small to tell move in every picture too (below zero is what turns save)", |change| {
+                change.crowd = Crowd::SmallToo;
+            }),
             ("every man kept up to date, seen or not", |change| change.crowd = Crowd::AllUpToDate),
             ("without men", |change| change.people = Some(0)),
             ("100 men", |change| change.people = Some(100)),
@@ -200,10 +203,11 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
         // Below zero is what the new way saves.
         Part::R => vec![
             ("the sea's triangles in whole rings, not strips", |change| change.sea.whole_rings = true),
-            ("waves also for spare corners of the sea", |change| change.sea.spare_corners = true),
             ("the models' triangles as in their files", |change| change.triangles = TriangleOrder::AsInFile),
-            ("all three as before", |change| {
-                (change.sea.whole_rings, change.sea.spare_corners) = (true, true);
+            ("a beach's water drawn in the depth pass too", |change| change.sea.beach_twice = true),
+            ("shallow water looked for all over the sea", |change| change.sea.shore_everywhere = true),
+            ("all of these as before", |change| {
+                (change.sea.whole_rings, change.sea.beach_twice, change.sea.shore_everywhere) = (true, true, true);
                 change.triangles = TriangleOrder::AsInFile;
             }),
         ],
@@ -217,13 +221,13 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without the sea", |change| change.without_sea = true),
         ],
         Part::I => vec![
-            ("the old guess of what lies aboard", |change| change.loose = Some(LooseWater::drawn(false))),
             ("its skin also where there is none", |change| {
                 change.loose = Some(LooseWater { everywhere: true, ..LooseWater::drawn(true) });
             }),
             ("its beads at a third of the size", |change| {
                 change.loose = Some(LooseWater { coarser: true, ..LooseWater::drawn(true) });
             }),
+            // The old guess is measured by a run of its own at the same moments: with it between the others only the moment showed.
         ],
         // Never drawn with a scene.
         Part::X | Part::Y | Part::Z => vec![],
@@ -248,13 +252,15 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("waves standing still", |change| change.sea.frozen = true),
             ("without corner shading", |change| change.without.occlusion = true),
         ],
+        // Five lines last as long as one ride does, and the third to the fifth meet the ship near a beach.
         Part::G => vec![
-            ("one shader for open water and beach", |change| change.sea.without = SeaPiece::OwnShader.bit()),
-            ("open water of one color", |change| change.sea.without = SeaPiece::OpenColor.bit()),
-            ("water at the beach of one color", |change| change.sea.without = SeaPiece::BeachColor.bit()),
-            ("without the water at the beach", |change| change.sea.without = SeaPiece::Beach.bit()),
-            ("all water of one color", |change| change.sea.without = SeaPiece::Color.bit()),
-            ("without the sea", |change| change.without_sea = true),
+            ("the beach's waves worked out in full each time", |change| change.sea.without = SeaPiece::SwashOnce.bit()),
+            ("slopes at the beach from two more places", |change| change.sea.without = SeaPiece::BeachSlopes.bit()),
+            ("all water near the eye at the beach over the ground", |change| {
+                change.sea.without = SeaPiece::CalmNear.bit()
+            }),
+            ("all water at the beach over the ground", |change| change.sea.without = SeaPiece::DeepShore.bit()),
+            ("triangles over the ground, but no pixels", |change| change.sea.without = SeaPiece::BeachPixels.bit()),
         ],
         Part::M => vec![
             ("water without foam", |change| change.sea.without = up_to(1)),

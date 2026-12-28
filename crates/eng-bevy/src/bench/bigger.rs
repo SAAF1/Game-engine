@@ -1,10 +1,11 @@
 //! Makes a scene heavier, to find out what breaks first: every floating thing with a model of its own, larger, and with
 //! more people. Writes ordinary files, so that every program can play the result.
 
-use eng_assets::AssetManifest;
-use eng_core::{DVec3, Pose};
-use eng_physics::Shape;
-use eng_sim::{Follow, Person, Scenario};
+use eng_assets::{AssetManifest, Hole, MaskMesh, Socket};
+use eng_core::{DVec3, Motion, Pose};
+use eng_ocean::{FloatColumn, HullFloat, Slices};
+use eng_physics::{BodyDesc, BodyKind, CharacterDesc, LadderDesc, Layer, PhysicsApi, PhysicsError, Shape, World};
+use eng_sim::{Follow, Helm, Loose, Object, Person, Push, Sail, Sails, Scenario};
 use std::path::{Path, PathBuf};
 
 #[derive(clap::Args, Clone, Copy, Debug, PartialEq)]
@@ -25,6 +26,8 @@ pub struct Bigger {
 /// Between two floors, metres.
 const STOREY: f64 = 2.1;
 const FLOORS: usize = 2;
+/// Free space around everyone, metres.
+const SPARE: f64 = 0.05;
 
 impl Bigger {
     /// The scenario to play instead of `file`, which lies beside it. The models go into a folder beside their own.
@@ -65,35 +68,21 @@ impl Bigger {
         for object in &mut scene.objects {
             object.body.pose.position = moved(object.body.pose.position);
         }
-        let (volume, turning) = (by.powi(3), by.powi(4));
         for (number, (i, model)) in ships.iter().enumerate() {
-            let object = &mut scene.objects[*i];
-            object.body.mass *= volume;
-            object.body.center_of_mass = object.body.center_of_mass.map(|at| at * by);
-            if let Some(push) = &mut object.push {
-                push.force *= volume;
-                push.at *= by;
-                for sail in push.sails.iter_mut().flat_map(|sails| &mut sails.each) {
-                    sail.at *= by;
-                    sail.area *= by * by;
-                }
-                if let Some(helm) = &mut push.helm {
-                    helm.at *= by;
-                    helm.force *= turning;
-                    helm.most *= turning;
-                    helm.reach *= by;
-                    helm.course.iter_mut().for_each(|(x, z)| (*x, *z) = (*x * by, *z * by));
-                }
-            }
+            enlarge_object(&mut scene.objects[*i], by);
             let people = &aboard[number];
             let more = self.people_each.saturating_sub(people.len());
             let floors = if more > 0 { floors(people) } else { Vec::new() };
             let name = format!("{number}");
-            object.model = Some(copy(&file.with_file_name(format!("{model}.model.ron")), &name, by, &floors)?);
+            let (model, colliders) = copy(&file.with_file_name(format!("{model}.model.ron")), &name, by, &floors)?;
+            let object = &mut scene.objects[*i];
+            object.model = Some(model);
             let pose = object.body.pose;
             let like = scene.characters.iter().find(|person| nearest(person.value.position / apart) == number);
             let Some(like) = like.cloned().filter(|_| more > 0) else { continue };
-            for at in places(&floors, more) {
+            let wider = CharacterDesc { radius: like.value.radius + SPARE, ..like.value };
+            let fit = |at: &[DVec3]| fit(&colliders, &wider, at).map_err(|e| e.to_string());
+            for at in places(&floors, more, fit)? {
                 let mut person =
                     Person { name: format!("more {}", scene.characters.len()), stands: None, ..like.clone() };
                 person.value.position = pose.point_to_world(at);
@@ -118,6 +107,59 @@ impl Bigger {
     }
 }
 
+/// Makes everything a scenario says about a floating thing `by` times as large, but for its place and its model. Names
+/// every field, like [`enlarge`].
+fn enlarge_object(object: &mut Object, by: f64) {
+    let Object { name: _, body, float, model: _, ladders, push, loose } = object;
+    let (volume, turning) = (by.powi(3), by.powi(4));
+    let BodyDesc {
+        kind: _,
+        layer: _,
+        shape,
+        pose: _,
+        motion: _,
+        mass,
+        center_of_mass,
+        friction: _,
+        restitution: _,
+        continuous: _,
+    } = body;
+    stretch(shape, by);
+    *mass *= volume;
+    *center_of_mass = center_of_mass.map(|at| at * by);
+    float.iter_mut().for_each(|float| enlarge_float(float, by));
+    for LadderDesc { bottom, top, facing: _, width } in ladders {
+        *bottom *= by;
+        *top *= by;
+        *width *= by;
+    }
+    if let Some(Push { force, at, sails, helm }) = push {
+        *force *= volume;
+        *at *= by;
+        // The wind stays as it is.
+        if let Some(Sails { wind: _, coefficient: _, each }) = sails {
+            for Sail { at, area } in each {
+                *at *= by;
+                *area *= by * by;
+            }
+        }
+        if let Some(Helm { at, force, foresight: _, most, reach, course }) = helm {
+            *at *= by;
+            *force *= turning;
+            *most *= turning;
+            *reach *= by;
+            course.iter_mut().for_each(|(x, z)| (*x, *z) = (*x * by, *z * by));
+        }
+    }
+    // The water itself, how high it leaps and what is pumped out do not depend on the size of what it runs about in.
+    if let Some(Loose { settings: _, above: _, holes, pump: _ }) = loose {
+        for Hole { middle, half } in holes {
+            *middle *= by as f32;
+            *half *= by as f32;
+        }
+    }
+}
+
 /// Middle and half size of each floor below people who stand at `people`.
 fn floors(people: &[DVec3]) -> Vec<(DVec3, DVec3)> {
     let low = people.iter().copied().fold(DVec3::INFINITY, DVec3::min);
@@ -130,23 +172,75 @@ fn floors(people: &[DVec3]) -> Vec<(DVec3, DVec3)> {
         .collect()
 }
 
-/// Rows of `many` people on `floors`, evenly.
-fn places(floors: &[(DVec3, DVec3)], many: usize) -> Vec<DVec3> {
+/// Places for `many` people on `floors`, evenly, and only such that `fit`.
+fn places(
+    floors: &[(DVec3, DVec3)],
+    many: usize,
+    fit: impl Fn(&[DVec3]) -> Result<Vec<DVec3>, String>,
+) -> Result<Vec<DVec3>, String> {
     let each = many.div_ceil(floors.len().max(1));
-    let rows = floors.iter().flat_map(|(middle, half)| {
-        let across = ((each as f64 * half.x / half.z).sqrt().ceil() as usize).max(1);
-        let along = each.div_ceil(across);
-        (0..each).map(move |i| {
-            let share = |i: usize, of: usize| ((i as f64 + 0.5) / of as f64 * 2.0 - 1.0) * 0.95;
-            let at = DVec3::new(share(i % across, across), 0.0, share(i / across, along));
-            *middle + at * *half + DVec3::Y * (half.y + 0.02)
-        })
-    });
-    rows.take(many).collect()
+    let mut places = Vec::new();
+    for floor in floors {
+        // Closer rows until enough of them fit.
+        let mut tried = each;
+        let fitting = loop {
+            let fitting = fit(&rows(floor, tried))?;
+            if fitting.len() >= each {
+                break fitting;
+            }
+            tried += tried / 10 + 1;
+            if tried > each * 4 {
+                return Err(format!("no room for {each} people on a floor, only for {}", fitting.len()));
+            }
+        };
+        places.extend((0..each).map(|i| fitting[i * fitting.len() / each]));
+    }
+    places.truncate(many);
+    Ok(places)
 }
 
-/// Copies a model with all its files, `by` times as large and with more `floors`, and returns its new name.
-fn copy(manifest: &Path, name: &str, by: f64, floors: &[(DVec3, DVec3)]) -> Result<String, String> {
+/// `many` places in rows on a floor.
+fn rows((middle, half): &(DVec3, DVec3), many: usize) -> Vec<DVec3> {
+    let across = ((many as f64 * half.x / half.z).sqrt().ceil() as usize).max(1);
+    let along = many.div_ceil(across);
+    let share = |i: usize, of: usize| ((i as f64 + 0.5) / of as f64 * 2.0 - 1.0) * 0.95;
+    let at = |i: usize| DVec3::new(share(i % across, across), 0.0, share(i / across, along));
+    (0..many).map(|i| *middle + at(i) * *half + DVec3::Y * (half.y + 0.02)).collect()
+}
+
+/// Where someone like `who` stands at those of `places` in `shape` that have room.
+fn fit(shape: &Shape, who: &CharacterDesc, places: &[DVec3]) -> Result<Vec<DVec3>, PhysicsError> {
+    let mut world = World::new();
+    world.add_body(&BodyDesc {
+        kind: BodyKind::Static,
+        layer: Layer::Hull,
+        shape: shape.clone(),
+        pose: Pose::IDENTITY,
+        motion: Motion::default(),
+        mass: 1.0,
+        center_of_mass: None,
+        friction: 0.8,
+        restitution: 0.0,
+        continuous: false,
+    })?;
+    // Nobody pushes anybody, so they can all try at once.
+    let people: Vec<_> = (places.iter())
+        .filter_map(|at| Some((*at, world.add_character(&CharacterDesc { position: *at, ..*who }).ok()?)))
+        .collect();
+    for _ in 0..60 {
+        world.step()?;
+    }
+    // Up or down is fine: a deck of the ship itself may lie a little higher than the floor.
+    let stays = |(at, id): &(DVec3, _)| {
+        let now = world.character(*id).ok().filter(|now| now.resting)?.position;
+        (now.with_y(at.y).distance(*at) < SPARE && (now.y - at.y).abs() < STOREY / 2.0).then_some(now)
+    };
+    Ok(people.iter().filter_map(stays).collect())
+}
+
+/// Copies a model with all its files, `by` times as large and with more `floors`. Returns its new name and its
+/// collision shape.
+fn copy(manifest: &Path, name: &str, by: f64, floors: &[(DVec3, DVec3)]) -> Result<(String, Shape), String> {
     let mut model = AssetManifest::load(manifest).map_err(|e| e.to_string())?;
     let folder = manifest.parent().and_then(Path::parent).ok_or("a model needs a folder of its own")?;
     // A folder in a folder: pictures lie beside the model's folder, and each copy has pictures of its own too.
@@ -166,28 +260,70 @@ fn copy(manifest: &Path, name: &str, by: f64, floors: &[(DVec3, DVec3)]) -> Resu
             std::fs::copy(manifest.with_file_name(&other), to).map_err(|e| format!("{other}: {e}"))?;
         }
     }
-    let mut colliders = model.colliders.take().unwrap_or(Shape::Compound { parts: Vec::new() });
-    stretch(&mut colliders, by);
-    if let Shape::Compound { parts } = &mut colliders {
+    let colliders = enlarge(&mut model, by, floors);
+    let stem = manifest.file_name().unwrap_or_default().to_string_lossy().replace(".model.ron", "");
+    let folder = std::path::absolute(&folder).map_err(|e| e.to_string())?;
+    let result = folder.join(&stem).display().to_string();
+    save(&folder.join(format!("{stem}.model.ron")), &model)?;
+    Ok((result, colliders))
+}
+
+fn enlarge_float(float: &mut HullFloat, by: f64) {
+    // The drags are for each second, whatever the size.
+    let HullFloat { columns, drag_vertical: _, drag_horizontal: _, slices } = float;
+    for FloatColumn { bottom, height, area } in columns {
+        *bottom *= by;
+        *height *= by;
+        *area *= by * by;
+    }
+    if let Some(Slices { bow, stern, count: _ }) = slices {
+        *bow *= by;
+        *stern *= by;
+    }
+}
+
+/// Makes everything about a model but its files `by` times as large and adds `floors`. Returns its collision shape. Names
+/// every field, without `..`, so that a new one doesn't compile until someone has thought about it here: a ship with one
+/// part left small turns over.
+fn enlarge(model: &mut AssetManifest, by: f64, floors: &[(DVec3, DVec3)]) -> Shape {
+    let AssetManifest {
+        // Files are made larger by themselves.
+        gltf_path: _,
+        gltf_path_astc: _,
+        // Shares of the picture.
+        lods: _,
+        colliders,
+        // Is in `colliders` once a model is loaded.
+        ground: _,
+        center_of_mass,
+        float,
+        interior_mask,
+        holes,
+        sockets,
+    } = model;
+    let small = by as f32;
+    let mut shape = colliders.take().unwrap_or(Shape::Compound { parts: Vec::new() });
+    stretch(&mut shape, by);
+    if let Shape::Compound { parts } = &mut shape {
         let slab = |(at, half): &(DVec3, DVec3)| {
             (Pose { position: *at, ..Pose::IDENTITY }, Shape::Box { half: half.as_vec3() })
         };
         parts.extend(floors.iter().map(slab));
     }
-    model.colliders = Some(colliders);
-    model.center_of_mass = model.center_of_mass.map(|at| at * by);
-    for column in model.float.iter_mut().flat_map(|float| &mut float.columns) {
-        column.bottom *= by;
-        column.height *= by;
-        column.area *= by * by;
+    *colliders = Some(shape.clone());
+    *center_of_mass = center_of_mass.map(|at| at * by);
+    float.iter_mut().for_each(|float| enlarge_float(float, by));
+    if let Some(MaskMesh { vertices, triangles: _ }) = interior_mask {
+        vertices.iter_mut().for_each(|at| *at *= small);
     }
-    model.interior_mask.iter_mut().flat_map(|mask| &mut mask.vertices).for_each(|at| *at *= by as f32);
-    model.sockets.iter_mut().for_each(|socket| socket.pose.position *= by);
-    let stem = manifest.file_name().unwrap_or_default().to_string_lossy().replace(".model.ron", "");
-    let folder = std::path::absolute(&folder).map_err(|e| e.to_string())?;
-    let result = folder.join(&stem).display().to_string();
-    save(&folder.join(format!("{stem}.model.ron")), &model)?;
-    Ok(result)
+    for Hole { middle, half } in holes {
+        *middle *= small;
+        *half *= small;
+    }
+    for Socket { name: _, pose } in sockets {
+        pose.position *= by;
+    }
+    shape
 }
 
 fn stretch(shape: &mut Shape, by: f64) {
@@ -242,13 +378,59 @@ fn save(file: &Path, what: &impl serde::Serialize) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eng_sim::SimApi;
+
+    /// A `.glb` file with this text and nothing to draw.
+    fn glb(text: &str) -> Vec<u8> {
+        let mut glb = [&b"glTF\x02\0\0\0"[..], &[0; 4], &(text.len() as u32).to_le_bytes(), b"JSON"].concat();
+        glb.extend([text.as_bytes(), b"\x04\0\0\0BIN\0abcd"].concat());
+        glb
+    }
+
+    #[test]
+    fn larger_ships_stay_upright_in_a_storm() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let temp = std::env::temp_dir().join(format!("bigger-{}", std::process::id()));
+        std::fs::create_dir_all(temp.join("ship")).unwrap();
+        let model = temp.join("ship/detailed_ship");
+        // The newest one in the repository. What is drawn doesn't matter here.
+        let newest = root.join("tools/mac-speed-test/newer/detailed_ship/detailed_ship.model.ron");
+        std::fs::copy(newest, model.with_extension("model.ron")).unwrap();
+        std::fs::write(model.with_extension("glb"), glb(r#"{"scenes":[],"nodes":[]}"#)).unwrap();
+        let mut scene = Scenario::load(&root.join("scenarios/battle_four_ships.scenario.ron")).unwrap();
+        scene.sea = scene.sea.map(|sea| root.join("scenarios").join(sea));
+        scene.characters.clear();
+        scene.events.clear();
+        for object in scene.objects.iter_mut().filter(|object| object.push.is_some()) {
+            object.model = Some(model.display().to_string());
+        }
+        let file = temp.join("battle.scenario.ron");
+        save(&file, &scene).unwrap();
+        let file = Bigger { own_models: true, stretch: 1.78, people_each: 0 }.write(&file).unwrap();
+        let mut sim = eng_sim::Sim::load(&file).unwrap();
+        std::fs::remove_dir_all(&temp).unwrap();
+        let mut most = 0.0_f64;
+        for step in 0..3600 {
+            sim.step().unwrap();
+            for (object, id) in scene.objects.iter().zip(sim.bodies()).filter(|(object, _)| object.push.is_some()) {
+                let up = sim.physics().body(*id).unwrap().pose.rotation * DVec3::Y;
+                let heel = up.angle_between(DVec3::Y).to_degrees();
+                assert!(
+                    heel < 20.0,
+                    "{} leans by {heel:.0} degrees at {:.1} s",
+                    object.name,
+                    f64::from(step) * eng_core::DT
+                );
+                most = most.max(heel);
+            }
+        }
+        assert!(most > 3.0, "the storm hardly moves them: {most:.1} degrees");
+    }
 
     #[test]
     fn a_larger_model_keeps_everything_but_its_size() {
         let nodes = r#"{"images":[{"uri":"../a.png"},{}],"scenes":[{"nodes":[1]}],"nodes":[{"name":"b"},{"children":[0],"translation":[1,2,3]}]}"#;
-        let mut glb = [&b"glTF\x02\0\0\0"[..], &[0; 4], &(nodes.len() as u32).to_le_bytes(), b"JSON"].concat();
-        glb.extend([nodes.as_bytes(), b"\x04\0\0\0BIN\0abcd"].concat());
-        let (large, needed) = larger(&glb, 2.0).unwrap();
+        let (large, needed) = larger(&glb(nodes), 2.0).unwrap();
         assert_eq!(needed, ["../a.png"]);
         assert_eq!(u32::from_le_bytes(large[8..12].try_into().unwrap()) as usize, large.len());
         assert!(large.ends_with(b"\x04\0\0\0BIN\0abcd"));
@@ -262,10 +444,24 @@ mod tests {
     #[test]
     fn everyone_gets_a_place_of_his_own() {
         let floors = floors(&[DVec3::new(-4.0, 3.0, -15.0), DVec3::new(4.0, 3.0, 15.0)]);
-        let places = places(&floors, 700);
+        let places = places(&floors, 700, |at| Ok(at.to_vec())).unwrap();
         assert_eq!(places.len(), 700);
         for (i, at) in places.iter().enumerate() {
             assert!(places[..i].iter().all(|other| other.distance(*at) > 0.6), "two people at {at}");
         }
+    }
+
+    #[test]
+    fn nobody_stands_where_there_is_no_room() {
+        let floor = (DVec3::ZERO, DVec3::new(4.0, 0.05, 8.0));
+        let part = |position, half: DVec3| (Pose { position, ..Pose::IDENTITY }, Shape::Box { half: half.as_vec3() });
+        // Two walls with 0.4 m between them.
+        let wall = |x| part(DVec3::new(x, 1.0, 0.0), DVec3::new(0.1, 1.0, 8.0));
+        let shape = Shape::Compound { parts: vec![part(floor.0, floor.1), wall(-0.3), wall(0.3)] };
+        let who = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::ZERO };
+        assert!(rows(&floor, 100).iter().any(|at| at.x.abs() < 0.7));
+        let places = places(&[floor], 100, |at| fit(&shape, &who, at).map_err(|e| e.to_string())).unwrap();
+        assert_eq!(places.len(), 100);
+        assert!(places.iter().all(|at| at.x.abs() > 0.7), "{places:?}");
     }
 }

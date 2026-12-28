@@ -298,6 +298,8 @@ const HORIZON: f32 = 100_000.0;
 pub enum Crowd {
     #[default]
     OnlySeen,
+    /// Those in view too small to tell move in every picture as well. To measure the difference.
+    SmallToo,
     /// Every man moves, with all his detail levels, as it was until 27 December 2026. To measure the difference.
     AllUpToDate,
 }
@@ -318,13 +320,14 @@ pub(crate) fn place_things(
     lamps: Query<&PointLight>,
     spots: Query<(), With<SpotLight>>,
 ) {
+    let _time = crate::stats::time(0);
     let objects: HashMap<_, _> = frame.0.objects.iter().map(|now| (&now.name, now.value)).collect();
     let people: HashMap<_, _> = frame.0.characters.iter().map(|now| (&now.name, now.value)).collect();
     // Such a lamp throws shadows any way, and a model is only complete once it has loaded.
     let any_way = !spots.is_empty() || lamps.iter().any(|lamp| lamp.shadow_maps_enabled);
     let view = match cameras.single() {
         Ok((eye, Projection::Perspective(lens)))
-            if !any_way && *status == SceneStatus::Ready && *crowd == Crowd::OnlySeen =>
+            if !any_way && *status == SceneStatus::Ready && *crowd != Crowd::AllUpToDate =>
         {
             Some((eye.translation, Slice::new(&(*eye).into(), lens, 0.0, HORIZON)))
         }

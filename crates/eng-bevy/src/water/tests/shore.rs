@@ -21,6 +21,11 @@ fn windy(speed: f64) -> SeaState {
 
 /// Only the beach, which is a wide and tilted box.
 fn studio(sea: &SeaState) -> Studio {
+    beach_studio(sea, false)
+}
+
+/// `with_hull` keeps the scene's ship too: the water knows of it, but only the water is drawn.
+fn beach_studio(sea: &SeaState, with_hull: bool) -> Studio {
     Studio::new(&fake_sim(), false, |data| {
         data.sea = Some(sea.clone());
         let mut beach = data.scenario.objects[0].clone();
@@ -30,7 +35,8 @@ fn studio(sea: &SeaState) -> Studio {
         beach.body.shape = Shape::Box { half: Vec3::new(80.0, 1.0, 80.0) };
         let turn = DQuat::from_rotation_z(SLOPE.atan());
         beach.body.pose = Pose { position: turn * -DVec3::Y, rotation: turn };
-        data.scenario.objects = vec![beach];
+        data.scenario.objects.truncate(with_hull as usize);
+        data.scenario.objects.push(beach);
     })
 }
 
@@ -187,6 +193,58 @@ fn waves_curl_over_near_the_camera_without_holes() {
     println!("pixels at the edge of a curl: {} at low quality, {} at medium", under[0], under[1]);
     assert!(under[0] < 20, "water curls over at low quality");
     assert!(under[1] > 200, "no wave curls over");
+}
+
+/// Beside a hull the simulation's waves are drawn right up to the beach, and near the camera a finer mesh draws the water
+/// where waves break. Where the two met, a long slit once showed the bare ground.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn no_ground_shows_between_a_ship_and_breaking_waves() {
+    let _alone = alone();
+    let mut studio = beach_studio(&windy(20.0), true);
+    let mask = &studio.app.world().resource::<SceneData>().models["hull"].interior_mask;
+    let (low, high) = hulls::bounds(&mask.as_ref().unwrap().vertices).unwrap();
+    let ship = Pose { position: DVec3::new(-38.0, 4.64, 0.0), rotation: DQuat::from_rotation_y(0.1) };
+    studio.app.world_mut().resource_mut::<CurrentFrame>().0.objects[0].value = ship;
+    let fov = 0.9;
+    let mut problems = Vec::new();
+    for (eye, middle) in [
+        (DVec3::new(-30.0, 12.0, 34.0), DVec3::new(-27.0, 0.0, 14.0)),
+        (DVec3::new(-24.0, 12.0, 18.0), DVec3::new(-29.0, 0.0, 4.0)),
+    ] {
+        for time in [30.0, 32.3, 34.6, 36.9, 39.2, 41.5] {
+            let look = (middle - eye).as_vec3();
+            studio.aim(DVec3::ZERO, eye, look, fov, time);
+            let picture = studio.shoot(WaterChecks { show_depth: true, ..default() });
+            let turn = Transform::default().looking_to(look, Vec3::Y).rotation.as_dquat();
+            let half = (fov / 2.0).tan();
+            let (mut gaps, mut seen) = (Vec::new(), 0);
+            for (i, empty) in picture.empty.iter().enumerate() {
+                let (x, y) = ((i as u32 % WIDTH) as f64 + 0.5, (i as u32 / WIDTH) as f64 + 0.5);
+                let right = (x / WIDTH as f64 * 2.0 - 1.0) * half * WIDTH as f64 / HEIGHT as f64;
+                let ray = turn * DVec3::new(right, (1.0 - y / HEIGHT as f64 * 2.0) * half, -1.0).normalize();
+                // Only where the ground lies under a metre of still water or more, and no water is left out inside the ship.
+                let to_beach = (beach(eye) - eye.y) / (ray.y - SLOPE * ray.x);
+                let (from, along) = (ship.point_to_local(eye).as_vec3(), (ship.rotation.inverse() * ray).as_vec3());
+                let (a, b) = ((low - 0.5 - from) / along, (high + 0.5 - from) / along);
+                let past_ship = a.min(b).max_element() > a.max(b).min_element();
+                if to_beach > 0.0 && beach(eye + ray * to_beach) < -1.0 && past_ship {
+                    seen += 1;
+                    gaps.extend(empty.then_some(eye + ray * to_beach));
+                }
+            }
+            println!(
+                "from {eye:.0} at {time} s: {} of {seen} pixels show bare ground, at {:.2?}",
+                gaps.len(),
+                gaps.first()
+            );
+            assert!(seen > 20_000, "too little water beside the ship");
+            if !gaps.is_empty() {
+                problems.push((eye, time, gaps.len()));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{problems:?}");
 }
 
 /// The film over the ground knows by itself how far the waves came. It must agree with the water: white ground is dark

@@ -109,7 +109,7 @@ fn main() -> AppExit {
     }
     if let Some(report) = benchmark.as_deref().filter(|_| mac_test == Some(Part::Y)) {
         return without_window(report, |line| {
-            loose::measure(minutes, line);
+            loose::measure(minutes, &scene.scenario, line);
             Ok(())
         });
     }
@@ -118,6 +118,8 @@ fn main() -> AppExit {
     }
     // It lives as long as the program anyway.
     let part = mac_test;
+    // Without it the simulation doesn't hand the loose water over, and this part would time the old guess under its name.
+    scene.loose |= part == Some(Part::I);
     let costs = (costs || part.is_some()).then_some(Costs { size, minutes, only: only.leak(), part });
     if costs.is_some_and(|costs| costs.count() == 0) {
         eprintln!("no line of the list of costs holds one of the words of --only");
