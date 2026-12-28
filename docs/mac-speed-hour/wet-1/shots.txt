@@ -5,3 +5,4 @@ shot 4, exit code 0, 19 s: scenarios/storm_loose.scenario.ron --loose --loose-we
 shot 5, exit code 0, 17 s: scenarios/storm_loose.scenario.ron --loose --look assets/looks/golden-dry.look.ron --film hatch --fps 1 --start 69 --seconds 4 --quality medium --mirror --width 1280 --height 720
 shot 6, exit code 0, 16 s: scenarios/storm_loose.scenario.ron --loose --loose-wets-nothing --look assets/looks/golden-dry.look.ron --film hatch --fps 1 --start 69 --seconds 4 --quality medium --mirror --width 1280 --height 720
 shot 7, exit code 0, 18 s: scenarios/storm_loose.scenario.ron --loose --look assets/looks/golden-dry.look.ron --film hatch --fps 1 --start 79 --seconds 4 --quality medium --mirror --width 1280 --height 720
+shot 8, exit code 0, 19 s: scenarios/storm_loose.scenario.ron --loose --loose-wets-nothing --look assets/looks/golden-dry.look.ron --film hatch --fps 1 --start 79 --seconds 4 --quality medium --mirror --width 1280 --height 720
