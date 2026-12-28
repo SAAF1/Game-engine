@@ -618,7 +618,7 @@ The simulation ran on one core of a slower machine than the Mac, without anythin
 Films from the deck before and after differ less than two films of the same program do. `--mac-test h` has a line for it, **not run on the Mac yet**.
 
 ## Pictures of 17 to 22 ms on a 120 Hz screen
-A proposal, nothing built. The question: the hatch in `storm_loose` takes 17.5 ms a picture in the benchmark, which doesn't wait for the screen, but the filmed game showed 39.
+A proposal. Only the switch to measure it is built. The question: the hatch in `storm_loose` takes 17.5 ms a picture in the benchmark, which doesn't wait for the screen, but the filmed game showed 39.
 
 **What there is on macOS**, read in the pinned sources (Bevy 0.20.1, wgpu-hal 30.0.2):
 
@@ -634,12 +634,19 @@ A proposal, nothing built. The question: the hatch in `storm_loose` takes 17.5 m
 
 **Recommendation: keep waiting for the screen, with 2, and get pictures under 16.7 ms.** Then each one lasts exactly two steps, which looks calmer than a mix. Not waiting may tear in full screen; whether it does in a window I couldn't find out. A changed wgpu only pays if the measurement below shows that evenness is the problem.
 
-**To measure first**, the hatch in `storm_loose`, a minute each and **without recording**. For each run, the times between pictures: middle, and how many are over 20, 30 and 40 ms.
-1. Waiting, in a window. If this shows about 17.5, the 39 came from recording.
-2. Waiting, in full screen. If this is better than 1, the game should start in full screen.
-3. Not waiting, in full screen, and look for tearing.
+**To measure first**, the hatch in `storm_loose`, a minute each and **without recording**. The switch is `eng-view --pace` (`bench/pace.rs`). Its last line gives the middle, the slowest 1 % and how many pictures took 1, 2, 3, 4 or more steps of the screen. **Not run on the Mac yet;** here only that it runs and writes its line.
+```
+scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.667 --size 2560x1440 --seconds 60 --pace --wait-for-screen
+scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.667 --size 2560x1440 --seconds 60 --pace
+scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.46 --seconds 60 --pace --wait-for-screen --full-screen
+scenarios/storm_loose.scenario.ron --loose --from 40 --camera hatch --quality medium --mirror --share 0.46 --seconds 60 --pace --full-screen
+```
+- If line 1 shows about 17.5, the 39 came from recording. Line 2 says what waiting costs in a window.
+- If line 3 is more even than line 1, the game should start in full screen. In line 4, look for tearing.
+- Full screen is 3456 x 2234 on this Mac. `--share 0.46` draws as many pixels there as 0.667 does in the window (1.63 and 1.64 million), but the last steps still run at the screen's full size. So compare 1 with 2 and 3 with 4 for the time, and window with full screen only for evenness.
+- Steps are counted from one picture handed over to the next. When the screen really showed it, wgpu doesn't tell.
 
-This needs one small switch, `eng-view --wait-for-screen`, because the benchmark always runs without waiting today. The Mac can also print the shortest and longest time that its screen allows (`NSScreen.minimumRefreshInterval` and `maximumRefreshInterval`). If they are equal, there is no variable refresh to use.
+The Mac could also print the shortest and longest time that its screen allows (`NSScreen.minimumRefreshInterval` and `maximumRefreshInterval`), which isn't built. If they are equal, there is no variable refresh to use.
 
 ## Fourteenth round, and every idea read again
 `@saaf1`, 2026-12-27: go through all of Gemini's ideas again with what we know now. Its [fourteenth round](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/ROUND14.md) and the sixteen files before it were read in full by three readers, each with the Mac's numbers beside them. Claims about our code were checked in `night/speed` (3def1d62).

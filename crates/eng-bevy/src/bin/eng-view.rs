@@ -3,7 +3,7 @@
 use bevy::app::AppExit;
 use clap::Parser;
 use eng_bevy::{
-    bench::{Benchmark, Costs, Part, Upscaler, begin, bigger::Bigger, finished, loose},
+    bench::{Benchmark, Costs, Part, Upscaler, begin, bigger::Bigger, finished, loose, pace::Pace},
     bench_physics,
     options::SceneOptions,
     view::{CONTROLS, ViewSettings, view},
@@ -37,7 +37,7 @@ struct Args {
     /// Instead of every camera, list what each part of the picture costs: the sea, the mirror, haze and so on.
     #[arg(long, requires = "benchmark", conflicts_with = "processor")]
     costs: bool,
-    /// The size for `--costs`.
+    /// The size for `--costs`, and for `--pace` in a window.
     #[arg(long, value_parser = size, default_value = "2560x1440")]
     size: (u32, u32),
     /// How long `--costs` measures. It always finishes one round, which takes about three.
@@ -50,6 +50,16 @@ struct Args {
     /// newest savings bring, `b` where the time goes, `c` shadows, `d` how much fits. Always at the highest quality. `x`, `y` and `z` need no window.
     #[arg(long, value_enum, requires = "benchmark", conflicts_with_all = ["costs", "processor", "only"])]
     mac_test: Option<Part>,
+    /// Instead, only how evenly pictures follow each other, for `--seconds` with each camera: how many of them took 1, 2, 3
+    /// or 4 steps of the screen.
+    #[arg(long, requires = "benchmark", conflicts_with_all = ["costs", "processor", "mac_test"])]
+    pace: bool,
+    /// Let `--pace` wait for the screen, as the game does.
+    #[arg(long, requires = "pace")]
+    wait_for_screen: bool,
+    /// Let `--pace` fill the screen, whatever its size.
+    #[arg(long, requires = "pace")]
+    full_screen: bool,
     #[command(flatten)]
     bigger: Bigger,
     /// Look around with the mouse: drag to turn, scroll to zoom. Draws fewer pixels if the computer is slow.
@@ -87,6 +97,9 @@ fn main() -> AppExit {
         minutes,
         only,
         mac_test,
+        pace,
+        wait_for_screen,
+        full_screen,
         bigger,
         around,
         tour,
@@ -126,7 +139,8 @@ fn main() -> AppExit {
         eprintln!("no line of the list of costs holds one of the words of --only");
         return AppExit::error();
     }
-    let benchmark = benchmark.map(|report| Benchmark { report, seconds, upscaler, costs, scene: String::new() });
+    let pace = pace.then_some(Pace { waits: wait_for_screen, full: full_screen, size });
+    let benchmark = benchmark.map(|report| Benchmark { report, seconds, upscaler, costs, pace, scene: String::new() });
     #[cfg(feature = "dev")]
     if let Some(snapshot) = eng_bevy::snapshot::Snapshot::load(&scene.scenario) {
         return match snapshot {
