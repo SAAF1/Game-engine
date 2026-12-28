@@ -1607,3 +1607,5 @@ THE TEST, now in the big wave (2 rounds, the second one short: the first line of
 - Beads at a third of the size, at 84 s, one round only: card 2.02 cheaper, frame 0.43. At 19 s it was 0.70. It matters more with much water.
 - For your 8.3 ms steps: here it takes about 4 ms less to reach 60 a second (16.7) during the wave.
 Picture job77-green-sheet-gone.jpg: left job 76, right now, at 4.30 and 4.72 s of the films.
+
+Job 78-the-film-with-greener-water: both films are up, film-new.mp4 (hatch) and film-new-port.mp4 (port). What I see in them follows. The loop here runs until about 14:47 UTC, not 11:30.
