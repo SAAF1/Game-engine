@@ -4,9 +4,10 @@ import bevy_pbr::render::{
     forward_io::VertexOutput,
     mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT,
     pbr_functions::{apply_pbr_lighting, calculate_view, main_pass_post_lighting_processing},
+    mesh_view_bindings::view,
     pbr_types::pbr_input_new,
 };
-import super::super::cinema::{air::Air, through_air::through_air};
+import super::super::cinema::{air::Air, flats::{Flats, MOST_FLATS, faces, meets, shines}, through_air::{sky_light, through_air}};
 import super::film::noise;
 import super::aboard::{running, water_at};
 
@@ -15,6 +16,8 @@ struct WetFilm {
     air: Air,
     /// 0 where the surfaces themselves show that they are wet. Then this is only the water that runs over them.
     soaks: f32,
+    /// Sails and the like that still water mirrors.
+    large: Flats,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> deck: WetFilm;
@@ -103,8 +106,33 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     pbr.material.perceptual_roughness = mix(mix(mix(0.5, 0.13, film), 0.06, stands), 0.7, white);
     pbr.material.reflectance = vec3(0.354);
     // Rails, sails and masts hide much of the sky from the deck.
-    pbr.specular_occlusion = mix(0.4, mix(0.42, 0.6, deck.soaks), stands);
-    var light = apply_pbr_lighting(pbr).rgb * max(max(0.18 * damp, film), white);
+    // Where sails are known, only the rest is guessed.
+    let sky = mix(0.4, select(mix(0.42, 0.6, deck.soaks), 0.8, deck.large.count > 0u), stands);
+    pbr.specular_occlusion = sky;
+    var light = apply_pbr_lighting(pbr).rgb;
+    // The nearest large thing takes the place of the sky.
+    if stands > 0.0 {
+        let place = in.world_position.xyz;
+        var ray = reflect(-pbr.V, pbr.N);
+        ray.y = max(ray.y, 0.01);
+        var most = 0.0;
+        var which = 0u;
+        var fills = 0.0;
+        for (var i = 0u; i < min(deck.large.count, u32(MOST_FLATS)); i++) {
+            let met = meets(deck.large.flats[i], place, ray, 0.06);
+            if met.y / (1.0 + met.x) > most {
+                most = met.y / (1.0 + met.x);
+                which = i;
+                fills = met.y;
+            }
+        }
+        if most > 0.0 {
+            let seen = view.exposure * shines(deck.large.flats[which], place, sky_light(faces(deck.large.flats[which], place), 16.0) / view.exposure);
+            let much = sky * stands * fills * (1.0 - white) * (0.02 + 0.98 * pow(1.0 - saturate(dot(pbr.N, pbr.V)), 5.0));
+            light = max(light + much * (seen - sky_light(ray, 1.0)), 0.25 * light);
+        }
+    }
+    light *= max(max(0.18 * damp, film), white);
     // The picture can't hold more than 65504, and the sun in still water comes near.
     light = min(light, vec3(200.0));
     // Planks that are dark already need less of it to look wet, and show through more.

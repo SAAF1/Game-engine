@@ -7,15 +7,12 @@ const FLOCKS = 8u;
 const NEAR_ROOFS = 4;
 /// Noise repeats after this many steps.
 const REPEAT = 255u;
-const WISP = 30.0;
 
 struct Rain {
     flocks: array<vec4<f32>, 24>,
     falls: array<vec4<f32>, 8>,
     boxes: array<vec4<f32>, 3>,
-    folds: array<vec4<f32>, 3>,
-    shells: array<vec4<f32>, 3>,
-    curtains: vec4<f32>,
+    showers: vec4<f32>,
     roofs: array<mat4x4<f32>, 4>,
     on_roofs: array<mat4x4<f32>, 4>,
     rotation: vec4<f32>,
@@ -27,9 +24,8 @@ struct Rain {
     sun: vec3<f32>,
     shutter: f32,
     eye_speed: vec3<f32>,
-    folded: u32,
+    uneven: f32,
     drops: u32,
-    gloom: f32,
     splashes: u32,
     splash: u32,
     splashed: f32,
@@ -49,8 +45,8 @@ struct Rain {
 @group(0) @binding(5) var roofs: texture_2d_array<f32>;
 /// Where water drips from in the box of a roof, and which roof.
 @group(0) @binding(6) var<storage, read> drips: array<vec4<f32>>;
-/// What `rain_folds` drew.
-@group(0) @binding(7) var folds: texture_2d<f32>;
+/// What `rain_far` drew.
+@group(0) @binding(7) var far_rain: texture_2d<f32>;
 
 /// Three random numbers for three whole ones.
 fn random(seed: vec3<u32>) -> vec3<f32> {
@@ -82,6 +78,10 @@ fn steady(spot: vec2<f32>) -> vec2<f32> {
     return 2.0 * spot - there.xy / there.w;
 }
 
+fn in_clip(uv: vec2<f32>) -> vec2<f32> {
+    return uv * vec2(2.0, -2.0) + vec2(-1.0, 1.0);
+}
+
 /// From pixels of the finished picture.
 fn on_picture(place: vec2<f32>) -> vec2<f32> {
     return (place / (view.viewport.zw * rain.finer)) * vec2(2.0, -2.0) + vec2(-1.0, 1.0);
@@ -103,6 +103,7 @@ struct Streak {
     /// From -1 to 1 across, and the same along.
     @location(0) at: vec2<f32>,
     @location(1) @interpolate(flat) color: vec4<f32>,
+    @location(2) @interpolate(flat) shake: vec2<f32>,
 }
 
 /// Whether something straight above keeps this place dry. Rain really comes in slanting, but nothing here knows of walls,
@@ -163,12 +164,21 @@ fn streak(@builtin(vertex_index) corner: u32, @builtin(instance_index) drop: u32
     let edge = min(inside, 1.0 - inside);
     let distance = length(away);
     var shown = smoothstep(0.0, 0.12, min(edge.x, min(edge.y, edge.z))) * smoothstep(0.4, 5.0, distance);
-    if shown <= 0.0 || sheltered(view.world_position + away) {
+    if shown <= 0.0 || beside_picture(away, end) || sheltered(view.world_position + away) {
         return out;
     }
     let size = rain.drop_size * fall.w * (0.45 + 0.5 * kind.x * kind.x * kind.x);
     // Few of them catch the light well: most are hardly there, and those few give the rain its depth.
     return drawn(corner, away, end, near, size, shown * mix(0.25, 0.8, kind.z * kind.z));
+}
+
+/// Whether nothing of a streak ahead of the eye can be seen. Most drops are beside the picture.
+fn beside_picture(away: vec3<f32>, end: vec3<f32>) -> bool {
+    let from_clip = view.unjittered_clip_from_world * vec4(view.world_position + end, 1.0);
+    let to_clip = view.unjittered_clip_from_world * vec4(view.world_position + away, 1.0);
+    let a = from_clip.xy / from_clip.w;
+    let b = to_clip.xy / to_clip.w;
+    return any(max(a, b) < vec2(-1.1)) || any(min(a, b) > vec2(1.1));
 }
 
 /// A drop that came from `end` to `away` while the shutter was open, both as seen from the eye and at least `near` metres ahead.
@@ -190,12 +200,13 @@ fn drawn(corner: u32, away: vec3<f32>, end: vec3<f32>, near: f32, size: f32, sho
     // A drop hides a spot only for a moment while the shutter is open. This is more than a real camera shows.
     let hidden = shown * size * metre / wide;
     let side = f32((corner & 1u) * 2u) - 1.0;
-    let front = select(-1.0, 1.0, corner == 2u || corner == 3u || corner == 4u);
+    let front = select(-1.0, 1.0, corner >= 2u);
     let spot = select(from_spot, to_spot, front > 0.0) + along * front * wide
         + vec2(-along.y, along.x) * side * wide;
     let clip = select(from_clip, to_clip, front > 0.0);
     out.position = vec4(spot / half_picture * clip.w, clip.zw);
     out.at = vec2(side, front);
+    out.shake = steady(vec2(0.0));
     // Mostly the sky above and behind the drop.
     let ray = normalize(away);
     out.color = vec4(light(normalize(ray + vec3(0.0, 0.5, 0.0)), 5.0) + light(ray, 5.0), 2.0 * hidden) * 0.5;
@@ -242,7 +253,7 @@ fn drip(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u32
     let near = min(dot(away, ahead), dot(end, ahead));
     // One that passes before the lens would be a white bar.
     let shown = smoothstep(1.0, 5.0, distance) * (1.0 - smoothstep(25.0, 45.0, distance));
-    if near < 0.25 || shown <= 0.0 || sheltered(here) {
+    if near < 0.25 || shown <= 0.0 || beside_picture(away, end) || sheltered(here) {
         return out;
     }
     // It grows until it is too heavy.
@@ -250,10 +261,10 @@ fn drip(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u32
     return drawn(corner, away, end, near, size, mix(0.3, 0.7, kind.x * kind.z) * shown);
 }
 
-/// How much of the picture's depth at this place of a steady camera is behind `code`.
-fn uncovered(position: vec2<f32>, code: f32) -> f32 {
-    let still = steady(on_picture(position));
-    let place = (still * vec2(0.5, -0.5) + 0.5) * view.viewport.zw;
+/// How much of the picture's depth at this place of a steady camera is behind `code`. `shake` is `steady` in the middle: a
+/// shaken camera moves everything alike.
+fn uncovered(position: vec2<f32>, code: f32, shake: vec2<f32>) -> f32 {
+    let place = shown_at(on_picture(position) + shake);
     let middle = vec2<i32>(floor(place));
     var free = 0.0;
     for (var i = 0; i < 9; i++) {
@@ -265,10 +276,14 @@ fn uncovered(position: vec2<f32>, code: f32) -> f32 {
 
 @fragment
 fn rain_drops(in: Streak) -> @location(0) vec4<f32> {
-    let free = uncovered(in.position.xy, in.position.z);
     let across = 1.0 - smoothstep(0.1, 1.0, abs(in.at.x));
     let along = 1.0 - smoothstep(0.55, 1.0, abs(in.at.y));
-    return vec4(in.color.rgb, in.color.a * across * along * free);
+    let amount = in.color.a * across * along;
+    // Too little to see, so don't look what is before it.
+    if amount < 0.0005 {
+        return vec4(0.0);
+    }
+    return vec4(in.color.rgb, amount * uncovered(in.position.xy, in.position.z, in.shake));
 }
 
 struct Splash {
@@ -278,6 +293,7 @@ struct Splash {
     @location(1) @interpolate(flat) color: vec4<f32>,
     /// How old it is, from 0 to 1, a random number, the size of a pixel, and how well its droplets show.
     @location(2) @interpolate(flat) state: vec4<f32>,
+    @location(3) @interpolate(flat) shake: vec2<f32>,
 }
 
 /// Metres around the eye that splashes are drawn.
@@ -338,11 +354,12 @@ fn splash(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u
         return out;
     }
     let side = f32((corner & 1u) * 2u) - 1.0;
-    let top = select(-0.15, 1.1, corner == 2u || corner == 3u || corner == 4u);
+    let top = select(-0.15, 1.1, corner >= 2u);
     // A little towards the eye, or the floor would cut its foot off.
     let near = floor_at + (view.world_position - floor_at) / away * 0.02;
     out.position = view.unjittered_clip_from_world * vec4(near + view.world_from_view[0].xyz * side * tall + vec3(0.0, top * tall, 0.0), 1.0);
     out.at = vec2(side, top);
+    out.shake = steady(vec2(0.0));
     let ray = normalize(place - view.world_position);
     // Part of what a droplet shows is the dark floor below it.
     out.color = vec4(0.7 * light(normalize(vec3(ray.x, 0.6, ray.z)), 5.0), shown * mix(0.2, 0.75, kind.y * kind.y));
@@ -375,7 +392,7 @@ fn rain_splashes(in: Splash) -> @location(0) vec4<f32> {
     let wall = 1.0 - smoothstep(0.0, 0.12 + pixel, abs(abs(in.at.x) - open * (0.6 + in.at.y)));
     amount += 0.5 * wall * step(0.0, in.at.y) * (1.0 - smoothstep(rim, rim + 0.15, in.at.y)) * (1.0 - age);
     let whole = saturate(amount) * smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.75, 1.0, age));
-    return vec4(in.color.rgb, in.color.a * whole * uncovered(in.position.xy, in.position.z));
+    return vec4(in.color.rgb, in.color.a * whole * uncovered(in.position.xy, in.position.z, in.shake));
 }
 
 fn smooth_noise(at: vec2<f32>, seed: u32) -> f32 {
@@ -388,33 +405,13 @@ fn smooth_noise(at: vec2<f32>, seed: u32) -> f32 {
     return mix(low, high, part.y);
 }
 
-/// How thick the rain is in one shell, 1 on average.
-fn thickness(shell: i32, ray: vec3<f32>) -> f32 {
-    let start = rain.folds[shell];
-    let size = rain.shells[shell];
-    let there = ray * size.y;
+/// How thick far rain is in this direction, 1 on average. It changes slowly and little: single showers would hang in the
+/// sky like curtains.
+fn thickness(ray: vec3<f32>) -> f32 {
     // Along the way it falls, rain stays equally thick.
-    let foot = there.xz + rain.lean * there.y;
-    let across = start.xy + foot / size.z;
-    let fold = smooth_noise(across, 3u) + 0.5 * smooth_noise(2.0 * across, 5u);
-    let layer = size.x + there.y / (size.w * WISP);
-    let wisps = start.zw + foot / size.w;
-    let lower = floor(layer);
-    let one = smooth_noise(wisps, 11u + (u32(i32(lower)) & REPEAT) * 7u);
-    let two = smooth_noise(wisps, 11u + (u32(i32(lower) + 1) & REPEAT) * 7u);
-    let wisp = mix(one, two, smoothstep(0.0, 1.0, layer - lower));
-    // Mostly thin, with heavier showers in between.
-    let shower = 0.25 + 2.2 * smoothstep(0.45, 1.15, fold);
-    return shower * (0.6 + 0.8 * wisp);
-}
-
-/// Heavy showers a kilometre away, seen as dark curtains between the clouds and the sea: from 0 to 1.
-fn curtain(ray: vec3<f32>) -> f32 {
-    let there = ray * rain.curtains.z;
-    let foot = rain.curtains.xy + (there.xz + rain.lean * there.y) / rain.curtains.w;
-    let thick = 0.72 * smooth_noise(foot, 21u) + 0.28 * smooth_noise(3.0 * foot, 23u);
-    // Higher up they are lost in the clouds they fall from.
-    return smoothstep(0.4, 0.78, thick) * (1.0 - smoothstep(0.08, 0.5, ray.y));
+    let there = ray * rain.showers.z;
+    let foot = rain.showers.xy + (there.xz + rain.lean * there.y) / rain.showers.w;
+    return 1.0 + rain.uneven * (2.0 * smooth_noise(foot, 3u) - 1.0);
 }
 
 /// To a place that far off, seen by a steady camera.
@@ -423,61 +420,44 @@ fn towards(still: vec2<f32>) -> vec3<f32> {
     return far.xyz / far.w - view.world_position;
 }
 
-/// How thick the rain is in each shell, and the curtains. All of it is soft, so a small picture of it is enough.
+/// The light of far rain in every direction, and how thick it is. All of it is soft, so a small picture of it is enough.
 @fragment
-fn rain_folds(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
-    let ray = normalize(towards(steady(in.uv * vec2(2.0, -2.0) + vec2(-1.0, 1.0))));
-    return vec4(thickness(0, ray), thickness(1, ray), thickness(2, ray), curtain(ray));
+fn rain_far(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
+    let ray = normalize(towards(steady(in_clip(in.uv))));
+    return vec4(light(ray, 2.5), thickness(ray));
 }
 
-/// The part of the light that the rain takes away before something `seen` metres off, and how much of it is behind curtains.
-fn veiled(seen: f32, thick: vec3<f32>, hung: f32) -> vec2<f32> {
-    // Metres of it in each shell. The first begins where drops are streaks.
-    let reach = clamp(vec3(seen) - vec3(12.0, 50.0, 180.0), vec3(0.0), vec3(38.0, 130.0, 20000.0));
-    // They thicken slowly, or a hill in front of them would shine.
-    let part = 1.0 - exp(-max(seen - 0.1 * rain.curtains.z, 0.0) / (0.3 * rain.curtains.z));
-    let through = exp(-rain.density * dot(reach, thick)) * (1.0 - min(3.0 * rain.gloom, 0.95) * hung * part);
-    return vec2(1.0 - through, part);
+/// The part of the light that the rain takes away before something `seen` metres off. It begins where drops are streaks.
+fn veiled(seen: f32, thick: f32) -> f32 {
+    return 1.0 - exp(-rain.density * thick * max(seen - 12.0, 0.0));
 }
 
-/// All drops too far away to see one by one: their light, and how much of it is before what else there is at `position`.
-/// `codes` are the depths around it: row by row, those of the pixel that it is in and of the eight beside that.
-fn veil_before(position: vec2<f32>, uv: vec2<f32>, codes: array<f32, 9>) -> vec4<f32> {
-    let still = steady(on_picture(position));
-    let away = towards(still);
-    let ray = normalize(away);
-    var thick = vec3(1.0);
-    var hung = 0.0;
-    if rain.folded != 0u {
-        let fold = textureSampleLevel(folds, sky_sampler, uv, 0.0);
-        thick = fold.xyz;
-        hung = fold.w;
-    }
+/// All drops too far away to see one by one: their light, and how much of it is before what else there is at `uv`.
+/// `own` is the depth of the pixel that it is in, and `nearest` and `farthest` are those of the nine around it.
+fn veil_before(uv: vec2<f32>, own: f32, nearest: f32, farthest: f32) -> vec4<f32> {
+    let rain_there = textureSampleLevel(far_rain, sky_sampler, uv, 0.0);
+    let spot = in_clip(uv);
+    // As the camera sees it, one metre ahead.
+    let there = vec3(spot / vec2(view.clip_from_view[0][0], view.clip_from_view[1][1]), -1.0);
+    let long = length(there);
+    let rise = dot(vec3(view.world_from_view[0].y, view.world_from_view[1].y, view.world_from_view[2].y), there) / long;
     // Clouds hang at 900 m.
-    let most = min(900.0 / max(ray.y, 0.01), 20000.0);
-    let far = length(away) * 0.001;
-    let a = vec4(codes[0], codes[1], codes[2], codes[3]);
-    let b = vec4(codes[5], codes[6], codes[7], codes[8]);
-    let high = max(a, b);
-    let low = min(a, b);
-    let nearest = max(max(max(high.x, high.y), max(high.z, high.w)), codes[4]);
-    let farthest = min(min(min(low.x, low.y), min(low.z, low.w)), codes[4]);
-    var veil = vec2(0.0);
+    let most = min(900.0 / max(rise, 0.01), 20000.0);
+    // Metres that a depth of 1 stands for in this direction.
+    let far = view.clip_from_view[3][2] * long;
+    var veil = 0.0;
     if nearest - farthest <= 0.03 * nearest {
         // No edge here, as nearly everywhere.
-        veil = veiled(min(far / max(codes[4], 1e-9), most), thick, hung);
+        veil = veiled(min(far / max(own, 1e-9), most), rain_there.a);
     } else {
-        let place = shown_at(still);
+        let place = shown_at(steady(spot));
         let middle = vec2<i32>(floor(place));
-        var each = codes;
         for (var i = 0; i < 9; i++) {
-            let weight = counts(middle + vec2(i % 3 - 1, i / 3 - 1), place);
-            veil += weight * veiled(min(far / max(each[i], 1e-9), most), thick, hung);
+            let at = middle + vec2(i % 3 - 1, i / 3 - 1);
+            veil += counts(at, place) * veiled(min(far / max(depth_at(at), 1e-9), most), rain_there.a);
         }
     }
-    // The thicker it falls ahead, the less light comes through to the eye.
-    let shade = 1.0 - rain.gloom * (0.5 + 0.35 * dot(thick, vec3(0.25, 0.4, 0.35)) + 1.2 * (hung - 0.2) * veil.y);
-    return vec4(light(ray, 2.5) * shade, veil.x);
+    return vec4(rain_there.rgb, veil);
 }
 
 /// In pixels of the depth.
@@ -488,10 +468,13 @@ fn shown_at(still: vec2<f32>) -> vec2<f32> {
 /// Blended over the picture. Where that is joined out of smaller ones, `join.wesl` does it.
 @fragment
 fn rain_veil(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
-    let middle = vec2<i32>(floor(shown_at(steady(on_picture(in.position.xy)))));
-    var codes: array<f32, 9>;
+    let middle = vec2<i32>(floor(shown_at(steady(in_clip(in.uv)))));
+    var nearest = 0.0;
+    var farthest = 1.0;
     for (var i = 0; i < 9; i++) {
-        codes[i] = depth_at(middle + vec2(i % 3 - 1, i / 3 - 1));
+        let code = depth_at(middle + vec2(i % 3 - 1, i / 3 - 1));
+        nearest = max(nearest, code);
+        farthest = min(farthest, code);
     }
-    return veil_before(in.position.xy, in.uv, codes);
+    return veil_before(in.uv, depth_at(middle), nearest, farthest);
 }

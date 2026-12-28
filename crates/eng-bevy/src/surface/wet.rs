@@ -16,7 +16,7 @@ pub struct MakeWet {
     pub at: Vec3,
     /// Metres. The edge is ragged, and dry inside of it.
     pub radius: f32,
-    /// 0 to 1. 0.3 is damp, 1 leaves puddles. Adds to what is there.
+    /// 0 to 1. 0.3 is damp, 1 leaves puddles. Adds to what is there, but many small ones never leave puddles.
     pub amount: f32,
 }
 
@@ -24,6 +24,9 @@ pub struct MakeWet {
 const MOST: usize = 32;
 /// Seconds until the wettest place is dry.
 const DRIES_IN: f64 = 240.0;
+
+/// Wet through, without puddles. Many small splashes add up to this. The same as in `surface.wesl`.
+const SOAKED: f32 = 0.7;
 
 /// Seconds in which hard rain wets a dry deck.
 const SOAKS_IN: f64 = 15.0;
@@ -78,6 +81,15 @@ impl HowWet {
     /// What rain has left on everything that it can drip from. Goes on when the rain is over.
     pub(crate) fn dripping(&self) -> f32 {
         self.rained
+    }
+
+    /// As a minute of hard rain leaves it.
+    #[cfg(test)]
+    pub(crate) fn after_rain() -> Self {
+        let mut wet = Self::default();
+        wet.follow(Wetness(0.0), Some(Rain(1.0)), 60.0);
+        wet.follow(Wetness(0.0), None, 61.0);
+        wet
     }
 
     fn follow(&mut self, wetness: Wetness, rain: Option<Rain>, time: f64) {
@@ -170,7 +182,8 @@ impl WetPlaces {
             let share = amount / (old.amount + amount);
             old.at = old.at.lerp(new.at, share);
             old.radius = old.radius.max(new.radius);
-            old.amount = 1.0 - (1.0 - old.amount) * (1.0 - amount);
+            let most = old.amount.max(amount).max(SOAKED);
+            old.amount = (1.0 - (1.0 - old.amount) * (1.0 - amount)).min(most);
             return;
         }
         if self.all.len() == MOST {
@@ -285,12 +298,12 @@ mod tests {
             app.world_mut().write_message(wet(ship, 0.01 * i as f32));
         }
         let one = sent(&mut app, 0.0);
-        assert!(one[0].z == 1.0 && one[3].x > 0.99, "{} {}", one[0], one[3]);
+        assert!(one[0].z == 1.0 && one[3].x == SOAKED, "{} {}", one[0], one[3]);
         for i in 1..100 {
             app.world_mut().write_message(wet(ship, 10.0 * i as f32));
         }
         let many = sent(&mut app, 0.0);
-        assert!(many[0].z == MOST as f32 && many[3..].iter().step_by(2).any(|wet| wet.x > 0.99));
+        assert!(many[0].z == MOST as f32 && many[3..].iter().step_by(2).any(|wet| wet.x == SOAKED));
         // Whoever goes back in time finds a dry deck, and a lost ship takes her places along.
         assert_eq!(sent(&mut app, -1.0)[0].z, 0.0);
         app.world_mut().write_message(wet(ship, 0.0));
@@ -306,6 +319,18 @@ mod tests {
         app.world_mut().write_message(MakeWet { radius: 0.2, amount: 1.0, ..wet(ship, 2.0) });
         let both = sent(&mut app, 0.0);
         assert!(both[0].z == 1.0 && both[2].x < 0.02 && both[3].x < 0.31, "{} {}", both[2], both[3]);
+    }
+
+    #[test]
+    fn only_much_water_at_once_leaves_puddles() {
+        let (mut app, ship) = world();
+        for _ in 0..20 {
+            app.world_mut().write_message(wet(ship, 0.0));
+        }
+        app.world_mut().write_message(MakeWet { amount: 0.9, ..wet(ship, 20.0) });
+        app.world_mut().write_message(wet(ship, 20.0));
+        let sent = sent(&mut app, 0.0);
+        assert_eq!([sent[3].x, sent[5].x], [SOAKED, 0.9]);
     }
 
     #[test]

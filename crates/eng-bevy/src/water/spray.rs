@@ -32,6 +32,8 @@ const CREST_CARDS: u32 = 2 * CELLS * CELLS * CARDS_PER_CELL;
 const SURF_CARDS: u32 = 5000;
 /// Quads of the curl at each side of a bow, along the hull and across.
 const CURL: UVec2 = UVec2::new(120, 12);
+/// More than any distance in a world.
+pub const AFTER_WATER: f32 = 1e6;
 /// No card flies for longer than this, in seconds.
 pub const FLIGHT: f64 = 2.0;
 
@@ -97,8 +99,9 @@ impl Material for SprayMaterial {
     }
     fn depth_bias(&self) -> f32 {
         // Drawn after the wet film on the hull and after see-through water, which both lie behind it. The film would
-        // otherwise paint its dark planks over the foam.
-        1000.0
+        // otherwise paint its dark planks over the foam. Bevy adds this to how near the mesh lies, and this one lies at
+        // the world's origin, wherever the camera is.
+        AFTER_WATER
     }
     fn enable_prepass() -> bool {
         false
@@ -163,7 +166,8 @@ pub fn spray(
             })
         })
     });
-    let indices = indices.chain(curls).collect();
+    // Drawn first, because the cards are in front of them more often than behind.
+    let indices = curls.chain(indices).collect();
     let cards = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners.collect::<Vec<_>>())
         .with_inserted_indices(Indices::U32(indices));

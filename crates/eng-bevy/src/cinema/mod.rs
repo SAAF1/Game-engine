@@ -4,26 +4,29 @@
 mod drips;
 mod file;
 mod finish;
+mod flats;
 mod gleam;
 mod haze;
 mod join;
 mod last;
 mod rain;
+pub(crate) mod replaced;
 mod roofs;
-pub(crate) mod smooth;
 #[cfg(test)]
 mod tests;
 
 pub use file::*;
 pub use finish::Finish;
+pub use flats::{Flat, Flats};
+pub(crate) use flats::{FlatsNear, Listed, add_flats};
 pub use gleam::Gleam;
 pub(crate) use haze::add_air;
 pub use haze::{Air, Haze};
 pub use join::{DrawnShare, JoinWork, SkipEmptyPass};
 pub(crate) use join::{Joining, Shifted};
 pub use last::OneLastStep;
-pub(crate) use rain::rings;
 pub use rain::{Rain, RainDetail, Rainy};
+pub(crate) use rain::{falls_or_drips, rings};
 pub(crate) use roofs::{MOST_NEAR, Roofs, follow as follow_roofs};
 
 use crate::{
@@ -39,7 +42,7 @@ use bevy::{
     },
     asset::AssetPath,
     camera::{Exposure, Hdr, RenderTarget, visibility::RenderLayers},
-    core_pipeline::tonemapping::Tonemapping,
+    core_pipeline::tonemapping::{DebandDither, Tonemapping},
     gltf::DefaultGltfImageSampler,
     image::ImageSamplerDescriptor,
     light::{
@@ -129,7 +132,7 @@ pub struct CinemaPlugin;
 impl Plugin for CinemaPlugin {
     fn build(&self, app: &mut App) {
         let on = resource_exists::<Cinema>;
-        smooth::replace(app);
+        replaced::replace(app);
         app.add_plugins((
             finish::FinishPlugin,
             haze::HazePlugin,
@@ -496,18 +499,19 @@ fn dress_cameras(
                 low_clouds: if look.quality == crate::look::Quality::Low { 0.0 } else { choice.low_clouds },
             });
         }
+        let (sunlight, sun) = match scan.sun {
+            Some(sun) => (light_direction(look.light, choice), sun.lux * sun.color),
+            None => (Vec3::NEG_Y, Vec3::ZERO),
+        };
         if !without.rain && step.rain(look.quality) != RainDetail::Off {
-            let (sunlight, sun) = match scan.sun {
-                Some(sun) => (light_direction(look.light, choice), sun.lux * sun.color),
-                None => (Vec3::NEG_Y, Vec3::ZERO),
-            };
             let (sky, nits) = (sky.reflections.clone(), scan.nits);
             let detail = step.rain(look.quality);
             let (veil, drops, rings) = (!without.rain_veil, !without.rain_drops, !without.rain_rings);
             camera.insert(Rainy { sky, rotation, nits, sunlight, sun, detail, veil, drops, rings });
         }
         if !without.wet_mirror && step.wet_mirror(look.quality) {
-            camera.insert(Gleam { sky: sky.reflections.clone(), rotation, nits: scan.nits });
+            let (sky, one_ray) = (sky.reflections.clone(), !without.one_mirror_ray);
+            camera.insert(Gleam { sky, rotation, nits: scan.nits, sunlight, sun, one_ray });
         }
         let mut camera = commands.entity(last);
         camera.insert((
@@ -525,6 +529,10 @@ fn dress_cameras(
             // Grain only hides itself in motion if it changes, and `Finish` does that alone.
             let sharpness = film.sharpness + if fewer { share.sharpness() } else { 0.0 };
             camera.insert(Finish { grain: film.grain, corners: film.dark_edges, sharpness });
+            if !one.0 {
+                // The grain hides steps between dark tones too, and this costs 6 powers a pixel.
+                camera.insert(DebandDither::Disabled);
+            }
         }
     }
 }

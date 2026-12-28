@@ -1,5 +1,5 @@
-job 30-the-crew-in-hats
-commit 7ed133fb672cb919cbab6c9fae5d63a3f76a2d83
-note What the new hats, clothes and builds cost. Compare "everything" and "without the people" with job 26, part 1 (four ships 22.4 ms).
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test b
-scenarios/battle_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test b
+job 39-full-screen-stretched
+commit 06832d3b9ba0dad43c1353587e2367b5b79505c7
+note Same build as job 38, so nothing to make. The question: at the full width of the screen, what does drawing 25% of the dots and building them up win against 44%? 25% of 3456x1944 is as many dots as 44% of 2560x1440. If you can, one picture of the screen with each, for the difference by eye.
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 3456x1944 --minutes 3 --mac-test f
+scenarios/breeze.scenario.ron --quality medium --mirror --size 3456x1944 --minutes 2 --mac-test f

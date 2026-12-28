@@ -226,7 +226,7 @@ fn level([a, b, c]: &[Vec3; 3]) -> bool {
     (b - a).cross(c - a).normalize_or_zero().y.abs() > 0.5
 }
 
-fn all_triangles(mesh: &Mesh, at: bevy::math::Affine3A) -> Vec<[Vec3; 3]> {
+pub(super) fn all_triangles(mesh: &Mesh, at: bevy::math::Affine3A) -> Vec<[Vec3; 3]> {
     let Some(VertexAttributeValues::Float32x3(points)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
         return Vec::new();
     };

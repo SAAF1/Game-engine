@@ -57,7 +57,9 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     // Roughly as the eye sees it, because equal steps in light look far stronger in the dark.
     let seen = sqrt(max(color, vec3(0.0)));
     let tone = sqrt(clamp(brightness(color), 0.0, 1.0));
-    let grain = noise * finish.grain * 4.0 * tone * (1.0 - tone) * 1.5;
+    // At least one step of a screen with 8 bits, which keeps slow changes of tone from showing as bands.
+    let least = min(tone, 1.0 / 255.0);
+    let grain = noise * max(finish.grain * 4.0 * tone * (1.0 - tone) * 1.5, least);
     let grained = max(seen + grain, vec3(0.0));
     return vec4(grained * grained, 1.0);
 }

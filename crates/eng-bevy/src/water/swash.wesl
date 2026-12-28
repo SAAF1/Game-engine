@@ -40,26 +40,32 @@ fn between(a: Bed, b: Bed, f: f32) -> Bed {
 
 fn random(cell: vec2<i32>, period: i32) -> f32 {
     // `period` is a power of two, so this also wraps negative cells.
-    let c = vec2<u32>(cell & vec2(period - 1));
-    var h = (c.x * 0x8da6b343u) ^ (c.y * 0xd8163841u) ^ (u32(period) * 0xcb1ab31fu);
+    return scrambled(vec2<u32>(cell & vec2(period - 1)), u32(period));
+}
+
+fn scrambled(c: vec2<u32>, period: u32) -> f32 {
+    var h = (c.x * 0x8da6b343u) ^ (c.y * 0xd8163841u) ^ (period * 0xcb1ab31fu);
     h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
     h = (h ^ (h >> 12u)) * 0x297a2d39u;
     h ^= h >> 15u;
     return f32(h >> 8u) / 16777216.0;
 }
 
-/// Smooth noise from 0 to 1, `scale` cells per metre. The scale must be a power of two, so that the
+/// Smooth noise from 0 to 1, `scale` cells per metre. The scale must be a whole number of 1024ths, so that the
 /// pattern fits exactly into the 1024 m after which the origin wraps around.
 fn noise_at(place: vec2<f32>, scale: f32) -> f32 {
     let at = place * scale;
     let cell = floor(at);
     let f = at - cell;
     let s = f * f * (3.0 - 2.0 * f);
-    let n = i32(1024.0 * scale);
-    let c = vec2<i32>(cell);
+    let n = 1024.0 * scale;
+    // The half keeps a division that isn't exact from ending up on the wrong side of a whole number.
+    let c = vec2<u32>(cell - n * floor((cell + 0.5) / n));
+    let d = vec2<u32>(cell + 1.0 - n * floor((cell + 1.5) / n));
+    let period = u32(n);
     return mix(
-        mix(random(c, n), random(c + vec2(1, 0), n), s.x),
-        mix(random(c + vec2(0, 1), n), random(c + vec2(1, 1), n), s.x),
+        mix(scrambled(c, period), scrambled(vec2(d.x, c.y), period), s.x),
+        mix(scrambled(vec2(c.x, d.y), period), scrambled(d, period), s.x),
         s.y,
     );
 }

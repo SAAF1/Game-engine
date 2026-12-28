@@ -44,6 +44,10 @@ serde_json.workspace = true
 # The version Bevy uses. Only for timers on the graphics card, which Bevy doesn't pass on.
 wgpu = { version = "=30.0.2", default-features = false }
 
+# How much memory the program itself has, and a way to stop at once if that is far too much.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 # How much memory the card has in use, which `wgpu` doesn't tell on a Mac. The version `wgpu` uses.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLDevice"] }

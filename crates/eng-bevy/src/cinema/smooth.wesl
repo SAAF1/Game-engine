@@ -1,4 +1,4 @@
-// Bevy 0.20.1's own `taa.wesl` (MIT or Apache-2.0), put in its place by `smooth.rs`. Changed: water may ask for
+// Bevy 0.20.1's own `taa.wesl` (MIT or Apache-2.0), put in its place by `replaced.rs`. Changed: water may ask for
 // less history, see `RESTLESS`, and broken numbers are left out. Bevy's pipeline stays as it is.
 
 // References:
