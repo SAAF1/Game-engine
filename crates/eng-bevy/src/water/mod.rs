@@ -12,6 +12,7 @@ mod grid;
 mod held;
 mod hulls;
 mod kept;
+pub mod liquid;
 pub mod mirror;
 mod once;
 mod pools;
@@ -612,6 +613,8 @@ impl Plugin for WaterPlugin {
     fn build(&self, app: &mut App) {
         bevy::shader::load_shader_library!(app, "breaker.wesl");
         bevy::shader::load_shader_library!(app, "swash.wesl");
+        bevy::shader::load_shader_library!(app, "lamplight.wesl");
+        crate::character::load_lamps(app);
         embedded_asset!(app, "water.wesl");
         crate::drops::add(app);
         app.add_plugins((MaterialPlugin::<WaterMaterial>::default(), MaterialPlugin::<SprayMaterial>::default()))

@@ -1,4 +1,4 @@
-job 47-open-sea-without-the-shore
-commit 883557cc0a3b8ba1dca159984c7c312378b353a9
-note Open sea now has its own program without the shore's lines. Is that faster? And what do open water and the beach's water each cost?
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test g
+job 48-loose-water
+commit a6d473632f7ba5c9975a7987160761597e111516
+note How many pieces of water that push on each other can this card move and draw in 3 ms? In a box, without a window. Job 47 comes after it.
+scenarios/benchmark.scenario.ron --quality medium --size 2560x1440 --minutes 5 --mac-test x

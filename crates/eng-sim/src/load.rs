@@ -64,6 +64,32 @@ impl Scenario {
             }
         }
 
+        for (i, lamp) in self.lamps.iter().enumerate() {
+            let mut say =
+                |field, message| say(Place::Item("lamps", i), field, format!("lamp `{}`: {message}", lamp.name));
+            if self.lamps[..i].iter().any(|other| other.name == lamp.name) {
+                say("name", "there is already one with this name".into());
+            }
+            if let Follow::FollowPosition(target) | Follow::FollowPose(target) = &lamp.follow
+                && !objects.contains(&target.as_str())
+            {
+                say("follow", missing("object", target, &objects));
+            }
+            if !lamp.position.is_finite() {
+                say("position", "`position` must be finite numbers".into());
+            }
+            for (field, number, most) in
+                [("lumens", lamp.lumens, 1e6), ("size", lamp.size, 5.0), ("reach", lamp.reach, 200.0)]
+            {
+                if !(number > 0.0 && number <= most) {
+                    say(field, format!("`{field}` must be more than 0 and at most {most}, not {number}"));
+                }
+            }
+            if !lamp.color.iter().all(|part| (0.0..=1.0).contains(part)) || lamp.color == [0.0; 3] {
+                say("color", "`color` must be three numbers from 0 to 1, and not all 0".into());
+            }
+        }
+
         let in_time = |at: f64| {
             let fine = (0.0..=self.duration).contains(&at);
             (!fine).then(|| format!("`at` must be between 0 and `duration` ({}), not {at}", self.duration))
@@ -442,6 +468,22 @@ mod tests {
 
     fn line_of(text: &str) -> String {
         format!("line {}", line_at(RAFT, RAFT.find(text).unwrap()))
+    }
+
+    #[test]
+    fn a_lamp_needs_a_place_and_light() {
+        let with = |lamp: &str| format!("lamps: [(name: \"mast\", {lamp})],\n    shots: [");
+        for (lamp, expected) in [
+            ("position: (0.0, 3.0, 0.0), lumens: 0.0", "lamp `mast`: `lumens` must be more than 0"),
+            ("position: (0.0, 3.0, 0.0), lumens: 90.0, reach: 5000.0", "`reach` must be more than 0 and at most 200"),
+            ("position: (0.0, 3.0, 0.0), lumens: 90.0, color: (0.0, 0.0, 0.0)", "`color` must be"),
+            ("follow: FollowPose(\"boat\"), position: (0.0, 3.0, 0.0), lumens: 90.0", "no object called `boat`"),
+        ] {
+            let error = broken("shots: [", &with(lamp));
+            assert!(error.contains(expected), "{error}");
+        }
+        let lamp: Lamp = ron::from_str("(name: \"mast\", position: (0.0, 3.0, 0.0), lumens: 90.0)").unwrap();
+        assert_eq!(lamp.burns, [Light::Night], "a day must not change");
     }
 
     #[test]

@@ -1,0 +1,181 @@
+//! The lamps of a scene: a light, and the glass one sees glow. A scene without any, or in a light in which none burns, has
+//! nothing of them.
+
+use crate::{
+    look::{Look, Quality, Without},
+    scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, place_things, to_render},
+};
+use bevy::{camera::Exposure, light::NotShadowCaster, prelude::*};
+use eng_core::{DQuat, Pose};
+use eng_sim::{Follow, Lamp};
+use std::f32::consts::PI;
+
+pub(crate) struct LampPlugin;
+
+impl Plugin for LampPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(PreUpdate, light_lamps.run_if(resource_exists::<SceneData>)).add_systems(
+            Update,
+            (hang_lamps.after(place_things), glow_as_seen).in_set(SceneSet::Draw).run_if(resource_exists::<SceneData>),
+        );
+    }
+}
+
+/// Which of the scenario's lamps this is.
+#[derive(Component)]
+struct Burning(usize);
+
+/// The part that glows, and how brightly, in cd/m².
+#[derive(Component)]
+struct Glass(LinearRgba, f32);
+
+/// A lens shows a flame as white with a halo, however bright it really is. More than this, times what is white in the picture,
+/// would only make the halo cover everything around it.
+const MOST_GLOW: f32 = 24.0;
+
+fn light_lamps(
+    mut commands: Commands,
+    data: Res<SceneData>,
+    (look, without): (Option<Res<Look>>, Option<Res<Without>>),
+    old: Query<Entity, With<Burning>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let Some(look) = look else { return };
+    if data.scenario.lamps.is_empty() || !look.is_changed() && !without.as_ref().is_some_and(|w| w.is_changed()) {
+        return;
+    }
+    old.iter().for_each(|entity| commands.entity(entity).despawn());
+    let shadows = look.quality != Quality::Low && !without.is_some_and(|w| w.shadows);
+    for (i, lamp) in data.scenario.lamps.iter().enumerate().filter(|(_, lamp)| lamp.burns.contains(&look.light)) {
+        let iron =
+            StandardMaterial { base_color: Color::srgb(0.05, 0.05, 0.05), perceptual_roughness: 0.6, ..default() };
+        let iron = MeshMaterial3d(materials.add(iron));
+        let glass = StandardMaterial { base_color: Color::BLACK, ..default() };
+        let size = lamp.size;
+        let plate = Mesh3d(meshes.add(Cylinder::new(0.62 * size, 0.12 * size)));
+        let hood = Mesh3d(meshes.add(Cone::new(0.62 * size, 0.5 * size)));
+        let bar = Mesh3d(meshes.add(Cylinder::new(0.035 * size, 1.4 * size)));
+        let (glow, nits) = shine(lamp);
+        commands
+            .spawn((
+                Burning(i),
+                PointLight {
+                    color: glow.into(),
+                    intensity: lamp.lumens,
+                    range: lamp.reach,
+                    radius: 0.5 * size,
+                    shadow_maps_enabled: shadows && lamp.shadows,
+                    ..default()
+                },
+                Transform::default(),
+                Visibility::default(),
+            ))
+            .with_children(|lantern| {
+                // None of it may stand in the way of the light, which starts in its middle.
+                lantern.spawn((
+                    Glass(glow, nits),
+                    Mesh3d(meshes.add(Capsule3d::new(0.42 * size, 0.5 * size))),
+                    MeshMaterial3d(materials.add(glass)),
+                    NotShadowCaster,
+                ));
+                lantern.spawn((plate, iron.clone(), Transform::from_xyz(0.0, -0.74 * size, 0.0), NotShadowCaster));
+                lantern.spawn((hood, iron.clone(), Transform::from_xyz(0.0, 0.9 * size, 0.0), NotShadowCaster));
+                for corner in 0..4 {
+                    let (sin, cos) = (corner as f32 * 0.5 * PI + 0.25 * PI).sin_cos();
+                    let at = Transform::from_xyz(0.5 * size * sin, 0.0, 0.5 * size * cos);
+                    lantern.spawn((bar.clone(), iron.clone(), at, NotShadowCaster));
+                }
+            });
+    }
+}
+
+/// The color, of which the brightest part is 1, and the brightness of the glass.
+fn shine(lamp: &Lamp) -> (LinearRgba, f32) {
+    let most = lamp.color.into_iter().fold(0.0, f32::max);
+    let [r, g, b] = lamp.color.map(|part| part / most);
+    // As a ball that shines evenly: candelas over the disc one sees.
+    (LinearRgba::rgb(r, g, b), lamp.lumens / (4.0 * PI) / (0.25 * PI * lamp.size * lamp.size))
+}
+
+fn hang_lamps(
+    data: Res<SceneData>,
+    (frame, origin): (Res<CurrentFrame>, Res<Origin>),
+    mut lamps: Query<(&Burning, &mut Transform)>,
+) {
+    for (Burning(i), mut transform) in &mut lamps {
+        let Some(lamp) = data.scenario.lamps.get(*i) else { continue };
+        let object = |name: &str| frame.0.objects.iter().find(|o| o.name == name).map(|o| o.value).unwrap_or_default();
+        let base = match &lamp.follow {
+            Follow::World => Pose::IDENTITY,
+            Follow::FollowPosition(name) => Pose { rotation: DQuat::IDENTITY, ..object(name) },
+            Follow::FollowPose(name) => object(name),
+        };
+        transform.translation = to_render(base.position + base.rotation * lamp.position, &origin);
+        transform.rotation = base.rotation.as_quat();
+    }
+}
+
+fn glow_as_seen(
+    cameras: Query<&Exposure, With<SceneCamera>>,
+    glasses: Query<(&Glass, &MeshMaterial3d<StandardMaterial>)>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let Some(exposure) = cameras.iter().next() else { return };
+    for (Glass(color, nits), material) in &glasses {
+        let wanted = *color * nits.min(MOST_GLOW / exposure.exposure());
+        if materials.get(material).is_some_and(|now| now.emissive != wanted)
+            && let Some(mut material) = materials.get_mut(material)
+        {
+            material.emissive = wanted;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+    use eng_core::DVec3;
+    use eng_sim::{Light, Named, SimApi, fake::FakeSim};
+    use std::path::Path;
+
+    #[test]
+    fn lamps_burn_only_in_their_light_and_go_with_what_carries_them() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/fake.scenario.ron");
+        let mut data = SceneData::new(&FakeSim::load(&file).unwrap(), &file, true).unwrap();
+        let ship = data.scenario.objects[0].name.clone();
+        data.scenario.lamps = vec![Lamp {
+            follow: Follow::FollowPose(ship.clone()),
+            shadows: true,
+            ..ron::from_str("(name: \"mast\", position: (0.0, 3.0, 1.0), lumens: 90.0)").unwrap()
+        }];
+        let mut world = World::new();
+        world.insert_resource(data);
+        world.init_resource::<Origin>();
+        world.init_resource::<Assets<Mesh>>();
+        world.init_resource::<Assets<StandardMaterial>>();
+        let mut frame = CurrentFrame::default();
+        let turned = Pose { position: DVec3::X * 5.0, rotation: DQuat::from_rotation_x(std::f64::consts::PI) };
+        frame.0.objects.push(Named { name: ship, value: turned });
+        world.insert_resource(frame);
+        for (light, quality, lit) in [
+            (Light::Noon, Quality::Medium, 0),
+            (Light::Night, Quality::Medium, 1),
+            (Light::Night, Quality::Low, 1),
+            (Light::Overcast, Quality::Medium, 0),
+        ] {
+            world.insert_resource(Look { light, quality });
+            world.run_system_once(light_lamps).unwrap();
+            world.run_system_once(hang_lamps).unwrap();
+            let mut lamps = world.query::<(&PointLight, &Transform)>();
+            assert_eq!(lamps.iter(&world).count(), lit, "{light:?}");
+            for (lamp, at) in lamps.iter(&world) {
+                assert_eq!(lamp.shadow_maps_enabled, quality == Quality::Medium);
+                assert!(at.translation.distance(Vec3::new(5.0, -3.0, -1.0)) < 1e-5, "{at:?}");
+            }
+        }
+        // None of its parts may stay behind.
+        assert_eq!(world.query::<&Mesh3d>().iter(&world).count(), 0);
+    }
+}

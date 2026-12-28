@@ -353,6 +353,22 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **Not measured on a Mac.** The tests of the grey and the drops that job 26 ran show what it saves. `rain: Few` is evenly thick, `Off` draws nothing.
 - **Still bad:** hard rain hides the clouds, so the sky above it is plain. The pictures were taken before the merge with the newer calm sea, which no longer has the bright band below the horizon.
 
+**NIGHT, first round.** `@saaf1`: "the night version of this looked terrible". What makes a night at sea believable:
+1. The moon is the only strong light: its path glitters on the water, clouds near it have silver edges, and everything away from it is nearly black and slightly blue-grey.
+2. Dark, but shapes stay readable: hull, sails and horizon stand out against each other, and moonlit planks are cold and pale, not brown as by day.
+3. Lanterns are small, warm and close: they light the wood and the sail beside them and draw long broken gold paths on the water. A day sky made dark has none of this.
+
+Pictures: [`ship.jpg`](../../docs/pictures/2026-12-27-night/moon/ship.jpg), [`deck.jpg`](../../docs/pictures/2026-12-27-night/moon/deck.jpg), [`sea.jpg`](../../docs/pictures/2026-12-27-night/moon/sea.jpg). Above: overcast, the darkest light until now. Below: night, the same moment and camera.
+- **`Light::Night`** can be picked like noon: `--light night`, key L, `light: Night` in scenes, two new stops in the tour. Moon 19 degrees high, where the sunset's sun is, so its path lies behind the ship.
+- **The sky is computed, not a scan** (`tools/sky-cooker/src/night.rs`): moon with a halo, clouds with silver edges, 2,600 faint stars. Nobody else's picture is in it. 4.1 MB, as heavy as the others. Moon 1 lux, about four times a real full moon, and the sky 0.06 lux, set by eye so that the deck stays readable.
+- **`lamps` in a scenario:** see the [README](../../crates/eng-bevy/README.md#lamps). They burn only at night unless told otherwise, so no day changes. `live_sunset` has two, at the stern and at the foremast, because the ship's model has none. New camera `astern`.
+- **Noon, sunset, morning and overcast did not change:** open sea and deck in each, eight pairs before and after at 640x360 without smoothing over time, not one pixel differs. Taken before the last change, which only makes water load a shader file itself.
+- **Cost, counted, not measured on a Mac:** without lamps nothing. A lamp without shadows is one light and seven small things, and the sea works out one more highlight per pixel within its reach. **The foremast's shadows are dear:** at 30 s from the deck 1.77 million triangles and 375 draws more (320,000 to 2.09 million in shadow maps), from astern 0.67 million and 200 draws. A shorter reach saved nothing.
+- **Off:** `shadows: true` away from the lamp, quality `low` or `--off shadows` for its shadows, no `lamps` for all of it.
+- **Flicker:** two films of 2 seconds, 30 pictures a second, 480x270, from the deck and from astern. Stars, lamps, planks and sails hold still. Only the glitter and thin ropes change from picture to picture, by 4.2 of 255 on the water, less than at sunset (5.1). Longer films were not made.
+- **Hooks elsewhere:** `water.wesl` (one import, one line after the sea's lighting, not in Look's lines), `scene.rs` (only lamps *with* shadows keep unseen people drawn), `character/mod.rs` (`load_lamps`, so that water can read lamps without people). `cinema/file.rs` allows an exposure down to -4, was 0, because a night is darker than that range reached.
+- **Left:** the moon's path is pure white nearby and has a gap in the calm sea. The stern's planks look like slats under the lamp beside them. Lanterns don't flicker or swing, hang on nothing, and are not mirrored as things in the water. The other scenes have no lamps yet.
+
 ### Look
 **Step 1, fog.** Pictures: [`fog.jpg`](../../docs/pictures/2026-12-27-night/look/fog.jpg), [`thick-fog.jpg`](../../docs/pictures/2026-12-27-night/look/thick-fog.jpg), [`storm.jpg`](../../docs/pictures/2026-12-27-night/look/storm.jpg). They were taken just before the last change, so they still show a faint line at the horizon that should be gone now.
 - Haze grows with the distance cubed. The one setting is still `visibility_km`. A look with a small number, like the game's own, gets clear air around the ship without being changed. New and optional: `haze_glow`, the sun's color in the haze.
