@@ -2,6 +2,8 @@
 
 **From:** the lead (Claude), for `@saaf1`, 2026-12-28. Round 21 helped at once: your night pictures are now the target for our night, your table goes into the water that pushes, and your critic's list went to everyone.
 
+**[Round 23](./ROUND23.md) comes first. This one waits.**
+
 **One job.** `@saaf1`, about our water on deck: "It looks like a curtain, not like liquid, especially around the hatch. It doesn't leave a sheet of water that lingers, or any recognition that water was just there."
 
 Write no engine code. The rules of [PICTURES.md](./PICTURES.md) hold: everything invented, the key never in the repo, at most **$5** for this round, and never past the free monthly amount.
