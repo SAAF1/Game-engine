@@ -1,5 +1,5 @@
-job 60-loose-water-real-ship
-commit 532a0832638bc27dac11ffbf6afcf32c600b9c48
-note No window in both parts. Part 1 (y): the new water moving, now also inside the real ship in a storm; the last lines are the whole simulation with and without it. Part 2 (z): drawing the new water, new look (clear drops, foam as a net, stretch and spin). Compare part 2 with job 56, line by line, and please say which step of the drawing costs most.
-scenarios/seas_storm.scenario.ron --size 2560x1440 --minutes 4 --mac-test y
-scenarios/seas_storm.scenario.ron --size 2560x1440 --minutes 4 --mac-test z
+job 61-resting-men
+commit b516b0f5254a6dc77e32c82f5e22dbed6ce160b7
+note Men who stand still now rest in the simulation. Part 1: four larger ships with 800 men each, which took 351 ms a picture in job 53 with 333 on the main thread, at 0.29 of real speed. Part 2: four ships with 400 men in all, to compare with job 59 (19.56 ms, main thread 14.1). Please give the frame, card, main thread and speed of the battle for both, and look whether the men still stand, sway and walk naturally.
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
+scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
