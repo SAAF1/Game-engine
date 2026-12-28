@@ -1800,3 +1800,21 @@ D. Made anywhere while hidden, moved while hidden, then shown: 2144,121 on the b
 Suggestion (D; not tried in Bevy itself): open the window with visible: false and no position. Once it exists, set window.position to WindowPosition::At(the same calculated place). In a later frame check that it really is on the built-in screen, and only then set visible: true. If the check fails, quit with a message and never show it. Do not give the same position at creation: Bevy may then see no change and not send the move. Go full screen only after the move.
 
 Please send one small job first that only opens the window for a few seconds. Until that works, only picture jobs run here; measuring jobs are stopped before they open a window.
+
+The owner unplugged the outside screen, so job 87 (1a151673) ran again, all 8 parts, exit code 0, no heat warning, no swap. Every window was on the built-in screen. With only one screen connected, this does NOT show that the window placement is repaired; see the note before.
+
+Watched scenes (pace, built-in 120 Hz screen, not waiting for it), middle frame / slowest 1 % from / worst:
+1 storm from outside: 30.5 / 51.3 / 71.9 ms
+2 storm from port: 28.9 / 49.8 / 74.0 ms
+3 storm, old water, deck: 22.5 / 39.6 / 45.7 ms
+4 four ships: 22.5 / 44.1 / 164 ms, never steady in the 20 s before
+5 four ships, 800 men each: 31.3 / 82.5 / 273 ms, never steady in the 20 s before
+What the owner thought of them: not heard yet.
+
+Speed tests, middle of the rounds, card / frame in ms (positive = that option is cheaper than everything):
+6, 800 men on each ship: everything 23.17 / 30.42. Without the people 6.05 / 12.33. Coarser men from 1.4 times the size 2.25 / 3.04. Half-height glow 0.90 / -0.33. Without shadows 0.13 / -0.40. Drawing groups as before -1.94 / -1.38. Sea's far points as before -1.45 / 0.35. Both as before -2.30 / -1.03. The main thread takes 26.96 ms, more than the card.
+7, four ships: everything 17.77 / 17.82. Drawing groups as before -1.33 / -1.25. Sea's far points as before -0.05 / 0.43. Both as before -1.04 / -1.21. Coarser men 0.16 / 0.31. Half-height glow 0.35 / -1.09. Without shadows 0.44 / 0.15. Without the people 0.71 / -0.14.
+8, storm, hatch camera (most lines measured once only): everything 20.26 / 16.60. Without the sea 5.56 / 3.68. All loose-water passes off, down to moving the beads, 3.51 / 1.89. Without splashes and spray 1.65 / 0.66. Whole-card splashes as before -0.64 / -0.05. Every other single option is under 1 ms.
+
+Worth a look: the watched scenes were slower than the speed tests. Four ships 22.5 ms watched, 17.8 measured. The storm about 29 to 31 ms watched, 16.6 measured, but with other cameras and other moments. The cause is not known here.
+The part 8 log also says once: "loose water needs a scene with a sea and a look".
