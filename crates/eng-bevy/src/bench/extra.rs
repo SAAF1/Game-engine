@@ -11,6 +11,7 @@ use crate::{
     look::Without,
     models::{LessInShadows, OtherLimits, WithoutCoarsest, WithoutMaps},
     play::PlayAgain,
+    reuse::TriangleOrder,
     scene::{Crowd, CurrentFrame, LeftOut, SceneCamera, Thing},
     shaders::ShaderProblems,
     stats::{MainThread, RenderThread},
@@ -85,6 +86,7 @@ struct Change {
     overhead: OverheadLight,
     last_steps: LastSteps,
     places: PlacesSeen,
+    triangles: TriangleOrder,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -140,6 +142,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         overhead: OverheadLight::default(),
         last_steps: LastSteps::default(),
         places: PlacesSeen::default(),
+        triangles: TriangleOrder::default(),
     };
     if let Kind::Costs(Costs { size, part: Some(part), .. }) = kind {
         let everything =
@@ -405,7 +408,12 @@ fn switch(
     mut look: ResMut<Look>,
     mut without: ResMut<Without>,
     (mut water, mut work, mut noise): (ResMut<KeepEveryPixel>, ResMut<SeaWork>, ResMut<SurfaceNoise>),
-    (mut overhead, mut steps, mut places): (ResMut<OverheadLight>, ResMut<LastSteps>, ResMut<PlacesSeen>),
+    (mut overhead, mut steps, mut places, mut triangles): (
+        ResMut<OverheadLight>,
+        ResMut<LastSteps>,
+        ResMut<PlacesSeen>,
+        ResMut<TriangleOrder>,
+    ),
     (mut share, mut mirror, mut coarsest): (ResMut<DrawnShare>, ResMut<WaterMirror>, ResMut<WithoutCoarsest>),
     (mut limits, mut maps, mut map_size): (ResMut<OtherLimits>, ResMut<WithoutMaps>, ResMut<DirectionalLightShadowMap>),
     (mut less, mut skip, mut crowd, mut join): (
@@ -467,6 +475,7 @@ fn switch(
     overhead.set_if_neq(change.overhead);
     steps.set_if_neq(change.last_steps);
     places.set_if_neq(change.places);
+    triangles.set_if_neq(change.triangles);
     skip.set_if_neq(SkipEmptyPass(change.skip_empty_pass));
     maps.set_if_neq(WithoutMaps(change.without_maps));
     crowd.set_if_neq(change.crowd);

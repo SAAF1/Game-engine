@@ -196,12 +196,15 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without drops in the air and their splashes", |change| change.without.rain_drops = true),
             ("small pictures stretched, not joined", |change| change.join = JoinWork::Stretched),
         ],
+        // Below zero is what the new way saves.
         Part::R => vec![
-            ("glow and tones while joining", |change| change.last_steps = LastSteps::InJoin),
-            ("the same, and sharpness straight to the screen", |change| change.last_steps = LastSteps::ToScreen),
-            ("light from above through every roof", |change| change.overhead = OverheadLight::Unshadowed),
-            ("shadow maps for the light from above", |change| change.overhead = OverheadLight::Shadowed),
-            ("without the light from above", |change| change.overhead = OverheadLight::Off),
+            ("the sea's triangles in whole rings, not strips", |change| change.sea.whole_rings = true),
+            ("waves also for spare corners of the sea", |change| change.sea.spare_corners = true),
+            ("the models' triangles as in their files", |change| change.triangles = TriangleOrder::AsInFile),
+            ("all three as before", |change| {
+                (change.sea.whole_rings, change.sea.spare_corners) = (true, true);
+                change.triangles = TriangleOrder::AsInFile;
+            }),
         ],
         Part::O => vec![
             ("a color for every triangle of the sea", |change| change.sea.color_on_mesh = true),
