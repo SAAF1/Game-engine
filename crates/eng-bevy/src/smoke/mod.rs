@@ -61,12 +61,42 @@ struct Puff {
     mirror: f32,
     /// cd/m² of its hottest fire.
     fire: f32,
+    /// Which cloud it is a part of, and which of all shades it is itself.
+    cloud: u32,
+    shade: u32,
 }
 
-/// The puffs in the picture, the farthest first, and the flashes, the strongest first.
+/// What a puff, or a whole cloud, keeps off of the light of others: a soft ball.
+#[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
+struct Shade {
+    place: Vec3,
+    radius: f32,
+    /// In its middle, as [`Puff::thick`].
+    thick: f32,
+    /// Of a cloud: its first puff in the list of puffs' shades, and how many it has.
+    first: u32,
+    count: u32,
+}
+
+/// The soft ball that keeps off as much light as all of `parts` do, and spreads as far.
+fn as_one(parts: &[Shade]) -> Shade {
+    let much = |shade: &Shade| shade.thick * shade.radius * shade.radius;
+    let all: f32 = parts.iter().map(much).sum();
+    let place = parts.iter().map(|part| part.place * much(part)).sum::<Vec3>() / all;
+    // Seen from any side a puff is a bell curve of 0.1 r² each way, and a third of how far it lies apart adds to that.
+    let spread = |part: &Shade| much(part) * (part.radius * part.radius + part.place.distance_squared(place) / 0.3);
+    let square = parts.iter().map(spread).sum::<f32>() / all;
+    Shade { place, radius: square.sqrt(), thick: all / square, ..default() }
+}
+
+/// The puffs in the picture, the farthest first, and the flashes, the strongest first. Light that puffs keep off each other
+/// is worked out one by one within a cloud. Every other cloud counts as one ball, or each puff would ask every other one.
 #[derive(Resource, Default, Clone)]
 struct Puffs {
     puffs: Vec<Puff>,
+    clouds: Vec<Shade>,
+    /// Of the puffs, cloud after cloud.
+    shades: Vec<Shade>,
     flashes: Vec<Flash>,
 }
 
@@ -123,7 +153,8 @@ fn puffs(blown: &Blown, wind: DVec3, now: f64, eye: Option<Vec3>, origin: &Origi
     let seed = seed(blown);
     // The side of a cube that holds all of it.
     let whole = smoke.amount.cbrt();
-    let reach = 1.4 * whole;
+    // No two shots are quite the same.
+    let reach = (1.0 + 0.9 * random(seed, 99, 1)) * whole;
     let color = Vec3::from(smoke.color);
     let (side, over) = blown.direction.any_orthonormal_pair();
     // At first one card shows the fire and what it turns into. The round puffs take over from it bit by bit.
@@ -148,6 +179,7 @@ fn puffs(blown: &Blown, wind: DVec3, now: f64, eye: Option<Vec3>, origin: &Origi
             last: STEPS[0] + STEPS[1] - 1.0,
             mirror: if random(seed, 99, 0) < 0.5 { -1.0 } else { 1.0 },
             fire: (16_000.0 * smoke.heat) as f32,
+            ..default()
         });
     }
     // Far away and later on fewer and larger puffs stand for the same smoke. They go one by one and slowly.
@@ -191,6 +223,8 @@ fn puffs(blown: &Blown, wind: DVec3, now: f64, eye: Option<Vec3>, origin: &Origi
         let step = f64::from(KINDS[1] - 1.0) * (0.25 * own(9) + 0.75 * age / (age + 4.0));
         // The same smoke, spread over more air.
         let thick = (0.5 + 0.5 * smooth(0.1, 0.6, part))
+            // Some are thin from the start, so that not every edge is a wall.
+            * (0.25 + 1.5 * own(13) * own(13))
             * (full / radius).powi(2)
             * smooth(0.0, appears, age)
             * (-age / 45.0).exp()
@@ -207,6 +241,7 @@ fn puffs(blown: &Blown, wind: DVec3, now: f64, eye: Option<Vec3>, origin: &Origi
             last: kind + KINDS[1] - 1.0,
             mirror: if own(10) < 0.5 { -1.0 } else { 1.0 },
             fire: 0.0,
+            ..default()
         });
     }
 }
@@ -261,11 +296,24 @@ fn spread(
     }
     let (now, wind) = (frame.0.time, wind_over(data.as_deref()));
     let eye = to_render(eye.position, &origin);
-    let Puffs { puffs: all, flashes } = &mut *all;
+    let Puffs { puffs: all, clouds, shades, flashes } = &mut *all;
     all.clear();
+    clouds.clear();
+    shades.clear();
     flashes.clear();
+    let mut own = Vec::new();
     for blown in smokes.0.values().flatten() {
-        puffs(blown, wind, now, (!work.every_puff).then_some(eye), &origin, all);
+        puffs(blown, wind, now, (!work.every_puff).then_some(eye), &origin, &mut own);
+        own.retain(|puff| puff.thick > 1e-3);
+        if !own.is_empty() {
+            let first = shades.len() as u32;
+            for (i, puff) in (first..).zip(&mut own) {
+                (puff.cloud, puff.shade) = (clouds.len() as u32, i);
+                shades.push(Shade { place: puff.place, radius: puff.radius, thick: puff.thick, ..default() });
+            }
+            clouds.push(Shade { first, count: own.len() as u32, ..as_one(&shades[first as usize..]) });
+            all.append(&mut own);
+        }
         flashes.extend(flash(blown, now, &origin));
     }
     // Whatever burns lights smoke too. Everything else already has the light of these.
@@ -276,7 +324,6 @@ fn spread(
             / (4.0 * std::f32::consts::PI),
         spare: 1.0,
     }));
-    all.retain(|puff| puff.thick > 1e-3);
     all.sort_by(|a, b| b.place.distance_squared(eye).total_cmp(&a.place.distance_squared(eye)));
     let shows = |flash: &Flash| flash.candelas.x / (flash.place.distance_squared(eye) + 100.0);
     flashes.sort_by(|a, b| shows(b).total_cmp(&shows(a)));
@@ -345,6 +392,28 @@ mod tests {
         assert_eq!(flashes.len(), flashes::MOST);
         assert!(flashes.iter().all(|flash| flash.place.x < 30.0 * 16.0), "the near ones");
         assert!(at(&mut many, 2.0).flashes.is_empty());
+    }
+
+    #[test]
+    fn a_cloud_keeps_off_as_much_light_as_its_puffs() {
+        let part = |x: f32, radius, thick| Shade { place: Vec3::new(x, 0.0, 0.0), radius, thick, ..default() };
+        let one = part(3.0, 2.0, 0.7);
+        assert!((as_one(&[one]).thick - 0.7).abs() < 1e-5 && (as_one(&[one]).radius - 2.0).abs() < 1e-5);
+        let two = as_one(&[part(-4.0, 1.0, 1.0), part(4.0, 1.0, 1.0)]);
+        assert!(two.place.length() < 1e-5 && two.radius > 4.0 && two.radius < 8.0, "{two:?}");
+        assert!((two.thick * two.radius * two.radius - 2.0).abs() < 1e-4, "as much in all");
+    }
+
+    #[test]
+    fn every_puff_knows_its_shade() {
+        let mut world = world(vec![blown(1.0, 0.0, 1.0), blown(1.2, 50.0, 1.0)]);
+        let all = at(&mut world, 3.0);
+        assert_eq!((all.clouds.len(), all.shades.len()), (2, all.puffs.len()));
+        for puff in &all.puffs {
+            let cloud = all.clouds[puff.cloud as usize];
+            assert!((cloud.first..cloud.first + cloud.count).contains(&puff.shade));
+            assert_eq!(all.shades[puff.shade as usize].place, puff.place);
+        }
     }
 
     #[test]

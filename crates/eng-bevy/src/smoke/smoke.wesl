@@ -12,7 +12,7 @@ struct Smoke {
     to_sun: vec3<f32>,
     nits: f32,
     sun: vec3<f32>,
-    shading: u32,
+    clouds: u32,
     flashes: Flashes,
 }
 
@@ -27,6 +27,17 @@ struct Puff {
     last: f32,
     mirror: f32,
     fire: f32,
+    cloud: u32,
+    shade: u32,
+}
+
+/// A soft ball that keeps light off: a puff, or a whole cloud with its puffs from `first` on.
+struct Shade {
+    place: vec3<f32>,
+    radius: f32,
+    thick: f32,
+    first: u32,
+    count: u32,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -40,8 +51,10 @@ struct Puff {
 /// Light from the left, from below and from behind, and how hot it glows.
 @group(0) @binding(7) var behind: texture_2d_array<f32>;
 @group(0) @binding(8) var step_sampler: sampler;
+@group(0) @binding(9) var<storage, read> clouds: array<Shade>;
+@group(0) @binding(10) var<storage, read> shades: array<Shade>;
 /// What `puff` drew.
-@group(0) @binding(9) var small: texture_2d<f32>;
+@group(0) @binding(11) var small: texture_2d<f32>;
 
 struct Card {
     @builtin(position) clip: vec4<f32>,
@@ -76,33 +89,48 @@ fn horizon(away: vec3<f32>) -> vec3<f32> {
     return sky_light(vec3(ahead.x, 0.035, ahead.z), 1.0) * terms.air.tint;
 }
 
+/// How much one soft ball keeps off on the way from `place` to the sun, and up to the sky.
+fn one_over(place: vec3<f32>, other: Shade) -> vec2<f32> {
+    let way = other.place - place;
+    let far = dot(way, way);
+    let wide = 0.2 * other.radius * other.radius;
+    let on = vec2(dot(way, terms.to_sun), way.y);
+    let beside = max(vec2(far) - on * on, vec2(0.0));
+    return other.thick * exp(-beside / wide) * smoothstep(vec2(0.0), vec2(other.radius), on);
+}
+
 /// How much smoke light goes through from `place` to the sun, and up to the sky.
-fn smoke_over(place: vec3<f32>, own: u32) -> vec2<f32> {
+fn smoke_over(place: vec3<f32>, puff: Puff) -> vec2<f32> {
     var sum = vec2(0.0);
-    for (var i = 0u; i < terms.shading; i++) {
-        let other = puffs[i];
-        let way = other.place - place;
-        let far = dot(way, way);
-        let wide = 0.2 * other.radius * other.radius;
-        let on = vec2(dot(way, terms.to_sun), way.y);
-        let beside = max(vec2(far) - on * on, vec2(0.0));
-        let part = exp(-beside / wide) * smoothstep(vec2(0.0), vec2(other.radius), on);
-        sum += select(other.thick * part, vec2(0.0), i == own);
+    for (var i = 0u; i < terms.clouds; i++) {
+        sum += select(one_over(place, clouds[i]), vec2(0.0), i == puff.cloud);
+    }
+    let own = clouds[puff.cloud];
+    let count = select(0u, own.count, terms.clouds > 0u);
+    for (var i = own.first; i < own.first + count; i++) {
+        sum += select(one_over(place, shades[i]), vec2(0.0), i == puff.shade);
     }
     return sum;
 }
 
-/// How much smoke there is between `place` and a thing that shines, which is `away` metres off to `toward`.
-fn smoke_between(place: vec3<f32>, toward: vec3<f32>, away: f32, own: u32) -> f32 {
+/// The same between `place` and a thing that shines, which is `away` metres off to `toward`.
+fn one_between(place: vec3<f32>, toward: vec3<f32>, away: f32, other: Shade) -> f32 {
+    let way = other.place - place;
+    let on = dot(way, toward);
+    let beside = max(dot(way, way) - on * on, 0.0);
+    let part = exp(-beside / (0.2 * other.radius * other.radius));
+    return other.thick * part * smoothstep(0.0, other.radius, on) * (1.0 - smoothstep(away, away + other.radius, on));
+}
+
+fn smoke_between(place: vec3<f32>, toward: vec3<f32>, away: f32, puff: Puff) -> f32 {
     var sum = 0.0;
-    for (var i = 0u; i < terms.shading; i++) {
-        let other = puffs[i];
-        let way = other.place - place;
-        let on = dot(way, toward);
-        let beside = max(dot(way, way) - on * on, 0.0);
-        let part = exp(-beside / (0.2 * other.radius * other.radius));
-        let between = smoothstep(0.0, other.radius, on) * (1.0 - smoothstep(away, away + other.radius, on));
-        sum += select(other.thick * part * between, 0.0, i == own);
+    for (var i = 0u; i < terms.clouds; i++) {
+        sum += select(one_between(place, toward, away, clouds[i]), 0.0, i == puff.cloud);
+    }
+    let own = clouds[puff.cloud];
+    let count = select(0u, own.count, terms.clouds > 0u);
+    for (var i = own.first; i < own.first + count; i++) {
+        sum += select(one_between(place, toward, away, shades[i]), 0.0, i == puff.shade);
     }
     return sum;
 }
@@ -145,7 +173,7 @@ fn card(@builtin(vertex_index) corner: u32, @builtin(instance_index) which: u32)
 
     // Halfway to the edge: beyond, there is hardly anything.
     let inside = mix(puff.place, place, 0.6);
-    let over = smoke_over(inside, which);
+    let over = smoke_over(inside, puff);
     // Light goes on through white smoke long after it has lost its way.
     out.sun = vec4(terms.sun * view.exposure / (PI * (1.0 + 5.0 * over.x)), 1.0 / (1.0 + 1.0 * over.y));
 
@@ -155,7 +183,7 @@ fn card(@builtin(vertex_index) corner: u32, @builtin(instance_index) which: u32)
         let flash = terms.flashes.list[i];
         let way = flash.place - inside;
         let far = dot(way, way) + flash.size * flash.size;
-        let between = smoke_between(inside, way / sqrt(far), sqrt(far), which);
+        let between = smoke_between(inside, way / sqrt(far), sqrt(far), puff);
         // Of a gun most is lost in the smoke right around the fire.
         let light = flash.candelas * (mix(0.3, 1.0, flash.spare) / (far * (1.0 + 5.0 * between)));
         sum += light;
@@ -169,7 +197,8 @@ fn card(@builtin(vertex_index) corner: u32, @builtin(instance_index) which: u32)
     let sunward = sky_light(sideways + vec3(0.0, 0.3, 0.0), 5.0);
     let leeward = sky_light(-sideways + vec3(0.0, 0.3, 0.0), 5.0);
     out.sky = 0.2 * (above + below) + 0.3 * (sunward + leeward);
-    out.sky_up = 0.5 * (above - below);
+    // Below a cloud it is darker than the sea alone would make it: the cloud itself shades the sea there.
+    out.sky_up = 0.8 * (above - below) + 0.25 * out.sky;
     out.sky_level = 0.5 * (sunward - leeward);
 
     let away = -to_eye;
@@ -230,7 +259,8 @@ fn puff(in: Card) -> @location(0) vec4<f32> {
     var plus = 1.25 * stored.ahead.rgb / max(cover, 0.02);
     let minus = 1.25 * stored.behind.rgb / max(cover, 0.02);
     // Light from in front was recorded without creases. Where little gets in from the sides is one.
-    plus.z *= clamp(0.4 * (plus.x + plus.y + minus.x + minus.y), 0.35, 1.0);
+    let open = clamp(0.45 * (plus.x + plus.y + minus.x + minus.y), 0.4, 1.0);
+    plus.z *= open * open;
     let all = dot(plus + minus, vec3(1.0 / 6.0));
     let turned = (plus - minus) / 6.0;
     var light = in.sun.rgb * from_way(in.to_sun, plus, minus);

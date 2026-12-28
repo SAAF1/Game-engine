@@ -37,9 +37,9 @@ def crate(name, ship, x, z):
     )
 
 
-def scenario(name, about, objects, people, events):
+def scenario(name, about, objects, people, events, sea="storm"):
     text = "#![enable(implicit_some)]\n" + about + "// Made by tools/battle.py.\n(\n    seed: 1,\n    duration: 420.0,\n"
-    text += '    sea: "storm.sea.ron",\n    objects: [\n' + "\n".join(objects) + "\n    ],\n    characters: [\n"
+    text += f'    sea: "{sea}.sea.ron",\n    objects: [\n' + "\n".join(objects) + "\n    ],\n    characters: [\n"
     text += "\n".join(people) + "\n    ],\n    events: [\n" + "\n".join(events) + "\n    ],\n" + cameras
     if not text.endswith("\n"):
         text += "\n"
@@ -116,8 +116,9 @@ fired = [
 ]
 scenario(
     "battle_guns.scenario.ron",
-    "// Four ships in a storm with a hundred men on each and twelve guns that fire twice a minute, to measure smoke.\n",
+    "// Four ships in a breeze with a hundred men on each and twelve guns that fire twice a minute, to measure smoke. A storm\n// would blow it away at once.\n",
     objects,
     people + more,
     keep + fired,
+    "seas_breeze",
 )
