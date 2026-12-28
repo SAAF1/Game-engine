@@ -10,6 +10,7 @@
 //! It gives the same bits on every machine: one fixed order, and nothing but sums, products, quotients and roots.
 
 mod book;
+mod climb;
 mod door;
 #[allow(clippy::needless_range_loop)] // Axes index many arrays at once.
 mod give;
@@ -20,6 +21,7 @@ mod take;
 
 pub use crate::basin::Felt;
 pub use book::{Book, Form};
+pub use climb::Climb;
 pub use door::{Door, Outside};
 
 use eng_core::{DVec3, Vec3, Vec4};
@@ -214,6 +216,10 @@ pub struct Tank {
     flags: Vec<u8>,
     pieces: Vec<Piece>,
     left: Vec<Piece>,
+    /// See [`Tank::climb`]. The two go together.
+    climbing: Vec<Piece>,
+    ways: Vec<climb::Way>,
+    climbed: Vec<Piece>,
     /// Millilitres that stick to the walls around each cell.
     wet: Vec<u16>,
     book: Book,
@@ -328,6 +334,9 @@ impl Tank {
             flags,
             pieces: Vec::with_capacity(settings.most),
             left: Vec::with_capacity(settings.most),
+            climbing: Vec::new(),
+            ways: Vec::new(),
+            climbed: Vec::new(),
             wet: vec![0; all],
             book: Book::default(),
             push: Push::default(),
@@ -399,7 +408,7 @@ impl Tank {
             return 0;
         }
         for n in 0..count {
-            if self.pieces.len() >= self.settings.most {
+            if self.pieces.len() + self.climbing.len() >= self.settings.most {
                 break;
             }
             let id = self.next;
@@ -538,6 +547,7 @@ impl Tank {
 
     /// The same, and tells after each part that it is done.
     pub fn step_in_parts(&mut self, felt: &Felt, dt: f32, mut done: impl FnMut(Part)) {
+        self.rise(felt, dt);
         if self.steps.is_multiple_of(SORTS) {
             self.sort();
         }
@@ -581,7 +591,7 @@ impl Tank {
     pub fn check(&self) -> u64 {
         let mut sum = 0xcbf2_9ce4_8422_2325_u64;
         let mut add = |bits: u32| sum = (sum ^ u64::from(bits)).wrapping_mul(0x0100_0000_01b3);
-        for piece in &self.pieces {
+        for piece in self.pieces.iter().chain(&self.climbing) {
             for x in piece.place.to_array().into_iter().chain(piece.speed.to_array()) {
                 add(x.to_bits());
             }

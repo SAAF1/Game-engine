@@ -5,7 +5,7 @@ use crate::metrics::outline;
 use crate::solid::walls;
 use eng_assets::{Hole, MaskMesh};
 use eng_core::*;
-use eng_ocean::pieces::{Cells, Door, Felt, Kind, Outside, Put, Settings, Tank};
+use eng_ocean::pieces::{Cells, Climb, Door, Felt, Kind, Outside, Put, Settings, Tank};
 use eng_ocean::{WaterSample, WaterSurface};
 use eng_physics::{BodyState, Shape};
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,8 @@ const SHEET: f64 = 0.25;
 const RUNS_ON: f64 = 0.5;
 /// How fast it still climbs past the edge, m/s.
 const CLIMBS: f32 = 2.0;
+/// It moves inward at least this fast from there on, m/s, or it falls back into the sea.
+const GETS_IN: f32 = 0.6;
 /// The sea is looked at once for openings this many cells apart, and again after so many steps. In between it goes on as
 /// it did, which is wrong by a centimetre or so.
 const PATCH: usize = 5;
@@ -323,12 +325,7 @@ impl Holder {
                 let amount = (*owed / f64::from(piece)) as u32 * piece;
                 if amount > 0 {
                     *owed -= f64::from(amount);
-                    let place = self.tank.middle(self.tank.doors()[*door].inside);
-                    let inward = -(RUNS_ON * stopped) * patch.out;
-                    let speed = inward.as_vec3().with_y(CLIMBS);
-                    let half = Vec3::splat(0.45 * size as f32);
-                    let amount = self.tank.put(&Put { place, half, speed, amount, air: BREAKS, over: 0.0 });
-                    self.came.push(Came { time, place, speed, width, amount, open: *open });
+                    climb(&mut self.tank, *door, climbs as f32, stopped as f32, patch.out.as_vec3(), amount);
                 }
             }
         }
@@ -339,6 +336,11 @@ impl Holder {
         self.pumped -= amount as f32;
         self.tank.draw(amount, self.sucks);
         self.tank.step(&felt, DT as f32);
+        let corner = self.tank.cells().corner;
+        self.came.extend(self.tank.climbed().iter().map(|piece| {
+            let (place, speed, amount) = (piece.place + corner, piece.speed, piece.amount);
+            Came { time, place, speed, width: size as f32, amount, open: true }
+        }));
     }
 
     /// What the water did to the object in the last step.
@@ -362,6 +364,24 @@ impl Holder {
     pub fn put(&mut self, put: &Put) -> u32 {
         self.tank.put(put)
     }
+}
+
+/// Sends water up the side below a door whose edge is `climbs` metres above the sea, so fast that it gets there with
+/// [`CLIMBS`]. It begins at the sea, or where the side bulges out.
+fn climb(tank: &mut Tank, door: usize, climbs: f32, stopped: f32, out: Vec3, amount: u32) {
+    let (size, door) = (tank.settings().cell, tank.doors()[door]);
+    let across = tank.cells().count[0];
+    let below = (1..).map(|n| door.outside.checked_sub(n * across).filter(|cell| tank.kind(*cell) == Kind::Out));
+    let free = below.take_while(|cell| cell.is_some()).take((climbs / size) as usize + 1).count() as f32 * size;
+    let deep = climbs.min(free).max(0.0);
+    let beside = tank.middle(door.outside);
+    let edge = beside.y - 0.5 * size;
+    // Close to the side.
+    let place = (beside - 0.25 * size * out).with_y(edge - deep);
+    let half = Vec3::splat(0.45 * size) * (Vec3::ONE - out.abs() * 0.6).with_y(0.0);
+    let speed = Vec3::Y * (CLIMBS * CLIMBS + 2.0 * GRAVITY as f32 * deep).sqrt();
+    let inward = -(RUNS_ON as f32 * stopped).max(GETS_IN) * out;
+    tank.climb(&Climb { place, half, speed, edge, inward, amount, air: BREAKS }, DT as f32);
 }
 
 /// What each cell is.

@@ -41,6 +41,7 @@ impl Moment {
     /// `pull` and `seconds` are those of the step the tank just did.
     pub fn of(tank: &Tank, pull: Vec3, seconds: f32) -> Self {
         let waters = tank.waters().map(|(cell, water)| (cell as u32, water)).collect();
-        Self { pieces: tank.pieces().to_vec(), waters, pull, seconds }
+        // What climbs the side outside looks the same.
+        Self { pieces: [tank.pieces(), tank.climbing()].concat(), waters, pull, seconds }
     }
 }

@@ -243,3 +243,23 @@ fn settings_that_make_no_sense_are_refused() {
     refuses("bad_hole", "loose: (holes: [(middle: (0.0, 0.0, 0.0), half: (0.0, 1.0, 1.0))])", "a hole needs");
     refuses("too_much", "loose: (settings: (most: 900000))", "weigh");
 }
+
+/// What leaps over the rail climbs the side first: it begins outside and lower, and only then is it aboard.
+#[test]
+fn what_leaps_over_comes_up_the_side() {
+    let mut sim = ship("climbs", "storm.sea.ron", 0.0, "loose: ()");
+    let (mut climbed, mut seen, mut lowest) = (0, std::collections::BTreeSet::new(), f32::MAX);
+    for _ in 0..70 * 60 {
+        sim.step().unwrap();
+        let tank = sim.loose("hull").unwrap();
+        for piece in tank.climbing() {
+            seen.insert(piece.id);
+            lowest = lowest.min(piece.place.y + tank.cells().corner.y);
+        }
+        for piece in tank.climbed() {
+            climbed += usize::from(seen.contains(&piece.id));
+        }
+    }
+    println!("{climbed} of {} got in, from {lowest} m up", seen.len());
+    assert!(climbed * 10 > seen.len() * 6 && climbed > 5);
+}
