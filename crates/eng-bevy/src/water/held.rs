@@ -1,0 +1,345 @@
+//! The loose water that hulls carry: [`eng_ocean::basin`] stepped beside the simulation, in its fixed steps.
+//!
+//! It feels every move of the hull. The sea comes in and goes out through the openings that `floors.rs` found, by how high
+//! it really stands there. Waves that burst against the hull and come over the rail from below land on it, and so does what
+//! others put into [`Poured`]. Nothing else adds any or takes any away.
+//!
+//! A moment after a jump in time is reached by playing the steps that lie between.
+
+use super::{
+    Prepared,
+    aboard::{DRY, Wetted},
+    aboard_surface::{Pool, Pools, Step, WALL},
+    blows::{Blow, Blows, Known, Moments, Struck},
+    floors::Shape,
+    pools::{Pour, Poured},
+    splash::NoSplashes,
+};
+use crate::{
+    play::{FASTEST, Passed, Trails},
+    scene::{CurrentFrame, Origin, SceneCamera, SceneData, to_render},
+};
+use bevy::{math::DVec2, platform::collections::HashMap, prelude::*};
+use eng_core::{DT, DVec3, GRAVITY, Motion, Pose};
+use eng_ocean::basin::{Basin, Felt, Held, Outside, SOLID, Squares};
+use std::{collections::VecDeque, sync::Arc};
+
+/// Hulls further from the eye carry none, metres.
+const NEAR: f32 = 300.0;
+/// At most as many hulls carry water, the nearest ones.
+const HULLS: usize = 4;
+/// Steps after which the state is kept, so that going back a little is cheap, and how many of those are.
+const KEEP: u32 = 30;
+const KEPT: usize = 4;
+/// Steps in one picture for each moment of the sea that a window may work out in it.
+const STEPS: usize = 6;
+/// What a jolt adds at most, m/s². A real one is over before any water has moved.
+const JOLT: f64 = 40.0;
+/// Seconds for which a wave presses on the side that it struck, and so throws up more and more slowly.
+const PRESSES: f64 = 0.6;
+/// What part of the sea that comes in is white.
+const WHITE: f64 = 0.55;
+
+/// The water in each hull, by its name. No entry, or one of no volume, means dry.
+#[derive(Resource, Clone, Default)]
+pub struct Loose(pub HashMap<String, Held>);
+
+/// The water of one hull and all that is needed to go on.
+pub(super) struct Hull {
+    shape: Shape,
+    /// For each opening the two pieces of the hull beside which the sea was looked at, and how much the second counts.
+    beside: Vec<([usize; 2], f64)>,
+    now: State,
+    kept: VecDeque<State>,
+}
+
+#[derive(Clone)]
+struct State {
+    basin: Basin,
+    held: Held,
+    /// When its last step was, or `None` if it has to begin.
+    time: Option<f64>,
+    steps: u32,
+}
+
+impl Hull {
+    fn new(shape: Shape, known: &Known) -> Self {
+        let beside = shape.openings.iter().map(|opening| {
+            let [x, z] =
+                shape.squares.middle(opening.square % shape.squares.count[0], opening.square / shape.squares.count[0]);
+            let last = known.pieces.len() - 1;
+            let stern = f64::from(z) > known.pieces[last].middle.z - 1.0;
+            if stern && opening.out[1] > 0 {
+                return ([last, last], 0.0);
+            }
+            let side = if opening.out[0] != 0 { f32::from(opening.out[0]) } else { x };
+            let pieces = (0..last).filter(|i| known.pieces[*i].outward.x * f64::from(side) > 0.0);
+            let off = |i: &usize| (known.pieces[*i].middle.z - f64::from(z)).abs();
+            let mut pieces: Vec<usize> = pieces.collect();
+            pieces.sort_by(|a, b| off(a).total_cmp(&off(b)));
+            match pieces[..] {
+                [first, second, ..] => {
+                    let (a, b) = (known.pieces[first].middle.z, known.pieces[second].middle.z);
+                    ([first, second], ((f64::from(z) - a) / (b - a)).clamp(0.0, 1.0))
+                }
+                _ => ([last, last], 0.0),
+            }
+        });
+        let beside = beside.collect();
+        let basin = Basin::new(shape.squares, &shape.floor, shape.openings.clone());
+        let held = Held::dry(shape.squares, shape.floor.clone(), 0.0);
+        let now = State { basin, held, time: None, steps: 0 };
+        Self { shape, beside, now, kept: VecDeque::new() }
+    }
+
+    fn empty(&mut self) {
+        self.now = State {
+            basin: Basin::new(self.shape.squares, &self.shape.floor, self.shape.openings.clone()),
+            held: Held::dry(self.shape.squares, self.shape.floor.clone(), 0.0),
+            time: None,
+            steps: 0,
+        };
+        self.kept.clear();
+    }
+
+    /// Plays all steps up to the first one that isn't before `now`, at most so many. Returns whether it got there.
+    fn play(
+        &mut self,
+        name: &str,
+        path: &VecDeque<Arc<Passed>>,
+        known: &Known,
+        pours: &[Pour],
+        now: f64,
+        most: usize,
+    ) -> bool {
+        const ROUNDING: f64 = 1e-6;
+        if self.now.time.is_some_and(|time| time > now + DT + ROUNDING) {
+            // Back in time.
+            while self.kept.back().is_some_and(|kept| kept.time.is_none_or(|time| time > now + ROUNDING)) {
+                self.kept.pop_back();
+            }
+            match self.kept.back() {
+                Some(kept) => self.now = kept.clone(),
+                None => self.empty(),
+            }
+        }
+        // What came aboard longer ago has run off again.
+        let from = now - DRY;
+        if self.now.time.is_none_or(|time| time < from || path.front().is_none_or(|first| first.time > time)) {
+            self.empty();
+        }
+        let next = self.now.time.map_or(from, |time| time + ROUNDING);
+        let first = path.partition_point(|step| step.time <= next).max(2);
+        for (count, i) in (first..path.len()).enumerate() {
+            if path[i - 1].time >= now - ROUNDING {
+                break;
+            }
+            let steps = [&path[i - 2], &path[i - 1], &path[i]];
+            let [Some(older), Some(before), Some(after)] = steps.map(|step| step.pose(name)) else {
+                self.empty();
+                continue;
+            };
+            let Some(sea) = known.sea(path[i].time) else { return false };
+            if count >= most {
+                return false;
+            }
+            let far = after.position.distance(before.position) > FASTEST * DT;
+            if far {
+                self.empty();
+                self.now.time = Some(path[i].time);
+                continue;
+            }
+            let [first, last] = [[&older, &before], [&before, &after]].map(|[a, b]| motion(a, b));
+            let mut felt = Felt::between(after.rotation, &first, &last, DT);
+            let still = Felt::still(after.rotation).pull;
+            felt.pull = still + (felt.pull - still).clamp_length_max(JOLT);
+            felt.turns_faster = felt.turns_faster.clamp_length_max(JOLT / 10.0);
+            let state = &mut self.now;
+            let time = path[i].time;
+            for pour in pours {
+                land(&mut state.basin, &self.shape, pour, time);
+            }
+            let outside = if sea.is_empty() {
+                Vec::new()
+            } else {
+                let upright = (after.rotation * DVec3::Y).y.max(0.3);
+                let openings = self.shape.openings.iter().zip(&self.beside);
+                let outside = openings.map(|(opening, ([a, b], part))| {
+                    let [x, z] = self.shape.squares.middle(
+                        opening.square % self.shape.squares.count[0],
+                        opening.square / self.shape.squares.count[0],
+                    );
+                    let sill = f64::from(opening.sill);
+                    let place = after.point_to_world(DVec3::new(f64::from(x), sill, f64::from(z)));
+                    let height = sea[*a].height + (sea[*b].height - sea[*a].height) * part;
+                    let over = height - place.y;
+                    // Far below every opening. Most are, nearly always.
+                    if over < -1.5 {
+                        return Outside::DRY;
+                    }
+                    let speed = sea[*a].speed.lerp(sea[*b].speed, *part as f32).as_dvec3();
+                    let hull = last.linear + last.angular.cross(place - after.position);
+                    let speed = after.rotation.inverse() * (speed - hull);
+                    Outside { level: sill + over / upright, speed: [speed.x, speed.z], foam: WHITE }
+                });
+                outside.collect()
+            };
+            state.basin.step(&felt, &outside, DT);
+            state.basin.show(&mut state.held, time);
+            state.time = Some(time);
+            state.steps += 1;
+            if state.steps.is_multiple_of(KEEP) {
+                self.kept.push_back(state.clone());
+                if self.kept.len() > KEPT {
+                    self.kept.pop_front();
+                }
+            }
+        }
+        true
+    }
+}
+
+/// How something moved from one step to the next.
+fn motion(before: &Pose, after: &Pose) -> Motion {
+    let turned = after.rotation * before.rotation.inverse();
+    let turned = if turned.w < 0.0 { -turned } else { turned };
+    Motion { linear: (after.position - before.position) / DT, angular: turned.to_scaled_axis() / DT }
+}
+
+/// What of `pour` comes down in the step that ends at `time`.
+fn land(basin: &mut Basin, shape: &Shape, pour: &Pour, time: f64) {
+    let part = (time - pour.time) / pour.lasts;
+    if !(0.0..1.0).contains(&part) {
+        return;
+    }
+    let Squares { count, size, corner } = shape.squares;
+    let middle = pour.middle + pour.moves * (time - pour.time);
+    let corner = DVec2::new(f64::from(corner[0]), f64::from(corner[1]));
+    let size = f64::from(size);
+    let most = DVec2::new(count[0] as f64, count[1] as f64) - 1.0;
+    let to = |at: DVec2| ((at - corner) / size).clamp(DVec2::ZERO, most).as_uvec2();
+    let (first, last) = (to(middle - pour.half), to(middle + pour.half));
+    let mut squares = Vec::new();
+    for z in first.y..=last.y {
+        for x in first.x..=last.x {
+            let at = corner + (DVec2::new(f64::from(x), f64::from(z)) + 0.5) * size;
+            let off = ((at - middle) / pour.half).length_squared();
+            let square = shape.squares.index(x as usize, z as usize);
+            if off < 1.0 && shape.floor[square] < SOLID {
+                // No wave is even.
+                let lumps = 1.0 + 0.5 * (at.x * 4.1 + pour.seed).sin() * (at.y * 2.7 - pour.seed * 1.7).sin();
+                squares.push((square, (1.0 - off) * lumps));
+            }
+        }
+    }
+    let all: f64 = squares.iter().map(|(_, share)| share).sum();
+    let now = 12.0 * part * (1.0 - part).powi(2) * DT / pour.lasts;
+    let volume = pour.deep * std::f64::consts::PI / 2.0 * pour.half.x * pour.half.y * now;
+    for (square, share) in squares {
+        basin.add(square, volume * share / all, [pour.speed.x, pour.speed.y], 0.9);
+    }
+}
+
+/// What a wave that burst against the side throws over the rail. If the sea itself stands above that, it comes in by
+/// itself.
+fn thrown(blow: &Blow, wind: DVec2) -> Option<Pour> {
+    let comes = blow.comes(wind).filter(|_| blow.over == 0.0)?;
+    // What struck each metre of the side: as high as the sea stood there, as fast as they met, for as long as it presses.
+    // It is thrown up more and more slowly, so this part is still fast enough for the rail.
+    let rail = (2.0 * GRAVITY * blow.rail.max(0.0)).sqrt();
+    let struck = blow.force * blow.high.clamp(0.3, 2.5) * PRESSES;
+    let clears = (1.0 - rail / blow.fastest()).clamp(0.0, 1.0);
+    // The rest falls back outside.
+    let inward = (comes.inward / 3.0).clamp(0.0, 0.8);
+    let volume = struck * clears * inward * 2.0 * blow.half;
+    let half = blow.faces.abs() * WIDE + blow.faces.yx().abs() * comes.half;
+    Some(Pour {
+        time: blow.time + comes.after + comes.flight,
+        lasts: comes.lasts,
+        middle: blow.edge() - blow.faces * comes.lands().max(1.2 * WIDE),
+        moves: DVec2::ZERO,
+        half,
+        deep: volume / (std::f64::consts::PI / 2.0 * half.x * half.y),
+        speed: -blow.faces * (comes.inward + 0.8),
+        seed: blow.seed,
+    })
+}
+
+/// Half as wide as the strip on which it lands, metres.
+const WIDE: f64 = 0.7;
+
+/// The same for the surface that is drawn.
+fn pool(held: &Held, now: f64) -> Pool {
+    let Squares { count, size, corner } = held.squares;
+    Pool {
+        corner: corner.into(),
+        side: size,
+        size: UVec2::new(count[0] as u32, count[1] as u32),
+        floor: held.floor.iter().map(|floor| if *floor < SOLID { *floor } else { WALL }).collect(),
+        steps: [0, 1].map(|step| Step {
+            depth: held.steps[step].iter().map(|square| square.depth).collect(),
+            foam: held.steps[step].iter().map(|square| square.foam).collect(),
+            speed: held.steps[step].iter().map(|square| square.speed.into()).collect(),
+        }),
+        part: held.share(now),
+    }
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub(super) fn carry(
+    prepared: Res<Prepared>,
+    data: Res<SceneData>,
+    (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
+    (struck, blows, poured, moments, off): (Res<Struck>, Res<Blows>, Res<Poured>, Res<Moments>, Res<NoSplashes>),
+    camera: Query<&Transform, With<SceneCamera>>,
+    mut wetted: ResMut<Wetted>,
+    mut hulls: Local<HashMap<String, Hull>>,
+    (mut loose, mut pools): (ResMut<Loose>, ResMut<Pools>),
+) {
+    let Ok(eye) = camera.single() else { return };
+    let now = frame.0.time;
+    let wind = data.sea.as_ref().and_then(|sea| sea.wind.as_ref()).map_or(DVec2::ZERO, |wind| {
+        let (sin, cos) = wind.heading_deg.to_radians().sin_cos();
+        DVec2::new(sin, -cos) * wind.wind_speed_10m
+    });
+    let far = |name: &String| {
+        let object = frame.0.objects.iter().find(|object| object.name == *name)?;
+        Some(to_render(object.value.position, &origin).distance(eye.translation)).filter(|far| *far < NEAR)
+    };
+    let mut near: Vec<_> = (struck.0.keys().filter(|_| !off.0))
+        .filter(|name| prepared.masks.contains_key(*name))
+        .filter_map(|name| Some((far(name)?, name)))
+        .collect();
+    near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(b.1)));
+    near.truncate(HULLS);
+    pools.0.retain(|name, _| near.iter().any(|(_, near)| *near == name));
+    hulls.retain(|name, _| near.iter().any(|(_, near)| *near == name));
+    loose.0.retain(|name, _| near.iter().any(|(_, near)| *near == name));
+    let most = moments.0.saturating_mul(STEPS);
+    for (_, name) in near {
+        let known = &struck.0[name];
+        if known.pieces.is_empty() {
+            continue;
+        }
+        let corners = prepared.floating.iter().find(|(floating, _)| floating == name).map(|(_, corners)| *corners);
+        let (Some(corners), Some(sides)) = (corners, prepared.sides.get(name)) else { continue };
+        wetted.shapes(name, &prepared.masks[name], sides[0].y, corners);
+        let Some(shape) = wetted.shape(name) else { continue };
+        if hulls.get(name).is_none_or(|hull| hull.shape != *shape) {
+            hulls.insert(name.clone(), Hull::new(shape.clone(), known));
+        }
+        let hull = hulls.get_mut(name).expect("just added");
+        let own = blows.0.iter().filter(|(ship, _)| ship == name).flat_map(|(_, blows)| blows);
+        let mut pours: Vec<Pour> = own.filter_map(|blow| thrown(blow, wind)).collect();
+        pours.extend(poured.on(name, now));
+        if hull.play(name, &trails.2.0, known, &pours, now, most) {
+            if hull.now.held.volume > 0.0 || loose.0.contains_key(name) {
+                loose.0.insert(name.clone(), hull.now.held.clone());
+                pools.0.insert(name.clone(), pool(&hull.now.held, now));
+            }
+        } else {
+            loose.0.remove(name);
+            pools.0.remove(name);
+        }
+    }
+}

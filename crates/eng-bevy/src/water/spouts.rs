@@ -45,7 +45,7 @@ pub struct Spout {
 pub struct Spouts(pub Vec<Spout>);
 
 /// How far a hull reaches to `side` at some height, metres from her middle.
-fn reaches(mask: &MaskMesh, y: f64, z: f64, side: f64) -> Option<f64> {
+pub fn reaches(mask: &MaskMesh, y: f64, z: f64, side: f64) -> Option<f64> {
     let p = DVec2::new(y, z);
     let mut far: Option<f64> = None;
     for triangle in &mask.triangles {

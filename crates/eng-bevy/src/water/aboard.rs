@@ -11,6 +11,7 @@ use super::{
     Prepared,
     blows::{Blow, Blows, CARRIED, Moments},
     film::order,
+    floors::{Found, Shape},
     hulls::MAX_HULLS,
     pools::{Basin, Pools, Pour, Poured, Runs},
     splash::{NoSplashes, thrown_height},
@@ -120,6 +121,9 @@ pub struct Wetted {
     walls: HashMap<String, Vec<[f32; SLICES]>>,
     /// What water runs over, and where it runs out again. Found when it is first needed.
     decks: HashMap<String, (Basin, Vec<Hole>)>,
+    /// The same on smaller squares: what was found so far, and what comes of it.
+    found: HashMap<String, Found>,
+    shapes: HashMap<String, Shape>,
     /// The ships with something wet on them, and whether water still runs there.
     wet: Vec<(String, bool)>,
 }
@@ -154,8 +158,10 @@ impl Wetted {
         let square = Vec2::new((high.x - low.x) / ACROSS as f32, (high.z - low.z) / ALONG as f32);
         let walls = self.walls.entry(name.to_owned()).or_insert_with(|| vec![[0.0; SLICES]; SQUARES]);
         let mut wanted = Vec::new();
+        let found = self.found.entry(name.to_owned()).or_insert_with(|| Found::new(mask, [low, high], water));
         for t in order(mesh, corners.len()).chunks_exact(3) {
             let at = [0, 1, 2].map(|i| place.transform_point(corners[t[i]].into()));
+            found.plank(at);
             let (least, most) = (at[0].min(at[1]).min(at[2]), at[0].max(at[1]).max(at[2]));
             let front = (place.rotation * Vec3::from(normals[t[0]])).normalize_or_zero();
             let ahead = (at[0] + at[1] + at[2]) / 3.0 + front * 0.12;
@@ -168,10 +174,12 @@ impl Wetted {
             let flat = (at[1] - at[0]).cross(at[2] - at[0]);
             if front.y.abs() < 0.5 {
                 wall(walls, at, water, low, square);
+                found.wall(at);
             }
             if front.y < 0.7 || flat.y == 0.0 {
                 continue;
             }
+            found.floor(at);
             let first = ((least.xz() - low.xz()) / square).floor().max(Vec2::ZERO).as_uvec2();
             let last = ((most.xz() - low.xz()) / square).max(Vec2::ZERO).as_uvec2();
             for z in first.y..=last.y.min(ALONG as u32 - 1) {
@@ -189,6 +197,7 @@ impl Wetted {
                 }
             }
         }
+        self.shapes.remove(name);
         if wanted.is_empty() {
             return None;
         }
@@ -219,6 +228,19 @@ impl Wetted {
         let level = known.clone().sum::<f32>() / known.count().max(1) as f32;
         basin.center = ((low + high) / 2.0).with_y(level).as_dvec3();
         (basin, holes)
+    }
+
+    /// What loose water runs over, once [`Wetted::board`] has seen a mesh of this ship.
+    pub fn shape(&self, name: &str) -> Option<&Shape> {
+        self.shapes.get(name)
+    }
+
+    /// Works out the shapes that aren't known yet, or not any more.
+    pub fn shapes(&mut self, name: &str, mask: &MaskMesh, water: f64, sides: [Vec3; 2]) {
+        if let (Some(found), false) = (self.found.get(name), self.shapes.contains_key(name)) {
+            let holes = spouts::holes(mask, sides[0], sides[1], water, |z, side| self.edge(name, z, side, sides));
+            self.shapes.insert(name.to_owned(), found.shape(mask, &holes));
+        }
     }
 
     fn deck(&self, name: &str, square: usize) -> f32 {
@@ -446,6 +468,8 @@ impl FromWorld for Wetted {
             floors: HashMap::default(),
             walls: HashMap::default(),
             decks: HashMap::default(),
+            found: HashMap::default(),
+            shapes: HashMap::default(),
             wet: Vec::new(),
         }
     }
@@ -802,6 +826,7 @@ mod tests {
             faces: DVec2::X,
             stood: 0.0,
             over: 0.0,
+            high: 1.0,
         }
     }
 
@@ -931,6 +956,8 @@ mod tests {
             floors: HashMap::default(),
             walls: HashMap::default(),
             decks: HashMap::default(),
+            found: HashMap::default(),
+            shapes: HashMap::default(),
             wet: Vec::new(),
         };
         assert!(wetted.board("ship", &mesh, &Transform::IDENTITY, &mask, -1.5, [LOW, HIGH]).is_some());

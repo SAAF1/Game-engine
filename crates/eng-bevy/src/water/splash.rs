@@ -766,6 +766,7 @@ mod tests {
             faces: DVec2::X,
             stood: 2.0,
             over,
+            high: 1.0,
         };
         let origin = Origin(DVec3::ZERO);
         let slow = DVec3::new(0.0, 1.0, 4.0);
@@ -823,6 +824,7 @@ mod tests {
                 faces: DVec2::X,
                 stood: 0.0,
                 over: 0.0,
+                high: 1.0,
             };
             slap_mark(&blow, now, &Origin(DVec3::ZERO))
         };

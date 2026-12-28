@@ -450,8 +450,7 @@ fn made_up(
     use eng_ocean::basin::{Basin, Felt, Squares};
     let now = (frame.0.time / DT).round() as u64;
     for (name, [low, high]) in &prepared.floating {
-        let (Some(mask), Some(ship)) =
-            (prepared.masks.get(name), frame.0.objects.iter().find(|o| o.name == *name))
+        let (Some(mask), Some(ship)) = (prepared.masks.get(name), frame.0.objects.iter().find(|o| o.name == *name))
         else {
             continue;
         };
