@@ -1,5 +1,4 @@
-job 61-resting-men
-commit b516b0f5254a6dc77e32c82f5e22dbed6ce160b7
-note Men who stand still now rest in the simulation. Part 1: four larger ships with 800 men each, which took 351 ms a picture in job 53 with 333 on the main thread, at 0.29 of real speed. Part 2: four ships with 400 men in all, to compare with job 59 (19.56 ms, main thread 14.1). Please give the frame, card, main thread and speed of the battle for both, and look whether the men still stand, sway and walk naturally.
-scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
-scenarios/battle_four_ships.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
+job 62-water-at-the-beach
+commit 0992995a96c8543a8a9fb921f63aa7cde7742a9a
+note Settles the guess of job 58: is it the water at the beach that makes the storm slow from 33 to 72 s? Please average the lines without the water at the beach, and with it in one color, beside their neighbours, apart for the time near the beach (33 to 72 s) and at open sea (91 to 157 s).
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test g
