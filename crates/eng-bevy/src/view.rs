@@ -4,7 +4,7 @@ use crate::{
     ahead::Ahead,
     bench::Benchmark,
     bevy_plugins,
-    cinema::{DrawnShare, Rain},
+    cinema::{DrawnShare, MostDots, Rain},
     engine_plugins,
     look::Look,
     models::CameraCut,
@@ -53,6 +53,8 @@ pub struct ViewSettings {
     pub in_line: bool,
     /// Open on the computer's own screen, even if another one is the main one. A benchmark always does.
     pub own_screen: bool,
+    /// See [`MostDots`]. Always on in a plain window.
+    pub capped: bool,
 }
 
 /// The middle of the screen that is built into this computer, if it is on and known, and how many pixels one of its
@@ -119,7 +121,8 @@ fn go(
 
 /// Opens a window and plays `sim`, which was loaded from the scenario in `settings`.
 pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Result<AppExit, String> {
-    let ViewSettings { scene, start, from, camera, benchmark, around, tour, in_line, own_screen: own } = settings;
+    let ViewSettings { scene, start, from, camera, benchmark, around, tour, in_line, own_screen: own, capped } =
+        settings;
     let path = &scene.scenario;
     let mut data = SceneData::new(&sim, path, scene.allow_stand_ins())?;
     if let Some(name) = camera {
@@ -145,6 +148,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         let fills = std::mem::replace(&mut window.mode, WindowMode::Windowed) != WindowMode::Windowed;
         Goes { place: corner_round(&window, screen), fills }
     });
+    let plain = benchmark.is_none() && !around;
     let cinema = cinema(scene.look.as_deref(), path, sim.scenario(), look.light)?;
     let mut app = App::new();
     if let Some(cinema) = cinema {
@@ -169,9 +173,10 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     .insert_resource(RaysFirst(scene.rays_first))
     .insert_resource(match scene.share {
         Some(share) => DrawnShare(share),
-        None if around => DrawnShare::BUILT_UP,
+        None if benchmark.as_ref().is_none_or(|benchmark| benchmark.pace.is_some()) => DrawnShare::BUILT_UP,
         None => DrawnShare::default(),
     })
+    .insert_resource(if plain || capped { MostDots::WINDOW } else { MostDots::default() })
     .insert_resource(Moments(3))
     .insert_resource(data);
     if let Some(goes) = goes {

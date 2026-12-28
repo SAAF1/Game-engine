@@ -11,14 +11,17 @@ use crate::{
     gputime::{Faults, GpuTimePlugin, GpuTimes, PARTS, Times},
     look::{Look, Quality},
     models::SceneStatus,
-    scene::{ActiveCamera, SceneData, SceneSet},
+    scene::{ActiveCamera, SceneCamera, SceneData, SceneSet},
     shaders::{ShaderProblems, WatchShaders},
     stats::{LastStats, Stats},
     surface::Made,
     water::SeaDrawn,
 };
 use bevy::{
-    camera::visibility::{NoFrustumCulling, RenderLayers},
+    camera::{
+        RenderTarget,
+        visibility::{NoFrustumCulling, RenderLayers},
+    },
     diagnostic::{DiagnosticsStore, SystemInfo},
     image::{CompressedImageFormatSupport, CompressedImageFormats},
     light::{DirectionalLightShadowMap, NotShadowCaster},
@@ -488,6 +491,9 @@ impl Plugin for Benchmark {
 /// Only the sea is drawn everywhere and yet casts no shadow.
 type Sea = (With<Mesh3d>, With<NoFrustumCulling>, With<NotShadowCaster>);
 
+type OnScreen = (&'static Window, Option<&'static OnMonitor>);
+type Drawing = (&'static Camera, &'static RenderTarget, Has<SceneCamera>);
+
 #[allow(clippy::too_many_arguments)]
 fn measure(
     mut bench: ResMut<Bench>,
@@ -500,7 +506,7 @@ fn measure(
     look: Res<Look>,
     adapter: Res<RenderAdapterInfo>,
     (textures, drawn_sea): (Option<Res<CompressedImageFormatSupport>>, Option<Res<SeaDrawn>>),
-    window: Single<(&Window, Option<&OnMonitor>), With<PrimaryWindow>>,
+    (window, drawing): (Single<OnScreen, With<PrimaryWindow>>, Query<Drawing>),
     (monitors, shown, mut occluded): (Query<(Entity, &Monitor)>, Res<Shown>, MessageReader<WindowOccluded>),
     (sea, surfaces, shaders): (Query<Entity, Sea>, Res<Made>, Res<ShaderProblems>),
     mut commands: Commands,
@@ -587,7 +593,7 @@ fn measure(
         screens.sort_by_key(|(screen, _)| on.is_none_or(|on| on.0 != *screen));
         bench.rate = screens.first().and_then(|(_, screen)| screen.refresh_rate_millihertz).map(|r| r as f32 / 1000.0);
         let screens = screens.iter().map(|(_, screen)| describe_screen(screen)).collect::<Vec<_>>().join("; ");
-        let mut text = header(bench, &data, &look, &adapter, window, &screens);
+        let mut text = header(bench, &data, &look, &adapter, &picture(window, &drawing), &screens);
         if let Some(textures) = textures {
             text += &format!("small textures: {}\n", texture_formats(textures.0));
         }
@@ -699,7 +705,7 @@ fn measure(
         let text = describe(&mut bench.result, look.quality, bench.rate.filter(|_| bench.pace.is_none()));
         bench.add(&text);
         if let Some(pace) = bench.pace {
-            let text = pace.describe(&bench.result.frames, size, bench.rate);
+            let text = pace.describe(&bench.result.frames, &picture(window, &drawing), bench.rate);
             bench.add(&text);
         }
     }
@@ -735,13 +741,39 @@ fn describe_screen(screen: &Monitor) -> String {
     format!("{} x {} at {rate}, scale {}", screen.physical_width, screen.physical_height, screen.scale_factor)
 }
 
+/// How large the picture is and how many dots of it are drawn, as the cameras have it and not as anyone asked for.
+fn picture(window: &Window, cameras: &Query<Drawing>) -> String {
+    let full = window.physical_size();
+    let (mut finished, mut drawn) = (full, None);
+    for (camera, target, scene) in cameras {
+        let Some(size) = camera.physical_target_size() else { continue };
+        if scene {
+            drawn = Some(size);
+        }
+        if matches!(target, RenderTarget::Window(_)) {
+            finished = size;
+        }
+    }
+    dots(full, finished, drawn.unwrap_or(finished))
+}
+
+fn dots(full: UVec2, finished: UVec2, drawn: UVec2) -> String {
+    let count = |size: UVec2| size.as_vec2().element_product();
+    let mut text = format!("{} x {}", full.x, full.y);
+    if finished != full {
+        text += &format!(" stretched from {} x {}", finished.x, finished.y);
+    }
+    let share = 100.0 * count(drawn) / count(full);
+    text + &format!(" ({share:.0}% of the dots drawn: {} x {})", drawn.x, drawn.y)
+}
+
 /// About the machine and the scene. Nothing that tells who owns it: this text is pasted in public.
 fn header(
     bench: &Bench,
     data: &SceneData,
     look: &Look,
     adapter: &RenderAdapterInfo,
-    window: &Window,
+    picture: &str,
     screens: &str,
 ) -> String {
     let machine = SystemInfo::default();
@@ -761,10 +793,8 @@ fn header(
     );
     text += &format!("graphics: {} ({}, {:?})\n", adapter.name, adapter.backend, adapter.device_type);
     text += &format!(
-        "power: {}\nscreen: {screens}\npicture: {} x {}, {:?}, {:?}, waiting for the screen: {}\nupscaler: {:?}\n",
+        "power: {}\nscreen: {screens}\npicture: {picture}, {:?}, {:?}, waiting for the screen: {}\nupscaler: {:?}\n",
         power(),
-        window.physical_width(),
-        window.physical_height(),
         look.quality,
         look.light,
         if bench.pace.is_some_and(|pace| pace.waits) { "asked to" } else { "asked not to" },
@@ -907,6 +937,14 @@ mod tests {
         assert!(describe(&mut result(), Quality::Medium, None).contains("within budget"));
         assert!(describe(&mut result(), Quality::Low, Some(100.0)).contains("HELD BACK"));
         assert!(!describe(&mut result(), Quality::Low, Some(60.0)).contains("HELD BACK"));
+    }
+
+    #[test]
+    fn the_report_says_how_many_dots_are_drawn() {
+        let full = UVec2::new(2560, 1440);
+        assert_eq!(dots(full, full, full), "2560 x 1440 (100% of the dots drawn: 2560 x 1440)");
+        let text = dots(2 * full, full, UVec2::new(1708, 960));
+        assert_eq!(text, "5120 x 2880 stretched from 2560 x 1440 (11% of the dots drawn: 1708 x 960)");
     }
 
     #[test]

@@ -9,6 +9,7 @@ mod gleam;
 mod haze;
 mod join;
 mod last;
+mod most_dots;
 mod rain;
 pub(crate) mod replaced;
 mod roofs;
@@ -26,6 +27,7 @@ pub use haze::{Air, Haze};
 pub use join::{DrawnShare, JoinWork, SkipEmptyPass};
 pub(crate) use join::{Joining, Shifted};
 pub use last::{HalfGlow, LastSteps};
+pub use most_dots::MostDots;
 pub use rain::{Rain, RainDetail, Rainy};
 pub(crate) use rain::{falls_or_drips, rings};
 pub(crate) use roofs::{MOST_NEAR, Roofs, follow as follow_roofs};
@@ -138,6 +140,7 @@ impl Plugin for CinemaPlugin {
             finish::FinishPlugin,
             haze::HazePlugin,
             join::JoinPlugin,
+            most_dots::MostDotsPlugin,
             last::LastPlugin,
             gleam::GleamPlugin,
             rain::RainPlugin,

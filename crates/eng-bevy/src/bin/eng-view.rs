@@ -60,6 +60,9 @@ struct Args {
     /// Let `--pace` fill the screen, whatever its size.
     #[arg(long, requires = "pace")]
     full_screen: bool,
+    /// Draw no more dots than a window of 2560 x 1440 has, also in a benchmark. Otherwise it always does.
+    #[arg(long, conflicts_with = "around")]
+    capped: bool,
     #[command(flatten)]
     bigger: Bigger,
     /// Look around with the mouse: drag to turn, scroll to zoom. Draws fewer pixels if the computer is slow.
@@ -103,6 +106,7 @@ fn main() -> AppExit {
         pace,
         wait_for_screen,
         full_screen,
+        capped,
         bigger,
         around,
         tour,
@@ -160,6 +164,7 @@ fn main() -> AppExit {
                     tour,
                     in_line,
                     own_screen,
+                    capped,
                 })
             }
             Err(error) => {
@@ -168,7 +173,7 @@ fn main() -> AppExit {
             }
         };
     }
-    open(ViewSettings { scene, start: None, from, camera, benchmark, around, tour, in_line, own_screen })
+    open(ViewSettings { scene, start: None, from, camera, benchmark, around, tour, in_line, own_screen, capped })
 }
 
 fn measure_processor(scenario: &Path, report: &Path) -> AppExit {

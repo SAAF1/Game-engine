@@ -7,6 +7,7 @@
 use super::{
     finish::Finish,
     last::{self, Glow, LastSteps, TakenGlow, Toned, TonesReady},
+    most_dots::{MostDots, tune},
     rain::{RainInJoin, draw_rain},
 };
 use crate::scene::SceneCamera;
@@ -47,6 +48,8 @@ pub struct Joined {
     pub scene: Entity,
     /// How wide and high its picture is, as a share of the finished one.
     pub share: f32,
+    /// The share its sharpness was chosen for.
+    tuned: f32,
     /// See [`SkipEmptyPass`].
     skip: bool,
     pub(super) steps: LastSteps,
@@ -189,7 +192,7 @@ pub fn split(
     ));
     commands
         .spawn((
-            Joined { scene, share, skip, steps, fresh: true },
+            Joined { scene, share, tuned: share, skip, steps, fresh: true },
             Camera2d,
             Camera {
                 order,
@@ -227,12 +230,13 @@ fn begin(mut cameras: Query<&mut Joined>) {
 
 /// Keeps the small picture at its share of the full one.
 fn fit(
-    mut cameras: Query<(&mut Joined, &RenderTarget)>,
-    mut scenes: Query<&mut RenderTarget, Without<Joined>>,
+    most: Res<MostDots>,
+    mut cameras: Query<(&mut Joined, &RenderTarget, Option<&mut Finish>)>,
+    mut scenes: Query<(&mut RenderTarget, Option<&mut MipBias>), Without<Joined>>,
     windows: Query<(Option<&PrimaryWindow>, &Window)>,
     images: Res<Assets<Image>>,
 ) {
-    for (mut joined, target) in &mut cameras {
+    for (mut joined, target, finish) in &mut cameras {
         let full = match target {
             RenderTarget::Image(image) => images.get(&image.handle).map(|image| image.size()),
             RenderTarget::Window(_) => {
@@ -240,8 +244,14 @@ fn fit(
             }
             _ => None,
         };
-        let (Some(full), Ok(mut target)) = (full, scenes.get_mut(joined.scene)) else { continue };
-        let wanted = small(full, joined.share);
+        let (Some(window), Ok((mut target, bias))) = (full, scenes.get_mut(joined.scene)) else { continue };
+        let (full, narrower) = (most.finished(window), most.narrower(window));
+        let share = joined.share * narrower;
+        if joined.tuned != share {
+            tune(finish, bias, joined.tuned, share);
+            joined.tuned = share;
+        }
+        let wanted = small(full, share);
         if !matches!(&*target, RenderTarget::None { size } if *size == wanted) {
             *target = RenderTarget::None { size: wanted };
             joined.fresh = true;

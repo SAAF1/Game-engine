@@ -160,7 +160,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         places: PlacesSeen::default(),
         triangles: TriangleOrder::default(),
         grouping: Grouping::default(),
-        coarser_men: 1.0,
+        coarser_men: 1.4,
         half_glow: false,
     };
     if let Kind::Costs(Costs { size, part: Some(part), .. }) = kind {
