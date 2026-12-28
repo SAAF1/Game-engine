@@ -1,4 +1,4 @@
-job 70-four-ships-what-the-main-thread-does
-commit 283a9faaf611daf27d320dcf34b02e6bad9ac686
-note Every line now also prints what the main thread did, in six stages and ten systems of our own: please copy those into the notes for "everything". The first line takes back this night's saving: men who look small on the screen move 30 or 15 times a second. Do far men look jerky or do their feet slide?
-scenarios/battle_four_ships.scenario.ron --size 2560x1440 --minutes 5 --mac-test h
+job 71-new-water-really-on
+commit 401167fe719750cff42183c1a45785a89860fd32
+note My mistake: jobs 68 and 69 lacked a switch, so both drew the OLD water the whole time. This one draws the new water in every line. Your notes on job 68's pictures are therefore about the old water; thank you, they're still useful. Please look at the new water in the same way: does it lie on the deck, does it FALL DOWN THE HATCH, does it blink, squares, holes, haze? Please compare pictures at the same moments (about 9, 19 and 28 s of the ride) with job 68's. The log says "loose water needs a scene with a sea and a look" if it is still not drawn.
+scenarios/storm_loose.scenario.ron --loose --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test i
