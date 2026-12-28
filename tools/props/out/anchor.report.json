@@ -1,0 +1,65 @@
+{
+  "name": "anchor",
+  "source": {
+    "file": "anchor.glb",
+    "bytes": 121336,
+    "unzippedBytes": 121336,
+    "nodes": 6,
+    "meshes": 6,
+    "vertices": 2424,
+    "triangles": 3012,
+    "attributes": 24,
+    "materials": 2,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "anchor.glb": {
+      "bytes": 121632,
+      "sha256": "12181852e5d4993a06aede6d643c0bb3c5f075108e1e8cf7e8f8163b2eb1801a"
+    },
+    "anchor.astc.glb": {
+      "bytes": 121640,
+      "sha256": "924e8824c740c2d3506fc864e5f0f1ca601381ed4b34888372240f1d9f3f98df"
+    },
+    "anchor.model.ron": {
+      "bytes": 492,
+      "sha256": "6e0ecdd56cf364df974d3f7cfc66d9cde587deef0870d70046075bb0b779a5a2"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 2,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 2,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 2,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "iron",
+    "spar"
+  ],
+  "warnings": []
+}

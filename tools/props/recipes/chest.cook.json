@@ -1,0 +1,14 @@
+{
+  "source": "../../../../../../../../tmp/quay-loadcheck/raw/chest.glb",
+  "name": "chest",
+  "forward": "-Z",
+  "lodScreenHeights": [
+    0.3,
+    0.1,
+    0.0
+  ],
+  "surfaces": {
+    "from": "../../../assets/surfaces",
+    "link": "../surfaces"
+  }
+}

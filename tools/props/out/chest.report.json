@@ -1,0 +1,68 @@
+{
+  "name": "chest",
+  "source": {
+    "file": "chest.glb",
+    "bytes": 155296,
+    "unzippedBytes": 155296,
+    "nodes": 15,
+    "meshes": 15,
+    "vertices": 2994,
+    "triangles": 3432,
+    "attributes": 60,
+    "materials": 5,
+    "textures": 0,
+    "skins": 0,
+    "joints": 0,
+    "animations": 0,
+    "channels": 0,
+    "faceShapes": 0
+  },
+  "cooked": {
+    "chest.glb": {
+      "bytes": 155932,
+      "sha256": "d557039498a0fe03679cbe14b76a584acca42e86c572cfb92b4263c633b42c24"
+    },
+    "chest.astc.glb": {
+      "bytes": 155948,
+      "sha256": "0c4d0343df9aa13e1245f5d91dafa98402144ab4c868ef6e275305d07c35b8e8"
+    },
+    "chest.model.ron": {
+      "bytes": 613,
+      "sha256": "ed80f17022fb06096306f4595e846b50035732f735df5e0d0355808ab343fcca"
+    }
+  },
+  "kept": "every node, vertex and its data, triangle, material, texture link, skin, animation key and face shape",
+  "largestMove": {
+    "millimetres": 0,
+    "where": "nowhere",
+    "posesCompared": 1,
+    "allowed": 1
+  },
+  "detailLevels": [
+    {
+      "nodes": 5,
+      "minScreenHeight": 0.3
+    },
+    {
+      "nodes": 5,
+      "minScreenHeight": 0.1
+    },
+    {
+      "nodes": 5,
+      "minScreenHeight": 0
+    }
+  ],
+  "textureMemory": {
+    "bytes": 0,
+    "bytesUncompressed": 0
+  },
+  "textures": [],
+  "surfaces": [
+    "copper",
+    "deck",
+    "iron",
+    "rope",
+    "spar"
+  ],
+  "warnings": []
+}
