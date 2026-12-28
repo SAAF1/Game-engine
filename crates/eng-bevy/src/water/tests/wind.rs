@@ -177,9 +177,10 @@ fn foam_of_three_ages_is_as_white_as_measured() {
             DirectionalLight { illuminance: 1e5, ..default() },
             Transform::from_xyz(0.3, 1.0, -0.2).looking_at(Vec3::ZERO, Vec3::Y),
         ));
-        // How much of the water is white, and how much is grey.
+        // How much of the water is white, and how much is grey. Without the sun's single points, which are as bright as
+        // foam.
         found.push([SeaPiece::Foam.bit(), SeaPiece::Ages.bit(), 0].map(|without| {
-            studio.app.insert_resource(SeaWork { without, ..default() });
+            studio.app.insert_resource(SeaWork { without: without | SeaPiece::Glints.bit(), ..default() });
             let mut pixels = Vec::new();
             for time in [12.0, 47.0, 95.0] {
                 studio.aim(DVec3::ZERO, DVec3::Y * 60.0, Vec3::new(0.01, -1.0, 0.0), 60f64.to_radians(), time);

@@ -454,6 +454,16 @@ The others with one last step, which is off since. So 60 pictures a second (16.7
 - **Tried without success:** letting a pixel reach at most 3 times as far along the view as it is wide. It hardly sharpened anything, and made comb-like rows on far wave sides.
 - Left: looking down in a strong wind foam's threads are missing, and Gemini's water is twice as bright. In a calm there are no smooth streaks and patches of wind yet. Near the eye, looking straight down, ripples look a little like stone.
 
+**Step 8, the sun in single points.** Pictures: [`glitter-points.jpg`](../../docs/pictures/2026-12-27-night/look/glitter-points.jpg) (deck and open sea in three winds, before and after), [`glitter-moving.jpg`](../../docs/pictures/2026-12-27-night/look/glitter-moving.jpg) (out of a clip, smoothed).
+- **Points:** ripples smaller than a pixel only blurred the sun, so its path was one bright sheet. Now 85% of what they tilt (`GLINTS`) leans one way in one pixel and another way in the next, so each pixel either catches the sun or stays dark (`small_leans`). It is the pattern of the short ripples, drawn about two pixels large at any distance. The average brightness is the same.
+- **The path reaches the horizon.** It ended about 80 m away. There ripples hide those of their sides that lean away, so the surface shown leans to the eye by more than a low sun stands high, and Bevy gives it no sun at all. The glitter now uses the slope without that lean, and `far_glitter` adds what Bevy leaves out, with the shadows of ships.
+- Noon and the side away from the sun hardly change. Near water loses its few bright specks at noon.
+- Motion, strong wind, 1.6 s with the ship sailing, 44% of the pixels, smoothed. Jumps from picture to picture compared with detail, before and after: at the horizon 0.65 and 0.77, below it 1.19 and 1.29, in the middle 1.76 and 1.67, near 2.56 and 2.33. So far points twinkle a little, and near ones flicker less.
+- Cost: three texture reads for each pixel in the sun's path, none elsewhere, and one more look at the shadow where Bevy gives no sun. Not measured on a Mac. **Off:** at `Quality::Low`, and "water without the sun in single points" in the measured parts (`SeaPiece::Glints`).
+- Hooks outside my files: `water/mod.rs` (`SeaPiece::Glints`), one line in `bench/extra/parts.rs`.
+- To make such pictures: `cargo xtask snap` with a studio on `scenarios/seas_<calm|breeze|strong|storm>.scenario.ron` and `assets/looks/golden-left.look.ron`, `--camera <out|down|deck|ship> --light <overcast|noon|sunset> --at 30 --size 1280x720 --rain 0 --wet 0.2`.
+- Left: `FAR_GLITTER` was chosen by eye to go on from Bevy's light, not worked out.
+
 **A rock in the test scene hid the open sea from two tests.** `far_water_and_waterlines_are_right_in_a_wind` and `water_beside_a_hull_is_exact_in_a_wind` failed (0.17 and 0.29 m off, 0.05 allowed) since `c82d80a4` put a rock into `fake.scenario.ron`. With any ground, a wind's sea is drawn on its coarser mesh, a gap that [`REQ-gate-5-water.md`](../requests/REQ-gate-5-water.md) knows. The two tests now leave the ground out, as before the rock, with the same limits, and are 0.01 m off. The gap itself is still there: in a scene with a shore, the sea at a hull can be 0.29 m off the simulation's.
 
 ### Swell
