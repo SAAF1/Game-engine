@@ -1,5 +1,4 @@
-job 92-cheaper-smoke
+job 93-cheaper-smoke-again
 commit be69d9b17579de33cf61569cb31ed75559e81df8
-note One build, two parts. Part 1 is the important one: what smoke costs now that whole clouds shade each other instead of every puff every other one. It was 4.1 ms, the limit is 1.5 ms. Part 2 shows the same battle in a window, to be watched: does the smoke look like smoke from the deck, does anything pop, flicker or jump? The owner has said that windows may open by themselves.
+note Only part 1 of job 92 again. It stopped at the start because the card had no room for the timer ("Cannot allocate sample buffer"). If it stops the same way, please note what else was using the card.
 scenarios/battle_guns.scenario.ron --from 62 --camera deck --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test smoke
-scenarios/battle_guns.scenario.ron --from 40 --camera deck --quality medium --mirror --size 2560x1440 --seconds 40 --pace
