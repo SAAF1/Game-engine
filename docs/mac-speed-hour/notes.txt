@@ -672,3 +672,11 @@ Job 50, breeze without the flood (9c9f86ec)
 - Pictures (job50-breeze-without-the-flood.jpg; about 50, 132, 213 and 295 s): much better. Dry, dry, a thin clear sheet with the planks showing through, then about ankle to knee deep. The thin water looks right. Still too much for a light breeze at the end, and it is still rising. The hatch: water now runs in at one corner, but most of its edge still holds it back.
 
 For whoever writes job.txt: the owner lets the loop run until 6:30 in the morning (New York time). To end it earlier, put "job stop" into tools/mac-speed-test/job.txt; the Mac then goes to sleep.
+
+Job 51, bigger ships (5fa88682)
+- ONLY PART 1 RAN. Parts 2, 3 and 4 stopped at once (exit code 1): "detailed_ship.astc.glb: No such file or directory". So there is no number for own files, longer ships or 800 men, and nothing to say about slow motion.
+- Why: copy() in bench/bigger.rs reads model.gltf_path and also model.gltf_path_astc, and gives up if either is missing. The package on this Mac has only detailed_ship.glb (with BC7 pictures), though the .model.ron names the ASTC file too. The game itself doesn't mind the missing file. If copy() leaves out a gltf_path_astc that isn't there (and takes it out of the copied .model.ron), it should run; I haven't tried it, I don't change code here.
+- Nothing needs repairing on the Mac. A half-made folder out/own_models/0 was left by the program (31 or so files); I left it alone. The same job needs a new name to run again.
+- Part 1, battle_four_ships today, 2560x1440 Medium: 22.14 ms (21.45 to 22.68). Without men 3.18 ms less, 100 men 3.31 less, 1280 x 720 5.02 less. Every man kept up to date, seen or not: 0.44 ms more. No climb within its 43 s.
+- No errors, no heat, no swap, no hangs.
+- For the next try I have a clock ready that compares the scene's time with real time, so slow motion becomes a number.
