@@ -32,6 +32,7 @@ A sea file holds either `waves`, written by hand, or `wind`. [`m2.sea.ron`](../.
 | Longest fetch allowed | Where JONSWAP reaches the fully developed sea of Pierson and Moskowitz 1964 |
 | Directions | `sech²` spreading: Donelan, Hamilton and Hui 1985, with Banner 1990 for short waves |
 | Swell's spread | Goda's `s_max` = 75, about 9°, for swell that has come a long way |
+| `rows`, off unless a sea file asks | No measurement: moves the longest wind waves towards swell's peak and spread, at the same height |
 | Steepness of the smallest ripples | Cox and Munk 1954. Only in pictures |
 
 - **Physics feels waves of 10 m and longer** (`SHORTEST_FELT`), and only those move the drawn surface. Shorter ones only tilt the light, so only they may depend on quality. `WindSea::density` describes them, and `eng-bevy` draws them from tiles. What physics leaves out has a standard deviation of about 8 cm in `m2.sea.ron`, and more near a coast in a gale: 14 cm at 30 m/s over 2 km. A wind too light for such waves leaves ships in flat water. Small boats need more thought.

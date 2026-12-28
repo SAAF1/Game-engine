@@ -2,6 +2,7 @@
 
 use bevy::{
     asset::RenderAssetUsages,
+    asset::uuid_handle,
     image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
@@ -14,11 +15,12 @@ const SIZE: u32 = 128;
 /// The largest lumps along each edge of the block of [`rough`] ones.
 const LARGEST: u32 = 16;
 
-/// The blocks, which all surfaces share. A few MB.
+/// The block of single lumps, one byte each. The water on ships and in the air reads it too, see `lumps.wesl`.
+pub(crate) const LUMPS: Handle<Image> = uuid_handle!("5b0f9f0e-6a3c-4a52-9f43-0d7a5f2f8c11");
+
+/// The blocks, which everything shares. A few MB.
 #[derive(Resource)]
-pub(super) struct Blocks {
-    /// One byte per lump.
-    pub lumps: Handle<Image>,
+pub(crate) struct Blocks {
     pub rough: Handle<Image>,
 }
 
@@ -26,9 +28,10 @@ impl FromWorld for Blocks {
     fn from_world(world: &mut World) -> Self {
         // Without graphics, as in tests, there is nowhere to put it and nothing that reads it.
         let Some(mut images) = world.get_resource_mut::<Assets<Image>>() else {
-            return Self { lumps: default(), rough: default() };
+            return Self { rough: default() };
         };
-        Self { lumps: images.add(fill()), rough: images.add(rough()) }
+        images.insert(&LUMPS, fill()).expect("a name of its own is always free");
+        Self { rough: images.add(rough()) }
     }
 }
 

@@ -8,7 +8,7 @@ import bevy_pbr::render::{
     pbr_types::pbr_input_new,
 };
 import super::super::cinema::{air::Air, flats::{Flats, MOST_FLATS, faces, meets, shines}, through_air::{sky_light, through_air}};
-import super::film::noise;
+import super::super::lumps::noise;
 import super::aboard::{running, water_at};
 
 struct WetFilm {

@@ -1,5 +1,6 @@
-job 43-new-water-on-deck
-commit 4f502096e7beaeddd2db01f8eaf64ce298215657
-note New: the water on deck is really calculated now, one body in each ship, and drawn by a new surface. The old thin water still runs beside it. Questions: does it still get slower with time, and what does it cost when much of the deck is awash? If you can, a few pictures of the deck in the storm with water running over it, about a second apart, and look for flicker, seams or squares in it.
-scenarios/storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test u
-scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test u
+job 44-the-beach-and-four-ships
+commit 88b034e0a82fa208861008a15f30457b25613c9c
+note New: sharper small waves, shade in storm foam, stored noise for wet hulls and thrown water. Question 1: what does each piece of the beach's color cost? Question 2: which savings still count with four ships? If you can, two pictures of the beach and one of a strong wind; look for flicker in the small waves while the ship moves.
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test l
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test m
+scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 10 --mac-test b

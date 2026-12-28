@@ -16,6 +16,7 @@ use crate::{
     look::{Look, Quality},
     play::{Splashed, Trails},
     scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render},
+    surface::noise::LUMPS,
 };
 use bevy::{
     asset::{AssetPath, RenderAssetUsages, embedded_asset, embedded_path, uuid_handle},
@@ -149,6 +150,10 @@ struct DropsMaterial {
     #[texture(1)]
     #[sampler(2)]
     clusters: Handle<Image>,
+    /// See `lumps.wesl`.
+    #[texture(101, dimension = "3d")]
+    #[sampler(102)]
+    lumps: Handle<Image>,
 }
 
 impl Material for DropsMaterial {
@@ -238,7 +243,7 @@ fn spawn(
     }
     let thrown = Thrown { wind: wind_over(&data), cards: CARDS as f32, ..default() };
     images.insert(&CLUSTERS, clusters()).expect("no other picture has this number");
-    let material = materials.add(DropsMaterial { thrown, clusters: CLUSTERS });
+    let material = materials.add(DropsMaterial { thrown, clusters: CLUSTERS, lumps: LUMPS });
     let corners = (0..CARDS).flat_map(|card| {
         [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[x, y]| Vec3::new(x, y, card as f32))
     });
