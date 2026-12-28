@@ -13,7 +13,7 @@ use super::{
 };
 use crate::play::{TRAIL_STEP, TrailPoint};
 use bevy::{
-    math::{DVec2, DVec3, Vec2},
+    math::{DVec2, DVec3, Vec2, Vec3Swizzles},
     platform::collections::HashMap,
     prelude::Resource,
 };
@@ -30,10 +30,13 @@ const FADES: f64 = 4.0;
 const _: () = assert!(HIDDEN + EVERY + FADES + FLIGHT < DRY);
 /// Steps in one picture for all runs that aren't shown yet. They have `HIDDEN` seconds to catch up.
 const AHEAD: usize = 2;
-/// How soon planks and what stands on them slow running water down, for each second.
-pub const DRAG: f64 = 1.3;
-/// Seconds in which water falls on board.
-const FALLS: f64 = 0.4;
+/// Planks and what stands on them slow running water down, each second by so much, and a thin layer more: by this for
+/// each m/s and metre of depth.
+const SLOWS: f32 = 0.22;
+const RUBS: f32 = 0.05;
+/// What the ship's own moves add to its weight at most, as a part of that, and the steepest it then seems to stand.
+const SHOVES: f64 = 0.7;
+const STEEPEST: f32 = 0.7;
 /// Metres of water that a scupper takes in each second for each metre that stands before it.
 const TAKES: f32 = 1.4;
 /// What runs through the seams, metres in a second, and what part of all goes through the gun ports and over the side.
@@ -42,6 +45,8 @@ const LOSES: f32 = 0.09;
 /// It never stands deeper than the rail is high, nor so deep that a wave crosses more than half a square in one step:
 /// beyond that the sums run wild.
 const DEEPEST: f32 = 0.7;
+/// Nothing on deck runs faster, m/s. In one step it must not cross more than one square.
+const FASTEST: f32 = 4.0;
 /// Shallower than this it is only wet, metres.
 const WET: f32 = 0.004;
 /// Seconds until most of the foam is gone from water that has come to rest.
@@ -66,14 +71,22 @@ pub struct Basin {
     open: Vec<bool>,
     /// The squares with a scupper.
     scuppers: Vec<bool>,
+    /// The middle of it all in the ship's own space.
+    pub center: DVec3,
 }
 
-/// Water that comes aboard, in the ship's own space, seen from above as (x, z).
+/// Water that comes aboard, in the ship's own space, seen from above as (x, z). What comes over an edge lands on a narrow
+/// place along it and goes on for a while. From there it spreads by itself, with a front.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pour {
     /// When the first of it lands, in seconds of the simulation.
     pub time: f64,
+    /// Seconds for which more comes, most after a third of them.
+    pub lasts: f64,
+    /// Where the first of it lands.
     pub middle: DVec2,
+    /// How that place moves meanwhile, m/s: what was thrown higher lands later and further in.
+    pub moves: DVec2,
     /// Half its size, metres.
     pub half: DVec2,
     /// How deep it would stand in the middle if none ran off, metres.
@@ -154,6 +167,52 @@ fn up(trail: &[TrailPoint], time: f64) -> DVec3 {
     }
 }
 
+/// What water on board weighs, for each kilogram: gravity less how the place itself is hurled about, m/s², in the
+/// ship's own space. A cup on deck feels the same.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Weight {
+    middle: DVec3,
+    /// How that differs one metre to starboard and one toward the stern.
+    across: DVec3,
+    along: DVec3,
+}
+
+impl Weight {
+    /// It follows about a second behind her, for the same reason as [`up`].
+    fn of(trail: &[TrailPoint], center: DVec3, time: f64) -> Self {
+        let still = up(trail, time) * GRAVITY;
+        let shoved = |i: usize| {
+            let [a, b, c] = &trail.get(i.checked_sub(2)?..=i)? else { return None };
+            // Between points that lie still further apart nobody knows how she got there.
+            if [b.time - a.time, c.time - b.time].iter().any(|gap| (gap - TRAIL_STEP).abs() > 1e-3) {
+                return None;
+            }
+            let at = |place: DVec3| {
+                let [a, b, c] = [a, b, c].map(|point| point.pose.point_to_world(place));
+                (a - 2.0 * b + c) / (TRAIL_STEP * TRAIL_STEP)
+            };
+            let back = b.pose.rotation.inverse();
+            let middle = back * at(center);
+            Some([middle, back * at(center + DVec3::X) - middle, back * at(center + DVec3::Z) - middle])
+        };
+        let last = trail.iter().rposition(|point| point.time <= time);
+        let shoves = last.map_or([DVec3::ZERO; 3], |i| {
+            let part = ((time - trail[i].time) / TRAIL_STEP).clamp(0.0, 1.0);
+            let [new, old] = [Some(i), i.checked_sub(1)].map(|i| i.and_then(shoved).unwrap_or([DVec3::ZERO; 3]));
+            std::array::from_fn(|k| old[k].lerp(new[k], part))
+        });
+        Self { middle: still + shoves[0].clamp_length_max(SHOVES * GRAVITY), across: shoves[1], along: shoves[2] }
+    }
+
+    /// How much higher the deck seems to get for each metre across and along her, at `place`, and how heavy water is.
+    fn at(&self, place: DVec2) -> (Vec2, f32) {
+        let turns = (self.across * place.x + self.along * place.y).clamp_length_max(SHOVES * GRAVITY);
+        let all = (self.middle + turns).as_vec3();
+        let heavy = all.y.max(0.3 * GRAVITY as f32);
+        ((all.xz() / heavy).clamp_length_max(STEEPEST), heavy.min(1.8 * GRAVITY as f32))
+    }
+}
+
 /// From 0 to 1, always the same for the same square and pour.
 fn luck(i: usize, seed: f64) -> f64 {
     ((i as f64 * 12.9898 + seed * 78.233).sin() * 43758.5453).rem_euclid(1.0)
@@ -177,27 +236,34 @@ impl State {
         self.steps += 1;
         let begun = pours.iter().take_while(|pour| pour.time <= time).count();
         self.pours.extend_from_slice(&pours[self.pours.len().min(begun)..begun]);
-        let falls: Vec<Pour> = self.pours.iter().filter(|pour| time < pour.time + FALLS).copied().collect();
+        let falls: Vec<Pour> = self.pours.iter().filter(|pour| time < pour.time + pour.lasts).copied().collect();
         if self.dry && falls.is_empty() {
             return;
         }
         for pour in &falls {
-            self.pour(deck, pour);
+            self.pour(deck, pour, time);
         }
-        let up = up(trail, time).as_vec3();
-        self.run(deck, Vec2::new(up.x, up.z) / up.y.max(0.2));
+        self.run(deck, &Weight::of(trail, deck.center, time));
         self.dry = self.depth.iter().chain(&self.been).all(|left| *left == 0.0);
     }
 
-    fn pour(&mut self, deck: &Basin, pour: &Pour) {
+    /// What of it lands in the step that begins at `time`.
+    fn pour(&mut self, deck: &Basin, pour: &Pour, time: f64) {
+        let ago = time - pour.time + STEP / 2.0;
+        let part = (ago / pour.lasts).clamp(0.0, 1.0);
+        // It comes at once, and thins out.
+        let comes = 12.0 * part * (1.0 - part).powi(2) * (STEP / pour.lasts).min(1.0);
+        let middle = pour.middle + pour.moves * ago;
+        // Less than a square would fall between two of them.
+        let half = pour.half.max(0.75 * deck.size.as_dvec2());
         for i in (0..SQUARES).filter(|i| deck.open[*i]) {
-            let off = ((deck.middle(i) - pour.middle) / pour.half).length_squared();
+            let off = ((deck.middle(i) - middle) / half).length_squared();
             if off >= 1.0 {
                 continue;
             }
-            // No sea is as smooth as that.
-            let much = pour.deep * (1.0 - off) * (0.4 + 1.2 * luck(i, pour.seed));
-            let more = (much * STEP / FALLS) as f32;
+            // No sea is as smooth as that, and none falls evenly.
+            let lump = luck(i, pour.seed + (6.0 * part).floor());
+            let more = (pour.deep * (1.0 - off) * (0.4 + 1.2 * lump) * comes) as f32;
             self.depth[i] += more;
             self.foam[i] += more;
             // It goes on the way it came.
@@ -206,18 +272,21 @@ impl State {
         }
     }
 
-    /// `tilt` is how much higher the deck gets for each metre across and along her.
-    fn run(&mut self, deck: &Basin, tilt: Vec2) {
+    fn run(&mut self, deck: &Basin, weight: &Weight) {
         let step = STEP as f32;
-        let slows = 1.0 / (1.0 + DRAG as f32 * step);
         let Vec2 { x: wide, y: long } = deck.size;
-        for (runs, next, wide, rises) in [(&mut self.across, 1, wide, tilt.x), (&mut self.along, ACROSS, long, tilt.y)]
-        {
+        for (runs, next, wide) in [(&mut self.across, 1, wide), (&mut self.along, ACROSS, long)] {
             for (i, run) in runs.iter_mut().enumerate() {
                 if !has(i, next)[1] || !deck.open[i] || !deck.open[i + next] {
                     *run = 0.0;
                     continue;
                 }
+                if self.depth[i] + self.depth[i + next] <= 1e-4 {
+                    *run = 0.0;
+                    continue;
+                }
+                let (tilt, heavy) = weight.at(deck.middle(i));
+                let rises = if next == 1 { tilt.x } else { tilt.y };
                 let floors = [deck.floor[i], deck.floor[i + next] + rises * wide];
                 let tops = [floors[0] + self.depth[i], floors[1] + self.depth[i + next]];
                 // Only what stands above both floors can run.
@@ -226,8 +295,9 @@ impl State {
                     *run = 0.0;
                     continue;
                 }
-                let faster = GRAVITY as f32 * deep * step * (tops[0] - tops[1]) / wide;
-                *run = ((*run + faster) * slows).clamp(-4.0 * deep, 4.0 * deep);
+                let faster = heavy * deep * step * (tops[0] - tops[1]) / wide;
+                let slows = 1.0 + step * (SLOWS + RUBS * run.abs() / (deep * deep));
+                *run = ((*run + faster) / slows).clamp(-FASTEST * deep, FASTEST * deep);
             }
         }
         // No square can give more than it has. What each gives goes with its share of the foam.
@@ -272,14 +342,15 @@ impl State {
             self.depth[i] = depth;
             self.foam[i] = (self.foam[i] * (1.0 - step / CLEARS) + more).clamp(0.0, depth);
             let been = &mut self.been[i];
-            *been = if depth > WET { *been + (1.0 - *been) * step / 0.3 } else { (*been - step / DRY as f32).max(0.0) };
+            *been =
+                if depth > WET { *been + (1.0 - *been) * step / 0.12 } else { (*been - step / DRY as f32).max(0.0) };
         }
     }
 
     fn speed(&self, i: usize) -> Vec2 {
         let both = |runs: &[f32], next: usize| runs[i] + if has(i, next)[0] { runs[i - next] } else { 0.0 };
         (Vec2::new(both(&self.across, 1), both(&self.along, ACROSS)) / 2.0 / self.depth[i].max(0.02))
-            .clamp_length_max(4.0)
+            .clamp_length_max(FASTEST)
     }
 
     /// `part` of the way from this one to the next.
@@ -383,7 +454,8 @@ impl Basin {
         let floor = (0..SQUARES).map(|i| if known(i) && !open[i] { found[i].min(around[i]) } else { found[i] });
         let crosses = 0.5 * size.min_element() / STEP as f32;
         let deepest = DEEPEST.min(crosses * crosses / GRAVITY as f32);
-        let mut deck = Self { size, deepest, floor: floor.collect(), scuppers: vec![false; SQUARES], open };
+        let mut deck =
+            Self { size, deepest, floor: floor.collect(), scuppers: vec![false; SQUARES], open, center: DVec3::ZERO };
         for [x, z] in scuppers {
             if let Some(i) = deck.nearest([x, z]) {
                 deck.scuppers[i] = true;
@@ -544,7 +616,8 @@ mod tests {
 
     fn pour(time: f64) -> Pour {
         let speed = DVec2::new(-2.5, 0.0);
-        Pour { time, middle: DVec2::new(1.5, 0.0), half: DVec2::new(1.5, 2.0), deep: 0.3, speed, seed: 3.0 }
+        let (middle, half) = (DVec2::new(1.5, 0.0), DVec2::new(1.5, 2.0));
+        Pour { time, lasts: 0.8, middle, moves: DVec2::ZERO, half, deep: 0.3, speed, seed: 3.0 }
     }
 
     fn at(deck: &Basin, pours: &[Pour], trail: &[TrailPoint], now: f64) -> Option<Pools> {
@@ -584,6 +657,24 @@ mod tests {
     }
 
     #[test]
+    fn water_on_board_weighs_what_a_cup_there_feels() {
+        let still = Weight::of(&trail(|_| 0.0), DVec3::ZERO, 20.0);
+        assert_eq!(still.at(DVec2::new(3.0, -9.0)), (Vec2::ZERO, GRAVITY as f32));
+        // She gains 2 m/s each second to starboard, so what is loose falls behind to port, as if starboard stood higher.
+        let moved = |shove: DVec3| -> Vec<TrailPoint> {
+            let mut all = trail(|_| 0.0);
+            all.iter_mut().for_each(|point| point.pose.position = shove * point.time * point.time / 2.0);
+            all
+        };
+        let (tilt, heavy) = Weight::of(&moved(DVec3::X * 2.0), DVec3::ZERO, 20.0).at(DVec2::ZERO);
+        assert!((tilt.x - 2.0 / GRAVITY as f32).abs() < 1e-3 && tilt.y.abs() < 1e-3, "{tilt} {heavy}");
+        // As she drops away under it, it weighs less, and never nothing.
+        let (_, light) = Weight::of(&moved(DVec3::NEG_Y * 4.0), DVec3::ZERO, 20.0).at(DVec2::ZERO);
+        assert!((light - (GRAVITY as f32 - 4.0)).abs() < 1e-2, "{light}");
+        assert!(Weight::of(&moved(DVec3::NEG_Y * 40.0), DVec3::ZERO, 20.0).at(DVec2::ZERO).1 > 2.0);
+    }
+
+    #[test]
     fn none_is_made_or_lost_but_what_drains() {
         let deck = deck(|x, z| x == 6 && z == 30);
         let mut state = State::dry();
@@ -592,7 +683,8 @@ mod tests {
         }
         let all = |state: &State| state.depth.iter().sum::<f32>();
         let before = all(&state);
-        state.run(&deck, Vec2::new(0.2, -0.1));
+        let weight = Weight { middle: DVec3::new(0.2, 1.0, -0.1) * GRAVITY, across: DVec3::ZERO, along: DVec3::ZERO };
+        state.run(&deck, &weight);
         let drains = (LOSES * before + SEEPS * SQUARES as f32) * STEP as f32;
         assert!((before - all(&state) - drains).abs() < 0.01 * drains + 1e-3, "{before} {} {drains}", all(&state));
         assert!((0..SQUARES).all(|i| deck.open[i] || state.depth[i] == 0.0));
@@ -691,9 +783,10 @@ mod tests {
         let mut state = State::dry();
         state.depth = (0..SQUARES).map(|i| small.deepest * luck(i, 1.0) as f32).collect();
         let rough = |state: &State| state.across.iter().chain(&state.along).map(|run| run.abs()).sum::<f32>();
-        state.run(&small, Vec2::ZERO);
+        let still = Weight { middle: DVec3::Y * GRAVITY, across: DVec3::ZERO, along: DVec3::ZERO };
+        state.run(&small, &still);
         let first = rough(&state);
-        (0..45).for_each(|_| state.run(&small, Vec2::ZERO));
+        (0..45).for_each(|_| state.run(&small, &still));
         assert!(rough(&state) < 0.2 * first, "{} {first}", rough(&state));
     }
 

@@ -57,8 +57,9 @@ pub struct Piece {
     outward: DVec3,
     /// Half its length.
     half: f64,
-    /// Height of the rail above `middle`.
+    /// Height of the rail above `middle`, and how much further out it is.
     rail: f64,
+    flares: f64,
 }
 
 /// A wave hit a hull.
@@ -84,6 +85,8 @@ pub struct Blow {
     pub faces: DVec2,
     /// Height of the water there, in the ship's own space too.
     pub stood: f64,
+    /// How much further out than `place` the rail is, metres.
+    pub flares: f64,
     /// How far the sea stood over the rail, metres. Nothing is thrown up then.
     pub over: f64,
 }
@@ -109,6 +112,66 @@ impl Blow {
     }
 }
 
+/// How high a rail stands above the floor behind it, metres.
+pub const BULWARK: f64 = 1.1;
+
+/// How much of the wind's speed thrown water takes on while it flies.
+pub const CARRIED: f64 = 0.5;
+
+/// How the body of a wave comes over an edge: the top of one that stands higher, or what runs up the side of one that hit
+/// hard. The drops in the air, the sheet they tear from and the water on deck all follow this one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Comes {
+    /// Seconds after the wave struck until the first of it is over the edge.
+    pub after: f64,
+    /// How far below the edge the sea stands, metres. 0 if it stands above.
+    pub climbs: f64,
+    /// How fast it passes the edge, upward and inward, m/s.
+    pub upward: f64,
+    pub inward: f64,
+    /// How deep it falls from there to the floor, metres, and for how many seconds.
+    pub falls: f64,
+    pub flight: f64,
+    /// Seconds for which more comes.
+    pub lasts: f64,
+    /// Half as wide as it is along the edge, metres.
+    pub half: f64,
+    /// How much comes over each metre of the edge, m².
+    pub much: f64,
+}
+
+impl Comes {
+    /// How far inside the edge it comes down, metres.
+    pub fn lands(&self) -> f64 {
+        self.inward * self.flight
+    }
+}
+
+impl Blow {
+    /// Nothing if the sea stayed below the rail and too little was thrown over it, or the wind blew it back.
+    pub fn comes(&self, wind: DVec2) -> Option<Comes> {
+        let inward = (DVec2::new(self.velocity.x, self.velocity.z) - wind * CARRIED).dot(self.outward);
+        let over = self.over.min(1.5);
+        let hard = ((self.height() - self.rail - 1.0) / 4.0).clamp(0.0, 1.0) * ((inward - 0.5) / 2.5).clamp(0.0, 1.0);
+        let (climbs, falls, upward, inward, lasts, much) = if over > 0.0 {
+            (0.0, self.over + BULWARK, 1.2 + over, 1.5 + 0.9 * over, 0.8 + 0.6 * over, 0.2 + 0.55 * over)
+        } else if hard > 0.05 {
+            (self.rail.max(0.0), BULWARK, 2.8 + 2.2 * hard, 1.3 + 1.1 * hard, 0.6 + 0.6 * hard, 0.08 + 0.42 * hard)
+        } else {
+            return None;
+        };
+        let after = ((upward * upward + 2.0 * GRAVITY * climbs).sqrt() - upward) / GRAVITY;
+        let flight = (upward + (upward * upward + 2.0 * GRAVITY * falls).sqrt()) / GRAVITY;
+        let half = self.half * (1.2 + 0.4 * hard);
+        Some(Comes { after, climbs, upward, inward, falls, flight, lasts, half, much })
+    }
+
+    /// Where the edge is above `at`, from above, in the ship's own space.
+    pub fn edge(&self) -> DVec2 {
+        self.at + self.faces * self.flares
+    }
+}
+
 /// How high the hull reaches near `z`, at `side` of its middle (1 for starboard).
 fn rail(mask: &MaskMesh, z: f64, side: f64, reach: f64) -> Option<f64> {
     let corners = mask.vertices.iter().map(|v| v.as_dvec3());
@@ -126,7 +189,13 @@ fn pieces(sides: &Sides, mask: &MaskMesh) -> Vec<Piece> {
         let middle = (from + to) / 2.0;
         let half = from.distance(to) / 2.0;
         let top = rail(mask, middle.z, side, half.max(0.1 * length)).unwrap_or(middle.y + 1.0);
-        Piece { middle, outward, half, rail: top - middle.y }
+        // How far out the highest part of the side beside this piece is.
+        let near = |v: &DVec3| (v.z - middle.z).abs() < half.max(0.05 * length) && v.x * side >= 0.0 && v.y > top - 0.8;
+        let mut out: Vec<f64> =
+            mask.vertices.iter().map(|v| v.as_dvec3()).filter(near).map(|v| (v - middle).dot(outward)).collect();
+        out.sort_by(f64::total_cmp);
+        let flares = out.get(out.len() / 2).map_or(0.0, |out| out.clamp(-1.0, 2.5));
+        Piece { middle, outward, half, rail: top - middle.y, flares }
     };
     let mut all = Vec::with_capacity(PLACES);
     for (side, sign) in [(0, 1.0), (1, -1.0)] {
@@ -213,6 +282,7 @@ impl Course {
                 at: DVec2::new(piece.middle.x, piece.middle.z),
                 faces: DVec2::new(piece.outward.x, piece.outward.z),
                 stood: piece.middle.y + above,
+                flares: piece.flares,
                 over: Some(above - piece.rail).filter(|over| (0.0..SWAMPED).contains(over)).unwrap_or(0.0),
             }
         };
@@ -407,6 +477,36 @@ mod tests {
         // Water rises along the side that goes down.
         let found = all(&FlatWater::default(), &hull(), [tilted(0.0, 0.0), tilted(0.5, -0.5)]);
         assert!(found.iter().all(|blow| blow.outward.x > 0.5), "{found:?}");
+    }
+
+    #[test]
+    fn only_a_high_sea_or_a_hard_hit_comes_over_the_rail() {
+        let hit = |over: f64, up: f64| Blow {
+            time: 0.0,
+            place: DVec3::ZERO,
+            outward: DVec2::X,
+            half: 1.0,
+            force: 1.0,
+            slams: 0.0,
+            velocity: DVec3::new(3.0, up, 0.0),
+            rail: if over > 0.0 { 0.0 } else { 1.5 },
+            flares: 0.2,
+            seed: 1.0,
+            at: DVec2::new(3.0, 0.0),
+            faces: DVec2::X,
+            stood: 0.0,
+            over,
+        };
+        let calm = DVec2::ZERO;
+        assert_eq!(hit(0.0, 1.0).comes(calm), None);
+        let (hard, high) = (hit(0.0, 14.0).comes(calm).unwrap(), hit(0.8, 1.0).comes(calm).unwrap());
+        assert!(hard.after > 0.0 && high.after == 0.0, "only what starts below the rail has to climb");
+        for comes in [hard, high] {
+            // It is down on the planks when its flight ends.
+            let fell = comes.upward * comes.flight - GRAVITY * comes.flight.powi(2) / 2.0;
+            assert!((fell + comes.falls).abs() < 1e-9 && comes.lands() > 0.5, "{comes:?}");
+        }
+        assert!(hit(0.0, 14.0).comes(DVec2::X * 20.0).is_none(), "the wind takes it away from her");
     }
 
     /// Drops without a way to go would have no place in the picture either.

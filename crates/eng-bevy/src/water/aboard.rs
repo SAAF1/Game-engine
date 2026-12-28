@@ -9,10 +9,10 @@
 
 use super::{
     Prepared,
-    blows::{Blow, Blows, Moments},
+    blows::{Blow, Blows, CARRIED, Moments},
     film::order,
     hulls::MAX_HULLS,
-    pools::{Basin, DRAG, Pools, Pour, Poured, Runs},
+    pools::{Basin, Pools, Pour, Poured, Runs},
     splash::{NoSplashes, thrown_height},
     spouts::{self, Hole, Spouts},
 };
@@ -46,8 +46,6 @@ pub const SQUARES: usize = ACROSS * ALONG;
 pub const DRY: f64 = 34.0;
 /// Seconds in which falling water spreads and soaks in.
 const SOAKS: f64 = 0.4;
-/// How much of the wind's speed drops take on while they fly.
-const CARRIED: f64 = 0.5;
 /// The map of one ship as the shader reads it. All zero if there is none.
 type Rows = [[f32; 4]; 7 + SQUARES];
 
@@ -216,7 +214,11 @@ impl Wetted {
         let walls = self.walls.get(name);
         let walls: Vec<f32> = (0..SQUARES).map(|i| walls.map_or(0.0, |walls| walls[i][slice(floors[i])])).collect();
         let size = (high - low).xz() / Vec2::new(ACROSS as f32, ALONG as f32);
-        (Basin::new(size, &floors, &walls, holes.iter().map(|hole| inside(hole, sides))), holes)
+        let mut basin = Basin::new(size, &floors, &walls, holes.iter().map(|hole| inside(hole, sides)));
+        let known = floors.iter().filter(|floor| **floor < NO_FLOOR);
+        let level = known.clone().sum::<f32>() / known.count().max(1) as f32;
+        basin.center = ((low + high) / 2.0).with_y(level).as_dvec3();
+        (basin, holes)
     }
 
     fn deck(&self, name: &str, square: usize) -> f32 {
@@ -486,7 +488,12 @@ fn from_blow(blow: &Blow, wind: DVec2, now: f64) -> Option<Patch> {
     } else {
         above(blow.height(), blow.rail)?
     };
-    let rises = (2.0 * blow.height() / GRAVITY).sqrt();
+    // What comes over the rail as a whole wets the planks as it runs. This is what flies further.
+    let rises = if blow.over > 0.0 {
+        blow.comes(wind).map_or(0.0, |comes| comes.flight + comes.lasts)
+    } else {
+        (2.0 * blow.height() / GRAVITY).sqrt()
+    };
     let drifts = wind * CARRIED - DVec2::new(blow.velocity.x, blow.velocity.z);
     // Turned into the ship's space by comparing the two outward directions, which are the same one.
     let (there, here) = (blow.outward, blow.faces);
@@ -530,7 +537,7 @@ fn from_splash(at: &Splashed, trail: &[TrailPoint], wind: DVec2, rail: f64, now:
 /// Where water runs to on a deck that lies like this, and how fast in the end, m/s.
 fn downhill(pose: &Pose) -> DVec2 {
     let up = pose.rotation.inverse() * DVec3::Y;
-    -DVec2::new(up.x, up.z) * GRAVITY / DRAG
+    -DVec2::new(up.x, up.z) * GRAVITY / 1.3
 }
 
 /// How a ship moves: her speed, and how she turns.
@@ -548,20 +555,22 @@ fn moves(trail: &[TrailPoint], pose: &Pose, now: f64) -> [DVec3; 2] {
 
 /// What of a wave that hit her runs over the deck. `middle` is that of the ship, seen from above.
 fn pour(blow: &Blow, wind: DVec2, middle: DVec2) -> Option<Pour> {
-    // It has to fall on board first.
-    let (time, landed, thrown_in, deep) = if blow.over > 0.0 {
-        (blow.time + SOAKS, blow.at - blow.faces * 1.2, 2.5, 0.3 * (0.6 + blow.over).min(1.4))
-    } else {
-        // Spray that only just gets over wets the planks. It takes more of it to run.
-        let patch = from_blow(blow, wind, blow.time)?;
-        let inwards = 2.0 * (blow.at - patch.middle).dot(blow.faces);
-        let deep = ((blow.height() - blow.rail - 1.0) / 4.0).clamp(0.0, 1.0) * ((inwards - 0.5) / 2.0).clamp(0.0, 1.0);
-        (blow.time + 2.0 * (2.0 * blow.height() / GRAVITY).sqrt(), patch.middle, 1.5, 0.2 * deep)
-    };
-    let half = DVec2::splat(1.2) + blow.faces.yx().abs() * blow.half * 0.6;
-    let speed = -blow.faces * thrown_in;
-    (deep > 0.01).then(|| Pour { time, middle: landed - middle, half, deep, speed, seed: blow.seed })
+    let comes = blow.comes(wind)?;
+    // Where its drops land, and when.
+    Some(Pour {
+        time: blow.time + comes.after + comes.flight,
+        lasts: comes.lasts,
+        middle: blow.edge() - blow.faces * comes.lands() - middle,
+        moves: DVec2::ZERO,
+        half: blow.faces.abs() * LANDS + blow.faces.yx().abs() * comes.half,
+        deep: comes.much / LANDS,
+        speed: -blow.faces * (comes.inward + 0.8),
+        seed: blow.seed,
+    })
 }
+
+/// Half as wide as the strip on which water that comes over an edge lands, metres.
+const LANDS: f64 = 0.55;
 
 /// Seconds after which water that still runs wets what it has reached since.
 const AGAIN: f64 = 3.0;
@@ -780,6 +789,7 @@ mod tests {
             force,
             slams: 0.0,
             velocity: DVec3::ZERO,
+            flares: 0.0,
             rail: 1.5,
             seed: 0.0,
             at: DVec2::new(3.0, -4.0),
@@ -1041,6 +1051,8 @@ mod tests {
         schedule.add_systems(wet);
         let water = |time: f64, x: f64| Pour {
             time,
+            lasts: 0.4,
+            moves: DVec2::ZERO,
             middle: DVec2::new(x, 0.0),
             half: DVec2::splat(2.0),
             deep: 0.3,

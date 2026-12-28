@@ -30,12 +30,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     // Must stay in front of the loop in `water_at`: the first look at the view. For hidden pixels Linux's software driver leaves
     // a loop too soon, and what was first looked up in there is lost after it. `tests/deck_film.rs` dies without this.
     let toward_eye = calculate_view(in.world_position, false);
-    let water = water_at(in.world_position.xyz);
+    let p = (deck.ship_from_render * vec4(in.world_position.xyz, 1.0)).xyz;
+    // The map's squares are as wide as a foot is long, twice over. Water's edge has tongues and fingers smaller than that.
+    let strays = vec3(noise(p * 1.7 + 21.0) + 0.45 * noise(p * 5.3 + 2.0), 0.0, noise(p * 1.7 + 47.0) + 0.45 * noise(p * 5.3 + 31.0)) - vec3(0.725, 0.0, 0.725);
+    let water = water_at(in.world_position.xyz + 0.65 * (strays * mat3x3(deck.ship_from_render[0].xyz, deck.ship_from_render[1].xyz, deck.ship_from_render[2].xyz)));
     let wetness = water.wet;
     if max(wetness * deck.soaks, 20.0 * water.depth) < 0.02 {
         discard;
     }
-    let p = (deck.ship_from_render * vec4(in.world_position.xyz, 1.0)).xyz;
     let pixel = length(fwidth(p));
     let dx = dpdx(p.xz);
     let dy = dpdy(p.xz);
@@ -71,8 +73,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
         stands = body;
         let front = 1.0 - smoothstep(0.01, 0.05, deep);
         // The pattern says how much foam it takes to turn a spot white.
-        let much = clamp(0.1 + 0.75 * water.foam + front * (0.12 + 0.14 * min(fast, 2.0)), 0.0, 0.85);
         let turns = running(water);
+        // It is dense where it piles up, and has holes where it is shallow.
+        let holes = noise(vec3(p.x - turns[0].x, 5.0, p.z - turns[0].y) * 1.5) * (1.0 - turns[0].z)
+            + noise(vec3(p.x - turns[1].x, 9.0, p.z - turns[1].y) * 1.5) * (1.0 - turns[1].z);
+        let much = clamp(0.08 + 0.75 * water.foam + front * (0.1 + 0.12 * min(fast, 2.0)) - 0.5 * holes * (1.0 - 0.8 * smoothstep(0.04, 0.16, deep)), 0.0, 0.85);
         for (var i = 0; i < 2; i++) {
             let q = p.xz - turns[i].xy + f32(i) * 0.77;
             // Large holes and small bubbles, turned against each other.
