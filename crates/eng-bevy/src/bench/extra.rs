@@ -213,11 +213,17 @@ fn costs(size: (u32, u32)) -> Vec<Box<dyn Fn(Change) -> Change>> {
         line("corner shading in one direction per picture (below zero is what that saves)", |change| {
             change.shaded_at_once = true;
         }),
+        line("leaving that out on sea and sky (below zero is what that saves)", |change| {
+            change.without.dry_corners = true;
+        }),
         line("surface noise", |change| change.surface_noise = SurfaceNoise::Constant),
         line("reading surface noise instead of working it out (below zero is what that saves)", |change| {
             change.surface_noise = SurfaceNoise::WorkedOut;
         }),
         line("haze", |change| change.without.haze = true),
+        line("leaving haze out where nobody sees it (below zero is what that saves)", |change| {
+            change.without.sparing_haze = true;
+        }),
         line("rain", |change| change.without.rain = true),
         line("the grey of far rain", |change| change.without.rain_veil = true),
         line("drops in the air and their splashes", |change| change.without.rain_drops = true),
@@ -1032,6 +1038,8 @@ mod tests {
                     rain_rings,
                     wet_mirror,
                     one_mirror_ray,
+                    dry_corners,
+                    sparing_haze,
                     finish,
                 } = change.without;
                 let switches = [
@@ -1049,6 +1057,8 @@ mod tests {
                     rain_rings,
                     wet_mirror,
                     one_mirror_ray,
+                    dry_corners,
+                    sparing_haze,
                     finish,
                     change.people.is_some(),
                     change.without_coarsest != first.without_coarsest,
