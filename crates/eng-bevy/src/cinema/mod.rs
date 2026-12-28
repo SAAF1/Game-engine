@@ -21,6 +21,7 @@ pub use flats::{Flat, Flats};
 pub(crate) use flats::{FlatsNear, Listed, add_flats};
 pub use gleam::Gleam;
 pub(crate) use haze::add_air;
+pub(crate) use haze::draw as draw_haze;
 pub use haze::{Air, Haze};
 pub use join::{DrawnShare, JoinWork, SkipEmptyPass};
 pub(crate) use join::{Joining, Shifted};

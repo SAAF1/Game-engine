@@ -1,7 +1,6 @@
 //! Lying water as squares of one smooth surface, from how full the cells are.
 
-use super::Moment;
-use bevy::math::UVec3;
+use super::field::Field;
 use half::f16;
 
 /// Bytes of a square, see `level.wgsl`.
@@ -21,16 +20,22 @@ struct Stand {
 }
 
 /// The columns' waters, and where those of each column begin.
-fn stands(moment: &Moment, cells: UVec3, cell: f32, solid: &[bool]) -> (Vec<Stand>, Vec<usize>) {
-    let [nx, ny, nz] = cells.to_array().map(|n| n as usize);
-    let waters = &moment.waters;
+fn stands(field: &Field) -> (Vec<Stand>, Vec<usize>) {
+    let (solid, waters, cell) = (&field.room.solid, &field.waters, field.room.cell);
+    let [nx, ny, nz] = field.room.cells.to_array().map(|n| n as usize);
+    let part = field.changed;
     let (mut all, mut first) = (Vec::new(), Vec::with_capacity(nx * nz + 1));
     for z in 0..nz {
         for x in 0..nx {
             first.push(all.len());
+            if !(part.low.x as usize..part.high.x as usize).contains(&x)
+                || !(part.low.z as usize..part.high.z as usize).contains(&z)
+            {
+                continue;
+            }
             let at = |y: usize| x + nx * (y + ny * z);
-            let mut y = 1;
-            while y < ny {
+            let (mut y, top) = (part.low.y.max(1) as usize, part.high.y as usize);
+            while y < top {
                 if solid[at(y)] || !solid[at(y - 1)] || waters[at(y)].full <= 0.01 {
                     y += 1;
                     continue;
@@ -38,7 +43,10 @@ fn stands(moment: &Moment, cells: UVec3, cell: f32, solid: &[bool]) -> (Vec<Stan
                 let floor = y;
                 let (mut deep, mut white, mut count) = (0.0, 0.0, 0.0);
                 // What falls onto it is not a part of it.
-                while y < ny && !solid[at(y)] && waters[at(y)].full > 0.01 && (y == floor || waters[at(y)].rests > LIES)
+                while y < top
+                    && !solid[at(y)]
+                    && waters[at(y)].full > 0.01
+                    && (y == floor || waters[at(y)].rests > LIES)
                 {
                     deep += waters[at(y)].full.min(1.0);
                     white += waters[at(y)].air * waters[at(y)].full;
@@ -63,9 +71,10 @@ fn stands(moment: &Moment, cells: UVec3, cell: f32, solid: &[bool]) -> (Vec<Stan
 }
 
 /// As the shader reads them. Neighbours agree on what lies between them, so there are no gaps.
-pub fn squares(moment: &Moment, cells: UVec3, cell: f32, solid: &[bool]) -> Vec<u8> {
-    let (all, first) = stands(moment, cells, cell, solid);
-    let [nx, ny, nz] = cells.to_array().map(|n| n as i32);
+pub fn squares(field: &Field) -> Vec<u8> {
+    let (all, first) = stands(field);
+    let (solid, cell) = (&field.room.solid, field.room.cell);
+    let [nx, ny, nz] = field.room.cells.to_array().map(|n| n as i32);
     let mut out = Vec::with_capacity(all.len() * SQUARE as usize);
     for own in all.iter().filter(|stand| stand.rests > LIES) {
         let (x, z) = (own.column as i32 % nx, own.column as i32 / nx);

@@ -1,0 +1,528 @@
+//! Loose water in the scene: which of it the eye sees, and when the engine moves and draws its beads. It takes the place of
+//! what is guessed to lie aboard, see `held.rs`.
+
+use super::{
+    drawer::{Around, Drawer, FAR, HALF, Look, Spares},
+    hand::{Held, Step},
+    handfuls::{Asks, Without},
+    open::opens,
+};
+use crate::{
+    cinema::{FlatsNear, draw_haze},
+    play::Trails,
+    scene::{CurrentFrame, Origin, SceneCamera, SceneSet},
+    water::{
+        Prepared, SeaTerms, Water, WaterMaterial, aboard::ship_from_render, aboard_surface::Refreshed, film::Soak,
+    },
+};
+use bevy::{
+    asset::{AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
+    camera::{Exposure, visibility::NoFrustumCulling},
+    core_pipeline::{
+        core_3d::{main_opaque_pass_3d, main_transparent_pass_3d},
+        schedule::{Core3d, Core3dSystems},
+    },
+    light::NotShadowCaster,
+    math::{Affine3A, Vec4Swizzles},
+    mesh::{MeshVertexBufferLayoutRef, PrimitiveTopology},
+    pbr::{MaterialPipeline, MaterialPipelineKey, main_transmissive_pass_3d},
+    prelude::*,
+    render::{
+        ExtractSchedule, MainWorld, Render, RenderApp, RenderSystems,
+        camera::TemporalJitter,
+        render_asset::RenderAssets,
+        render_resource::*,
+        renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery},
+        sync_world::RenderEntity,
+        texture::GpuImage,
+        view::{ExtractedView, ViewDepthStencilTexture, ViewTarget},
+    },
+    shader::ShaderRef,
+};
+use eng_core::DT;
+use half::f16;
+use std::sync::Arc;
+
+/// Whether the loose water that the simulation moves is drawn, instead of what is guessed to lie aboard.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LooseWater(pub bool);
+
+/// About how many beads there may be.
+const BEADS: u32 = 75_000;
+/// After the water on deck of other ships.
+const AFTER_SHEET: f32 = 2.0e4;
+
+/// If the switch is on and there is any.
+pub fn instead(on: Res<LooseWater>, trails: Res<Trails>) -> bool {
+    on.0 && !trails.3.0.is_empty()
+}
+
+/// One step for the card.
+#[derive(Clone)]
+struct Order {
+    step: Arc<Step>,
+    /// Of `step.each`.
+    which: usize,
+    /// All beads begin anew.
+    fresh: bool,
+}
+
+#[derive(Clone)]
+struct Scene {
+    held: Arc<Held>,
+    box_from_render: Mat4,
+    /// Toward the brightest light, in the box.
+    sun: Vec3,
+    /// What the picture has for a 1 in the light of the sky.
+    light: f32,
+    sky: AssetId<Image>,
+    pictures: Pictures<AssetId<Image>>,
+}
+
+#[derive(Clone)]
+struct Pictures<T> {
+    copy: T,
+    far: T,
+    shapes: [T; 2],
+    opens: T,
+}
+
+impl<T> Pictures<T> {
+    fn each<'a, U>(&'a self, mut of: impl FnMut(&'a T) -> Option<U>) -> Option<Pictures<U>> {
+        let Self { copy, far, shapes: [shape, water], opens } = self;
+        Some(Pictures { copy: of(copy)?, far: of(far)?, shapes: [of(shape)?, of(water)?], opens: of(opens)? })
+    }
+}
+
+/// What the card hasn't been told yet, and where the water is now.
+#[derive(Resource, Default)]
+struct Orders {
+    all: Vec<Order>,
+    scene: Option<Scene>,
+}
+
+#[derive(ShaderType, Clone, Copy, Debug)]
+struct SkinTerms {
+    box_from_render: Mat4,
+    corner: Vec3,
+    /// Seconds, starts again after an hour.
+    time: f32,
+    /// Metres.
+    size: Vec3,
+    /// See `Spares`.
+    coarse: f32,
+    large: FlatsNear,
+}
+
+#[derive(Asset, AsBindGroup, TypePath, Clone)]
+struct Skin {
+    // The same numbers as in `WaterMaterial`, because the shader shares its functions.
+    #[uniform(0)]
+    sea: SeaTerms,
+    #[texture(4)]
+    #[sampler(5)]
+    ripples_0: Handle<Image>,
+    #[texture(6)]
+    ripples_1: Handle<Image>,
+    #[texture(7)]
+    ripples_2: Handle<Image>,
+    #[texture(8)]
+    ripples_3: Handle<Image>,
+    #[texture(12)]
+    streaks: Handle<Image>,
+    #[texture(17)]
+    lace: Handle<Image>,
+    #[uniform(20)]
+    skin: SkinTerms,
+    #[texture(21)]
+    copy: Handle<Image>,
+    #[texture(22, sample_type = "float", filterable = false)]
+    far: Handle<Image>,
+    #[texture(23)]
+    shape: Handle<Image>,
+    #[texture(24)]
+    water: Handle<Image>,
+    #[texture(25, dimension = "3d")]
+    #[sampler(26)]
+    opens: Handle<Image>,
+}
+
+fn shader() -> ShaderRef {
+    ShaderRef::Path(AssetPath::from_path_buf(embedded_path!("lit.wesl")).with_source("embedded"))
+}
+
+impl Material for Skin {
+    fn vertex_shader() -> ShaderRef {
+        shader()
+    }
+    fn fragment_shader() -> ShaderRef {
+        shader()
+    }
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Premultiplied
+    }
+    fn depth_bias(&self) -> f32 {
+        AFTER_SHEET
+    }
+    fn enable_prepass() -> bool {
+        false
+    }
+    fn enable_shadows() -> bool {
+        false
+    }
+    fn specialize(
+        _: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _: &MeshVertexBufferLayoutRef,
+        _: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        descriptor.primitive.cull_mode = None;
+        if let Some(depth) = &mut descriptor.depth_stencil {
+            depth.depth_write_enabled = Some(true);
+        }
+        // Alpha above 1 tells smoothing over frames to keep less history, as for the sea.
+        if let Some(Some(target)) = descriptor.fragment.as_mut().and_then(|f| f.targets.first_mut()) {
+            let alpha = BlendComponent {
+                src_factor: BlendFactor::One,
+                dst_factor: BlendFactor::One,
+                operation: BlendOperation::Add,
+            };
+            target.blend = Some(BlendState { alpha, ..BlendState::PREMULTIPLIED_ALPHA_BLENDING });
+        }
+        Ok(())
+    }
+}
+
+/// What is shown of it.
+#[derive(Resource)]
+struct Shown {
+    entity: Entity,
+    material: Handle<Skin>,
+    size: UVec2,
+    held: Arc<Held>,
+    pictures: Pictures<Handle<Image>>,
+}
+
+pub fn build(app: &mut App) {
+    embedded_asset!(app, "lit.wesl");
+    app.init_resource::<LooseWater>()
+        .init_resource::<Orders>()
+        .add_plugins(MaterialPlugin::<Skin>::default())
+        .add_systems(Update, let_read_depth.run_if(|on: Res<LooseWater>| on.0))
+        .add_systems(
+            Update,
+            show.after(Soak)
+                .after(Refreshed)
+                .in_set(SceneSet::Draw)
+                .run_if(resource_exists::<Prepared>.and_then(resource_exists::<Trails>).and_then(instead)),
+        );
+    // There is none without graphics, as in tests.
+    let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
+    render
+        .init_resource::<Card>()
+        .add_systems(ExtractSchedule, extract)
+        .add_systems(Render, move_on.in_set(RenderSystems::PrepareResources))
+        .add_systems(
+            Core3d,
+            (
+                draw.after(main_opaque_pass_3d)
+                    .after(draw_haze)
+                    .before(main_transmissive_pass_3d)
+                    .before(main_transparent_pass_3d),
+                draw_drops.after(main_transparent_pass_3d),
+            )
+                .in_set(Core3dSystems::MainPass),
+        );
+}
+
+fn let_read_depth(mut cameras: Query<&mut Camera3d, Added<Camera3d>>) {
+    for mut camera in &mut cameras {
+        camera.depth_texture_usages.0 |= TextureUsages::TEXTURE_BINDING.bits();
+    }
+}
+
+type Eye<'a> = (&'a Camera, &'a Transform, Option<&'a EnvironmentMapLight>, Option<&'a Exposure>, &'a Msaa);
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn show(
+    mut commands: Commands,
+    (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
+    mut orders: ResMut<Orders>,
+    shown: Option<ResMut<Shown>>,
+    (mut meshes, mut images, mut skins): (ResMut<Assets<Mesh>>, ResMut<Assets<Image>>, ResMut<Assets<Skin>>),
+    seas: Res<Assets<WaterMaterial>>,
+    water: Query<(&Water, &MeshMaterial3d<WaterMaterial>)>,
+    large: Option<Res<FlatsNear>>,
+    camera: Query<Eye, With<SceneCamera>>,
+    suns: Query<(&DirectionalLight, &GlobalTransform)>,
+    mut visible: Query<&mut Visibility>,
+    mut told: Local<Option<(Arc<Held>, f64)>>,
+) {
+    let sea = water.iter().find(|(water, _)| water.0 == 0).and_then(|(_, material)| seas.get(&material.0));
+    let Ok((camera, eye, sky, exposure, msaa)) = camera.single() else { return };
+    // Bevy only copies pictures with one sample per pixel, and without a look there is no light of the sky to draw drops by.
+    let (Some(sea), Some(size), Some(sky), Msaa::Off) = (sea, camera.physical_target_size(), sky, msaa) else {
+        warn_once!("loose water needs a scene with a sea and a look");
+        return;
+    };
+    let now = frame.0.time;
+    let kept: Vec<_> = trails.3.0.iter().filter(|step| step.time <= now + 0.5 * DT).collect();
+    let Some(newest) = kept.last() else { return };
+    let from_render = |held: &Held| {
+        let pose = frame.0.objects.iter().find(|object| object.name == held.name)?.value;
+        Some(Mat4::from_translation(-held.corner) * ship_from_render(&pose, &origin))
+    };
+    let far = |held: &Held| {
+        let box_from_render = from_render(held)?;
+        let eye = box_from_render.transform_point3(eye.translation);
+        let nearest = eye.clamp(Vec3::ZERO, held.room.cells.as_vec3() * held.room.cell);
+        Some((eye.distance(nearest), box_from_render))
+    };
+    let near = newest.each.iter().filter_map(|wave| Some((wave, far(&wave.held)?)));
+    let Some((wave, (_, box_from_render))) = near.min_by(|a, b| a.1.0.total_cmp(&b.1.0)) else { return };
+    let held = wave.held.clone();
+
+    // The steps that weren't drawn yet. After a jump all begins anew, some steps back, so that the beads are in their places.
+    let goes_on = told.as_ref().filter(|(old, time)| {
+        Arc::ptr_eq(old, &held) && *time < newest.time + 0.5 * DT && kept[0].time < time + 1.5 * DT
+    });
+    let since = goes_on.map(|(_, time)| time + 0.5 * DT);
+    let mut fresh = since.is_none();
+    for step in kept.iter().filter(|step| since.is_none_or(|since| step.time > since)) {
+        if let Some(which) = step.each.iter().position(|wave| Arc::ptr_eq(&wave.held, &held)) {
+            orders.all.push(Order { step: (*step).clone(), which, fresh: std::mem::take(&mut fresh) });
+        }
+    }
+    *told = Some((held.clone(), newest.time));
+
+    let small = Spares::default().small(size.max(UVec2::ONE));
+    let mut picture = |format| images.add(Image::new_target_texture(small.x, small.y, format, None));
+    let terms = SkinTerms {
+        box_from_render,
+        corner: held.corner,
+        time: now.rem_euclid(3600.0) as f32,
+        size: held.room.cells.as_vec3() * held.room.cell,
+        coarse: Spares::default().coarse as f32,
+        large: large.map_or_else(FlatsNear::default, |large| *large),
+    };
+    let pictures = match shown {
+        Some(mut shown) => {
+            if shown.size != size {
+                shown.size = size;
+                let opens = shown.pictures.opens.clone();
+                shown.pictures =
+                    Pictures { copy: picture(HALF), far: picture(FAR), shapes: [picture(HALF), picture(HALF)], opens };
+            }
+            if !Arc::ptr_eq(&shown.held, &held) {
+                shown.held = held.clone();
+                shown.pictures.opens = images.add(light(&held));
+            }
+            if let Ok(mut visible) = visible.get_mut(shown.entity) {
+                visible.set_if_neq(Visibility::Inherited);
+            }
+            let Some(mut skin) = skins.get_mut(&shown.material) else { return };
+            skin.sea = sea.sea.clone();
+            skin.skin = terms;
+            let Pictures { copy, far, shapes: [shape, water], opens } = shown.pictures.clone();
+            if skin.far != far || skin.opens != opens {
+                (skin.copy, skin.far, skin.shape, skin.water, skin.opens) = (copy, far, shape, water, opens);
+            }
+            shown.pictures.each(|picture| Some(picture.id()))
+        }
+        None => {
+            let [copy, far, shape, water] = [HALF, FAR, HALF, HALF].map(&mut picture);
+            let opens = images.add(light(&held));
+            let pictures = Pictures {
+                copy: copy.clone(),
+                far: far.clone(),
+                shapes: [shape.clone(), water.clone()],
+                opens: opens.clone(),
+            };
+            let ids = pictures.each(|picture| Some(picture.id()));
+            let material = skins.add(Skin {
+                sea: sea.sea.clone(),
+                ripples_0: sea.ripples_0.clone(),
+                ripples_1: sea.ripples_1.clone(),
+                ripples_2: sea.ripples_2.clone(),
+                ripples_3: sea.ripples_3.clone(),
+                streaks: sea.streaks.clone(),
+                lace: sea.lace.clone(),
+                skin: terms,
+                copy,
+                far,
+                shape,
+                water,
+                opens,
+            });
+            // The shader puts its corners at those of the picture.
+            let corners = vec![[-1.0, -1.0, 0.0], [3.0, -1.0, 0.0], [-1.0, 3.0, 0.0]];
+            let whole = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+                .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners);
+            let entity = commands
+                .spawn((
+                    Mesh3d(meshes.add(whole)),
+                    MeshMaterial3d(material.clone()),
+                    NoFrustumCulling,
+                    NotShadowCaster,
+                    Visibility::Inherited,
+                    Transform::default(),
+                ))
+                .id();
+            commands.insert_resource(Shown { entity, material, size, held: held.clone(), pictures });
+            ids
+        }
+    };
+    let bright = |light: &DirectionalLight| light.illuminance * light.color.to_linear().to_vec3().element_sum();
+    let sun = suns.iter().max_by(|a, b| bright(a.0).total_cmp(&bright(b.0)));
+    let sun = sun.map_or(Vec3::Y, |(_, place)| box_from_render.transform_vector3(*place.back()));
+    orders.scene = Some(Scene {
+        held,
+        box_from_render,
+        sun,
+        light: sky.intensity * exposure.copied().unwrap_or_default().exposure(),
+        sky: sky.specular_map.id(),
+        pictures: pictures.expect("every picture has a number"),
+    });
+}
+
+/// What each cell sees of the sky.
+fn light(held: &Held) -> Image {
+    let UVec3 { x, y, z } = held.room.cells;
+    let data = opens(&held.room).as_flattened().iter().flat_map(|n| f16::from_f32(*n).to_le_bytes()).collect();
+    let size = Extent3d { width: x, height: y, depth_or_array_layers: z };
+    let mut image = Image::new(size, TextureDimension::D3, data, HALF, RenderAssetUsages::RENDER_WORLD);
+    image.sampler = bevy::image::ImageSampler::linear();
+    image
+}
+
+/// The beads, and what is asked of them.
+#[derive(Resource, Default)]
+struct Card {
+    orders: Vec<Order>,
+    scene: Option<Scene>,
+    drawer: Option<(Arc<Held>, TextureFormat, Drawer)>,
+}
+
+/// On the view that shows them.
+#[derive(Component)]
+struct Beaded;
+
+fn extract(mut commands: Commands, mut main: ResMut<MainWorld>, mut card: ResMut<Card>) {
+    let Some(mut orders) = main.get_resource_mut::<Orders>() else { return };
+    card.orders.append(&mut orders.all);
+    // Again in the next picture if there still is any.
+    card.scene = orders.scene.take();
+    if card.scene.is_none() {
+        return;
+    }
+    let mut cameras = main.query_filtered::<RenderEntity, With<SceneCamera>>();
+    for camera in cameras.iter(&main) {
+        commands.entity(camera).insert(Beaded);
+    }
+}
+
+/// Before anything of this picture is drawn, so that the beads belong to the same moment as the hull.
+fn move_on(
+    mut card: ResMut<Card>,
+    (device, queue): (Res<RenderDevice>, Res<RenderQueue>),
+    views: Query<&ExtractedView, With<Beaded>>,
+) {
+    let Card { orders, scene: Some(scene), drawer } = &mut *card else { return };
+    let Some(view) = views.iter().next() else { return };
+    let device = device.wgpu_device();
+    let same = |(old, format, _): &(Arc<Held>, TextureFormat, Drawer)| {
+        Arc::ptr_eq(old, &scene.held) && *format == view.target_format
+    };
+    if !drawer.as_ref().is_some_and(same) {
+        let Held { room, slots, .. } = &*scene.held;
+        let new = Drawer::new(device, &queue, room.clone(), [*slots, BEADS], view.target_format, Spares::default());
+        *drawer = Some((scene.held.clone(), view.target_format, new));
+    }
+    let Some((_, _, drawer)) = drawer else { return };
+    let box_from_view = scene.box_from_render * view.world_from_view.to_matrix();
+    let asks = Asks {
+        eye: box_from_view.w_axis.xyz(),
+        ahead: -box_from_view.z_axis.xyz(),
+        without: Without { lying: true, hidden: true },
+        wishes: 1.0,
+        room: BEADS,
+    };
+    for Order { step, which, fresh } in orders.drain(..) {
+        let wave = &step.each[which];
+        if !Arc::ptr_eq(&wave.held, &scene.held) {
+            continue;
+        }
+        if fresh {
+            drawer.forget();
+        }
+        drawer.tuning.wind = wave.wind;
+        drawer.take(&queue, &wave.moment, &asks);
+        let mut encoder = device.create_command_encoder(&Default::default());
+        drawer.move_beads(&mut encoder);
+        queue.submit([encoder.finish()]);
+    }
+}
+
+type BeadedView =
+    (&'static ExtractedView, &'static ViewTarget, &'static ViewDepthStencilTexture, Option<&'static TemporalJitter>);
+
+/// What stands around the water. A pass over the whole picture may swap where that is, so ask each time.
+fn around(card: &Card, images: &RenderAssets<GpuImage>, target: &ViewTarget, depth: &TextureView) -> Option<Around> {
+    let scene = card.scene.as_ref()?;
+    let view = |image: &AssetId<Image>| Some((*images.get(*image)?.texture_view).clone());
+    let Pictures { copy, far, shapes, opens } = scene.pictures.each(view)?;
+    let size = target.main_texture().size();
+    Some(Around {
+        size: UVec2::new(size.width, size.height),
+        color: (**target.main_texture_view()).clone(),
+        depth: (**depth).clone(),
+        sky: view(&scene.sky)?,
+        copy,
+        far,
+        shapes,
+        opens,
+    })
+}
+
+fn draw(
+    view: ViewQuery<BeadedView, With<Beaded>>,
+    mut card: ResMut<Card>,
+    images: Res<RenderAssets<GpuImage>>,
+    queue: Res<RenderQueue>,
+    mut ctx: RenderContext,
+) {
+    let (view, target, depth, jitter) = view.into_inner();
+    let Some(depth) = depth.attachment.depth_stencil_views().depth_only_view() else { return };
+    let Some(around) = around(&card, &images, target, depth) else { return };
+    let Card { scene: Some(scene), drawer: Some((_, _, drawer)), .. } = &mut *card else { return };
+    let mut clip_from_view = view.clip_from_view;
+    if let Some(jitter) = jitter {
+        jitter.jitter_projection(&mut clip_from_view, around.size.as_vec2());
+    }
+    let box_from_view = scene.box_from_render * Mat4::from(Affine3A::from(view.world_from_view.affine()));
+    drawer.stand(ctx.render_device().wgpu_device(), around);
+    drawer.look(&queue, Look { clip_from_view, box_from_view, sun: scene.sun, light: scene.light });
+    let encoder = ctx.command_encoder();
+    drawer.copy_scene(encoder);
+    drawer.draw_plates(encoder);
+    drawer.draw_softly(encoder);
+    drawer.even_out(encoder);
+}
+
+/// Over everything, also what is seen through.
+fn draw_drops(
+    view: ViewQuery<BeadedView, With<Beaded>>,
+    mut card: ResMut<Card>,
+    images: Res<RenderAssets<GpuImage>>,
+    mut ctx: RenderContext,
+) {
+    let (_, target, depth, _) = view.into_inner();
+    let Some(depth) = depth.attachment.depth_stencil_views().depth_only_view() else { return };
+    let Some(around) = around(&card, &images, target, depth) else { return };
+    let Card { scene: Some(_), drawer: Some((_, _, drawer)), .. } = &mut *card else { return };
+    let color = around.color.clone();
+    drawer.stand(ctx.render_device().wgpu_device(), around);
+    let encoder = ctx.command_encoder();
+    drawer.copy_scene(encoder);
+    drawer.draw_drops(encoder, &color);
+}

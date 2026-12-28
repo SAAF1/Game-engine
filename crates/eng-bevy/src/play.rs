@@ -3,6 +3,7 @@
 use crate::{
     models::SceneStatus,
     scene::{CurrentFrame, Hit, Hits, SceneSet},
+    water::LooseTrail,
 };
 use bevy::prelude::*;
 use eng_core::{DT, DVec3, Pose};
@@ -27,7 +28,7 @@ pub struct Player<S> {
 /// Where every object has been, one point every [`TRAIL_STEP`] seconds, oldest first. Recorded in the fixed
 /// steps, so it is the same however many pictures are drawn.
 #[derive(Resource, Clone, Default, PartialEq)]
-pub struct Trails(pub HashMap<String, VecDeque<TrailPoint>>, pub VecDeque<Splashed>, pub Path);
+pub struct Trails(pub HashMap<String, VecDeque<TrailPoint>>, pub VecDeque<Splashed>, pub Path, pub LooseTrail);
 
 /// Where everything was at every fixed step of the last [`PATH_STEPS`], oldest first, for what has to be worked out
 /// step by step beside the simulation.
@@ -140,6 +141,7 @@ impl<S: SimApi> Player<S> {
     pub fn new(sim: S) -> Self {
         let mut trails = Trails::default();
         trails.record(sim.frame());
+        trails.3.record(&sim, &trails.2);
         Self { previous: sim.frame().clone(), sim, past: VecDeque::new(), remember: 0, trails }
     }
 
@@ -168,6 +170,7 @@ impl<S: SimApi> Player<S> {
         self.sim.step()?;
         hits.0.extend(new_hits(&self.previous, self.sim.frame()));
         self.trails.record(self.sim.frame());
+        self.trails.3.record(&self.sim, &self.trails.2);
         Ok(())
     }
 

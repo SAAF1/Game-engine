@@ -10,8 +10,10 @@ struct Eye {
     at: vec4f,
     // And how wide a pixel of the smaller picture is at a distance of 1.
     sun: vec4f,
-    // Seconds.
+    // Seconds, how far the picture is moved to smooth it over frames, and what it has for a 1 in the light of the sky.
     now: vec4f,
+    // Metres of all the cells together.
+    room: vec4f,
 }
 
 struct Drawn {
@@ -39,6 +41,11 @@ fn nearness(eye: Eye, depth: f32) -> f32 {
     return depth / eye.ahead.w;
 }
 
+// The foam's pattern lies in the water's own space like this, and goes along with it.
+fn pattern(place: vec3f) -> vec2f {
+    return place.xz + vec2f(0.6, 0.35) * place.y;
+}
+
 struct Sums {
     // Weight, how much nearer than the front as a difference of 1 / distance, which stays exact before an empty sky,
     // air, thickness.
@@ -54,21 +61,10 @@ fn near_the_front(behind: f32) -> f32 {
 
 // Along the way it looks this is 1 long, so that a number of these is a distance in front of the eye.
 fn way(eye: Eye, at: vec2f) -> vec3f {
-    return eye.ahead.xyz + eye.right.xyz * at.x * eye.right.w + eye.up.xyz * at.y * eye.up.w;
+    return eye.ahead.xyz + eye.right.xyz * (at.x + eye.now.y) * eye.right.w + eye.up.xyz * (at.y + eye.now.z) * eye.up.w;
 }
 
 @vertex
 fn all_of_it(@builtin(vertex_index) corner: u32) -> @builtin(position) vec4f {
     return vec4f(f32(corner & 1u) * 4.0 - 1.0, f32(corner >> 1u) * 4.0 - 1.0, 0.0, 1.0);
-}
-
-// A plain one, until the engine's own is here.
-fn sky(way: vec3f) -> vec3f {
-    let high = clamp(way.y, 0.0, 1.0);
-    let above = mix(vec3f(0.62, 0.68, 0.72), vec3f(0.22, 0.33, 0.46), pow(high, 0.6));
-    return mix(vec3f(0.08, 0.07, 0.06), above, smoothstep(-0.15, 0.05, way.y));
-}
-
-fn shown(color: vec3f) -> vec3f {
-    return clamp(color * 1.25, vec3f(0.0), vec3f(1.0));
 }

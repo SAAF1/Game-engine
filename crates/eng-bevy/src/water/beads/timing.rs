@@ -2,12 +2,14 @@
 
 use super::{
     Moment,
-    drawer::{Drawer, Room, Spares, View},
-    handfuls::{Without, handfuls},
+    drawer::{Drawer, Spares},
+    field::Room,
+    handfuls::{Asks, Without},
+    stage::{Stage, View},
     tray::{Tray, VIEWS, boxes},
 };
 use crate::water::liquid::card;
-use bevy::math::Vec3;
+use bevy::math::{UVec2, Vec3};
 use std::time::{Duration, Instant};
 use wgpu::*;
 
@@ -20,14 +22,22 @@ const ABOARD: f32 = 7_100.0;
 /// Of steps the beads get to find their places.
 const LONG: usize = 12;
 
-type Pass = fn(&Drawer, &mut CommandEncoder);
+type Pass = fn(&Trial, &mut CommandEncoder);
+const MOVE: Pass = |trial, encoder| trial.drawer.move_beads(encoder);
+const PLATES: Pass = |trial, encoder| trial.drawer.draw_plates(encoder);
+const SOFTLY: Pass = |trial, encoder| trial.drawer.draw_softly(encoder);
+const SMOOTH: Pass = |trial, encoder| trial.drawer.even_out(encoder);
+const COLOR: Pass = |trial, encoder| {
+    trial.drawer.copy_scene(encoder);
+    trial.stage.color(trial.device, &trial.drawer, encoder);
+};
 const PASSES: [(&str, &[Pass]); 6] = [
-    ("move", &[Drawer::move_beads]),
-    ("plates", &[Drawer::draw_plates]),
-    ("softly", &[Drawer::draw_softly]),
-    ("smooth", &[Drawer::even_out]),
-    ("color", &[Drawer::color]),
-    ("together", &[Drawer::move_beads, Drawer::draw_plates, Drawer::draw_softly, Drawer::even_out, Drawer::color]),
+    ("move", &[MOVE]),
+    ("plates", &[PLATES]),
+    ("softly", &[SOFTLY]),
+    ("smooth", &[SMOOTH]),
+    ("color", &[COLOR]),
+    ("together", &[MOVE, PLATES, SOFTLY, SMOOTH, COLOR]),
 ];
 
 /// One spare after the other, so that each shows what it brings.
@@ -44,6 +54,7 @@ struct Trial<'a> {
     device: &'a Device,
     queue: &'a Queue,
     drawer: Drawer,
+    stage: &'a Stage,
 }
 
 impl Trial<'_> {
@@ -51,7 +62,7 @@ impl Trial<'_> {
         let start = Instant::now();
         for _ in 0..pictures {
             let mut encoder = self.device.create_command_encoder(&Default::default());
-            passes.iter().for_each(|pass| pass(&self.drawer, &mut encoder));
+            passes.iter().for_each(|pass| pass(self, &mut encoder));
             self.queue.submit([encoder.finish()]);
         }
         self.device.poll(PollType::wait_indefinitely()).expect("the card answers");
@@ -75,12 +86,13 @@ impl Trial<'_> {
 /// Each finished line goes to `line`. `size` is the picture's.
 pub fn measure(size: (u32, u32), minutes: f32, mut line: impl FnMut(String)) -> Result<(), String> {
     let start = Instant::now();
+    let size = UVec2::from(size);
     let (device, queue, name) = card()?;
     line("Pieces of water drawn as beads joined to one skin, without a window".into());
     line(format!("graphics: {name}"));
     line(format!(
         "{} x {}, beads and skin at half that, or a third in the last way. The color is a stand-in for the sea's own.",
-        size.0, size.1
+        size.x, size.y
     ));
     line("Milliseconds for each picture. Behind each, how much it varied. Goal: together at most 2.5.".into());
     line(
@@ -98,6 +110,7 @@ pub fn measure(size: (u32, u32), minutes: f32, mut line: impl FnMut(String)) -> 
         let room = Room::of(&water.tank);
         let slots = moments.iter().flat_map(|moment| &moment.pieces).map(|piece| piece.slot + 1).max().unwrap_or(1);
         for (way, spares, without) in &WAYS[first..] {
+            let stage = Stage::new(&device, &queue, &boxes(), size, *spares);
             for (name, eye, at) in VIEWS.into_iter().filter(|(name, ..)| name.starts_with("rail")) {
                 let view = View { eye: Vec3::from_array(eye), at: Vec3::from_array(at), lens: 1.05 };
                 let mut before = 0;
@@ -106,20 +119,22 @@ pub fn measure(size: (u32, u32), minutes: f32, mut line: impl FnMut(String)) -> 
                         line("The time was over, so the rest is missing.".into());
                         return Ok(());
                     }
-                    let mut drawer = Drawer::new(&device, &queue, &room, slots, beads, &boxes(), size, *spares);
-                    drawer.look(&queue, view);
+                    let mut drawer = Drawer::new(&device, &queue, room.clone(), [slots, beads], Stage::LIT, *spares);
+                    drawer.stand(&device, stage.around.clone());
+                    drawer.look(&queue, view.look(size));
                     let mut lists = Vec::new();
                     let mut count = 0;
                     for moment in &moments {
                         let begin = Instant::now();
                         // Everybody wishes for as many as there may be, so that the number is the one asked for.
-                        let list = handfuls(moment, (room.cells, room.cell), view, *without, 1000.0, beads);
-                        drawer.take(&queue, moment, &list);
+                        let (eye, ahead) = (view.eye, view.ahead());
+                        let asks = Asks { eye, ahead, without: *without, wishes: 1000.0, room: beads };
+                        drawer.take(&queue, moment, &asks);
                         lists.push(begin.elapsed().as_secs_f32() * 1000.0);
-                        count = list.len() * 4;
+                        count = drawer.beads();
                         let mut encoder = device.create_command_encoder(&Default::default());
                         drawer.move_beads(&mut encoder);
-                        drawer.draw_scene(&mut encoder);
+                        stage.draw_scene(&device, &drawer, &mut encoder);
                         queue.submit([encoder.finish()]);
                     }
                     // All have as many as they may, so more room brings nothing.
@@ -128,7 +143,7 @@ pub fn measure(size: (u32, u32), minutes: f32, mut line: impl FnMut(String)) -> 
                     }
                     before = count;
                     lists.sort_by(f32::total_cmp);
-                    let trial = Trial { device: &device, queue: &queue, drawer };
+                    let trial = Trial { device: &device, queue: &queue, drawer, stage: &stage };
                     let times: String = PASSES
                         .iter()
                         .map(|(_, passes)| trial.time(passes))

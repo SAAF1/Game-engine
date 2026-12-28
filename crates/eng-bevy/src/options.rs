@@ -37,6 +37,9 @@ pub struct SceneOptions {
     /// Make loose water near the eye out of pieces that push on each other. A trial.
     #[arg(long)]
     pub close_up: bool,
+    /// Draw the loose water of objects whose scenario entry has `loose`, instead of what is guessed to lie aboard. A trial.
+    #[arg(long)]
+    pub loose: bool,
     /// Draw the scene this much smaller, 0.4 to 1 of the width and height, and build the full picture out of several.
     /// Usually 1, and two thirds with `--around`.
     #[arg(long, value_parser = share)]

@@ -4,7 +4,12 @@
 @group(0) @binding(1) var<storage, read> drawn: array<Drawn>;
 @group(0) @binding(2) var scene_depth: texture_2d<f32>;
 @group(0) @binding(3) var skin: texture_2d<f32>;
+// Smaller, see `copy` in skin.wgsl.
 @group(0) @binding(4) var scene: texture_2d<f32>;
+@group(0) @binding(5) var sky: texture_cube<f32>;
+@group(0) @binding(6) var smoothly: sampler;
+// See open.rs.
+@group(0) @binding(7) var opens: texture_3d<f32>;
 
 struct Corner {
     @builtin(position) place: vec4f,
@@ -13,6 +18,8 @@ struct Corner {
     @location(1) @interpolate(flat) shows: vec3f,
     // Its middle in the picture, and which way it is long.
     @location(2) @interpolate(flat) lies: vec4f,
+    // What is white and lies flat has this color.
+    @location(3) @interpolate(flat) white: vec3f,
 }
 
 // The eye sees a drop on its whole way in this time, seconds.
@@ -50,7 +57,9 @@ fn corner(@builtin(vertex_index) which: u32, @builtin(instance_index) i: u32) ->
     out.place = eye.clip * vec4f(bead.place + eye.right.xyz * corner.x + eye.up.xyz * corner.y, 1.0);
     let longer = 1.0 + long / size;
     out.shows = vec3f(pow(bead.drop / size, 2.0) / sqrt(longer), unpack4x8snorm(bead.kinds).x, longer);
-    out.lies = vec4f(share * vec2f(textureDimensions(scene)), on);
+    out.lies = vec4f(share * vec2f(textureDimensions(scene_depth)), on);
+    let open = textureSampleLevel(opens, smoothly, bead.place / eye.room.xyz, 0.0).w;
+    out.white = 0.85 * open * textureSampleLevel(sky, smoothly, vec3f(0.0, 1.0, 0.0), 0.0).rgb * eye.now.w;
     return out;
 }
 
@@ -59,13 +68,11 @@ fn drop(corner: Corner) -> @location(0) vec4f {
     let r = dot(corner.at, corner.at);
     let inside = (1.0 - smoothstep(0.7, 1.0, r)) * corner.shows.x;
     // A drop is a lens: it shows much of what is behind it, upside down and turned around. A long one does so across.
-    let size = vec2f(textureDimensions(scene));
+    let size = vec2f(textureDimensions(scene_depth));
     let off = corner.place.xy - corner.lies.xy;
     let away = off * (3.0 + 5.0 * r);
     let there = clamp(corner.lies.xy - away, vec2f(0.0), size - 1.0);
-    let ahead = normalize(way(eye, (there / size * 2.0 - 1.0) * vec2f(1.0, -1.0)));
-    let nothing = textureLoad(scene_depth, vec2u(there), 0).x <= 0.0;
-    var color = select(textureLoad(scene, vec2u(there), 0).rgb, sky(ahead), nothing);
+    var color = textureLoad(scene, min(vec2u(there / eye.at.w), textureDimensions(scene) - 1u), 0).rgb;
     // Dark at the edge away from the light, a bright point toward it, lost when it is smeared.
     let on = corner.lies.zw;
     let at = on * corner.at.y + vec2f(on.y, -on.x) * corner.at.x;
@@ -73,9 +80,9 @@ fn drop(corner: Corner) -> @location(0) vec4f {
     let sharp = 1.0 / corner.shows.z;
     color *= 1.0 - 0.6 * smoothstep(0.3, 1.0, r) * (0.5 - 0.5 * dot(at, light)) * sharp;
     let to_sun = at - 0.5 * light;
-    color += 1.6 * (1.0 - smoothstep(0.02, 0.1, dot(to_sun, to_sun))) * sharp;
+    color += 2.0 * corner.white * (1.0 - smoothstep(0.02, 0.1, dot(to_sun, to_sun))) * sharp;
     // The whole sky lights it a little from above, also what is smeared.
-    color += 0.12 * (1.0 - r);
-    color = mix(color, vec3f(0.8, 0.82, 0.83), corner.shows.y * 0.35);
-    return vec4f(shown(color), 1.0) * inside * mix(0.6, 0.9, sharp);
+    color += 0.15 * corner.white * (1.0 - r);
+    color = mix(color, corner.white, corner.shows.y * 0.35);
+    return vec4f(color, 1.0) * inside * mix(0.6, 0.9, sharp);
 }

@@ -1,15 +1,24 @@
 //! Draws moving pieces of water as beads joined to one skin, on the graphics card. See `README.md`.
 //!
-//! The processor moves the pieces and nothing is read back. It needs only `wgpu`, so tests and measurements run it
-//! without Bevy.
+//! The processor moves the pieces and nothing is read back. All but `engine` and `hand` needs only `wgpu`, so tests and
+//! measurements run it without Bevy.
 
 mod drawer;
+mod engine;
+mod field;
+mod hand;
 mod handfuls;
 mod level;
+mod open;
+mod stage;
 #[cfg(test)]
 mod tests;
 pub mod timing;
 mod tray;
+
+pub use engine::LooseWater;
+pub(crate) use engine::{build, instead};
+pub use hand::LooseTrail;
 
 use bevy::math::Vec3;
 use eng_ocean::pieces::{Piece, Tank, Water};
@@ -18,8 +27,8 @@ use eng_ocean::pieces::{Piece, Tank, Water};
 #[derive(Clone, Debug)]
 pub struct Moment {
     pub pieces: Vec<Piece>,
-    /// In all cells, x fastest and z slowest.
-    pub waters: Vec<Water>,
+    /// The cells that have any, by number.
+    pub waters: Vec<(u32, Water)>,
     /// What everything feels, m/s².
     pub pull: Vec3,
     /// Since the last one.
@@ -29,8 +38,7 @@ pub struct Moment {
 impl Moment {
     /// `pull` and `seconds` are those of the step the tank just did.
     pub fn of(tank: &Tank, pull: Vec3, seconds: f32) -> Self {
-        let mut waters = vec![Water::default(); tank.cells().len()];
-        tank.waters().for_each(|(cell, water)| waters[cell] = water);
+        let waters = tank.waters().map(|(cell, water)| (cell as u32, water)).collect();
         Self { pieces: tank.pieces().to_vec(), waters, pull, seconds }
     }
 }
