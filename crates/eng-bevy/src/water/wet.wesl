@@ -7,7 +7,7 @@ import bevy_pbr::render::{
     pbr_types::pbr_input_new,
 };
 import super::super::cinema::{air::Air, through_air::through_air};
-import super::swash::{between, climb_of, climbed, early, faces, noise_at, unpacked, Bed, RISING, ShoreTerm};
+import super::swash::{between, climb_of, climbed, early, faces, filled_at, noise_at, unpacked, Bed, RISING, ShoreTerm};
 
 struct Wet {
     shore: ShoreTerm,
@@ -93,15 +93,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     pbr.world_normal = normalize(select(-in.world_normal, in.world_normal, front));
     // Every pebble shines another way. Without that the whole beach turns into one pale mirror.
     let bumps = vec3(noise_at(place, 16.0), noise_at(place + 5.0, 16.0), noise_at(place + 9.0, 16.0)) - 0.5;
-    pbr.N = normalize(pbr.world_normal + mix(1.1, 0.6, left.shiny) * bumps * (1.0 - smoothstep(0.02, 0.1, pixel)));
+    // Only where the last water still fills the gaps between them it lies smooth, and mirrors the sky.
+    let filled = left.shiny * filled_at(place);
+    let uneven = mix(mix(1.1, 0.6, left.shiny), 0.05, filled);
+    pbr.N = normalize(pbr.world_normal + uneven * bumps * (1.0 - smoothstep(0.02, 0.1, pixel)));
     // Thin threads round open patches, as bubbles hang between stones.
     let lace = 1.0 - abs(2.0 * noise_at(place + 0.1 * bumps.xy, 7.0) - 1.0);
     let foam = 0.7 * smoothstep(1.25, 1.75, left.foam + 0.55 * lace + 0.35 * grains);
     pbr.material.base_color = vec4(vec3(0.72, 0.75, 0.75) * foam, 1.0);
-    pbr.material.perceptual_roughness = mix(mix(0.6, 0.2, left.shiny), 0.95, foam);
+    pbr.material.perceptual_roughness = mix(mix(mix(0.6, 0.2, left.shiny), 0.08, filled), 0.95, foam);
     // Water reflects 2% of light that hits it straight on.
     pbr.material.reflectance = vec3(0.354);
-    let shine = left.soaked * mix(0.2, 0.8, left.shiny) * mix(1.0, 0.22, smoothstep(0.02, 0.1, pixel));
+    let shine = left.soaked * mix(mix(0.2, 0.8, left.shiny), 1.0, filled) * mix(1.0, 0.22, smoothstep(0.02, 0.1, pixel) * (1.0 - filled));
     let light = apply_pbr_lighting(pbr).rgb * max(shine, foam);
     let cover = max(max(0.64 * left.soaked, 0.28 * damp), foam);
     return through_air(wet.air, main_pass_post_lighting_processing(pbr, vec4(light, cover)), world);

@@ -101,7 +101,7 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     var out = joined(in);
     @if(RAIN) {
         // Not in the history, or it would be smeared.
-        let veil = veil_before(in.position.xy, in.uv, codes);
+        let veil = veil_before(in.uv, codes);
         out.picture = vec4(mix(out.picture.rgb, veil.rgb, veil.a), 1.0);
     }
     return out;

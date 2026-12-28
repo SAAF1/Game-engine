@@ -1,8 +1,10 @@
 //! What stands on a wet floor is mirrored in it. The floor's own shader only knows the sky, and a deck that mirrors nothing else
 //! looks like gray paint. One pass over the picture, that stops at once wherever nothing is wet. Only runs while something is.
 //!
-//! It can only mirror what the picture shows. Elsewhere the sky stays.
+//! Small things are only mirrored where the picture shows them. Large flat ones, such as sails, are in a list, see `flats.rs`.
+//! Elsewhere the sky stays.
 
+use super::flats::{self, FlatsNear, Listed, add_flats};
 use crate::surface::{HowWet, WetPlaces};
 use bevy::{
     asset::{embedded_asset, load_embedded_asset},
@@ -41,6 +43,11 @@ pub struct Gleam {
     pub rotation: Quat,
     /// cd/m² for a 1 in the sky.
     pub nits: f32,
+    /// The way sunlight goes, and its lux. Zero without a sun.
+    pub sunlight: Vec3,
+    pub sun: Vec3,
+    /// One ray a pixel where pictures are smoothed over time, another in each. Otherwise three, as in single pictures.
+    pub one_ray: bool,
 }
 
 #[derive(Component, ShaderType, Clone, Copy)]
@@ -48,6 +55,8 @@ pub struct GleamTerms {
     /// Turns a direction in the world into one in the sky.
     rotation: Vec4,
     nits: f32,
+    one_ray: u32,
+    large: FlatsNear,
 }
 
 #[derive(Component)]
@@ -63,6 +72,15 @@ impl Plugin for GleamPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "gleam.wesl");
         app.add_plugins((SyncComponentPlugin::<Gleam>::default(), UniformComponentPlugin::<GleamTerms>::default()));
+        add_flats(app);
+        // Only looked for once something is wet.
+        app.add_systems(
+            PostUpdate,
+            (flats::find.run_if(any_with_component::<Gleam>).run_if(anything_wet), flats::list)
+                .chain()
+                .in_set(Listed)
+                .after(TransformSystems::Propagate),
+        );
         // There is none without graphics, as in tests.
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
         render
@@ -76,9 +94,15 @@ impl Plugin for GleamPlugin {
     }
 }
 
+fn anything_wet(everywhere: Option<Res<HowWet>>, places: Option<Res<WetPlaces>>) -> bool {
+    let splashed = places.map_or(0.0, |places| places.wettest());
+    everywhere.map_or(0.0, |wet| wet.get()).max(splashed) > DAMP
+}
+
 fn extract(
     mut commands: Commands,
     cameras: Extract<Query<(RenderEntity, &Gleam)>>,
+    large: Extract<Res<FlatsNear>>,
     everywhere: Extract<Option<Res<HowWet>>>,
     places: Extract<Option<Res<WetPlaces>>>,
 ) {
@@ -87,7 +111,12 @@ fn extract(
     for (entity, gleam) in &cameras {
         let mut entity = commands.entity(entity);
         if wet {
-            let terms = GleamTerms { rotation: gleam.rotation.inverse().into(), nits: gleam.nits };
+            let terms = GleamTerms {
+                rotation: gleam.rotation.inverse().into(),
+                nits: gleam.nits,
+                one_ray: gleam.one_ray as u32,
+                large: **large,
+            };
             entity.insert((terms, GleamSky(gleam.sky.id())));
         } else {
             entity.remove::<(GleamTerms, GleamSky)>();

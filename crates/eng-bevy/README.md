@@ -56,7 +56,7 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
   `Wetness`, add to them. Wetness never makes a scene drier than it asks to be.
 - **Rain is one number**, from 0 to 1 (`cinema/rain.rs`): 0.2 is a light drizzle, 1 a heavy storm. It sets how many drops there are, how large they
   are and how fast they fall. Drops have places in the world, so a moving camera passes them, and streaks are as long as a
-  drop moves past the camera while a shutter is open. Farther than about 60 m they are veils. Both take their light from the sky
+  drop moves past the camera while a shutter is open. Farther than about 60 m they are an even veil, as bright as the sky behind it. Both take their light from the sky
   behind them and from the sun. Dry, under water, or with `rain: Off` in a quality step, it draws nothing.
 - **Where drops land** they splash: within 14 m of the eye on decks, roofs, sea and beach. They also leave rings on water and in puddles (`drops.wesl`), and farther out
   small white spots. Clothes, hair and skin get as wet as everything else. Only `rain: Full` has the rings.
@@ -66,6 +66,8 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
 - **A still picture averages its frames evenly** after a cut, so the first one doesn't stay visible (`smooth.wesl`).
 - **Wet floors mirror what stands on them** (`cinema/gleam.rs`), as far as the picture shows it. The surfaces themselves only
   mirror the sky. It draws nothing while nothing is wet, or with `wet_mirror: false` in a quality step.
+- **Large flat things are in a list** (`cinema/flats.rs`), so wet floors mirror them where the picture doesn't show them too. Sails are found by themselves,
+  once per ship when something first gets wet. Put `Flats` on anything else that should join. The nearest 12 within 60 m count.
 - **Order of effects:** solid things, mirrors on wet floors, haze, see-through things, smoothing over frames, rain, glare, tone mapping, then `finish` (sharpness, corners, grain).
   An upscaler takes the place of the smoothing. Glare and everything after it then run at the size of the screen. Grain
   before an upscaler would be blown up or taken for detail.
