@@ -1,4 +1,4 @@
-job 63-loose-water-cheaper
-commit 77289b957815ba38e6a43bf524a6eb8d80b42df2
-note No window. Only the first lines matter: the whole simulation of seas_storm with and without the loose water. In job 60 it was 3.51 and 1.72 ms a step.
-scenarios/seas_storm.scenario.ron --size 2560x1440 --minutes 2 --mac-test y
+job 64-two-savings-at-the-beach
+commit 6433beb5b4530e66fbd3136b8ac11fcb653fbf22
+note Two savings for the water at a beach, each with its own switch in part r. Please say for each how much it saves, and at which second of the ride. In job 62 that water cost 6.6 ms near the beach.
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test r
