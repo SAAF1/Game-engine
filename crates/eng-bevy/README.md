@@ -32,13 +32,15 @@ People of a scenario who share a model get `Looks`: height, build, bearing, step
 ## Lamps
 ```ron
 lamps: [
-    (name: "stern", follow: FollowPose("ship"), position: (0.0, 3.75, 16.15), lumens: 400.0, size: 0.34, reach: 60.0),
+    (name: "stern", follow: FollowPose("ship"), position: (0.0, 3.7, 16.9), lumens: 300.0, size: 0.34, reach: 60.0,
+        hangs: (rope: 0.45, arm: (0.0, 3.35, 15.9))),
 ]
 ```
 Any scenario can have them, standing in the world or carried by an object. They burn only at `Night`, unless `burns` lists other lights.
 The sea shows each as a broken path of light (`water/lamplight.wesl`), because the water's own highlight is shaped to fit the sun alone.
-`shadows: true` draws whatever is within `reach` again in up to six directions. On a ship, which is made of few big pieces, a shorter
-`reach` saves nothing: one lamp there costs 0.7 to 1.8 million triangles a picture. Use it for one. Quality `low` has no lamp shadows.
+With `hangs` a lamp stays upright on a rope of so many metres while the ship heels, and a bar goes from `arm` to the rope's upper end. It doesn't swing.
+`shadows: true` draws whatever is within `reach` again in up to six directions: on the deck of the detailed ship, 92,000 triangles a picture. To keep it at that, lamps
+draw the coarsest detail only, and nothing for parts with more than 5,000 triangles or parts that every detail level shares (`lamplit` in `models.rs`). Quality `low` has no lamp shadows.
 
 ## The new look
 A scenario asks for it with `look: "../assets/looks/sea.look.ron"`, or you with `--look <file>`. Without either, `cinema` does

@@ -6,7 +6,7 @@ use crate::{
     scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, place_things, to_render},
 };
 use bevy::{camera::Exposure, light::NotShadowCaster, prelude::*};
-use eng_core::{DQuat, Pose};
+use eng_core::{DQuat, DVec3, Pose};
 use eng_sim::{Follow, Lamp};
 use std::f32::consts::PI;
 
@@ -21,9 +21,14 @@ impl Plugin for LampPlugin {
     }
 }
 
-/// Which of the scenario's lamps this is.
-#[derive(Component)]
-struct Burning(usize);
+/// Which of the scenario's lamps this belongs to, and which part of it this is.
+#[derive(Component, Clone, Copy)]
+enum Part {
+    /// The light, with the glass and iron around it.
+    Lantern(usize),
+    /// What it hangs on.
+    Arm(usize),
+}
 
 /// The part that glows, and how brightly, in cd/m².
 #[derive(Component)]
@@ -37,7 +42,7 @@ fn light_lamps(
     mut commands: Commands,
     data: Res<SceneData>,
     (look, without): (Option<Res<Look>>, Option<Res<Without>>),
-    old: Query<Entity, With<Burning>>,
+    old: Query<Entity, With<Part>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -57,9 +62,14 @@ fn light_lamps(
         let hood = Mesh3d(meshes.add(Cone::new(0.62 * size, 0.5 * size)));
         let bar = Mesh3d(meshes.add(Cylinder::new(0.035 * size, 1.4 * size)));
         let (glow, nits) = shine(lamp);
+        if let Some(hangs) = lamp.hangs {
+            let length = (hook(lamp, hangs.rope) - hangs.arm).length() as f32;
+            let arm = Mesh3d(meshes.add(Cylinder::new(0.09 * size, length)));
+            commands.spawn((Part::Arm(i), arm, iron.clone(), Transform::default(), NotShadowCaster));
+        }
         commands
             .spawn((
-                Burning(i),
+                Part::Lantern(i),
                 PointLight {
                     color: glow.into(),
                     intensity: lamp.lumens,
@@ -86,8 +96,18 @@ fn light_lamps(
                     let at = Transform::from_xyz(0.5 * size * sin, 0.0, 0.5 * size * cos);
                     lantern.spawn((bar.clone(), iron.clone(), at, NotShadowCaster));
                 }
+                if let Some(hangs) = lamp.hangs {
+                    let rope = Mesh3d(meshes.add(Cylinder::new(0.03 * size, hangs.rope)));
+                    let at = Transform::from_xyz(0.0, 0.5 * hangs.rope, 0.0);
+                    lantern.spawn((rope, iron.clone(), at, NotShadowCaster));
+                }
             });
     }
+}
+
+/// Where a lamp on this much rope hangs, in the space of what carries it.
+fn hook(lamp: &Lamp, rope: f32) -> DVec3 {
+    lamp.position + DVec3::Y * rope as f64
 }
 
 /// The color, of which the brightest part is 1, and the brightness of the glass.
@@ -101,18 +121,34 @@ fn shine(lamp: &Lamp) -> (LinearRgba, f32) {
 fn hang_lamps(
     data: Res<SceneData>,
     (frame, origin): (Res<CurrentFrame>, Res<Origin>),
-    mut lamps: Query<(&Burning, &mut Transform)>,
+    mut lamps: Query<(&Part, &mut Transform)>,
 ) {
-    for (Burning(i), mut transform) in &mut lamps {
-        let Some(lamp) = data.scenario.lamps.get(*i) else { continue };
+    for (part, mut transform) in &mut lamps {
+        let (Part::Lantern(i) | Part::Arm(i)) = *part;
+        let Some(lamp) = data.scenario.lamps.get(i) else { continue };
         let object = |name: &str| frame.0.objects.iter().find(|o| o.name == name).map(|o| o.value).unwrap_or_default();
         let base = match &lamp.follow {
             Follow::World => Pose::IDENTITY,
             Follow::FollowPosition(name) => Pose { rotation: DQuat::IDENTITY, ..object(name) },
             Follow::FollowPose(name) => object(name),
         };
-        transform.translation = to_render(base.position + base.rotation * lamp.position, &origin);
-        transform.rotation = base.rotation.as_quat();
+        let place = |local: DVec3| base.position + base.rotation * local;
+        let (middle, turn) = match (part, lamp.hangs) {
+            (Part::Lantern(_), None) => (place(lamp.position), base.rotation),
+            // A rope this short swings to and fro in a second or two, far faster than a ship rolls: it hangs straight down.
+            (Part::Lantern(_), Some(hangs)) => {
+                let upright = DQuat::from_rotation_arc((base.rotation * DVec3::Y).normalize(), DVec3::Y);
+                (place(hook(lamp, hangs.rope)) - DVec3::Y * hangs.rope as f64, upright * base.rotation)
+            }
+            (Part::Arm(_), hangs) => {
+                let Some(hangs) = hangs else { continue };
+                let hook = hook(lamp, hangs.rope);
+                let along = (hook - hangs.arm).try_normalize().unwrap_or(DVec3::Y);
+                (place((hook + hangs.arm) / 2.0), base.rotation * DQuat::from_rotation_arc(DVec3::Y, along))
+            }
+        };
+        transform.translation = to_render(middle, &origin);
+        transform.rotation = turn.as_quat();
     }
 }
 
@@ -136,8 +172,7 @@ fn glow_as_seen(
 mod tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
-    use eng_core::DVec3;
-    use eng_sim::{Light, Named, SimApi, fake::FakeSim};
+    use eng_sim::{Hanging, Light, Named, SimApi, fake::FakeSim};
     use std::path::Path;
 
     #[test]
@@ -175,6 +210,21 @@ mod tests {
                 assert!(at.translation.distance(Vec3::new(5.0, -3.0, -1.0)) < 1e-5, "{at:?}");
             }
         }
+        // On a rope it stays upright below its hook, which leans with the ship. The arm goes with the ship.
+        world.resource_mut::<SceneData>().scenario.lamps[0].hangs =
+            Some(Hanging { rope: 1.0, arm: DVec3::new(0.0, 4.0, 0.0) });
+        world.insert_resource(Look { light: Light::Night, quality: Quality::Medium });
+        world.run_system_once(light_lamps).unwrap();
+        world.run_system_once(hang_lamps).unwrap();
+        let mut parts = world.query::<(&Part, &Transform)>();
+        for (part, at) in parts.iter(&world) {
+            let wanted = if matches!(part, Part::Lantern(_)) { [5.0, -5.0, -1.0] } else { [5.0, -4.0, -0.5] };
+            assert!(at.translation.distance(wanted.into()) < 1e-5, "{at:?}");
+            assert!(!matches!(part, Part::Lantern(_)) || at.up().y > 0.999, "{at:?}");
+        }
+        assert_eq!(parts.iter(&world).count(), 2);
+        world.insert_resource(Look { light: Light::Noon, quality: Quality::Medium });
+        world.run_system_once(light_lamps).unwrap();
         // None of its parts may stay behind.
         assert_eq!(world.query::<&Mesh3d>().iter(&world).count(), 0);
     }

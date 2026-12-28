@@ -157,7 +157,11 @@ fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
             })?
         }
     };
-    let (turn, scan_sun) = scan.sun();
+    // A moon has dark spots, so its brightest point isn't its middle. Where a night puts it is known.
+    let (turn, scan_sun) = match (&recipe.night, recipe.sun_elevation) {
+        (Some(_), Some(elevation)) => (PI, elevation.to_radians()),
+        _ => scan.sun(),
+    };
     scan.develop(recipe);
     let wanted = recipe.sun_elevation.map(f32::to_radians);
     if let Some(wanted) = wanted
