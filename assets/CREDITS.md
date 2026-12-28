@@ -37,3 +37,5 @@ Add a row **before** committing an asset. If the source or rights are unclear, d
 | `cooked/public_man/*.glb`: other skin, hair, clothes, cloth | `tools/characters` | Made here by script | Ours | |
 
 Tools whose output or help we use, but which aren't in the repo: Blender (GPL), [MediaPipe](https://github.com/google-ai-edge/mediapipe) and its face landmark model (Apache 2.0), meshoptimizer (MIT).
+
+Code that follows somebody else's: `crates/eng-bevy/src/water/liquid/moves.wgsl` is laid out like the MLS-MPM shaders of [WebGPU-Ocean](https://github.com/matsuoka-601/WebGPU-Ocean) (MIT, Copyright (c) 2025 matsuoka-601), written anew.

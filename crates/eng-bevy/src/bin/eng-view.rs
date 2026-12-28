@@ -7,6 +7,7 @@ use eng_bevy::{
     bench_physics,
     options::SceneOptions,
     view::{CONTROLS, ViewSettings, view},
+    water::liquid,
 };
 use eng_sim::{Sim, SimApi, fake::FakeSim};
 use std::{
@@ -46,7 +47,7 @@ struct Args {
     #[arg(long, default_value = "", hide_default_value = true)]
     only: String,
     /// Instead, one part of the test for a real graphics card, at `--size` and at most `--minutes` long: `a` what the
-    /// newest savings bring, `b` where the time goes, `c` shadows, `d` how much fits. Always at the highest quality.
+    /// newest savings bring, `b` where the time goes, `c` shadows, `d` how much fits. Always at the highest quality. `x` needs no window.
     #[arg(long, value_enum, requires = "benchmark", conflicts_with_all = ["costs", "processor", "only"])]
     mac_test: Option<Part>,
     /// Look around with the mouse: drag to turn, scroll to zoom. Draws fewer pixels if the computer is slow.
@@ -89,6 +90,9 @@ fn main() -> AppExit {
     if let Some(report) = benchmark.as_deref().filter(|_| processor) {
         return measure_processor(&scene.scenario, report);
     }
+    if let Some(report) = benchmark.as_deref().filter(|_| mac_test == Some(Part::X)) {
+        return without_window(report, |line| liquid::timing::measure(size, minutes, line));
+    }
     // It lives as long as the program anyway.
     let part = mac_test;
     let costs = (costs || part.is_some()).then_some(Costs { size, minutes, only: only.leak(), part });
@@ -115,15 +119,23 @@ fn main() -> AppExit {
 
 fn measure_processor(scenario: &Path, report: &Path) -> AppExit {
     println!("First the processor. This takes about 45 seconds, without a window.");
+    without_window(report, |line| {
+        bench_physics::measure(scenario, Duration::from_secs(5), line);
+        Ok(())
+    })
+}
+
+/// Saves every line that `measure` hands over.
+fn without_window(report: &Path, measure: impl FnOnce(&mut dyn FnMut(String)) -> Result<(), String>) -> AppExit {
     let save = |text: &str| std::fs::write(report, text).map_err(|e| format!("{}: {e}", report.display()));
     let done = begin(report).and_then(|_alone| {
         let mut text = String::new();
-        bench_physics::measure(scenario, Duration::from_secs(5), |line| {
+        measure(&mut |line| {
             println!("{line}");
             text += &(line + "\n");
             // Something is left if this ends too early. The last time tells whether it can be saved at all.
             let _ = save(&format!("NOT FINISHED\n{text}"));
-        });
+        })?;
         save(&text)
     });
     match done {
