@@ -75,7 +75,7 @@ use view_grid::{GridTerms, Spacings, TOO_ROUGH, ViewGrid};
 use wake::WakeTerm;
 
 pub use blows::Moments;
-pub use held::Loose;
+pub use held::{Below, Down, Loose};
 pub use pools::{Pour, Poured};
 pub use splash::{NoSplashes, Toss, Tossed};
 

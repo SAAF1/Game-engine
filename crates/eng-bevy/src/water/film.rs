@@ -60,6 +60,7 @@ impl Plugin for FilmPlugin {
             .init_resource::<Blows>()
             .init_resource::<blows::Struck>()
             .init_resource::<held::Loose>()
+            .init_resource::<held::Below>()
             .init_resource::<blows::Moments>()
             .init_resource::<Spouts>()
             .add_systems(

@@ -130,6 +130,11 @@ pub const BULWARK: f64 = 1.1;
 /// How much of the wind's speed thrown water takes on while it flies.
 pub const CARRIED: f64 = 0.5;
 
+/// The same for the body of a wave, which is far too heavy to be blown away like drops.
+const PUSHED: f64 = 0.15;
+/// What part of the speed at which wave and hull met the water keeps when it has been thrown up along the side.
+const RUNS_ON: f64 = 0.3;
+
 /// How the body of a wave comes over an edge: the top of one that stands higher, or what runs up the side of one that hit
 /// hard. The drops in the air, the sheet they tear from and the water on deck all follow this one.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -160,9 +165,10 @@ impl Comes {
 }
 
 impl Blow {
-    /// Nothing if the sea stayed below the rail and too little was thrown over it, or the wind blew it back.
+    /// Nothing if the sea stayed below the rail and too little was thrown over it, or the hull moved away from under it.
     pub fn comes(&self, wind: DVec2) -> Option<Comes> {
-        let inward = (DVec2::new(self.velocity.x, self.velocity.z) - wind * CARRIED).dot(self.outward);
+        let meets = (DVec2::new(self.velocity.x, self.velocity.z) - wind * PUSHED).dot(self.outward);
+        let inward = meets + RUNS_ON * self.force;
         let over = self.over.min(1.5);
         let hard = ((self.height() - self.rail - 1.0) / 4.0).clamp(0.0, 1.0) * ((inward - 0.5) / 2.5).clamp(0.0, 1.0);
         let (climbs, falls, upward, inward, lasts, much) = if over > 0.0 {
@@ -554,7 +560,8 @@ mod tests {
             let fell = comes.upward * comes.flight - GRAVITY * comes.flight.powi(2) / 2.0;
             assert!((fell + comes.falls).abs() < 1e-9 && comes.lands() > 0.5, "{comes:?}");
         }
-        assert!(hit(0.0, 3.5).comes(DVec2::X * 20.0).is_none(), "the wind takes it away from her");
+        let leaves = Blow { velocity: DVec3::NEG_X * 2.0, ..hit(0.0, 3.5) };
+        assert!(leaves.comes(calm).is_none(), "she has moved away from under it");
     }
 
     /// Drops without a way to go would have no place in the picture either.

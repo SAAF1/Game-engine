@@ -35,13 +35,29 @@ const STEPS: usize = 6;
 /// What a jolt adds at most, m/s². A real one is over before any water has moved.
 const JOLT: f64 = 40.0;
 /// Seconds for which a wave presses on the side that it struck, and so throws up more and more slowly.
-const PRESSES: f64 = 0.6;
+const PRESSES: f64 = 0.9;
+/// How far below calm water the part of a wave reaches that is thrown up with its top, metres.
+const BELOW: f64 = 0.4;
 /// What part of the sea that comes in is white.
 const WHITE: f64 = 0.55;
 
 /// The water in each hull, by its name. No entry, or one of no volume, means dry.
 #[derive(Resource, Clone, Default)]
 pub struct Loose(pub HashMap<String, Held>);
+
+/// A stairway or an open hatch that loose water runs down.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Down {
+    /// Its middle, in the hull's own space, as high as the floor around it.
+    pub at: Vec3,
+    /// How much runs down it now, m³/s, and how much has since the hull was looked after, m³.
+    pub flow: f64,
+    pub volume: f64,
+}
+
+/// What ran below in each hull, by its name: one for each way down, always in the same order.
+#[derive(Resource, Clone, Default)]
+pub struct Below(pub HashMap<String, Vec<Down>>);
 
 /// The water of one hull and all that is needed to go on.
 pub(super) struct Hull {
@@ -56,9 +72,22 @@ pub(super) struct Hull {
 struct State {
     basin: Basin,
     held: Held,
+    below: Vec<Down>,
     /// When its last step was, or `None` if it has to begin.
     time: Option<f64>,
     steps: u32,
+}
+
+impl State {
+    fn dry(shape: &Shape) -> Self {
+        Self {
+            basin: Basin::new(shape.squares, &shape.floor, shape.openings.clone()),
+            held: Held::dry(shape.squares, shape.floor.clone(), 0.0),
+            below: shape.hatches.iter().map(|at| Down { at: *at, flow: 0.0, volume: 0.0 }).collect(),
+            time: None,
+            steps: 0,
+        }
+    }
 }
 
 impl Hull {
@@ -85,19 +114,12 @@ impl Hull {
             }
         });
         let beside = beside.collect();
-        let basin = Basin::new(shape.squares, &shape.floor, shape.openings.clone());
-        let held = Held::dry(shape.squares, shape.floor.clone(), 0.0);
-        let now = State { basin, held, time: None, steps: 0 };
+        let now = State::dry(&shape);
         Self { shape, beside, now, kept: VecDeque::new() }
     }
 
     fn empty(&mut self) {
-        self.now = State {
-            basin: Basin::new(self.shape.squares, &self.shape.floor, self.shape.openings.clone()),
-            held: Held::dry(self.shape.squares, self.shape.floor.clone(), 0.0),
-            time: None,
-            steps: 0,
-        };
+        self.now = State::dry(&self.shape);
         self.kept.clear();
     }
 
@@ -162,8 +184,11 @@ impl Hull {
                 Vec::new()
             } else {
                 let upright = (after.rotation * DVec3::Y).y.max(0.3);
-                let openings = self.shape.openings.iter().zip(&self.beside);
-                let outside = openings.map(|(opening, ([a, b], part))| {
+                let openings = self.shape.openings.iter().zip(&self.shape.down).zip(&self.beside);
+                let outside = openings.map(|((opening, down), ([a, b], part))| {
+                    if down.is_some() {
+                        return Outside::DRY;
+                    }
                     let [x, z] = self.shape.squares.middle(
                         opening.square % self.shape.squares.count[0],
                         opening.square / self.shape.squares.count[0],
@@ -185,6 +210,13 @@ impl Hull {
             };
             state.basin.step(&felt, &outside, DT);
             state.basin.show(&mut state.held, time);
+            state.below.iter_mut().for_each(|down| down.flow = 0.0);
+            for (flow, down) in state.basin.flows().iter().zip(&self.shape.down) {
+                if let Some(down) = down {
+                    state.below[*down].flow -= flow;
+                }
+            }
+            state.below.iter_mut().for_each(|down| down.volume += down.flow * DT);
             state.time = Some(time);
             state.steps += 1;
             if state.steps.is_multiple_of(KEEP) {
@@ -246,11 +278,10 @@ fn thrown(blow: &Blow, wind: DVec2) -> Option<Pour> {
     // What struck each metre of the side: as high as the sea stood there, as fast as they met, for as long as it presses.
     // It is thrown up more and more slowly, so this part is still fast enough for the rail.
     let rail = (2.0 * GRAVITY * blow.rail.max(0.0)).sqrt();
-    let struck = blow.force * blow.high.clamp(0.3, 2.5) * PRESSES;
+    let struck = blow.force * (blow.high + BELOW).min(2.5) * PRESSES;
     let clears = (1.0 - rail / blow.fastest()).clamp(0.0, 1.0);
     // The rest falls back outside.
-    let inward = (comes.inward / 3.0).clamp(0.0, 0.8);
-    let volume = struck * clears * inward * 2.0 * blow.half;
+    let volume = struck * clears * comes.much.min(1.0) * 2.0 * comes.half;
     let half = blow.faces.abs() * WIDE + blow.faces.yx().abs() * comes.half;
     Some(Pour {
         time: blow.time + comes.after + comes.flight,
@@ -276,7 +307,7 @@ pub(super) fn carry(
     camera: Query<&Transform, With<SceneCamera>>,
     mut wetted: ResMut<Wetted>,
     mut hulls: Local<HashMap<String, Hull>>,
-    mut loose: ResMut<Loose>,
+    (mut loose, mut below): (ResMut<Loose>, ResMut<Below>),
 ) {
     let Ok(eye) = camera.single() else { return };
     let now = frame.0.time;
@@ -296,6 +327,7 @@ pub(super) fn carry(
     near.truncate(HULLS);
     hulls.retain(|name, _| near.iter().any(|(_, near)| *near == name));
     loose.0.retain(|name, _| near.iter().any(|(_, near)| *near == name));
+    below.0.retain(|name, _| near.iter().any(|(_, near)| *near == name));
     let most = moments.0.saturating_mul(STEPS);
     for (_, name) in near {
         let known = &struck.0[name];
@@ -316,6 +348,7 @@ pub(super) fn carry(
         if hull.play(name, &trails.2.0, known, &pours, now, most) {
             if hull.now.held.volume > 0.0 || loose.0.contains_key(name) {
                 loose.0.insert(name.clone(), hull.now.held.clone());
+                below.0.insert(name.clone(), hull.now.below.clone());
             }
         } else {
             loose.0.remove(name);

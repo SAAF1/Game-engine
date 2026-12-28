@@ -22,7 +22,10 @@ const PLANKS: [f32; 2] = [0.7, 0.5];
 /// The lowest hole in a side that counts, metres.
 const LOW: f32 = 0.2;
 /// Of a hole that lets water off the floor: height, and the part of a square's side.
-const SCUPPER: [f32; 2] = [0.12, 1.0];
+const SCUPPER: [f32; 2] = [0.2, 1.0];
+/// A place inside that lies so much lower than the floor around it leads down, metres, if it is no larger than this, m².
+const DOWN: f32 = 0.25;
+const HATCH: f32 = 8.0;
 
 /// Everything that was found in the triangles so far.
 #[derive(Clone, Debug)]
@@ -47,6 +50,10 @@ pub struct Shape {
     pub squares: Squares,
     pub floor: Vec<f32>,
     pub openings: Vec<Opening>,
+    /// For each opening the number of the stairway or hatch that it leads down, if it does. All others lead outside.
+    pub down: Vec<Option<usize>>,
+    /// The middle of each of those, on the floor around it.
+    pub hatches: Vec<Vec3>,
 }
 
 impl Found {
@@ -200,15 +207,22 @@ impl Found {
         let squares = self.squares;
         without_ledges(&mut floor, squares);
         only_the_largest(&mut floor, squares);
+        let (leads, hatches) = self.hatches(&mut floor, mask);
         let count = squares.count.map(|count| count as i32);
-        let mut openings = Vec::new();
-        let mut scuppers: Vec<Option<usize>> = vec![None; holes.len()];
+        let (mut openings, mut down) = (Vec::new(), Vec::new());
         for square in (0..floor.len()).filter(|i| floor[*i] < SOLID) {
             let at = [(square % squares.count[0]) as i32, (square / squares.count[0]) as i32];
             for out in [[1, 0], [-1, 0], [0, 1], [0, -1_i32]] {
                 let next = [at[0] + out[0], at[1] + out[1]];
                 let border = next[0] < 0 || next[1] < 0 || next[0] >= count[0] || next[1] >= count[1];
                 if !border && floor[(next[1] * count[0] + next[0]) as usize] < SOLID {
+                    continue;
+                }
+                down.resize(openings.len(), None);
+                if let Some(hatch) = (!border).then(|| leads[(next[1] * count[0] + next[0]) as usize]).flatten() {
+                    let (out, sill) = (out.map(|out| out as i8), floor[square]);
+                    openings.push(Opening { square, out, sill, lid: f32::INFINITY, share: 1.0 });
+                    down.push(Some(hatch));
                     continue;
                 }
                 let [x, z] = squares.middle(at[0] as usize, at[1] as usize);
@@ -228,17 +242,67 @@ impl Found {
                 }
                 let side = f64::from(out[0]);
                 openings.extend(self.ports(square, out, floor[square], rail));
-                for (hole, scupper) in holes.iter().zip(&mut scuppers) {
-                    let here = hole.side == side && (hole.at.z as f32 - z).abs() <= 0.5 * SIZE && scupper.is_none();
-                    if here {
-                        *scupper = Some(openings.len());
-                        let [high, share] = SCUPPER;
-                        openings.push(Opening { square, out, sill: floor[square], lid: floor[square] + high, share });
-                    }
+                // One is a little wider than a square.
+                if holes.iter().any(|hole| hole.side == side && (hole.at.z as f32 - z).abs() <= SIZE) {
+                    let [high, share] = SCUPPER;
+                    openings.push(Opening { square, out, sill: floor[square], lid: floor[square] + high, share });
                 }
             }
         }
-        Shape { squares, floor, openings }
+        down.resize(openings.len(), None);
+        Shape { squares, floor, openings, down, hatches }
+    }
+
+    /// Takes stairways and open hatches out of the floor. Returns which one each square is part of, and their middles.
+    fn hatches(&self, floor: &mut [f32], mask: &MaskMesh) -> (Vec<Option<usize>>, Vec<Vec3>) {
+        let [across, along] = self.squares.count;
+        let near = |i: usize, reach: usize| {
+            let (x, z) = (i % across, i / across);
+            let rows = z.saturating_sub(reach)..=(z + reach).min(along - 1);
+            rows.flat_map(move |z| (x.saturating_sub(reach)..=(x + reach).min(across - 1)).map(move |x| z * across + x))
+        };
+        // The floor around it is what lies highest there, less a few things that stand on it.
+        let around = |i: usize| {
+            let mut all: Vec<f32> = near(i, 5).map(|i| floor[i]).filter(|floor| *floor < SOLID).collect();
+            all.sort_by(f32::total_cmp);
+            all[all.len() * 4 / 5]
+        };
+        let around: Vec<f32> = (0..floor.len()).map(|i| if floor[i] < SOLID { around(i) } else { SOLID }).collect();
+        let low = |i: usize| floor[i] < SOLID && floor[i] < around[i] - DOWN;
+        let mut leads = vec![None; floor.len()];
+        let (mut found, mut seen) = (Vec::new(), vec![false; floor.len()]);
+        for start in 0..floor.len() {
+            if seen[start] || !low(start) {
+                continue;
+            }
+            let (mut all, mut next) = (vec![start], 0);
+            seen[start] = true;
+            while let Some(i) = all.get(next).copied() {
+                next += 1;
+                let beside = near(i, 1).filter(|j| j % across == i % across || j / across == i / across);
+                for j in beside.filter(|j| low(*j)).collect::<Vec<_>>() {
+                    if !std::mem::replace(&mut seen[j], true) {
+                        all.push(j);
+                    }
+                }
+            }
+            // A low floor from side to side is no hatch.
+            let middle = |i: usize| self.squares.middle(i % across, i / across);
+            let inside = |i: &usize| {
+                let [x, z] = middle(*i);
+                let far = 4.0 * SIZE;
+                let ends = [[far, 0.0], [-far, 0.0], [0.0, far], [0.0, -far]];
+                ends.iter().all(|[dx, dz]| mask.contains(Vec3::new(x + dx, around[*i] + KNEE, z + dz)))
+            };
+            if all.len() < 4 || all.len() as f32 * SIZE * SIZE > HATCH || !all.iter().all(inside) {
+                continue;
+            }
+            let sum: Vec3 = all.iter().map(|i| Vec3::new(middle(*i)[0], around[*i], middle(*i)[1])).sum();
+            all.iter().for_each(|i| leads[*i] = Some(found.len()));
+            found.push(sum / all.len() as f32);
+        }
+        floor.iter_mut().zip(&leads).filter(|(_, leads)| leads.is_some()).for_each(|(floor, _)| *floor = SOLID);
+        (leads, found)
     }
 
     /// The places between floor and rail that no planks close, at the side of a square.
@@ -323,4 +387,63 @@ fn only_the_largest(floor: &mut [f32], squares: Squares) {
     }
     let largest = (1..sizes.len()).max_by_key(|name| sizes[*name]).unwrap_or(0);
     floor.iter_mut().zip(&part).filter(|(_, part)| **part != largest).for_each(|(floor, _)| *floor = SOLID);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A box of 6 by 10 m without a lid, 3 m high, with its floor at 2 m and a hole of 1 by 1.4 m in that. Port has a gap
+    /// in its planks.
+    fn holder() -> Shape {
+        let (low, high) = (Vec3::new(-3.0, 0.0, -5.0), Vec3::new(3.0, 3.0, 5.0));
+        let vertices = (0..8).map(|i| {
+            let part = |bit: u32| if i & bit > 0 { 1.0 } else { 0.0 };
+            low + (high - low) * Vec3::new(part(1), part(2), part(4))
+        });
+        let faces = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]];
+        let mask = MaskMesh {
+            vertices: vertices.collect(),
+            triangles: faces.iter().flat_map(|[a, b, c, d]| [[*a, *b, *c], [*a, *c, *d]]).collect(),
+        };
+        let mut found = Found::new(&mask, [low, high], 1.0);
+        let two = |at: [Vec3; 4]| [[at[0], at[1], at[2]], [at[0], at[2], at[3]]];
+        let level = |x: [f32; 2], z: [f32; 2], y: f32| {
+            two([[x[0], z[0]], [x[1], z[0]], [x[1], z[1]], [x[0], z[1]]].map(|[x, z]| Vec3::new(x, y, z)))
+        };
+        let planks = [([-3.0, -0.5], [-5.0, 5.0]), ([0.5, 3.0], [-5.0, 5.0])];
+        let ends = [([-0.5, 0.5], [-5.0, 1.0]), ([-0.5, 0.5], [2.4, 5.0])];
+        planks.iter().chain(&ends).flat_map(|(x, z)| level(*x, *z, 2.0)).for_each(|at| found.floor(at));
+        level([-0.5, 0.5], [1.0, 2.4], 0.4).into_iter().for_each(|at| found.floor(at));
+        let side = |x: f32, z: [f32; 2], y: [f32; 2]| {
+            two([[y[0], z[0]], [y[1], z[0]], [y[1], z[1]], [y[0], z[1]]].map(|[y, z]| Vec3::new(x, y, z)))
+        };
+        let sides = [
+            side(3.0, [-5.0, 5.0], [0.0, 3.0]),
+            side(-3.0, [-5.0, -1.0], [0.0, 3.0]),
+            side(-3.0, [0.0, 5.0], [0.0, 3.0]),
+            side(-3.0, [-1.0, 0.0], [0.0, 2.2]),
+            side(-3.0, [-1.0, 0.0], [2.7, 3.0]),
+        ];
+        sides.into_iter().flatten().for_each(|at| found.plank(at));
+        found.shape(&mask, &[])
+    }
+
+    #[test]
+    fn a_hole_in_the_floor_leads_down_and_one_in_the_side_leads_out() {
+        let shape = holder();
+        assert_eq!(shape.down.len(), shape.openings.len());
+        assert_eq!(shape.hatches.len(), 1);
+        assert!(shape.hatches[0].distance(Vec3::new(0.0, 2.0, 1.7)) < 0.15, "{}", shape.hatches[0]);
+        let down: Vec<_> = shape.openings.iter().zip(&shape.down).filter(|(_, down)| down.is_some()).collect();
+        // All round it: twice 1 m and twice 1.4 m.
+        let long = down.iter().map(|(opening, _)| opening.share).sum::<f32>() * SIZE;
+        assert!((long - 4.8).abs() < 0.9, "{long} m");
+        assert!(down.iter().all(|(opening, _)| opening.sill == 2.0));
+        let gaps: Vec<_> = shape.openings.iter().filter(|opening| opening.lid.is_finite()).collect();
+        assert!(!gaps.is_empty() && gaps.iter().all(|gap| gap.out == [-1, 0]), "{gaps:?}");
+        assert!(gaps.iter().all(|gap| (gap.sill - 2.2).abs() < 0.11 && (gap.lid - 2.7).abs() < 0.11), "{gaps:?}");
+        let rails = shape.openings.iter().zip(&shape.down).filter(|(o, down)| o.lid.is_infinite() && down.is_none());
+        assert!(rails.clone().count() > 100 && rails.clone().all(|(rail, _)| (rail.sill - 3.0).abs() < 0.1));
+    }
 }
