@@ -15,6 +15,7 @@ pub use wet::{MakeWet, PlacesSeen};
 use crate::{
     cinema::{Rain, Roofs, follow_roofs},
     models::SceneStatus,
+    smoke::{FLASHES, add_flashes},
 };
 use bevy::{
     asset::{AssetPath, embedded_asset, embedded_path},
@@ -71,6 +72,7 @@ impl Plugin for SurfacePlugin {
         embedded_asset!(app, "vertex.wesl");
         embedded_asset!(app, "depth.wesl");
         crate::drops::add(app);
+        add_flashes(app);
         soaked::build(app);
         app.init_resource::<Wetness>()
             .init_resource::<WetPlaces>()
@@ -150,6 +152,9 @@ pub(crate) struct Surface {
     /// How wet an object is in every spot, see [`Soaked`].
     #[texture(106, dimension = "3d")]
     soaked: Option<Handle<Image>>,
+    /// See [`FLASHES`].
+    #[storage(120, read_only)]
+    flashes: Handle<ShaderBuffer>,
 }
 
 /// Chooses the shader.
@@ -256,7 +261,7 @@ fn dress(
             let (block, rough) = (noise::LUMPS, blocks.rough.clone());
             let (places, roofs) = (places.buffer.clone(), roofs.as_ref().map(|roofs| roofs.picture()));
             let soaked = soaked.shown.as_ref().map(|shown| shown.picture.clone());
-            let extension = Surface { noise: *noise, terms, block, rough, places, roofs, soaked };
+            let extension = Surface { noise: *noise, terms, block, rough, places, roofs, soaked, flashes: FLASHES };
             surfaces.add(ExtendedMaterial { base, extension })
         });
         if look.translucent > 0.0 {

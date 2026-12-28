@@ -1,4 +1,5 @@
 import super::super::drops::drops;
+import super::super::smoke::flashes::lit_by_flashes;
 import super::thin::{aside_of_middle, covering, flatness};
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
@@ -531,6 +532,7 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
 
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr);
+    out.color += vec4(lit_by_flashes(pbr), 0.0);
     if places[1].z > 0.0 && pbr.N.y > 0.0 && pbr.material.diffuse_transmission <= 0.0 {
         let kept = roofed(in.world_position.xyz);
         if kept > 0.0 {

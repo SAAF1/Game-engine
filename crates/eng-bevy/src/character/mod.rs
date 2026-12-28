@@ -75,6 +75,7 @@ pub(crate) fn load_lamps(app: &mut App) {
 
 impl Plugin for CharacterPlugin {
     fn build(&self, app: &mut App) {
+        crate::smoke::add_flashes(app);
         embedded_asset!(app, "common.wesl");
         embedded_asset!(app, "dyes.wesl");
         embedded_asset!(app, "skin.wesl");

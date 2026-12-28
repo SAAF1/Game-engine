@@ -1,0 +1,352 @@
+//! Smoke, and the fire it comes out of. There is one system for all of it: puffs, from a tongue of flame to the last veil.
+//!
+//! Nothing is remembered between pictures. Whoever blows smoke says where, when and how, and the place, size and thinness
+//! of every puff follow from that, the wind and the time. So a moment looks the same however one got there.
+
+mod draw;
+mod flashes;
+
+pub(crate) use draw::SmokePlugin;
+pub use draw::Smoky;
+pub(crate) use flashes::{FLASHES, Flash, add_flashes};
+
+use crate::{
+    play::Trails,
+    scene::{CurrentFrame, Eye, Origin, SceneData, to_render},
+};
+use bevy::{platform::collections::HashMap, prelude::*, render::render_resource::ShaderType};
+use eng_core::DVec3;
+use eng_sim::Blown;
+use std::f32::consts::TAU;
+
+/// What any source blew out: by the name of the source, all of it. A source replaces its own list. For the same moment to
+/// look the same however one got there, the list has to hold everything of the last [`Smokes::LASTS`] seconds, also after
+/// a jump. The wind is the scene's.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct Smokes(pub HashMap<String, Vec<Blown>>);
+
+impl Smokes {
+    /// Seconds after which nothing is left of it.
+    pub const LASTS: f64 = 100.0;
+}
+
+/// Leaves smoke out, to measure what it costs.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NoSmoke(pub bool);
+
+/// One puff, as the shader has it.
+#[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
+struct Puff {
+    /// In Bevy's space.
+    place: Vec3,
+    /// Metres. Half the side of its card.
+    radius: f32,
+    /// The way that the stored picture's right side points, or zero if it only turns by `turn`.
+    along: Vec3,
+    turn: f32,
+    color: Vec3,
+    /// How much light its middle holds up: 1 lets 1/e through.
+    thick: f32,
+    /// Of the stored pictures, with the share of the next one after the point.
+    step: f32,
+    /// The last step it can go on to.
+    last: f32,
+    /// -1 mirrors the picture.
+    mirror: f32,
+    /// cd/m² of its hottest fire.
+    fire: f32,
+}
+
+/// The puffs in the picture, the farthest first, and the flashes, the strongest first.
+#[derive(Resource, Default, Clone)]
+struct Puffs {
+    puffs: Vec<Puff>,
+    flashes: Vec<Flash>,
+}
+
+/// Puffs of smoke that one source gets.
+const PUFFS: u32 = 40;
+/// Different recordings of a puff, and the steps of each.
+const KINDS: [f32; 2] = [4.0, 16.0];
+/// Steps of a puff, and of fire that turns into one, in the stored pictures.
+const STEPS: [f32; 2] = [64.0, 16.0];
+/// Colder smoke has no fire in it.
+const GLOWS: f64 = 0.3;
+/// Seconds after which air has taken smoke along.
+const TAKEN: f64 = 0.8;
+/// How fast smoke mixes with the air around it, m²/s.
+const MIXES: f64 = 0.35;
+
+/// From 0 to 1, always the same for the same numbers.
+fn random(seed: u64, i: u32, which: u32) -> f64 {
+    let mut h = seed ^ (u64::from(i) << 32 | u64::from(which)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    h = (h ^ (h >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    h = (h ^ (h >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    ((h ^ (h >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// The same however far the scene is from the middle of the world.
+fn seed(blown: &Blown) -> u64 {
+    let of = |x: f64| (x * 1000.0).round() as i64 as u64;
+    of(blown.time).wrapping_mul(0x9e37_79b9).wrapping_add(of(blown.direction.x)).wrapping_mul(0x85eb_ca6b)
+        ^ of(blown.smoke.amount)
+        ^ of(blown.velocity.y)
+}
+
+fn smooth(from: f64, to: f64, x: f64) -> f64 {
+    let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// How far the air has taken something along that came out `age` seconds ago with `velocity`.
+fn drift(velocity: DVec3, wind: DVec3, age: f64) -> DVec3 {
+    let own = TAKEN * (1.0 - (-age / TAKEN).exp());
+    velocity * own + wind * (age - own)
+}
+
+/// TRY: a number of SMOKE_TUNE, while looking for the right ones.
+fn tune(i: usize, usual: f64) -> f64 {
+    static ALL: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
+    let all = ALL.get_or_init(|| {
+        std::env::var("SMOKE_TUNE").map_or(vec![], |t| t.split(',').map(|x| x.parse().unwrap_or(f64::NAN)).collect())
+    });
+    all.get(i).copied().filter(|x| !x.is_nan()).unwrap_or(usual)
+}
+
+/// All puffs of one source, `now`.
+fn puffs(blown: &Blown, wind: DVec3, now: f64, origin: &Origin, into: &mut Vec<Puff>) {
+    let since = now - blown.time;
+    if !(0.0..Smokes::LASTS).contains(&since) {
+        return;
+    }
+    let smoke = &blown.smoke;
+    let seed = seed(blown);
+    // The side of a cube that holds all of it.
+    let whole = smoke.amount.cbrt();
+    let reach = tune(9, 1.4) * whole;
+    let color = Vec3::from(smoke.color);
+    let (side, over) = blown.direction.any_orthonormal_pair();
+    // At first one card shows the fire and what it turns into. The round puffs take over from it bit by bit.
+    let fiery = smoke.heat > GLOWS;
+    if fiery && since < 0.3 {
+        // The stored picture begins 8% from its left side.
+        let half = whole * (0.9 + 0.65 * since / (since + 0.5));
+        // The tongue shoots out far, and what is left of it is round.
+        let long = 1.0 + 0.7 * (-since / 0.12).exp();
+        let step = f64::from(STEPS[1] - 1.0) * since / (since + 0.5);
+        into.push(Puff {
+            place: to_render(
+                blown.place + blown.direction * (0.84 * half * long) + drift(blown.velocity, wind, since),
+                origin,
+            ),
+            radius: half as f32,
+            along: (blown.direction * long).as_vec3(),
+            turn: 0.0,
+            color,
+            thick: (4.0 * (1.0 - smooth(0.08, 0.3, since))) as f32,
+            step: STEPS[0] + step as f32,
+            last: STEPS[0] + STEPS[1] - 1.0,
+            mirror: if random(seed, 99, 0) < 0.5 { -1.0 } else { 1.0 },
+            fire: (16_000.0 * smoke.heat) as f32,
+        });
+    }
+    let appears = if fiery { 0.12 } else { 0.05 };
+    let count = tune(0, f64::from(PUFFS)) as u32;
+    for i in 0..count {
+        let own = |which| random(seed, i, which);
+        let age = since - smoke.lasts * own(0);
+        if age <= 0.0 {
+            continue;
+        }
+        // Most of it piles up at the front, because the front is slowed down first. The rest is the tail behind it.
+        let part = ((f64::from(i) + own(7)) / f64::from(count)).powf(tune(1, 0.62));
+        let far = reach * (0.06 + 0.94 * part) * (1.0 + 0.45 * age / (age + 2.0));
+        let passed = smoke.speed * age / far;
+        let gone = passed / (1.0 + passed);
+        // A jet widens by about a quarter of its way, and rolls up into a ball at its end.
+        let end = smooth(0.45, 0.8, part) * (1.0 - 0.5 * smooth(0.9, 1.0, part));
+        let (angle, out) = (own(1) * f64::from(TAU), own(2).sqrt());
+        let wide = 0.5 * smoke.width + (tune(2, 0.1) * far + tune(3, 0.25) * whole * end) * gone;
+        let aside = (side * angle.cos() + over * angle.sin()) * out * wide;
+        let full = whole * tune(4, 0.15) * (1.0 + 0.9 * own(3)) * (0.55 + 0.45 * smooth(0.0, 0.5, part));
+        let slowed = 0.3 * smoke.width + full * gone;
+        let radius = (slowed * slowed + 0.8 * MIXES * age).sqrt();
+        let (up, around) = (own(4) * 2.0 - 1.0, own(5) * f64::from(TAU));
+        let level = (1.0 - up * up).sqrt();
+        let wander =
+            DVec3::new(level * around.cos(), 0.6 * up, level * around.sin()) * 1.2 * (2.0 * MIXES * age).sqrt();
+        let rises = smoke.heat * (0.25 + 0.35 * own(6)) * 14.0 * (1.0 - (-age / 14.0).exp());
+        // Wind is weaker near the sea.
+        let height = (blown.place.y + rises).clamp(0.5, 20.0);
+        let wind = wind * (0.72 + 0.12 * (height / 10.0).ln() + 0.18 * own(7));
+        let mut place = blown.place + blown.direction * far * gone + aside + wander + DVec3::Y * rises;
+        place += drift(blown.velocity, wind, age);
+        let kind = (own(8) * f64::from(KINDS[0])).floor() as f32 * KINDS[1];
+        let step = f64::from(KINDS[1] - 1.0) * (tune(6, 0.25) * own(9) + (1.0 - tune(6, 0.25)) * age / (age + tune(7, 4.0)));
+        // The same smoke, spread over more air.
+        let thick = tune(5, 0.7)
+            * (0.5 + 0.5 * smooth(0.1, 0.6, part))
+            * (full / radius).powi(2)
+            * smooth(0.0, appears, age)
+            * (-age / 45.0).exp()
+            * (1.0 - smooth(0.6 * Smokes::LASTS, 0.98 * Smokes::LASTS, since));
+        into.push(Puff {
+            place: to_render(place, origin),
+            // The recordings leave room around the puff.
+            radius: (radius * tune(8, 1.5)) as f32,
+            along: Vec3::ZERO,
+            turn: (own(11) * f64::from(TAU) + (own(12) - 0.5) * 0.8 * age.sqrt()) as f32,
+            color,
+            thick: thick as f32,
+            step: kind + step as f32,
+            last: kind + KINDS[1] - 1.0,
+            mirror: if own(10) < 0.5 { -1.0 } else { 1.0 },
+            fire: 0.0,
+        });
+    }
+}
+
+/// The light of its fire, `now`.
+fn flash(blown: &Blown, now: f64, origin: &Origin) -> Option<Flash> {
+    let since = now - blown.time;
+    let heat = blown.smoke.heat;
+    if heat <= GLOWS || !(0.0..0.6).contains(&since) {
+        return None;
+    }
+    let whole = blown.smoke.amount.cbrt();
+    let now = smooth(0.0, 0.015, since) * (-since / 0.09).exp() * (1.0 - smooth(0.3, 0.6, since));
+    let candelas = 3e4 * heat * whole * whole * now;
+    Some(Flash {
+        place: to_render(blown.place + blown.direction * 0.35 * whole, origin),
+        size: (0.2 * whole) as f32,
+        candelas: Vec3::new(1.0, 0.38, 0.08) * candelas as f32,
+        spare: 0.0,
+    })
+}
+
+fn wind_over(data: Option<&SceneData>) -> DVec3 {
+    data.and_then(|data| data.sea.as_ref()?.wind.as_ref()).map_or(DVec3::ZERO, |wind| {
+        let (sin, cos) = wind.heading_deg.to_radians().sin_cos();
+        DVec3::new(sin, 0.0, -cos) * wind.wind_speed_10m
+    })
+}
+
+/// What the scenario's events blew out.
+fn gather(trails: Res<Trails>, mut smokes: ResMut<Smokes>) {
+    if trails.is_changed() {
+        let old = smokes.0.get("the scenario").map_or(0, Vec::len);
+        if old > 0 || !trails.4.is_empty() {
+            smokes.0.insert("the scenario".into(), trails.4.iter().copied().collect());
+        }
+    }
+}
+
+fn spread(
+    (smokes, without): (Res<Smokes>, Res<NoSmoke>),
+    (frame, eye, origin): (Res<CurrentFrame>, Res<Eye>, Res<Origin>),
+    data: Option<Res<SceneData>>,
+    lamps: Query<(&PointLight, &GlobalTransform)>,
+    mut all: ResMut<Puffs>,
+) {
+    if smokes.0.values().all(Vec::is_empty) || without.0 {
+        if !all.puffs.is_empty() || !all.flashes.is_empty() {
+            *all = default();
+        }
+        return;
+    }
+    let (now, wind) = (frame.0.time, wind_over(data.as_deref()));
+    let eye = to_render(eye.position, &origin);
+    let Puffs { puffs: all, flashes } = &mut *all;
+    all.clear();
+    flashes.clear();
+    for blown in smokes.0.values().flatten() {
+        puffs(blown, wind, now, &origin, all);
+        flashes.extend(flash(blown, now, &origin));
+    }
+    // Whatever burns lights smoke too. Everything else already has the light of these.
+    flashes.extend(lamps.iter().map(|(lamp, at)| Flash {
+        place: at.translation(),
+        size: lamp.radius.max(0.05),
+        candelas: Vec3::from(lamp.color.to_linear().to_f32_array_no_alpha()) * lamp.intensity / (4.0 * std::f32::consts::PI),
+        spare: 1.0,
+    }));
+    all.retain(|puff| puff.thick > 1e-3);
+    all.sort_by(|a, b| b.place.distance_squared(eye).total_cmp(&a.place.distance_squared(eye)));
+    let shows = |flash: &Flash| flash.candelas.x / (flash.place.distance_squared(eye) + 100.0);
+    flashes.sort_by(|a, b| shows(b).total_cmp(&shows(a)));
+    flashes.truncate(flashes::MOST);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+    use eng_sim::Smoke;
+
+    fn blown(time: f64, x: f64, heat: f64) -> Blown {
+        let smoke = Smoke { amount: 60.0, speed: 90.0, width: 0.3, heat, lasts: 0.05, color: [0.9; 3] };
+        Blown { time, place: DVec3::new(x, 2.0, 0.0), direction: DVec3::X, velocity: DVec3::ZERO, smoke }
+    }
+
+    fn world(all: Vec<Blown>) -> World {
+        let mut world = World::new();
+        world.insert_resource(Smokes([("test".into(), all)].into_iter().collect()));
+        world.init_resource::<NoSmoke>();
+        world.init_resource::<CurrentFrame>();
+        world.init_resource::<Eye>();
+        world.init_resource::<Origin>();
+        world.init_resource::<Puffs>();
+        world
+    }
+
+    fn at(world: &mut World, time: f64) -> Puffs {
+        world.resource_mut::<CurrentFrame>().0.time = time;
+        world.run_system_once(spread).unwrap();
+        world.resource::<Puffs>().clone()
+    }
+
+    #[test]
+    fn a_moment_looks_the_same_after_a_jump() {
+        let all = vec![blown(1.0, 0.0, 1.0), blown(1.4, 5.0, 1.0)];
+        let mut played = world(all.clone());
+        for step in 0..200 {
+            at(&mut played, f64::from(step) * 0.05);
+        }
+        at(&mut played, 60.0);
+        for time in [1.1, 2.0, 9.0] {
+            let (before, after) = (at(&mut played, time), at(&mut world(all.clone()), time));
+            assert!(!before.puffs.is_empty() && before.puffs == after.puffs && before.flashes == after.flashes);
+        }
+    }
+
+    #[test]
+    fn smoke_comes_and_goes() {
+        let mut world = world(vec![blown(1.0, 0.0, 1.0)]);
+        assert!(at(&mut world, 0.9).puffs.is_empty());
+        let (early, late) = (at(&mut world, 4.0).puffs, at(&mut world, 60.0).puffs);
+        let most = |puffs: &[Puff]| puffs.iter().map(|puff| puff.thick).fold(0.0, f32::max);
+        assert!(most(&late) > 0.0 && most(&late) < 0.1 * most(&early), "{} {}", most(&early), most(&late));
+        assert!(at(&mut world, 1.0 + Smokes::LASTS).puffs.is_empty());
+        world.resource_mut::<NoSmoke>().0 = true;
+        assert!(at(&mut world, 4.0).puffs.is_empty());
+    }
+
+    #[test]
+    fn only_fire_flashes_and_the_strongest_count() {
+        assert!(at(&mut world(vec![blown(1.0, 0.0, 0.0)]), 1.03).flashes.is_empty());
+        let mut many = world((0..40).map(|i| blown(1.0, f64::from(i) * 30.0, 1.0)).collect());
+        let flashes = at(&mut many, 1.03).flashes;
+        assert_eq!(flashes.len(), flashes::MOST);
+        assert!(flashes.iter().all(|flash| flash.place.x < 30.0 * 16.0), "the near ones");
+        assert!(at(&mut many, 2.0).flashes.is_empty());
+    }
+
+    #[test]
+    fn wind_takes_it_along() {
+        let (wind, long) = (DVec3::new(0.0, 0.0, 5.0), 40.0);
+        let moved = drift(DVec3::ZERO, wind, long);
+        assert!(moved.z > 190.0 && moved.z < 200.0, "{moved}");
+        // It leaves a moving source behind.
+        assert!(drift(wind, DVec3::ZERO, long).z < 5.0);
+    }
+}

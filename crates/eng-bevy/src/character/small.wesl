@@ -6,6 +6,7 @@ import bevy_pbr::render::{
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 };
 import bevy_pbr::render::mesh_functions::get_tag;
+import super::super::smoke::flashes::lit_by_flashes;
 import super::dyes::{Dyes, choice, dyed, is_scalp};
 
 // x: sheen of cloth.
@@ -36,6 +37,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     p.specular_occlusion *= saturate(dot(p.diffuse_occlusion, vec3(0.3333)) * 1.2);
 
     var out: FragmentOutput;
-    out.color = main_pass_post_lighting_processing(p, apply_pbr_lighting(p));
+    out.color = main_pass_post_lighting_processing(p, apply_pbr_lighting(p) + vec4(lit_by_flashes(p), 0.0));
     return out;
 }

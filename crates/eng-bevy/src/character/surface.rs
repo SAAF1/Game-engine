@@ -4,6 +4,7 @@ use super::{
     Extended,
     kinds::{AllDyes, Dyes},
 };
+use crate::smoke::FLASHES;
 use bevy::{
     asset::{AssetPath, RenderAssetUsages, embedded_path},
     image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
@@ -14,6 +15,7 @@ use bevy::{
     render::render_resource::{
         AsBindGroup, Extent3d, RenderPipelineDescriptor, SpecializedMeshPipelineError, TextureDimension, TextureFormat,
     },
+    render::storage::ShaderBuffer,
     shader::{Shader, ShaderRef},
 };
 
@@ -107,6 +109,9 @@ pub struct Skin {
     /// Of the hair that is painted on his scalp.
     #[uniform(104)]
     pub painted: Dyes,
+    /// See [`FLASHES`].
+    #[storage(120, read_only)]
+    flashes: Handle<ShaderBuffer>,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
@@ -141,6 +146,9 @@ pub struct Cloth {
     settings: Vec4,
     #[uniform(103)]
     pub dyes: Dyes,
+    /// See [`FLASHES`].
+    #[storage(120, read_only)]
+    flashes: Handle<ShaderBuffer>,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
@@ -150,6 +158,9 @@ pub struct Small {
     settings: Vec4,
     #[uniform(103)]
     pub dyes: AllDyes,
+    /// See [`FLASHES`].
+    #[storage(120, read_only)]
+    flashes: Handle<ShaderBuffer>,
 }
 
 impl MaterialExtension for Skin {
@@ -240,7 +251,7 @@ pub fn skin(
         base.clearcoat_perceptual_roughness = 0.3;
     }
     let settings = Vec4::new(sheet_mm / PORE_TILE_MM, look.pores, f32::from(high), look.sink);
-    Extended { base, extension: Skin { settings, pores, dyes, painted } }
+    Extended { base, extension: Skin { settings, pores, dyes, painted, flashes: FLASHES } }
 }
 
 pub fn eye(mut base: StandardMaterial, [u, v, radius]: [f32; 3], look: &CharacterLook, high: bool) -> Extended<Eye> {
@@ -292,7 +303,7 @@ pub fn cloth(
         base.thickness = 0.002;
     }
     let settings = Vec4::new(threads, sheen * look.fuzz, f32::from(high) * look.threads, look.wet);
-    Extended { base, extension: Cloth { settings, dyes } }
+    Extended { base, extension: Cloth { settings, dyes, flashes: FLASHES } }
 }
 
 /// The wet line along the lids: nothing but shine.
@@ -316,7 +327,10 @@ pub fn small(
         base.diffuse_transmission = thin * look.thin;
         base.thickness = 0.002;
     }
-    Extended { base, extension: Small { settings: Vec4::new(sheen * look.fuzz, 0.0, 0.0, 0.0), dyes } }
+    Extended {
+        base,
+        extension: Small { settings: Vec4::new(sheen * look.fuzz, 0.0, 0.0, 0.0), dyes, flashes: FLASHES },
+    }
 }
 
 /// A repeating picture of pores and the fine lines between them: slopes in red and green, depth in blue.

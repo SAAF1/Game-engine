@@ -566,6 +566,22 @@ fn old_names_of_events_still_load() {
 }
 
 #[test]
+fn smoke_comes_out_once_and_moves_with_its_source() {
+    let smoke = "events: [Smoke(at: 0.5, from: \"raft\", offset: (0.0, 1.5, -2.0), direction: (0.0, 0.0, -3.0), \
+                 smoke: (amount: 9.0, speed: 20.0, width: 0.2)),";
+    let mut sim = Sim::load(&edited(&[("events: [", smoke)])).unwrap();
+    let mut blown = Vec::new();
+    while sim.frame().time < 1.0 {
+        sim.step().unwrap();
+        blown.extend(sim.frame().blown.iter().copied());
+    }
+    let [one] = blown[..] else { panic!("{blown:?}") };
+    assert!((one.time - 0.5).abs() < 0.02 && (one.direction.length() - 1.0).abs() < 1e-9, "{one:?}");
+    let raft = sim.frame().objects.iter().find(|o| o.name == "raft").unwrap().value;
+    assert!(one.place.distance(raft.point_to_world(DVec3::new(0.0, 1.5, -2.0))) < 2.0, "{one:?}");
+}
+
+#[test]
 fn optional_fields_read_with_and_without_some() {
     for sea in ["\"m1.sea.ron\"", "Some(\"m1.sea.ron\")"] {
         let path = edited(&[("sea: \"m1.sea.ron\"", &format!("sea: {sea}")), ("#![enable(implicit_some)]", "")]);
