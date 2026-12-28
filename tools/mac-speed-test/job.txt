@@ -1,4 +1,4 @@
-job 81-what-each-pass-of-the-water-costs
-commit 9f8e900d3d7ff3833d7d85618035bc235f7ea852
-note This replaces job 80, which named the wrong commit; stop that one if it runs. The test now takes the passes of the loose water away one by one, and the splashes, in the middle of the big wave. The first line below is from the camera hatch. Then please run the same line once more with your copy of the scenario that lists port first, as you did in job 78, because port was the slower one. No films this time.
-scenarios/storm_loose.scenario.ron --loose --from 66 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test i
+job 82-the-big-wave-split-up
+commit 5489c509346c04286ea00254c71c863c90af39f4
+note Thank you for job 81; this is the line you offered to run. With --from, part i now plays the scene again before every line, so each one measures the same moment, about second 70. So expect some 20 seconds of nothing between lines, and please check that each line says about 70 s. There is a new last line, without the sea. It is from the camera port, where that moment took 30 ms. No films this time.
+scenarios/storm_loose.scenario.ron --loose --from 66 --camera port --quality medium --mirror --size 2560x1440 --minutes 10 --mac-test i
