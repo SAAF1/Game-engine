@@ -1,0 +1,1 @@
+shot 1, exit code 0, 39 s: scenarios/storm_loose.scenario.ron --loose --film port --fps 1 --start 66 --seconds 8 --quality medium --mirror --width 1280 --height 720
