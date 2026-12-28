@@ -3,7 +3,7 @@
 use bevy::app::AppExit;
 use clap::Parser;
 use eng_bevy::{
-    bench::{Benchmark, Costs, Part, Upscaler, begin, finished},
+    bench::{Benchmark, Costs, Part, Upscaler, begin, finished, loose},
     bench_physics,
     options::SceneOptions,
     view::{CONTROLS, ViewSettings, view},
@@ -47,7 +47,7 @@ struct Args {
     #[arg(long, default_value = "", hide_default_value = true)]
     only: String,
     /// Instead, one part of the test for a real graphics card, at `--size` and at most `--minutes` long: `a` what the
-    /// newest savings bring, `b` where the time goes, `c` shadows, `d` how much fits. Always at the highest quality. `x` needs no window.
+    /// newest savings bring, `b` where the time goes, `c` shadows, `d` how much fits. Always at the highest quality. `x` and `y` need no window.
     #[arg(long, value_enum, requires = "benchmark", conflicts_with_all = ["costs", "processor", "only"])]
     mac_test: Option<Part>,
     /// Look around with the mouse: drag to turn, scroll to zoom. Draws fewer pixels if the computer is slow.
@@ -92,6 +92,12 @@ fn main() -> AppExit {
     }
     if let Some(report) = benchmark.as_deref().filter(|_| mac_test == Some(Part::X)) {
         return without_window(report, |line| liquid::timing::measure(size, minutes, line));
+    }
+    if let Some(report) = benchmark.as_deref().filter(|_| mac_test == Some(Part::Y)) {
+        return without_window(report, |line| {
+            loose::measure(minutes, line);
+            Ok(())
+        });
     }
     // It lives as long as the program anyway.
     let part = mac_test;
