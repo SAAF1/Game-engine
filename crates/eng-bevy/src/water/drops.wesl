@@ -33,7 +33,7 @@ struct Strike {
     /// For a wave against a hull, `radius` is how far out her rail is now from where the wave struck and has drifted
     /// since, and `rail` how high above that. `push` is the same for the place in her side that was struck.
     /// Above 0, `radius` is how fast that comes in over the rail, `rail` how many seconds it falls, and `slender` for how
-    /// many it goes on. `ago` counts from when it is over the rail, and `push.x` is how many seconds it climbed before. See `Comes` in `blows.rs`: the water on deck follows the same.
+    /// many it goes on. `ago` counts from when it is over the rail, and `push.x` is how many seconds it climbed before. With `push.y` above 0 there are only drops, no sheet. See `Comes` in `blows.rs`: the water on deck follows the same.
     pours: f32,
     /// How strongly it is drawn, from 0 to 1.
     much: f32,
@@ -270,6 +270,9 @@ fn vertex(in: Vertex) -> Drop {
     let s = thrown.strikes[get_tag(in.instance_index)];
     if in.position.z < 0.0 {
         if s.pours > 0.0 {
+            if s.push.y > 0.0 {
+                return out;
+            }
             return over_rail(in.position.xy, s);
         }
         if s.size > 0.0 {
