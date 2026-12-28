@@ -241,6 +241,9 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("its beads at a third of the size", |change| {
                 change.loose = Some(LooseWater { coarser: true, ..LooseWater::drawn(true) });
             }),
+            ("without what it wets", |change| {
+                change.loose = Some(LooseWater { wets_nothing: true, ..LooseWater::drawn(true) });
+            }),
             // Each leaves out one more, so what it adds to the line before is what that pass takes.
             ("without its drops", |change| change.loose = without_passes(1)),
             ("and without its color", |change| change.loose = without_passes(2)),

@@ -4,6 +4,7 @@
 //! measurements run it without Bevy.
 
 mod card;
+mod damp;
 mod drawer;
 mod engine;
 mod field;

@@ -2,6 +2,7 @@
 //! what is guessed to lie aboard, see `held.rs`.
 
 use super::{
+    damp::Damp,
     drawer::{Around, Drawer, FAR, HALF, Look, Spares, TILES},
     hand::{Held, Step},
     handfuls::Asks,
@@ -11,6 +12,7 @@ use crate::{
     cinema::{FlatsNear, draw_haze},
     play::Trails,
     scene::{CurrentFrame, Origin, SceneCamera, SceneSet},
+    surface::Soaked,
     water::{
         Loose, Prepared, SeaTerms, Water, WaterMaterial, aboard::ship_from_render, aboard_surface::Refreshed,
         film::Soak,
@@ -52,6 +54,8 @@ pub struct LooseWater {
     pub everywhere: bool,
     /// Beads are drawn at a third of the picture's size, not at half. Only to measure.
     pub coarser: bool,
+    /// Wood and iron stay as dry as without it.
+    pub wets_nothing: bool,
     /// How many of its passes are left out, the last one first, see [`Pass`]. Only to measure.
     pub passes_less: u8,
 }
@@ -136,6 +140,7 @@ impl<T> Pictures<T> {
 struct Orders {
     all: Vec<Order>,
     scene: Option<Scene>,
+    damp: Option<Damp>,
 }
 
 #[derive(ShaderType, Clone, Copy, Debug)]
@@ -246,6 +251,7 @@ struct Shown {
 pub fn build(app: &mut App) {
     embedded_asset!(app, "lit.wesl");
     app.init_resource::<LooseWater>()
+        .init_resource::<Soaked>()
         .init_resource::<Orders>()
         .add_plugins(MaterialPlugin::<Skin>::default())
         .add_systems(Update, let_read_depth.run_if(|on: Res<LooseWater>| on.on))
@@ -291,7 +297,8 @@ fn forget(guessed: Option<ResMut<Loose>>) {
 }
 
 /// After it was switched off.
-fn hide(shown: Option<Res<Shown>>, mut visible: Query<&mut Visibility>) {
+fn hide(shown: Option<Res<Shown>>, mut visible: Query<&mut Visibility>, mut soaked: ResMut<Soaked>) {
+    *soaked = Soaked::default();
     if let Some(mut visible) = shown.and_then(|shown| visible.get_mut(shown.entity).ok()) {
         *visible = Visibility::Hidden;
     }
@@ -303,7 +310,7 @@ type Eye<'a> = (&'a Camera, &'a Transform, Option<&'a EnvironmentMapLight>, Opti
 fn show(
     mut commands: Commands,
     (on, frame, origin, trails): (Res<LooseWater>, Res<CurrentFrame>, Res<Origin>, Res<Trails>),
-    mut orders: ResMut<Orders>,
+    (mut orders, mut soaked): (ResMut<Orders>, ResMut<Soaked>),
     shown: Option<ResMut<Shown>>,
     (mut meshes, mut images, mut skins): (ResMut<Assets<Mesh>>, ResMut<Assets<Image>>, ResMut<Assets<Skin>>),
     seas: Res<Assets<WaterMaterial>>,
@@ -344,12 +351,16 @@ fn show(
     });
     let since = goes_on.map(|(_, time)| time + 0.5 * DT);
     let mut fresh = since.is_none();
+    let mut damp = orders.damp.take().filter(|damp| damp.of(&held)).unwrap_or_else(|| Damp::new(held.clone()));
     for step in kept.iter().filter(|step| since.is_none_or(|since| step.time > since)) {
         if let Some(which) = step.each.iter().position(|wave| Arc::ptr_eq(&wave.held, &held)) {
+            damp.take(&step.each[which], fresh);
             orders.all.push(Order { step: (*step).clone(), which, fresh: std::mem::take(&mut fresh) });
         }
     }
     *told = Some((held.clone(), newest.time));
+    *soaked = if on.wets_nothing { Soaked::default() } else { damp.show(box_from_render, &mut images) };
+    orders.damp = Some(damp);
 
     let spares = on.spares();
     let small = spares.small(size.max(UVec2::ONE));

@@ -1,3 +1,10 @@
-pictures first-1
-shot scenarios/storm_loose.scenario.ron --loose --film port --fps 1 --start 66 --seconds 8 --quality medium --mirror --width 1280 --height 720
-shot scenarios/storm_loose.scenario.ron --loose --film hatch --fps 1 --start 66 --seconds 8 --quality medium --mirror --width 1280 --height 720
+pictures wet-1
+shot scenarios/storm_loose.scenario.ron --loose --look assets/looks/golden-dry.look.ron --film port --fps 1 --start 69 --seconds 4 --quality medium --mirror --width 1280 --height 720
+shot scenarios/storm_loose.scenario.ron --loose --loose-wets-nothing --look assets/looks/golden-dry.look.ron --film port --fps 1 --start 69 --seconds 4 --quality medium --mirror --width 1280 --height 720
+shot scenarios/storm_loose.scenario.ron --loose --look assets/looks/golden-dry.look.ron --film port --fps 1 --start 79 --seconds 4 --quality medium --mirror --width 1280 --height 720
+shot scenarios/storm_loose.scenario.ron --loose --loose-wets-nothing --look assets/looks/golden-dry.look.ron --film port --fps 1 --start 79 --seconds 4 --quality medium --mirror --width 1280 --height 720
+shot scenarios/storm_loose.scenario.ron --loose --look assets/looks/golden-dry.look.ron --film hatch --fps 1 --start 69 --seconds 4 --quality medium --mirror --width 1280 --height 720
+shot scenarios/storm_loose.scenario.ron --loose --loose-wets-nothing --look assets/looks/golden-dry.look.ron --film hatch --fps 1 --start 69 --seconds 4 --quality medium --mirror --width 1280 --height 720
+shot scenarios/storm_loose.scenario.ron --loose --look assets/looks/golden-dry.look.ron --film hatch --fps 1 --start 79 --seconds 4 --quality medium --mirror --width 1280 --height 720
+shot scenarios/storm_loose.scenario.ron --loose --loose-wets-nothing --look assets/looks/golden-dry.look.ron --film hatch --fps 1 --start 79 --seconds 4 --quality medium --mirror --width 1280 --height 720
+shot scenarios/storm_loose.scenario.ron --loose --film starboard --fps 1 --start 79 --seconds 4 --quality medium --mirror --width 1280 --height 720

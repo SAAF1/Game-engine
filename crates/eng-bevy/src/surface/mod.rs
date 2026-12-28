@@ -5,8 +5,10 @@
 
 pub(crate) mod noise;
 mod sails;
+mod soaked;
 mod wet;
 
+pub(crate) use soaked::{News, Shown, Soaked, dry};
 pub(crate) use wet::{HowWet, WetPlaces};
 pub use wet::{MakeWet, PlacesSeen};
 
@@ -69,6 +71,7 @@ impl Plugin for SurfacePlugin {
         embedded_asset!(app, "vertex.wesl");
         embedded_asset!(app, "depth.wesl");
         crate::drops::add(app);
+        soaked::build(app);
         app.init_resource::<Wetness>()
             .init_resource::<WetPlaces>()
             .init_resource::<HowWet>()
@@ -82,7 +85,7 @@ impl Plugin for SurfacePlugin {
                 PostUpdate,
                 (wet::soak, wet::remember).chain().after(TransformSystems::Propagate).after(follow_roofs),
             )
-            .add_systems(PostUpdate, show_roofs.after(follow_roofs))
+            .add_systems(PostUpdate, (show_roofs.after(follow_roofs), show_soaked))
             .add_systems(Update, (dress, change_noise.run_if(resource_changed::<SurfaceNoise>)));
     }
 }
@@ -144,6 +147,9 @@ pub(crate) struct Surface {
     /// How high the roofs are that keep light from above off, see [`Roofs`]. One layer for each.
     #[texture(105, dimension = "2d_array", sample_type = "float", filterable = false)]
     roofs: Option<Handle<Image>>,
+    /// How wet an object is in every spot, see [`Soaked`].
+    #[texture(106, dimension = "3d")]
+    soaked: Option<Handle<Image>>,
 }
 
 /// Chooses the shader.
@@ -220,7 +226,7 @@ fn dress(
     mut surfaces: ResMut<Assets<SurfaceMaterial>>,
     (mut made, mut meshes): (ResMut<Made>, ResMut<Assets<Mesh>>),
     (noise, blocks, places, roofs): (Res<SurfaceNoise>, Res<noise::Blocks>, Res<WetPlaces>, Option<Res<Roofs>>),
-    mut status: ResMut<SceneStatus>,
+    (mut status, soaked): (ResMut<SceneStatus>, Res<Soaked>),
     mut commands: Commands,
 ) {
     let mut cloth = Vec::new();
@@ -249,7 +255,8 @@ fn dress(
             let base = StandardMaterial { diffuse_transmission: look.translucent, ..base.clone() };
             let (block, rough) = (noise::LUMPS, blocks.rough.clone());
             let (places, roofs) = (places.buffer.clone(), roofs.as_ref().map(|roofs| roofs.picture()));
-            let extension = Surface { noise: *noise, terms, block, rough, places, roofs };
+            let soaked = soaked.shown.as_ref().map(|shown| shown.picture.clone());
+            let extension = Surface { noise: *noise, terms, block, rough, places, roofs, soaked };
             surfaces.add(ExtendedMaterial { base, extension })
         });
         if look.translucent > 0.0 {
@@ -271,6 +278,18 @@ fn show_roofs(
     let Some(picture) = roofs.map(|roofs| roofs.picture()) else { return };
     if shown.replace(picture.id()) != Some(picture.id()) {
         surfaces.iter_mut().for_each(|(_, surface)| surface.extension.roofs = Some(picture.clone()));
+    }
+}
+
+/// The picture is another one when something else is wet. It stays when everything has dried.
+fn show_soaked(
+    soaked: Res<Soaked>,
+    mut surfaces: ResMut<Assets<SurfaceMaterial>>,
+    mut shown: Local<Option<AssetId<Image>>>,
+) {
+    let Some(now) = &soaked.shown else { return };
+    if shown.replace(now.picture.id()) != Some(now.picture.id()) {
+        surfaces.iter_mut().for_each(|(_, surface)| surface.extension.soaked = Some(now.picture.clone()));
     }
 }
 

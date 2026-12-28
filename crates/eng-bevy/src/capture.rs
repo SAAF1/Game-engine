@@ -60,6 +60,7 @@ pub struct CaptureSettings {
     pub mirror: bool,
     /// See [`LooseWater`].
     pub loose: bool,
+    pub loose_wets_nothing: bool,
     /// See [`DrawnShare`].
     pub share: f32,
     /// See [`SeaWork::rays`].
@@ -98,6 +99,7 @@ impl Default for CaptureSettings {
             rain: 0.0,
             mirror: false,
             loose: false,
+            loose_wets_nothing: false,
             share: 1.0,
             sea_rays: false,
             coarse_shore: false,
@@ -361,7 +363,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         .insert_resource(Wetness(settings.wetness))
         .insert_resource(Rain(settings.rain))
         .insert_resource(WaterMirror(settings.mirror))
-        .insert_resource(LooseWater::drawn(settings.loose))
+        .insert_resource(LooseWater { wets_nothing: settings.loose_wets_nothing, ..LooseWater::drawn(settings.loose) })
         .insert_resource(DrawnShare(settings.share))
         .insert_resource(settings.overhead)
         .insert_resource(settings.last_steps)

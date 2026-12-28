@@ -81,6 +81,26 @@ fn splashed(here: vec3<f32>, ragged: f32) -> f32 {
     return min(1.0 - dry, max(most, SOAKED));
 }
 
+/// See `soaked.rs`: how wet each cell of a box is, 0 to 1. Its walls count as wet as what lies beside them.
+@group(constants::MATERIAL_BIND_GROUP) @binding(106) var soaked_cells: texture_3d<f32>;
+/// Where the way into the box begins in `places`.
+const SOAKED_INTO: u32 = 596;
+/// Look this far in front of a surface, metres: the cells are coarser than what is seen.
+const BEFORE = 0.1;
+
+/// How wet running water has left this spot.
+fn soaked_here(here: vec3<f32>, normal: vec3<f32>) -> f32 {
+    if places[CELLS].w == 0.0 {
+        return 0.0;
+    }
+    let into = mat4x4(places[SOAKED_INTO], places[SOAKED_INTO + 1], places[SOAKED_INTO + 2], places[SOAKED_INTO + 3]);
+    let at = (into * vec4(here + BEFORE * normal, 1.0)).xyz;
+    if any(at <= vec3(0.0)) || any(at >= vec3(1.0)) {
+        return 0.0;
+    }
+    return textureSampleLevel(soaked_cells, block_sampler, at, 0.0).r;
+}
+
 /// See `cinema/roofs.rs`: metres that something is up over each spot of an object, along its own axes.
 @group(constants::MATERIAL_BIND_GROUP) @binding(105) var roofs: texture_2d_array<f32>;
 /// Where they begin in `places`: four columns for each.
@@ -394,10 +414,27 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
         wet = max(wet, splashed(in.world_position.xyz, 0.9 * (broad - 0.5) + 0.35 * (patches - 0.5)));
     }
     wet *= outside;
+    // Running water gets into corners and rooms too. Its edge is ragged, and on walls it is made of runs.
+    var sheen = 1.0;
+    if down < 0.0 {
+        let near = soaked_here(in.world_position.xyz, pbr.world_normal);
+        if near > 0.0 {
+            let ragged = 0.9 * (broad - 0.5) + 0.7 * (patches - 0.5) + 0.8 * steep * (run - 0.5) + 0.2 * tone;
+            let here = 0.92 * saturate(near + 3.2 * ragged * near * (1.0 - near));
+            if here > wet {
+                wet = here;
+                // The film goes first. The wood stays dark for longer.
+                sheen = smoothstep(0.3, 0.65, here);
+            }
+        }
+    }
     var mirror = 0.0;
     if max(wet, soaked) > 0.0 {
         var film = saturate(wet * 2.0 - 0.4 + (broad - 0.5) * 1.2 + (patches - 0.5) * 0.5 + tone * 0.3) * saturate(0.75 + 0.5 * up);
         film = max(film, soaked);
+        if sheen < 1.0 {
+            film = max(film, smoothstep(0.02, 0.3, wet) * 0.75);
+        }
         // Wet things keep about half their light and more of their color. Water fills the gray fibres of old wood, and the
         // brown below shows again.
         let wood = f32(terms.grain.x + terms.grain.y > 0.0) * terms.soak;
@@ -408,19 +445,19 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
         let gloss = mix(mix(0.12, 0.26, terms.soak), 0.5, fibres);
         // Water lies in the grain in long threads: here a glint, beside it a dull stretch.
         let threads = saturate(0.55 + 4.0 * (chips - 0.5)) * wood;
-        rough = mix(rough, min(rough, gloss + 0.12 * (patches - 0.5) + 0.16 * (wood - 2.0 * threads)), film);
+        rough = mix(rough, min(rough, gloss + 0.12 * (patches - 0.5) + 0.16 * (wood - 2.0 * threads)), film * sheen);
         // Water reflects half as much as the varnish-like default when looked down on.
-        pbr.material.reflectance = mix(pbr.material.reflectance, vec3(0.35), film * (1.0 - pbr.material.metallic));
+        pbr.material.reflectance = mix(pbr.material.reflectance, vec3(0.35), film * sheen * (1.0 - pbr.material.metallic));
         // No two boards lie quite level, so each shows another part of the sky.
         let lean = 0.05 * tone * (1.0 - fibres) * normalize(place[0].xyz);
-        pbr.N = normalize(mix(pbr.N, pbr.world_normal + lean, 0.6 * film * (1.0 - fibres)));
+        pbr.N = normalize(mix(pbr.N, pbr.world_normal + lean, 0.6 * film * sheen * (1.0 - fibres)));
 
         // Level floors have shallow hollows a metre or two wide. Water fills them from the seams, and high boards stand out
         // of it longest. It runs away between pebbles and into earth.
         var wettest = 0.12 * film * (1.0 - fibres);
         let level = smoothstep(0.93, 0.99, up) * (1.0 - ground) * (1.0 - fibres);
         // Seams break it, and no two boards shine alike.
-        mirror = 0.2 * film * level * (1.0 - 0.8 * corner) * (0.6 + 0.4 * fract(piece * 5.3)) * (1.0 + 0.6 * (2.0 * threads - wood));
+        mirror = 0.2 * film * sheen * level * (1.0 - 0.8 * corner) * (0.6 + 0.4 * fract(piece * 5.3)) * (1.0 + 0.6 * (2.0 * threads - wood));
         if level > 0.0 {
             // Smooth lumps, longer along the boards, so pools are round. Only what the boards do breaks their outline.
             let ground_plan = at * vec3(1.0, 0.0, 0.5) + 11.0;
