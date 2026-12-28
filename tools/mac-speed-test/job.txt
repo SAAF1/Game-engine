@@ -1,4 +1,4 @@
-job 66-four-large-ships-800-men-each
-commit 8600bbe6f066911512891a73c19d58740cfbc942
-note The larger ships float upright again (in job 61 they capsized, so that part didn't count). Preparing takes up to a minute, because a place is looked for each man first. Please look at the picture: do all four ships stand upright, with their crews on deck?
-scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --quality medium --mirror --size 2560x1440 --minutes 2 --mac-test h
+job 67-deep-water-at-the-beach-once
+commit 6fb6198fd7e9e13d43f80c67142c95ad8541fe93
+note The big try at the 6.6 ms of the water at the beach: deeper water there is colored once now. The line "all water at the beach over the ground" is the old way, so it should come out dearer by what this saves; "without the water at the beach" is what is still left. Please also say whether the picture still has the slit that shows bare ground, and in which of the two ways.
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test g
