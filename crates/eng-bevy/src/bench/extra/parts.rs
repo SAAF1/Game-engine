@@ -7,7 +7,7 @@ use crate::{bench::Part, water::SeaPiece};
 const EARLIER_LEVELS: &[f32] = &[0.9, 0.65, 0.25, f32::INFINITY];
 
 /// The first pieces that [`Part::M`] takes away.
-fn up_to(count: usize) -> u16 {
+fn up_to(count: usize) -> u32 {
     use SeaPiece::*;
     let order = [Foam, Wakes, Noise, Ripples, Hulls, Mirror, Shine, Shore, Shadows, Sky, Light, Air, Color];
     order[..count].iter().fold(0, |all, piece| all | piece.bit())
@@ -221,6 +221,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("water with foam of one age", |change| change.sea.without = SeaPiece::Ages.bit()),
             ("water without wakes", |change| change.sea.without = SeaPiece::Wakes.bit()),
             ("water without gusts and ragged foam at hulls", |change| change.sea.without = SeaPiece::Noise.bit()),
+            ("water without the finest ripples near the eye", |change| change.sea.without = SeaPiece::Finest.bit()),
             ("water that isn't left out inside ships", |change| change.sea.without = SeaPiece::Hulls.bit()),
             ("water without shine through crests", |change| change.sea.without = SeaPiece::Shine.bit()),
             ("with the whole of each wake looked at", |change| change.sea.whole_wakes = true),
