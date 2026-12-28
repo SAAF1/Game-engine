@@ -74,7 +74,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     .insert_resource(WaterMirror(scene.mirror))
     .insert_resource(scene.overhead)
     .insert_resource(scene.last_steps)
-    .insert_resource(SeaWork { rays: scene.sea_rays, ..default() })
+    .insert_resource(SeaWork { rays: scene.sea_rays, coarse_shore: scene.coarse_shore, ..default() })
     .insert_resource(RaysFirst(scene.rays_first))
     .insert_resource(match scene.share {
         Some(share) => DrawnShare(share),

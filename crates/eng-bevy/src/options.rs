@@ -41,6 +41,9 @@ pub struct SceneOptions {
     /// Follow a ray to the open sea for each pixel instead of drawing a mesh. Slow, for comparing.
     #[arg(long)]
     pub sea_rays: bool,
+    /// Where there is a shore, draw the sea on the coarse mesh, as it used to be. Slower, for comparing
+    #[arg(long)]
+    pub coarse_shore: bool,
     /// Draw the sea with those rays in the first ten pictures, as it used to be. Only eng-view has it, to compare
     #[arg(long)]
     pub rays_first: bool,

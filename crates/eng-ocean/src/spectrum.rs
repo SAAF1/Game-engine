@@ -18,6 +18,8 @@ const SWELL_GAMMA: f64 = 8.0;
 /// Spread of swell in the terms of [`spread`]. As wide as Goda's `s_max` = 75, about 9 degrees, which like
 /// [`SWELL_GAMMA`] is for swell that has come a long way.
 const SWELL_BETA: f64 = 5.6;
+/// Swell's narrow peak holds more energy than the wind's. This much of it holds as much, where [`longest`] counts.
+const SAME_HEIGHT: f64 = 0.596_056_304_566;
 /// JONSWAP waves stop growing where they reach the fully developed sea of Pierson and Moskowitz (1964):
 /// 22 * X^(-1/3) = 0.855, with X = g * fetch / speed².
 const LONGEST_FETCH: f64 = 17_036.0;
@@ -27,9 +29,9 @@ pub(crate) const SAFE_SQUEEZE: f64 = 1.0 / 49.0;
 impl WindSea {
     pub(crate) fn validate(&self) -> Result<(), OceanError> {
         let invalid = |message: String| Err(OceanError::Invalid(message));
-        let Self { wind_speed_10m: speed, heading_deg, fetch, sharpness, seed: _, ref swell } = *self;
+        let Self { wind_speed_10m: speed, heading_deg, fetch, sharpness, rows, seed: _, ref swell } = *self;
         let trains = swell.iter().flat_map(|s| [s.height, s.period, s.heading_deg]);
-        if ![speed, heading_deg, fetch, sharpness].into_iter().chain(trains).all(f64::is_finite) {
+        if ![speed, heading_deg, fetch, sharpness, rows].into_iter().chain(trains).all(f64::is_finite) {
             return invalid("wind: every value must be a finite number".into());
         }
         if !(1.0..=40.0).contains(&speed) {
@@ -48,6 +50,9 @@ impl WindSea {
         }
         if !(0.0..=1.0).contains(&sharpness) {
             return invalid(format!("wind: sharpness must be from 0 to 1, not {sharpness}"));
+        }
+        if !(0.0..=1.0).contains(&rows) {
+            return invalid(format!("wind: rows must be from 0 to 1, not {rows}"));
         }
         if swell.len() > 2 {
             return invalid(format!("wind: at most 2 swells, not {}", swell.len()));
@@ -84,7 +89,14 @@ impl WindSea {
     /// Energy at an angular frequency, m² per rad/s (Hasselmann et al. 1973, JONSWAP).
     pub fn energy(&self, omega: f64) -> f64 {
         let alpha = 0.076 * libm::pow(self.wind_speed_10m * self.wind_speed_10m / (self.fetch * GRAVITY), 0.22);
-        alpha * GRAVITY * GRAVITY * jonswap_shape(omega, self.peak(), WIND_GAMMA)
+        let peak = self.peak();
+        let measured = jonswap_shape(omega, peak, WIND_GAMMA);
+        let rows = self.rows * longest(omega / peak);
+        let shape = match rows > 0.0 {
+            true => measured + rows * (SAME_HEIGHT * jonswap_shape(omega, peak, SWELL_GAMMA) - measured),
+            false => measured,
+        };
+        alpha * GRAVITY * GRAVITY * shape
     }
 
     /// The waves that physics and pictures share, longest first within each part: wind sea, then swells.
@@ -115,11 +127,17 @@ impl WindSea {
         let omega = (GRAVITY * k).sqrt();
         let heading = self.heading_deg.to_radians();
         let (wx, wz) = (libm::sin(heading), -libm::cos(heading));
-        let beta = spread(omega / self.peak());
+        let beta = self.spread(omega / self.peak());
         let sech = 1.0 / libm::cosh(beta * libm::atan2(wx * kz - wz * kx, wx * kx + wz * kz));
         let directions = beta / 2.0 * sech * sech / libm::tanh(beta * PI);
         // From energy per rad/s to energy per area of wave vectors.
         self.energy(omega) * directions * 0.5 * (GRAVITY / k).sqrt() / k
+    }
+
+    /// [`spread`], and closer the more the waves stand in rows.
+    fn spread(&self, ratio: f64) -> f64 {
+        let measured = spread(ratio);
+        measured + self.rows * longest(ratio) * (SWELL_BETA - measured)
     }
 
     fn wind_waves(&self, omegas: std::ops::Range<f64>, count: usize, steepness: f64) -> Vec<Wave> {
@@ -131,10 +149,17 @@ impl WindSea {
         (cells(|w| self.energy(w), omegas, count).iter().enumerate())
             .map(|(n, cell)| {
                 let omega = cell.at(0.5);
-                cell.wave(n, 1.0, spread(omega / peak), self.heading_deg, steepness, &mut random)
+                cell.wave(n, 1.0, self.spread(omega / peak), self.heading_deg, steepness, &mut random)
             })
             .collect()
     }
+}
+
+/// Which waves [`WindSea::rows`] gathers, by their frequency relative to the peak: all from 0.7 times the main
+/// length up, none under 0.31 times.
+fn longest(ratio: f64) -> f64 {
+    let part = ((1.8 - ratio) / 0.6).clamp(0.0, 1.0);
+    part * part * (3.0 - 2.0 * part)
 }
 
 /// JONSWAP without its overall strength.
@@ -253,7 +278,7 @@ mod tests {
     use super::*;
 
     fn wind(wind_speed_10m: f64, fetch: f64) -> WindSea {
-        WindSea { wind_speed_10m, heading_deg: 0.0, fetch, seed: 1, sharpness: 0.0, swell: Vec::new() }
+        WindSea { wind_speed_10m, heading_deg: 0.0, fetch, seed: 1, sharpness: 0.0, rows: 0.0, swell: Vec::new() }
     }
 
     fn close(got: f64, wanted: f64) {

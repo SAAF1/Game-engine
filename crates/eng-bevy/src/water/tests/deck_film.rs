@@ -1,6 +1,6 @@
 //! The film of water on deck, drawn on a board in the air.
 
-use super::super::aboard::{FoamPattern, WetFilm, WetFilms, Wetted, dripping};
+use super::super::aboard::{WetFilm, WetFilms, Wetted, dripping};
 use super::*;
 use bevy::render::storage::ShaderBuffer;
 
@@ -27,9 +27,9 @@ fn a_wet_deck_behind_something_can_be_drawn() {
     let bare = studio.photograph();
 
     let world = studio.app.world_mut();
-    let (foam, wetted) = (FoamPattern(world.resource::<FoamPattern>().0.clone()), world.resource::<Wetted>().clone());
+    let wetted = world.resource::<Wetted>().clone();
     let film = world.resource_scope(|world, mut films: Mut<Assets<WetFilm>>| {
-        world.resource_mut::<WetFilms>().get_or_add("board", &mut films, &wetted, &foam)
+        world.resource_mut::<WetFilms>().get_or_add("board", &mut films, &wetted)
     });
     let mesh = world.resource_mut::<Assets<Mesh>>().add(Rectangle::new(8.0, 8.0));
     let tilted = Transform::from_xyz(0.0, 12.0, -12.0).with_rotation(Quat::from_rotation_x(-0.8));

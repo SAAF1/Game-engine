@@ -1,7 +1,7 @@
 //! Water that came aboard leaves through the scuppers, holes in a ship's side at the height of her deck. The streams
 //! are drawn with the other thrown water, by `drops.wesl`.
 //!
-//! Nothing is remembered: how much runs out follows from the water that runs over the deck now, see `aboard.rs`.
+//! Nothing is remembered: how much runs out is what leaves the loose water at each hole now, see `held.rs`.
 
 use bevy::{math::DVec2, prelude::*};
 use eng_assets::MaskMesh;
@@ -12,8 +12,8 @@ use eng_ocean::WaterSurface;
 const APART: f64 = 2.4;
 /// Planks are about as thick, metres.
 const PLANKS: f64 = 0.18;
-/// Water runs down the deck this fast before a hole takes all of it, m/s.
-const FULL: f64 = 0.7;
+/// What runs out of a hole that is full, m³/s.
+const FULL: f64 = 0.05;
 
 /// A hole in a ship's side, in her own space.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -22,7 +22,7 @@ pub struct Hole {
     /// 1 to starboard and -1 to port.
     pub side: f64,
     /// How far she gets wider below it, metres.
-    bulges: f64,
+    pub bulges: f64,
 }
 
 /// Water that runs out of a hole now.
@@ -45,7 +45,7 @@ pub struct Spout {
 pub struct Spouts(pub Vec<Spout>);
 
 /// How far a hull reaches to `side` at some height, metres from her middle.
-fn reaches(mask: &MaskMesh, y: f64, z: f64, side: f64) -> Option<f64> {
+pub fn reaches(mask: &MaskMesh, y: f64, z: f64, side: f64) -> Option<f64> {
     let p = DVec2::new(y, z);
     let mut far: Option<f64> = None;
     for triangle in &mask.triangles {
@@ -84,19 +84,16 @@ pub fn holes(mask: &MaskMesh, low: Vec3, high: Vec3, water: f64, floor: impl Fn(
     found
 }
 
-/// What runs out of `hole`. `stands` is how much water there is on deck beside it, `runs` how fast it runs down her deck
-/// as she lies now, and `moves` how she moves, as speed and turning.
+/// What runs out of `hole`: `flow` in m³/s. `moves` is how she moves, as speed and turning.
 pub fn spout(
     hole: &Hole,
     pose: &Pose,
     moves: [DVec3; 2],
-    stands: f64,
-    runs: DVec2,
+    flow: f64,
     ocean: &dyn WaterSurface,
     time: f64,
 ) -> Option<Spout> {
-    // `stands` knows how she rolled. What is left on the high side is only a film.
-    let much = stands * ((runs.x * hole.side + 0.6 * FULL) / FULL).clamp(0.0, 1.0);
+    let much = (flow / FULL).clamp(0.0, 1.0);
     if much < 0.04 {
         return None;
     }
@@ -153,19 +150,16 @@ mod tests {
     }
 
     #[test]
-    fn water_leaves_at_the_low_side_and_only_above_the_sea() {
+    fn water_leaves_where_some_runs_out_and_only_above_the_sea() {
         let sea = FlatWater::default();
-        let out = |hole: &Hole, height: f64, stands: f64| {
+        let out = |height: f64, flow: f64| {
             let lies = Pose { position: DVec3::Y * height, rotation: DQuat::IDENTITY };
-            // To starboard.
-            spout(hole, &lies, [DVec3::ZERO; 2], stands, DVec2::X, &sea, 0.0)
+            spout(&found()[0], &lies, [DVec3::ZERO; 2], flow, &sea, 0.0)
         };
-        let [starboard, port] = [0, 1].map(|i| found()[i]);
-        assert_eq!((starboard.side, port.side), (1.0, -1.0));
-        let runs = out(&starboard, 1.0, 0.8).unwrap();
+        assert_eq!([0, 1].map(|i| found()[i].side), [1.0, -1.0]);
+        let runs = out(1.0, 0.8 * FULL).unwrap();
         assert!(runs.much > 0.7 && runs.outward.x > 0.99 && (runs.falls - 2.03).abs() < 1e-6, "{runs:?}");
-        assert_eq!(out(&port, 1.0, 0.8), None);
-        assert_eq!(out(&starboard, 1.0, 0.0), None);
-        assert_eq!(out(&starboard, -1.0, 0.8), None);
+        assert_eq!(out(1.0, 0.0), None);
+        assert_eq!(out(-1.0, 0.8 * FULL), None);
     }
 }

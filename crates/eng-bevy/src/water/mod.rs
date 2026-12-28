@@ -1,12 +1,15 @@
 //! The ocean's picture: the simulation's waves, drawn, and kept out of ships.
 
 mod aboard;
+mod aboard_surface;
 mod blows;
 mod breaker;
 mod chop;
 mod corners;
 mod film;
+mod floors;
 mod grid;
+mod held;
 mod hulls;
 mod kept;
 pub mod mirror;
@@ -72,6 +75,7 @@ use view_grid::{GridTerms, Spacings, TOO_ROUGH, ViewGrid};
 use wake::WakeTerm;
 
 pub use blows::Moments;
+pub use held::{Below, Down, Loose};
 pub use pools::{Pour, Poured};
 pub use splash::{NoSplashes, Toss, Tossed};
 
@@ -137,10 +141,13 @@ pub struct SeaWork {
     /// On the mesh, triangles give the water its color, instead of one look at what the depth prepass found, see [`once`].
     /// Many are about a pixel big, so most pixels are then worked out several times.
     pub color_on_mesh: bool,
+    /// Where something fixed stands in the sea and makes a shore, the coarse mesh is drawn, with a finer patch around
+    /// each ship. Every corner adds up all waves, and all of the sea is worked out as if the ground could show through.
+    pub coarse_shore: bool,
     /// Every pixel near a wake looks at the whole of it, instead of only at the pieces that matter there.
     pub whole_wakes: bool,
     /// What isn't worked out for the water's pixels, as bits of [`SeaPiece`].
-    pub without: u16,
+    pub without: u32,
 }
 
 /// What makes up the color of a pixel of water, to measure each by itself.
@@ -176,15 +183,17 @@ pub enum SeaPiece {
     Far,
     /// Torn lace behind crests and grey streaks along the wind. Without them all foam of the open sea is of one age.
     Ages,
+    /// The shortest ripples, only near the eye.
+    Finest,
 }
 
 impl SeaPiece {
-    pub const fn bit(self) -> u16 {
-        1 << self as u16
+    pub const fn bit(self) -> u32 {
+        1 << self as u32
     }
 
     /// Their names in the shader. `None` for what Bevy's own shader does.
-    const NAMES: [(Self, &str); 12] = [
+    const NAMES: [(Self, &str); 13] = [
         (Self::Hulls, "SEA_NO_HULLS"),
         (Self::Wakes, "SEA_NO_WAKES"),
         (Self::Ripples, "SEA_NO_RIPPLES"),
@@ -197,6 +206,7 @@ impl SeaPiece {
         (Self::Light, "SEA_NO_LIGHT"),
         (Self::Shore, "SEA_NO_SHORE"),
         (Self::Color, "SEA_FLAT"),
+        (Self::Finest, "SEA_NO_FINEST"),
     ];
     /// The same for the mesh's corners.
     const CORNERS: [(Self, &str); 2] = [(Self::Depth, "SEA_NO_DEPTH"), (Self::Far, "SEA_NO_FAR")];
@@ -207,8 +217,10 @@ impl SeaPiece {
 /// What is drawn over other things. Each is a mesh of its own.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Overlay {
-    /// Water that runs down planks.
+    /// Water that runs down planks outside, near the sea.
     Film,
+    /// Water that came aboard. Whatever draws it carries this, so that its cost can be measured.
+    Aboard,
     Spray,
 }
 
@@ -231,9 +243,10 @@ struct WaterMaterial {
     traced_twice: bool,
     added_up_per_pixel: bool,
     without_second_look: bool,
-    without: u16,
+    without: u32,
     corners: bool,
-    /// See [`once`]. Of the two parts, this one is only drawn into the depth prepass.
+    /// See [`once`]. Of the two parts, this one is only drawn into the depth prepass, except where the ground shows
+    /// through.
     only_depth: bool,
     /// And this one only after it.
     from_depth: bool,
@@ -317,7 +330,7 @@ fn fit_mirror(
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct WaterKey {
     /// See [`SeaPiece`].
-    without: u16,
+    without: u32,
     /// Without `discard`.
     keep_every_pixel: bool,
     traced_twice: bool,
@@ -332,6 +345,8 @@ struct WaterKey {
     from_depth: bool,
     /// Only where there is a shore is water see-through.
     shore: bool,
+    /// Everything else is already drawn.
+    only_shore: bool,
 }
 
 impl From<&WaterMaterial> for WaterKey {
@@ -346,7 +361,8 @@ impl From<&WaterMaterial> for WaterKey {
             corners: material.corners && !material.from_depth,
             from_depth: material.from_depth,
             // Blending would mix up what the checks measure.
-            shore: material.sea.shore.exists() && material.sea.show_depth == 0,
+            shore: material.sea.shore.exists() && material.sea.show_depth == 0 && !material.from_depth,
+            only_shore: material.sea.shore.exists() && material.only_depth && !material.from_depth,
         }
     }
 }
@@ -378,7 +394,7 @@ struct SeaTerms {
     /// See `drops.wesl`.
     rain: f32,
     steepest: f32,
-    /// Whether [`Swell::ripples`] exist. A light wind has them, but no waves that move ships.
+    /// 0 without [`Swell::ripples`]. A light wind has them, but no waves that move ships. 2 also draws the finest near the eye.
     windy: u32,
     /// Turns metres into points on the foam pattern's larger copy, row by row, see [`foam_grid`].
     foam_grid: Vec4,
@@ -426,7 +442,8 @@ impl Material for WaterMaterial {
     }
     fn alpha_mode(&self) -> AlphaMode {
         // Tells Bevy that the shader leaves pixels out. The number isn't used.
-        if self.keep_every_pixel { AlphaMode::Opaque } else { AlphaMode::Mask(0.5) }
+        // What the depth prepass found has to be there before see-through water is drawn over it.
+        if self.keep_every_pixel || self.from_depth { AlphaMode::Opaque } else { AlphaMode::Mask(0.5) }
     }
     fn specialize(
         _: &MaterialPipeline,
@@ -483,12 +500,18 @@ impl Material for WaterMaterial {
             };
             target.blend = Some(BlendState { alpha, ..BlendState::PREMULTIPLIED_ALPHA_BLENDING });
         }
-        let WaterKey { traced, grid, corners, from_depth, .. } = key.bind_group_data;
-        if from_depth && !descriptor.label.as_ref().is_some_and(|label| label.contains("prepass")) {
+        let WaterKey { traced, grid, corners, from_depth, only_shore, .. } = key.bind_group_data;
+        let colored = !descriptor.label.as_ref().is_some_and(|label| label.contains("prepass"));
+        if from_depth && colored {
             once::over_everything(descriptor);
         }
-        let ways =
-            [("TRACED", traced && !from_depth), ("GRID", grid), ("CORNERS", corners), ("FROM_DEPTH", from_depth)];
+        let ways = [
+            ("TRACED", traced && !from_depth),
+            ("GRID", grid),
+            ("CORNERS", corners),
+            ("FROM_DEPTH", from_depth),
+            ("ONLY_SHORE", only_shore && colored),
+        ];
         for (name, _) in ways.iter().filter(|(_, wanted)| *wanted) {
             descriptor.vertex.shader_defs.push((*name).into());
             if let Some(fragment) = &mut descriptor.fragment {
@@ -615,6 +638,7 @@ impl Plugin for WaterPlugin {
                 update
                     .after(film::Soak)
                     .after(splash::Throw)
+                    .in_set(aboard_surface::Refreshed)
                     .in_set(SceneSet::Draw)
                     .run_if(resource_exists::<Prepared>),
             );
@@ -747,7 +771,6 @@ fn spawn(
             None,
         ),
     });
-    commands.insert_resource(aboard::FoamPattern(lace.clone()));
     let sea = materials.get(&material).expect("just added").sea.clone();
     commands.spawn(spray::spray(&mut meshes, &mut sprays, sea, interiors, lace));
     let (sea, patch) = (meshes.add(grid::sea_mesh()), meshes.add(grid::patch_mesh()));
@@ -862,30 +885,34 @@ fn update(
 ) {
     let before = last.replace(frame.0.time).unwrap_or(frame.0.time);
     let Some((place, lens, camera, knows_water, msaa)) = camera.iter().next() else { return };
-    let view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
+    let mut view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
     let mut terms = sea_terms(&prepared, &frame, &origin, before, &trails, *checks, &view, Some(&frustum));
+    let shore_in_view = terms.shore.in_view(view.sea_level, &frustum);
+    if shore_in_view {
+        view.shore_waves = terms.shore.highest();
+    }
     if work.whole_wakes {
         terms.wakes.iter_mut().for_each(WakeTerm::forget_order);
     }
     let windy = prepared.swell.ripples.is_some();
-    // The shore's waves are drawn on the mesh, which the points don't know about. Only the light reads them there.
+    // The points don't know the shore's waves, so no ray finds those. The mesh of `corners` adds them.
     let open = windy && prepared.floor.is_none();
-    let traced = if open { work.rays } else { terms.pixel > 0.0 };
+    let fine = open || (windy && !work.coarse_shore);
+    let traced = if fine { open && work.rays } else { terms.pixel > 0.0 };
     // The sky's light arrives after a few pictures and needs another version of the spyglass's shader. A wind's sea
     // doesn't use that shader, except to compare.
-    let rays_wanted = prepared.swell.traceable || (open && (work.rays || rays_first.0));
+    let rays_wanted = (!fine && prepared.swell.traceable) || (open && (work.rays || rays_first.0));
     let early = drawn.pictures < SPYGLASS_FIRST && rays_wanted;
     drawn.pictures += early as u32;
     let first = early && rays_first.0;
     terms.pixel = if traced || first { view.pixel } else { 0.0 };
     let meshed = !(open && work.rays);
-    // The shore's own waves need the other mesh.
-    let cornered = open && terms.pixel == 0.0 && !work.added_up_per_pixel;
+    let cornered = fine && terms.pixel == 0.0 && !work.added_up_per_pixel;
     // The prepass of the normals says what is water. Whatever asks for it here asks for the depth too.
     let once_each =
         knows_water && *msaa == Msaa::Off && !work.color_on_mesh && work.without & SeaPiece::Depth.bit() == 0;
-    let from_depth = once_each && open && !work.added_up_per_pixel && !work.rays && (cornered || first);
+    let from_depth = once_each && fine && !work.added_up_per_pixel && !work.rays && (cornered || first);
     let kind = match () {
         _ if first => told.0,
         _ if terms.pixel > 0.0 => "a ray for each pixel",
@@ -932,6 +959,9 @@ fn update(
     let quality = look.map(|look| look.quality).unwrap_or_default();
     if terms.shore.exists() && terms.pixel == 0.0 {
         terms.shore.curls = breaker::reach(quality);
+    }
+    if terms.windy != 0 && quality == crate::look::Quality::Low {
+        terms.windy = 1;
     }
     (terms.bursts, terms.bows) = (bursts.bursts, bursts.bows);
     (terms.marks, terms.mark_count) = (marks.0, marks.1);
@@ -989,7 +1019,7 @@ fn update(
     let shore = &terms.shore;
     for (entity, water, square, mut visibility, material, mut mesh) in &mut water {
         if water.0 == 0 {
-            once.depth = only_depth.then_some(entity);
+            once.depth = (only_depth && !shore_in_view).then_some(entity);
             let corners = &view_grid.place.corners;
             let wanted = if cornered { sea_meshes.corners(corners, &mut meshes) } else { sea_meshes.rings.clone() };
             mesh.set_if_neq(Mesh3d(wanted));
@@ -1133,7 +1163,7 @@ fn sea_terms(
         time: (t % 3600.0) as f32,
         rain: 0.0,
         steepest: swell.steepest,
-        windy: swell.ripples.is_some() as u32,
+        windy: 2 * swell.ripples.is_some() as u32,
         foam_grid: foam_grid(swell.ripples.as_ref().map(|r| r.heading)),
         wakes,
         shore: prepared.floor.as_ref().map(|(floor, first)| floor.term(*first, swell, origin, t)).unwrap_or_default(),

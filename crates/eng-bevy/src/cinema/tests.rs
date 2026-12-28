@@ -820,7 +820,9 @@ fn fewer_last_steps_change_nothing() {
 #[test]
 fn water_and_smoothing_mean_the_same_alpha() {
     assert!(include_str!("smooth.wesl").contains("const RESTLESS: f32 = 2.0;"));
-    assert!(include_str!("../water/water.wesl").contains("picture.color.a = select(1.0, 2.0, view.mip_bias < 0.0"));
+    let water = include_str!("../water/water.wesl");
+    assert!(water.contains("return select(1.0, 2.0, view.mip_bias < 0.0"));
+    assert!(water.contains("picture.color.a = solid("));
 }
 
 #[test]

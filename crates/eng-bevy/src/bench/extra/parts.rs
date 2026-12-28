@@ -7,7 +7,7 @@ use crate::{bench::Part, water::SeaPiece};
 const EARLIER_LEVELS: &[f32] = &[0.9, 0.65, 0.25, f32::INFINITY];
 
 /// The first pieces that [`Part::M`] takes away.
-fn up_to(count: usize) -> u16 {
+fn up_to(count: usize) -> u32 {
     use SeaPiece::*;
     let order = [Foam, Wakes, Noise, Ripples, Hulls, Mirror, Shine, Shore, Shadows, Sky, Light, Air, Color];
     order[..count].iter().fold(0, |all, piece| all | piece.bit())
@@ -154,6 +154,13 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("one shadow sample a pixel, not eight", |change| change.one_shadow_sample = true),
             ("without sky light", |change| change.without.sky_light = true),
         ],
+        Part::U => vec![
+            ("without water on deck", |change| change.without_overlay = Some(Overlay::Aboard)),
+            ("without the wet film on hulls", |change| change.without_overlay = Some(Overlay::Film)),
+            ("without spray", |change| change.without_overlay = Some(Overlay::Spray)),
+            ("water without wakes", |change| change.sea.without = SeaPiece::Wakes.bit()),
+            ("water without foam's pattern", |change| change.sea.without = SeaPiece::Foam.bit()),
+        ],
         Part::N | Part::W | Part::V => vec![
             ("without rain", |change| change.without.rain = true),
             ("without what wet things mirror", |change| change.without.wet_mirror = true),
@@ -196,6 +203,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
         ],
         Part::O => vec![
             ("a color for every triangle of the sea", |change| change.sea.color_on_mesh = true),
+            ("the coarse mesh at a shore", |change| change.sea.coarse_shore = true),
             ("not in the depth pass", |change| change.sea.without = SeaPiece::Depth.bit()),
             ("nothing beyond 1.5 km", |change| change.sea.without = SeaPiece::Far.bit()),
             ("without holes", |change| change.sea_keeps_pixels = true),
@@ -215,6 +223,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("water with foam of one age", |change| change.sea.without = SeaPiece::Ages.bit()),
             ("water without wakes", |change| change.sea.without = SeaPiece::Wakes.bit()),
             ("water without gusts and ragged foam at hulls", |change| change.sea.without = SeaPiece::Noise.bit()),
+            ("water without the finest ripples near the eye", |change| change.sea.without = SeaPiece::Finest.bit()),
             ("water that isn't left out inside ships", |change| change.sea.without = SeaPiece::Hulls.bit()),
             ("water without shine through crests", |change| change.sea.without = SeaPiece::Shine.bit()),
             ("with the whole of each wake looked at", |change| change.sea.whole_wakes = true),

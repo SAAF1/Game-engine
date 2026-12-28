@@ -16,6 +16,7 @@ use crate::{
     look::{Look, Quality},
     play::{Splashed, Trails},
     scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render},
+    surface::noise::LUMPS,
 };
 use bevy::{
     asset::{AssetPath, RenderAssetUsages, embedded_asset, embedded_path, uuid_handle},
@@ -41,11 +42,9 @@ pub const MARKS: usize = 24;
 /// Clusters of drops in the largest splash.
 const CARDS: u32 = 1600;
 /// Squares of the sheet that breaks into them, along the hull or around the pit, and up.
-const SHEET: UVec2 = UVec2::new(72, 14);
+const SHEET: UVec2 = UVec2::new(72, 28);
 /// Seconds for which a wave that hit a hull goes on throwing water up. The same number is in the shader.
 const SLAP: f64 = 0.6;
-/// How high a rail stands above the floor behind it, metres.
-const BULWARK: f64 = 1.1;
 /// What is smaller is lost among the ripples, metres.
 const SMALLEST: f64 = 0.08;
 
@@ -109,7 +108,8 @@ struct Strike {
     /// How far its rail is above the water.
     rail: f32,
     /// Above 0 if the sea came over that rail: how deep it then falls, to where people stand. Below 0 if water runs out
-    /// of a hole in the side instead: how deep it falls into the sea, times -1.
+    /// of a hole in the side instead: how deep it falls into the sea, times -1. The shader says what the other numbers then
+    /// are.
     pours: f32,
     /// From 0 to 1. Those there is hardly room for are faint, so that none vanishes when a stronger one comes.
     much: f32,
@@ -150,6 +150,10 @@ struct DropsMaterial {
     #[texture(1)]
     #[sampler(2)]
     clusters: Handle<Image>,
+    /// See `lumps.wesl`.
+    #[texture(101, dimension = "3d")]
+    #[sampler(102)]
+    lumps: Handle<Image>,
 }
 
 impl Material for DropsMaterial {
@@ -239,7 +243,7 @@ fn spawn(
     }
     let thrown = Thrown { wind: wind_over(&data), cards: CARDS as f32, ..default() };
     images.insert(&CLUSTERS, clusters()).expect("no other picture has this number");
-    let material = materials.add(DropsMaterial { thrown, clusters: CLUSTERS });
+    let material = materials.add(DropsMaterial { thrown, clusters: CLUSTERS, lumps: LUMPS });
     let corners = (0..CARDS).flat_map(|card| {
         [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[x, y]| Vec3::new(x, y, card as f32))
     });
@@ -365,10 +369,7 @@ fn strike(at: &Splashed, now: f64, origin: &Origin) -> Option<Strike> {
 fn slap(blow: &Blow, now: f64, origin: &Origin) -> Option<Strike> {
     let ago = now - blow.time;
     let (fastest, height) = (blow.fastest(), blow.height());
-    if blow.over > 0.0 {
-        return pour(blow, ago, origin);
-    }
-    if ago < 0.0 || ago > (SLAP + 1.7 * 2.0 * fastest / GRAVITY).min(blows::FLIGHT) {
+    if blow.over > 0.0 || ago < 0.0 || ago > (SLAP + 1.7 * 2.0 * fastest / GRAVITY).min(blows::FLIGHT) {
         return None;
     }
     Some(Strike {
@@ -415,25 +416,29 @@ fn toss(toss: &Toss, now: f64, origin: &Origin) -> Option<Strike> {
     })
 }
 
-/// The top of a wave falls over the rail.
-fn pour(blow: &Blow, ago: f64, origin: &Origin) -> Option<Strike> {
-    let pours = blow.over + BULWARK;
-    let height = 0.25 + 0.7 * blow.over.min(2.0);
-    let falls = (2.0 * height / GRAVITY).sqrt() + (2.0 * (height + pours) / GRAVITY).sqrt();
-    if !(0.0..SLAP + falls).contains(&ago) {
+/// The body of a wave comes over the rail. It stays with the ship from there on, wherever she is by then.
+fn pour(blow: &Blow, wind: DVec2, ship: &Pose, now: f64, origin: &Origin) -> Option<Strike> {
+    let comes = blow.comes(wind)?;
+    let ago = now - blow.time - comes.after;
+    if !(-comes.after..comes.lasts + 1.6 * comes.flight).contains(&ago) {
         return None;
     }
+    let (edge, much) = (blow.edge(), comes.much);
+    let outward = ship.rotation * DVec3::new(blow.faces.x, 0.0, blow.faces.y);
     Some(Strike {
-        place: to_render(blow.place, origin),
-        size: (0.6 + 0.6 * blow.over.min(2.0)) as f32,
-        water: blow.velocity.with_y(0.0).as_vec3(),
+        place: to_render(ship.point_to_world(DVec3::new(edge.x, blow.stood + blow.rail.max(0.0), edge.y)), origin),
+        size: (0.8 + 0.7 * much) as f32,
         ago: ago as f32,
+        radius: comes.inward as f32,
         seed: blow.seed.rem_euclid(4093.0) as f32,
-        height: height as f32,
-        share: (0.12 + 0.5 * blow.over).min(0.5) as f32,
-        half: blow.half as f32,
-        outward: blow.outward.as_vec2(),
-        pours: pours as f32,
+        slender: comes.lasts as f32,
+        height: (comes.upward.powi(2) / (2.0 * GRAVITY)) as f32,
+        share: (0.35 + 0.8 * much).min(0.9) as f32,
+        half: comes.half as f32,
+        outward: DVec2::new(outward.x, outward.z).normalize_or(blow.outward).as_vec2(),
+        push: Vec2::new(comes.after as f32, 0.0),
+        rail: comes.flight as f32,
+        pours: comes.falls as f32,
         much: 1.0,
         grows: 1.0,
         ..default()
@@ -526,12 +531,19 @@ fn throw(
         .chain(
             blows.0.iter().flat_map(|(_, blows)| blows).filter(|_| !off.0).filter_map(|blow| slap(blow, now, &origin)),
         )
+        .chain(blows.0.iter().filter(|_| !off.0).flat_map(|(ship, blows)| {
+            let ship = frame.0.objects.iter().find(|object| object.name == *ship).map(|object| object.value);
+            let one = |blow| ship.and_then(|ship| pour(blow, wind.as_dvec2(), &ship, now, &origin));
+            blows.iter().filter_map(one).collect::<Vec<_>>()
+        }))
         .chain(tossed.0.values().flatten().filter(|_| !off.0).filter_map(|at| toss(at, now, &origin)))
         .chain(spouts.0.iter().filter(|_| !off.0).map(|spout| drain(spout, now, &origin)))
         .collect();
     let looks = |size: f32, place: Vec3| size / place.distance(eye.translation).max(1.0);
     // A stream from a hole has no beginning.
-    let shows = |s: &Strike| looks(s.size, s.place) * if s.pours < 0.0 { 1.0 } else { arrives(s.ago) };
+    // What comes over a rail is under way before it is there.
+    let begun = |s: &Strike| s.ago + if s.pours > 0.0 { s.push.x } else { 0.0 };
+    let shows = |s: &Strike| looks(s.size, s.place) * if s.pours < 0.0 { 1.0 } else { arrives(begun(s)) };
     thrown.sort_by(|a, b| shows(b).total_cmp(&shows(a)));
     let room = room_for(&thrown.iter().map(shows).collect::<Vec<_>>(), STRIKES);
     thrown.truncate(STRIKES);
@@ -743,29 +755,36 @@ mod tests {
 
     #[test]
     fn a_sea_over_the_rail_pours_by_how_deep_it_stood() {
-        let pours = |over: f64, now: f64| {
-            let blow = Blow {
-                time: 10.0,
-                place: DVec3::new(3.0, 2.0, -4.0),
-                outward: DVec2::X,
-                half: 1.0,
-                force: 2.0,
-                slams: 0.0,
-                velocity: DVec3::new(0.0, 1.0, 4.0),
-                rail: 0.0,
-                seed: 7.0,
-                at: DVec2::new(3.0, -4.0),
-                faces: DVec2::X,
-                stood: 2.0,
-                over,
-            };
-            slap(&blow, now, &Origin(DVec3::ZERO))
+        let ship = Pose { position: DVec3::new(0.0, 0.0, 20.0), rotation: DQuat::IDENTITY };
+        let blow = |over: f64, velocity: DVec3| Blow {
+            time: 10.0,
+            place: DVec3::new(3.0, 2.0, -4.0),
+            outward: DVec2::X,
+            half: 1.0,
+            force: 2.0,
+            slams: 0.0,
+            velocity,
+            rail: if over > 0.0 { 0.0 } else { 1.5 },
+            flares: 0.5,
+            seed: 7.0,
+            at: DVec2::new(3.0, -4.0),
+            faces: DVec2::X,
+            stood: 2.0,
+            over,
+            high: 1.0,
         };
-        assert_eq!(pours(0.0, 10.5).unwrap().pours, 0.0, "it was thrown up outside");
+        let origin = Origin(DVec3::ZERO);
+        let slow = DVec3::new(0.0, 1.0, 4.0);
+        let pours = |over: f64, now: f64| pour(&blow(over, slow), DVec2::ZERO, &ship, now, &origin);
+        assert_eq!(pours(0.0, 10.5), None, "it was thrown up outside");
         let (little, much) = (pours(0.1, 10.5).unwrap(), pours(0.8, 10.5).unwrap());
         assert!(much.pours > little.pours && much.size > little.size && much.share > little.share);
-        assert_eq!(much.water, Vec3::new(0.0, 0.0, 4.0), "she carries it along");
-        assert_eq!((pours(0.8, 9.9), pours(0.8, 13.0)), (None, None));
+        assert_eq!(much.place, Vec3::new(3.5, 2.0, 16.0), "it stays with the ship, at the rail");
+        assert_eq!((pours(0.8, 9.9), pours(0.8, 16.0)), (None, None));
+        // What a hard hit throws up climbs to the rail first.
+        let hard = blow(0.0, DVec3::new(4.0, 12.0, 4.0));
+        let hard = pour(&hard, DVec2::ZERO, &ship, 10.05, &origin).unwrap();
+        assert!(hard.ago < 0.0 && hard.push.x > 0.0 && hard.place.y == 3.5, "{hard:?}");
     }
 
     #[test]
@@ -803,12 +822,14 @@ mod tests {
                 force,
                 slams: 0.0,
                 velocity: DVec3::ZERO,
+                flares: 0.0,
                 rail: 1.5,
                 seed: 0.0,
                 at: DVec2::new(3.0, -4.0),
                 faces: DVec2::X,
                 stood: 0.0,
                 over: 0.0,
+                high: 1.0,
             };
             slap_mark(&blow, now, &Origin(DVec3::ZERO))
         };

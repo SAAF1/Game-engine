@@ -11,7 +11,7 @@ use eng_sim::{Frame, Named, Projectile, SimApi, SimError, Splash};
 use std::{
     collections::{HashMap, VecDeque},
     path::PathBuf,
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 
 /// A running simulation and the frame before the newest one.
@@ -27,7 +27,36 @@ pub struct Player<S> {
 /// Where every object has been, one point every [`TRAIL_STEP`] seconds, oldest first. Recorded in the fixed
 /// steps, so it is the same however many pictures are drawn.
 #[derive(Resource, Clone, Default, PartialEq)]
-pub struct Trails(pub HashMap<String, VecDeque<TrailPoint>>, pub VecDeque<Splashed>);
+pub struct Trails(pub HashMap<String, VecDeque<TrailPoint>>, pub VecDeque<Splashed>, pub Path);
+
+/// Where everything was at every fixed step of the last [`PATH_STEPS`], oldest first, for what has to be worked out
+/// step by step beside the simulation.
+#[derive(Clone, Debug, Default)]
+pub struct Path(pub VecDeque<Arc<Passed>>);
+
+/// One fixed step.
+#[derive(Debug)]
+pub struct Passed {
+    pub time: f64,
+    pub poses: Vec<Named<Pose>>,
+}
+
+/// 36 s.
+pub const PATH_STEPS: usize = 2160;
+
+/// Steps are only ever added at the end, so the last one tells.
+impl PartialEq for Path {
+    fn eq(&self, other: &Self) -> bool {
+        let last = |path: &Self| path.0.back().map(|step| (step.time, step.poses.first().map(|object| object.value)));
+        self.0.len() == other.0.len() && last(self) == last(other)
+    }
+}
+
+impl Passed {
+    pub fn pose(&self, name: &str) -> Option<Pose> {
+        self.poses.iter().find(|object| object.name == name).map(|object| object.value)
+    }
+}
 
 /// What met the water, and when.
 #[derive(Clone, Debug, PartialEq)]
@@ -69,6 +98,10 @@ impl Trails {
     /// Call this with every frame of the simulation.
     pub fn record(&mut self, frame: &Frame) {
         let time = frame.time;
+        self.2.0.push_back(Arc::new(Passed { time, poses: frame.objects.clone() }));
+        if self.2.0.len() > PATH_STEPS {
+            self.2.0.pop_front();
+        }
         self.1.extend(frame.splashes.iter().map(|splash| Splashed { time, splash: splash.clone() }));
         self.1.retain(|old| old.time >= time - SPLASH_MEMORY);
         while self.1.len() > SPLASHES {

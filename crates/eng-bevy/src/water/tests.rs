@@ -1,6 +1,7 @@
 //! Gates 5 and 9: renders the water and measures the pixels. Needs a GPU or Lavapipe.
 
 mod deck_film;
+mod deck_water;
 mod marks;
 mod shore;
 mod wind;
@@ -287,7 +288,7 @@ fn a_wake_stays_when_its_ship_is_out_of_view() {
         pose: Pose { position: place(time), ..Pose::IDENTITY },
         sailed: 0.0,
     });
-    let trails = Trails([("ship".to_string(), trail.collect())].into_iter().collect(), default());
+    let trails = Trails([("ship".to_string(), trail.collect())].into_iter().collect(), default(), default());
     let mut frame = Frame { time: 34.5, ..default() };
     frame.objects = vec![Named { name: "ship".into(), value: Pose { position: place(34.5), ..Pose::IDENTITY } }];
     let lens = Projection::default();
@@ -1035,6 +1036,7 @@ fn a_bow_wave_stays_outside() {
             std::iter::successors(Some(start), |p| Some(p.then(p.time + TRAIL_STEP, pose(p.time + TRAIL_STEP))));
         Trails(
             [("sailing".to_string(), points.take_while(|p| p.time < time).collect())].into_iter().collect(),
+            default(),
             default(),
         )
     };

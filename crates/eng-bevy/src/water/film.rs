@@ -7,19 +7,21 @@ use super::{
     Prepared,
     aboard::{self, WetFilm, Wetted},
     blows::{self, Blow, Blows},
+    held,
     hulls::MAX_HULLS,
     splash::NoSplashes,
     spouts::Spouts,
     spray::{BURSTS, Bow, Burst, FLIGHT},
 };
 use crate::{
-    cinema::{Air, Listed, add_air, add_flats},
+    cinema::{Air, add_air, add_flats},
     play::{FASTEST, TRAIL_POINTS, TRAIL_STEP, TrailPoint, Trails},
     scene::{CurrentFrame, Origin, SceneCamera, SceneSet, Thing, to_render},
+    surface::noise::LUMPS,
 };
 use bevy::math::Vec3Swizzles;
 use bevy::{
-    asset::{AssetEventSystems, AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
+    asset::{AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
     camera::primitives::Aabb,
     light::NotShadowCaster,
     mesh::PrimitiveTopology,
@@ -57,17 +59,21 @@ impl Plugin for FilmPlugin {
         app.add_plugins(MaterialPlugin::<FilmMaterial>::default())
             .init_resource::<Films>()
             .init_resource::<Blows>()
+            .init_resource::<blows::Struck>()
+            .init_resource::<held::Loose>()
+            .init_resource::<held::Below>()
+            .init_resource::<held::Damp>()
+            .init_resource::<super::Poured>()
             .init_resource::<blows::Moments>()
             .init_resource::<Spouts>()
             .add_systems(
                 Update,
-                (dress, blows::feel, soak, aboard::wet, aboard::show)
+                (dress, blows::feel, soak, held::carry, aboard::wet, aboard::show)
                     .chain()
                     .in_set(Soak)
                     .in_set(SceneSet::Draw)
                     .run_if(resource_exists::<Prepared>),
-            )
-            .add_systems(PostUpdate, aboard::mirror.after(Listed).before(AssetEventSystems));
+            );
     }
 }
 
@@ -75,6 +81,10 @@ impl Plugin for FilmPlugin {
 struct FilmMaterial {
     #[uniform(0)]
     terms: FilmTerms,
+    /// See `lumps.wesl`.
+    #[texture(101, dimension = "3d")]
+    #[sampler(102)]
+    lumps: Handle<Image>,
 }
 
 #[derive(ShaderType, Clone, Debug)]
@@ -184,12 +194,7 @@ fn dress(
     mut meshes: ResMut<Assets<Mesh>>,
     mut films: ResMut<Films>,
     mut materials: ResMut<Assets<FilmMaterial>>,
-    (mut wetted, mut wet_films, mut wet_materials, foam): (
-        ResMut<Wetted>,
-        ResMut<aboard::WetFilms>,
-        ResMut<Assets<WetFilm>>,
-        Res<aboard::FoamPattern>,
-    ),
+    (mut wetted, mut wet_films, mut wet_materials): (ResMut<Wetted>, ResMut<aboard::WetFilms>, ResMut<Assets<WetFilm>>),
 ) {
     for (mesh, shape) in &new {
         let mut entity = mesh;
@@ -213,9 +218,10 @@ fn dress(
                 .get(&shape.0)
                 .and_then(|mesh| wetted.board(name, mesh, &place, mask, sides[0].y as f32, [low, high]));
             if let Some(part) = deck {
-                let material = wet_films.get_or_add(name, &mut wet_materials, &wetted, &foam);
+                let material = wet_films.get_or_add(name, &mut wet_materials, &wetted);
                 commands.spawn((
                     aboard::OnBoard(name.clone()),
+                    super::Overlay::Aboard,
                     Mesh3d(meshes.add(part)),
                     MeshMaterial3d(material),
                     Visibility::Hidden,
@@ -245,6 +251,7 @@ fn dress(
                     speed: 0.0,
                     air: Air::default(),
                 },
+                lumps: LUMPS,
             })
         });
         commands.spawn((
