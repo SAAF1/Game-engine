@@ -255,8 +255,9 @@ impl Object {
             // It pushes back a step later. With more water than hull the two would throw each other about.
             let most = loose.settings.most as f64 * f64::from(loose.settings.piece) * 1e-6 * WATER_DENSITY;
             if body.kind == BodyKind::Dynamic && most > body.mass {
-                let message = "all its water could weigh {most} kg, more than itself; take a lower `most`";
-                say("loose", format!("`loose`: {}", message.replace("{most}", &format!("{most:.0}"))));
+                let message =
+                    format!("`loose`: all its water could weigh {most:.0} kg, more than itself; take a lower `most`");
+                say("loose", message);
             }
         }
         if let Some(float) = &self.float {

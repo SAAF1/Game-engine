@@ -686,9 +686,19 @@ Pictures: [`ship.jpg`](../../docs/pictures/2026-12-27-night/moon/ship.jpg), [`de
 - Left: that film and ground meet without a step was only checked by eye. A test would need water without foam.
 - Tried without success: the ground's own formula for the film's reflection. It makes a dark film with a hard edge, because the sea's shader also turns its reflectance down for the sun's glitter.
 
-**Pieces, the truth of [One water](../../docs/specs/ONE-WATER.md): `eng_ocean::pieces`, wired to nothing.** What it does, its tests and its limits: [README of eng-ocean](../../crates/eng-ocean/README.md). The unfinished wiring of `lumps` stays in commit 05e891a5.
-- Tests 3, 6 (weight of still water only, no man) and 7 of the table pass. For 5, ten minutes give `da088a529e89c2aa` on a server with an x86 processor: `cargo test -p eng-ocean --test pieces -- --include-ignored`. No Mac has run that test yet; the four check numbers of `--mac-test y` were the same on both (job 52).
+**Pieces, the truth of [One water](../../docs/specs/ONE-WATER.md): `eng_ocean::pieces`, in a hull if a scenario says `loose: ()`, drawn by nobody yet.** What it does, its tests and its limits: [README of eng-ocean](../../crates/eng-ocean/README.md). The unfinished wiring of `lumps` stays in commit 05e891a5.
+- Tests 3, 6 (weight of still water only, no man) and 7 of the table pass. For 5, ten minutes give `da088a529e89c2aa` on a server with an x86 processor: `cargo test -p eng-ocean --test pieces -- --include-ignored`. `--mac-test y` rolls 5 m³ for ten minutes too: `4d48501e735b2156` on the Mac and on the server, so test 5 is met (job 55).
 - Test 2 on that server, ms a step: 2.4 for 9,400 pieces in a tray, 6.4 for 60 m³ in a room (goal 5), 2.5 to 2.7 for four trays at once. With cells of 25 cm and pieces of 4 l the room takes 3.3. A room also comes to rest with 30 steps a second, which halves it again.
 - Tried and left out: larger pieces deep down. Such rooms are only 3 to 4 cells deep, so few pieces would go, and coarse cells do the same without splitting and joining.
 - Found by a test: a hole let through only a third to two thirds of its water, for the still faces of the wall around it held it up. The dam's floor rubbed twice as much as planks do.
 - The dam is checked against Ritter's solution. The measurements of Martin and Moyce 1952 couldn't be read from here.
+- **Test 2 is met on the Mac** (job 54), ms a step: tray 1.89 (goal 3.5), full room 4.74 (5), four trays 1.88, four rooms 4.94 (6). With 25 cm cells 0.98 and 2.42.
+- **In a real hull** (`Object::loose` in [eng-sim](../../crates/eng-sim/README.md), off by default). On the test ship: 5 m³ in the hold weigh 50.2 kN, which is exact, and press her down 2.6 cm. Let go with the rail under water she takes 7 m³. `storm` throws 0.8 m³ on board in a minute, `seas_storm` 4.7 m³. Without water she moves the same to the last bit as without the setting. `buoyancy.rs` needed no change.
+- **How much a storm throws over** was set by running today's `held.rs` over the same two runs for a minute each: 2.1 and 2.2 m³. Only roughly the same, and matched to today's look, not to a measured ship. It is sensitive: a sixth more push (`PRESSES` in eng-sim's `loose.rs`) gives 1.6 to 2.3 times the water.
+- **What today's water aboard does that the pieces don't yet**, before the old files can go:
+  - scuppers and gun ports are found in the drawn planks; the pieces need them written as `holes`, for the collision shape has none
+  - the floor is the drawn planks; the pieces' floor is up to 10 cm off
+  - what leaves falls as drops and rejoins the sea (`trade.rs`); the pieces only hand it over in `Tank::left`
+  - thin water soaks into the planks and vanishes, and leaves them wet (`Damp`); the pieces keep a `wet` map that nobody draws
+  - only the four nearest hulls within 300 m are worked out; every object with `loose` always is
+  - time can jump back and the deck is emptied; a `Tank` can be cloned for that, but nobody keeps old ones

@@ -95,7 +95,7 @@ impl Solid {
                 };
                 let mut parts = (0..=8).map(|n| n as f32 / 8.0).filter(|part| inside(*part));
                 first = parts.next()?;
-                last = parts.last().unwrap_or(first);
+                last = parts.next_back().unwrap_or(first);
             }
             Self::Triangle([a, b, c]) => {
                 let normal = (*b - *a).cross(*c - *a);

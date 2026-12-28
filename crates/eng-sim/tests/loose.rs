@@ -65,7 +65,6 @@ fn water_stays_in_the_hold_and_weighs_on_the_hull() {
     // As deep as the same weight presses it, which is all about the area at the waterline.
     let area: f64 = float.columns.iter().map(|column| column.area).sum();
     let sinks = pose(&dry).position.y - pose(&wet).position.y;
-    println!("sinks {sinks}, {} by area", 5.0 / area);
     assert!((0.7..1.4).contains(&(sinks * area / 5.0)), "{sinks} m under 5 m³ on {area} m²");
 }
 /// The only ways out are above the rail, 2.4 m over the hull's origin or higher.
@@ -73,40 +72,77 @@ fn water_stays_in_the_hold_and_weighs_on_the_hull() {
 fn only_what_is_open_lets_water_through() {
     let sim = ship("shut", "calm.sea.ron", 0.0, "loose: ()");
     let tank = sim.loose("hull").unwrap();
-    println!("{:?}", tank.cells());
     let lowest = tank.doors().iter().map(|door| tank.middle(door.inside).y).fold(f32::MAX, f32::min);
-    println!("{lowest}, {}", tank.doors().len());
     assert!(lowest > 2.4, "an opening at {lowest}");
     let holes = "loose: (holes: [(middle: (4.1, 1.7, 2.0), half: (0.8, 0.15, 0.3))])";
     let sim = ship("holed", "calm.sea.ron", 0.0, holes);
     let tank = sim.loose("hull").unwrap();
-    let low = tank.doors().iter().filter(|door| tank.middle(door.inside).y < 2.4);
-    let low: Vec<_> = low.map(|door| tank.middle(door.outside)).collect();
-    println!("{low:?}");
-}
-
-#[test]
-fn dbg() {
-    let mut wet = ship("dbg", "calm.sea.ron", -3.2, "loose: ()");
-    for n in 0..1800 {
-        let Ok(()) = wet.step() else { return };
-        let tank = wet.loose("hull").unwrap();
-        if n < 40 || n % 60 == 0 {
-            let up = pose(&wet).rotation * DVec3::Y;
-        println!("{n} {} {} {} {}", pose(&wet).position, aboard(&wet), tank.pieces().len(), up);}
+    let low = tank.doors().iter().map(|door| tank.middle(door.inside)).filter(|at| at.y < 2.4);
+    let low: Vec<_> = low.collect();
+    assert!(!low.is_empty(), "a hole lets water through");
+    for at in low {
+        assert!((at - Vec3::new(4.1, 1.7, 2.0)).abs().cmplt(Vec3::new(1.0, 0.35, 0.5)).all(), "an opening at {at}");
     }
 }
 
+const HOLES: &str = "loose: (holes: [
+    (middle: (4.1, 1.7, 2.0), half: (0.8, 0.15, 0.3)), (middle: (-4.1, 1.7, 2.0), half: (0.8, 0.15, 0.3)),
+    (middle: (4.1, 1.7, -2.0), half: (0.8, 0.15, 0.3)), (middle: (-4.1, 1.7, -2.0), half: (0.8, 0.15, 0.3)),
+])";
+
+/// Let go so deep that the sea stands over the rail, which then rises out of it.
 #[test]
-fn dbg2() {
-    let mut wet = ship("dbg2", "storm.sea.ron", 0.0, "loose: ()");
-    let t = std::time::Instant::now();
-    for n in 0..3600 {
-        let Ok(()) = wet.step() else { return };
-        let tank = wet.loose("hull").unwrap();
-        if n % 60 == 0 {
-            let up = pose(&wet).rotation * DVec3::Y;
-        println!("{n} {} {} {} {}", pose(&wet).position, aboard(&wet), tank.pieces().len(), up);}
-    }
-    println!("{:?}", t.elapsed());
+fn what_comes_over_the_rail_stays_unless_there_are_holes() {
+    let litres = [("deep", "loose: ()"), ("deep_holed", HOLES)].map(|(name, loose)| {
+        let mut sim = ship(name, "calm.sea.ron", -3.2, loose);
+        run(&mut sim, 5.0);
+        let came = aboard(&sim);
+        run(&mut sim, 25.0);
+        (came, aboard(&sim))
+    });
+    let [(came, stays), (_, left)] = litres;
+    assert!((1000.0..30_000.0).contains(&came), "{came} l came over the rail");
+    assert!(stays > 0.9 * came, "{stays} of {came} l stayed without a way out");
+    // Half of it lies in the hold, and the rest 3 cm deep, which drives some 20 l/s through four such holes.
+    assert!(stays - left > 300.0, "{left} l with holes, {stays} l without");
+}
+
+/// The crests stay below the rail, but where they strike they leap over it. Twice the same, to the last bit.
+#[test]
+fn a_storm_throws_water_over_the_rail() {
+    let storm = || {
+        let mut sim = ship("storm", "storm.sea.ron", 0.0, "loose: ()");
+        run(&mut sim, 40.0);
+        (aboard(&sim), sim.loose("hull").unwrap().check(), pose(&sim))
+    };
+    let (once, again) = std::thread::scope(|scope| {
+        let other = scope.spawn(storm);
+        (storm(), other.join().unwrap())
+    });
+    assert!((20.0..10_000.0).contains(&once.0), "{} l", once.0);
+    assert_eq!(once, again);
+}
+
+/// Water that lies on one side of the hold presses that side down.
+#[test]
+fn water_on_one_side_makes_it_lean() {
+    let mut sim = ship("leans", "calm.sea.ron", 0.0, "loose: ()");
+    pour(&mut sim, Vec3::new(1.4, -0.1, 7.5), 3);
+    let leans = |sim: &Sim| (pose(sim).rotation * DVec3::X).y;
+    run(&mut sim, 0.7);
+    assert!(leans(&sim) < -1e-4, "{}", leans(&sim));
+}
+
+#[test]
+fn settings_that_make_no_sense_are_refused() {
+    let refuses = |name: &str, loose: &str, says: &str| {
+        let result = std::panic::catch_unwind(|| ship(name, "calm.sea.ron", 0.0, loose));
+        let error = result.err().expect("it was taken");
+        let error = error.downcast_ref::<String>().unwrap();
+        assert!(error.contains(says), "{error}");
+    };
+    refuses("bad_cell", "loose: (settings: (cell: 0.0))", "`cell` must be from");
+    refuses("bad_piece", "loose: (settings: (piece: 9000))", "`piece` must be from");
+    refuses("bad_hole", "loose: (holes: [(middle: (0.0, 0.0, 0.0), half: (0.0, 1.0, 1.0))])", "a hole needs");
+    refuses("too_much", "loose: (settings: (most: 900000))", "weigh");
 }
