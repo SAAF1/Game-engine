@@ -5,7 +5,7 @@
 
 use super::{
     finish::FinishPipeline,
-    join::{Histories, Joining, join},
+    join::{HDR, Histories, Joining, join},
 };
 use bevy::{
     asset::embedded_asset,
@@ -70,6 +70,11 @@ impl Toned {
             Some(Tonemapping::AgX) => Self::Film,
             _ => Self::Later,
         }
+    }
+
+    /// What the joined picture is stored in. With its tones it needs no more than a screen, half as much as its light.
+    pub(super) fn format(self) -> TextureFormat {
+        if self == Self::Later { HDR } else { TextureFormat::Rgba8UnormSrgb }
     }
 
     pub(super) fn defs(self) -> Vec<ShaderDefVal> {

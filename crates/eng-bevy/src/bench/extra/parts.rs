@@ -175,6 +175,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
         Part::S => vec![
             ("glow and tones while joining", |change| change.last_steps = LastSteps::InJoin),
             ("the same, and sharpness straight to the screen", |change| change.last_steps = LastSteps::ToScreen),
+            ("each pixel looks at more of the pictures it is joined from", |change| change.join = JoinWork::Wide),
             ("joined pictures without what earlier ones hold", |change| change.join = JoinWork::Afresh),
             ("small pictures stretched, not joined", |change| change.join = JoinWork::Stretched),
             ("without any of these", |change| {

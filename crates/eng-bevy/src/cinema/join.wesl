@@ -101,10 +101,22 @@ fn same_place(a: f32, b: f32) -> bool {
 /// would cut ropes out of the sky along the edges of the small pixels, because only this picture's depths are known.
 @if(RAIN) var<private> veil: Veil;
 
+/// Evenly spread from 0 to 1, and different in neighbors.
+fn random_at(place: vec2<f32>) -> f32 {
+    return fract(52.9829189 * fract(dot(place, vec2(0.06711056, 0.00583715))));
+}
+
+/// A picture with its tones is stored in few bits. Noise as large as one step of them keeps slow changes from turning into
+/// bands.
+fn ready_to_store(color: vec3<f32>, place: vec2<f32>) -> vec4<f32> {
+    let seen = max(sqrt(max(color, vec3(0.0))) + (random_at(place) - 0.5) / 255.0, vec3(0.0));
+    return vec4(seen * seen, 1.0);
+}
+
 /// The light, or its tones if nothing works them out later.
-fn shown(light: vec3<f32>, then: vec2<f32>) -> vec4<f32> {
+fn shown(light: vec3<f32>, then: vec2<f32>, place: vec2<f32>) -> vec4<f32> {
 @if(TONES)
-    return vec4(glowing(light, then), 1.0);
+    return ready_to_store(glowing(light, then), place);
 @else
     return vec4(light, 1.0);
 }
@@ -124,6 +136,10 @@ struct Around {
     nearest: f32,
     nearest_at: vec2<i32>,
     nearest_alpha: f32,
+    /// Alpha of the sample beside this pixel, and how much of it is behind far rain.
+    own_alpha: f32,
+    rained: f32,
+    farthest: f32,
 }
 
 /// `behind` is how much of it is behind far rain. Returns the sample's alpha.
@@ -169,24 +185,48 @@ fn add(
     return sample.a;
 }
 
-@fragment
-fn fragment(in: FullscreenVertexOutput) -> Output {
-    @if(RAIN) veil = veil_at(in.uv);
-    let last = vec2<i32>(join.small) - 1;
-    // Where this pixel is in the small picture, and the sample next to it.
-    let at = in.uv * join.small;
-    let middle = floor(at - join.jitter);
+/// The four samples around it, depths and colors.
+@if(!WIDE) fn look_around(at: vec2<f32>, middle: vec2<f32>) -> Around {
     let scale = join.full / join.small;
-    // The sample beside it, because `middle` leaves it less than half a small pixel away.
-    let own_at = clamp(vec2<i32>(middle), vec2(0), last);
-    var out: Output;
-    if join.stretched != 0.0 {
-        var light = textureLoad(picture, own_at, 0).rgb;
-        @if(RAIN) light = mix(light, veil.light, veiled(veil, vec4(textureLoad(depths, own_at, 0))).x);
-        out.picture = shown(light, in.uv);
-        return out;
-    }
+    // The first of them, and which one is beside this pixel.
+    let past = step(middle + 0.5 + join.jitter, at);
+    let first = middle - 1.0 + past;
+    let own = 1.0 - past;
+    let aside = first + 0.5 + join.jitter - at;
+    let aside_x = vec2(aside.x, aside.x + 1.0);
+    let aside_y = vec2(aside.y, aside.y + 1.0);
+    let far_x = aside_x * aside_x;
+    let far_y = aside_y * aside_y;
+    let within = scale * scale / (2.0 * REACH * REACH);
+    let weights_x = exp(-far_x * within.x);
+    let weights_y = exp(-far_y * within.y);
+    let nears_x = exp(-far_x * NEARNESS);
+    let nears_y = exp(-far_y * NEARNESS);
+    let found = textureGather(depths, depth_sampler, (first + 1.0) / join.small).wzxy;
+    var rain = vec4(0.0);
+    @if(RAIN) rain = veiled(veil, found);
 
+    var around: Around;
+    around.nearest = -1.0;
+    around.farthest = min(min(found.x, found.y), min(found.z, found.w));
+    around.rained = max(max(rain.x, rain.y), max(rain.z, rain.w));
+    let start = vec2<i32>(first);
+    let beside = i32(own.x + 2.0 * own.y);
+    for (var i = 0; i < 4; i++) {
+        let x = i & 1;
+        let y = i >> 1u;
+        let alpha = add(&around, start + vec2(x, y), found[i], rain[i],
+            vec2(weights_x[x], weights_y[y]), vec2(nears_x[x], nears_y[y]), far_x[x] + far_y[y]);
+        if i == beside {
+            around.own_alpha = alpha;
+        }
+    }
+    return around;
+}
+
+/// Nine depths and six colors. Costs more and breaks up a few more ropes, so it is only here to measure against.
+@if(WIDE) fn look_around(at: vec2<f32>, middle: vec2<f32>) -> Around {
+    let scale = join.full / join.small;
     // How much each sample counts is the product of two numbers, one for its column and one for its row.
     let aside_x = middle.x + vec3(-0.5, 0.5, 1.5) + join.jitter.x - at.x;
     let aside_y = middle.y + vec3(-0.5, 0.5, 1.5) + join.jitter.y - at.y;
@@ -206,7 +246,6 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     let c = textureGather(depths, depth_sampler, vec2(before_it.x, after_it.y));
     let d = textureGather(depths, depth_sampler, after_it);
     let lowest = min(min(a, b), min(c, d));
-    let farthest = min(min(lowest.x, lowest.y), min(lowest.z, lowest.w));
 
     // The colors of the sample itself, its four sides and the one corner on this pixel's side. The other corners are so far
     // away that they would count for nearly nothing.
@@ -228,8 +267,10 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
 
     var around: Around;
     around.nearest = -1.0;
+    around.farthest = min(min(lowest.x, lowest.y), min(lowest.z, lowest.w));
+    around.rained = max(rain_first.x, rain_last.x);
     let own = vec2<i32>(middle);
-    let own_alpha = add(&around, own, a.y, rain_first.x, vec2(weights_x.y, weights_y.y), vec2(nears_x.y, nears_y.y), 0.0);
+    around.own_alpha = add(&around, own, a.y, rain_first.x, vec2(weights_x.y, weights_y.y), vec2(nears_x.y, nears_y.y), 0.0);
     add(&around, own + vec2(-1, 0), a.x, rain_first.y,
         vec2(weights_x.x, weights_y.y), vec2(nears_x.x, nears_y.y), far_x.x + far_y.y);
     add(&around, own + vec2(1, 0), b.y, rain_first.z,
@@ -239,16 +280,37 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     add(&around, own + vec2(0, 1), c.y, rain_last.x,
         vec2(weights_x.y, weights_y.z), vec2(nears_x.y, nears_y.z), far_x.y + far_y.z);
     add(&around, own + corner_at, corner_depth, rain_last.y, corner_weights, corner_nears, corner_far);
+    return around;
+}
+
+@fragment
+fn fragment(in: FullscreenVertexOutput) -> Output {
+    @if(RAIN) veil = veil_at(in.uv);
+    let last = vec2<i32>(join.small) - 1;
+    // Where this pixel is in the small picture, and the sample next to it.
+    let at = in.uv * join.small;
+    let middle = floor(at - join.jitter);
+    // The sample beside it, because `middle` leaves it less than half a small pixel away.
+    let own_at = clamp(vec2<i32>(middle), vec2(0), last);
+    var out: Output;
+    if join.stretched != 0.0 {
+        var light = textureLoad(picture, own_at, 0).rgb;
+        @if(RAIN) light = mix(light, veil.light, veiled(veil, vec4(textureLoad(depths, own_at, 0))).x);
+        out.picture = shown(light, in.uv, in.position.xy);
+        return out;
+    }
+
+    var around = look_around(at, middle);
     if around.through.x + around.through.y > 0.0 {
         if around.solids <= 1e-6 {
             // Ropes side by side. What is behind them shows farther away, above, below or beside.
             for (var i = 0; i < 8 && around.solids < 2.0; i++) {
                 let far = select(2, 4, i > 3) * (1 - 2 * (i & 1));
                 let aside = select(vec2(0, far), vec2(far, 0), (i & 2) == 0);
-                let there = textureLoad(picture, clamp(own + aside, vec2(0), last), 0);
+                let there = textureLoad(picture, clamp(vec2<i32>(middle) + aside, vec2(0), last), 0);
                 if there.a > 0.99 && !broken(there) {
                     var light = there.rgb;
-                    @if(RAIN) light = mix(light, veil.light, max(rain_first.x, rain_last.x));
+                    @if(RAIN) light = mix(light, veil.light, around.rained);
                     around.solid += to_tones(dim(light));
                     around.solids += 1.0;
                 }
@@ -281,18 +343,28 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
         }
     }
     // Ripples run over the water on their own, and motion vectors can't follow them. Water says so with this alpha.
-    let restless = own_alpha > 1.5 && around.nearest_alpha > 1.5;
+    let restless = around.own_alpha > 1.5 && around.nearest_alpha > 1.5;
 
     let from_uv = in.uv - motion;
     let inside = all(from_uv == saturate(from_uv));
     if join.fresh != 0.0 || !inside {
-        out.picture = shown(undim(from_tones(soft)), in.uv);
+        out.picture = shown(undim(from_tones(soft)), in.uv, in.position.xy);
         out.history = vec4(from_tones(soft), 0.3);
-        out.nearest = vec2(nearest, farthest);
+        out.nearest = vec2(nearest, around.farthest);
         return out;
     }
 
-    let old = before(from_uv);
+    var old: vec4<f32>;
+@if(WIDE)
+    old = before(from_uv);
+@if(!WIDE) {
+        // On restless water it counts too little for one plain read to blur anything.
+        if restless {
+            old = textureSampleLevel(history, smooth_sampler, from_uv, 0.0);
+        } else {
+            old = before(from_uv);
+        }
+    }
     if broken(old) {
         trust = 0;
     }
@@ -333,7 +405,7 @@ fn fragment(in: FullscreenVertexOutput) -> Output {
     let share = min(around.total, 1.0);
     let both = mix(held, color, share / max(so_far + share, 1e-6));
     out.history = vec4(max(from_tones(both), vec3(0.0)), so_far + share);
-    out.picture = shown(undim(out.history.rgb), from_uv);
-    out.nearest = vec2(nearest, farthest);
+    out.picture = shown(undim(out.history.rgb), from_uv, in.position.xy);
+    out.nearest = vec2(nearest, around.farthest);
     return out;
 }

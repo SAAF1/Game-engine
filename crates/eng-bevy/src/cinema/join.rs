@@ -81,6 +81,8 @@ impl Default for SkipEmptyPass {
 pub enum JoinWork {
     #[default]
     Joined,
+    /// Looks at more of the pictures around each pixel, as it used to be.
+    Wide,
     /// As in the first picture: nothing is kept from earlier ones.
     Afresh,
     /// Every pixel gets the nearest one of the small picture.
@@ -314,6 +316,8 @@ struct Terms {
 pub struct Histories {
     pictures: [CachedTexture; 2],
     nearest: [CachedTexture; 2],
+    /// The picture itself, if it has its tones already.
+    toned: Option<CachedTexture>,
     size: Extent3d,
     /// Which one to write next.
     turn: usize,
@@ -324,6 +328,11 @@ pub struct Histories {
 }
 
 impl Histories {
+    /// The picture that this frame built up, if it has its tones already.
+    pub(super) fn toned(&self) -> Option<&TextureView> {
+        self.toned.as_ref().map(|picture| &picture.default_view)
+    }
+
     /// The light of the picture that this frame built up, dimmed as in `join.wesl`.
     pub(super) fn written(&self) -> Option<&TextureView> {
         self.drawn.load(Ordering::Relaxed).then(|| &self.pictures[self.turn].default_view)
@@ -333,7 +342,7 @@ impl Histories {
 #[derive(Resource)]
 pub(super) struct Pipeline {
     /// Without rain, and with the grey of far rain before everything.
-    made: Vec<(Toned, [CachedRenderPipelineId; 2])>,
+    made: Vec<((Toned, bool), [CachedRenderPipelineId; 2])>,
     shader: Handle<Shader>,
     /// What `join.wesl` imports. They have to stay loaded.
     _imported: [Handle<Shader>; 2],
@@ -389,15 +398,16 @@ fn prepare(
             depth_sampler: device.create_sampler(&SamplerDescriptor::default()),
         });
     }
-    for (_, &Joining { toned, .. }, ..) in &cameras {
+    for (_, joining, ..) in &cameras {
         let Some(pipeline) = &mut pipeline else { break };
-        if pipeline.of(toned).is_none() {
+        let kind = (joining.toned, joining.work == JoinWork::Wide);
+        if pipeline.of(kind).is_none() {
             let made =
-                [false, true].map(|rain| pipelines.queue_render_pipeline(pipeline.with(toned, rain, &whole_picture)));
-            pipeline.made.push((toned, made));
+                [false, true].map(|rain| pipelines.queue_render_pipeline(pipeline.with(kind, rain, &whole_picture)));
+            pipeline.made.push((kind, made));
         }
     }
-    for (camera, _, target, old) in &mut cameras {
+    for (camera, joining, target, old) in &mut cameras {
         let size = target.main_texture().size();
         let mut texture = |label, format| {
             textures.get(
@@ -417,8 +427,10 @@ fn prepare(
         // Asked for every frame, or the cache would give them to someone else.
         let pictures = [texture("joined 1", HDR), texture("joined 2", HDR)];
         let nearest = [texture("nearest 1", NEAREST), texture("nearest 2", NEAREST)];
+        let toned = (joining.toned != Toned::Later).then(|| texture("joined, with its tones", joining.toned.format()));
         match old {
             Some(mut old) if old.size == size => {
+                old.toned = toned;
                 (old.pictures, old.nearest, old.turn) = (pictures, nearest, 1 - old.turn);
                 old.empty = !std::mem::take(old.drawn.get_mut());
             }
@@ -426,6 +438,7 @@ fn prepare(
                 commands.entity(camera).insert(Histories {
                     pictures,
                     nearest,
+                    toned,
                     size,
                     turn: 0,
                     empty: true,
@@ -437,16 +450,22 @@ fn prepare(
 }
 
 impl Pipeline {
-    fn of(&self, toned: Toned) -> Option<[CachedRenderPipelineId; 2]> {
-        self.made.iter().find(|(of, _)| *of == toned).map(|(_, made)| *made)
+    fn of(&self, kind: (Toned, bool)) -> Option<[CachedRenderPipelineId; 2]> {
+        self.made.iter().find(|(of, _)| *of == kind).map(|(_, made)| *made)
     }
 
-    fn with(&self, toned: Toned, rain: bool, whole_picture: &FullscreenShader) -> RenderPipelineDescriptor {
+    fn with(
+        &self,
+        (toned, wide): (Toned, bool),
+        rain: bool,
+        whole_picture: &FullscreenShader,
+    ) -> RenderPipelineDescriptor {
         let target = |format| Some(ColorTargetState { format, blend: None, write_mask: ColorWrites::ALL });
         let mut layout = vec![if rain { super::rain::layout() } else { default() }, self.layout.clone()];
         layout.extend((toned != Toned::Later).then(last::layout));
         let mut shader_defs = toned.defs();
         shader_defs.extend(rain.then(|| "RAIN".into()));
+        shader_defs.extend(wide.then(|| "WIDE".into()));
         RenderPipelineDescriptor {
             label: Some("join".into()),
             layout,
@@ -454,7 +473,7 @@ impl Pipeline {
             fragment: Some(FragmentState {
                 shader: self.shader.clone(),
                 shader_defs,
-                targets: vec![target(HDR), target(HDR), target(NEAREST)],
+                targets: vec![target(toned.format()), target(HDR), target(NEAREST)],
                 ..default()
             }),
             ..default()
@@ -477,7 +496,8 @@ pub(super) fn join(
     mut ctx: RenderContext,
 ) {
     let (target, joining, histories, tones) = view.into_inner();
-    let Some((pipeline, [plain, with_rain])) = pipeline.and_then(|made| made.of(joining.toned).map(|ids| (made, ids)))
+    let Some((pipeline, [plain, with_rain])) =
+        pipeline.and_then(|made| made.of((joining.toned, joining.work == JoinWork::Wide)).map(|ids| (made, ids)))
     else {
         return;
     };
@@ -524,11 +544,11 @@ pub(super) fn join(
         &pipelines.get_bind_group_layout(&BindGroupLayoutDescriptor::default()),
         &[],
     );
-    let picture = target.post_process_write();
+    let picture = histories.toned().unwrap_or_else(|| target.post_process_write().destination);
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
         label: Some("join"),
         color_attachments: &[
-            attach(picture.destination),
+            attach(picture),
             attach(&histories.pictures[write].default_view),
             attach(&histories.nearest[write].default_view),
         ],
