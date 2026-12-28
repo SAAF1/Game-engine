@@ -171,7 +171,8 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without sharpness and grain", |change| change.without.finish = true),
         ],
         Part::S => vec![
-            ("glow, tones and sharpness in one step", |change| change.one_last_step = true),
+            ("glow and tones while joining", |change| change.last_steps = LastSteps::InJoin),
+            ("the same, and sharpness straight to the screen", |change| change.last_steps = LastSteps::ToScreen),
             ("joined pictures without what earlier ones hold", |change| change.join = JoinWork::Afresh),
             ("small pictures stretched, not joined", |change| change.join = JoinWork::Stretched),
             ("without any of these", |change| {
@@ -194,7 +195,8 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("small pictures stretched, not joined", |change| change.join = JoinWork::Stretched),
         ],
         Part::R => vec![
-            ("glow, tones and sharpness in one step", |change| change.one_last_step = true),
+            ("glow and tones while joining", |change| change.last_steps = LastSteps::InJoin),
+            ("the same, and sharpness straight to the screen", |change| change.last_steps = LastSteps::ToScreen),
             ("light from above through every roof", |change| change.overhead = OverheadLight::Unshadowed),
             ("shadow maps for the light from above", |change| change.overhead = OverheadLight::Shadowed),
             ("without the light from above", |change| change.overhead = OverheadLight::Off),
@@ -222,6 +224,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("water without wakes", |change| change.sea.without = SeaPiece::Wakes.bit()),
             ("water without gusts and ragged foam at hulls", |change| change.sea.without = SeaPiece::Noise.bit()),
             ("water without the finest ripples near the eye", |change| change.sea.without = SeaPiece::Finest.bit()),
+            ("water without the sun in single points", |change| change.sea.without = SeaPiece::Glints.bit()),
             ("water that isn't left out inside ships", |change| change.sea.without = SeaPiece::Hulls.bit()),
             ("water without shine through crests", |change| change.sea.without = SeaPiece::Shine.bit()),
             ("with the whole of each wake looked at", |change| change.sea.whole_wakes = true),

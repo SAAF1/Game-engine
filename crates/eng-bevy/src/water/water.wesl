@@ -1894,17 +1894,100 @@ fn water_mirrors(cosine: f32, variance: f32) -> f32 {
 }
 
 /// How much more of the sun ripples mirror here than Bevy's curve says. Real slopes follow a bell curve. Bevy's has long
-/// tails, in which a low sun paints water brown that is nowhere near its glitter.
-fn glint_shape(normal: vec3<f32>, to_eye: vec3<f32>, roughness: f32) -> f32 {
+/// tails, in which a low sun paints water brown that is nowhere near its glitter. Then how densely slopes that mirror the
+/// sun lie. Bevy is `shown` a surface that leans to the eye, see `unseen_tilt`, and `normal` is without that.
+fn glint_shape(
+    rest: vec2<f32>,
+    dx: vec2<f32>,
+    dy: vec2<f32>,
+    shown: vec3<f32>,
+    normal: vec3<f32>,
+    to_eye: vec3<f32>,
+    roughness: f32,
+) -> vec2<f32> {
+    if lights.n_directional_lights == 0u {
+        return vec2(1.0, 0.0);
+    }
+    let between = normalize(to_eye + lights.directional_lights[0].direction_to_light);
+    let up = max(dot(normal, between), 0.03);
+    let spread = max(pow(roughness, 4.0), 1e-6);
+    // The slope that would mirror it, squared, in parts of the usual one.
+    let steep = (1.0 / (up * up) - 1.0) / spread;
+    let up_shown = max(dot(shown, between), 0.03);
+    let steep_shown = (1.0 / (up_shown * up_shown) - 1.0) / spread;
+    let bevys = (1.0 + steep_shown) * (1.0 + steep_shown);
+    @if(!SEA_NO_GLINTS)
+    if sea.windy == 2u && steep < GLINTS_END {
+        // Most of what a pixel can't show leans one way in it and another way in the next, so the sun breaks into points.
+        let lean = sqrt(0.5 * GLINTS * spread) * small_leans(rest, dx, dy);
+        let leaning = normalize(normal - vec3(lean.x, 0.0, lean.y));
+        let there = max(dot(leaning, between), 0.03);
+        let points = exp((1.0 - 1.0 / (there * there)) / ((1.0 - GLINTS) * spread)) / (1.0 - GLINTS);
+        let end = smoothstep(0.7 * GLINTS_END, GLINTS_END, steep);
+        let shape = mix(points, exp(-steep), end);
+        return vec2(clamp(shape * bevys, 0.02, 16.0), shape / (3.14159 * spread));
+    }
+    return vec2(max(exp(-steep) * bevys, 0.02), exp(-steep) / (3.14159 * spread));
+}
+
+/// The first number of `glint_shape` for water near the eye that is no sea, with no single points in it.
+fn smooth_glint(normal: vec3<f32>, to_eye: vec3<f32>, roughness: f32) -> f32 {
     if lights.n_directional_lights == 0u {
         return 1.0;
     }
     let half_way = saturate(dot(normal, normalize(to_eye + lights.directional_lights[0].direction_to_light)));
     let up = max(half_way * half_way, 0.001);
-    // The slope that would mirror it, squared, in parts of the usual one.
     let steep = (1.0 - up) / (up * max(pow(roughness, 4.0), 1e-6));
     return max(exp(-steep) * (1.0 + steep) * (1.0 + steep), 0.02);
 }
+
+/// The sun on far water. Ripples there hide those of their sides that lean away from the eye, so the surface seen leans
+/// towards it and away from a low sun, and Bevy lights nothing that does. But some sides mirror the sun all the same.
+@if(!SEA_NO_GLINTS)
+fn far_glitter(in: Varyings, normal: vec3<f32>, to_eye: vec3<f32>, density: f32) -> vec3<f32> {
+    if lights.n_directional_lights == 0u {
+        return vec3(0.0);
+    }
+    let sun = lights.directional_lights[0];
+    let missing = 1.0 - smoothstep(0.0, 0.15, dot(normal, sun.direction_to_light));
+    if missing * density < 1e-3 {
+        return vec3(0.0);
+    }
+    let mirrored = 0.02 + 0.98 * pow(1.0 - saturate(dot(normalize(to_eye + sun.direction_to_light), to_eye)), 5.0);
+    let depth = (view.view_from_world * vec4(in.world, 1.0)).z;
+    let lit = fetch_directional_shadow(0u, vec4(in.world, 1.0), vec3(0.0, 1.0, 0.0), depth, in.position.xy);
+    return sun.color.rgb * view.exposure * lit * missing * FAR_GLITTER * density * mirrored;
+}
+
+/// How much brighter than its density says, chosen to go on from where Bevy's light ends.
+const FAR_GLITTER: f32 = 0.15;
+
+/// Share of the ripples too small to see that lean alike across a pixel, and how far from the middle of the sun's path
+/// that is worked out, in squared slopes.
+const GLINTS: f32 = 0.85;
+const GLINTS_END: f32 = 8.0;
+/// Size of a glint in pixels.
+const GLINT: f32 = 2.2;
+
+/// How the smallest waves in a pixel lean, 1 on average. It is the pattern of the short ripples, drawn as large as a pixel
+/// however far away that is. Sizes go in steps of two, which fade into each other.
+@if(!SEA_NO_GLINTS)
+fn small_leans(rest: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec2<f32> {
+    let t = sea.tiles[3];
+    let turn = mat2x2(vec2(t.w, -t.z), vec2(t.z, t.w));
+    let at = turn * rest + t.xy;
+    let points = f32(textureDimensions(ripples_3).x);
+    let across = min(length(turn * dx), length(turn * dy)) * points * GLINT / SHORTEST;
+    let size = log2(max(across, 1e-6));
+    let one = exp2(-floor(size));
+    let part = fract(size);
+    let a = textureSampleLevel(ripples_3, ripple_sampler, one * at, 0.0).xy;
+    let b = textureSampleLevel(ripples_3, ripple_sampler, 0.5 * one * at + vec2(0.37, 0.71), 0.0).xy;
+    let usual = textureSampleLevel(ripples_3, ripple_sampler, at, 20.0).z;
+    return mix(a, b, part) / sqrt(max(0.5 * usual * (part * part + (1.0 - part) * (1.0 - part)), 1e-9));
+}
+/// Points of that pattern from one short ripple to the next.
+const SHORTEST: f32 = 6.0;
 
 /// Tilts a normal so the eye sees its front and it reflects sky instead of more water. Both limits
 /// are rounded off, because a hard one draws dark blobs with sharp edges.
@@ -2545,9 +2628,11 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     @if(!TRACED && !FROM_DEPTH)
     let to_eye = calculate_view(vec4(in.world, 1.0), false);
     let windy = sea.windy != 0u;
+    var tilt = vec2(0.0);
     if windy {
         water.open = max(water.open + FACES * rough_share() * dot(water.chop, to_eye.xz), 0.2);
-        slope -= unseen_tilt(0.5 * (water.rough + water.hidden), to_eye);
+        tilt = unseen_tilt(0.5 * (water.rough + water.hidden), to_eye);
+        slope -= tilt;
     }
     @if(!SEA_NO_SHORE)
     let ground = floor_at(in.rest);
@@ -2770,7 +2855,9 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     pbr.material.base_color = vec4(mix(body * hides, foam_color(froth.thick) * shaded, bubbles), 1.0);
     pbr.material.perceptual_roughness = mix(mirror, 0.95, bubbles);
     // Water reflects 2% of light that hits it straight on.
-    let bell = select(1.0, mix(glint_shape(pbr.N, to_eye, mirror), 1.0, bubbles), windy);
+    let level = normalize(normal / max(abs(normal.y), 0.05) - vec3(tilt.x, 0.0, tilt.y));
+    let glint = glint_shape(in.rest, dx, dy, pbr.N, level, to_eye, mirror);
+    let bell = select(1.0, mix(glint.x, 1.0, bubbles), windy);
     pbr.material.reflectance = vec3(0.354 * sqrt(bell));
     pbr.material.flags = STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;
     var ship = vec4(0.0);
@@ -2795,6 +2882,10 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     var light = vec4(pbr.material.base_color.rgb * view.exposure * 1000.0, 1.0);
     let edge = pow(1.0 - saturate(dot(pbr.N, to_eye)), 5.0);
     light += vec4(ship.rgb * share * water.open, 0.0);
+    @if(!SEA_NO_GLINTS)
+    if sea.windy == 2u {
+        light += vec4(far_glitter(in, pbr.N, to_eye, glint.y) * open * (1.0 - bubbles), 0.0);
+    }
     let beside_hull = mix(0.25, 1.0, smoothstep(0.0, 0.6, ships.distance));
     light *= vec4(mix(SLATE, vec3(1.0), bubbles) * beside_hull, 1.0);
     @if(!SEA_NO_SHINE)

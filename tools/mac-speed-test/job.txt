@@ -1,6 +1,4 @@
-job 44-the-beach-and-four-ships
-commit 88b034e0a82fa208861008a15f30457b25613c9c
-note New: sharper small waves, shade in storm foam, stored noise for wet hulls and thrown water. Question 1: what does each piece of the beach's color cost? Question 2: which savings still count with four ships? If you can, two pictures of the beach and one of a strong wind; look for flicker in the small waves while the ship moves.
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test l
-scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test m
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 10 --mac-test b
+job 47-open-sea-without-the-shore
+commit 883557cc0a3b8ba1dca159984c7c312378b353a9
+note Open sea now has its own program without the shore's lines. Is that faster? And what do open water and the beach's water each cost?
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test g
