@@ -251,6 +251,8 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
         across = mix(across, min(1.6 * sqrt(side * side * side / deep), 0.22), lie);
         along = mix(along, 0.25 * deep, lie);
     }
+    // What is alone is a drop and no part of the skin.
+    let joins = max(smoothstep(0.02, 0.14, around.w), lie);
     let patches = wavy(piece.place * 0.6 + own * 0.05, f32(rules.step) * 0.005).x;
     let froth = clamp(air * 1.25 - 0.15 + 0.2 * patches + 0.12 * own.x, 0.0, 1.0);
     let fast = min(length(bead.speed) * 0.35 + 0.12, 1.0) * 0.44;
@@ -258,8 +260,9 @@ fn move_beads(@builtin(global_invocation_id) id: vec3u) {
     var out: Drawn;
     out.place = at;
     out.normal = pack4x8snorm(vec4f(normal, 0.0));
-    out.radii = pack2x16float(1.7 * vec2f(across, max(along, 0.004)));
+    out.radii = select(0u, pack2x16float(1.7 * vec2f(across, max(along, 0.004)) * joins), joins > 0.1);
     out.kinds = pack4x8snorm(vec4f(froth, lie, own.x * fast, own.z * fast));
     out.depth = found.y;
+    out.drop = clamp(side * 0.35, 0.004, 0.014) * (0.4 + 0.9 * more * more) * (1.0 - joins);
     drawn[i] = out;
 }

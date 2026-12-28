@@ -26,8 +26,8 @@ fn color(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
     let depth = textureLoad(scene_depth, vec2u(pixel.xy), 0).x;
     let back = behind(pixel.xy, ahead);
 
-    // The four half-size pixels around, without joining a near one to a far one.
-    let place = pixel.xy / 2.0 - 0.5;
+    // The four smaller pixels around, without joining a near one to a far one.
+    let place = pixel.xy / eye.at.w - 0.5;
     let low = vec2i(floor(place));
     let part = place - floor(place);
     let last = vec2i(textureDimensions(skin)) - 1;

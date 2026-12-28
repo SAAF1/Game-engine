@@ -6,9 +6,12 @@ struct Eye {
     right: vec4f,
     up: vec4f,
     ahead: vec4f,
+    // And how many pixels wide one of the smaller picture is.
     at: vec4f,
-    // And how wide a pixel of the half-size picture is at a distance of 1.
+    // And how wide a pixel of the smaller picture is at a distance of 1.
     sun: vec4f,
+    // Seconds.
+    now: vec4f,
 }
 
 struct Drawn {
@@ -20,7 +23,23 @@ struct Drawn {
     kinds: u32,
     // Of the water it lies on, metres.
     depth: f32,
-    spare: u32,
+    // How large it is as a drop alone, metres.
+    drop: f32,
+}
+
+// Metres behind the front that still belong to the same skin.
+const SKIN: f32 = 0.14;
+
+struct Sums {
+    // Weight, distance behind the front, air, thickness.
+    @location(0) skin: vec4f,
+    // Which way it turns, how much it lies.
+    @location(1) turned: vec4f,
+}
+
+// 1 at the front, 0 at the end of the skin and for what is not where the front is.
+fn near_the_front(behind: f32) -> f32 {
+    return select(0.0, clamp(1.0 - behind / SKIN, 0.0, 1.0), behind > -0.1);
 }
 
 // Along the way it looks this is 1 long, so that a number of these is a distance in front of the eye.
