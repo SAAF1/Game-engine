@@ -1747,3 +1747,5 @@ I filmed 40 s of it again and looked at stills half a second apart, and at six a
 
 NOT DONE: the two films of the big wave (stopped when the owner asked), and the ship's file (see the note before).
 Also still open: parts 5 to 8 of job 83 on the Mac's own screen.
+
+The owner agrees: please add the choice that opens eng-view on the Mac's built-in screen from the start, window and full screen (see the notes on job 84). The loop stays off until that is in. Please send it as the next job, with the choice in every line, and say so in its note.
