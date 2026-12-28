@@ -23,14 +23,7 @@ struct Stand {
 /// The columns' waters, and where those of each column begin.
 fn stands(moment: &Moment, cells: UVec3, cell: f32, solid: &[bool]) -> (Vec<Stand>, Vec<usize>) {
     let [nx, ny, nz] = cells.to_array().map(|n| n as usize);
-    let (full, rests) = (&moment.cells.full, &moment.cells.rests);
-    let mut air = vec![[0.0f32; 2]; solid.len()];
-    for piece in &moment.pieces {
-        let at = (piece.place / cell).as_uvec3().min(cells - 1);
-        let to = &mut air[at.x as usize + nx * (at.y as usize + ny * at.z as usize)];
-        to[0] += piece.air;
-        to[1] += 1.0;
-    }
+    let waters = &moment.waters;
     let (mut all, mut first) = (Vec::new(), Vec::with_capacity(nx * nz + 1));
     for z in 0..nz {
         for x in 0..nx {
@@ -38,26 +31,28 @@ fn stands(moment: &Moment, cells: UVec3, cell: f32, solid: &[bool]) -> (Vec<Stan
             let at = |y: usize| x + nx * (y + ny * z);
             let mut y = 1;
             while y < ny {
-                if solid[at(y)] || !solid[at(y - 1)] || full[at(y)] <= 0.01 {
+                if solid[at(y)] || !solid[at(y - 1)] || waters[at(y)].full <= 0.01 {
                     y += 1;
                     continue;
                 }
                 let floor = y;
                 let (mut deep, mut white, mut count) = (0.0, 0.0, 0.0);
-                while y < ny && !solid[at(y)] && full[at(y)] > 0.01 {
-                    deep += full[at(y)].min(1.0);
-                    white += air[at(y)][0];
-                    count += air[at(y)][1];
+                // What falls onto it is not a part of it.
+                while y < ny && !solid[at(y)] && waters[at(y)].full > 0.01 && (y == floor || waters[at(y)].rests > LIES)
+                {
+                    deep += waters[at(y)].full.min(1.0);
+                    white += waters[at(y)].air * waters[at(y)].full;
+                    count += waters[at(y)].full;
                     y += 1;
                 }
-                let speed = moment.cells.speed[at(y - 1)];
+                let speed = waters[at(y - 1)].speed;
                 let floor_at = floor as f32 * cell;
                 all.push(Stand {
                     column: x + nx * z,
                     floor: floor_at,
                     top: floor_at + deep * cell,
-                    rests: rests[at(floor)],
-                    air: white / f32::max(count, 1.0),
+                    rests: waters[at(floor)].rests,
+                    air: white / f32::max(count, 0.01),
                     speed: [speed.x, speed.z],
                 });
             }
@@ -74,8 +69,8 @@ pub fn squares(moment: &Moment, cells: UVec3, cell: f32, solid: &[bool]) -> Vec<
     let mut out = Vec::with_capacity(all.len() * SQUARE as usize);
     for own in all.iter().filter(|stand| stand.rests > LIES) {
         let (x, z) = (own.column as i32 % nx, own.column as i32 / nx);
-        // Height, depth, how much it lies, air and how many there are, for the columns around.
-        let mut around = [[0.0f32; 5]; 9];
+        // Height, depth, how much it lies, air, how many there are and speed, for the columns around.
+        let mut around = [[0.0f32; 7]; 9];
         for (i, to) in around.iter_mut().enumerate() {
             let (x, z) = (x + i as i32 % 3 - 1, z + i as i32 / 3 - 1);
             if x < 0 || z < 0 || x >= nx || z >= nz {
@@ -86,13 +81,15 @@ pub fn squares(moment: &Moment, cells: UVec3, cell: f32, solid: &[bool]) -> Vec<
             let there = all[first[column]..first[column + 1]].iter().find(near);
             let level = ((own.floor / cell).round() as i32).clamp(0, ny - 1);
             *to = match there {
-                Some(there) => [there.top, there.top - there.floor, there.rests, there.air, 1.0],
+                Some(there) => {
+                    [there.top, there.top - there.floor, there.rests, there.air, 1.0, there.speed[0], there.speed[1]]
+                }
                 None if solid[(x + nx * (level + ny * z)) as usize] => continue,
-                None => [own.floor, 0.0, 0.0, own.air, 1.0],
+                None => [own.floor, 0.0, 0.0, own.air, 1.0, own.speed[0], own.speed[1]],
             };
         }
         let mean = |of: &[usize]| {
-            let mut sum = [0.0f32; 5];
+            let mut sum = [0.0f32; 7];
             of.iter().for_each(|i| sum.iter_mut().zip(around[*i]).for_each(|(sum, one)| *sum += one));
             sum.map(|part| part / sum[4])
         };
@@ -104,13 +101,16 @@ pub fn squares(moment: &Moment, cells: UVec3, cell: f32, solid: &[bool]) -> Vec<
             u32::from_le_bytes([0, 2, 6, 8].map(|i| (share(i) * 255.0) as u8))
         };
         let mut words = [0u32; SQUARE as usize / 4];
-        let numbers = [x as f32 * cell, own.floor, z as f32 * cell, cell, own.speed[0], own.speed[1]];
-        words[..6].copy_from_slice(&numbers.map(f32::to_bits));
-        words[6] = four(2, LIES, 0.8);
-        words[7] = four(3, 0.0, 1.0);
-        for (word, point) in words[8..17].iter_mut().zip(points) {
-            let [high, deep] = [point[0] - own.floor, point[1]].map(|part| f16::from_f32(part).to_bits() as u32);
-            *word = high | deep << 16;
+        let numbers = [x as f32 * cell, own.floor, z as f32 * cell, cell];
+        words[..4].copy_from_slice(&numbers.map(f32::to_bits));
+        words[4] = four(2, LIES, 0.8);
+        words[5] = four(3, 0.0, 1.0);
+        let two = |a: f32, b: f32| f16::from_f32(a).to_bits() as u32 | (f16::from_f32(b).to_bits() as u32) << 16;
+        for (word, point) in words[6..15].iter_mut().zip(points) {
+            *word = two(point[0] - own.floor, point[1]);
+        }
+        for (word, i) in words[15..19].iter_mut().zip([0, 2, 6, 8]) {
+            *word = two(points[i][5], points[i][6]);
         }
         out.extend(words.iter().flat_map(|word| word.to_ne_bytes()));
     }

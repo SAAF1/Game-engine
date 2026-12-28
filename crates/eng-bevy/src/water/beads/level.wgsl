@@ -9,20 +9,19 @@ struct Square {
     // Its low corner, metres, and how wide it is.
     low: vec3f,
     wide: f32,
-    // Speed, m/s.
-    speed: vec2f,
     // At the four corners.
     lies: u32,
     air: u32,
     // Above `low`, and how deep, at nine points that pull on the surface.
     points: array<u32, 9>,
-    // Single numbers: three in one would begin at 80 and make a square 96 bytes.
-    spare_a: u32,
-    spare_b: u32,
-    spare_c: u32,
+    // Speed at the four corners, m/s.
+    speeds: array<u32, 4>,
+    spare: u32,
 }
 
 const PARTS: u32 = 3u;
+// Metres behind falling water that a level still shows through it.
+const SEEN: f32 = 1.5;
 
 struct Corner {
     @builtin(position) clip: vec4f,
@@ -51,10 +50,14 @@ fn surface(vertex: u32, i: u32) -> Corner {
         slope += point.x * vec2f(dx[k % 3u] * z[k / 3u], x[k % 3u] * dz[k / 3u]);
     }
     let shares = vec4f(r.x * r.y, t.x * r.y, r.x * t.y, t.x * t.y);
+    var speed = vec2f(0.0);
+    for (var k = 0u; k < 4u; k++) {
+        speed += shares[k] * unpack2x16float(square.speeds[k]);
+    }
     var out: Corner;
     out.place = square.low + vec3f(t.x * square.wide, found.x, t.y * square.wide);
     out.shape = vec4f(slope / square.wide, found.y, dot(out.place - eye.at.xyz, eye.ahead.xyz));
-    out.holds = vec4f(dot(unpack4x8unorm(square.air), shares), dot(unpack4x8unorm(square.lies), shares), square.speed);
+    out.holds = vec4f(dot(unpack4x8unorm(square.air), shares), dot(unpack4x8unorm(square.lies), shares), speed);
     return out;
 }
 
@@ -70,26 +73,32 @@ fn corner(@builtin(vertex_index) vertex: u32, @builtin(instance_index) i: u32) -
     var corner = surface(vertex, i);
     let off = corner.place - eye.at.xyz;
     let far = length(off);
-    corner.clip = eye.clip * vec4f(eye.at.xyz + off * max(1.0 - SKIN / far, 0.12 / far), 1.0);
+    corner.clip = eye.clip * vec4f(eye.at.xyz + off * max(1.0 - SEEN / far, 0.12 / far), 1.0);
     return corner;
 }
 
 @fragment
 fn close_behind(corner: Corner) -> Sums {
     let off = corner.place - eye.at.xyz;
-    let behind = corner.shape.w - eye.ahead.w / max(textureLoad(front, vec2u(corner.clip.xy), 0).x, 1e-5);
+    let front = nearness(eye, textureLoad(front, vec2u(corner.clip.xy), 0).x);
+    let behind = corner.shape.w - 1.0 / max(front, 1e-4);
     let deep = max(corner.shape.z, 0.0);
-    let w = near_the_front(behind) * smoothstep(0.0, 0.006, deep) * smoothstep(0.0, 0.3, corner.holds.y);
+    let covers = smoothstep(0.0, 0.006, deep) * smoothstep(0.0, 0.3, corner.holds.y);
+    // Thin water in front of it must not cut a hole into it. At an outline the nearer one counts.
+    let w = covers * select(max(near_the_front(behind), 0.25), 4.0, behind < -0.1);
     let ahead = normalize(off);
     let thick = deep / max(abs(ahead.y), 0.25);
     // Small waves, more where it runs, fewer than the pixels far away can show.
     let fast = length(corner.holds.zw);
     let calm = min(1.0, 3.0 / corner.shape.w) * min(1.0, deep * 12.0);
-    let slope = corner.shape.xy + ripples(corner.place, corner.holds.zw) * (0.05 + 0.1 * min(fast, 2.0)) * calm;
+    let slope = corner.shape.xy + ripples(corner.place, corner.holds.zw) * (0.02 + 0.05 * min(fast, 2.0)) * calm;
     var normal = normalize(vec3f(-slope.x, 1.0, -slope.y));
     normal = select(normal, -normal, dot(normal, ahead) > 0.0);
     let turned = vec2f(dot(normal, eye.right.xyz), dot(normal, eye.up.xyz));
-    return Sums(vec4f(w, w * behind, w * corner.holds.x, w * thick), w * vec4f(turned, 1.0, 0.0));
+    // Foam is a net that the water carries and that gets thinner as its air goes.
+    let net = carried(corner.place, corner.holds.zw);
+    let air = clamp(corner.holds.x * 1.3 - 0.75 * net * (1.0 - 0.5 * corner.holds.x), 0.0, 1.0);
+    return Sums(vec4f(w, w * (1.0 / corner.shape.w - front), w * air, covers * thick), vec4f(w * vec3f(turned, 1.0), covers));
 }
 
 // Two patterns that the water carries take turns, so that neither is pulled out long.
@@ -100,6 +109,41 @@ fn ripples(at: vec3f, speed: vec2f) -> vec2f {
     let share = 1.0 - abs(2.0 * first - 1.0);
     return share * waves(at.xz - speed * TURN * (first - 0.5))
         + (1.0 - share) * waves(at.xz + 13.7 - speed * TURN * (second - 0.5));
+}
+
+fn carried(at: vec3f, speed: vec2f) -> f32 {
+    const TURN: f32 = 1.1;
+    let first = fract(eye.now.x / TURN);
+    let second = fract(eye.now.x / TURN + 0.5);
+    let share = 1.0 - abs(2.0 * first - 1.0);
+    return share * cells(at.xz - speed * TURN * (first - 0.5))
+        + (1.0 - share) * cells(at.xz + 13.7 - speed * TURN * (second - 0.5));
+}
+
+fn spot(cell: vec2f) -> vec2f {
+    let p = vec2u(vec2i(cell) + 4096);
+    var h = p.x * 0x9e3779b9u ^ p.y * 0x85ebca6bu;
+    h = (h ^ (h >> 15u)) * 0xc2b2ae35u;
+    return vec2f(f32(h & 0xffffu), f32(h >> 16u)) / 65535.0;
+}
+
+// 1 in the middle of round clear patches, 0 on the net between them. Large and small ones.
+fn cells(p: vec2f) -> f32 {
+    let bent = p + 0.05 * sin(p.yx * 11.0) + 0.02 * sin(p.yx * 31.0 + 1.0);
+    return 0.6 * patch_at(bent * 4.0) + 0.4 * patch_at(bent * 10.0 + 5.3);
+}
+
+fn patch_at(p: vec2f) -> f32 {
+    let low = floor(p);
+    var near = 2.0;
+    var next = 2.0;
+    for (var i = 0; i < 9; i++) {
+        let cell = low + vec2f(f32(i % 3 - 1), f32(i / 3 - 1));
+        let far = distance(p, cell + spot(cell));
+        next = min(next, max(far, near));
+        near = min(near, far);
+    }
+    return smoothstep(0.02, 0.5, next - near);
 }
 
 fn waves(p: vec2f) -> vec2f {

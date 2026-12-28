@@ -25,7 +25,7 @@ fn join(@builtin(position) at: vec4f) -> @location(0) f32 {
     if sums.x < 0.05 {
         return 0.0;
     }
-    return eye.ahead.w / textureLoad(one, vec2u(at.xy), 0).x + sums.y / sums.x;
+    return 1.0 / max(nearness(eye, textureLoad(one, vec2u(at.xy), 0).x) + sums.y / sums.x, 1e-4);
 }
 
 const TAPS: i32 = 6;
@@ -119,7 +119,7 @@ fn shape(@builtin(position) pixel: vec4f) -> Shape {
     let turned = clamp(lying.xy, vec2f(-0.95), vec2f(0.95));
     let toward = sqrt(max(1.0 - dot(turned, turned), 0.05));
     let round = normalize(eye.right.xyz * turned.x + eye.up.xyz * turned.y - eye.ahead.xyz * toward);
-    normal = normalize(round + 0.5 * (1.0 - lie) * normal);
-    let cover = smoothstep(0.05, 0.12, skin.x);
+    normal = normalize(round + 0.9 * (1.0 - lie) * normal);
+    let cover = max(smoothstep(0.1, 0.24, skin.x * (1.0 - lie)), min(lying.w * skin.x, 1.0));
     return Shape(vec4f(normal, cover), vec4f(skin.w, skin.z / skin.x, lie, 0.0));
 }
