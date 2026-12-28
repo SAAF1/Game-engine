@@ -1,0 +1,109 @@
+Benchmark 3
+scene: target_storm.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080, Medium, Sunset, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+
+everything was drawn once before measuring: 12 s
+
+camera behind, everything on, 2560 x 1440. What each part costs:
+  everything: frame 23.9 ms, graphics card 23.33 ms
+  a color for every triangle of the sea: -2.04 ms of the graphics card, -1.7 ms of the frame
+  the coarse mesh at a shore: -0.87 ms of the graphics card, -0.8 ms of the frame
+  not in the depth pass: -4.66 ms of the graphics card, -4.5 ms of the frame
+  nothing beyond 1.5 km: -2.49 ms of the graphics card, -1.5 ms of the frame
+  without holes: -1.05 ms of the graphics card, -0.6 ms of the frame
+  waves standing still: 1.92 ms of the graphics card, 1.1 ms of the frame
+  one color: 10.75 ms of the graphics card, 11.8 ms of the frame
+  without the sea: 18.19 ms of the graphics card, 18.4 ms of the frame
+  a color for every triangle of the sea: 0.42 ms of the graphics card, -0.6 ms of the frame
+  the coarse mesh at a shore: -1.63 ms of the graphics card, -1.2 ms of the frame
+  not in the depth pass: -4.52 ms of the graphics card, -3.5 ms of the frame
+  nothing beyond 1.5 km: -0.37 ms of the graphics card, -1.0 ms of the frame
+  without holes: 0.64 ms of the graphics card, -0.1 ms of the frame
+  waves standing still: 1.65 ms of the graphics card, 0.4 ms of the frame
+  one color: 7.89 ms of the graphics card, 7.4 ms of the frame
+  without the sea: 14.38 ms of the graphics card, 14.5 ms of the frame
+  a color for every triangle of the sea: -1.65 ms of the graphics card, -1.5 ms of the frame
+
+In the middle of 3 rounds (lowest to highest):
+  everything: graphics card 30.54 ms (23.33 to 33.16)  frame 30.06 ms (23.12 to 33.04)
+  a color for every triangle of the sea: graphics card -1.65 ms (-2.04 to 0.42)  frame -1.48 ms (-1.69 to -0.60)
+  the coarse mesh at a shore: graphics card -0.87 ms (-1.63 to -0.87)  frame -0.84 ms (-1.22 to -0.84)
+  not in the depth pass: graphics card -4.52 ms (-4.66 to -4.52)  frame -3.54 ms (-4.48 to -3.54)
+  nothing beyond 1.5 km: graphics card -0.37 ms (-2.49 to -0.37)  frame -0.99 ms (-1.49 to -0.99)
+  without holes: graphics card 0.64 ms (-1.05 to 0.64)  frame -0.14 ms (-0.60 to -0.14)
+  waves standing still: graphics card 1.92 ms (1.65 to 1.92)  frame 1.14 ms (0.40 to 1.14)
+  one color: graphics card 10.75 ms (7.89 to 10.75)  frame 11.82 ms (7.35 to 11.82)
+  without the sea: graphics card 18.19 ms (14.38 to 18.19)  frame 18.43 ms (14.50 to 18.43)
+
+Everything, first: 23.33 ms of the graphics card, 23.9 ms of the frame. Last: 28.84 ms of the graphics card, 29.3 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 30.06 | 5.77 | 29.52 | 30.54 | 3.83 | 3.87 | 0.11 | 20.03 | 2.72 | 2560 x 1440 | 1 men move
+  a color for every triangle of the sea: 30.53 | 5.65 | 29.92 | 30.34 | 3.79 | 3.83 | 0.05 | 18.27 | 2.71 | 2560 x 1440 | 1 men move
+  the coarse mesh at a shore: 33.06 | 5.76 | 32.50 | 32.25 | 3.77 | 5.15 | 0.23 | 20.46 | 2.73 | 2560 x 1440 | 1 men move
+  not in the depth pass: 34.89 | 5.92 | 34.41 | 35.03 | 3.91 | 0.92 | 0.29 | 27.17 | 2.76 | 2560 x 1440 | 1 men move
+  nothing beyond 1.5 km: 31.87 | 6.00 | 31.38 | 33.64 | 3.91 | 3.81 | 0.20 | 23.54 | 2.74 | 2560 x 1440 | 1 men move
+  without holes: 32.88 | 5.85 | 32.34 | 33.86 | 3.93 | 3.75 | 0.10 | 23.61 | 2.73 | 2560 x 1440 | 1 men move
+  waves standing still: 31.41 | 5.02 | 30.93 | 30.56 | 2.00 | 4.05 | 0.09 | 21.60 | 2.74 | 2560 x 1440 | 1 men move
+  one color: 20.51 | 6.00 | 19.95 | 21.26 | 3.73 | 4.22 | 0.12 | 10.65 | 2.61 | 2560 x 1440 | 1 men move
+  without the sea: 13.98 | 5.35 | 13.43 | 14.17 | 2.59 | 0.46 | 0.06 | 8.45 | 2.65 | 2560 x 1440 | 1 men move
+
+Whether the card did its work, after each line, in the order measured:
+  everything: 62 pictures timed (64 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1060 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  a color for every triangle of the sea: 56 pictures timed (58 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1060 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 60 pictures timed (62 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1060 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  the coarse mesh at a shore: 56 pictures timed (58 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1060 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 56 pictures timed (58 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1061 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  not in the depth pass: 45 pictures timed (47 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1061 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 49 pictures timed (51 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1062 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  nothing beyond 1.5 km: 42 pictures timed (44 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1062 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 43 pictures timed (45 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1062 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  without holes: 42 pictures timed (44 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1063 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 44 pictures timed (46 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1063 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  waves standing still: 45 pictures timed (47 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1062 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 44 pictures timed (46 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1064 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  one color: 67 pictures timed (69 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1064 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 45 pictures timed (47 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1064 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  without the sea: 102 pictures timed (104 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1058 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 67%
+  everything: 43 pictures timed (45 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1064 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  a color for every triangle of the sea: 45 pictures timed (47 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1064 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 47 pictures timed (49 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1065 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  the coarse mesh at a shore: 44 pictures timed (46 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1065 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 47 pictures timed (49 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1065 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  not in the depth pass: 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1065 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 47 pictures timed (49 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1066 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  nothing beyond 1.5 km: 44 pictures timed (46 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1066 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 44 pictures timed (46 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1066 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  without holes: 45 pictures timed (47 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1066 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 45 pictures timed (47 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1067 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  waves standing still: 49 pictures timed (51 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1066 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 67%
+  everything: 47 pictures timed (49 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1067 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  one color: 70 pictures timed (72 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1067 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  everything: 55 pictures timed (57 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1068 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  without the sea: 110 pictures timed (112 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1062 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 67%
+  everything: 50 pictures timed (52 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1068 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+  a color for every triangle of the sea: 46 pictures timed (48 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1068 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 65%
+  everything: 50 pictures timed (52 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1068 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 66%
+
+part 2, exit code 0, run as ./eng-view, ended 20:20:19
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 [2m2026-12-28T01:20:19.494871Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(505922193280)
+   1 [2m2026-12-28T01:17:17.024868Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+System-wide memory free percentage: 75%
