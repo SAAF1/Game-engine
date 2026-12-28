@@ -5,9 +5,9 @@ pub mod breaking;
 mod buoyancy;
 mod chop;
 mod gerstner;
-pub mod loose;
 pub mod lumps;
 mod many;
+pub mod patch;
 mod spectrum;
 
 pub use buoyancy::buoyancy;
