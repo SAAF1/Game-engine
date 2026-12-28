@@ -21,7 +21,9 @@ use crate::{
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
     prelude::*,
-    window::{CursorGrabMode, CursorOptions, PresentMode, PrimaryWindow, WindowResolution},
+    window::{
+        CursorGrabMode, CursorOptions, MonitorSelection, PresentMode, PrimaryWindow, WindowPosition, WindowResolution,
+    },
     winit::WinitSettings,
 };
 use eng_core::{DQuat, DVec3};
@@ -46,11 +48,28 @@ pub struct ViewSettings {
     pub tour: Option<PathBuf>,
     /// Play the simulation before each picture instead of beside it, see [`crate::ahead`]. Only to compare.
     pub in_line: bool,
+    /// Open on the computer's own screen, even if another one is the main one. A benchmark always does.
+    pub own_screen: bool,
+}
+
+/// The screen that is built into this computer, if it is on and known. Windows then open there and not on top of what
+/// someone does on a larger one beside it.
+#[cfg(target_os = "macos")]
+fn own_screen() -> Option<MonitorSelection> {
+    use core_graphics::display::CGDisplay;
+    // `winit` asks for the same list, so the numbers are the same.
+    let screens = CGDisplay::active_displays().ok()?;
+    screens.iter().position(|screen| CGDisplay::new(*screen).is_builtin()).map(MonitorSelection::Index)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn own_screen() -> Option<MonitorSelection> {
+    None
 }
 
 /// Opens a window and plays `sim`, which was loaded from the scenario in `settings`.
 pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Result<AppExit, String> {
-    let ViewSettings { scene, start, from, camera, benchmark, around, tour, in_line } = settings;
+    let ViewSettings { scene, start, from, camera, benchmark, around, tour, in_line, own_screen: own } = settings;
     let path = &scene.scenario;
     let mut data = SceneData::new(&sim, path, scene.allow_stand_ins())?;
     if let Some(name) = camera {
@@ -66,8 +85,13 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         window.present_mode = PresentMode::AutoNoVsync;
         window.resizable = false;
     }
+    let screen = if own || benchmark.is_some() { own_screen() } else { None };
+    if let Some(screen) = screen {
+        window.position = WindowPosition::Centered(screen);
+    }
     if let Some(pace) = benchmark.as_ref().and_then(|benchmark| benchmark.pace) {
-        pace.set_up(&mut window);
+        // Not the current screen: a window that isn't there yet has none.
+        pace.set_up(&mut window, screen.unwrap_or(MonitorSelection::Primary));
     }
     let cinema = cinema(scene.look.as_deref(), path, sim.scenario(), look.light)?;
     let mut app = App::new();

@@ -48,6 +48,8 @@ wgpu = { version = "=30.0.2", default-features = false }
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
-# How much memory the card has in use, which `wgpu` doesn't tell on a Mac. The version `wgpu` uses.
 [target.'cfg(target_os = "macos")'.dependencies]
+# Which screen is the Mac's own. The version `winit` uses.
+core-graphics = "0.23.2"
+# How much memory the card has in use, which `wgpu` doesn't tell on a Mac. The version `wgpu` uses.
 objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLDevice"] }

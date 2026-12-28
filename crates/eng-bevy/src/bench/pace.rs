@@ -20,12 +20,11 @@ pub struct Pace {
 }
 
 impl Pace {
-    pub(crate) fn set_up(self, window: &mut Window) {
+    pub(crate) fn set_up(self, window: &mut Window, screen: MonitorSelection) {
         window.resolution = WindowResolution::new(self.size.0, self.size.1).with_scale_factor_override(1.0);
         window.present_mode = if self.waits { PresentMode::Fifo } else { PresentMode::AutoNoVsync };
         if self.full {
-            // Not the current screen: a window that isn't there yet has none.
-            window.mode = WindowMode::BorderlessFullscreen(MonitorSelection::Primary);
+            window.mode = WindowMode::BorderlessFullscreen(screen);
             window.resizable = true;
         }
     }
