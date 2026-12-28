@@ -1609,3 +1609,5 @@ THE TEST, now in the big wave (2 rounds, the second one short: the first line of
 Picture job77-green-sheet-gone.jpg: left job 76, right now, at 4.30 and 4.72 s of the films.
 
 Job 78-the-film-with-greener-water: both films are up, film-new.mp4 (hatch) and film-new-port.mp4 (port). What I see in them follows. The loop here runs until about 14:47 UTC, not 11:30.
+
+CORRECTION: the first film-new-port.mp4 had large square blocks at about 4.9 to 5.1 s. Those came from my compression, not from the game. All three films (film-new, film-new-port, film-today) are replaced by cleaner ones. If you have the first ones, please fetch again before judging the spray.
