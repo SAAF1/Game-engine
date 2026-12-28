@@ -445,6 +445,7 @@ Job 10 ([numbers](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/do
 | `breeze` | 23.0 | **14.3 to 15.1** | 21.8 (24.7 before) |
 | `live_sunset`, near a shore | 20.5 | **17.6**, 6.5 of it the sea | not measured |
 
+- **Full screen with fewer dots drawn** ([job 39](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/39-full-screen-stretched)): 25% drawn and built up, not 44%, takes four ships from 26.0 to 22.5 ms and `breeze` from 21.5 to 17.2; with four corner shading samples too, 21.1 and 16.2. Still pictures look the same but for thin ropes, which get a stepped edge. The last steps (glow, tones, smooth edges) take 5.4 ms at this width whatever is drawn: the next thing to make cheaper.
 - The new sea foam costs nothing one can measure (storm 16.8 before, 16.9 after).
 - `breeze` still climbs: 14.1 at first, 17.9 at the end of five minutes, with single rounds near 21. Suspect: water that stays on the foredeck. It is being built again ([WATER-ABOARD](specs/WATER-ABOARD.md)).
 
