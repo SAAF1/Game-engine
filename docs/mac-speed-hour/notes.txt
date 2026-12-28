@@ -1275,3 +1275,32 @@ The whole simulation of seas_storm, 5400 steps, ms a step:
   give the same number as on a server. One single step of 16.31 ms in the closed room (0.2 m, 30000 pieces; 5.76 in
   job 60) is a stray: 1 % take 5.24, and it was one step in one run.
 - My own memory guard for eng-view wasn't running, a mistake in how I started it. The general one was. No swap was used.
+
+Job 64-two-savings-at-the-beach (2560x1440, Medium, plugged in, heat level 0, no swap, no errors, no hangs)
+Middle of 3 rounds. Every option was measured at one moment of the ride only. "Costs" is what the old way takes more.
+  switch (the old way)                             scene s   card, ms               frame, ms
+  a beach's water drawn in the depth pass too      38        1.31 (1.10 to 1.42)    1.70 (1.62 to 1.92)
+  shallow water looked for all over the sea        48        0.60 (0.17 to 0.78)    none: -0.12 (-0.13 to -0.05)
+  all of these as before (older savings too)       57 to 58  1.32 (0.55 to 1.74)    1.62 (1.18 to 1.63)
+- Not drawing it in the depth pass is a saving, but maybe less than 1.31. The switch is measured against its neighbours at
+  33 and 43 s, and the ride's cost doesn't change in a straight line. The depth pass itself reads 2.72 with the old way,
+  against 1.68 and 2.37 beside it, so about 0.7 is seen there. The rest is in "ships, things, sea and sky".
+- Looking only near shallow water: a little on the card, nothing in the frame. I wouldn't count on it.
+A second look, job 62 (before) against this job, everything on, card, my sums of the five groups, middle of 3 rounds:
+  scene s     5      14     24     33     43     52     62
+  job 62      21.21  21.79  23.67  30.73  27.58  26.86  26.54
+  job 64      20.79  21.82  23.66  29.93  27.23  26.59  26.28
+  less        0.42   -0.03  0.01   0.80   0.35   0.27   0.26
+  depth pass  1.51   1.59   1.60   2.29   2.68   2.41   1.98   job 62
+              1.53   1.58   1.60   1.68   2.37   2.00   1.54   job 64
+So both together win about 0.3 to 0.8 ms of 26 to 31 near the beach, all of it about what the depth pass lost. Different
+runs, so take small differences with care. Most of the 6.6 ms from job 62 is still there.
+The older three: whole rings cost 1.06 more (at 9 to 10 s). Spare corners 0.50 LESS (0.43 to 0.65, at 19 s), and models' triangles
+as in their files 0.44 less (0.28 to 0.61, at 28 to 29 s, frame 0.07). Those last two savings don't show here. Both sit where the
+cost is climbing, so I wouldn't conclude that they do harm.
+A FAULT IN THE PICTURE, NOT NEW: left of the ship a long dark slit in the water shows the bare ground. It is there in all three
+rounds of this job, about 74, 135 and 197 s after the part began, and also in job 62, about 200 s after. So these two
+savings didn't bring it; I overlooked it in job 62. It lies along a wave, seaward of the band where the water turns
+green. My guess, not tried: the seam where the water at the beach meets the open sea, which may pull apart in high waves.
+I found no slit in the two pictures of job 58 that I looked at, but those show other moments, so I can't say when it began.
+Picture job64-two-savings-at-the-beach.jpg: this job, the same closer, and job 62 closer.
