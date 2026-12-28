@@ -2,8 +2,8 @@
 //! more people. Writes ordinary files, so that every program can play the result.
 
 use eng_assets::AssetManifest;
-use eng_core::{DVec3, Pose};
-use eng_physics::Shape;
+use eng_core::{DVec3, Motion, Pose};
+use eng_physics::{BodyDesc, BodyKind, CharacterDesc, Layer, PhysicsApi, PhysicsError, Shape, World};
 use eng_sim::{Follow, Person, Scenario};
 use std::path::{Path, PathBuf};
 
@@ -25,6 +25,8 @@ pub struct Bigger {
 /// Between two floors, metres.
 const STOREY: f64 = 2.1;
 const FLOORS: usize = 2;
+/// Free space around everyone, metres.
+const SPARE: f64 = 0.05;
 
 impl Bigger {
     /// The scenario to play instead of `file`, which lies beside it. The models go into a folder beside their own.
@@ -89,11 +91,14 @@ impl Bigger {
             let more = self.people_each.saturating_sub(people.len());
             let floors = if more > 0 { floors(people) } else { Vec::new() };
             let name = format!("{number}");
-            object.model = Some(copy(&file.with_file_name(format!("{model}.model.ron")), &name, by, &floors)?);
+            let (model, colliders) = copy(&file.with_file_name(format!("{model}.model.ron")), &name, by, &floors)?;
+            object.model = Some(model);
             let pose = object.body.pose;
             let like = scene.characters.iter().find(|person| nearest(person.value.position / apart) == number);
             let Some(like) = like.cloned().filter(|_| more > 0) else { continue };
-            for at in places(&floors, more) {
+            let wider = CharacterDesc { radius: like.value.radius + SPARE, ..like.value };
+            let fit = |at: &[DVec3]| fit(&colliders, &wider, at).map_err(|e| e.to_string());
+            for at in places(&floors, more, fit)? {
                 let mut person =
                     Person { name: format!("more {}", scene.characters.len()), stands: None, ..like.clone() };
                 person.value.position = pose.point_to_world(at);
@@ -130,23 +135,75 @@ fn floors(people: &[DVec3]) -> Vec<(DVec3, DVec3)> {
         .collect()
 }
 
-/// Rows of `many` people on `floors`, evenly.
-fn places(floors: &[(DVec3, DVec3)], many: usize) -> Vec<DVec3> {
+/// Places for `many` people on `floors`, evenly, and only such that `fit`.
+fn places(
+    floors: &[(DVec3, DVec3)],
+    many: usize,
+    fit: impl Fn(&[DVec3]) -> Result<Vec<DVec3>, String>,
+) -> Result<Vec<DVec3>, String> {
     let each = many.div_ceil(floors.len().max(1));
-    let rows = floors.iter().flat_map(|(middle, half)| {
-        let across = ((each as f64 * half.x / half.z).sqrt().ceil() as usize).max(1);
-        let along = each.div_ceil(across);
-        (0..each).map(move |i| {
-            let share = |i: usize, of: usize| ((i as f64 + 0.5) / of as f64 * 2.0 - 1.0) * 0.95;
-            let at = DVec3::new(share(i % across, across), 0.0, share(i / across, along));
-            *middle + at * *half + DVec3::Y * (half.y + 0.02)
-        })
-    });
-    rows.take(many).collect()
+    let mut places = Vec::new();
+    for floor in floors {
+        // Closer rows until enough of them fit.
+        let mut tried = each;
+        let fitting = loop {
+            let fitting = fit(&rows(floor, tried))?;
+            if fitting.len() >= each {
+                break fitting;
+            }
+            tried += tried / 10 + 1;
+            if tried > each * 4 {
+                return Err(format!("no room for {each} people on a floor, only for {}", fitting.len()));
+            }
+        };
+        places.extend((0..each).map(|i| fitting[i * fitting.len() / each]));
+    }
+    places.truncate(many);
+    Ok(places)
 }
 
-/// Copies a model with all its files, `by` times as large and with more `floors`, and returns its new name.
-fn copy(manifest: &Path, name: &str, by: f64, floors: &[(DVec3, DVec3)]) -> Result<String, String> {
+/// `many` places in rows on a floor.
+fn rows((middle, half): &(DVec3, DVec3), many: usize) -> Vec<DVec3> {
+    let across = ((many as f64 * half.x / half.z).sqrt().ceil() as usize).max(1);
+    let along = many.div_ceil(across);
+    let share = |i: usize, of: usize| ((i as f64 + 0.5) / of as f64 * 2.0 - 1.0) * 0.95;
+    let at = |i: usize| DVec3::new(share(i % across, across), 0.0, share(i / across, along));
+    (0..many).map(|i| *middle + at(i) * *half + DVec3::Y * (half.y + 0.02)).collect()
+}
+
+/// Where someone like `who` stands at those of `places` in `shape` that have room.
+fn fit(shape: &Shape, who: &CharacterDesc, places: &[DVec3]) -> Result<Vec<DVec3>, PhysicsError> {
+    let mut world = World::new();
+    world.add_body(&BodyDesc {
+        kind: BodyKind::Static,
+        layer: Layer::Hull,
+        shape: shape.clone(),
+        pose: Pose::IDENTITY,
+        motion: Motion::default(),
+        mass: 1.0,
+        center_of_mass: None,
+        friction: 0.8,
+        restitution: 0.0,
+        continuous: false,
+    })?;
+    // Nobody pushes anybody, so they can all try at once.
+    let people: Vec<_> = (places.iter())
+        .filter_map(|at| Some((*at, world.add_character(&CharacterDesc { position: *at, ..*who }).ok()?)))
+        .collect();
+    for _ in 0..60 {
+        world.step()?;
+    }
+    // Up or down is fine: a deck of the ship itself may lie a little higher than the floor.
+    let stays = |(at, id): &(DVec3, _)| {
+        let now = world.character(*id).ok().filter(|now| now.resting)?.position;
+        (now.with_y(at.y).distance(*at) < SPARE && (now.y - at.y).abs() < STOREY / 2.0).then_some(now)
+    };
+    Ok(people.iter().filter_map(stays).collect())
+}
+
+/// Copies a model with all its files, `by` times as large and with more `floors`. Returns its new name and its
+/// collision shape.
+fn copy(manifest: &Path, name: &str, by: f64, floors: &[(DVec3, DVec3)]) -> Result<(String, Shape), String> {
     let mut model = AssetManifest::load(manifest).map_err(|e| e.to_string())?;
     let folder = manifest.parent().and_then(Path::parent).ok_or("a model needs a folder of its own")?;
     // A folder in a folder: pictures lie beside the model's folder, and each copy has pictures of its own too.
@@ -174,7 +231,7 @@ fn copy(manifest: &Path, name: &str, by: f64, floors: &[(DVec3, DVec3)]) -> Resu
         };
         parts.extend(floors.iter().map(slab));
     }
-    model.colliders = Some(colliders);
+    model.colliders = Some(colliders.clone());
     model.center_of_mass = model.center_of_mass.map(|at| at * by);
     for column in model.float.iter_mut().flat_map(|float| &mut float.columns) {
         column.bottom *= by;
@@ -187,7 +244,7 @@ fn copy(manifest: &Path, name: &str, by: f64, floors: &[(DVec3, DVec3)]) -> Resu
     let folder = std::path::absolute(&folder).map_err(|e| e.to_string())?;
     let result = folder.join(&stem).display().to_string();
     save(&folder.join(format!("{stem}.model.ron")), &model)?;
-    Ok(result)
+    Ok((result, colliders))
 }
 
 fn stretch(shape: &mut Shape, by: f64) {
@@ -262,10 +319,24 @@ mod tests {
     #[test]
     fn everyone_gets_a_place_of_his_own() {
         let floors = floors(&[DVec3::new(-4.0, 3.0, -15.0), DVec3::new(4.0, 3.0, 15.0)]);
-        let places = places(&floors, 700);
+        let places = places(&floors, 700, |at| Ok(at.to_vec())).unwrap();
         assert_eq!(places.len(), 700);
         for (i, at) in places.iter().enumerate() {
             assert!(places[..i].iter().all(|other| other.distance(*at) > 0.6), "two people at {at}");
         }
+    }
+
+    #[test]
+    fn nobody_stands_where_there_is_no_room() {
+        let floor = (DVec3::ZERO, DVec3::new(4.0, 0.05, 8.0));
+        let part = |position, half: DVec3| (Pose { position, ..Pose::IDENTITY }, Shape::Box { half: half.as_vec3() });
+        // Two walls with 0.4 m between them.
+        let wall = |x| part(DVec3::new(x, 1.0, 0.0), DVec3::new(0.1, 1.0, 8.0));
+        let shape = Shape::Compound { parts: vec![part(floor.0, floor.1), wall(-0.3), wall(0.3)] };
+        let who = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::ZERO };
+        assert!(rows(&floor, 100).iter().any(|at| at.x.abs() < 0.7));
+        let places = places(&[floor], 100, |at| fit(&shape, &who, at).map_err(|e| e.to_string())).unwrap();
+        assert_eq!(places.len(), 100);
+        assert!(places.iter().all(|at| at.x.abs() > 0.7), "{places:?}");
     }
 }
