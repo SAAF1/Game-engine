@@ -227,8 +227,8 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("its beads at a third of the size", |change| {
                 change.loose = Some(LooseWater { coarser: true, ..LooseWater::drawn(true) });
             }),
-            // Last, because only then does much water lie aboard.
-            ("the old guess of what lies aboard", |change| change.loose = Some(LooseWater::drawn(false))),
+            // The old guess is measured by a run of its own at the same moments: with it between the others only the moment showed.
+            ("everything again, as the great wave comes aboard", |_| {}),
         ],
         // Never drawn with a scene.
         Part::X | Part::Y | Part::Z => vec![],
