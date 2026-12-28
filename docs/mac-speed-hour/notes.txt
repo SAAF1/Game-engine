@@ -1893,3 +1893,20 @@ as many puffs far away and later on as near and at first -4.72 / -2.99
 smoke that keeps no light off itself 1.16 / 1.23
 Everything as a whole took 14.2 to 14.5 ms of the card at first and 18.4 to 19.3 later. The cause is not known. No single line shows it, the differences stayed steady.
 Job 92's early stop: the window slid off to the left about a second before the error, probably because the owner changed desktops. Whether that has to do with the timer error is not known.
+
+Job 94 (8438bf2c): 5 parts, exit code 0, no errors, all on the built-in screen (the only one).
+
+NOT ANSWERED by parts 1 and 2: what the new water costs as a whole. 3 minutes were too short; only the first 6 options were measured, once each. All cumulative lines, down to "without moving its beads", say NOT MEASURED. The earlier test i needed 9 minutes (jobs 87: 10 minutes at most on this Mac before test.sh stops a part). Please ask for it again with --minutes 9, or with only those lines.
+1 storm, much water on one deck: everything 20.60 card / 16.55 frame ms. Skin also where there is none 0.69 / 0.15, beads a third of the size 0.93 / 0.26, all others under 0.15.
+2 battle of four ships: everything 19.91 / 20.57 ms. Nothing measured there above 0.21.
+
+Windows, middle / slowest 1 % from / worst, pictures a second:
+3 battle: 20.1 / 38.8 / 57.9 ms, 49.3 (job 91, before the water was on every ship: 17.5 / 37.4 / 64.1, 56.3)
+4 huge, 800 men each: 23.9 / 92.8 / 116.0 ms, 28.9 (job 91: 23.6 / 80.5 / 282.7, 33.8)
+5 battle with guns: 16.5 / 34.5 / 54.3 ms, 57.3 (job 92: 14.5 / 32.1 / 169.3, 64.0)
+
+What the slowest pictures waited for:
+4: the simulation. The worst eight or so are led by "steps in the simulation's thread" +34 to +66 ms and "waiting for the simulation's thread" +37 to +65. 229 of 724 pictures took more than 4 steps of 8.33 ms.
+3 and 5: nearly all are the render thread waiting for the window's next picture (+19 to +25); the single worst of each is the render thread writing down the card's work, +37 and +38.
+Pictures over 100 ms: only in part 4 (116, 107, 106).
+Other programs using more than a quarter of a core are listed in the next lines, sampled every 2 s.
