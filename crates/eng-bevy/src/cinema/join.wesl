@@ -92,15 +92,15 @@ fn same_place(a: f32, b: f32) -> bool {
     return abs(a - b) <= 0.04 * max(a, b) + 1e-7;
 }
 
-/// The depths around this pixel, for the rain.
-@if(RAIN) var<private> codes: array<f32, 9>;
+/// The depth at this pixel, and those of the nearest and the farthest thing around it, for the rain.
+@if(RAIN) var<private> codes: vec3<f32>;
 
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> Output {
     var out = joined(in);
     @if(RAIN) {
         // Not in the history, or it would be smeared.
-        let veil = veil_before(in.uv, codes);
+        let veil = veil_before(in.uv, codes.x, codes.y, codes.z);
         out.picture = vec4(mix(out.picture.rgb, veil.rgb, veil.a), 1.0);
     }
     return out;
@@ -117,10 +117,7 @@ fn joined(in: FullscreenVertexOutput) -> Output {
     var out: Output;
     if join.stretched != 0.0 {
         out.picture = vec4(textureLoad(picture, own_at, 0).rgb, 1.0);
-        @if(RAIN) {
-            let code = textureLoad(depths, own_at, 0);
-            codes = array(code, code, code, code, code, code, code, code, code);
-        }
+        @if(RAIN) codes = vec3(textureLoad(depths, own_at, 0));
         return out;
     }
 
@@ -160,7 +157,7 @@ fn joined(in: FullscreenVertexOutput) -> Output {
             squares += color * color * near;
             counted += near;
             let depth = textureLoad(depths, texel, 0);
-            @if(RAIN) codes[3 * y + x] = depth;
+            @if(RAIN) codes.y = max(codes.y, depth);
             farthest = min(farthest, depth);
             if depth > nearest && fars_x[x] + fars_y[y] <= 1.0 {
                 nearest = depth;
@@ -168,6 +165,7 @@ fn joined(in: FullscreenVertexOutput) -> Output {
             }
         }
     }
+    @if(RAIN) codes = vec3(textureLoad(depths, own_at, 0), codes.y, farthest);
     // Without a history this is the color.
     counted = max(counted, 1e-9);
     mean /= counted;
