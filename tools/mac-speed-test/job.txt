@@ -1,5 +1,4 @@
-job 60-loose-water-real-ship
-commit 532a0832638bc27dac11ffbf6afcf32c600b9c48
-note No window in both parts. Part 1 (y): the new water moving, now also inside the real ship in a storm; the last lines are the whole simulation with and without it. Part 2 (z): drawing the new water, new look (clear drops, foam as a net, stretch and spin). Compare part 2 with job 56, line by line, and please say which step of the drawing costs most.
-scenarios/seas_storm.scenario.ron --size 2560x1440 --minutes 4 --mac-test y
-scenarios/seas_storm.scenario.ron --size 2560x1440 --minutes 4 --mac-test z
+job 62-water-at-the-beach
+commit 0992995a96c8543a8a9fb921f63aa7cde7742a9a
+note Settles the guess of job 58: is it the water at the beach that makes the storm slow from 33 to 72 s? Please average the lines without the water at the beach, and with it in one color, beside their neighbours, apart for the time near the beach (33 to 72 s) and at open sea (91 to 157 s).
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test g
