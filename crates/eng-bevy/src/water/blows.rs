@@ -179,9 +179,9 @@ impl Blow {
         let over = self.over.min(1.5);
         let hard = ((self.height() - self.rail - 1.0) / 4.0).clamp(0.0, 1.0) * ((inward - 0.5) / 2.5).clamp(0.0, 1.0);
         let (climbs, falls, upward, inward, lasts, much) = if over > 0.0 {
-            (0.0, self.over + BULWARK, 1.2 + over, 1.5 + 0.9 * over, 0.8 + 0.6 * over, 0.25 + 0.6 * over)
+            (0.0, self.over + BULWARK, 1.4 + over, 2.4 + 0.9 * over, 0.8 + 0.6 * over, 0.25 + 0.6 * over)
         } else if hard > 0.05 {
-            (self.rail.max(0.0), BULWARK, 2.8 + 2.2 * hard, 1.3 + 1.1 * hard, 0.6 + 0.6 * hard, 0.15 + 0.65 * hard)
+            (self.rail.max(0.0), BULWARK, 2.8 + 2.2 * hard, 2.1 + 1.3 * hard, 0.6 + 0.6 * hard, 0.15 + 0.65 * hard)
         } else {
             return None;
         };

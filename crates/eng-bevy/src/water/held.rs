@@ -293,10 +293,13 @@ fn motion(before: &Pose, after: &Pose) -> Motion {
     Motion { linear: (after.position - before.position) / DT, angular: turned.to_scaled_axis() / DT }
 }
 
+/// How much later than the first of it the last places get any, in parts of how long it lasts.
+const LATEST: f64 = 0.5;
+
 /// What of `pour` comes down in the step that ends at `time`.
 fn land(basin: &mut Basin, shape: &Shape, pour: &Pour, time: f64) {
     let part = (time - pour.time) / pour.lasts;
-    if !(0.0..1.0).contains(&part) {
+    if !(0.0..1.0 + LATEST).contains(&part) {
         return;
     }
     let Squares { count, size, corner } = shape.squares;
@@ -315,15 +318,19 @@ fn land(basin: &mut Basin, shape: &Shape, pour: &Pour, time: f64) {
             if off < 1.0 && shape.floor[square] < SOLID {
                 // No wave is even.
                 let lumps = 1.0 + 0.5 * (at.x * 4.1 + pour.seed).sin() * (at.y * 2.7 - pour.seed * 1.7).sin();
-                squares.push((square, (1.0 - off) * lumps));
+                // The middle of it comes first, and nowhere along it at quite the same moment.
+                let wave = 0.5 + 0.5 * ((at.x + at.y) * 1.9 + pour.seed * 0.7).sin();
+                let part = part - LATEST * (0.6 * off + 0.4 * wave);
+                let now =
+                    if (0.0..1.0).contains(&part) { 12.0 * part * (1.0 - part).powi(2) * DT / pour.lasts } else { 0.0 };
+                squares.push((square, (1.0 - off) * lumps, now));
             }
         }
     }
-    let all: f64 = squares.iter().map(|(_, share)| share).sum();
-    let now = 12.0 * part * (1.0 - part).powi(2) * DT / pour.lasts;
-    let volume = pour.deep * std::f64::consts::PI / 2.0 * pour.half.x * pour.half.y * now;
-    for (square, share) in squares {
-        basin.add(square, volume * share / all, [pour.speed.x, pour.speed.y], 0.9);
+    let all: f64 = squares.iter().map(|(_, share, _)| share).sum();
+    let volume = pour.deep * std::f64::consts::PI / 2.0 * pour.half.x * pour.half.y;
+    for (square, share, now) in squares.into_iter().filter(|(.., now)| *now > 0.0) {
+        basin.add(square, volume * now * share / all, [pour.speed.x, pour.speed.y], 0.9);
     }
 }
 
