@@ -48,7 +48,7 @@ fn pictures() {
     let room = Room::of(&water.tank);
     let wanted = |name: &str| names.is_empty() || names.split(',').any(|part| name.contains(part));
     let most = setting("MOST", 100_000);
-    let spares = Spares { wet: setting("WET", true), coarse: setting("COARSE", 2) };
+    let spares = Spares { wet: setting("WET", true), coarse: setting("COARSE", 2), smooth: setting("SMOOTH", true) };
     let mut drawers: Vec<_> = VIEWS
         .into_iter()
         .filter(|(name, ..)| wanted(name))

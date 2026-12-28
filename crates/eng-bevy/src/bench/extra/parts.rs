@@ -1,7 +1,10 @@
 //! The parts of the test for a real graphics card. All of them compare with the highest quality as players get it.
 
 use super::*;
-use crate::{bench::Part, water::SeaPiece};
+use crate::{
+    bench::Part,
+    water::{Newer, SeaPiece},
+};
 
 /// The people's detail levels as they were before there was one for the middle distance. That one is never seen.
 const EARLIER_LEVELS: &[f32] = &[0.9, 0.65, 0.25, f32::INFINITY];
@@ -243,6 +246,18 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             }),
             ("without what it wets", |change| {
                 change.loose = Some(LooseWater { wets_nothing: true, ..LooseWater::drawn(true) });
+            }),
+            ("without murk where it runs and a line at its edge", |change| {
+                change.loose = Some(LooseWater::drawn(true).as_before(&[Newer::Edges]));
+            }),
+            ("falling water that falls apart, as before", |change| {
+                change.loose = Some(LooseWater::drawn(true).as_before(&[Newer::Falls]));
+            }),
+            ("water that still runs together has a level, as before", |change| {
+                change.loose = Some(LooseWater::drawn(true).as_before(&[Newer::Rests]));
+            }),
+            ("smooth water evened out too, as before", |change| {
+                change.loose = Some(LooseWater::drawn(true).as_before(&[Newer::Smooth]));
             }),
             // Each leaves out one more, so what it adds to the line before is what that pass takes.
             ("without its drops", |change| change.loose = without_passes(1)),

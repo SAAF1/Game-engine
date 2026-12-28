@@ -19,7 +19,7 @@ mod tests;
 pub mod timing;
 mod tray;
 
-pub use engine::LooseWater;
+pub use engine::{LooseWater, Newer};
 pub(crate) use engine::{build, instead};
 pub use hand::LooseTrail;
 

@@ -7,7 +7,15 @@ use std::collections::BTreeMap;
 /// Bytes of a square, see `level.wgsl`.
 pub const SQUARE: u64 = 80;
 /// Water that rests less than this has no level.
-const LIES: f32 = 0.2;
+const LIES: f32 = 0.45;
+/// The same if the field takes any.
+const HARDLY: f32 = 0.2;
+/// Of the columns around one of dry floor so many must have water for it to be a shore, or a drop would have a rim.
+const SHORE: usize = 3;
+
+fn least(field: &Field) -> f32 {
+    if field.only_at_rest { LIES } else { HARDLY }
+}
 
 /// Water standing on one floor of one column.
 #[derive(Clone, Copy, Debug)]
@@ -24,6 +32,7 @@ struct Stand {
 fn stands(field: &Field) -> (Vec<Stand>, Vec<usize>) {
     let (solid, waters, cell) = (&field.room.solid, &field.waters, field.room.cell);
     let [nx, ny, nz] = field.room.cells.to_array().map(|n| n as usize);
+    let lies = least(field);
     let part = field.changed;
     let (mut all, mut first) = (Vec::new(), Vec::with_capacity(nx * nz + 1));
     for z in 0..nz {
@@ -47,7 +56,7 @@ fn stands(field: &Field) -> (Vec<Stand>, Vec<usize>) {
                 while y < top
                     && !solid[at(y)]
                     && waters[at(y)].full > 0.01
-                    && (y == floor || waters[at(y)].rests > LIES)
+                    && (y == floor || waters[at(y)].rests > lies)
                 {
                     deep += waters[at(y)].full.min(1.0);
                     white += waters[at(y)].air * waters[at(y)].full;
@@ -75,8 +84,9 @@ fn stands(field: &Field) -> (Vec<Stand>, Vec<usize>) {
 fn shores(field: &Field, all: &[Stand], first: &[usize]) -> Vec<Stand> {
     let (solid, cell) = (&field.room.solid, field.room.cell);
     let [nx, ny, nz] = field.room.cells.to_array().map(|n| n as i32);
+    let lies = least(field);
     let mut out = BTreeMap::new();
-    for own in all.iter().filter(|stand| stand.rests > LIES) {
+    for own in all.iter().filter(|stand| stand.rests > lies) {
         let (x, z) = (own.column as i32 % nx, own.column as i32 / nx);
         let level = ((own.floor / cell).round() as i32).clamp(1, ny - 1);
         for i in 0..9 {
@@ -86,24 +96,28 @@ fn shores(field: &Field, all: &[Stand], first: &[usize]) -> Vec<Stand> {
             }
             let column = (x + nx * z) as usize;
             let at = |y: i32| (x + nx * (y + ny * z)) as usize;
-            let near = |stand: &Stand| (stand.top - own.top).abs() < 0.6 && stand.rests > LIES;
+            let near = |stand: &Stand| (stand.top - own.top).abs() < 0.6 && stand.rests > lies;
             if solid[at(level)] || !solid[at(level - 1)] || all[first[column]..first[column + 1]].iter().any(near) {
                 continue;
             }
-            out.entry((column, level)).or_insert(Stand { column, top: own.floor, rests: 0.0, ..*own });
+            let (_, wet) =
+                out.entry((column, level)).or_insert((Stand { column, top: own.floor, rests: 0.0, ..*own }, 0));
+            *wet += 1;
         }
     }
-    out.into_values().collect()
+    let wants = if field.only_at_rest { SHORE } else { 1 };
+    out.into_values().filter(|(_, wet)| *wet >= wants).map(|(stand, _)| stand).collect()
 }
 
 /// As the shader reads them. Neighbours agree on what lies between them, so there are no gaps.
 pub fn squares(field: &Field) -> Vec<u8> {
     let (all, first) = stands(field);
+    let lies = least(field);
     let (solid, cell) = (&field.room.solid, field.room.cell);
     let [nx, ny, nz] = field.room.cells.to_array().map(|n| n as i32);
     let mut out = Vec::with_capacity(all.len() * SQUARE as usize);
     let edge = shores(field, &all, &first);
-    for own in all.iter().filter(|stand| stand.rests > LIES).chain(&edge) {
+    for own in all.iter().filter(|stand| stand.rests > lies).chain(&edge) {
         let (x, z) = (own.column as i32 % nx, own.column as i32 / nx);
         // Height, depth, how much it lies, air, how many there are and speed, for the columns around.
         let mut around = [[0.0f32; 7]; 9];
@@ -113,7 +127,7 @@ pub fn squares(field: &Field) -> Vec<u8> {
                 continue;
             }
             let column = (x + nx * z) as usize;
-            let near = |stand: &&Stand| (stand.top - own.top).abs() < 0.6 && stand.rests > LIES;
+            let near = |stand: &&Stand| (stand.top - own.top).abs() < 0.6 && stand.rests > lies;
             let there = all[first[column]..first[column + 1]].iter().find(near);
             let level = ((own.floor / cell).round() as i32).clamp(0, ny - 1);
             *to = match there {
@@ -139,7 +153,7 @@ pub fn squares(field: &Field) -> Vec<u8> {
         let mut words = [0u32; SQUARE as usize / 4];
         let numbers = [x as f32 * cell, own.floor, z as f32 * cell, cell];
         words[..4].copy_from_slice(&numbers.map(f32::to_bits));
-        words[4] = four(2, LIES, 0.8);
+        words[4] = four(2, lies, 0.8);
         words[5] = four(3, 0.0, 1.0);
         let two = |a: f32, b: f32| f16::from_f32(a).to_bits() as u32 | (f16::from_f32(b).to_bits() as u32) << 16;
         for (word, point) in words[6..15].iter_mut().zip(points) {

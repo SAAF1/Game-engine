@@ -72,10 +72,15 @@ fn join(@builtin(position) at: vec4f) -> @location(0) f32 {
 const TAPS: i32 = 6;
 const STEP: f32 = 0.12;
 
-// Lying water is smooth. What falls keeps its lumps.
-fn even(at: vec2f, along: vec2f, most: f32, pixels: f32) -> f32 {
+// How much the water at a pixel lies.
+fn lies_at(at: vec2f) -> f32 {
+    return textureLoad(three, vec2u(at), 0).z / max(textureLoad(two, vec2u(at), 0).x, 1e-3);
+}
+
+// Lying water is smooth. What falls keeps its lumps. `spare` leaves out what is even already.
+fn even(at: vec2f, along: vec2f, most: f32, pixels: f32, spare: bool) -> f32 {
     let middle = textureLoad(one, vec2u(at), 0).x;
-    let lies = textureLoad(three, vec2u(at), 0).z / max(textureLoad(two, vec2u(at), 0).x, 1e-3);
+    let lies = lies_at(at);
     let metres = most * mix(0.6, 1.0, min(lies, 1.0));
     if middle <= 0.0 {
         return 0.0;
@@ -83,6 +88,17 @@ fn even(at: vec2f, along: vec2f, most: f32, pixels: f32) -> f32 {
     let size = vec2f(textureDimensions(one));
     let wide = clamp(metres * size.y / (2.0 * eye.up.w * middle), 1.0, pixels);
     let stride = max(wide / f32(TAPS), 1.0);
+    if spare && lies > 0.97 {
+        // As far as it would look, all is one straight level.
+        let off = along * floor(wide);
+        if all(at - off >= vec2f(0.0)) && all(at + off < size) && lies_at(at - off) > 0.97 && lies_at(at + off) > 0.97 {
+            let a = textureLoad(one, vec2u(at - off), 0).x;
+            let b = textureLoad(one, vec2u(at + off), 0).x;
+            if abs(1.0 / a + 1.0 / b - 2.0 / middle) * middle * middle < 0.006 {
+                return middle;
+            }
+        }
+    }
     var sum = middle;
     var weight = 1.0;
     for (var side = -1.0; side < 2.0; side += 2.0) {
@@ -106,11 +122,19 @@ fn even(at: vec2f, along: vec2f, most: f32, pixels: f32) -> f32 {
 
 @fragment
 fn even_across(@builtin(position) at: vec4f) -> @location(0) f32 {
-    return even(at.xy, vec2f(1.0, 0.0), 0.05, 12.0);
+    return even(at.xy, vec2f(1.0, 0.0), 0.05, 12.0, false);
 }
 @fragment
 fn even_down(@builtin(position) at: vec4f) -> @location(0) f32 {
-    return even(at.xy, vec2f(0.0, 1.0), 0.05, 12.0);
+    return even(at.xy, vec2f(0.0, 1.0), 0.05, 12.0, false);
+}
+@fragment
+fn even_across_sparing(@builtin(position) at: vec4f) -> @location(0) f32 {
+    return even(at.xy, vec2f(1.0, 0.0), 0.05, 12.0, true);
+}
+@fragment
+fn even_down_sparing(@builtin(position) at: vec4f) -> @location(0) f32 {
+    return even(at.xy, vec2f(0.0, 1.0), 0.05, 12.0, true);
 }
 
 fn place(at: vec2i, far: f32) -> vec3f {

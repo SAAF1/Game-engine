@@ -79,11 +79,15 @@ pub struct Tuning {
     pub wind: Vec3,
     /// Beads go with the stretch and spin of their piece and let go of it, instead of all going at its one speed.
     pub rides: bool,
+    /// Where there is much of it, falling water keeps together.
+    pub keeps: bool,
+    /// See [`super::field::Field::only_at_rest`].
+    pub rests: bool,
 }
 
 impl Default for Tuning {
     fn default() -> Self {
-        Self { draws_together: 0.15, stirs: 0.5, wind: Vec3::ZERO, rides: true }
+        Self { draws_together: 0.15, stirs: 0.5, wind: Vec3::ZERO, rides: true, keeps: true, rests: true }
     }
 }
 
@@ -94,6 +98,8 @@ pub struct Spares {
     pub wet: bool,
     /// How many pixels wide one of the picture is that the beads are drawn to.
     pub coarse: u32,
+    /// Where the water is smooth already it isn't evened out.
+    pub smooth: bool,
 }
 
 impl Spares {
@@ -109,7 +115,7 @@ impl Spares {
 
 impl Default for Spares {
     fn default() -> Self {
-        Self { wet: true, coarse: 2 }
+        Self { wet: true, coarse: 2, smooth: true }
     }
 }
 
@@ -366,7 +372,7 @@ impl Drawer {
         };
         let written = BufferUsages::STORAGE | BufferUsages::COPY_DST;
         let eye = empty("eye", 176, BufferUsages::UNIFORM | BufferUsages::COPY_DST);
-        let rules = empty("rules", 64, BufferUsages::UNIFORM | BufferUsages::COPY_DST);
+        let rules = empty("rules", 80, BufferUsages::UNIFORM | BufferUsages::COPY_DST);
         let pieces = empty("pieces", slots as u64 * PIECE, written);
         // Every piece may keep four beads however little room there is.
         let most = most.max(slots * HANDFUL) + most / 20;
@@ -414,8 +420,8 @@ impl Drawer {
             copy: make.filter(&skin, "copy", &[HALF]),
             tell: make.filter(&skin, if spares.wet { "tell" } else { "tell_all" }, &[TILES]),
             join: make.wet(&skin, "join", &[FAR]),
-            across: make.wet(&skin, "even_across", &[FAR]),
-            down: make.wet(&skin, "even_down", &[FAR]),
+            across: make.wet(&skin, if spares.smooth { "even_across_sparing" } else { "even_across" }, &[FAR]),
+            down: make.wet(&skin, if spares.smooth { "even_down_sparing" } else { "even_down" }, &[FAR]),
             shape: make.wet(&skin, "shape", &[HALF, HALF]),
         };
 
@@ -600,6 +606,7 @@ impl Drawer {
     /// The next step of the water.
     pub fn take(&mut self, queue: &Queue, moment: &Moment, asks: &Asks) {
         self.step += 1;
+        self.field.only_at_rest = self.tuning.rests;
         self.field.take(moment);
         let handfuls = handfuls(moment, &self.field, asks);
         self.beads = handfuls.len() as u32 * HANDFUL;
@@ -607,8 +614,9 @@ impl Drawer {
             self.field.room.cells.extend(self.beads).to_array().into_iter().flat_map(u32::to_ne_bytes).collect();
         rules.extend(bytes([moment.pull.x, moment.pull.y, moment.pull.z, moment.seconds, self.field.room.cell]));
         rules.extend(self.step.to_ne_bytes());
-        let Tuning { draws_together, stirs, wind, rides } = self.tuning;
-        rules.extend(bytes([draws_together, stirs, wind.x, wind.y, wind.z, if rides { 1.0 } else { 0.0 }]));
+        let Tuning { draws_together, stirs, wind, rides, keeps, .. } = self.tuning;
+        let [rides, keeps] = [rides, keeps].map(|on| if on { 1.0 } else { 0.0 });
+        rules.extend(bytes([draws_together, stirs, wind.x, wind.y, wind.z, rides, keeps, 0.0, 0.0, 0.0]));
         queue.write_buffer(&self.rules, 0, &rules);
         let packed: Vec<u8> = handfuls.iter().flat_map(|handful| handful.to_ne_bytes()).collect();
         assert!(packed.len() as u64 <= self.handfuls.size(), "more beads than there is room for");

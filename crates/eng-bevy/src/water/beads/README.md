@@ -24,6 +24,15 @@ Draws the loose water of [ONE-WATER](../../../../../docs/specs/ONE-WATER.md), te
 | `tray.rs` | A tray with rail, post and hatch for tests: pours water into a `Tank` of `eng-ocean` |
 | `timing.rs` | The Mac test `--mac-test z`: the tray, one way of drawing after the other. `--mac-test i --loose` compares it with the old guess in a real scene with loose water. Give it `--from` a second at which there is any (24 for `storm_loose`); each line of the report says how many pieces there were |
 
+`--loose-without edges,falls,rests,smooth` draws parts the older way, to see what each one does:
+
+| Name | What it is |
+|---|---|
+| `edges` | Water that moves is less clear the faster it goes, and wood is darker along its edge |
+| `falls` | Falling water stays together where the cells hold enough of it, and is murkier |
+| `rests` | Only water that has come to rest gets the level surface, and no shore around fewer than 3 wet cells |
+| `smooth` | Evening out skips pixels where the water already lies smooth |
+
 Pictures: `BEADS=<folder> cargo test -p eng-bevy --features dev --lib beads -- --ignored`. `VIEWS`, `FIRST`, `LAST`, `EVERY`, `WIDTH`, `LITRES`, `DRAWS`, `STIRS`, `RIDES` (`true` or `false`), `MOST`, `WET` (`true` or `false`) and `COARSE` change them, see `tests.rs`.
 
 Not there yet:

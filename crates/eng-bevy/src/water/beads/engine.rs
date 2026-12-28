@@ -3,7 +3,7 @@
 
 use super::{
     damp::Damp,
-    drawer::{Around, Drawer, FAR, HALF, Look, Spares, TILES},
+    drawer::{Around, Drawer, FAR, HALF, Look, Spares, TILES, Tuning},
     hand::{Held, Step},
     handfuls::Asks,
     open::opens,
@@ -42,6 +42,7 @@ use bevy::{
     },
     shader::ShaderRef,
 };
+use clap::ValueEnum;
 use eng_core::DT;
 use half::f16;
 use std::sync::Arc;
@@ -56,6 +57,8 @@ pub struct LooseWater {
     pub coarser: bool,
     /// Wood and iron stay as dry as without it.
     pub wets_nothing: bool,
+    /// Those of [`Newer`] that it goes without, a bit for each. To compare.
+    pub as_before: u8,
     /// How many of its passes are left out, the last one first, see [`Pass`]. Only to measure.
     pub passes_less: u8,
 }
@@ -65,13 +68,39 @@ impl LooseWater {
         Self { on, ..Default::default() }
     }
 
+    /// Without these.
+    pub fn as_before(self, those: &[Newer]) -> Self {
+        Self { as_before: those.iter().fold(self.as_before, |all, one| all | 1 << *one as u8), ..self }
+    }
+
+    fn has(self, one: Newer) -> bool {
+        self.as_before & 1 << one as u8 == 0
+    }
+
     fn does(self, pass: Pass) -> bool {
         self.passes_less < pass as u8
     }
 
     fn spares(self) -> Spares {
-        Spares { wet: !self.everywhere, coarse: Spares::default().coarse + self.coarser as u32 }
+        Spares {
+            wet: !self.everywhere,
+            coarse: Spares::default().coarse + self.coarser as u32,
+            smooth: self.has(Newer::Smooth),
+        }
     }
+}
+
+/// What was added one after the other. Each can be left out, to see what it brings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Newer {
+    /// Water that runs over a deck is murkier, and the wood is dark along its edge.
+    Edges,
+    /// Falling water keeps together where there is much of it.
+    Falls,
+    /// Only water that has come to rest has a level, and a small patch has no rim.
+    Rests,
+    /// What is smooth already isn't evened out.
+    Smooth,
 }
 
 /// What the card does for it, by how many passes have to be left out before this one is.
@@ -153,6 +182,8 @@ struct SkinTerms {
     size: Vec3,
     /// See `Spares`.
     coarse: f32,
+    /// 1 with [`Newer::Edges`] and with [`Newer::Falls`].
+    newer: Vec2,
     large: FlatsNear,
 }
 
@@ -375,6 +406,7 @@ fn show(
         time: now.rem_euclid(3600.0) as f32,
         size: held.room.cells.as_vec3() * held.room.cell,
         coarse: spares.coarse as f32,
+        newer: Vec2::from([Newer::Edges, Newer::Falls].map(|one| on.has(one) as u8 as f32)),
         large: large.map_or_else(FlatsNear::default, |large| *large),
     };
     let pictures = match shown {
@@ -531,7 +563,9 @@ fn move_on(
         if fresh {
             drawer.forget();
         }
-        drawer.tuning.wind = wave.wind;
+        let work = scene.work;
+        let (keeps, rests) = (work.has(Newer::Falls), work.has(Newer::Rests));
+        drawer.tuning = Tuning { wind: wave.wind, keeps, rests, ..Tuning::default() };
         drawer.take(&queue, &wave.moment, &asks);
         let mut encoder = device.create_command_encoder(&Default::default());
         if scene.work.does(Pass::Moves) {

@@ -3,6 +3,7 @@
 use crate::{
     cinema::{Cinema, DrawnShare, LastSteps, OverheadLight},
     look::Quality,
+    water::Newer,
 };
 use clap::{Args, ValueEnum};
 use eng_sim::{Light, Scenario};
@@ -40,6 +41,9 @@ pub struct SceneOptions {
     /// The loose water leaves wood and iron as dry as they were. To compare.
     #[arg(long)]
     pub loose_wets_nothing: bool,
+    /// The loose water is drawn as before these were added. To compare.
+    #[arg(long, value_enum, value_delimiter = ',')]
+    pub loose_without: Vec<Newer>,
     /// Draw the scene this much smaller, 0.4 to 1 of the width and height, and build the full picture out of several.
     /// Usually 1, and two thirds with `--around`.
     #[arg(long, value_parser = share)]
