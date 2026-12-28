@@ -100,7 +100,7 @@ fn close_behind(corner: Corner) -> Sums {
     var normal = normalize(vec3f(-slope.x, 1.0, -slope.y));
     normal = select(normal, -normal, dot(normal, ahead) > 0.0);
     let turned = vec2f(dot(normal, eye.right.xyz), dot(normal, eye.up.xyz));
-    // Foam is a net that the water carries and that gets thinner as its air goes.
+    // Foam trails in streaks along the way the water goes, uneven and broken up, and thins out as its air goes.
     let net = carried(corner.place, corner.holds.zw);
     let air = clamp(corner.holds.x * 1.3 - 0.75 * net * (1.0 - 0.5 * corner.holds.x), 0.0, 1.0);
     return Sums(vec4f(w, w * (1.0 / corner.shape.w - front), w * air, covers * thick), vec4f(w * vec3f(turned, 1.0), covers));
@@ -121,8 +121,8 @@ fn carried(at: vec3f, speed: vec2f) -> f32 {
     let first = fract(eye.now.x / TURN);
     let second = fract(eye.now.x / TURN + 0.5);
     let share = 1.0 - abs(2.0 * first - 1.0);
-    return share * cells(at.xz - speed * TURN * (first - 0.5))
-        + (1.0 - share) * cells(at.xz + 13.7 - speed * TURN * (second - 0.5));
+    return share * trails(at.xz - speed * TURN * (first - 0.5), speed)
+        + (1.0 - share) * trails(at.xz + 13.7 - speed * TURN * (second - 0.5), speed);
 }
 
 fn spot(cell: vec2f) -> vec2f {
@@ -139,23 +139,16 @@ fn noise(p: vec2f) -> f32 {
     return mix(near, mix(spot(low + vec2f(0.0, 1.0)).x, spot(low + vec2f(1.0)).x, t.x), t.y);
 }
 
-// 1 in the middle of round clear patches, 0 on the net between them. Large and small ones.
-fn cells(p: vec2f) -> f32 {
-    let bent = p + 0.05 * sin(p.yx * 11.0) + 0.02 * sin(p.yx * 31.0 + 1.0);
-    return 0.6 * patch_at(bent * 4.0) + 0.4 * patch_at(bent * 10.0 + 5.3);
-}
-
-fn patch_at(p: vec2f) -> f32 {
-    let low = floor(p);
-    var near = 2.0;
-    var next = 2.0;
-    for (var i = 0; i < 9; i++) {
-        let cell = low + vec2f(f32(i % 3 - 1), f32(i / 3 - 1));
-        let far = distance(p, cell + spot(cell));
-        next = min(next, max(far, near));
-        near = min(near, far);
+// 0 on streaks of foam, 1 between them: spots, smeared along the way the water goes.
+fn trails(p: vec2f, speed: vec2f) -> f32 {
+    let fast = length(speed);
+    let along = speed / max(fast, 0.05) * mix(0.02, 0.09, min(fast, 1.0));
+    var fine = 0.0;
+    for (var i = -2; i <= 2; i++) {
+        fine += noise((p + f32(i) * along) * 13.0);
     }
-    return smoothstep(0.02, 0.5, next - near);
+    let wide = noise(p * 2.3 + 40.0);
+    return 1.0 - smoothstep(0.38, 0.72, 0.6 * fine / 5.0 + 0.4 * wide);
 }
 
 fn waves(p: vec2f) -> vec2f {

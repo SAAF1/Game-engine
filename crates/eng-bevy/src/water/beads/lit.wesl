@@ -8,7 +8,7 @@ import bevy_pbr::render::{
 };
 @if(DEPTH_PREPASS) import bevy_pbr::prepass::utils::prepass_depth;
 import super::super::super::cinema::{flats::{Flats, MOST_FLATS, faces, meets, shines}, through_air::{sky_light, through_air}};
-import super::super::water::{SLATE, Foam, facing, foam, foam_color, sea, smooth_glint, tile, unseen_tilt, water_mirrors};
+import super::super::water::{FACES, SLATE, Foam, noise, facing, foam, foam_color, sea, smooth_glint, tile, unseen_tilt, water_mirrors};
 
 struct Skin {
     box_from_render: mat4x4<f32>,
@@ -162,12 +162,21 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
     var through = max(water.thick, 0.002);
     var cover = water.cover;
     @if(DEPTH_PREPASS) {
-        let wall = view.clip_from_view[3][2] / max(prepass_depth(position, 0u), 1e-6);
+        let own_depth = prepass_depth(position, 0u);
+        let wall = view.clip_from_view[3][2] / max(own_depth, 1e-6);
         let free = max(wall - water.away, 0.0) * length(long);
         // Water can't lie where there is no floor: the cells are coarser than what one sees.
-        let solid = (view.world_from_view * vec4(seen(position.xy, wall), 1.0)).xyz;
+        // Seams of 2 cm don't count, or they would dot its picture.
+        let seam = clamp(0.012 * view.clip_from_view[1][1] * view.viewport.w / water.away, 2.0, 24.0);
+        var nearest = own_depth;
+        for (var i = 0; i < 4; i++) {
+            let beside = select(vec2(f32(2 * i - 1), 0.0), vec2(0.0, f32(2 * i - 5)), i > 1) * seam;
+            nearest = max(nearest, prepass_depth(position + vec4(beside, 0.0, 0.0), 0u));
+        }
+        let floor_away = max(view.clip_from_view[3][2] / max(nearest, 1e-6), water.away);
+        let solid = (view.world_from_view * vec4(seen(position.xy, floor_away), 1.0)).xyz;
         let even = smoothstep(0.5, 0.8, abs(dot(normalize(cross(dpdx(solid), dpdy(solid)) + 1e-9), smooth_world)));
-        let hangs = (free - through) * abs(dot(to_eye, smooth_world));
+        let hangs = ((floor_away - water.away) * length(long) - through) * abs(dot(to_eye, smooth_world));
         cover *= 1.0 - water.lies * smoothstep(mix(0.05, 0.08, even), mix(0.08, 0.16, even), hangs);
         // Before a steep wall it also needs a floor straight below, not only the wall behind it.
         let under = view.view_from_world * vec4(world - vec3(0.0, 0.22, 0.0), 1.0);
@@ -195,7 +204,8 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
     // A thin sheet carries only threads, and torn water is never all white.
     let threads = mix(0.68, mix(0.36, 1.0, smoothstep(0.03, 0.25, deep)), water.lies);
     // Foam gathers at the edge of water that runs.
-    let edge = water.lies * (1.0 - smoothstep(0.004, 0.016, deep)) * smoothstep(0.2, 1.5, fast);
+    let here_and_there = smoothstep(0.5, 0.8, 0.6 * noise(p, 1.7) + 0.4 * noise(p + 21.0, 6.0));
+    let edge = here_and_there * water.lies * (1.0 - smoothstep(0.004, 0.016, deep)) * smoothstep(0.4, 1.8, fast);
     // What falls takes in air and tears to strings.
     let torn = 0.62 * (1.0 - water.lies) * smoothstep(0.4, 1.6, fast);
     let amount = saturate(max(1.15 * smoothstep(0.15, 0.85, water.air) * threads, max(0.6 * edge, torn)));
@@ -250,7 +260,11 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
     pbr.material.reflectance = vec3(0.354 * sqrt(bell));
     let square = max(dot(pbr.N, to_eye), 0.0001);
     let usual = F_AB(pbr.material.perceptual_roughness, square);
-    let share = water_mirrors(square, 0.5 * hidden);
+    // As on the sea, sides of ripples that face the eye mirror less. A film too thin for ripples only wets the wood.
+    let film_mirrors = mix(1.0, smoothstep(0.003, 0.02, deep), water.lies);
+    let faces_eye = -stirred * dot(turn * (sideways * ripples.x + forth * ripples.y), to_eye);
+    let sides = mix(1.0, clamp(1.0 - FACES * faces_eye, 0.25, 2.2), water.lies);
+    let share = water_mirrors(square, 0.5 * hidden) * sides * mix(0.3, 1.0, film_mirrors);
     let corrected = mix(share / (0.02 * bell * usual.x + usual.y), 1.0, bubbles) * 0.99 / min(0.99 * bell, 1.0);
 
     // What stands around it takes the place of the sky: walls, then the nearest sail.
@@ -281,7 +295,8 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
     light = min(light, vec3(200.0));
 
     // What is seen through it. Where the water bends it by much this is the smaller copy, else the picture itself.
-    let shown = (1.0 - hides) * (1.0 - share);
+    // Wet wood is darker than dry.
+    let shown = (1.0 - hides) * (1.0 - share) * mix(1.0, 0.72, water.lies * (1.0 - bubbles));
     let slope = water.normal.xy + 0.4 * (view.view_from_world * vec4(normal - smooth_world, 0.0)).xy;
     let bends = vec2(slope.x, -slope.y) * mix(0.25, 0.1, water.lies) * min(through, 0.3) / water.away * 0.5 * view.viewport.w * view.clip_from_view[1][1];
     let bent = smoothstep(0.7, 3.0, length(bends));
