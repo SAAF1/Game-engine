@@ -1,19 +1,22 @@
 //! The buffers, pictures and passes on the card.
 
 use super::{
-    Moment, Piece,
+    Moment,
     handfuls::{HANDFUL, MOST},
     level::{SQUARE, squares},
 };
 use crate::water::liquid::{buffer, bytes};
 use bevy::math::{IVec3, Mat4, UVec3, Vec3, proj};
+use eng_ocean::pieces::{Kind, Piece, Tank};
 use half::{f16, slice::HalfFloatSliceExt};
 use wgpu::*;
 
 const COLORS: TextureFormat = TextureFormat::Rgba8UnormSrgb;
 const DEPTH: TextureFormat = TextureFormat::Depth32Float;
-/// Bytes of a piece, of a bead that is kept, and of one that is drawn.
+/// Bytes of a bead that is kept, and of one that is drawn.
 const EACH: u64 = 32;
+/// Of a piece, see `move.wgsl`.
+const PIECE: u64 = 64;
 const NEAR: f32 = 0.05;
 /// Of a square of lying water, see `level.wgsl`.
 const CORNERS: u32 = 3 * 3 * 6;
@@ -27,10 +30,18 @@ macro_rules! code {
 }
 
 /// Cells and what in them is wall.
-pub struct Room<'a> {
+pub struct Room {
     pub cells: UVec3,
     pub cell: f32,
-    pub solid: &'a [bool],
+    pub solid: Vec<bool>,
+}
+
+impl Room {
+    pub fn of(tank: &Tank) -> Self {
+        let cells = UVec3::from_array(tank.cells().count.map(|count| count as u32));
+        let solid = (0..tank.cells().len()).map(|cell| tank.kind(cell) == Kind::Wall).collect();
+        Self { cells, cell: tank.settings().cell, solid }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -46,11 +57,15 @@ pub struct View {
 pub struct Tuning {
     pub draws_together: f32,
     pub stirs: f32,
+    /// As the box feels it, m/s.
+    pub wind: Vec3,
+    /// Beads go with the stretch and spin of their piece and let go of it, instead of all going at its one speed.
+    pub rides: bool,
 }
 
 impl Default for Tuning {
     fn default() -> Self {
-        Self { draws_together: 0.7, stirs: 0.5 }
+        Self { draws_together: 0.15, stirs: 0.5, wind: Vec3::ZERO, rides: true }
     }
 }
 
@@ -295,8 +310,8 @@ impl Drawer {
         };
         let written = BufferUsages::STORAGE | BufferUsages::COPY_DST;
         let eye = empty("eye", 160, BufferUsages::UNIFORM | BufferUsages::COPY_DST);
-        let rules = empty("rules", 48, BufferUsages::UNIFORM | BufferUsages::COPY_DST);
-        let pieces = empty("pieces", slots as u64 * EACH, written);
+        let rules = empty("rules", 64, BufferUsages::UNIFORM | BufferUsages::COPY_DST);
+        let pieces = empty("pieces", slots as u64 * PIECE, written);
         // Every piece may keep four beads however little room there is.
         let most = most.max(slots * HANDFUL) + most / 20;
         let handfuls = empty("handfuls", (most / HANDFUL) as u64 * 4, written);
@@ -416,6 +431,7 @@ impl Drawer {
             (0, eye.as_entire_binding()),
             (1, drawn.as_entire_binding()),
             (2, BindingResource::TextureView(&scene[1])),
+            (4, BindingResource::TextureView(&scene[0])),
             (3, BindingResource::TextureView(&far[0])),
         ];
         let drops_group = make.group(&drops.get_bind_group_layout(0), all);
@@ -490,7 +506,8 @@ impl Drawer {
             self.cells.extend(self.beads).to_array().into_iter().flat_map(u32::to_ne_bytes).collect();
         rules.extend(bytes([moment.pull.x, moment.pull.y, moment.pull.z, moment.seconds, self.cell]));
         rules.extend(self.step.to_ne_bytes());
-        rules.extend(bytes([self.tuning.draws_together, self.tuning.stirs]));
+        let Tuning { draws_together, stirs, wind, rides } = self.tuning;
+        rules.extend(bytes([draws_together, stirs, wind.x, wind.y, wind.z, if rides { 1.0 } else { 0.0 }]));
         queue.write_buffer(&self.rules, 0, &rules);
         let packed: Vec<u8> = handfuls.iter().flat_map(|handful| handful.to_ne_bytes()).collect();
         assert!(packed.len() as u64 <= self.handfuls.size(), "more beads than there is room for");
@@ -505,23 +522,26 @@ impl Drawer {
             queue.write_buffer(&self.squares, 0, &data[..self.lying as usize * SQUARE as usize]);
         }
         queue.write_buffer(&self.pieces, 0, &self.packed(&moment.pieces));
-        let cells = moment.cells.speed.iter().zip(&moment.cells.full);
-        let flow: Vec<f32> = cells.flat_map(|(speed, full)| (*speed * *full).extend(*full).to_array()).collect();
+        let flow = moment.waters.iter().map(|water| (water.speed * water.full).extend(water.full).to_array());
+        let flow: Vec<f32> = flow.flatten().collect();
         fill(queue, &self.flow, &floats16(&flow));
         fill(queue, &self.level, &floats16(self.levels(moment).as_flattened()));
     }
 
     fn packed(&self, pieces: &[Piece]) -> Vec<u8> {
         let slots = pieces.iter().map(|piece| piece.slot as usize + 1).max().unwrap_or(0);
-        assert!(slots as u64 * EACH <= self.pieces.size(), "more pieces than slots");
-        let mut out = vec![0; slots * EACH as usize];
+        assert!(slots as u64 * PIECE <= self.pieces.size(), "more pieces than slots");
+        let mut out = vec![0; slots * PIECE as usize];
         for piece in pieces {
             let part = |share: f32| (share.clamp(0.0, 1.0) * 255.0).round() as u32;
-            let holds = piece.millilitres.min(0xffff) | part(piece.air) << 16 | part(piece.dense) << 24;
+            let holds = piece.amount.min(0xffff) | part(piece.air) << 16 | part(piece.rests) << 24;
             let [p, v] = [piece.place, piece.speed].map(|v| v.to_array().map(f32::to_bits));
-            let words = [p[0], p[1], p[2], piece.name, v[0], v[1], v[2], holds];
-            let to = &mut out[piece.slot as usize * EACH as usize..][..EACH as usize];
-            to.copy_from_slice(&words.map(u32::to_ne_bytes).concat());
+            let words = [p[0], p[1], p[2], piece.id, v[0], v[1], v[2], holds];
+            let to = &mut out[piece.slot as usize * PIECE as usize..][..PIECE as usize];
+            to[..32].copy_from_slice(&words.map(u32::to_ne_bytes).concat());
+            for (to, part) in to[32..].chunks_exact_mut(2).zip(piece.stretch.iter().flat_map(Vec3::to_array)) {
+                to.copy_from_slice(&f16::from_f32(part.clamp(-20.0, 20.0)).to_ne_bytes());
+            }
         }
         out
     }
@@ -531,7 +551,7 @@ impl Drawer {
     fn levels(&self, moment: &Moment) -> Vec<[f32; 4]> {
         let [nx, ny, nz] = self.cells.to_array().map(|n| n as usize);
         let mut out = vec![[0.0; 4]; self.solid.len()];
-        let (full, rests) = (&moment.cells.full, &moment.cells.rests);
+        let waters = &moment.waters;
         for z in 0..nz {
             for x in 0..nx {
                 let at = |y: usize| x + nx * (y + ny * z);
@@ -544,11 +564,12 @@ impl Drawer {
                     let floor = y;
                     let roof = (y..ny).find(|y| self.solid[at(*y)]).unwrap_or(ny);
                     let deep: f32 =
-                        (floor..roof).map(|y| full[at(y)]).take_while(|full| *full > 0.01).sum::<f32>() * self.cell;
-                    let counts = if deep > 0.0 { rests[at(floor)] + 0.02 } else { 0.01 };
+                        (floor..roof).map(|y| waters[at(y)].full).take_while(|full| *full > 0.01).sum::<f32>()
+                            * self.cell;
+                    let counts = if deep > 0.0 { waters[at(floor)].rests + 0.02 } else { 0.01 };
                     for y in floor..roof {
                         let top = floor as f32 * self.cell + deep - (y as f32 + 0.5) * self.cell;
-                        out[at(y)] = [top * counts, deep * counts, counts, rests[at(y)]];
+                        out[at(y)] = [top * counts, deep * counts, counts, waters[at(y)].rests];
                     }
                     y = roof;
                 }

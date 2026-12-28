@@ -1,9 +1,9 @@
-//! Pictures of the stand-in water, for looking at. `BEADS` says where to put them.
+//! Pictures of water in a tray, for looking at. `BEADS` says where to put them.
 
 use super::{
     drawer::{Drawer, Room, Spares, View},
     handfuls::{Without, handfuls},
-    stand_in::{StandIn, VIEWS, boxes},
+    tray::{Tray, VIEWS, boxes},
 };
 use crate::water::liquid::{card, read};
 use bevy::math::Vec3;
@@ -42,9 +42,8 @@ fn pictures() {
     let (first, last, every) = (setting("FIRST", 0.8f32), setting("LAST", 3.0f32), setting("EVERY", 24));
     let size = (setting("WIDTH", 320), setting("WIDTH", 320) * 9 / 16);
     let (device, queue, _) = card().expect("a graphics card");
-    let mut water = StandIn::new(setting("LITRES", 2.0));
-    let solid = water.solid.clone();
-    let room = Room { cells: water.cells(), cell: water.cell(), solid: &solid };
+    let mut water = Tray::new(setting("LITRES", 2.0));
+    let room = Room::of(&water.tank);
     let wanted = |name: &str| names.is_empty() || names.split(',').any(|part| name.contains(part));
     let most = setting("MOST", 100_000);
     let level = setting("LEVEL", true);
@@ -57,6 +56,7 @@ fn pictures() {
             let mut drawer = Drawer::new(&device, &queue, &room, 16_000, most, &boxes(), size, spares);
             drawer.tuning.draws_together = setting("DRAWS", drawer.tuning.draws_together);
             drawer.tuning.stirs = setting("STIRS", drawer.tuning.stirs);
+            drawer.tuning.rides = setting("RIDES", drawer.tuning.rides);
             let view = View { eye: Vec3::from_array(eye), at: Vec3::from_array(at), lens: 1.05 };
             drawer.look(&queue, view);
             (name, view, drawer)
@@ -66,11 +66,7 @@ fn pictures() {
         let moment = water.step();
         let shown = step as f32 / 60.0 >= first && step % every == 0;
         for (name, view, drawer) in &mut drawers {
-            drawer.take(
-                &queue,
-                &moment,
-                &handfuls(&moment, (room.cells, room.cell, &solid), *view, without, 1.0, most),
-            );
+            drawer.take(&queue, &moment, &handfuls(&moment, (room.cells, room.cell), *view, without, 1.0, most));
             let mut encoder = device.create_command_encoder(&Default::default());
             drawer.move_beads(&mut encoder);
             if shown {

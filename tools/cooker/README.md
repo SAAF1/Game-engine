@@ -60,6 +60,7 @@ Add a `ship` section and the manifest gets collision shapes, float columns, bala
 - Every deck shape is flat on top and shares whole edges with its neighbours, because a twisted top makes a crate rock for ever. **Known failure:** crates over a joint between two flat shapes can still rock, which has to be cured in physics.
 - The tests compare decks, walls, dry volume and displacement with the drawn model, not with the cooker's own idea of it.
 - CoACD was tried first. On the test ship (threshold 0.05) it took 85 s, made 33 parts and put floors 19 cm off (median). This takes 0.2 s and stays within 2 cm.
+- `holes` in the manifest are where loose water runs through a side that is closed for collisions. [`holes.mjs`](./src/holes.mjs) finds them: every gap in the drawn planks between the deck's edge and the rail, and scuppers of 40 by 20 cm every 2.4 m along that edge, which nobody draws. Hatches are open in the shapes already.
 - Gun ports, windows and doors in the side are closed for collisions. Rooms inside a deck, furniture and guns aren't included.
 
 See the shapes: add `--colliders over` or `--colliders only` to `draw`. Walk and float in her: `crates/eng-assets/tests/ship.rs`, also for private ships.

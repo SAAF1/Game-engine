@@ -6,46 +6,31 @@
 mod drawer;
 mod handfuls;
 mod level;
-mod stand_in;
 #[cfg(test)]
 mod tests;
 pub mod timing;
+mod tray;
 
 use bevy::math::Vec3;
-
-/// A couple of litres that move together, in metres from a corner of the box of cells.
-#[derive(Clone, Copy, Debug)]
-pub struct Piece {
-    pub place: Vec3,
-    pub speed: Vec3,
-    pub millilitres: u32,
-    /// How white it is, 0 to 1.
-    pub air: f32,
-    /// How much it moves as one with the water around it, 0 to 1.
-    pub dense: f32,
-    /// Stays the same as long as the piece lives, and is then given to another.
-    pub slot: u32,
-    /// Never given to another.
-    pub name: u32,
-}
-
-/// What the pieces moved through, x fastest and z slowest.
-#[derive(Clone, Debug, Default)]
-pub struct Cells {
-    pub speed: Vec<Vec3>,
-    /// The share of a cell that is water.
-    pub full: Vec<f32>,
-    /// How firmly its water rests on something, 0 to 1.
-    pub rests: Vec<f32>,
-}
+use eng_ocean::pieces::{Piece, Tank, Water};
 
 /// All there is to draw after a step.
 #[derive(Clone, Debug)]
 pub struct Moment {
     pub pieces: Vec<Piece>,
-    pub cells: Cells,
+    /// In all cells, x fastest and z slowest.
+    pub waters: Vec<Water>,
     /// What everything feels, m/s².
     pub pull: Vec3,
     /// Since the last one.
     pub seconds: f32,
+}
+
+impl Moment {
+    /// `pull` and `seconds` are those of the step the tank just did.
+    pub fn of(tank: &Tank, pull: Vec3, seconds: f32) -> Self {
+        let mut waters = vec![Water::default(); tank.cells().len()];
+        tank.waters().for_each(|(cell, water)| waters[cell] = water);
+        Self { pieces: tank.pieces().to_vec(), waters, pull, seconds }
+    }
 }

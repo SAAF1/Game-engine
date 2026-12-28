@@ -4,12 +4,19 @@
 @group(0) @binding(1) var<storage, read> drawn: array<Drawn>;
 @group(0) @binding(2) var scene_depth: texture_2d<f32>;
 @group(0) @binding(3) var skin: texture_2d<f32>;
+@group(0) @binding(4) var scene: texture_2d<f32>;
 
 struct Corner {
     @builtin(position) place: vec4f,
     @location(0) at: vec2f,
-    @location(1) @interpolate(flat) shows: vec2f,
+    // How solid it looks, air, and how much longer than wide it is.
+    @location(1) @interpolate(flat) shows: vec3f,
+    // Its middle in the picture, and which way it is long.
+    @location(2) @interpolate(flat) lies: vec4f,
 }
+
+// The eye sees a drop on its whole way in this time, seconds.
+const SMEARS: f32 = 0.012;
 
 @vertex
 fn corner(@builtin(vertex_index) which: u32, @builtin(instance_index) i: u32) -> Corner {
@@ -35,19 +42,40 @@ fn corner(@builtin(vertex_index) which: u32, @builtin(instance_index) i: u32) ->
     let pixel = eye.sun.w / eye.at.w * far;
     let size = max(bead.drop, 0.7 * pixel);
     out.at = vec2f(f32(which & 1u), f32(which >> 1u)) * 2.0 - 1.0;
-    out.place = eye.clip * vec4f(bead.place + (eye.right.xyz * out.at.x + eye.up.xyz * out.at.y) * size, 1.0);
-    out.shows = vec2f(pow(bead.drop / size, 2.0), unpack4x8snorm(bead.kinds).x);
+    let goes = select(vec3f(0.0), unpack4x8snorm(bead.normal).xyz * FASTEST * SMEARS, bead.radii == 0u);
+    let across = vec2f(dot(goes, eye.right.xyz), dot(goes, eye.up.xyz));
+    let long = length(across) / 2.0;
+    let on = select(vec2f(0.0, 1.0), across / (2.0 * long), long > 1e-4);
+    let corner = on * out.at.y * (size + long) + vec2f(on.y, -on.x) * out.at.x * size;
+    out.place = eye.clip * vec4f(bead.place + eye.right.xyz * corner.x + eye.up.xyz * corner.y, 1.0);
+    let longer = 1.0 + long / size;
+    out.shows = vec3f(pow(bead.drop / size, 2.0) / sqrt(longer), unpack4x8snorm(bead.kinds).x, longer);
+    out.lies = vec4f(share * vec2f(textureDimensions(scene)), on);
     return out;
 }
 
 @fragment
 fn drop(corner: Corner) -> @location(0) vec4f {
     let r = dot(corner.at, corner.at);
-    let inside = (1.0 - smoothstep(0.75, 1.0, r)) * corner.shows.x;
-    // The world stands on its head in a drop: bright below, dark at the rim above. And the sun is in it.
-    let from_sun = corner.at - vec2f(-0.35, 0.4);
-    let sun = 1.0 - smoothstep(0.0, 0.09, dot(from_sun, from_sun));
-    let bright = 0.35 + 0.35 * clamp(-corner.at.y, -1.0, 1.0) + 0.6 * sun;
-    let solid = mix(0.12 + 0.55 * r * r, 0.75, corner.shows.y * 0.5) * inside;
-    return vec4f(vec3f(0.78, 0.86, 0.9) * bright * solid, solid);
+    let inside = (1.0 - smoothstep(0.7, 1.0, r)) * corner.shows.x;
+    // A drop is a lens: it shows much of what is behind it, upside down and turned around. A long one does so across.
+    let size = vec2f(textureDimensions(scene));
+    let off = corner.place.xy - corner.lies.xy;
+    let away = off * (3.0 + 5.0 * r);
+    let there = clamp(corner.lies.xy - away, vec2f(0.0), size - 1.0);
+    let ahead = normalize(way(eye, (there / size * 2.0 - 1.0) * vec2f(1.0, -1.0)));
+    let nothing = textureLoad(scene_depth, vec2u(there), 0).x <= 0.0;
+    var color = select(textureLoad(scene, vec2u(there), 0).rgb, sky(ahead), nothing);
+    // Dark at the edge away from the light, a bright point toward it, lost when it is smeared.
+    let on = corner.lies.zw;
+    let at = on * corner.at.y + vec2f(on.y, -on.x) * corner.at.x;
+    let light = normalize(vec2f(dot(eye.sun.xyz, eye.right.xyz), dot(eye.sun.xyz, eye.up.xyz)) + vec2f(1e-4));
+    let sharp = 1.0 / corner.shows.z;
+    color *= 1.0 - 0.6 * smoothstep(0.3, 1.0, r) * (0.5 - 0.5 * dot(at, light)) * sharp;
+    let to_sun = at - 0.5 * light;
+    color += 1.6 * (1.0 - smoothstep(0.02, 0.1, dot(to_sun, to_sun))) * sharp;
+    // The whole sky lights it a little from above, also what is smeared.
+    color += 0.12 * (1.0 - r);
+    color = mix(color, vec3f(0.8, 0.82, 0.83), corner.shows.y * 0.35);
+    return vec4f(shown(color), 1.0) * inside * mix(0.6, 0.9, sharp);
 }
