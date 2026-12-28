@@ -1,5 +1,6 @@
-job 39-full-screen-stretched
-commit 06832d3b9ba0dad43c1353587e2367b5b79505c7
-note Same build as job 38, so nothing to make. The question: at the full width of the screen, what does drawing 25% of the dots and building them up win against 44%? 25% of 3456x1944 is as many dots as 44% of 2560x1440. If you can, one picture of the screen with each, for the difference by eye.
-scenarios/battle_four_ships_new_men.scenario.ron --quality medium --mirror --size 3456x1944 --minutes 3 --mac-test f
-scenarios/breeze.scenario.ron --quality medium --mirror --size 3456x1944 --minutes 2 --mac-test f
+job 40-fine-sea-at-the-shore
+commit ca1c8fdac2afce8cf143c77a12c28a3e90f38698
+note New since job 39: at a shore the sea is drawn on the same fine mesh as in open water, each pixel colored once. Before: live_sunset 17.6 ms, target_storm 25 to 33. Part o has a line for the old coarse mesh. A picture of the beach in each, please: any seam, hole or flicker where the waves meet the land? Part 3, five minutes, leaves out water on deck, wet hulls, spray, wakes and foam in turn: which one grows while breeze slows down after about 2.5 minutes?
+scenarios/live_sunset.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test o
+scenarios/target_storm.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test o
+scenarios/breeze.scenario.ron --quality medium --mirror --size 2560x1440 --minutes 6 --mac-test u
