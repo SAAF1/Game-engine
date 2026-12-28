@@ -673,6 +673,7 @@ mod tests {
             stood: 0.0,
             over: 0.0,
             high: 1.0,
+            brings: Default::default(),
         }
     }
 

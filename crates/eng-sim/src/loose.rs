@@ -5,7 +5,7 @@ use crate::metrics::outline;
 use crate::solid::walls;
 use eng_assets::{Hole, MaskMesh};
 use eng_core::*;
-use eng_ocean::pieces::{Cells, Felt, Kind, Outside, Put, Settings, Tank};
+use eng_ocean::pieces::{Cells, Door, Felt, Kind, Outside, Put, Settings, Tank};
 use eng_ocean::{WaterSample, WaterSurface};
 use eng_physics::{BodyState, Shape};
 use serde::{Deserialize, Serialize};
@@ -86,12 +86,38 @@ impl Loose {
     }
 }
 
+/// Some of the sea that came in during the last step, through one opening. All of it is in the tank now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Came {
+    /// When, in seconds of the simulation.
+    pub time: f64,
+    /// Where and how fast, in the object's own space and as seen from it.
+    pub place: Vec3,
+    pub speed: Vec3,
+    /// How wide the opening is, metres.
+    pub width: f32,
+    /// Millilitres.
+    pub amount: u32,
+    /// Whether nothing is above the opening: it came over an edge and not through a hole.
+    pub open: bool,
+}
+
+/// One of [`Tank::doors`], by its number.
+#[derive(Clone, Copy, Debug)]
+struct Opening {
+    door: usize,
+    /// The middle of the cell outside.
+    place: DVec3,
+    /// See [`Came::open`].
+    open: bool,
+    /// The lowest one over the top of a wall, which water has to leap over. What shoots up a side goes past a hole in it.
+    edge: bool,
+}
+
 /// Openings close together, which have the same sea outside.
 #[derive(Clone, Debug)]
 struct Patch {
-    /// The numbers of [`Tank::doors`], the middles of the cells outside, and whether a wall is right under them, which
-    /// water has to leap over.
-    doors: Vec<(usize, DVec3, bool)>,
+    doors: Vec<Opening>,
     middle: DVec3,
     /// Which [`Spot`] tells it of the sea.
     spot: usize,
@@ -145,6 +171,8 @@ pub(crate) struct Holder {
     pump: f32,
     sucks: f32,
     pumped: f32,
+    /// What came in during the last step.
+    pub came: Vec<Came>,
 }
 
 impl Holder {
@@ -177,7 +205,15 @@ impl Holder {
         let sucks = way_out.unwrap_or(high.y).max(bottom_cell.unwrap_or(low.y) + SUCKS);
 
         let mut lowest = BTreeMap::<_, (usize, usize)>::new();
-        for (n, door) in tank.doors().iter().enumerate().filter(|(_, door)| door.axis != 1) {
+        let covered = |cell: usize| {
+            let level = cell / across % up;
+            (1..up - level).any(|higher| tank.kind(cell + higher * across) == Kind::Wall)
+        };
+        // The top of a wall may be a cell further in. What falls down in front of it isn't in yet.
+        let shut = |door: &Door| tank.kind(2 * door.inside - door.outside) == Kind::Wall;
+        let open = |door: &Door| !covered(door.inside) && !covered(door.outside);
+        let over = |door: &Door| door.axis != 1 && open(door) && !shut(door);
+        for (n, door) in tank.doors().iter().enumerate().filter(|(_, door)| over(door)) {
             let up = across;
             let (level, column) =
                 (door.outside / up % cells.count[1], door.outside - door.outside / up % cells.count[1] * up);
@@ -198,17 +234,23 @@ impl Holder {
             let place = |door: &usize| tank.middle(tank.doors()[*door].outside).as_dvec3();
             let middle = doors.iter().map(place).sum::<DVec3>() / doors.len() as f64;
             let radius = doors.iter().map(|door| place(door).distance(middle)).fold(0.0, f64::max);
-            let door = tank.doors()[doors[0]];
-            let out = if door.axis == 1 { DVec3::ZERO } else { DVec3::AXES[door.axis] };
-            let doors: Vec<_> = doors.iter().map(|door| (*door, place(door), lowest.contains(door))).collect();
-            let edges = doors.iter().any(|(.., edge)| *edge);
-            Patch { doors, middle, spot, radius, out: if door.high { out } else { -out }, edges }
+            let first = tank.doors()[doors[0]];
+            let out = if first.axis == 1 { DVec3::ZERO } else { DVec3::AXES[first.axis] };
+            let opening = |door: &usize| Opening {
+                door: *door,
+                place: place(door),
+                open: open(&tank.doors()[*door]),
+                edge: lowest.contains(door),
+            };
+            let doors: Vec<_> = doors.iter().map(opening).collect();
+            let edges = doors.iter().any(|door| door.edge);
+            Patch { doors, middle, spot, radius, out: if first.high { out } else { -out }, edges }
         });
         let patches = patches.collect();
         let spots = vec![Spot::default(); spots.len()];
         let (before, way, leapt) = (None, None, BTreeMap::new());
         let (pump, pumped) = (loose.pump, 0.0);
-        Ok(Self { patches, spots, steps: 0, tank, before, way, leapt, bottom, pump, sucks, pumped })
+        Ok(Self { patches, spots, steps: 0, tank, before, way, leapt, bottom, pump, sucks, pumped, came: Vec::new() })
     }
 
     /// Moves the water on by a step in which the object came to where it is now. No wave reaches above `highest`.
@@ -225,6 +267,7 @@ impl Holder {
         *way += (now.linear - *way) * (DT / STEADY);
         let steady = *way * (1.0 - PARTS);
 
+        self.came.clear();
         self.steps = self.steps.wrapping_add(1);
         let size = f64::from(self.tank.settings().cell);
         for patch in sea.map_or(&[][..], |_| &self.patches) {
@@ -246,7 +289,7 @@ impl Holder {
             let up = DVec3::new(-here.normal.x / here.normal.y, -1.0, -here.normal.z / here.normal.y);
             let up = pose.rotation.inverse() * up;
             let above = level - middle.y - up.dot(patch.middle);
-            for (door, place, edge) in &patch.doors {
+            for Opening { door, place, open, edge } in &patch.doors {
                 let above = above + up.dot(*place);
                 let climbs = -above - 0.5 * size;
                 if climbs >= 0.0 && !edge {
@@ -254,7 +297,18 @@ impl Holder {
                     continue;
                 }
                 let outside = Outside { above: above as f32, speed: speed.as_vec3(), air: BREAKS };
-                self.tank.stand(*door, &outside, DT as f32);
+                let amount = self.tank.stand(*door, &outside, DT as f32);
+                let width = size as f32;
+                if amount > 0 {
+                    self.came.push(Came {
+                        time,
+                        place: place.as_vec3(),
+                        speed: outside.speed,
+                        width,
+                        amount,
+                        open: *open,
+                    });
+                }
                 if climbs <= 0.0 || !edge {
                     continue;
                 }
@@ -273,7 +327,8 @@ impl Holder {
                     let inward = -(RUNS_ON * stopped) * patch.out;
                     let speed = inward.as_vec3().with_y(CLIMBS);
                     let half = Vec3::splat(0.45 * size as f32);
-                    self.tank.put(&Put { place, half, speed, amount, air: BREAKS, over: 0.0 });
+                    let amount = self.tank.put(&Put { place, half, speed, amount, air: BREAKS, over: 0.0 });
+                    self.came.push(Came { time, place, speed, width, amount, open: *open });
                 }
             }
         }
