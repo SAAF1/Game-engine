@@ -1833,3 +1833,17 @@ So the real window again takes about 23 ms, as in job 87 (22.5), against 17.8 ms
 5 huge battle, 800 men on each ship, middle of 3 rounds: everything card 21.71 / frame 25.17 ms; job 87 had 23.17 / 30.42. The new work on hidden men, card / frame (negative = it was dearer the old way): joints of hidden men the old way 0.31 / -2.12; men seen as a few dots through a port the old way -0.84 / -1.98. So each saves about 2 ms of the frame. The frame of "everything" ran from 19.57 to 28.49 ms between rounds, so the comparison with job 87 is rough.
 
 What the owner thought of the scene in part 1: not heard yet.
+
+Job 89 (8b96ef12, --share 0.667): all 5 parts, exit code 0, no errors. This answers the gap: the battle window with fewer dots takes 17.8 ms, the same as job 87's test.
+
+Middle / slowest 1 % from / worst, pictures a second on average (every dot, from jobs 87 and 88, in brackets):
+1 four ships, window: 17.8 / 39.4 / 843 ms, 50.7 (22.5 to 23.0 ms, 43)
+2 huge battle, 800 men each: 26.0 / 75.1 / 250 ms, 33.5 (31.3 ms, 30, but before the work on hidden men)
+3 storm, old water: 14.3 / 33.3 / 105 ms, 68.6 (22.5 ms, 44)
+4 four ships, full screen: 25.4 / 43.4 / 60.8 ms, 38.9 (36.3 ms, 27)
+5 heaviest storm, side camera: 18.2 / 38.7 / 521 ms, 53.0 (not measured before)
+There was one very long picture in part 1 (0.84 s) and one in part 5 (0.52 s). The cause is not known; the owner may have been using the Mac when part 1 began, since they had not been told in time.
+
+The windows of jobs 88 and 89 opened on the built-in screen by themselves, but only that screen was connected. With two screens it is still not tried.
+
+From now on every job that opens a window is stopped here before it opens one, so that the owner can be told first. Please put as many window parts as possible into one job; picture jobs run at once.
