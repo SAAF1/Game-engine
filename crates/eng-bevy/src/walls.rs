@@ -36,6 +36,16 @@ const AROUND: usize = 48;
 const FURTHER: usize = 8;
 /// Where a body may be, for the rays to start from.
 const STARTS: usize = 1024;
+/// How many look how wide an opening is, in each direction where there is one.
+const WIDTH: usize = 128;
+/// Square metres. This much of a picture taken from beside him can hold a part of him, see [`Reach::new`].
+const ROOM: f32 = 3.0;
+/// Metres. From here on it counts how much of someone shows through an opening.
+const FAR: f32 = 30.0;
+/// Someone of whom fewer dots than this can show through an opening is left out. It is dark in there.
+const FEWEST_DOTS: f32 = 8.0;
+/// On someone smaller than this many dots per metre, inside a ship, nobody misses the shadow that he throws in there.
+const SHADOW_DOTS: f32 = 40.0;
 /// A model smaller than this holds nobody.
 const SMALLEST: f32 = 4.0;
 /// People who lean more than this aren't looked at. A ship leans too, and the body is looked at in its space.
@@ -206,10 +216,29 @@ impl Walls {
     }
 }
 
-/// How far a look gets from one place on board, in each direction. In half metres, and [`u8::MAX`] is without an end.
+/// What a look from one place on board does in each direction.
 enum Reach {
     Everywhere,
-    Each(Box<[u8; DIRECTIONS]>),
+    Each {
+        /// How far it gets, in half metres. [`u8::MAX`] is without an end.
+        far: Box<[u8; DIRECTIONS]>,
+        /// The share of all looks from a body there that get out, in 255ths. More rather than less.
+        open: Box<[u8; DIRECTIONS]>,
+    },
+}
+
+/// Who looks, and how large he sees things.
+#[derive(Clone, Copy)]
+pub(crate) struct Eye {
+    pub at: Vec3,
+    /// How many dots, of 1440 lines, a metre covers that is one metre away. `None` counts every dot.
+    pub dots: Option<f32>,
+}
+
+impl Eye {
+    pub fn new(at: Vec3, fov: f32) -> Self {
+        Self { at, dots: Some(720.0 / (fov * 0.5).tan()) }
+    }
 }
 
 fn direction(way: Vec3) -> usize {
@@ -320,23 +349,50 @@ impl Reach {
             }
         }
         // Between the rays, and a moment ahead, so that he moves before he comes into sight.
-        let wider = |i: usize| {
-            let (side, x, y) = (i / (SQUARES * SQUARES), i / SQUARES % SQUARES, i % SQUARES);
-            let around = [-0.5, 0.5, 1.5].iter().flat_map(|a| [-0.5, 0.5, 1.5].map(|b| (*a, b)));
-            let near = |(a, b)| reached[direction(way((side * SQUARES + x) * SQUARES + y, a, b))];
-            around.map(near).max().unwrap_or(0)
+        let wider = |all: &[u8; DIRECTIONS]| -> Box<[u8; DIRECTIONS]> {
+            let most = |i: usize| {
+                let (side, x, y) = (i / (SQUARES * SQUARES), i / SQUARES % SQUARES, i % SQUARES);
+                let around = [-0.5, 0.5, 1.5].iter().flat_map(|a| [-0.5, 0.5, 1.5].map(|b| (*a, b)));
+                let near = |(a, b)| all[direction(way((side * SQUARES + x) * SQUARES + y, a, b))];
+                around.map(near).max().unwrap_or(0)
+            };
+            (0..DIRECTIONS).map(most).collect::<Vec<_>>().try_into().unwrap()
         };
-        let wider: Vec<u8> = (0..DIRECTIONS).map(wider).collect();
-        Self::Each(wider.try_into().unwrap())
+        let open = |i: usize| {
+            if reached[i] != u8::MAX {
+                return 0;
+            }
+            let gets_out = |n: &usize| {
+                let [x, y, part] = spread(i * WIDTH + n);
+                goes((starts[((part * starts.len() as f32) as usize).min(starts.len() - 1)], way(i, x, y)))
+                    .is_infinite()
+            };
+            let out = (0..WIDTH).filter(gets_out).count();
+            // Nothing that got through is still an opening.
+            ((out + 1) * 255).div_ceil(WIDTH + 1) as u8
+        };
+        let open: Vec<u8> = (0..DIRECTIONS).map(open).collect();
+        Self::Each { far: wider(&reached), open: wider(&open.try_into().unwrap()) }
     }
 
     /// Whether anyone `to` metres away in this direction sees him.
     fn sees(&self, way: Vec3, to: f32) -> bool {
         match self {
             Self::Everywhere => true,
-            Self::Each(reached) => {
-                let reach = reached[direction(way)];
+            Self::Each { far, .. } => {
+                let reach = far[direction(way)];
                 reach == u8::MAX || to < NEAR || to <= f32::from(reach) / 2.0 + 0.5
+            }
+        }
+    }
+
+    /// Whether so little of him shows that someone at `to` who sees things this large doesn't miss him.
+    fn hardly(&self, to: Vec3, dots: f32) -> bool {
+        let (far, dots) = (to.length(), dots / to.length());
+        match self {
+            Self::Everywhere => false,
+            Self::Each { open, .. } => {
+                far > FAR && f32::from(open[direction(to)]) / 255.0 * ROOM * dots * dots < FEWEST_DOTS
             }
         }
     }
@@ -502,18 +558,19 @@ pub(crate) fn ask_ahead(around: &mut [Around], everyone: impl Iterator<Item = (V
         .collect();
     if !new.is_empty() {
         everyone.for_each(|(feet, turned)| {
-            hidden(&mut new, feet, turned, None, std::iter::empty());
+            hidden(&mut new, feet, turned, Eye { at: Vec3::ZERO, dots: None }, false, std::iter::empty());
         });
     }
 }
 
 /// Whether planks hide someone whose feet are at `feet` from whoever is at `eye`, and keep the light of all `suns` off
-/// him. Those shine this way. Both are asked for with a yes or no first, where it doesn't matter anyway.
+/// him. Those shine this way. Whoever is far away doesn't miss a few dots of him, nor his shadow on the planks inside.
 pub(crate) fn hidden(
     around: &mut [Around],
     feet: Vec3,
     turned: Quat,
-    eye: Option<Vec3>,
+    eye: Eye,
+    in_view: bool,
     suns: impl Iterator<Item = Vec3> + Clone,
 ) -> bool {
     around.iter_mut().any(|Around { hull, ships }| {
@@ -530,9 +587,17 @@ pub(crate) fn hidden(
                 return false;
             };
             let middle = (place.as_vec3() + 0.5) * PLACE + Vec3::Y * MIDDLE;
-            let from = eye.map(|eye| back * (eye - at) - middle);
-            let seen = from.is_some_and(|from| reach.sees(from, from.length()));
-            !seen && !suns.clone().any(|light| reach.sees(back * -light, f32::INFINITY))
+            let looker = back * (eye.at - at);
+            let to = looker - middle;
+            // Whoever is aboard as well may look along the whole deck.
+            let dots = eye.dots.filter(|_| !walls.holds(looker));
+            let hardly = dots.is_some_and(|dots| reach.hardly(to, dots));
+            if in_view && !hardly && reach.sees(to, to.length()) {
+                return false;
+            }
+            let small = dots.is_some_and(|dots| to.length() > FAR && dots / to.length() < SHADOW_DOTS);
+            let shadow_matters = !small || matches!(reach, Reach::Everywhere);
+            !(shadow_matters && suns.clone().any(|light| reach.sees(back * -light, f32::INFINITY)))
         })
     })
 }
@@ -610,6 +675,52 @@ mod tests {
         assert!(hidden > 24 * 600 * 6 / 10, "only {hidden} of {} looks are kept off, {shows} truly show", 24 * 600);
     }
 
+    /// Counts what really shows, dot by dot.
+    #[test]
+    fn only_men_of_whom_a_few_dots_show_are_left_out_from_afar() {
+        let walls = room(1.0, 0.25);
+        let dots = Eye::new(Vec3::ZERO, 0.8).dots.unwrap();
+        let (mut out, mut kept) = (0, 0);
+        for man in 0..24 {
+            let [x, z, ..] = spread::<4>(man);
+            let feet = Vec3::new(x * 7.0 - 3.5, 0.05, z * 15.0 - 7.5);
+            let reach = Reach::new(&walls, place(feet));
+            let middle = (place(feet).as_vec3() + 0.5) * PLACE + Vec3::Y * MIDDLE;
+            for look in 0..800 {
+                let [x, y, z, far] = spread::<4>(look + man * 800);
+                let way = Vec3::new(x * 2.0 - 1.0, y * 0.8 - 0.1, z * 2.0 - 1.0).normalize();
+                let to = way * (35.0 + 150.0 * far);
+                if !reach.sees(to, to.length()) {
+                    continue;
+                }
+                if !reach.hardly(to, dots) {
+                    kept += 1;
+                    continue;
+                }
+                out += 1;
+                // He is a board half a metre wide that faces whoever looks.
+                let aside = way.cross(Vec3::Y).normalize();
+                let shows = |i: &usize| {
+                    let [across, high] = spread(*i);
+                    let part = feet + aside * (across - 0.5) * 0.5 + Vec3::Y * high * 1.8;
+                    let away = middle + to - part;
+                    walls.reach(part, away.normalize(), away.length(), true) >= away.length()
+                };
+                let area = (0..400).filter(shows).count() as f32 / 400.0 * 0.9;
+                let shown = area * (dots / to.length()).powi(2);
+                assert!(shown < FEWEST_DOTS * 1.5, "{shown} dots of a man at {feet} from {to}");
+            }
+        }
+        assert!(out > 100 && kept > 100, "{out} left out, {kept} kept");
+        // Nobody misses him from afar, but through a spyglass.
+        let eye = (0..DIRECTIONS).map(|i| way(i, 0.5, 0.5) * 150.0);
+        let reach = Reach::new(&walls, place(Vec3::new(3.0, 0.05, 1.0)));
+        assert!(
+            eye.clone().filter(|to| reach.hardly(*to, dots * 20.0)).count()
+                < eye.filter(|to| reach.hardly(*to, dots)).count()
+        );
+    }
+
     #[test]
     fn whoever_stands_in_the_same_room_or_on_deck_is_seen() {
         let walls = room(0.0, 0.0);
@@ -638,7 +749,7 @@ mod tests {
         let ask = |world: &mut World, eye: Vec3, sun: Vec3| {
             let mut hulls = world.resource_mut::<Hulls>();
             let mut around = hulls.around([(&hides, at, turned)].into_iter());
-            hidden(&mut around, feet, Quat::IDENTITY, Some(eye), std::iter::once(sun))
+            hidden(&mut around, feet, Quat::IDENTITY, Eye { at: eye, dots: None }, true, std::iter::once(sun))
         };
         let (far, light) = (Vec3::new(0.0, 10.0, 0.0), Vec3::new(0.3, -1.0, 0.0).normalize());
         assert!(!ask(&mut world, far, light), "nobody knows yet");

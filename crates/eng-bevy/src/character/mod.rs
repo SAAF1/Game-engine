@@ -4,6 +4,7 @@
 //! extras what it is, and is swapped for the right one here as soon as he is spawned. Nothing depends
 //! on the light he stands in.
 
+mod aside;
 mod gaze;
 mod kinds;
 mod looks;
@@ -98,7 +99,7 @@ impl Plugin for CharacterPlugin {
                 MaterialPlugin::<Extended<Cloth>>::default(),
                 MaterialPlugin::<Extended<Small>>::default(),
             ))
-            .add_plugins((gaze::plugin, looks::plugin, moves::plugin, person::plugin))
+            .add_plugins((gaze::plugin, looks::plugin, aside::plugin, moves::plugin, person::plugin))
             .add_systems(Startup, surface::load_common)
             .add_systems(Update, (get_wet, dress, renew, retune, forget).chain());
     }

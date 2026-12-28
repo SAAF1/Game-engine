@@ -309,6 +309,12 @@ fn within(eye: Vec3, feet: Vec3, turned: Quat) -> bool {
 pub enum Crowd {
     #[default]
     OnlySeen,
+    /// Those below deck on far ships move as well, if only a few dots of them can show through a port, or just their
+    /// shadows. Until 28 December 2026. To measure the difference.
+    ThroughAnyGap,
+    /// Bevy looks at every joint of the others in each picture and leaves it as it is. Until 28 December 2026. To measure
+    /// the difference.
+    JointsInTheWay,
     /// Only those seen move, but Bevy keeps all meshes of the others up to date. To measure the difference.
     HiddenUpToDate,
     /// Those whom a ship's planks hide move as well, see [`crate::walls`]. To measure the difference.
@@ -346,7 +352,9 @@ pub(crate) fn place_things(
         Ok((eye, Projection::Perspective(lens)))
             if !any_way && *status == SceneStatus::Ready && *crowd != Crowd::AllUpToDate =>
         {
-            Some((eye.translation, Slice::new(&(*eye).into(), lens, 0.0, HORIZON)))
+            let looks = walls::Eye::new(eye.translation, lens.fov);
+            let looks = if *crowd == Crowd::ThroughAnyGap { walls::Eye { dots: None, ..looks } } else { looks };
+            Some((looks, Slice::new(&(*eye).into(), lens, 0.0, HORIZON)))
         }
         _ => None,
     };
@@ -355,7 +363,7 @@ pub(crate) fn place_things(
         let now = objects.get(name)?;
         Some((hides, to_render(now.position, &origin), now.rotation.as_quat()))
     });
-    let planks = view.is_some() && matches!(*crowd, Crowd::OnlySeen | Crowd::HiddenUpToDate | Crowd::SmallToo);
+    let planks = view.is_some() && !matches!(*crowd, Crowd::BehindPlanksToo | Crowd::AllUpToDate);
     let mut around = hulls.as_mut().filter(|_| planks).map(|hulls| hulls.around(ships)).unwrap_or_default();
     let everyone = frame.0.characters.iter().map(|now| (to_render(now.value.position, &origin), now.value.rotation));
     walls::ask_ahead(&mut around, everyone.map(|(at, turned)| (at, turned.as_quat())));
@@ -365,11 +373,10 @@ pub(crate) fn place_things(
             return false;
         }
         let Some((eye, view)) = &view else { return true };
-        let (middle, radius) = (feet + Vec3::Y * 0.9, 2.5 + 0.1 * eye.distance(feet));
+        let (middle, radius) = (feet + Vec3::Y * 0.9, 2.5 + 0.1 * eye.at.distance(feet));
         let inside = view.reached(middle, radius, Vec3::ZERO);
         let shadows = suns.iter().map(|sun| *sun.forward()).filter(|light| view.reached(middle, radius, *light));
-        (inside || shadows.clone().next().is_some())
-            && !walls::hidden(&mut around, feet, turned, inside.then_some(*eye), shadows)
+        (inside || shadows.clone().next().is_some()) && !walls::hidden(&mut around, feet, turned, *eye, inside, shadows)
     };
     for (thing, mut transform, mut shown, left_out) in &mut things {
         let (now, person) = match thing {
