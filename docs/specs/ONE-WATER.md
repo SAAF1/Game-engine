@@ -44,6 +44,13 @@ Two searches that didn't know of each other came to the same answer: [ours](../r
 | 7 | **Steep**: 60 degrees, then over | No leaks, level stays flat | Pieces |
 | 8 | **Swap and delete**, storm and battle | At most 3 ms net, the old files gone, `@saaf1` has seen the film | Lead |
 
+**Where it stands, 05:45 UTC 28 December** (Mac jobs 52 to 54):
+- **2: passed on the Mac.** Deck 1.89 ms, full hold 4.74, four decks 1.88, four full holds 4.94.
+- **3: passed on the server.** 10 minutes of rolling, 0 ml lost, level again within 2 cm. A broken dam lets through 88 to 105% of Ritter's solution.
+- **5: same bits on Mac and server for 22 seconds.** 10 minutes still to do.
+- **7, the water's part: passed on the server** at 60, 120 and 180 degrees.
+- **1: promising from 5 m, wrong from 1 m** (gray balls, opaque white). **Drawing is 3.4 to 6.5 times too slow** (8.6 to 16.3 ms): every hidden layer of beads is shaded too. Next: let the card hide them, draw lying water from the level, no beads inside full water. If that fails too, the 3D grid of density.
+
 If 1 fails after honest tuning, draw the falling part from a small 3D grid of density; the truth stays as it is. If 2 fails by more than two times, stop and think again.
 
 ## Rules
