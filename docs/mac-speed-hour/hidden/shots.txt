@@ -1,0 +1,1 @@
+shot 1, exit code 0, 41 s: scenarios/air.scenario.ron --film below --fps 2 --start 4 --seconds 16 --quality medium --mirror --indoor-light on --width 1280 --height 720
