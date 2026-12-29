@@ -33,3 +33,5 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 - **Near a shore the picture leaves the simulation:** where the water is less than 4.5 m deep, waves that run up the beach are drawn instead. Beside the 8 ships that have a patch the simulation's surface stays, so the 5 cm above hold there. A ninth floating thing in shallow water can seem to hover or sink by up to a wave's height.
 - **Every fixed thing counts as ground, by its highest point.** So under a jetty no water is drawn yet.
 - Not here yet: people in reflections, a bow wave that lifts the water, and a view from under water.
+- **External reference:** curated WGSL water techniques (shaded foam lace, silhouette-safe refraction, anisotropic ripple filtering, hull meniscus/runoff, scrolling wake window) extracted from `three-waterworks` live in [`TASK-L8-resource-three-waterworks.md`](../../../../collab/tasks/TASK-L8-resource-three-waterworks.md).
+

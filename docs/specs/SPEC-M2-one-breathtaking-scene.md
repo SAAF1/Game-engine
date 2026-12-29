@@ -40,7 +40,7 @@ The public scene uses the generated ship, CC0 scans and the public man. The real
 | Job | Builds | Waits for | Smooth |
 |---|---|---|---|
 | **L5 Bounced light** | Fixed probes that store how much sky each spot sees, relit live. Sails block light as they move. Captured reflections for everything but the sea. Starts with a 2-job trial on a moving ship | Decision | 8 |
-| **L8b Richer water** | Light through crests, spray, wet hull line, shallow water and shoreline foam | L8a | 4 |
+| **L8b Richer water** | Light through crests, spray, wet hull line, shallow water and shoreline foam (candidate shader techniques: [`three-waterworks` notes](../../collab/tasks/TASK-L8-resource-three-waterworks.md)) | L8a | 4 |
 | **L11b The set** | The rest of the ship, light through sails, boathouse and shore, detail levels | L11a | 3 |
 | **L12 People** | The sailor at mid-distance: skin, eyes, hair and cloth that hold up there. Continues C2 | L5, C2 | 8 to 10 |
 | **L3b Upscaling** | MetalFX on Macs, DLSS on NVIDIA, one switch. No trails behind water, ropes or people | L3 | 3 |
