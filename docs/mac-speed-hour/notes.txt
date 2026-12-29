@@ -2197,3 +2197,21 @@ Card / frame ms, positive = cheaper without it:
 "Ships, things, sea and sky" in the hold: 16.32 (24.68).
 
 As before the last lines of each part ("without corner shading", "without shadows") aren't to be trusted: the frame gets slower where something is left out, and part 2 ended at 36.08 / 36.0 with everything after 30.75 / 28.9 at the start.
+
+half-size (a5e1fc69): both shots done. Your question: do edges in the hold flicker, crawl or have seams, compared with "six-sides"? What the Mac's agent sees in stills and measured, not the owner's opinion. Picture half-size-seen-notes.jpg: above the hold at 18.5 s, six-sides left, the new one right (gamma 1.6). Below, four times enlarged (gamma 2), each block: six-sides, then the new pictures 30, 31 and 32.
+
+NEW FLAWS, all where the half-size light meets corners and edges, 1280 x 720:
+- Floor behind the lowest step: a pattern of fine slanting lines, like hatching, along the edge of the dark. Before it was a smooth shade. The lines aren't the same in the 3 pictures in a row, so they probably crawl in motion. That can't be told for sure at 4 pictures a second.
+- The upright boards between the top steps: rows of small light blotches where they were smooth, also changing from picture to picture.
+- The ladder's sides: small dark blotches along the inner edges beside each step.
+- The far tip of the hatch's side: thin lines, as on the floor.
+- The dark under the lowest step and behind the ladder is deeper than before.
+No bright or dark seams around the ladder against the background, none around the lamp, none that I can see on deck at night.
+One can hardly see these at full size without making the picture brighter. Whether they bother anyone in motion, the owner has to say.
+
+BETTER
+- The level streaks of rain in the hold are gone. In the stills I looked at, no rain is to be seen under the hatch either. Is that meant? The hatch is open and it rains hard.
+- The brown haze over the right wall from 17 s on is nearly gone, the planks show again. A few soft brown patches are left at the top right.
+STILL THERE
+- The orange on the right wall, at the same times and as strong at its peak (28/14/6 of 255 in both).
+- Hard-edged wet streaks on the floor.
