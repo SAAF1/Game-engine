@@ -977,6 +977,11 @@ fn update(
     let _time = crate::stats::time(2);
     let before = last.replace(frame.0.time).unwrap_or(frame.0.time);
     let Some((place, lens, camera, knows_water, msaa)) = camera.iter().next() else { return };
+    if !camera.is_active {
+        // The GPU does nothing either, and would say so too late for the first picture after this.
+        kept.forget();
+        return;
+    }
     let mut view = View::new(place, lens, to_render(DVec3::ZERO, &origin).y);
     let frustum = lens.compute_frustum(&GlobalTransform::from(*place));
     let mut terms = sea_terms(&prepared, &frame, &origin, before, &trails, *checks, &view, Some(&frustum));

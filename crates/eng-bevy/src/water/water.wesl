@@ -1278,7 +1278,12 @@ fn from_depth(eye: vec3<f32>, ray: vec3<f32>, pixel: vec4<f32>, turn: f32) -> Hi
     // GPUs put a pixel far from a triangle that is seen edge-on, which shows at crests far away. From there the ray
     // goes on to the water.
     let off = hit.world.y - grid.level - water.height;
-    let closing = dot(water.slope, ray.xz) - ray.y;
+    var closing = dot(water.slope, ray.xz) - ray.y;
+    let toward = select(-1.0, 1.0, hit.above);
+    if closing * toward <= 0.0 && ray.y * toward < 0.0 {
+        // The back of a crest leads even further behind it. The way back is to the sea's middle level.
+        closing = -ray.y;
+    }
     if abs(off) < 2.0 * turn * t + 0.05 || abs(closing) < 0.001 {
         return hit;
     }
@@ -2733,6 +2738,10 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let to_right = vec4(dpdx(in.rest), dpdx(seen_wave.height), dpdx(seen_ground.height));
     @if(ONLY_SHORE && !SEA_SLOPES_AGAIN)
     let to_below = vec4(dpdy(in.rest), dpdy(seen_wave.height), dpdy(seen_ground.height));
+    // The depth pass leaves out whole triangles, see `hidden_from_depth`. At the edge of one, `shows` is rounded to 0 or
+    // below, and neither pass drew that pixel.
+    @if(ONLY_SHORE)
+    let partly_through = fwidth(seen.shows) > 0.0;
     @if(TRACED || FROM_DEPTH)
     let ray = normalize(in.world - view.world_position);
     @if(TRACED || FROM_DEPTH)
@@ -2799,7 +2808,7 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
     let ships = check_ships(in.world);
     // The rest is worked out from the depth, see `once.rs`. Asked any earlier, Lavapipe crashed.
     @if(ONLY_SHORE)
-    if !see_through(seen) {
+    if !see_through(seen) && !partly_through {
         discard;
     }
     var hidden = ships.inside || covered_by_patch(in);
