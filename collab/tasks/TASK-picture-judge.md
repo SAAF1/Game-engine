@@ -19,3 +19,9 @@ Nobody should judge their own pictures. Gemini looks at ours as a stranger would
 - [ ] One file for each round, `collab/messages/<date>-gemini-pictures-<n>.md`, at most two pages, with the name and commit of every picture
 - [ ] It ends with the five worst faults over all pictures, worst first
 - [ ] No praise without a reason, and no guesses about code
+
+## Automated VLM judging reference (for low-noise overnight hill-climbing)
+- **[`apogeeio/SuperReal`](https://github.com/apogeeio/SuperReal) (MIT code):** [`eval/logprob_judge.py`](https://github.com/apogeeio/SuperReal/blob/main/scenes/02_autonomous_5shot_real2sim/eval/logprob_judge.py) & [`WORKFLOW.md`](https://github.com/apogeeio/SuperReal/blob/main/scenes/02_autonomous_5shot_real2sim/WORKFLOW.md) — skip its offline Blender Cycles scenes, *do* borrow its 3 judging tricks if automating Gate 2:
+  1. **Continuous `0–100` Log-Prob Softmax (`SD < 1.0`):** Compute `E[1..5]` from `top_logprobs` on digits `"1".."5"` instead of noisy bimodal integer scores.
+  2. **AB/BA swapped paired judging (`±2` tie deadzone):** Run each render-vs-photo pair in both orders to cancel VLM position bias.
+  3. **Dual-judge split + off-angle checks:** Use a diagnostic critique judge inside the agent loop (*what* to fix) and the low-variance log-prob judge + off-angle cameras as the strict pass/fail gate.
