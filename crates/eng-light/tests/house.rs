@@ -1,0 +1,191 @@
+//! A house with a window, and a second room behind a wall of 2 cm.
+
+use eng_light::{Asked, Lit, Settings, Solver, Triangle, exact, light};
+use glam::{Quat, Vec3};
+
+const GREY: Vec3 = Vec3::splat(0.6);
+const RED: Vec3 = Vec3::new(0.6, 0.08, 0.05);
+
+fn block(out: &mut Vec<Triangle>, low: [f32; 3], high: [f32; 3], color: Vec3) {
+    let (low, high) = (Vec3::from(low), Vec3::from(high));
+    let corner = |n: usize| Vec3::select(glam::BVec3::new(n & 1 > 0, n & 2 > 0, n & 4 > 0), high, low);
+    for [a, b, c, d] in [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]] {
+        out.push(Triangle { corners: [corner(a), corner(b), corner(c)], color });
+        out.push(Triangle { corners: [corner(a), corner(c), corner(d)], color });
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Door {
+    Shut,
+    Open,
+}
+
+/// 8 m long, 4 m wide, 2.6 m high inside. The room with the window is at x < 0, the sealed one at x > 0.
+fn house(door: Door, hole: bool) -> Vec<Triangle> {
+    let mut all = Vec::new();
+    let out = &mut all;
+    block(out, [-100.0, -1.0, -100.0], [100.0, -0.2, 100.0], Vec3::splat(0.3));
+    block(out, [-4.2, -0.2, -2.2], [4.2, 0.0, 2.2], GREY);
+    block(out, [-4.2, 2.6, -2.2], [4.2, 2.8, 2.2], GREY);
+    // The window, 1.4 m by 1.2 m, looks along +z.
+    block(out, [-4.2, 0.0, 2.0], [-2.7, 2.6, 2.2], GREY);
+    block(out, [-1.3, 0.0, 2.0], [4.2, 2.6, 2.2], GREY);
+    block(out, [-2.7, 0.0, 2.0], [-1.3, 0.8, 2.2], GREY);
+    block(out, [-2.7, 2.0, 2.0], [-1.3, 2.6, 2.2], GREY);
+    block(out, [-4.2, 0.0, -2.2], [4.2, 2.6, -2.0], RED);
+    block(out, [-4.2, 0.0, -2.0], [-4.0, 2.6, 2.0], GREY);
+    block(out, [4.0, 0.0, -2.0], [4.2, 2.6, -0.4], GREY);
+    block(out, [4.0, 0.0, 0.4], [4.2, 2.6, 2.0], GREY);
+    if !hole {
+        block(out, [4.0, 0.0, -0.4], [4.2, 2.6, 0.4], GREY);
+    }
+    // The wall between them, with a doorway of 0.9 m by 2 m.
+    block(out, [-0.01, 0.0, -2.0], [0.01, 2.6, -0.2], GREY);
+    block(out, [-0.01, 0.0, 0.7], [0.01, 2.6, 2.0], GREY);
+    block(out, [-0.01, 2.0, -0.2], [0.01, 2.6, 0.7], GREY);
+    match door {
+        Door::Shut => block(out, [-0.02, 0.0, -0.2], [0.02, 2.0, 0.7], GREY),
+        Door::Open => block(out, [0.0, 0.0, 0.66], [0.9, 2.0, 0.7], GREY),
+    }
+    all
+}
+
+fn sky(along: Vec3) -> Vec3 {
+    if along.y > 0.0 { Vec3::new(5000.0, 7000.0, 10000.0) } else { Vec3::splat(1500.0) }
+}
+
+fn ask<'a>(triangles: &'a [Triangle], sun: Vec3) -> Asked<'a> {
+    Asked {
+        triangles,
+        low: Vec3::new(-5.2, -0.6, -3.2),
+        high: Vec3::new(5.2, 3.8, 3.2),
+        sky: &sky,
+        sun: Some((sun.normalize(), Vec3::splat(90000.0 / std::f32::consts::PI))),
+        settings: Settings::default(),
+    }
+}
+
+/// Into the window.
+const SUN: Vec3 = Vec3::new(0.3, 0.9, 1.0);
+
+fn bright(light: Vec3) -> f32 {
+    light.dot(Vec3::new(0.2126, 0.7152, 0.0722))
+}
+
+/// Spots on the floor, the walls and the ceiling of the room between these two x.
+fn spots(low: f32, high: f32) -> Vec<(Vec3, Vec3)> {
+    let mut spots = Vec::new();
+    for x in 0..5 {
+        for z in 0..5 {
+            let x = low + (high - low) * (x as f32 + 0.5) / 5.0;
+            let z = -2.0 + 4.0 * (z as f32 + 0.5) / 5.0;
+            spots.extend([(Vec3::new(x, 0.0, z), Vec3::Y), (Vec3::new(x, 2.6, z), Vec3::NEG_Y)]);
+        }
+        for y in 0..3 {
+            let x = low + (high - low) * (x as f32 + 0.5) / 5.0;
+            let y = 2.6 * (y as f32 + 0.5) / 3.0;
+            spots.push((Vec3::new(x, y, -2.0), Vec3::Z));
+        }
+    }
+    spots
+}
+
+fn off(asked: &Asked, lit: &Lit, spots: &[(Vec3, Vec3)]) -> Vec<f32> {
+    let mut off: Vec<f32> = (spots.iter())
+        .map(|(at, normal)| {
+            let truth = bright(exact(asked, *at, *normal, 4000));
+            (bright(lit.at(*at, *normal)) - truth).abs() / truth
+        })
+        .collect();
+    off.sort_by(f32::total_cmp);
+    off
+}
+
+fn report(name: &str, off: &[f32]) -> f32 {
+    let (middle, worst) = (off[off.len() / 2], off[off.len() * 9 / 10]);
+    println!("{name}: middle spot {:.0}% off, worst tenth over {:.0}%", middle * 100.0, worst * 100.0);
+    middle
+}
+
+#[test]
+fn a_shut_room_is_black() {
+    let triangles = house(Door::Shut, false);
+    let start = std::time::Instant::now();
+    let lit = light(&ask(&triangles, SUN));
+    println!("{:?}: {} rooms, {} points in each", start.elapsed(), lit.rooms, lit.points.element_product());
+    let outside = bright(lit.at(Vec3::new(4.8, -0.2, 0.0), Vec3::Y));
+    let inside = spots(0.0, 4.0).iter().map(|(at, normal)| bright(lit.at(*at, *normal))).fold(0.0, f32::max);
+    println!("outside {outside}, brightest inside {inside}");
+    assert!(outside > 1000.0 && inside < outside * 0.001);
+}
+
+#[test]
+fn a_lit_room_is_nearly_right() {
+    for (name, door, hole, low, high) in [
+        ("window", Door::Shut, false, -4.0, 0.0),
+        ("window, door open", Door::Open, false, -4.0, 0.0),
+        ("behind the open door", Door::Open, false, 0.0, 4.0),
+        ("a hole of 0.8 m", Door::Shut, true, 0.0, 4.0),
+    ] {
+        let triangles = house(door, hole);
+        let asked = ask(&triangles, SUN);
+        let lit = light(&asked);
+        assert!(report(name, &off(&asked, &lit, &spots(low, high))) < 0.2, "{name}, {} rooms", lit.rooms);
+    }
+}
+
+#[test]
+fn a_tilted_house_keeps_its_light() {
+    let triangles = house(Door::Shut, false);
+    let straight = light(&ask(&triangles, SUN));
+    // The house stays in its own space, so the ground, the sky and the sun turn.
+    let turn = Quat::from_rotation_z(15f32.to_radians());
+    let back = turn.inverse();
+    let mut turned = triangles.clone();
+    turned[..12].iter_mut().for_each(|t| t.corners = t.corners.map(|corner| back * corner - Vec3::Y * 0.6));
+    let tilted_sky = move |along: Vec3| sky(turn * along);
+    let mut asked = ask(&turned, back * SUN);
+    asked.sky = &tilted_sky;
+    let tilted = light(&asked);
+    let mean = |lit: &Lit, spots: &[(Vec3, Vec3)]| {
+        spots.iter().map(|(at, normal)| bright(lit.at(*at, *normal))).sum::<f32>() / spots.len() as f32
+    };
+    let (dark, lit) = (spots(0.0, 4.0), spots(-4.0, 0.0));
+    println!("lit room {} -> {}", mean(&straight, &lit), mean(&tilted, &lit));
+    assert!(mean(&tilted, &dark) < mean(&tilted, &lit) * 0.001);
+    report("tilted", &off(&asked, &tilted, &lit));
+}
+
+/// What the light does when a door opens and shuts again, or a hole is knocked, done over from what is already known.
+#[test]
+fn only_what_a_change_reaches_is_done_again() {
+    let shut = house(Door::Shut, false);
+    let asked = ask(&shut, SUN);
+    let mut solver = Solver::new(asked.low, asked.high, asked.settings);
+    let first = solver.solve(&asked, None);
+    let door = [(Vec3::new(-0.02, 0.0, -0.2), Vec3::new(0.9, 2.0, 0.7))];
+    let hole = [(Vec3::new(4.0, 0.0, -0.4), Vec3::new(4.2, 2.6, 0.4))];
+    let spots = spots(0.0, 4.0);
+    let sum = |lit: &Lit| spots.iter().map(|(at, normal)| bright(lit.at(*at, *normal))).sum::<f32>();
+    for (name, triangles, changed) in [
+        ("open", house(Door::Open, false), &door),
+        ("shut", house(Door::Shut, false), &door),
+        ("hole", house(Door::Shut, true), &hole),
+        ("whole", house(Door::Shut, false), &hole),
+    ] {
+        let asked = ask(&triangles, SUN);
+        let start = std::time::Instant::now();
+        let mut lit = solver.solve(&asked, Some(changed));
+        println!("{name}: {:?}", start.elapsed());
+        let mut long = ask(&triangles, SUN);
+        long.settings.bounces = 20;
+        let (soon, fresh) = (sum(&lit), sum(&light(&long)));
+        (0..20).for_each(|_| lit = solver.solve(&asked, Some(&[])));
+        let settled = sum(&lit);
+        println!("  at once {soon:.1}, a little later {settled:.1}, from scratch {fresh:.1}");
+        // What is left of a light that went out keeps bouncing for a while.
+        assert!((settled - fresh).abs() <= fresh * 0.05 + 1.0, "{name}");
+    }
+    assert_eq!(sum(&first), 0.0);
+}

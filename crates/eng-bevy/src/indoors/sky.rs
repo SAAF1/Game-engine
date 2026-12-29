@@ -1,0 +1,101 @@
+//! What shines on a scene, in numbers the processor can use.
+
+use crate::{
+    cinema::{Cinema, Sky, light_direction, turn_to_sun},
+    look::Look,
+};
+use bevy::{prelude::*, render::render_resource::TextureFormat};
+use std::f32::consts::PI;
+
+/// Dots along each side of a face, few enough to be smooth.
+const SIDE: usize = 16;
+
+/// The sky in directions, without its sun.
+#[derive(Clone)]
+pub(super) struct OpenSky {
+    /// cd/m2, face after face as in a cubemap.
+    dots: Vec<Vec3>,
+    /// From the world's directions to those of the picture.
+    turned: Quat,
+    /// The way to the sun, and lux divided by pi.
+    pub sun: Option<(Vec3, Vec3)>,
+}
+
+impl OpenSky {
+    /// `None` while it loads, and for a picture of another kind than `tools/sky-cooker` writes.
+    pub fn new(cinema: &Cinema, look: &Look, sky: &Sky, images: &Assets<Image>) -> Option<Self> {
+        let image = images.get(&sky.reflections)?;
+        let (data, side) = (image.data.as_ref()?, image.width() as usize);
+        if image.texture_descriptor.format != TextureFormat::Rgb9e5Ufloat || !side.is_multiple_of(SIDE) {
+            return None;
+        }
+        let step = side / SIDE;
+        // The largest pictures of all six faces come first.
+        let dot = |face: usize, x: usize, y: usize| {
+            let at = ((face * side + y) * side + x) * 4;
+            Some(unpack(u32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?)))
+        };
+        let mut dots = Vec::with_capacity(6 * SIDE * SIDE);
+        for i in 0..6 * SIDE * SIDE {
+            let (face, y, x) = (i / SIDE / SIDE, i / SIDE % SIDE, i % SIDE);
+            let mut sum = Vec3::ZERO;
+            for n in 0..step * step {
+                sum += dot(face, x * step + n % step, y * step + n / step)?;
+            }
+            dots.push(sum * cinema.sky.nits / (step * step) as f32);
+        }
+        let way = light_direction(look.light, &cinema.choice);
+        let turned = match cinema.sky.sun {
+            Some(_) => turn_to_sun(way),
+            None => Quat::from_rotation_y(cinema.choice.turn.to_radians()),
+        };
+        let sun = cinema.sky.sun.map(|sun| (-way.normalize(), sun.color * sun.lux / PI));
+        let above = cinema.choice.overhead_lux;
+        let sun = sun.or((above > 0.0).then_some((Vec3::Y, Vec3::splat(above / PI))));
+        Some(Self { dots, turned: turned.inverse(), sun })
+    }
+
+    pub fn toward(&self, way: Vec3) -> Vec3 {
+        // Pictures of this kind are mirrored.
+        let way = self.turned * way * Vec3::new(1.0, 1.0, -1.0);
+        let size = way.abs();
+        let (face, across, down, most) = if size.x >= size.y && size.x >= size.z {
+            if way.x > 0.0 { (0, -way.z, -way.y, size.x) } else { (1, way.z, -way.y, size.x) }
+        } else if size.y >= size.z {
+            if way.y > 0.0 { (2, way.x, way.z, size.y) } else { (3, way.x, -way.z, size.y) }
+        } else if way.z > 0.0 {
+            (4, way.x, -way.y, size.z)
+        } else {
+            (5, -way.x, -way.y, size.z)
+        };
+        let place = |part: f32| (((part / most + 1.0) * 0.5 * SIDE as f32) as usize).min(SIDE - 1);
+        self.dots[(face * SIDE + place(down)) * SIDE + place(across)]
+    }
+
+    /// Of all directions.
+    pub fn mean(&self) -> Vec3 {
+        self.dots.iter().sum::<Vec3>() / self.dots.len() as f32
+    }
+}
+
+/// Three numbers that share one exponent.
+fn unpack(dot: u32) -> Vec3 {
+    let part = |shift: u32| (dot >> shift & 511) as f32;
+    Vec3::new(part(0), part(9), part(18)) * 2f32.powi((dot >> 27) as i32 - 24)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_way_has_its_own_face() {
+        let dots = (0..6 * SIDE * SIDE).map(|i| Vec3::splat((i / SIDE / SIDE) as f32)).collect();
+        let sky = OpenSky { dots, turned: Quat::IDENTITY, sun: None };
+        // Forward and back change places, see `toward`.
+        for (face, way) in [Vec3::X, Vec3::NEG_X, Vec3::Y, Vec3::NEG_Y, Vec3::NEG_Z, Vec3::Z].into_iter().enumerate() {
+            assert_eq!(sky.toward(way).x, face as f32);
+        }
+        assert_eq!(unpack(24 << 27 | 3 << 18 | 2 << 9 | 1), Vec3::new(1.0, 2.0, 3.0));
+    }
+}

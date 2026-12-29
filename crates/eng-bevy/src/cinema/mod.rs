@@ -72,8 +72,8 @@ use std::{
 pub struct Cinema {
     path: PathBuf,
     file: LookFile,
-    choice: SkyChoice,
-    sky: SkyFile,
+    pub(crate) choice: SkyChoice,
+    pub(crate) sky: SkyFile,
     /// Only to measure what more cost.
     one_shadow_sample: bool,
     /// Four corner shading samples in each pixel instead of six. Only to measure.
@@ -202,9 +202,9 @@ fn make_rain(cinema: Res<Cinema>, mut rain: ResMut<Rain>, mut asked: Local<Optio
 struct ScannedLight;
 
 #[derive(Resource)]
-struct Sky {
+pub(crate) struct Sky {
     background: Handle<Image>,
-    reflections: Handle<Image>,
+    pub(crate) reflections: Handle<Image>,
     diffuse: Handle<Image>,
 }
 
@@ -393,12 +393,12 @@ fn forget_after_cuts(
 }
 
 /// Where sunlight goes. The look may turn the sun's direction, but not its height.
-fn light_direction(light: Light, choice: &SkyChoice) -> Vec3 {
+pub(crate) fn light_direction(light: Light, choice: &SkyChoice) -> Vec3 {
     Quat::from_rotation_y(choice.turn.to_radians()) * sun_direction(light)
 }
 
 /// Turns the sky, whose sun is at -z, so that its sun is where `direction` comes from.
-fn turn_to_sun(direction: Vec3) -> Quat {
+pub(crate) fn turn_to_sun(direction: Vec3) -> Quat {
     Quat::from_rotation_y(direction.x.atan2(direction.z))
 }
 

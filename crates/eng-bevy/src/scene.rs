@@ -13,7 +13,7 @@ use eng_assets::AssetManifest;
 use eng_core::{DQuat, DVec3, Pose};
 use eng_ocean::SeaState;
 use eng_physics::{Layer, Shape};
-use eng_sim::{Follow, Frame, Scenario, SimApi};
+use eng_sim::{Follow, Frame, Paint, Scenario, SimApi};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -218,7 +218,11 @@ fn spawn_scene(
             }
             shape => shape,
         };
-        let look = if object.body.layer == Layer::Hull { &hull } else { &prop };
+        let own = object.paint.map(|Paint { color: [r, g, b], roughness, metallic }| {
+            let base_color = Color::srgb(r, g, b);
+            materials.add(StandardMaterial { base_color, perceptual_roughness: roughness, metallic, ..default() })
+        });
+        let look = own.as_ref().unwrap_or(if object.body.layer == Layer::Hull { &hull } else { &prop });
         let (parts, problems) = shapes::meshes(shape);
         for (mesh, at) in parts {
             commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(look.clone()), at, ChildOf(thing)));
@@ -384,8 +388,9 @@ pub(crate) fn place_things(
             Thing::Character(name) => (people.get(name), true),
         };
         let Some(now) = now else { continue };
+        let gone = matches!(thing, Thing::Object(name) if frame.0.gone.contains(name));
         let place = to_render(now.position, &origin);
-        if left_out || person && !seen(place, now.rotation.as_quat()) {
+        if left_out || gone || person && !seen(place, now.rotation.as_quat()) {
             shown.set_if_neq(Visibility::Hidden);
             continue;
         }

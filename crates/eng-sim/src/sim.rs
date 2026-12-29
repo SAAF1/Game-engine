@@ -72,7 +72,33 @@ pub struct Runner<P> {
     loose: Vec<Option<Holder>>,
     /// What left them.
     flying: Vec<Flying>,
+    /// What swings now.
+    turning: Vec<Turning>,
+    /// In the scenario's order, what has vanished.
+    gone: Vec<bool>,
     frame: Frame,
+}
+
+/// One object in an [`Event::Turn`].
+struct Turning {
+    object: usize,
+    /// Where it stood when that began.
+    start: Pose,
+    about: DVec3,
+    axis: DVec3,
+    angle: f64,
+    /// Steps.
+    from: u64,
+    takes: u64,
+}
+
+impl Turning {
+    fn pose(&self, tick: u64) -> Pose {
+        let done = ((tick - self.from) as f64 / self.takes as f64).min(1.0);
+        let turn = DQuat::from_axis_angle(self.axis, self.angle * done * done * (3.0 - 2.0 * done));
+        let position = self.about + turn * (self.start.position - self.about);
+        Pose { position, rotation: (turn * self.start.rotation).normalize() }
+    }
 }
 
 /// What events have changed about an object's [`Push`], and how far it has got.
@@ -202,6 +228,7 @@ impl<P: PhysicsApi> Runner<P> {
             .collect();
         let highest_water = sea.as_ref().map_or(0.0, splash::highest);
         let fastest_water = sea.as_ref().map_or(0.0, splash::fastest);
+        let scenario_objects = scenario.objects.len();
         let mut runner = Self {
             driven: Vec::new(),
             orders: Vec::new(),
@@ -231,6 +258,8 @@ impl<P: PhysicsApi> Runner<P> {
             pushes: Vec::new(),
             loose,
             flying: Vec::new(),
+            turning: Vec::new(),
+            gone: vec![false; scenario_objects],
             frame,
         };
         runner.update_frame()?;
@@ -400,16 +429,54 @@ impl<P: PhysicsApi> Runner<P> {
                 let object = self.object(object).ok_or(PhysicsError::NotFound)?;
                 self.driven[object].share = *share;
             }
+            Event::Turn { objects, about, axis, degrees, takes, .. } => {
+                for name in objects {
+                    let object = self.object(name).ok_or(PhysicsError::NotFound)?;
+                    self.turning.retain(|other| other.object != object);
+                    if self.gone[object] {
+                        continue;
+                    }
+                    self.turning.push(Turning {
+                        object,
+                        start: self.physics.body(self.bodies[object])?.pose,
+                        about: *about,
+                        axis: axis.normalize(),
+                        angle: degrees.to_radians(),
+                        from: self.tick,
+                        takes: ((takes / DT).round() as u64).max(1),
+                    });
+                }
+            }
+            Event::Vanish { object: name, .. } => {
+                let object = self.object(name).ok_or(PhysicsError::NotFound)?;
+                if !std::mem::replace(&mut self.gone[object], true) {
+                    self.physics.remove_body(self.bodies[object])?;
+                    self.turning.retain(|other| other.object != object);
+                    (self.floats[object], self.loose[object], self.meetings[object]) = (None, None, None);
+                    self.frame.gone.push(name.clone());
+                }
+            }
         }
+        Ok(())
+    }
+
+    fn turn_objects(&mut self) -> Result<(), SimError> {
+        let next = self.tick + 1;
+        for turning in &self.turning {
+            self.physics.move_kinematic(self.bodies[turning.object], turning.pose(next))?;
+        }
+        // One step longer, which tells it to stand still.
+        self.turning.retain(|turning| next <= turning.from + turning.takes);
         Ok(())
     }
 
     fn push_objects(&mut self) -> Result<(), SimError> {
         self.pushes.resize_with(self.bodies.len(), Vec::new);
         let objects = self.scenario.objects.iter().zip(&self.bodies);
-        for (((object, id), driven), pushes) in objects.zip(&mut self.driven).zip(&mut self.pushes) {
+        let drives = objects.zip(&mut self.driven).zip(&mut self.pushes).zip(&self.gone);
+        for ((((object, id), driven), pushes), gone) in drives {
             pushes.clear();
-            let Some(push) = &object.push else { continue };
+            let Some(push) = object.push.as_ref().filter(|_| !gone) else { continue };
             let state = self.physics.body(*id)?;
             let pose = state.pose;
             let force =
@@ -596,6 +663,9 @@ impl<P: PhysicsApi> Runner<P> {
         };
         self.frame.lost.clear();
         for (i, (slot, id)) in self.frame.objects.iter_mut().zip(&self.bodies).enumerate() {
+            if self.gone[i] {
+                continue;
+            }
             slot.value = self.physics.body(*id)?.pose;
             check(&slot.name, &slot.value)?;
             if slot.value.position.y < self.bottom && !self.lost_objects.contains(&i) {
@@ -778,6 +848,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
     fn step(&mut self) -> Result<(), SimError> {
         self.start_events()?;
         self.obey()?;
+        self.turn_objects()?;
         self.push_objects()?;
         self.weigh_down()?;
         self.float_objects()?;

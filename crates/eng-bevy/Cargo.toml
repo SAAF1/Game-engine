@@ -26,6 +26,7 @@ async-channel = { version = "2", optional = true }
 bevy = { workspace = true, features = ["jpeg", "sysinfo_plugin"] }
 clap.workspace = true
 eng-core.workspace = true
+eng-light.workspace = true
 eng-ocean.workspace = true
 eng-physics.workspace = true
 eng-assets.workspace = true

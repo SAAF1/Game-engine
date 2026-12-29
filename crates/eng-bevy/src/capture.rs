@@ -4,6 +4,7 @@ use crate::{
     bevy_plugins,
     cinema::{Cinema, DrawnShare, LastSteps, OverheadLight, Rain},
     engine_plugins,
+    indoors::IndoorLight,
     look::{Look, Quality, Without},
     models::{CameraCut, SceneStatus},
     one_sky,
@@ -71,6 +72,7 @@ pub struct CaptureSettings {
     /// See [`crate::sort_lamps`].
     pub no_card_clusters: bool,
     pub overhead: OverheadLight,
+    pub indoor_light: IndoorLight,
     pub last_steps: LastSteps,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
     pub camera: Option<String>,
@@ -105,6 +107,7 @@ impl Default for CaptureSettings {
             many_skies: false,
             no_card_clusters: false,
             overhead: OverheadLight::default(),
+            indoor_light: IndoorLight::default(),
             last_steps: LastSteps::default(),
             camera: None,
             allow_stand_ins: false,
@@ -368,6 +371,11 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         })
         .insert_resource(DrawnShare(settings.share))
         .insert_resource(settings.overhead)
+        // A picture that is kept waits until the light is right.
+        .insert_resource(match settings.indoor_light {
+            IndoorLight::Off => IndoorLight::Off,
+            _ => IndoorLight::Waiting,
+        })
         .insert_resource(settings.last_steps)
         .insert_resource(SeaWork { rays: settings.sea_rays, coarse_shore: settings.coarse_shore, ..default() })
         .insert_resource(CurrentFrame(sim.frame().clone()))

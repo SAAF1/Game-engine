@@ -96,6 +96,7 @@ fn run<S: SimApi + Send + Sync + 'static>(args: Args) -> AppExit {
         many_skies: args.scene.many_skies,
         no_card_clusters: args.scene.no_card_clusters,
         overhead: args.scene.overhead,
+        indoor_light: args.scene.indoor_light,
         last_steps: args.scene.last_steps,
         camera: args.camera,
         allow_stand_ins: args.scene.allow_stand_ins(),

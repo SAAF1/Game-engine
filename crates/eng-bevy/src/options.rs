@@ -2,6 +2,7 @@
 
 use crate::{
     cinema::{Cinema, DrawnShare, LastSteps, OverheadLight},
+    indoors::IndoorLight,
     look::Quality,
     water::Newer,
 };
@@ -63,6 +64,9 @@ pub struct SceneOptions {
     /// What a sky without a sun does with the light from straight above
     #[arg(long, value_enum, default_value_t)]
     pub overhead: OverheadLight,
+    /// Whether rooms are lit by what comes in, to compare
+    #[arg(long, value_enum, default_value_t)]
+    pub indoor_light: IndoorLight,
     /// How many steps over the whole picture come after building it up, to compare
     #[arg(long, value_enum, default_value_t)]
     pub last_steps: LastSteps,

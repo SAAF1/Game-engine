@@ -54,6 +54,9 @@ pub struct Scenario {
     /// A `*.look.ron`: how it is filmed. None keeps the plain look.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<PathBuf>,
+    /// Where it can be dark by day. Only changes the pictures, never the simulation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub enclosures: Vec<Enclosure>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,6 +176,38 @@ pub struct Object {
     /// Water that runs about in it and weighs on it. `None`, as usual, leaves it dry; `()` takes the usual settings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loose: Option<Loose>,
+    /// What its collision shape is painted with when that is drawn. A model brings its own materials.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paint: Option<Paint>,
+}
+
+/// One plain material. Only changes the pictures, never the simulation.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Paint {
+    /// sRGB, 0 to 1, as in a painting program.
+    pub color: [f32; 3],
+    #[serde(default = "matt")]
+    pub roughness: f32,
+    /// 1 for bare metal.
+    #[serde(default)]
+    pub metallic: f32,
+}
+
+fn matt() -> f32 {
+    0.85
+}
+
+/// Things that shut light out together, such as the walls and doors of a house. The picture finds the rooms between
+/// them by itself, and each room then has its own light.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Enclosure {
+    /// The object that the rooms move with.
+    pub of: String,
+    /// What else shuts light out: doors, shutters, pieces that can go.
+    #[serde(default)]
+    pub with: Vec<String>,
 }
 
 /// Air that resists turning. A sail that moves with speed `v` across a wind of speed `wind` meets a wind that is `v`
@@ -282,6 +317,22 @@ pub enum Event {
         object: String,
         share: f64,
     },
+    /// Swings kinematic objects together round a line through `about` along `axis`, in world space: a door, a lid, a
+    /// bridge, a whole house. It starts and ends gently, and takes the place of a swing they are still in.
+    Turn {
+        at: f64,
+        objects: Vec<String>,
+        about: DVec3,
+        axis: DVec3,
+        degrees: f64,
+        /// Seconds.
+        takes: f64,
+    },
+    /// From now on the object isn't there. Nothing brings it back.
+    Vanish {
+        at: f64,
+        object: String,
+    },
 }
 
 impl Event {
@@ -293,7 +344,9 @@ impl Event {
             | Event::LaunchAt { at, .. }
             | Event::Smoke { at, .. }
             | Event::Steer { at, .. }
-            | Event::Drive { at, .. } => *at,
+            | Event::Drive { at, .. }
+            | Event::Turn { at, .. }
+            | Event::Vanish { at, .. } => *at,
         }
     }
 
@@ -444,6 +497,8 @@ pub struct Frame {
     /// What fell out of the world in this step, once each: 50 m below the lowest thing that can't move and, at sea,
     /// below calm water. Balls are gone then. Objects and people go on falling, and a game decides what to do.
     pub lost: Vec<Lost>,
+    /// Objects that [`Event::Vanish`] took away, so far. They keep their place in `objects`, and stand still there.
+    pub gone: Vec<String>,
 }
 
 #[derive(Debug, thiserror::Error)]

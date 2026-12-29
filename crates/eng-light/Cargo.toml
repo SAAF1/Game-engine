@@ -1,0 +1,13 @@
+[package]
+name = "eng-light"
+description = "Finds the rooms between walls, and how much light each of them gets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+glam.workspace = true

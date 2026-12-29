@@ -137,6 +137,14 @@ impl Scenario {
                 );
             }
         }
+        for (i, enclosure) in self.enclosures.iter().enumerate() {
+            for name in std::iter::once(&enclosure.of).chain(&enclosure.with) {
+                if !self.objects.iter().any(|o| o.name == *name) {
+                    let all: Vec<&str> = self.objects.iter().map(|o| o.name.as_str()).collect();
+                    say(Place::Item("enclosures", i), "of", missing("object", name, &all));
+                }
+            }
+        }
         for (i, shot) in self.shots.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("shots", i), field, message);
             in_time(shot.at).into_iter().for_each(|m| say("at", m));
@@ -227,6 +235,33 @@ impl Scenario {
                 }
                 if !share.is_finite() {
                     say("share", format!("`share` must be a number, not {share}"));
+                }
+            }
+            Event::Turn { at, objects: turned, about, axis, degrees, takes } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                for name in turned {
+                    match self.objects.iter().find(|o| o.name == *name) {
+                        None => say("objects", missing("object", name, &objects)),
+                        Some(o) if o.body.kind != eng_physics::BodyKind::Kinematic => {
+                            say("objects", format!("`{name}` must be `Kinematic` to be turned"));
+                        }
+                        Some(_) => {}
+                    }
+                }
+                if !about.is_finite() || !degrees.is_finite() {
+                    say("about", "`about` and `degrees` must be finite numbers".into());
+                }
+                if axis.try_normalize().is_none() {
+                    say("axis", "`axis` needs a length, such as (0.0, 1.0, 0.0)".into());
+                }
+                if !positive(*takes) {
+                    say("takes", format!("`takes` must be more than 0, not {takes}"));
+                }
+            }
+            Event::Vanish { at, object } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                if !objects.contains(&object.as_str()) {
+                    say("object", missing("object", object, &objects));
                 }
             }
         }

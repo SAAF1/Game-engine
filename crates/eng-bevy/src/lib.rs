@@ -19,6 +19,7 @@ pub mod cinema;
 pub mod draws;
 mod drops;
 pub mod gputime;
+pub mod indoors;
 mod lamps;
 pub mod look;
 mod marks;
@@ -111,6 +112,7 @@ impl PluginGroup for EnginePlugins {
             .add(water::WaterPlugin)
             .add(smoke::SmokePlugin)
             .add(character::CharacterPlugin)
+            .add(indoors::IndoorsPlugin)
     }
 }
 

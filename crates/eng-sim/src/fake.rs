@@ -182,6 +182,8 @@ impl SimApi for FakeSim {
         for (number, event) in self.scenario.events.iter().enumerate() {
             let (at, from, offset, speed, radius, mass) = match event {
                 Event::Walk { .. } | Event::Smoke { .. } | Event::Steer { .. } | Event::Drive { .. } => continue,
+                // Nothing swings or vanishes in made-up motion.
+                Event::Turn { .. } | Event::Vanish { .. } => continue,
                 Event::Launch { at, from, offset, speed, radius, mass, .. }
                 | Event::LaunchAt { at, from, offset, speed, radius, mass, .. } => {
                     (at, from, offset, speed, radius, mass)

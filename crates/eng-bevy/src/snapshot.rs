@@ -82,6 +82,7 @@ impl Snapshot {
             many_skies: false,
             no_card_clusters: false,
             overhead: OverheadLight::default(),
+            indoor_light: default(),
             last_steps: default(),
         }
     }
