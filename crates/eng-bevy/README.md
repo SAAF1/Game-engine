@@ -48,6 +48,8 @@ draw the coarsest detail only, and nothing for parts with more than 5,000 triang
 A scenario asks for it with `look: "../assets/looks/sea.look.ron"`, or you with `--look <file>`. Without either, `cinema` does
 nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
 
+- **Time can go by:** `day.look.ron` has a sky for every hour, and a scenario's `day: (hour: 5, hours_per_minute: 2)` says when it is and how fast
+  time runs. Sun, moon, stars, lamps, rooms, haze and exposure follow. A program sets the time with `Clock`, and reads the light from `Daylight`.
 - **Every number is in the look file:** a sky and an exposure for each light, film, haze, and what each quality step
   pays for. A mistake or a missing sky is an error. `golden.look.ron` differs from
   `sea.look.ron` only in its evening: warmer, with broken clouds.

@@ -48,6 +48,10 @@ pub struct Scenario {
     /// Only changes the pictures, never the simulation.
     #[serde(default)]
     pub light: Light,
+    /// What time it is, for a look with a sky for every hour. Without it that of the light. Only changes the pictures, never
+    /// the simulation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day: Option<Day>,
     /// What shines besides the sky. Only changes the pictures, never the simulation.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lamps: Vec<Lamp>,
@@ -57,6 +61,31 @@ pub struct Scenario {
     /// Where it can be dark by day. Only changes the pictures, never the simulation.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub enclosures: Vec<Enclosure>,
+}
+
+/// A time and a place on a planet like ours. -Z is north.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Day {
+    /// When the run starts, by the sun: it stands highest at 12.
+    pub hour: f64,
+    /// Degrees north of the equator.
+    #[serde(default = "temperate")]
+    pub latitude: f64,
+    /// Of the year, from 1. Midsummer in the north is day 172.
+    #[serde(default = "midsummer")]
+    pub day_of_year: f64,
+    /// How fast the day goes by. A real one takes 1/60, and 0 stops it.
+    #[serde(default)]
+    pub hours_per_minute: f64,
+}
+
+fn temperate() -> f64 {
+    43.0
+}
+
+fn midsummer() -> f64 {
+    172.0
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

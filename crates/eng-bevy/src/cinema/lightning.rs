@@ -5,7 +5,7 @@
 //! What it doesn't do: the light worked out for rooms doesn't know of it, and under a sky without a sun, whose light comes
 //! from straight above through the roofs of `roofs.rs`, it throws no shadows.
 
-use super::{Cinema, ScannedLight, clouds::drift_clouds, fog};
+use super::{Cinema, Daylight, ScannedLight, clouds::drift_clouds, daylight, fog};
 use crate::scene::{CurrentFrame, Eye, Origin, SceneSet, to_render};
 use bevy::{
     anti_alias::taa::TemporalAntiAliasing,
@@ -67,7 +67,7 @@ struct Bolt;
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<FlashNow>()
         .init_resource::<Kept>()
-        .add_systems(Update, put_back.in_set(SceneSet::Draw).before(drift_clouds).before(fog::drift))
+        .add_systems(PreUpdate, put_back.before(daylight::tell))
         .add_systems(
             Update,
             (strike, show_bolt)
@@ -107,7 +107,7 @@ struct Striking {
 }
 
 fn strike(
-    cinema: Res<Cinema>,
+    (cinema, daylight): (Res<Cinema>, Res<Daylight>),
     (frame, eye): (Option<Res<CurrentFrame>>, Option<Res<Eye>>),
     (before, mut flash, mut kept): (Option<Res<Striking>>, ResMut<FlashNow>, ResMut<Kept>),
     mut suns: Query<(Entity, &mut Transform, &mut DirectionalLight), With<ScannedLight>>,
@@ -145,7 +145,7 @@ fn strike(
     let towards = away.normalize().as_vec3();
     let most = CANDELAS * if strike.to_ground { 1.0 } else { THROUGH_CLOUD } / away.length_squared();
     // White paper in this many lux is as bright as the picture can be.
-    let white = PI * 1.2 * cinema.choice.ev100.exp2();
+    let white = PI * 1.2 * daylight.ev100.exp2();
     // The strike as a whole is held back, or none of its flicker would be left.
     let part = now.light as f32 / (1.0 + MOST * white / most as f32);
     let shown = part * MOST * white;
@@ -153,8 +153,8 @@ fn strike(
         kept.skies.push((camera, sky.intensity));
         sky.intensity *= 1.0 + SKY * part;
     }
-    let sun = suns.single_mut().ok().filter(|(.., light)| cinema.sky.sun.is_some() && shown > light.illuminance);
-    let lux = if sun.is_some() || cinema.sky.sun.is_none() { COLOR * shown } else { Vec3::ZERO };
+    let sun = suns.single_mut().ok().filter(|(.., light)| daylight.sun.is_some() && shown > light.illuminance);
+    let lux = if sun.is_some() || daylight.sun.is_none() { COLOR * shown } else { Vec3::ZERO };
     flash.set_if_neq(FlashNow { towards, much: part, lux });
     let Some((entity, mut transform, mut light)) = sun else { return };
     kept.sun = Some((entity, *transform, *light));

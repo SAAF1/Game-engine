@@ -3,6 +3,8 @@
 
 mod beams;
 mod clouds;
+mod day;
+mod daylight;
 mod drips;
 mod file;
 mod finish;
@@ -13,6 +15,7 @@ mod haze;
 mod join;
 mod last;
 mod lightning;
+mod mixed_sky;
 mod most_dots;
 mod rain;
 pub(crate) mod replaced;
@@ -22,6 +25,7 @@ mod tests;
 
 pub use beams::{Beams, Dust};
 pub(crate) use clouds::CloudsNow;
+pub use daylight::{Clock, Daylight};
 pub use file::*;
 pub use finish::Finish;
 pub use flats::{Flat, Flats};
@@ -68,10 +72,11 @@ use bevy::{
         view::{ColorGrading, ColorGradingGlobal, ColorGradingSection},
     },
 };
+use day::DayFile;
 use eng_sim::Light;
 use std::{
-    f32::consts::PI,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 /// The look in use. Insert it before the app starts, together with a [`Look`] for the same light.
@@ -80,14 +85,32 @@ pub struct Cinema {
     path: PathBuf,
     file: LookFile,
     pub(crate) choice: SkyChoice,
-    pub(crate) sky: SkyFile,
+    pub(crate) sky: Scan,
     /// Only to measure what more cost.
     one_shadow_sample: bool,
     /// Four corner shading samples in each pixel instead of six. Only to measure.
     fewer_corner_samples: bool,
 }
 
+/// The sky of a look.
+#[derive(Clone, Debug)]
+pub(crate) enum Scan {
+    /// Scanned or painted at one hour.
+    Still(SkyFile),
+    /// Any hour.
+    Day(Arc<DayFile>),
+}
+
 impl Cinema {
+    /// How the film is developed when it is so dark, from 0 to 1.
+    fn grade(&self, night: f32) -> Grade {
+        let day = self.choice.grade.unwrap_or(self.file.film.grade);
+        let Some(dark) = &self.choice.night_grade else { return day };
+        let mixed = day.mix(dark, night);
+        // Exactly 1 is developed with another shader, and that would have to be made ready at dusk.
+        Grade { dim_saturation: mixed.dim_saturation.min(0.999), ..mixed }
+    }
+
     /// For measuring. Cameras that are there already keep what they have.
     pub(crate) fn shade_corners(&mut self, occlusion: Occlusion, fewer_samples: bool) {
         self.fewer_corner_samples = fewer_samples;
@@ -106,11 +129,17 @@ impl Cinema {
 
     pub fn load(path: &Path, light: Light) -> Result<Self, String> {
         let file = LookFile::load(path)?;
-        let Some(choice) = file.skies.iter().find(|s| s.light == light).cloned() else {
+        let own = file.skies.iter().find(|s| s.light == light);
+        let Some(choice) = own.or(file.skies.iter().find(|s| s.whole_day())) else {
             return Err(format!("{} has no sky for {light:?}", path.display()));
         };
-        let sky = SkyFile::load(&beside(path, &choice.sky))?;
-        if let Some(sun) = sky.sun {
+        let choice = SkyChoice { light, ..choice.clone() };
+        let from = beside(path, &choice.sky);
+        let sky = match choice.whole_day() {
+            true => Scan::Day(DayFile::load(&from)?.into()),
+            false => Scan::Still(SkyFile::load(&from)?),
+        };
+        if let Scan::Still(SkyFile { sun: Some(sun), .. }) = &sky {
             let ours = (-sun_direction(light).normalize().y).asin().to_degrees();
             if !(ours - 0.5..=ours + 0.5).contains(&sun.elevation) {
                 return Err(format!(
@@ -149,6 +178,7 @@ impl Plugin for CinemaPlugin {
             finish::FinishPlugin,
             fog::plugin,
             lightning::plugin,
+            mixed_sky::plugin,
             haze::HazePlugin,
             beams::BeamsPlugin,
             join::JoinPlugin,
@@ -168,8 +198,10 @@ impl Plugin for CinemaPlugin {
             (
                 // The sky and the sun must always be those of the same light.
                 (change_light, (load_sky, make_wet, make_rain).run_if(resource_exists_and_changed::<Cinema>)).chain(),
+                daylight::tell,
                 light_the_world,
                 dress_cameras,
+                daylight::follow,
                 wait_for_sky.after(check_status),
             )
                 .chain()
@@ -212,20 +244,75 @@ fn make_rain(cinema: Res<Cinema>, mut rain: ResMut<Rain>, mut asked: Local<Optio
 #[derive(Component)]
 struct ScannedLight;
 
+/// On the camera that develops the picture.
+#[derive(Component)]
+struct Graded;
+
 #[derive(Resource)]
 pub(crate) struct Sky {
     background: Handle<Image>,
     pub(crate) reflections: Handle<Image>,
     diffuse: Handle<Image>,
+    /// What those are painted from, if the day goes by.
+    day: Option<DaySky>,
 }
 
-fn load_sky(mut commands: Commands, cinema: Res<Cinema>, assets: Res<AssetServer>) {
+struct DaySky {
+    /// As in [`day::PICTURES`].
+    hours: Vec<[Handle<Image>; day::PICTURES.len()]>,
+    /// The same skies in a few dots, for the processor.
+    small: Vec<Handle<Image>>,
+    /// How much shows through the clouds.
+    through: Handle<Image>,
+}
+
+impl Sky {
+    /// Everything that comes from files.
+    fn files(&self) -> Vec<&Handle<Image>> {
+        match &self.day {
+            None => vec![&self.background, &self.reflections, &self.diffuse],
+            Some(day) => day.hours.iter().flatten().chain(&day.small).chain([&day.through]).collect(),
+        }
+    }
+
+    /// Pictures the processor can read, and how much of each shines now.
+    pub(crate) fn readable(&self, now: &Daylight) -> Vec<(Handle<Image>, f32)> {
+        match (&self.day, now.mixed) {
+            (Some(day), Some((first, part))) => {
+                vec![(day.small[first].clone(), 1.0 - part), (day.small[first + 1].clone(), part)]
+            }
+            _ => vec![(self.reflections.clone(), 1.0)],
+        }
+    }
+}
+
+fn load_sky(
+    mut commands: Commands,
+    cinema: Res<Cinema>,
+    assets: Res<AssetServer>,
+    images: Option<ResMut<Assets<Image>>>,
+) {
     let load = |file: &Path| assets.load(AssetPath::from_path_buf(file.to_owned()));
-    commands.insert_resource(Sky {
-        background: load(&cinema.sky.background),
-        reflections: load(&cinema.sky.reflections),
-        diffuse: load(&cinema.sky.diffuse),
-    });
+    let sky = match (&cinema.sky, images) {
+        (Scan::Still(sky), _) => Sky {
+            background: load(&sky.background),
+            reflections: load(&sky.reflections),
+            diffuse: load(&sky.diffuse),
+            day: None,
+        },
+        (Scan::Day(file), Some(mut images)) => {
+            let [background, reflections, diffuse] = mixed_sky::canvases().map(|image| images.add(image));
+            let hours = 0..file.hours();
+            let day = DaySky {
+                hours: hours.clone().map(|n| day::PICTURES.map(|which| load(&file.picture(n, which)))).collect(),
+                small: hours.map(|n| load(&file.picture(n, "small"))).collect(),
+                through: load(&file.through()),
+            };
+            Sky { background, reflections, diffuse, day: Some(day) }
+        }
+        (Scan::Day(_), None) => return,
+    };
+    commands.insert_resource(sky);
 }
 
 /// Keeps the skies of all lights, so that another light is there at once.
@@ -234,13 +321,18 @@ struct AllSkies(#[allow(dead_code)] Vec<Handle<Image>>);
 
 /// For programs in which people change the light. A sky that can't be read says so when it is asked for.
 pub(crate) fn load_all_skies(mut commands: Commands, cinema: Res<Cinema>, assets: Res<AssetServer>) {
-    let skies = cinema.file.skies.iter().filter_map(|choice| SkyFile::load(&beside(&cinema.path, &choice.sky)).ok());
+    let skies = cinema
+        .file
+        .skies
+        .iter()
+        .filter(|choice| !choice.whole_day())
+        .filter_map(|choice| SkyFile::load(&beside(&cinema.path, &choice.sky)).ok());
     let files = skies.flat_map(|sky| [sky.background, sky.reflections, sky.diffuse]);
     commands.insert_resource(AllSkies(files.map(|file| assets.load(AssetPath::from_path_buf(file))).collect()));
 }
 
 fn wait_for_sky(sky: Res<Sky>, assets: Res<AssetServer>, images: Res<Assets<Image>>, mut status: ResMut<SceneStatus>) {
-    let parts = [&sky.background, &sky.reflections, &sky.diffuse];
+    let parts = sky.files();
     // Anything but six square faces would stop the graphics card.
     if let Some(flat) = parts.iter().find(|part| images.get(**part).is_some_and(|image| !is_cubemap(image))) {
         let file = assets.get_path(*flat).map(|path| path.to_string()).unwrap_or_default();
@@ -319,7 +411,7 @@ fn light_the_world(
     cinema: Res<Cinema>,
     look: Res<Look>,
     without: Res<Without>,
-    (overhead, mut roofed): (Res<OverheadLight>, ResMut<LitFromAbove>),
+    (now, overhead, mut roofed): (Res<Daylight>, Res<OverheadLight>, ResMut<LitFromAbove>),
     old: Query<Entity, With<ScannedLight>>,
 ) {
     if !cinema.is_changed() && !look.is_changed() && !without.is_changed() && !overhead.is_changed() {
@@ -328,26 +420,24 @@ fn light_the_world(
     old.iter().for_each(|light| commands.entity(light).despawn());
     let shadows = cinema.file.step(look.quality).shadows;
     commands.insert_resource(DirectionalLightShadowMap { size: shadows.size });
-    let (direction, lux, color) = match cinema.sky.sun {
-        Some(sun) => (light_direction(look.light, &cinema.choice), sun.lux, sun.color),
-        None => (Vec3::NEG_Y, cinema.choice.overhead_lux, Vec3::ONE),
+    let (direction, (lux, color)) = match now.sun {
+        Some(sun) => (now.goes, daylight::shine(sun)),
+        None => (Vec3::NEG_Y, (cinema.choice.overhead_lux, Color::WHITE)),
     };
-    let above = cinema.sky.sun.is_none();
+    let above = now.sun.is_none();
     let by_roofs = above && lux > 0.0 && *overhead == OverheadLight::Roofed && !without.shadows;
     *roofed = LitFromAbove { roofed: by_roofs, maps: false };
-    if lux == 0.0 || above && *overhead == OverheadLight::Off {
+    if above && (lux == 0.0 || *overhead == OverheadLight::Off) {
         return;
     }
-    // Strength belongs in `illuminance`, and a color above 1 would be cut off by some tools.
-    let most = color.max_element();
     commands.spawn((
         ScannedLight,
         // Also for the studio, where one object can be alone on layer 1.
         RenderLayers::from_layers(&[0, 1]),
         DirectionalLight {
-            illuminance: lux * most,
-            color: Color::linear_rgb(color.x / most, color.y / most, color.z / most),
-            shadow_maps_enabled: !without.shadows && !(above && *overhead != OverheadLight::Shadowed),
+            illuminance: lux,
+            color,
+            shadow_maps_enabled: !without.shadows && lux > 0.0 && !(above && *overhead != OverheadLight::Shadowed),
             // See `look.rs`.
             shadow_depth_bias: 0.002,
             ..default()
@@ -419,10 +509,10 @@ fn dress_cameras(
     look: Res<Look>,
     without: Res<Without>,
     (share, skip, steps): (Res<DrawnShare>, Res<SkipEmptyPass>, Res<LastSteps>),
-    sky: Res<Sky>,
+    (sky, now): (Res<Sky>, Res<Daylight>),
     cameras: Query<(Entity, &Camera, Option<&RenderTarget>), Added<SceneCamera>>,
 ) {
-    let Cinema { file: LookFile { film, .. }, choice, sky: scan, .. } = &*cinema;
+    let Cinema { file: LookFile { film, .. }, choice, .. } = &*cinema;
     let mut step = cinema.file.step(look.quality);
     if without.smoothing {
         step.smoothing = Smoothing::Off;
@@ -437,12 +527,10 @@ fn dress_cameras(
         step.occlusion = Occlusion::Off;
     }
     step.glare &= !without.glow;
-    let rotation = match scan.sun {
-        Some(_) => turn_to_sun(light_direction(look.light, choice)),
-        None => Quat::from_rotation_y(choice.turn.to_radians()),
-    };
-    let grade = choice.grade.as_ref().unwrap_or(&film.grade);
-    let exposure = Exposure { ev100: choice.ev100 };
+    let Daylight { rotation, nits, ev100, .. } = *now;
+    let (sunlight, sun) = now.sunlight();
+    let grade = cinema.grade(now.night);
+    let exposure = Exposure { ev100 };
     for (scene, settings, target) in &cameras {
         let fewer = step.smoothing == Smoothing::Frames && share.0 < 1.0;
         // The camera of the finished picture, if it isn't the one that draws the scene.
@@ -456,13 +544,13 @@ fn dress_cameras(
             // Ambient occlusion and smoothing over frames can't be combined with multisampling.
             Msaa::Off,
             exposure,
-            Skybox { image: Some(sky.background.clone()), brightness: scan.nits, rotation },
+            Skybox { image: Some(sky.background.clone()), brightness: nits, rotation },
         ));
         if !without.sky_light {
             camera.insert(EnvironmentMapLight {
                 diffuse_map: sky.diffuse.clone(),
                 specular_map: sky.reflections.clone(),
-                intensity: scan.nits,
+                intensity: nits,
                 rotation,
                 ..default()
             });
@@ -505,13 +593,13 @@ fn dress_cameras(
             camera.insert(Haze {
                 sky: sky.reflections.clone(),
                 rotation,
-                nits: scan.nits,
+                nits,
                 visibility: choice.visibility_km * 1000.0,
                 clear: choice.clear_m,
-                sun: -light_direction(look.light, choice).normalize(),
+                sun: now.from(),
                 tint: choice.haze_tint,
                 band: choice.haze_band.to_radians(),
-                glow: scan.sun.map_or(Vec3::ZERO, |sun| sun.color * sun.lux * choice.haze_glow / (4.0 * PI)),
+                glow: now.haze_glow(choice.haze_glow),
                 mist: if look.quality == crate::look::Quality::Low { 0.0 } else { choice.mist },
                 low_clouds: if look.quality == crate::look::Quality::Low { 0.0 } else { choice.low_clouds },
                 everywhere: without.sparing_haze,
@@ -521,28 +609,25 @@ fn dress_cameras(
                 } else {
                     choice.sky_height
                 },
+                drifts: 1.0 - now.night,
             });
         }
         if step.haze && choice.fog.is_some() && !without.fog {
             camera.insert(fog::Foggy);
         }
         if choice.beams_m > 0.0 && !without.beams && look.quality != crate::look::Quality::Low {
-            camera.insert(Beams { clear: choice.beams_m, uneven: 0.6, sun: scan.sun.is_some() });
+            camera.insert(Beams { clear: choice.beams_m, uneven: 0.6, sun: now.sun.is_some() });
         }
-        let (sunlight, sun) = match scan.sun {
-            Some(sun) => (light_direction(look.light, choice), sun.lux * sun.color),
-            None => (Vec3::NEG_Y, Vec3::ZERO),
-        };
         if !without.rain && step.rain(look.quality) != RainDetail::Off {
-            let (sky, nits) = (sky.reflections.clone(), scan.nits);
+            let sky = sky.reflections.clone();
             let detail = step.rain(look.quality);
             let (veil, drops, rings) = (!without.rain_veil, !without.rain_drops, !without.rain_rings);
             camera.insert(Rainy { sky, rotation, nits, sunlight, sun, detail, veil, drops, rings });
         }
-        camera.insert(Smoky { sky: sky.reflections.clone(), rotation, nits: scan.nits, sunlight, sun });
+        camera.insert(Smoky { sky: sky.reflections.clone(), rotation, nits, sunlight, sun });
         if !without.wet_mirror && step.wet_mirror(look.quality) {
             let (sky, one_ray) = (sky.reflections.clone(), !without.one_mirror_ray);
-            camera.insert(Gleam { sky, rotation, nits: scan.nits, sunlight, sun, one_ray });
+            camera.insert(Gleam { sky, rotation, nits, sunlight, sun, one_ray });
         }
         let mut camera = commands.entity(last);
         camera.insert((
@@ -551,7 +636,8 @@ fn dress_cameras(
                 Tone::Neutral => Tonemapping::TonyMcMapface,
                 Tone::Film => Tonemapping::AgX,
             },
-            color(grade),
+            color(&grade),
+            Graded,
         ));
         if step.glare && grade.glare > 0.0 {
             camera.insert(Bloom { intensity: grade.glare, ..Bloom::NATURAL });

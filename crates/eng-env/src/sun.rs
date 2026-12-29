@@ -49,6 +49,12 @@ impl SunPath {
         DVec3::new(sun.x, 0.0, sun.z + side * early * sun.y).normalize_or(DVec3::NEG_Z)
     }
 
+    /// Around what sun and stars go: the north end of the planet's axis. It is below the horizon in the south.
+    pub fn pole(&self) -> DVec3 {
+        let (sin, cos) = self.latitude.to_radians().sin_cos();
+        DVec3::new(0.0, sin, -cos)
+    }
+
     /// How far north of the equator it stands overhead, radians.
     fn north(&self) -> f64 {
         LEAN.to_radians() * ((self.day_of_year - 80.0) * std::f64::consts::TAU / 365.25).sin()

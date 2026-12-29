@@ -193,7 +193,9 @@ pub fn cook(name: &str, like: &Painted, day: &Day, size: usize, to: &Path) -> Re
         let part = format!("{}{:02.0}", if height < 0.0 { "below" } else { "above" }, height.abs());
         save(&format!("{part}.background.ktx2"), &ktx2::write(&[background], Format::Bc6h))?;
         save(&format!("{part}.glow.ktx2"), &ktx2::write(&[glow], Format::Bc6h))?;
-        save(&format!("{part}.reflections.ktx2"), &ktx2::write(&reflections(&levels), Format::Rgb9e5))?;
+        save(&format!("{part}.reflections.ktx2"), &ktx2::write(&reflections(&levels), Format::Bc6h))?;
+        // For whoever wants to know on the processor what shines from where.
+        save(&format!("{part}.small.ktx2"), &ktx2::write(&levels[4..5], Format::Rgb9e5))?;
         save(&format!("{part}.diffuse.ktx2"), &ktx2::write(&[levels[2].diffuse(32)], Format::Rgb9e5))?;
         text += &format!(
             "        (height: {height:.1}, lux: {:.5}, nits: {average:.6}, moonlit: {}, files: \"{part}\"),\n",

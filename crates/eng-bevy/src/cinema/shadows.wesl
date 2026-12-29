@@ -223,16 +223,28 @@ fn sample_directional_cascade(
     );
 }
 
+var<private> shade_known: bool;
+var<private> shaded_at: vec3<f32>;
+var<private> shade_there: f32;
+
 /// The share of the sun's light that clouds let through to `world`. `drift_clouds` in `clouds.rs` puts where they are into
 /// numbers of the light that only Bevy's own atmosphere reads.
+///
+/// The sun, the light in rooms and what is mirrored all ask for the same place, so the last answer is kept.
 fn cloud_shade(light_id: u32, world: vec3<f32>) -> f32 {
     let light = &view_bindings::lights.directional_lights[light_id];
     let color = (*light).color;
     if (color.a >= 0.0) {
         return 1.0;
     }
-    let thinnest = -color.a / max(color.r, max(color.g, color.b));
-    return cloud_light(world, (*light).direction_to_light, vec3((*light).sun_disk_angular_size, (*light).sun_disk_intensity, thinnest));
+    if (!shade_known || any(shaded_at != world)) {
+        let thinnest = -color.a / max(color.r, max(color.g, color.b));
+        let clouds = vec3((*light).sun_disk_angular_size, (*light).sun_disk_intensity, thinnest);
+        shade_there = cloud_light(world, (*light).direction_to_light, clouds);
+        shaded_at = world;
+        shade_known = true;
+    }
+    return shade_there;
 }
 
 fn fetch_directional_shadow(

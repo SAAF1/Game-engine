@@ -86,8 +86,26 @@ struct Spot {
     weight: f32,
 }
 
-/// The room is that of the air in front of `front`.
+var<private> last_spot: Spot;
+var<private> last_place: vec3<f32>;
+var<private> last_front: vec3<f32>;
+
+/// The room is that of the air in front of `front`. What is mirrored asks for the same place again.
 fn spot_at(
+    world_position: vec3<f32>,
+    front: vec3<f32>,
+    clusterable_object_index_ranges: ptr<function, ClusterableObjectIndexRanges>,
+) -> Spot {
+    // No `front` is zero, as it is before the first time.
+    if (any(last_front != front) || any(last_place != world_position)) {
+        last_spot = find_spot(world_position, front, clusterable_object_index_ranges);
+        last_place = world_position;
+        last_front = front;
+    }
+    return last_spot;
+}
+
+fn find_spot(
     world_position: vec3<f32>,
     front: vec3<f32>,
     clusterable_object_index_ranges: ptr<function, ClusterableObjectIndexRanges>,
@@ -236,14 +254,20 @@ fn irradiance_volume_light(
     let low = select(vec3(0.0), vec3(1.0), toward < vec3(0.0));
     let near = from_sides(spot, low);
     var light = near * (toward * toward);
-    // What one side gets more than the other comes from somewhere: a window, a door. The rest comes from all around.
-    let more = near - from_sides(spot, 1.0 - low);
-    let aimed = clamp(more * abs(toward), vec3(0.0), light);
-    let aim = (vec3(0.2126, 0.7152, 0.0722) * more) * (1.0 - 2.0 * low);
-    if (aimed.g > 0.02 * light.g) {
-        light -= aimed * taken_close_by(world_position, N, normalize(aim * spot.turned));
+    let sky = open_sky(N);
+    // In the open the sun throws its own shadows, and the rest comes from everywhere. Only indoors is there more to find.
+    let weights = vec3(0.2126, 0.7152, 0.0722);
+    let indoors = 1.0 - smoothstep(0.35, 0.6, spot.intensity * dot(light, weights) / max(dot(sky, weights), 1e-3));
+    if (indoors > 0.0) {
+        // What one side gets more than the other comes from somewhere: a window, a door. The rest comes from all around.
+        let more = near - from_sides(spot, 1.0 - low);
+        let aimed = clamp(more * abs(toward), vec3(0.0), light);
+        let aim = (weights * more) * (1.0 - 2.0 * low);
+        if (aimed.g > 0.02 * light.g) {
+            light -= aimed * (indoors * taken_close_by(world_position, N, normalize(aim * spot.turned)));
+        }
     }
-    return mix(open_sky(N), under_clouds(light * spot.intensity, world_position, N), spot.weight);
+    return mix(sky, under_clouds(light * spot.intensity, world_position, N), spot.weight);
 }
 
 /// What is mirrored where the picture of the sky says `sky`. Little light from that way means that walls are there and not

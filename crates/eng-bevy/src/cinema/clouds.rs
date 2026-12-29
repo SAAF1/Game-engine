@@ -1,9 +1,9 @@
 //! Shadows of clouds that drift over everything the sun lights. `eng-env` says where they are, and `clouds.wesl` is its
 //! card side. No material has a free slot for a picture of them, so they are worked out at each dot, from three numbers.
 
-use super::{Cinema, ScannedLight, light_direction};
+use super::{Cinema, Daylight, Scan, ScannedLight};
 use crate::{
-    look::{Look, Without},
+    look::Without,
     scene::{CurrentFrame, Origin, SceneData, SceneSet},
 };
 use bevy::{light::SunDisk, prelude::*, shader::load_shader_library};
@@ -48,7 +48,7 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 pub(super) fn drift_clouds(
-    (cinema, look, without): (Res<Cinema>, Res<Look>, Res<Without>),
+    (cinema, daylight, without): (Res<Cinema>, Res<Daylight>, Res<Without>),
     (frame, origin): (Option<Res<CurrentFrame>>, Option<Res<Origin>>),
     data: Option<Res<SceneData>>,
     (mut now, mut breeze): (ResMut<CloudsNow>, ResMut<Breeze>),
@@ -62,13 +62,15 @@ pub(super) fn drift_clouds(
     });
     breeze.set_if_neq(wind);
     let time = frame.map_or(0.0, |frame| frame.0.time);
+    let towards = daylight.from().as_dvec3();
+    // Shadows race over the ground while a sun rises that goes faster than ours, and would only flicker.
+    let seen = if matches!(cinema.sky, Scan::Day(_)) { (towards.y / 0.15).clamp(0.0, 1.0) } else { 1.0 };
     let clouds = Clouds {
-        cover: cinema.choice.clouds.into(),
+        cover: f64::from(cinema.choice.clouds) * seen,
         height: cinema.choice.cloud_height.into(),
         drift: wind.0 * FASTER * time,
     };
-    let thinnest = clouds.thinnest().filter(|_| cinema.sky.sun.is_some() && !without.cloud_shadows);
-    let towards = -light_direction(look.light, &cinema.choice).normalize().as_dvec3();
+    let thinnest = clouds.thinnest().filter(|_| daylight.sun.is_some() && !without.cloud_shadows);
     let shift = clouds.shift(towards, origin.map_or(default(), |origin| origin.0)).as_vec2();
     now.set_if_neq(CloudsNow(shift.extend(thinnest.map_or(NONE, |thinnest| thinnest as f32))));
     for (sun, mut light, disk) in &mut suns {

@@ -2,6 +2,7 @@
 //! nothing of them.
 
 use crate::{
+    cinema::Daylight,
     look::{Look, Quality, Without},
     scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, place_things, to_render},
 };
@@ -16,7 +17,9 @@ impl Plugin for LampPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(PreUpdate, light_lamps.run_if(resource_exists::<SceneData>)).add_systems(
             Update,
-            (hang_lamps.after(place_things), glow_as_seen).in_set(SceneSet::Draw).run_if(resource_exists::<SceneData>),
+            (hang_lamps.after(place_things), glow_as_seen, only_what_shows)
+                .in_set(SceneSet::Draw)
+                .run_if(resource_exists::<SceneData>),
         );
     }
 }
@@ -38,16 +41,25 @@ struct Glass(LinearRgba, f32);
 /// would only make the halo cover everything around it.
 const MOST_GLOW: f32 = 24.0;
 
+/// How bright a lamp has to make a white wall one metre away, times what is white in the picture, before its light is worked
+/// out at all. By day that costs a lot, with its shadows, and nobody sees it.
+const FAINTEST: f32 = 0.005;
+
 fn light_lamps(
     mut commands: Commands,
-    data: Res<SceneData>,
+    (data, daylight): (Res<SceneData>, Option<Res<Daylight>>),
     (look, without): (Option<Res<Look>>, Option<Res<Without>>),
+    mut lit_for: Local<Option<Light>>,
     old: Query<Entity, With<Part>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let Some(look) = look else { return };
-    if data.scenario.lamps.is_empty() || !look.is_changed() && !without.as_ref().is_some_and(|w| w.is_changed()) {
+    // In a day that goes by they are lit in the evening.
+    let light = daylight.map_or(look.light, |now| now.light);
+    let same = lit_for.replace(light) == Some(light);
+    if data.scenario.lamps.is_empty() || same && !look.is_changed() && !without.as_ref().is_some_and(|w| w.is_changed())
+    {
         return;
     }
     old.iter().for_each(|entity| commands.entity(entity).despawn());
@@ -55,7 +67,7 @@ fn light_lamps(
         return;
     }
     let shadows = look.quality != Quality::Low && !without.is_some_and(|w| w.shadows);
-    for (i, lamp) in data.scenario.lamps.iter().enumerate().filter(|(_, lamp)| lamp.burns.contains(&look.light)) {
+    for (i, lamp) in data.scenario.lamps.iter().enumerate().filter(|(_, lamp)| lamp.burns.contains(&light)) {
         let iron =
             StandardMaterial { base_color: Color::srgb(0.05, 0.05, 0.05), perceptual_roughness: 0.6, ..default() };
         let iron = MeshMaterial3d(materials.add(iron));
@@ -85,24 +97,26 @@ fn light_lamps(
                 Visibility::default(),
             ))
             .with_children(|lantern| {
-                // None of it may stand in the way of the light, which starts in its middle.
+                let seen = || (NotShadowCaster, Visibility::Visible);
+                // None of it may stand in the way of the light, which starts in its middle. All of it is there while the light
+                // is too faint to show.
                 lantern.spawn((
                     Glass(glow, nits),
                     Mesh3d(meshes.add(Capsule3d::new(0.42 * size, 0.5 * size))),
                     MeshMaterial3d(materials.add(glass)),
-                    NotShadowCaster,
+                    seen(),
                 ));
-                lantern.spawn((plate, iron.clone(), Transform::from_xyz(0.0, -0.74 * size, 0.0), NotShadowCaster));
-                lantern.spawn((hood, iron.clone(), Transform::from_xyz(0.0, 0.9 * size, 0.0), NotShadowCaster));
+                lantern.spawn((plate, iron.clone(), Transform::from_xyz(0.0, -0.74 * size, 0.0), seen()));
+                lantern.spawn((hood, iron.clone(), Transform::from_xyz(0.0, 0.9 * size, 0.0), seen()));
                 for corner in 0..4 {
                     let (sin, cos) = (corner as f32 * 0.5 * PI + 0.25 * PI).sin_cos();
                     let at = Transform::from_xyz(0.5 * size * sin, 0.0, 0.5 * size * cos);
-                    lantern.spawn((bar.clone(), iron.clone(), at, NotShadowCaster));
+                    lantern.spawn((bar.clone(), iron.clone(), at, seen()));
                 }
                 if let Some(hangs) = lamp.hangs {
                     let rope = Mesh3d(meshes.add(Cylinder::new(0.03 * size, hangs.rope)));
                     let at = Transform::from_xyz(0.0, 0.5 * hangs.rope, 0.0);
-                    lantern.spawn((rope, iron.clone(), at, NotShadowCaster));
+                    lantern.spawn((rope, iron.clone(), at, seen()));
                 }
             });
     }
@@ -193,6 +207,17 @@ fn glow_as_seen(
         {
             material.emissive = wanted;
         }
+    }
+}
+
+fn only_what_shows(
+    cameras: Query<&Exposure, With<SceneCamera>>,
+    mut lamps: Query<(&PointLight, &mut Visibility), With<Part>>,
+) {
+    let Some(exposure) = cameras.iter().next() else { return };
+    for (lamp, mut visibility) in &mut lamps {
+        let wall = lamp.intensity / (4.0 * PI) / PI * exposure.exposure();
+        visibility.set_if_neq(if wall > FAINTEST { Visibility::Inherited } else { Visibility::Hidden });
     }
 }
 

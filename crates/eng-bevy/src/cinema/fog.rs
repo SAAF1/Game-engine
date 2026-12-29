@@ -5,9 +5,9 @@
 //! ninth thicker than the one before. [`super::haze`] reads it once for each dot, and adds banks farther away and the plain
 //! haze by distance itself, sharp at every dot. Without fog in the look nothing of this is made.
 
-use super::{Cinema, ScannedLight, clouds::Breeze, haze, light_direction, replaced};
+use super::{Cinema, Daylight, ScannedLight, clouds::Breeze, haze, replaced};
 use crate::{
-    look::{Look, Without},
+    look::Without,
     scene::{CurrentFrame, Eye, Origin, SceneSet},
     smoke::flashes::{FLASHES, add_flashes},
 };
@@ -152,23 +152,22 @@ pub(super) fn plugin(app: &mut App) {
 
 /// Banks go with the wind near the ground. One around the camera takes sunlight from everything there.
 pub(super) fn drift(
-    (cinema, look, without): (Res<Cinema>, Res<Look>, Res<Without>),
+    (cinema, daylight, without): (Res<Cinema>, Res<Daylight>, Res<Without>),
     (frame, eye): (Option<Res<CurrentFrame>>, Option<Res<Eye>>),
     breeze: Res<Breeze>,
     mut now: ResMut<FogNow>,
     mut suns: Query<&mut DirectionalLight, With<ScannedLight>>,
 ) {
     let banks = cinema.choice.fog.filter(|_| !without.fog);
-    let (Some(banks), Some(sun)) = (banks, cinema.sky.sun) else {
+    let (Some(banks), Some(sun)) = (banks, daylight.sun) else {
         now.0 = banks.map(|banks| (fog(banks, *breeze, &frame), 1.0));
         return;
     };
     let fog = fog(banks, *breeze, &frame);
-    let towards = -light_direction(look.light, &cinema.choice).normalize().as_dvec3();
-    let left = eye.map_or(1.0, |eye| fog.light(eye.position, towards));
+    let left = eye.map_or(1.0, |eye| fog.light(eye.position, daylight.from().as_dvec3()));
     now.0 = Some((fog, left));
     for mut light in &mut suns {
-        light.illuminance = sun.lux * sun.color.max_element() * left as f32;
+        light.illuminance = sun.max_element() * left as f32;
     }
 }
 

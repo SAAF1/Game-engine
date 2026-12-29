@@ -6,7 +6,7 @@ mod news;
 mod sky;
 
 use crate::{
-    cinema::{Cinema, Dust, Flats, Sky, all_triangles, find_flats},
+    cinema::{Cinema, Daylight, Dust, Flats, Sky, all_triangles, find_flats},
     lamps,
     look::Look,
     models::CameraCut,
@@ -69,6 +69,8 @@ struct Homes {
     /// `None` before the first look at the scene.
     all: Option<Vec<Home>>,
     sky: Option<OpenSky>,
+    /// What that was made for, and how many there have been.
+    seen: (Option<Daylight>, u32),
 }
 
 struct Part {
@@ -85,6 +87,8 @@ struct Moment {
     /// `None` for what is gone.
     parts: Vec<Option<(Vec3, Quat)>>,
     lamps: Vec<Lamp>,
+    /// The number of the sky.
+    sky: u32,
 }
 
 struct Work {
@@ -218,10 +222,10 @@ fn around(triangles: &[Triangle], (at, turned): (Vec3, Quat)) -> (Vec3, Vec3) {
 
 fn look_up(
     mut homes: ResMut<Homes>,
-    (data, cinema, look): (Res<SceneData>, Res<Cinema>, Res<Look>),
+    (data, cinema, look, now): (Res<SceneData>, Res<Cinema>, Res<Look>, Res<Daylight>),
     (sky, images): (Option<Res<Sky>>, Res<Assets<Image>>),
 ) {
-    let Homes { all, sky: open } = &mut *homes;
+    let Homes { all, sky: open, seen } = &mut *homes;
     let all = all.get_or_insert_with(|| self::homes(&data));
     if all.is_empty() {
         return;
@@ -232,9 +236,16 @@ fn look_up(
     if open.is_none()
         && let Some(sky) = sky
     {
-        *open = OpenSky::new(&cinema, &look, &sky, &images, data.sea.as_ref());
+        *open = OpenSky::new(&cinema, &now, &sky, &images, data.sea.as_ref());
+        seen.0 = Some(*now);
         // Other light, so everything is done again.
         all.iter_mut().for_each(|home| home.known = None);
+    } else if let Some(sky) = sky
+        && seen.0.is_none_or(|before| now.differs(&before))
+        && let Some(later) = OpenSky::new(&cinema, &now, &sky, &images, data.sea.as_ref())
+    {
+        *open = Some(later);
+        *seen = (Some(*now), seen.1 + 1);
     }
 }
 
@@ -258,7 +269,7 @@ fn hang(mut homes: ResMut<Homes>, found: Query<(&Thing, &Flats), Added<Flats>>) 
 }
 
 impl Home {
-    fn now(&self, frame: &Frame, lamps: &[eng_sim::Lamp], light: Light) -> Option<Moment> {
+    fn now(&self, frame: &Frame, lamps: &[eng_sim::Lamp], light: Light, sky: u32) -> Option<Moment> {
         let pose = |name: &str| {
             let there = !frame.gone.iter().any(|gone| gone == name);
             frame.objects.iter().find(|object| object.name == name).filter(|_| there).map(|object| object.value)
@@ -272,7 +283,7 @@ impl Home {
             near.then(|| Lamp { at: at.as_vec3(), light: candelas / PI, reach })
         };
         let lamps = lamps::burning(lamps, light, frame).filter_map(lamp).collect();
-        Some(Moment { base, parts, lamps })
+        Some(Moment { base, parts, lamps, sky })
     }
 
     /// Metres to the nearest thing that stands in the world, but not less than across a room.
@@ -290,7 +301,7 @@ impl Home {
         let known = self.known.as_ref()?;
         // The sky turns the other way then, and with it all light.
         let turned = if exactly { 0.5f64 } else { 2.0 }.to_radians();
-        let mut other_sky = false;
+        let mut other_sky = known.sky != now.sky;
         // Travelling only matters for what stands in the world: as much as it seems to turn.
         let moved = known.base.position.distance(now.base.position);
         if known.base.rotation.angle_between(now.base.rotation) > turned || moved > turned * self.away {
@@ -369,10 +380,10 @@ fn brighten(
     mut homes: ResMut<Homes>,
     (mut images, mut news): (ResMut<Assets<Image>>, ResMut<News>),
     (frame, origin, light): (Res<CurrentFrame>, Res<Origin>, Res<IndoorLight>),
-    (data, look): (Res<SceneData>, Res<Look>),
+    (data, daylight): (Res<SceneData>, Res<Daylight>),
     mut places: Query<&mut Transform, With<LightProbe>>,
 ) {
-    let Homes { all, sky } = &mut *homes;
+    let Homes { all, sky, seen } = &mut *homes;
     let (Some(all), Some(sky)) = (all, sky) else { return };
     let wait = *light == IndoorLight::Waiting;
     for home in all.iter_mut() {
@@ -392,7 +403,7 @@ fn brighten(
         if let Some(task) = home.task.take_if(|task| task.is_finished()) {
             home.done(block_on(task), &mut commands, &mut images, &mut news);
         }
-        let Some(mut now) = home.now(&frame.0, &data.scenario.lamps, look.light) else { continue };
+        let Some(mut now) = home.now(&frame.0, &data.scenario.lamps, daylight.light, seen.1) else { continue };
         if home.task.is_none() {
             let changed = home.changed(&mut now, wait);
             let turned = changed.as_ref().is_none_or(|(_, other_sky)| *other_sky);
@@ -511,7 +522,7 @@ const MADE_UP: f32 = 0.82;
 const SLOWNESS: f32 = 0.6;
 
 fn open_eyes(
-    (homes, light, cinema): (Res<Homes>, Res<IndoorLight>, Res<Cinema>),
+    (homes, light, now): (Res<Homes>, Res<IndoorLight>, Res<Daylight>),
     (frame, eye, cut): (Res<CurrentFrame>, Res<Eye>, Res<CameraCut>),
     mut cameras: Query<&mut Exposure, With<SceneCamera>>,
     mut opened: Local<(f32, f64)>,
@@ -542,7 +553,7 @@ fn open_eyes(
     *open += (wanted - *open) * part;
     *since = frame.0.time;
     for mut exposure in &mut cameras {
-        let ev100 = cinema.choice.ev100 - *open;
+        let ev100 = now.ev100 - *open;
         if (exposure.ev100 - ev100).abs() > 1e-4 {
             exposure.ev100 = ev100;
         }

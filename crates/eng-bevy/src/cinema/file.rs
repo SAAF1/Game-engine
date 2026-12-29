@@ -23,9 +23,10 @@ pub struct LookFile {
 #[serde(deny_unknown_fields)]
 pub struct SkyChoice {
     pub light: Light,
-    /// A `*.sky.ron` from `tools/sky-cooker`, relative to the look file.
+    /// A `*.sky.ron` from `tools/sky-cooker`, relative to the look file. Or a `*.day.ron`, which has a sky for every hour:
+    /// it then serves all lights that have none of their own, and a scenario's `day` says what time it is.
     pub sky: PathBuf,
-    /// Camera exposure. Higher is darker, by half for each step.
+    /// Camera exposure. Higher is darker, by half for each step. With a whole day of skies it is added to what suits the hour.
     pub ev100: f32,
     /// Lux of soft light from straight above that casts shadows, for skies without a sun. The sky itself is
     /// stopped by nothing yet, so without this the inside of a ship is as bright as its deck.
@@ -86,6 +87,14 @@ pub struct SkyChoice {
     pub turn: f32,
     /// In place of the film's own.
     pub grade: Option<Grade>,
+    /// What that turns into when it gets dark, with a whole day of skies.
+    pub night_grade: Option<Grade>,
+}
+
+impl SkyChoice {
+    pub(super) fn whole_day(&self) -> bool {
+        self.sky.to_str().is_some_and(|name| name.ends_with(super::day::ENDING))
+    }
 }
 
 fn plain() -> Vec3 {
@@ -144,6 +153,17 @@ fn all() -> f32 {
 }
 
 impl Grade {
+    pub(super) fn mix(&self, other: &Self, part: f32) -> Self {
+        let mix = |a: f32, b: f32| a + (b - a) * part;
+        Self {
+            contrast: mix(self.contrast, other.contrast),
+            saturation: mix(self.saturation, other.saturation),
+            dim_saturation: mix(self.dim_saturation, other.dim_saturation),
+            warmth: mix(self.warmth, other.warmth),
+            glare: mix(self.glare, other.glare),
+        }
+    }
+
     fn check(&self) -> Result<(), String> {
         within("contrast", self.contrast, 0.5, 2.0)?;
         within("saturation", self.saturation, 0.0, 2.0)?;
@@ -279,7 +299,10 @@ impl LookFile {
 
     fn check(&self) -> Result<(), String> {
         for (i, choice) in self.skies.iter().enumerate() {
-            choice.grade.map_or(Ok(()), |grade| grade.check())?;
+            choice.grade.iter().chain(&choice.night_grade).try_for_each(Grade::check)?;
+            if choice.night_grade.is_some() && !choice.whole_day() {
+                return Err("only a whole day of skies has a use for `night_grade`".into());
+            }
             within("turn", choice.turn, -360.0, 360.0)?;
             // A moonlit night is below 0.
             within("ev100", choice.ev100, -4.0, 20.0)?;

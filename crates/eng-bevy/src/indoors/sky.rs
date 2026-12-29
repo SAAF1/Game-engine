@@ -1,9 +1,6 @@
 //! What shines on a scene, in numbers the processor can use.
 
-use crate::{
-    cinema::{Cinema, Sky, light_direction, turn_to_sun},
-    look::Look,
-};
+use crate::cinema::{Cinema, Daylight, Sky};
 use bevy::{prelude::*, render::render_resource::TextureFormat};
 use eng_ocean::SeaState;
 use std::f32::consts::PI;
@@ -28,42 +25,21 @@ impl OpenSky {
     /// `None` while it loads, and for a picture of another kind than `tools/sky-cooker` writes.
     pub fn new(
         cinema: &Cinema,
-        look: &Look,
+        now: &Daylight,
         sky: &Sky,
         images: &Assets<Image>,
         sea: Option<&SeaState>,
     ) -> Option<Self> {
-        let image = images.get(&sky.reflections)?;
-        let (data, side) = (image.data.as_ref()?, image.width() as usize);
-        if image.texture_descriptor.format != TextureFormat::Rgb9e5Ufloat || !side.is_multiple_of(SIDE) {
-            return None;
+        let mut dots = vec![Vec3::ZERO; 6 * SIDE * SIDE];
+        for (picture, much) in sky.readable(now) {
+            add(&mut dots, images.get(&picture)?, much * now.nits)?;
         }
-        let step = side / SIDE;
-        // The largest pictures of all six faces come first.
-        let dot = |face: usize, x: usize, y: usize| {
-            let at = ((face * side + y) * side + x) * 4;
-            Some(unpack(u32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?)))
-        };
-        let mut dots = Vec::with_capacity(6 * SIDE * SIDE);
-        for i in 0..6 * SIDE * SIDE {
-            let (face, y, x) = (i / SIDE / SIDE, i / SIDE % SIDE, i % SIDE);
-            let mut sum = Vec3::ZERO;
-            for n in 0..step * step {
-                sum += dot(face, x * step + n % step, y * step + n / step)?;
-            }
-            dots.push(sum * cinema.sky.nits / (step * step) as f32);
-        }
-        let way = light_direction(look.light, &cinema.choice);
-        let turned = match cinema.sky.sun {
-            Some(_) => turn_to_sun(way),
-            None => Quat::from_rotation_y(cinema.choice.turn.to_radians()),
-        };
-        let sun = cinema.sky.sun.map(|sun| (-way.normalize(), sun.color * sun.lux / PI));
+        let sun = now.sun.map(|sun| (now.from(), sun / PI));
         let above = cinema.choice.overhead_lux;
         let sun = sun.or((above > 0.0).then_some((Vec3::Y, Vec3::splat(above / PI))));
         // Measured from the air by Cox and Munk, 1954.
         let ruffled = sea.map(|sea| 0.003 + 0.00512 * sea.wind.as_ref().map_or(5.0, |wind| wind.wind_speed_10m as f32));
-        Some(Self { dots, turned: turned.inverse(), sun, ruffled })
+        Some(Self { dots, turned: now.rotation.inverse(), sun, ruffled })
     }
 
     pub fn toward(&self, way: Vec3) -> Vec3 {
@@ -91,6 +67,29 @@ impl OpenSky {
     pub fn mean(&self) -> Vec3 {
         self.dots.iter().sum::<Vec3>() / self.dots.len() as f32
     }
+}
+
+/// Adds `much` times a picture.
+fn add(dots: &mut [Vec3], image: &Image, much: f32) -> Option<()> {
+    let (data, side) = (image.data.as_ref()?, image.width() as usize);
+    if image.texture_descriptor.format != TextureFormat::Rgb9e5Ufloat || !side.is_multiple_of(SIDE) {
+        return None;
+    }
+    let step = side / SIDE;
+    // The largest pictures of all six faces come first.
+    let dot = |face: usize, x: usize, y: usize| {
+        let at = ((face * side + y) * side + x) * 4;
+        Some(unpack(u32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?)))
+    };
+    for (i, into) in dots.iter_mut().enumerate() {
+        let (face, y, x) = (i / SIDE / SIDE, i / SIDE % SIDE, i % SIDE);
+        let mut sum = Vec3::ZERO;
+        for n in 0..step * step {
+            sum += dot(face, x * step + n % step, y * step + n / step)?;
+        }
+        *into += sum * much / (step * step) as f32;
+    }
+    Some(())
 }
 
 /// The share of the sun's light, in lux divided by pi, that a sea of many small slopes mirrors toward `up`.

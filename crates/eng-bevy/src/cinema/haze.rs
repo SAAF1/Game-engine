@@ -74,6 +74,8 @@ pub struct Haze {
     pub background: Handle<Image>,
     /// Metres up to those clouds. With 0 the sky stands still, which costs nothing.
     pub sky_height: f32,
+    /// How much of that is left, from 0 to 1.
+    pub drifts: f32,
 }
 
 /// How haze thickens with the distance. All zeros is clear air. The same as in `air.wesl`.
@@ -149,6 +151,11 @@ impl Drift {
             fade: ((part - 1.0) / Self::FADES + 1.0).max(0.0) as f32,
             moving: 1,
         }
+    }
+
+    /// Only `part` as far.
+    fn slowed(self, part: f32) -> Self {
+        Self { first: self.first * part, second: self.second * part, ..self }
     }
 }
 
@@ -258,7 +265,7 @@ fn extract(
             low_clouds: haze.low_clouds,
             least: if haze.everywhere { -1.0 } else { LEAST },
             clouds,
-            drift: Drift::new(wind * FASTER, now, haze.sky_height),
+            drift: Drift::new(wind * FASTER, now, haze.sky_height).slowed(haze.drifts),
             boxed: foggy.into(),
             flash: flash.towards.extend(flash.much),
         };

@@ -26,6 +26,20 @@ impl Scenario {
         if !(self.duration > 0.0 && self.duration.is_finite()) {
             say(Place::File, "duration", format!("`duration` must be more than 0 seconds, not {}", self.duration));
         }
+        if let Some(day) = self.day {
+            let sensible = (0.0..=24.0).contains(&day.hour)
+                && day.latitude.abs() <= 90.0
+                && (0.0..=366.0).contains(&day.day_of_year)
+                && day.hours_per_minute.is_finite();
+            if !sensible {
+                say(
+                    Place::File,
+                    "day",
+                    "`day` needs an `hour` from 0 to 24, a `latitude` from -90 to 90 and a `day_of_year` up to 366"
+                        .into(),
+                );
+            }
+        }
 
         let objects: Vec<&str> = self.objects.iter().map(|o| o.name.as_str()).collect();
         let characters: Vec<&str> = self.characters.iter().map(|c| c.name.as_str()).collect();

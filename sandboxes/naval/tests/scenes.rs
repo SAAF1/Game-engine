@@ -164,6 +164,7 @@ fn scene(sea: &str, duration: f64, objects: Vec<Object>) -> Scenario {
         objects,
         characters: Vec::new(),
         enclosures: Vec::new(),
+        day: None,
         events: Vec::new(),
         cameras: vec![
             camera("outside", ship(), [45.0, 18.0, -45.0], [0.0, 0.0, 0.0], 50.0),
