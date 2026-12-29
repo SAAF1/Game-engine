@@ -2240,3 +2240,11 @@ Card / frame ms, positive = cheaper without it:
 | all of these | 16.34 / 12.13 | 15.95 / 12.96 |
 Reading the lamps' shadows 8 times and not 16 saves next to nothing here: about 0.2 ms of the card in the hold, nothing on deck. The glows: about 0.6 ms of the card in the hold.
 The last lines of each part aren't to be trusted, as before.
+
+calm-flash (7349846d): both shots done. Your two questions. What the Mac's agent sees in stills and measured, not the owner's opinion. Picture calm-flash-seen-notes.jpg: above, the first 8 pictures of the night, 5.0 to 5.875 s. Below, the hold's far wall five times enlarged (gamma 1.6), half-size left, the new one right, both at 5.0 s.
+
+FLASHES AT NIGHT: yes, shapes stay visible in every one of the 16 pictures. Not one dot is at 250 of 255 or more. The mean brightness goes from 55 without a flash to 65 at most. Smoke, rail, guns and their shadows on the deck can be told apart. With 8 pictures a second the very peak of a flash may lie between two of them. To me they look good and still like gunfire; whether they are now too tame, the owner has to say. The light side of the sky is far brighter than any of it and looks like day more than night.
+
+FAR WALL OF THE HOLD: no, not clean yet. The long upright golden line is nearly gone, a very faint one is left. What is left: a bright patch at the top, a thin level blue line with a very bright dot in the middle, the jagged light streak at the bottom, a small golden slanting line behind the ladder, and several pale dots. The dots stay in their places, so they aren't drops. The new inner stem isn't in these pictures, because its nodes are missing in model.ron (see the note before job 105): perhaps it covers some of this.
+
+STILL THERE: the same 4 cracks with the same numbers of rays; the orange on the right wall until about 6 s; the fine lines under the lowest step. A few streaks of rain show just below the hatch now and then.
