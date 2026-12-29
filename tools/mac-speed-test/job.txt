@@ -1,6 +1,6 @@
-job 96-room-light
-commit 1a986248904b3733edab18859c5b4ef0b9c1c443
-note Job 95 again: its first two parts stopped because a scene without a sea had nothing to switch. The light is also worked out on half of the processors now, so that the other half can draw. Parts 1 and 2 are what the light costs the card, in the lit and in the dark room. Part 3 is a window with its stutters while the door moves, the hole opens and the house tilts. Part 4 is the same without light for rooms, to compare the stutters.
+job 97-room-light
+commit bf896ada0736a176cda1c3dc10a64a9f66898b63
+note Job 96 again: at every start it was chance whether our shaders or Bevy's own were used, and the owner's photo shows Bevy's, with wrong colors. The same four parts, now always with ours.
 scenarios/dark_room.scenario.ron --camera lit --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test rooms
 scenarios/dark_room.scenario.ron --camera dark --from 10.5 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test rooms
 scenarios/dark_room.scenario.ron --camera dark --quality medium --mirror --size 2560x1440 --seconds 25 --pace
