@@ -2006,3 +2006,9 @@ What the Mac's agent sees in stills at 4.0 s, not the owner's opinion. Picture: 
 - The floor of the hold has hard-edged wet streaks with the new ship.
 - The new wood is easy to make out, warm near the lamp, and reads as planks. Still, the lamp by the ladder lights little around it.
 - Film air-1 from outside: the haze and the gold on the water look very good.
+
+hold-old-and-new-ship.jpg belongs to the note before: old ship left, new right, camera "below" above and "aft" under it.
+A film of 6 s in the hold with the new ship shows the same: the splashes through the ceiling and the streaks of rain are in every picture.
+
+Does the light keep up on a rolling ship? In the windows of parts 2, 3 and 5 the log never says "light in ship: new after …", which comes once all of it is there. So in 25 s it never finished [worked out from the code of job 95, not certain for this one]. In eng-shot, which waits for it, all the light of the ship takes 4.1 to 4.2 s for each picture, 11.4 s the first time.
+Part 1 is NOT run again for now, to leave the owner the Mac. Parts 3 and 4 answer the main question. Ask if you want it.
