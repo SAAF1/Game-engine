@@ -5,13 +5,13 @@ All 500 ideas in [`efficiency-500/`](https://github.com/SAAF1/Game-engine/tree/d
 | Group | Ideas | Meaning |
 |---|---|---|
 | Do now | 93 | The waste is real, and the picture stays the same or gets better |
-| Test on the Mac | 146 | May help, but only a measurement or a comparison of pictures can tell |
+| Test on the Mac | 145 | May help, but only a measurement or a comparison of pictures can tell |
 | Later | 169 | Good, but for another kind of game, for much larger worlds, or for something that isn't short today |
 | Duplicate | 61 | The same as another one here, or a rival of a better one |
-| Built or measured | 13 | Already in the engine, or tried and not faster |
+| Built or measured | 14 | Already in the engine, or tried and not faster |
 | No | 18 | Not worth it, with the reason |
 
-**So 239 of the 500 are worth work for this engine now, not ten.** 169 more are worth keeping.
+**So 238 of the 500 are worth work for this engine now, not ten.** 169 more are worth keeping.
 
 ## How sure this is
 
@@ -20,7 +20,7 @@ All 500 ideas in [`efficiency-500/`](https://github.com/SAAF1/Game-engine/tree/d
 - **Nothing was timed for the first version of this list.** What was timed since is [below](#measured-since). "Large", "medium" and "small" are guesses: large may save more than a millisecond in some scene, medium some tenths, small less or only at loading or in rare moments. A picture has 16.7 milliseconds at 60 a second.
 - The gains Gemini writes are mostly estimates too, and they can't be added up: many save the same time.
 
-"Do now" has 49 medium and 44 small ones and none that is surely large. The large ones are all tests: E002, E051, E052, E053, E068, E103, E106, E132, E259, E267, E322, E378, E406, E451, E456, E471. So the small repairs won't bring 60 pictures a second by themselves. They need some of the large ones to work.
+"Do now" has 49 medium and 44 small ones and none that is surely large. The large ones are all tests: E002, E051, E053, E068, E103, E106, E132, E259, E267, E322, E378, E406, E451, E456, E471. So the small repairs won't bring 60 pictures a second by themselves. They need some of the large ones to work.
 
 ## Where the first review was wrong
 
@@ -65,6 +65,10 @@ From [its answer](https://github.com/SAAF1/Game-engine/blob/docs/efficiency-500/
 | No men at all | 1.4 ms less | 1.9 ms less | 7.9 ms less |
 
 The graphics card is the limit, so the time that the processor gains isn't seen. Look at these again when the card needs less than about 18 ms here, or when the main thread is the limit again.
+
+**Room light in boxes twice as large (E052): not faster.** [Mac job 106](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/106-hidden): the graphics card needs 0.4 ms more below deck and the same on deck at night. The size of this picture isn't the problem.
+
+**What walls hide (E267): the sea is the part worth building first.** Same job, below deck: without the sea, the picture takes 3.2 ms less and the graphics card 4.5 ms less. Leaving out the outer hull, masts, sails, people and the sea together saved only 0.5 and 2.0 ms. That can't be the most there is to gain, as the sea alone saves more. Perhaps what comes into sight when the walls are gone costs time of its own. So the gain of the rest is still open.
 
 ## All 500
 
@@ -127,7 +131,7 @@ The guess in brackets is how much it may save.
 ### Light and shadow
 
 - E051: **Test on the Mac** (large). Store room light split by where it comes from, so it follows at once when the ship rolls.
-- E052: **Test on the Mac** (large). Tighter storage for room light. The ship's is 33 MB, perhaps too big for the card's cache. Try a coarser one first to see.
+- E052: Built or measured. Tighter storage for room light. The ship's is 33 MB, but a coarser one was measured and is not faster.
 - E053: **Test on the Mac** (large). Work out the sun's shadows once per dot in the small picture and let everything reuse them.
 - E054: **Test on the Mac** (medium). Darkening in corners at half size, with sharp edges. Its smoothing already costs little.
 - E055: Built or measured. Its main part is there: the room is looked up once and remembered for what is mirrored.
@@ -354,7 +358,7 @@ The guess in brackets is how much it may save.
 - E264: **Do now** (small). Triangle lists take twice the space they need.
 - E265: **Test on the Mac** (medium). Sort all triangles for the card when models are prepared. Half is built, at load.
 - E266: **Test on the Mac** (medium). Pack ship and land corners into 16 bytes.
-- E267: **Test on the Mac** (large). Don't draw what walls hide. Never tried here, and below deck nearly everything outside is hidden.
+- E267: **Test on the Mac** (large). Don't draw what walls hide. Start with the sea when a room hides it: 3.2 ms of the picture below deck.
 - E268: **Test on the Mac** (small). Better small versions of pictures: crisper far wood.
 - E269: **Test on the Mac** (small). Less glitter on far rough things.
 - E270: **Test on the Mac** (medium). Spend less picture smoothing where nobody sees it.
