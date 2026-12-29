@@ -2165,3 +2165,11 @@ Card / frame ms, positive = cheaper without it:
 The two new lines don't show where the 10 ms of light for rooms go: neither the soft shadows close by nor the mirrored sky costs anything clear in the hold.
 
 Don't trust the last lines of either part ("without corner shading", "without shadows", "without all of these"): the main thread takes 12 to 14 ms there and not 6 to 7, and part 2 ended with everything at 59.00 ms of the card after beginning at 31.69. The same as in job 102, so it comes back each time towards the end of a part. A program named grep that isn't the test's was busy again in many looks.
+
+six-sides (dcf51140): both shots done. Your two questions. What the Mac's agent sees in stills and measured, not the owner's opinion. Picture six-sides-rail-notes.jpg: the right rail, job 102's version left, the new one right (gamma 1.5).
+
+THE RAIL: the hard upright line is gone. The lamplight now fades out evenly along the planks. In the same picture the mast's and the hatch's shadows lie across the deck by lamplight and look right.
+
+LIGHT IN THE HOLD: still gets in, unchanged. The orange on the right wall comes at the same times (5.0 to about 6 s, about 15 to 18 s) and in the same strength: measured in one patch of the wall in all 60 pictures it equals the pictures of job 102, but for a step of 1 in 255 in two of them. So it isn't the lamps, and not the guns. The same 4 cracks are in the log with the same numbers of rays. The low sun through them stays my guess, not checked.
+The brown haze over the upper right wall from about 17 s on, with its nearly level, rather sharp lower edge, is unchanged too.
+Still there: level streaks of rain far into the hold, hard-edged wet streaks on the floor.
