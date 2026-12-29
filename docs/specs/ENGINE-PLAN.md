@@ -45,6 +45,8 @@ Where each one stands, so that this plan isn't mistaken for all of the work. "Wo
 | **Speed** | Measured on the real Mac. | 60 FPS with thousands of people. |
 
 ## The bricks, in order
+**Before designing any of these, read [the next systems](next-systems/README.md):** 500 researched ideas sorted by system, which of them start each brick, and [what must not be split](next-systems/README.md#dont-split-these).
+
 `@saaf1` asked why rules came first. They don't have to: nothing in bricks 1 to 5 needs them. Each uses the ones before it. Each is useful alone, so stopping after any of them wastes nothing.
 
 ### 1. Things come and go
@@ -52,6 +54,7 @@ Any object can be added or removed by an order, with its model, motion and name.
 - **Siege:** a stone put on a catapult. **Flight:** something dropped. **Road:** traffic ahead, gone behind.
 - **Not:** streaming of large worlds. That is Milestone 6.
 - **Proof:** a thousand crates come and go in a minute. Memory and speed end where they began, and a replay gives the same run.
+- **Ideas:** M153 in [using and carrying](next-systems/04-using-and-carrying.md).
 
 ### 2. Things made of joined parts
 Two kinds of connection, both with a strength:
@@ -60,33 +63,38 @@ Two kinds of connection, both with a strength:
 - **Siege:** gate, cart, drawbridge, catapult. **Flight:** a rider's harness, landing gear. **Road:** wheels, doors, a trailer.
 - **Not:** cloth, bending beams or a rope of a thousand links.
 - **Proof:** a cart rolls down a hill and over a stone, a gate swings and is stopped by a crate, a weight hangs from a rope on a moving thing.
+- **Ideas:** [ropes and joints](next-systems/08-ropes-and-joints.md), and for limp people [falling and balance](next-systems/02-falling-and-balance.md).
 
 ### 3. What things are made of, and one form for every blow
 A text file for each material: weight, friction, hardness, toughness, grain, how it breaks, how it looks inside, how it sounds. Every hit, by a ball, axe, claw, car or falling beam, is the same fact: where, which way, how much energy, how wide, how sharp, between which materials.
 - **Not:** a list of weapons, armour classes or damage points.
 - **Proof:** the same ball against oak, stone, steel and a sack gives four different answers, with no code that names any of them.
+- **Ideas:** M401 to M404 in [breaking](next-systems/09-breaking.md).
 
 ### 4. Breaking
 A blow weakens the parts and bonds it reaches. What is no longer held by anything comes loose as a thing of its own (brick 1), with the motion it had. Marks and damage stay, are saved and add up. Untouched things cost nothing.
 - **Before it starts,** the cooker checks every model: no part inside out, no part hanging in the air, no gap where two should meet ([how](../references/asset-qa-and-weathering.md)). Otherwise a model's fault looks like a fault in breaking.
 - **First, by parts:** things break along the parts they were built from. What has no parts, such as a stone block, can be cut beforehand, perhaps with [Physika](../RESOURCES.md#notes-by-gemini-skies-ground-people-checking-models-breaking). **Later, if wanted:** cuts of any depth inside one part.
 - **Proof, on land first:** a wall loses the stones that were hit and then what they carried. A tree falls the way it was cut. **Then** a mast, with no new code.
+- **Ideas:** [breaking](next-systems/09-breaking.md).
 
 ### 5. What follows from it
 A hole is an opening: people, balls, light and water go through it. Lost weight moves the balance. The thing sails, drives or flies worse because its parts are gone, not because a rule says so.
 - **Proof:** walk through the hole in the wall. Then the same hole below the waterline lets the sea in.
+- **Ideas:** [holes, water, fire and smoke](next-systems/10-fire-water-and-openings.md).
 
 ### 6. A small place for a game's rules
 Each step: the engine gives facts, the rules answer with orders, the engine carries them out. Rules have a state of their own that is saved, restored and replayed with the scene. A player, a script, a simple mind and a network all use this one door.
 - **Siege:** a gate opens when the lever is down. **Flight:** a creature tires. **Road:** a race counts laps.
 - **Not:** a scripting language, a quest system, health, teams or scores.
 - **Proof:** the battle's rules move onto it and get shorter. A second set of rules, on land, uses it too. Save in the middle, load, same ending.
+- **Ideas:** M201 to M204 in [minds](next-systems/05-minds.md), M162 in [using and carrying](next-systems/04-using-and-carrying.md).
 
 ## Beside these, when a playable build needs it
 Connect the sound, control and weather crates to the window. They are built and tested, so this is wiring. The rules door (brick 6) uses the same orders as the controls.
 
 ## After these, each with a plan of its own
-People who take hold of things, carry, use, swim and fall limp (ragdolls are brick 2). Fire and heat that spread by material. Wind that pushes everything, cloth. Larger worlds.
+People who take hold of things, carry, use, swim and fall limp (ragdolls are brick 2). Fire and heat that spread by material. Wind that pushes everything, cloth. Larger worlds. What is proposed for each, and what each waits for: [the next systems](next-systems/README.md#proposed-order).
 
 ## Rules for the work
 1. **The proof on land comes first**, in one small scene without water. The ship is the second customer. Both use the same code, or the brick isn't done.
@@ -96,6 +104,8 @@ People who take hold of things, carry, use, swim and fall limp (ragdolls are bri
 5. **Every brick keeps** saving, replay, two players and the frame rate.
 
 ## Not sure yet
+Proposed answers, untested: 1 in M407 and M354, 2 in M410 and M418, 3 in M412 ([breaking](next-systems/09-breaking.md)), 4 in M406, 5 in M162.
+
 1. **Changing a body's shape while it runs.** How long does the physics take to rebuild a body of 200, 1,000 or 5,000 parts when a few break off? Measure before designing brick 4. If it is slow: group parts, or do it over several steps.
 2. **What stands on what.** A wall must fall when its foot is gone, without working out real forces. Is "connected to the ground, and not carrying too much" enough?
 3. **The detailed ship's collision shape is slabs, not planks.** Which parts should a model keep apart, and who marks them: the model's maker or a tool?

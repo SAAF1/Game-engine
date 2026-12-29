@@ -98,7 +98,7 @@ fn problems(
 }
 
 /// Milestone 4 and everything after it.
-fn is_a_later_spec(name: &str) -> bool {
+pub(super) fn is_a_later_spec(name: &str) -> bool {
     let number = name.strip_prefix("docs/specs/SPEC-M").map(|rest| rest.split(|c: char| !c.is_ascii_digit()).next());
     number.flatten().and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n >= 4)
 }

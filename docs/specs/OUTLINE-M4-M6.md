@@ -1,6 +1,7 @@
 # Milestones 4 to 6: outlines
 
 - **Status:** Proposed outlines. Each gets a full spec when what it waits for is known. Planning them in detail now would be guessing.
+- **Read before planning any of them:** [the next systems](next-systems/README.md). It holds 500 proposed ideas for Milestones 4 and 5, and says which must not be split into separate milestones.
 
 ## 4. Living wind and sea
 *Look track. 30 to 40 jobs. After Milestone 2's first slice.*
@@ -10,6 +11,7 @@
 - **One layer for disturbed water:** a moving grid of real height and foam round ships and splashes, with the same size and rules on every machine and quality step, felt by ships, boats and swimmers. Unlike the waves it has a memory, so it belongs to the simulation and is saved with it. It needs its own ADR first. It replaces the drawn wake. First a small trial: one ship, one grid, one boat in her wake. Estimates only: 5 or 6 jobs on top of the 30 to 40, 1 to 2 ms of one M1 core and 5 MB per 128 m. Worst risk: a ship that feels her own wave.
 - **For any game:** wind, weather, cloth, ropes, wetness. Also `eng-aero`: lift and drag for sails and wings, as a separate crate.
 - **Can be specified now:** the cloth and rope solver, wind on surfaces, wetness rules.
+- **Proposed ideas:** [wind](next-systems/06-wind.md), [cloth](next-systems/07-cloth.md), [ropes](next-systems/08-ropes-and-joints.md).
 - **Waits for:** the spectral sea (L7), clouds (L9), wind core (G9), and frame budgets measured on real machines.
 - **First gates to define:** no cloth passes through a mast or a body, a sailed ship reaches the speed theory predicts within 10%, and storm pictures pass the same blind look as Milestone 2.
 
@@ -21,6 +23,7 @@
 - **Outside help to try first:** tools for hands, feet and cutting things to pieces, with our verdict on each, in [resources](../RESOURCES.md#notes-by-gemini-skies-ground-people-checking-models-breaking).
 - **For any game:** all of it. A fence, a house and a hull use the same breaking code.
 - **Can be specified now:** the fracture data format, ragdolls, navigation on moving ground as a small test.
+- **Proposed ideas:** [breaking](next-systems/09-breaking.md), [holes, water, fire and smoke](next-systems/10-fire-water-and-openings.md), [falling](next-systems/02-falling-and-balance.md), [using things](next-systems/04-using-and-carrying.md), [minds](next-systems/05-minds.md).
 - **Waits for:** final ship models with separate planks and frames, climbing and animation (G4, G5), `@saaf1`'s yes to the first man, and the cost of one person on an M1.
 - **First gates to define:** a broken ship floods and lists as calculated, nothing falls through anything, and 50 people move at the target frame rate on an M1.
 

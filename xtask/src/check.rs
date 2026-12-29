@@ -1,6 +1,7 @@
 mod later;
 mod men;
 mod parts;
+mod plans;
 mod shaders;
 mod vendored;
 mod words;
@@ -47,6 +48,7 @@ pub fn run(args: Args) -> Outcome {
         step("shaders safe for every graphics card", shaders::check)?;
         step("vendored code", vendored::check)?;
         step("wishes for later", later::check)?;
+        step("no idea lost", plans::check)?;
         step("lint", || start(&mut cargo(&clippy)))?;
     }
     match args.part {

@@ -19,7 +19,7 @@ Will touch: `docs/specs/SPEC-M5`, `crates/eng-mind/`, `crates/eng-ai/`, `crates/
 - **Nothing waits for a mind.** Without an answer in time a person goes on with what they were doing. Simple rules can always take over.
 - **Nothing assumes that input comes from keys or from one player.** Today `CharacterInput` doesn't, but it knows only walk, jump, stoop and climb.
 
-**Settle with:** Milestone 5, first on one cannon. Models to try: [resources](./RESOURCES.md#jev-and-its-open-copies-models-that-only-choose). Far crews stay a few numbers: [three depths](./SPEED-IDEAS.md).
+**Settle with:** Milestone 5, first on one cannon. Models to try: [resources](./RESOURCES.md#jev-and-its-open-copies-models-that-only-choose). Far crews stay a few numbers: [three depths](./SPEED-IDEAS.md). Proposed ideas: [minds](./specs/next-systems/05-minds.md), [using and carrying](./specs/next-systems/04-using-and-carrying.md).
 
 ## People mixed from a library of parts
 Touches: `tools/characters/`, `crates/eng-bevy/src/character/`, `crates/eng-sim/src/lib.rs`
@@ -39,7 +39,7 @@ Will touch: `crates/eng-bevy/src/animation/`, `docs/specs/SPEC-M5`
 - **Eyes can be sent to any point.** Today `Gaze` has idle glances and a fixed angle.
 - **Room for shapes that follow the load,** such as a tense arm, beside the face's shapes.
 
-**Settle with:** the second person, and [G5 Animation](./specs/SPEC-M3-any-game.md#jobs).
+**Settle with:** the second person, and [G5 Animation](./specs/SPEC-M3-any-game.md#jobs). Proposed ideas: [people and faces](./specs/next-systems/03-people-and-faces.md), [walking and feet](./specs/next-systems/01-walking-and-feet.md).
 
 ## Bodies that are really hurt
 Touches: `crates/eng-physics/src/lib.rs`, `crates/eng-sim/src/lib.rs`, `crates/eng-sim/src/sim.rs`
@@ -51,7 +51,7 @@ Will touch: `docs/specs/SPEC-M5`
 - **A hit on a person is a plain fact:** which part of the body, where, which way, how hard, from what. The simulation gives it out like its other events. What it means is worked out elsewhere, so it can start as "falls down" and grow.
 - **What it does shows up as numbers that movement and minds already read,** such as strength in the left arm, not as a special animation for each wound.
 
-**Settle with:** Milestone 5. Today balls pass through people.
+**Settle with:** Milestone 5. Today balls pass through people. Proposed ideas: [falling and balance](./specs/next-systems/02-falling-and-balance.md).
 
 ## Things that break the way they were hit
 Touches: `crates/eng-physics/src/lib.rs`, `crates/eng-physics/src/contacts.rs`, `crates/eng-sim/src/lib.rs`, `crates/eng-bevy/src/marks.rs`, `tools/cooker/`
@@ -68,7 +68,7 @@ Will touch: `crates/eng-destruction/`, `docs/specs/SPEC-M5`
 - **Work only where something is hit,** and only as finely as anyone can see. Dents and cuts first, pieces that come loose next, a few big ones as real bodies, splinters by formula. Untouched things cost nothing.
 - **What the damage does follows from it:** a hole below the waterline lets water in, a chopped mast falls, a hurt arm is weak.
 
-**Settle with:** the breaking part of Milestone 5. The smallest trial first: one plank, one axe, ten blows. A first design with sizes for oak, to be checked: [round 18](./research/round18/2-breaking.md). Background: [encyclopedia, chapter 7](./AAA_ENGINE_ENCYCLOPEDIA.md#7-destruction-fracture-cloth-ropes--soft-bodies).
+**Settle with:** the breaking part of Milestone 5. The smallest trial first: one plank, one axe, ten blows. A first design with sizes for oak, to be checked: [round 18](./research/round18/2-breaking.md). Proposed ideas: [breaking](./specs/next-systems/09-breaking.md). Background: [encyclopedia, chapter 7](./AAA_ENGINE_ENCYCLOPEDIA.md#7-destruction-fracture-cloth-ropes--soft-bodies).
 
 ## Water and smoke again, with a much better model
 Touches: `crates/eng-bevy/src/water/`, `crates/eng-bevy/src/smoke/`
