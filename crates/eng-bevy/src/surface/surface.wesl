@@ -506,6 +506,12 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
         let slope = vec3(folds(at + vec3(0.03, 0.0, 0.0), pixel), folds(at + vec3(0.0, 0.03, 0.0), pixel), folds(at + vec3(0.0, 0.0, 0.03), pixel)) - h;
         let bend = mat3x3(normalize(place[0].xyz), normalize(place[1].xyz), normalize(place[2].xyz)) * slope;
         pbr.N = normalize(pbr.N - 0.8 * (bend - pbr.N * dot(bend, pbr.N)));
+        // Where the sun skims along a sail, each fold would turn from lit to shaded with a hard edge. Cloth scatters
+        // that light, so folds count less there.
+        if lights.n_directional_lights > 0u {
+            let toward = abs(dot(pbr.world_normal, lights.directional_lights[0].direction_to_light));
+            pbr.N = normalize(mix(pbr.world_normal, pbr.N, 0.15 + 0.85 * smoothstep(0.05, 0.5, toward)));
+        }
     }
     // Seams and reef bands are two layers of cloth.
     pbr.material.diffuse_transmission *= max(0.0, 1.0 - 1.3 * corner);

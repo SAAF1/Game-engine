@@ -75,6 +75,8 @@ Each step stands alone. If bounce fails, the darkness stays. Eyes adapt **within
 | Shadows seen through a sail, lamps mirrored in the water, smoke lit by a flash | Built |
 
 ## What it may cost
+A first version may go over this. `@saaf1` expects light and atmosphere together to do so, and is fine with it as long as it stays within reason and there is a believable way back down (2026-12-29). The goal afterwards stays:
+
 At most **2 ms of the card's time** in a full battle at 60, and that is not there today: the battle with guns runs at 57, four ships in a storm at 49. So light must pay for itself:
 - It replaces today's light from above, which is worked out twice under a deck: 0.2 to 1 ms.
 - One lamp with shadows keeps every man moving, seen or not (`scene.rs`, `any_way`). Fix that before step 2.

@@ -558,20 +558,27 @@ pub(crate) fn ask_ahead(around: &mut [Around], everyone: impl Iterator<Item = (V
         .collect();
     if !new.is_empty() {
         everyone.for_each(|(feet, turned)| {
-            hidden(&mut new, feet, turned, Eye { at: Vec3::ZERO, dots: None }, false, std::iter::empty());
+            hidden(
+                &mut new,
+                feet,
+                turned,
+                Eye { at: Vec3::ZERO, dots: None },
+                false,
+                (std::iter::empty(), std::iter::empty()),
+            );
         });
     }
 }
 
-/// Whether planks hide someone whose feet are at `feet` from whoever is at `eye`, and keep the light of all `suns` off
-/// him. Those shine this way. Whoever is far away doesn't miss a few dots of him, nor his shadow on the planks inside.
+/// Whether planks hide someone whose feet are at `feet` from whoever is at `eye`, and keep the light of all `suns` and
+/// `lamps` off him. The suns shine this way, the lamps hang there. Whoever is far away doesn't miss a few dots of him, nor his shadow on the planks inside.
 pub(crate) fn hidden(
     around: &mut [Around],
     feet: Vec3,
     turned: Quat,
     eye: Eye,
     in_view: bool,
-    suns: impl Iterator<Item = Vec3> + Clone,
+    (suns, lamps): (impl Iterator<Item = Vec3> + Clone, impl Iterator<Item = Vec3> + Clone),
 ) -> bool {
     around.iter_mut().any(|Around { hull, ships }| {
         let Hull { walls: Some(walls), places, wanted, .. } = &mut **hull else { return false };
@@ -597,7 +604,13 @@ pub(crate) fn hidden(
             }
             let small = dots.is_some_and(|dots| to.length() > FAR && dots / to.length() < SHADOW_DOTS);
             let shadow_matters = !small || matches!(reach, Reach::Everywhere);
-            !(shadow_matters && suns.clone().any(|light| reach.sees(back * -light, f32::INFINITY)))
+            let from_lamp = |lamp: Vec3| {
+                let to = back * (lamp - at) - middle;
+                reach.sees(to, to.length())
+            };
+            let lit =
+                || suns.clone().any(|light| reach.sees(back * -light, f32::INFINITY)) || lamps.clone().any(from_lamp);
+            !(shadow_matters && lit())
         })
     })
 }
@@ -746,19 +759,29 @@ mod tests {
         let hides = Hides(file);
         let (at, turned) = (Vec3::new(50.0, 1.0, -20.0), Quat::from_euler(EulerRot::YXZ, 1.0, 0.1, 0.2));
         let feet = at + turned * Vec3::new(1.0, 0.1, 2.0);
-        let ask = |world: &mut World, eye: Vec3, sun: Vec3| {
+        let ask = |world: &mut World, eye: Vec3, sun: Vec3, lamp: Option<Vec3>| {
             let mut hulls = world.resource_mut::<Hulls>();
             let mut around = hulls.around([(&hides, at, turned)].into_iter());
-            hidden(&mut around, feet, Quat::IDENTITY, Eye { at: eye, dots: None }, true, std::iter::once(sun))
+            hidden(
+                &mut around,
+                feet,
+                Quat::IDENTITY,
+                Eye { at: eye, dots: None },
+                true,
+                (std::iter::once(sun), lamp.into_iter()),
+            )
         };
         let (far, light) = (Vec3::new(0.0, 10.0, 0.0), Vec3::new(0.3, -1.0, 0.0).normalize());
-        assert!(!ask(&mut world, far, light), "nobody knows yet");
+        assert!(!ask(&mut world, far, light, None), "nobody knows yet");
         let schedule = &mut Schedule::default();
         schedule.add_systems(look_out);
         for _ in 0..2000 {
             schedule.run(&mut world);
-            if ask(&mut world, far, light) {
-                assert!(!ask(&mut world, at + turned * Vec3::new(-3.0, 1.0, -6.0), light), "from the same room");
+            if ask(&mut world, far, light, None) {
+                let (inside, outside) = (at + turned * Vec3::new(-3.0, 1.0, -6.0), at + turned * Vec3::Y * 9.0);
+                assert!(!ask(&mut world, inside, light, None), "from the same room");
+                assert!(!ask(&mut world, far, light, Some(inside)), "a lamp in the same room");
+                assert!(ask(&mut world, far, light, Some(outside)), "a lamp on deck");
                 return;
             }
             std::thread::sleep(std::time::Duration::from_millis(5));

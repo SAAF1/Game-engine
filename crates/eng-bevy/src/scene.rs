@@ -343,15 +343,15 @@ pub(crate) fn place_things(
     mut things: Query<(&Thing, &mut Transform, &mut Visibility, Has<LeftOut>)>,
     cameras: Query<(&Transform, &Projection), (With<SceneCamera>, Without<Thing>)>,
     suns: Query<&GlobalTransform, With<DirectionalLight>>,
-    lamps: Query<&PointLight>,
+    lamps: Query<(&PointLight, &GlobalTransform)>,
     spots: Query<(), With<SpotLight>>,
     (hiding, mut hulls): (Query<(&Thing, &Hides), Without<LeftOut>>, Option<ResMut<Hulls>>),
 ) {
     let _time = crate::stats::time(0);
     let objects: HashMap<_, _> = frame.0.objects.iter().map(|now| (&now.name, now.value)).collect();
     let people: HashMap<_, _> = frame.0.characters.iter().map(|now| (&now.name, now.value)).collect();
-    // Such a lamp throws shadows any way, and a model is only complete once it has loaded.
-    let any_way = !spots.is_empty() || lamps.iter().any(|lamp| lamp.shadow_maps_enabled);
+    // Nothing here knows which way such a lamp shines, and a model is only complete once it has loaded.
+    let any_way = !spots.is_empty();
     let view = match cameras.single() {
         Ok((eye, Projection::Perspective(lens)))
             if !any_way && *status == SceneStatus::Ready && *crowd != Crowd::AllUpToDate =>
@@ -372,6 +372,13 @@ pub(crate) fn place_things(
     let everyone = frame.0.characters.iter().map(|now| (to_render(now.value.position, &origin), now.value.rotation));
     walls::ask_ahead(&mut around, everyone.map(|(at, turned)| (at, turned.as_quat())));
     let eye = cameras.single().ok().map(|(eye, _)| eye.translation);
+    // Those whose light can be in the picture. Outside of it nobody sees whose shadow is missing.
+    let lamps: Vec<(Vec3, f32)> = lamps
+        .iter()
+        .filter(|(lamp, _)| lamp.shadow_maps_enabled)
+        .map(|(lamp, place)| (place.translation(), lamp.range))
+        .filter(|(at, reach)| view.as_ref().is_some_and(|(_, view)| view.reached(*at, *reach, Vec3::ZERO)))
+        .collect();
     let mut seen = |feet: Vec3, turned: Quat| {
         if eye.is_some_and(|eye| within(eye, feet, turned)) {
             return false;
@@ -380,7 +387,9 @@ pub(crate) fn place_things(
         let (middle, radius) = (feet + Vec3::Y * 0.9, 2.5 + 0.1 * eye.at.distance(feet));
         let inside = view.reached(middle, radius, Vec3::ZERO);
         let shadows = suns.iter().map(|sun| *sun.forward()).filter(|light| view.reached(middle, radius, *light));
-        (inside || shadows.clone().next().is_some()) && !walls::hidden(&mut around, feet, turned, *eye, inside, shadows)
+        let lamps = lamps.iter().filter(|(at, reach)| at.distance(middle) < reach + radius).map(|(at, _)| *at);
+        let shines = shadows.clone().next().is_some() || lamps.clone().next().is_some();
+        (inside || shines) && !walls::hidden(&mut around, feet, turned, *eye, inside, (shadows, lamps))
     };
     for (thing, mut transform, mut shown, left_out) in &mut things {
         let (now, person) = match thing {

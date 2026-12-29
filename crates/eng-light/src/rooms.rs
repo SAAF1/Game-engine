@@ -56,6 +56,8 @@ pub(crate) struct Rooms {
     /// The room of each box, or `NONE` inside solid things.
     pub room: Vec<u16>,
     pub count: usize,
+    /// For each box, whether it is in a gap of a wall and not in a room worth the name.
+    pub gap: Vec<bool>,
     /// For each box, whether something thin stands between its middle and the next one's along x, y and z.
     shut: Vec<[bool; 3]>,
     /// How far each box is from what is solid, in boxes.
@@ -86,12 +88,14 @@ impl Rooms {
             (solid, shut)
         });
         let (solid, shut): (Vec<bool>, Vec<[bool; 3]>) = known.into_iter().unzip();
-        let mut rooms = Self { boxes, room: vec![NONE; boxes.len()], count: 0, shut, width: Vec::new() };
+        let mut rooms =
+            Self { boxes, room: vec![NONE; boxes.len()], count: 0, gap: Vec::new(), shut, width: Vec::new() };
         let width = rooms.widths(&solid);
         rooms.flood(&width);
         rooms.straighten();
         rooms.width = width;
         rooms.join_outside();
+        rooms.gap = rooms.gaps();
         rooms.join_small();
         rooms
     }
@@ -224,6 +228,19 @@ impl Rooms {
         for room in self.room.iter_mut().filter(|room| **room != NONE && outside[**room as usize]) {
             *room = first as u16;
         }
+    }
+
+    /// What is nowhere wide, or tiny. It often opens to the other side of the wall that it is in.
+    fn gaps(&self) -> Vec<bool> {
+        let (mut size, mut widest) = (vec![0usize; self.count], vec![0f32; self.count]);
+        for (room, width) in self.room.iter().zip(&self.width).filter(|(room, _)| **room != NONE) {
+            let room = *room as usize;
+            (size[room], widest[room]) = (size[room] + 1, widest[room].max(*width));
+        }
+        self.room
+            .iter()
+            .map(|room| *room != NONE && (size[*room as usize] < TINY || widest[*room as usize] < 1.0))
+            .collect()
     }
 
     /// Rooms too small to matter become part of what they open into, and more so the more rooms there are.

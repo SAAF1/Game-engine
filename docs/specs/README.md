@@ -13,5 +13,6 @@ One short spec per milestone, written before its code: scope, gates and open que
 | [`SPEC-M3-any-game.md`](./SPEC-M3-any-game.md) | Accepted |
 | [`ENGINE-PLAN.md`](./ENGINE-PLAN.md): the engine's next mechanics, for any game | Proposed |
 | [`LIGHT-PLAN.md`](./LIGHT-PLAN.md): light that bounces, for any game, and what it may cost | Proposed |
+| [`SKY-PLAN.md`](./SKY-PLAN.md): one sky, clouds, fog and weather light. Comes after `LIGHT-PLAN.md` | Proposed |
 | [`OUTLINE-M4-M6.md`](./OUTLINE-M4-M6.md) | Proposed outlines |
 | [`WATER-ABOARD.md`](./WATER-ABOARD.md): real water on deck, held in by the ship | Under way |

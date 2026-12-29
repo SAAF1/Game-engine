@@ -388,7 +388,7 @@ fn who_says(bvh: &Bvh, rooms: &Rooms, labels: Boxes, before: Before<Vec<Says>>) 
             rooms.room[i] != NONE && !bvh.blocked(from, middle - from, 1.0)
         };
         if let Some(own) = rooms.boxes.index(own).filter(|own| clear(*own)) {
-            return Says { from: Some(own as u32), wall: false };
+            return Says { from: Some(own as u32), wall: rooms.gap[own] };
         }
         let mut near: Vec<(f32, usize)> = (0..27)
             .map(|n| own + IVec3::new(n % 3 - 1, n / 3 % 3 - 1, n / 9 - 1))
@@ -397,7 +397,7 @@ fn who_says(bvh: &Bvh, rooms: &Rooms, labels: Boxes, before: Before<Vec<Says>>) 
             .collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         let from = near.into_iter().map(|(_, i)| i).find(|i| clear(*i)).map(|i| i as u32);
-        Says { from, wall: from.is_none() }
+        Says { from, wall: from.is_none_or(|from| rooms.gap[from as usize]) }
     });
     // Inside walls, what is next to them.
     let mut empty: Vec<usize> = (0..found.len()).filter(|i| found[*i].from.is_none()).collect();
