@@ -13,6 +13,7 @@ A yard on land. IDs: M351, M352, M353, M354, M356, M357, M364.
 - A weight hangs on a rope from the moving cart and lags behind.
 - A plank is knocked off the cart. The wheels stay on.
 - A weight that is too heavy tears a hinge off the gate.
+- Then 500 kg on a thin rope. It mustn't stretch like rubber.
 - Save in the middle, load, same ending.
 
 This is brick 2's proof plus one lost plank.
@@ -21,7 +22,7 @@ This is brick 2's proof plus one lost plank.
 
 - **M351, M352, M356:** one save format. A joint that can't be saved stops every save. Ragdolls (M051, M052) use the same format.
 - **M353, M354, M366 with domain 09 (M401, M407, M410):** one list of what holds what, one set of part names, one way of making clusters. Both domains change the same body; two teams would build it twice.
-- **M358, M359, M360 with cloth (M301, M306, M319):** one solver, one way to pull a body, one set of obstacle shapes.
+- **M358, M359, M360 with cloth (M301, M306, M319):** one way to pull a body, one set of obstacle shapes. The solvers may be separate.
 - **M367 with M159:** how a hand feels the pull of what it holds.
 - **M357, M353, M376:** strengths from the same material file (M404).
 - **M377 with M440:** a half-broken connection that acts as a hinge.
@@ -36,7 +37,6 @@ M373, M374, M382, M385, M386, M387, M389, M391, M392, M393, M394, M400. Wheels f
 - **M376, M383 or M418** for slow overload. Load one beam slowly.
 - **M368 or M369** for rope round things. One square post, one round post, one moving post.
 - **M359, M396, M397, M398 or M378.** One heavy weight on a long rope. Keep M359 unless it visibly stretches.
-- **One solver with cloth, or two?** Decide on paper before M359.
 
 ## Wrong or risky in the research
 
@@ -95,14 +95,14 @@ M373, M374, M382, M385, M386, M387, M389, M391, M392, M393, M394, M400. Wheels f
 
 | Idea | What it does | View | Shares | Notes |
 |---|---|---|---|---|
-| [M359](../../research/next-systems-500/domains/08-ropes-pulleys-joints-bonds.md#m359--sub-stepped-inextensible-xpbd--geodesic-lra-working-rope-with-heavy-payload-tether) | A working rope as a row of points that hardly stretches, even with a heavy load, solved in several small steps (XPBD). | Next | cloth-rope solver, joints, saving | Same solver as cloth M301: decide that first. Heavy loads need the extra direct tether. Main rival for very long ropes M396. |
+| [M359](../../research/next-systems-500/domains/08-ropes-pulleys-joints-bonds.md#m359--sub-stepped-inextensible-xpbd--geodesic-lra-working-rope-with-heavy-payload-tether) | A working rope as a row of points that hardly stretches, even with a heavy load, solved in several small steps (XPBD). | Next | cloth-rope solver, joints, saving | Its own solver, apart from cloth (settled with Gemini), but the same way to pull on bodies (M360 with M306). Heavy loads need the extra direct tether. Main rival for very long ropes M396. |
 | [M364](../../research/next-systems-500/domains/08-ropes-pulleys-joints-bonds.md#m364--analytic-catenary-singularity-guarded--jolt-distanceconstraint-working-tether-f05-evolution) | Simplest working rope: one length limit between two things, drawn as a hanging curve when slack (catenary). | First | joints, saving, wind | Enough for brick 2's hanging weight. Passes through obstacles. Needs a guard for ropes that hang straight down. After M351, M352. |
 | [M365](../../research/next-systems-500/domains/08-ropes-pulleys-joints-bonds.md#m365--seamless-3-tier-rope-lod-handoff-analytic-catenary--coarse-xpbd--cosserat) | Ropes switch between a simple, a detailed and a stiff version when something happens to them, never because the camera moves. | Next | cloth-rope solver, less far away, saving | Start with two levels, M364 and M359. Third level only if M378 wins its trial. Risk is a visible jump. |
 | [M373](../../research/next-systems-500/domains/08-ropes-pulleys-joints-bonds.md#m373--shared-bucketed-soa-4-wide-simd-lockstep-rope-kernel--cache-line-node-layout) | Solves four ropes at once by laying their points side by side in memory (SIMD). | Later | cloth-rope solver, less far away | Speed only. Do it when M359 is measured and too slow. Agree the memory layout with cloth early. |
 | [M378](../../research/next-systems-500/domains/08-ropes-pulleys-joints-bonds.md#m378--direct-position-based-stiff-cosserat-elastic-rod-bending--torsion-twist) | Stiff cables, hoses and bending poles that resist bending and twisting and coil naturally (Cosserat rod). | Test | cloth-rope solver, materials | Brick 2 says no bending beams. Try only when M359 looks limp. Its speed number is from a paper, not ours. |
 | [M393](../../research/next-systems-500/domains/08-ropes-pulleys-joints-bonds.md#m393--high-speed-wind-relative-aero-drag-bead-chain--whip-instability-damper-for-tow-cables) | Wind pushes ropes sideways much more than along them, so towed cables trail in an arc. | Later | wind, cloth-rope solver | Same formula as M295: write once, in the one wind. Put a simple version inside M359 from the start. |
 | [M396](../../research/next-systems-500/domains/08-ropes-pulleys-joints-bonds.md#m396--substepped-thomas-tridiagonal-on-direct-implicit-tension-projection-monotone-active-set) | Solves the pull along a whole long cable in one go instead of passing it from point to point (Thomas algorithm). | Test | cloth-rope solver | Rival of M359 for hundreds of points. Brick 2 rules out ropes of a thousand links, so not soon. |
-| [M397](../../research/next-systems-500/domains/08-ropes-pulleys-joints-bonds.md#m397--reduced-coordinate-quaternion-spherical-featherstone-articulated-pendulum-chain-on) | Hanging chain worked out by joint angles, so it can never stretch, whatever hangs on it (Featherstone). | Doubt | cloth-rope solver, joints | Third way to do what M364, or M359 with a direct tether, does. Can't handle lying on the ground. |
+| [M397](../../research/next-systems-500/domains/08-ropes-pulleys-joints-bonds.md#m397--reduced-coordinate-quaternion-spherical-featherstone-articulated-pendulum-chain-on) | Hanging chain worked out by joint angles, so it can never stretch, whatever hangs on it (Featherstone). | Doubt | cloth-rope solver, joints | Third way to do what M364, or M359 with a direct tether, does. Can't handle lying on the ground. Gemini agrees to let it go. |
 | [M398](../../research/next-systems-500/domains/08-ropes-pulleys-joints-bonds.md#m398--multi-body-jolt-rigid-link-chain-pointswingtwist--chainnoadjacenttable) | Short heavy chain made of real links that clank, pile up and block things. | Test | joints, changing shape, less far away | Rival of M359 drawn as links. Needs M356 and a safety length limit. For short chains only. |
 | [M400](../../research/next-systems-500/domains/08-ropes-pulleys-joints-bonds.md#m400--implicit-newmark-β-dynamic-cable-stayed--suspension-deck-banded-influence-line-matrix) | Rope bridge as one springy strip that sways when people or carts cross, and twists when a cable is cut. | Later | cloth-rope solver, joints, use | One special structure with its own solver. First try planks on M359 ropes. Smoothing hides footstep bounce. |
 

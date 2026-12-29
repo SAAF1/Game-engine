@@ -7,7 +7,7 @@
 
 ## Smallest version that proves it
 
-On land. People of three heights walk, run and stop on flat ground, a ramp and stairs, then step onto a slowly moving cart and off again. Start from PR #100 and add M001, M002, M003, M004, M009, M010, M022 and M023. You would see planted feet stay put, heels and toes follow the slope, and arms swing in time. Saving halfway and loading gives the same walk.
+On land. People of three heights walk, run and stop on flat ground, a ramp and stairs, then step onto a slowly moving cart and off again. Then the cart brakes hard and turns a corner, which is where PR #100 went wrong. Start from PR #100 and add M001, M002, M003, M004, M009, M010, M022 and M023. You would see planted feet stay put, heels and toes follow the slope, and arms swing in time. Saving halfway and loading gives the same walk.
 
 ## Must be built together
 
@@ -35,9 +35,7 @@ Crowds (M005, M012, M018, M042, M048), small recordings (M019), the big recordin
 ## Wrong or risky in the research
 
 - M001: people aren't all in step today; each already starts at another part of the stride. The single step length is real (stride.rs:13).
-- M003: the fields add up to 52 bytes, not 48, so its own check would fail.
 - M007: rounding saved positions can't resume exactly unless the running state is rounded too.
-- M013: its body density is lighter than water, so a limp person floats.
 - M015: facing is only for pictures (facing.rs:1), so it doesn't block sideways movement.
 - M041: the landing squat reaches its limit after a drop of about 0.4 m.
 - M049: no twist joints turned up in the character code or tools.
@@ -66,7 +64,7 @@ Crowds (M005, M012, M018, M042, M048), small recordings (M019), the big recordin
 
 | Idea | What it does | View | Shares | Notes |
 |---|---|---|---|---|
-| [M003](../../research/next-systems-500/domains/01-locomotion-ik-moving-ground.md#m003--pure-rust-bevy-free-eng-motion-crate--compact-48-b-framecharacterkinematics) | A part of the simulation side, free of Bevy, that turns facts about each person into a pose, plus a fuller list of those facts. | First | pose, events | Needed so tests see the drawn pose. Gemini's 48 bytes is wrong: its own fields add to 52, 56 padded. Agree on one place with M079 and M106. |
+| [M003](../../research/next-systems-500/domains/01-locomotion-ik-moving-ground.md#m003--pure-rust-bevy-free-eng-motion-crate--compact-48-b-framecharacterkinematics) | A part of the simulation side, free of Bevy, that turns facts about each person into a pose, plus a fuller list of those facts. | First | pose, events | Needed so tests see the drawn pose. Gemini corrected its size to 56 bytes. Agree on one place with M079 and M106. |
 | [M007](../../research/next-systems-500/domains/01-locomotion-ik-moving-ground.md#m007--sub-96-byte-88-b-dynamic-motion-snapshot--immutable-asset-separation) | Saves only what changes about a person's movement, in a small fixed form, and leaves the fixed movement tables in their own files. | Next | saving, pose | Same aim as M107: one layout. Principle right, layout isn't: rounding positions to millimetres breaks exact replay unless the running state is rounded too. |
 | [M009](../../research/next-systems-500/domains/01-locomotion-ik-moving-ground.md#m009--ground-normal-save-safe-surface-material--carrier-motion-export-from-charactervirtual) | Physics passes on what it already knows about the ground: slope, material, slipping and how the ground speeds up. | First | materials, pose, saving | Checked: CharacterState drops all this (eng-physics/src/lib.rs:173). Slope first, material after brick 3. Feeds M017, M022, M073. |
 | [M015](../../research/next-systems-500/domains/01-locomotion-ik-moving-ground.md#m015--multi-player--replay-exact-command-locomotion-extension-strafe-sprint-swim-aim-facing) | Orders to a person can also say where to face, how to move and up or down, for players and computer minds alike. | Next | minds, saving | Checked: players.rs drops aiming and actions. But facing is for pictures only (facing.rs:1), so sideways movement isn't blocked, just drawn wrong. Same orders as M152 and M201. |
@@ -108,7 +106,7 @@ Crowds (M005, M012, M018, M042, M048), small recordings (M019), the big recordin
 
 | Idea | What it does | View | Shares | Notes |
 |---|---|---|---|---|
-| [M013](../../research/next-systems-500/domains/01-locomotion-ik-moving-ground.md#m013--archimedes-buoyancy-driven-swimming--stamina-gated-treading-kinematics) | People float, tread water and swim, pushed up by the water they displace. Heavy gear or exhaustion pulls them under. | Next | strength, minds, saving | People sink today. Error: its own body density is lighter than water, so a limp person floats, not sinks. Needs only a water-height question, not ocean code. |
+| [M013](../../research/next-systems-500/domains/01-locomotion-ik-moving-ground.md#m013--archimedes-buoyancy-driven-swimming--stamina-gated-treading-kinematics) | People float, tread water and swim, pushed up by the water they displace. Heavy gear or exhaustion pulls them under. | Next | strength, minds, saving | People sink today. Gemini corrected this: without a load a limp person floats, and sinks only with gear or without air. Needs only a water-height question, not ocean code. |
 | [M041](../../research/next-systems-500/domains/01-locomotion-ik-moving-ground.md#m041--airborne-jump-apex-2-segment-parabolic-landing-prediction--impact-handoff-squat) | People tuck in the air, reach for the ground before landing and soften the landing. Hard falls go to the falling system. | Next | pose, events | Checked: mid-air walk freezes now. Its squat formula reaches the limit after a small drop, so most landings look alike. Hard falls: M054, M094. |
 
 ## Movement files and tools

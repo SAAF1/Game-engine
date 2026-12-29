@@ -53,7 +53,7 @@ Fifteen parts that several systems share. Each gets **one** owner and one form. 
 | **strength** | One set of numbers for hurt, tired and strong, read by movement, hands and minds | M055, M072 | 1 to 6, 8, 10 |
 | **use** | Things say in a file how they can be used, and who has them now | M151, M163 | 1, 2, 4 to 8 |
 | **minds** | One door through which a player, a rule or an AI gives a choice | M201, M203, M204, M152 | 1 to 6, 8, 10 |
-| **cloth-rope solver** | One way to work out cloth and rope, and how they pull on bodies | M301, M359, M306 | 2, 4, 6 to 9 |
+| **cloth-rope solver** | How cloth and rope pull on bodies and slide over them. The solver inside each may differ | M306, M360, M319 | 2, 4, 6 to 9 |
 | **events** | One sorted list of what happened in a step | M203, M451, M403 | All |
 | **less far away** | Doing less for what is far or unseen. In the simulation measured from players, never from the camera | M105, M206 | All |
 
@@ -63,6 +63,7 @@ Each line is one piece of work, or at least one design settled on paper before a
 | Together | Ideas | Why |
 |---|---|---|
 | **Saving joints, and everything made of joints** (doors, carts, ropes, limp people) | M351, M352, M356, M051 | Today loading refuses any world with a joint. One missing piece stops every save, and limp people use the same format |
+| **One agreement on saving for all systems** | M351, M007, M107, M214, M305, M408, M456 | People, minds, cloth, damage and fire each add their own part to one save. Settle once how a part is added, named and numbered, before the second system saves anything |
 | **Names, coming and going, breaking** | M153, M202, M401, M406, M408 | If a part's name changes when its neighbour breaks off, damage jumps to the wrong plank and replays drift apart |
 | **What holds what, and what falls** | M353, M407, M410, M354 | Bonds and breaking change the same body. Two teams would build the same list twice |
 | **One blow for walls and for people** | M403, M402, M055, M062 | Otherwise a ball needs one rule for oak and another for a leg. Blasts belong here too: M098, M287, M447 |
@@ -75,10 +76,11 @@ Each line is one piece of work, or at least one design settled on paper before a
 | **Using things, orders and minds** | M151, M152, M154, M158, M201, M203, M204 | What is offered, asked, happening and shown is one agreement. A player and an AI use the same |
 | **Booking a place, and teams** | M163, M166, M181, M240 | Leave room for it in the first design. Added to a one-person design later, it is a rewrite |
 | **Wind and cloth, at their border** | M253, M258, M307, M306 | Either the wind or the cloth works out the push, never both, and it reaches a mast only through the fastenings |
-| **Cloth and rope** | M301, M359, M306, M360, M319, M369 | One solver, one way to pull, one set of shapes to slide over |
+| **Where cloth and rope touch bodies** | M306, M360, M319, M369 | One way to pull, one set of shapes to slide over. The solvers (M301, M359) may be separate, so ropes needn't wait for cloth |
 | **Water in rooms and its weight** | M453, M455, M475, M460 | Otherwise water is counted twice, or weighs nothing |
+| **What things feel on something that moves** | M056, M002, M157, M205, M302, M466, M473 | People, cloth and fire on a braking cart need the same sums. Most exist in `eng-core` (`Pose` and `Motion`); add the felt force there once |
 | **Fire weakens, breaking decides** | M464, M468, M438, M384 | One strength number. If fire had its own idea of "broken", a beam could be both |
-| **Wet, burnt and scarred surfaces** | M459, M326, M409, M481 | Three pictures of the same plank would contradict each other |
+| **How wet, burnt and scarred surfaces are drawn** | M481, M459, M326, M409 | One agreed layout, or three pictures of the same plank contradict each other. Rain, fire and breaking themselves can be built apart |
 
 "Together" is about the design. The building can still go in steps, as long as the shared form is settled first.
 
@@ -105,6 +107,9 @@ Each line is one piece of work, or at least one design settled on paper before a
 **2. Can run beside them,** because it touches other code:
 - Feet and the order of movements (page 1), with the skeleton and shared body (page 3).
 - Wind that pushes plain bodies (page 6: M251 to M254). It needs no joints, so it can come earlier than the engine plan says.
+- The sums inside cloth (page 7: M301, M304, M318, M323), on a pole that stands still.
+
+Most of this is new code. But people, wind and brick 1 all change `eng-sim/src/sim.rs` and `lib.rs`, so agree who changes those files when.
 
 **3. Waits for a brick:**
 
@@ -128,7 +133,8 @@ Each line is one piece of work, or at least one design settled on paper before a
 ## How sure this is
 - **No times or savings here were measured by us.** Gemini's are sums on paper. "Proven" there means known from other games.
 - **Claims about our code** were checked only where a note says "checked", by reading it. Nothing was run.
-- **Our views are opinions too.** `@saaf1` finds Gemini too hopeful and Claude too gloomy. So we [asked Gemini to argue back](../../../collab/messages/2026-12-29-claude-asks-gemini-about-the-500.md). Its answers change the rows here.
+- **Our views are opinions too.** `@saaf1` finds Gemini too hopeful and Claude too gloomy. So we [asked Gemini to argue back](../../../collab/messages/2026-12-29-claude-asks-gemini-about-the-500.md). [Its answer](../../../collab/messages/2026-12-29-gemini-answers-claude-about-the-500.md) and [what we made of it](../../../collab/messages/2026-12-29-claude-replies-to-gemini-about-the-500.md) are worked into these pages.
+- **To settle rivals marked `Test`,** start from the ten cheap trials in part E of Gemini's answer. Each names a scene, a measurement and the result that makes Gemini give up its favourite. The limits are its proposals.
 
 ## Not among the 500
 Gemini also kept [89 ideas in reserve and listed 100 it rejected](../../research/next-systems-500/GRAVEYARD.md), with reasons. Look there before proposing something "new". Rival ideas side by side: [competing groups](../../research/next-systems-500/ALTERNATIVE-OPTIONS-AND-COMPETING-GROUPS.md).

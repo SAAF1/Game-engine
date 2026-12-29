@@ -11,11 +11,12 @@ One canvas banner on a pole on land, in gusts (M301, M305, M306, M307, M308, M31
 - It fills, drops and wraps round the pole without passing through.
 - It pulls on the pole; a strong gust rips out one fastening.
 - Swap the text file and silk moves unlike canvas.
+- The same banner on a cart that brakes and turns (M302).
 - Save in mid-gust and load: the same motion follows.
 
 ## Must be built together
 
-- Cloth and rope share one solver (M301 with M359 and M373), one set of shapes to slide over (M319, M369) and one way of pulling on bodies (M306, M360). Don't plan them as unrelated milestones.
+- Cloth and rope share one way of pulling on bodies (M306, M360) and one set of shapes to slide over (M319, M369). Settle both on paper first. The solvers may be separate, so ropes needn't wait for cloth.
 - M301, M302 and M305. The space cloth is solved in decides what is saved.
 - M306 and M307. Wind reaches the cart or pole through the fastenings only.
 - M318 with brick 3's material files (M404).
@@ -41,8 +42,7 @@ One canvas banner on a pole on land, in gusts (M301, M305, M306, M307, M308, M31
 ## Wrong or risky in the research
 
 - No times were measured. "Proven" only means known elsewhere.
-- M334 and M335 disagree: for the same squeeze, M335's folds are 2.5 times higher. M334's sum is right by my check. M335's folds also look 1.4 times too narrow against the published rule, as I remember it.
-- M313 reads light's rooms for shelter. Ask the wind instead.
+- M335's folds look 1.4 times too narrow against the published rule, as I remember it. Its height is corrected.
 - M312 and M343 use nearness. It must be to players, never the camera.
 - M309 fights rolling up (M333), folding wings (M347) and ribs (M348) unless each adjusts it.
 - M320 adds fast shaking forces, which M278 warns against.
@@ -57,8 +57,8 @@ One canvas banner on a pole on land, in gusts (M301, M305, M306, M307, M308, M31
 
 | Idea | What it does | View | Shares | Notes |
 |---|---|---|---|---|
-| [M301](../../research/next-systems-500/domains/07-cloth-banners-sails-clothing.md#m301--pure-rust-bevy-free-eng-cloth-soa-simd-small-steps-xpbd-core) | Cloth as a net of points kept at the right distances, solved in many small steps (small-step XPBD). | First | cloth-rope solver, saving | The default; M327 is the rival. Share the solver with ropes (M359, M373). No cloth code exists in the simulation yet. |
-| [M302](../../research/next-systems-500/domains/07-cloth-banners-sails-clothing.md#m302--carrier-local-simulation-frame-for-moving-vehicles-ships-aircraft--carts) | Cloth on a cart, ship or plane is worked out in that thing's own space, so speed and distance don't tear it. | Next | cloth-rope solver, saving | Decide it at the start, because it changes what is saved. The first pole stands still, so building it can wait. |
+| [M301](../../research/next-systems-500/domains/07-cloth-banners-sails-clothing.md#m301--pure-rust-bevy-free-eng-cloth-soa-simd-small-steps-xpbd-core) | Cloth as a net of points kept at the right distances, solved in many small steps (small-step XPBD). | First | cloth-rope solver, saving | The default; M327 is the rival. Ropes may have their own solver. No cloth code exists in the simulation yet. |
+| [M302](../../research/next-systems-500/domains/07-cloth-banners-sails-clothing.md#m302--carrier-local-simulation-frame-for-moving-vehicles-ships-aircraft--carts) | Cloth on a cart, ship or plane is worked out in that thing's own space, so speed and distance don't tear it. | First | cloth-rope solver, saving | Raised after Gemini's argument: it decides what is saved, and a banner on a pole that stands still would hide mistakes in it. |
 | [M309](../../research/next-systems-500/domains/07-cloth-banners-sails-clothing.md#m309--geodesic-long-range-attachment-lra-inequality-constraints-preventing-over-stretch) | Every point knows how far it may be from its fastening, so long banners don't stretch like rubber (long range attachments). | Next | cloth-rope solver | Work it out again after a tear, or loose flaps hang in the air. Conflicts with M333, M347 and M348 unless they adjust it. |
 | [M318](../../research/next-systems-500/domains/07-cloth-banners-sails-clothing.md#m318--data-driven-fabricron-text-schema-orthotropic-textile-properties) | Each fabric is a text file: weight, stretch, stiffness, tear strength and how it takes water. | First | materials | Should be the same material files as brick 3 (M404), not a second kind. |
 | [M323](../../research/next-systems-500/domains/07-cloth-banners-sails-clothing.md#m323--singularity-free-linear-quadratic-isometric-bending--stiff-hem-seams) | Cloth resists bending, more so at hems, with a cheap calculation (quadratic bending). | First | cloth-rope solver, materials | Without it, cloth crumples into spikes. |
@@ -118,7 +118,7 @@ One canvas banner on a pole on land, in gusts (M301, M305, M306, M307, M308, M31
 
 | Idea | What it does | View | Shares | Notes |
 |---|---|---|---|---|
-| [M313](../../research/next-systems-500/domains/07-cloth-banners-sails-clothing.md#m313--zero-cost-untouched-sleep-furledhardsleep--calmdynamicsleep--activity-island-wakeup) | Furled or still cloth is skipped until wind, a touch or an order wakes it. | Next | less far away, wind, saving, openings | Gemini reads light's rooms to find shelter. Not allowed: ask M253's wind instead. |
+| [M313](../../research/next-systems-500/domains/07-cloth-banners-sails-clothing.md#m313--zero-cost-untouched-sleep-furledhardsleep--calmdynamicsleep--activity-island-wakeup) | Furled or still cloth is skipped until wind, a touch or an order wakes it. | Next | less far away, wind, saving, openings | Corrected: no longer reads light's rooms. Asking M253's wind is simpler still. |
 | [M314](../../research/next-systems-500/domains/07-cloth-banners-sails-clothing.md#m314--deterministic-sim-tier-vs-visual-tier-4-level-cloth-lod-with-velocity-matched-handoff) | Full cloth near players, simpler cloth far off. What is simulated never depends on the camera. | Next | less far away, saving | Choose one far model first: M284, M324 or M350. |
 | [M324](../../research/next-systems-500/domains/07-cloth-banners-sails-clothing.md#m324--multi-customer-pcafourier-modal-cloth-basis-with-gust-spectrum-excitation--xpbd-blend-f01) | Far flags and sails move in six prepared basic shapes, driven by the gusts. | Test | less far away, wind | Rival of M284, which is simpler, and M350, which is heavier. |
 | [M331](../../research/next-systems-500/domains/07-cloth-banners-sails-clothing.md#m331--race-free-vertex-centric--colored-subgroup-tiled-gpu-compute-xpbd-cloth-for-cosmetic-crowds) | Many small cloths that are only decoration run on the graphics card. The game never reads them back. | Later | less far away, wind | Only for crowds. Since the game can't know them, nobody can cut or grab them. Try M328's swaying hem first. |
@@ -141,4 +141,4 @@ One canvas banner on a pole on land, in gusts (M301, M305, M306, M307, M308, M31
 | [M321](../../research/next-systems-500/domains/07-cloth-banners-sails-clothing.md#m321--anisotropic-warpweftbias-xpbd-compliance--tension-field-principal-strain-wrinkle-normals-f02) | Cloth stretches more on the diagonal, and fine folds are drawn along the direction of pull. | Next | materials, cloth-rope solver | Replaces today's painted folds on moving cloth. Rivals: M334 and M335 for folds, M345 for stretch. |
 | [M322](../../research/next-systems-500/domains/07-cloth-banners-sails-clothing.md#m322--procedural-micro-weave-charlie-sheen-fwidth-anisotropic-weave--wetness-translucency-surfacewesl) | Soft edge glow, fine threads and believable wetness, so cloth stops looking like plastic. | Next | materials | Needs no simulation: can be done soon and alone. Build on the light through cloth that surface.wesl already has. |
 | [M334](../../research/next-systems-500/domains/07-cloth-banners-sails-clothing.md#m334--gpu-bicubic-b-spline-subdivision-isometric-cosine-micro-fold-synthesis--analytic-normals) | The graphics card rounds off a coarse cloth nearby and adds real small folds where it is squeezed. | Test | less far away | Rival of M321 and M335 for folds. Shadows need the same shape. Its fold height formula checks out; M335's differs. |
-| [M335](../../research/next-systems-500/domains/07-cloth-banners-sails-clothing.md#m335--föpplvon-kármán-post-buckling-tension-field-wrinkle-wavelength-synthesizer) | Tight silk gets many fine folds and heavy canvas a few broad ones, by the fabric's stiffness (tension wrinkles). | Test | materials | Adds to M321. By my own check, folds are 1.4 times too narrow and 2.5 times too high compared with M334's formula. |
+| [M335](../../research/next-systems-500/domains/07-cloth-banners-sails-clothing.md#m335--föpplvon-kármán-post-buckling-tension-field-wrinkle-wavelength-synthesizer) | Tight silk gets many fine folds and heavy canvas a few broad ones, by the fabric's stiffness (tension wrinkles). | Test | materials | Adds to M321. Its height now matches M334. By my memory of the published rule, folds are still 1.4 times too narrow. |
