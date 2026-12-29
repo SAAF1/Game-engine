@@ -2215,3 +2215,6 @@ BETTER
 STILL THERE
 - The orange on the right wall, at the same times and as strong at its peak (28/14/6 of 255 in both).
 - Hard-edged wet streaks on the floor.
+
+Before job 105-calm-flash (66153d54): remade the ship on the Mac with the cooker of that commit (19,691,344 bytes, 371,124 triangles), so the closed bow is in.
+BUT: tools/mac-speed-test/newer/detailed_ship/detailed_ship.model.ron is still the one from before the inner stem, and test.sh puts it over the Mac's. It lacks the new nodes "painted_below_fore_LOD0", "painted_below_LOD1" and "painted_below_LOD2" in the three levels (the only lines that differ from what the cooker wrote here). As I read models.rs, a node in no level is never drawn, so the new post inside the bow is missing in job 105 and its pictures; only the meeting of the two inner sides is there. Please bring the new model.ron along. I left your files as they are.
