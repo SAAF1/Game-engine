@@ -1,0 +1,54 @@
+[2m2026-12-29T14:41:17.133581Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-29T14:41:17.133887Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-29T14:41:17.160788Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-29T14:41:17.220509Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-29T14:41:17.220582Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-29T14:41:17.251610Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/dark_room.scenario.ron (65v0)
+camera 1 of 1: lit
+[2m2026-12-29T14:41:18.792620Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light for the 4 rooms of floor, from [-3.2, -1.1, -5.2] to [3.2, 3.8999999, 5.2], a picture of [66, 50, 169]
+[2m2026-12-29T14:41:18.893326Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+Benchmark 3
+scene: dark_room.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 2560 x 1440 (44% of the dots drawn: 1707 x 960), Medium, Noon, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: none
+[2m2026-12-29T14:41:19.171769Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 1.446 s, all of it after 1.825 s
+[2m2026-12-29T14:41:22.264384Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.145 s, all of it after 1.547 s
+[2m2026-12-29T14:41:24.249016Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.144 s, all of it after 1.538 s
+[2m2026-12-29T14:41:27.703881Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.138 s, all of it after 1.961 s
+[2m2026-12-29T14:41:29.201657Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.128 s, all of it after 0.517 s
+[2m2026-12-29T14:41:35.652247Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.442 s, all of it after 3.475 s
+
+camera lit: 106.6 FPS on average, 1706 frames
+  whole frame: median 9.3 ms, 95% 10.9, 99% 28.5, worst 34.4
+  graphics card time: NOT MEASURED, the timer gave no usable times
+  triangles 3060 + 18360 in shadows, draws 19 + 114, textures 21.0 MB
+  kinds of passes Bevy names: 13
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+pace, not waiting, window, 2560 x 1440 (44% of the dots drawn: 1707 x 960): middle 9.3 ms, slowest 1 % from 28.5 ms; of 1706 pictures 1648 took 1 step of 8.33 ms, 1 took 2, 42 took 3, 15 took 4, 0 more
+  From one picture handed over to the next. When the screen showed it, nobody tells us.
+slowest pictures. The middle one takes 9.3 ms, of which the main thread works 1.1. More than normal, in ms:
+  34 ms at 2.1 s, main thread 2: render thread, waiting for the window's next picture +23
+  32 ms at 9.1 s, main thread 1: render thread, waiting for the window's next picture +23
+  32 ms at 4.7 s, main thread 1: render thread, waiting for the window's next picture +23
+  32 ms at 11.7 s, main thread 2: render thread, waiting for the window's next picture +21
+  31 ms at 5.8 s, main thread 2: render thread, waiting for the window's next picture +21
+  31 ms at 14.5 s, main thread 1: render thread, waiting for the window's next picture +22
+  31 ms at 13.9 s, main thread 2: render thread, waiting for the window's next picture +21
+  31 ms at 12.3 s, main thread 2: render thread, waiting for the window's next picture +20
+  30 ms at 15.5 s, main thread 1: render thread, waiting for the window's next picture +21
+  30 ms at 6.9 s, main thread 1: render thread, waiting for the window's next picture +21
+
+saved in results/part-5.txt
+[2m2026-12-29T14:41:37.016974Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(510781753856)

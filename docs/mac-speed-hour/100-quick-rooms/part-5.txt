@@ -1,0 +1,46 @@
+Benchmark 3
+scene: dark_room.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 2560 x 1440 (44% of the dots drawn: 1707 x 960), Medium, Noon, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: none
+
+camera lit: 106.6 FPS on average, 1706 frames
+  whole frame: median 9.3 ms, 95% 10.9, 99% 28.5, worst 34.4
+  graphics card time: NOT MEASURED, the timer gave no usable times
+  triangles 3060 + 18360 in shadows, draws 19 + 114, textures 21.0 MB
+  kinds of passes Bevy names: 13
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+pace, not waiting, window, 2560 x 1440 (44% of the dots drawn: 1707 x 960): middle 9.3 ms, slowest 1 % from 28.5 ms; of 1706 pictures 1648 took 1 step of 8.33 ms, 1 took 2, 42 took 3, 15 took 4, 0 more
+  From one picture handed over to the next. When the screen showed it, nobody tells us.
+slowest pictures. The middle one takes 9.3 ms, of which the main thread works 1.1. More than normal, in ms:
+  34 ms at 2.1 s, main thread 2: render thread, waiting for the window's next picture +23
+  32 ms at 9.1 s, main thread 1: render thread, waiting for the window's next picture +23
+  32 ms at 4.7 s, main thread 1: render thread, waiting for the window's next picture +23
+  32 ms at 11.7 s, main thread 2: render thread, waiting for the window's next picture +21
+  31 ms at 5.8 s, main thread 2: render thread, waiting for the window's next picture +21
+  31 ms at 14.5 s, main thread 1: render thread, waiting for the window's next picture +22
+  31 ms at 13.9 s, main thread 2: render thread, waiting for the window's next picture +21
+  31 ms at 12.3 s, main thread 2: render thread, waiting for the window's next picture +20
+  30 ms at 15.5 s, main thread 1: render thread, waiting for the window's next picture +21
+  30 ms at 6.9 s, main thread 1: render thread, waiting for the window's next picture +21
+
+part 5, exit code 0, run as ./eng-view, ended 09:41:37
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 [2m2026-12-29T14:41:37.016974Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(510781753856)
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+System-wide memory free percentage: 63%
