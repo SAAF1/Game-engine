@@ -1,0 +1,116 @@
+[2m2026-12-29T02:01:46.373591Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-29T02:01:46.374191Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-29T02:01:46.406635Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-29T02:01:46.480326Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-29T02:01:46.480394Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-29T02:01:46.513566Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/dark_room.scenario.ron (65v0)
+camera 1 of 1: lit
+[2m2026-12-29T02:01:46.994539Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+Benchmark 3
+scene: dark_room.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: BATTERY, plug in the charger for a fair result
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080 (100% of the dots drawn: 1920 x 1080), Medium, Noon, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: none
+drawn once: everything
+[2m2026-12-29T02:01:47.579792Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.511 s, all of it after 0.978 s
+drawn once: without light for rooms
+drawn once: without corner shading
+
+everything was drawn once before measuring: 3 s
+
+camera lit, everything on, 2560 x 1440. What each part costs:
+[2m2026-12-29T02:01:53.221353Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.073 s, all of it after 1.419 s
+  everything: frame 7.2 ms, graphics card 6.86 ms
+[2m2026-12-29T02:01:59.404314Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.077 s, all of it after 5.637 s
+[2m2026-12-29T02:02:00.244546Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.068 s, all of it after 0.479 s
+  without light for rooms: 0.34 ms of the graphics card, 0.2 ms of the frame
+[2m2026-12-29T02:02:06.725861Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.706 s, all of it after 3.273 s
+  without corner shading: 2.00 ms of the graphics card, 1.6 ms of the frame
+[2m2026-12-29T02:02:13.604990Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.501 s, all of it after 0.917 s
+[2m2026-12-29T02:02:16.253296Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.069 s, all of it after 1.518 s
+  without corner shading: 2.00 ms of the graphics card, 1.6 ms of the frame
+[2m2026-12-29T02:02:22.343022Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.078 s, all of it after 5.616 s
+[2m2026-12-29T02:02:23.204484Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.069 s, all of it after 0.508 s
+  without light for rooms: 0.52 ms of the graphics card, 0.4 ms of the frame
+[2m2026-12-29T02:02:29.668132Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.707 s, all of it after 3.268 s
+  without corner shading: 1.92 ms of the graphics card, 1.8 ms of the frame
+[2m2026-12-29T02:02:36.510509Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.501 s, all of it after 0.926 s
+[2m2026-12-29T02:02:39.129599Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.070 s, all of it after 1.497 s
+  without corner shading: 1.92 ms of the graphics card, 1.8 ms of the frame
+[2m2026-12-29T02:02:45.257627Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.079 s, all of it after 5.627 s
+[2m2026-12-29T02:02:46.081678Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.070 s, all of it after 0.488 s
+  without light for rooms: 0.47 ms of the graphics card, 0.4 ms of the frame
+[2m2026-12-29T02:02:52.560107Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in floor: new after 0.705 s, all of it after 3.269 s
+  without corner shading: 1.88 ms of the graphics card, 1.8 ms of the frame
+
+In the middle of 3 rounds (lowest to highest):
+  everything: graphics card 6.85 ms (6.76 to 7.00)  frame 7.23 ms (7.16 to 7.34)
+  without light for rooms: graphics card 0.47 ms (0.34 to 0.52)  frame 0.35 ms (0.23 to 0.36)
+  without corner shading: graphics card 1.92 ms (1.88 to 2.00)  frame 1.78 ms (1.60 to 1.78)
+
+Everything, first: 6.86 ms of the graphics card, 7.2 ms of the frame. Last: 6.80 ms of the graphics card, 7.2 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 7.23 | 1.19 | 6.73 | 6.85 | 1.86 | 0.12 | 0.93 | 1.36 | 2.59 | 2560 x 1440 | 0 men move
+  without light for rooms: 6.94 | 1.26 | 6.42 | 6.44 | 1.87 | 0.14 | 0.90 | 0.96 | 2.55 | 2560 x 1440 | 0 men move
+  without corner shading: 5.46 | 1.61 | 4.74 | 4.92 | 0.91 | 0.10 | 0.01 | 1.16 | 2.47 | 2560 x 1440 | 0 men move
+
+What the main thread did, in ms, for each line above in its order:
+  before the simulation: 0.32 | 0.32 | 0.33
+  handing over the simulation's steps, and what runs once a step: 0.04 | 0.04 | 0.03
+  scene, people and water: 0.24 | 0.24 | 0.27
+  joints of people: 0.26 | 0.26 | 0.32
+  where everything is: 0.10 | 0.11 | 0.15
+  what is seen, and the rest: 0.20 | 0.22 | 0.30
+  within these, partly side by side in several threads:
+  placing things: 0.00 | 0.00 | 0.00
+  people's levels of detail: 0.00 | 0.00 | 0.00
+  wakes and the sea's numbers: 0.00 | 0.00 | 0.00
+  waiting for the smallest waves: 0.00 | 0.00 | 0.00
+  throwing drops: 0.00 | 0.00 | 0.00
+  blows of the sea on hulls: 0.00 | 0.00 | 0.00
+  how wet hulls are: 0.00 | 0.00 | 0.00
+  loose water aboard, moving: 0.00 | 0.00 | 0.00
+  loose water aboard, its surface: 0.00 | 0.00 | 0.00
+  what is wet aboard: 0.00 | 0.00 | 0.00
+  waiting for the simulation's thread: 0.00 | 0.00 | 0.00
+  steps in the simulation's thread: 0.00 | 0.00 | 0.00
+
+What the render thread did, in ms, in the same order:
+  taking over from the main thread, which waits: 0.38 | 0.36 | 0.49
+  before asking for the window's next picture: 0.53 | 0.53 | 0.62
+  waiting for the window's next picture: 3.43 | 3.14 | 0.15
+  preparing: 0.90 | 0.87 | 1.08
+  writing down the card's work and handing it over: 1.81 | 1.77 | 2.10
+  cleaning up: 0.04 | 0.04 | 0.05
+  the card between two pictures (copying one to the window, or waiting for work): 0.19 | 0.55 | 0.03
+
+Each line in the order measured, with the card's times (choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges), how far the scene was, and whether the card did its work:
+  everything: 1.80 | 0.13 | 0.92 | 1.37 | 2.64; 5 s, 0 wet places, 0.00 m³ on deck; 200 pictures timed (201 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 394 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 50%
+  without light for rooms: 1.94 | 0.14 | 0.90 | 0.96 | 2.56; 9 s, 0 wet places, 0.00 m³ on deck; 201 pictures timed (202 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 380 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  everything: 0.97 | 0.16 | 0.92 | 1.36 | 2.70; 14 s, 0 wet places, 0.00 m³ on deck; 165 pictures timed (167 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 393 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 50%
+  without corner shading: 0.80 | 0.10 | 0.01 | 1.16 | 2.50; 18 s, 0 wet places, 0.00 m³ on deck; 257 pictures timed (258 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 368 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  everything: 1.86 | 0.12 | 0.93 | 1.34 | 2.59; 23 s, 0 wet places, 0.00 m³ on deck; 201 pictures timed (202 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 392 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  everything: 1.90 | 0.14 | 0.92 | 1.39 | 2.65; 5 s, 0 wet places, 0.00 m³ on deck; 191 pictures timed (192 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 394 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  without light for rooms: 1.87 | 0.14 | 0.90 | 0.97 | 2.54; 9 s, 0 wet places, 0.00 m³ on deck; 212 pictures timed (214 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 381 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  everything: 1.91 | 0.12 | 0.93 | 1.36 | 2.59; 14 s, 0 wet places, 0.00 m³ on deck; 196 pictures timed (198 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 393 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  without corner shading: 0.91 | 0.10 | 0.01 | 1.16 | 2.47; 18 s, 0 wet places, 0.00 m³ on deck; 252 pictures timed (253 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 368 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  everything: 1.81 | 0.12 | 0.93 | 1.34 | 2.58; 23 s, 0 wet places, 0.00 m³ on deck; 202 pictures timed (203 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 392 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  everything: 1.76 | 0.14 | 0.93 | 1.39 | 2.64; 5 s, 0 wet places, 0.00 m³ on deck; 193 pictures timed (194 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 393 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  without light for rooms: 1.79 | 0.14 | 0.90 | 0.96 | 2.55; 9 s, 0 wet places, 0.00 m³ on deck; 214 pictures timed (215 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 380 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  everything: 1.86 | 0.12 | 0.93 | 1.36 | 2.58; 14 s, 0 wet places, 0.00 m³ on deck; 197 pictures timed (199 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 393 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  without corner shading: 1.00 | 0.11 | 0.01 | 1.17 | 2.47; 18 s, 0 wet places, 0.00 m³ on deck; 251 pictures timed (253 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 368 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  everything: 1.86 | 0.12 | 0.93 | 1.33 | 2.57; 23 s, 0 wet places, 0.00 m³ on deck; 196 pictures timed (197 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 392 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+
+saved in results/part-1.txt
+[2m2026-12-29T02:02:58.478944Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(536789895680)
