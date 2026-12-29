@@ -1,0 +1,1 @@
+shot 1, exit code 0, 35 s: scenarios/air.scenario.ron --film deck --light night --fps 8 --start 5 --seconds 2 --quality medium --mirror --indoor-light on --width 1280 --height 720
