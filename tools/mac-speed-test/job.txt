@@ -1,7 +1,4 @@
-job 106-hidden
-commit c06226526d4262823db0943a292dddf7f7edaa41
-note One build, four parts, the same as in job 105, to compare with it. New: loose water that a wall hides is left out, and five more lines in the test (the sea, loose water, larger boxes to find the room in, everything the walls of the lower deck hide, all but the waters). During the lines that leave something out the picture looks wrong on purpose. The pictures "hidden" are the hold and the deck: please say whether water on the deck is ever missing where it should show, for example through the hatch.
-scenarios/air.scenario.ron --camera below --from 8 --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test air
-scenarios/air.scenario.ron --camera deck --light night --from 8 --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test air
-scenarios/air.scenario.ron --camera below --quality medium --mirror --size 2560x1440 --seconds 25 --pace
-scenarios/air.scenario.ron --camera beside --quality medium --mirror --size 2560x1440 --seconds 25 --pace
+job 107-far-men
+commit 8fda69c8d3128e2bf368423b8023f4de530265fd
+note One build, one part of 5 minutes: the huge battle. It measures how much time a picture would save if men beyond 15 m were cheap (standing still, one shared shape), and if they were not there at all. During the lines that change something the men look wrong on purpose. Please say whether the men far away are still drawn during the line "men beyond 15 m stand still".
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --camera deck --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test far

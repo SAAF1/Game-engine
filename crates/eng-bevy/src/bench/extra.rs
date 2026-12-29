@@ -7,6 +7,7 @@ use super::{
     *,
 };
 use crate::{
+    character::aside::Still,
     cinema::{Cinema, DrawnShare, HalfGlow, JoinWork, LastSteps, Occlusion, OverheadLight, SkipEmptyPass},
     draws::Grouping,
     indoors::{IndoorLight, LargerBoxes},
@@ -14,7 +15,7 @@ use crate::{
     models::{CoarserMen, LessInShadows, OtherLimits, WithoutCoarsest, WithoutMaps},
     play::{PlayAgain, Trails},
     reuse::TriangleOrder,
-    scene::{Crowd, CurrentFrame, LeftOut, SceneCamera, Thing},
+    scene::{Crowd, CurrentFrame, Eye, LeftOut, SceneCamera, Thing, far},
     shaders::ShaderProblems,
     skins::Bones,
     smoke::SmokeWork,
@@ -22,6 +23,7 @@ use crate::{
     surface::{PlacesSeen, RoomWork, SurfaceNoise, WetPlaces},
     water::{KeepEveryPixel, Loose, LooseWater, NoSplashes, Overlay, SeaWork, WaterMirror, WholeCards},
 };
+use bevy::platform::collections::HashSet;
 use bevy::{
     core_pipeline::{Skybox, tonemapping::Tonemapping},
     ecs::{entity_disabling::Disabled, query::Allow},
@@ -662,12 +664,14 @@ fn measure(
     mut occluded: MessageReader<WindowOccluded>,
     window: Single<&Window, With<PrimaryWindow>>,
     problems: Res<ShaderProblems>,
-    (mut again, now, wet, loose, trails): (
+    (mut again, now, wet, loose, trails, eye, still): (
         Option<ResMut<PlayAgain>>,
         Res<CurrentFrame>,
         Res<WetPlaces>,
         Option<Res<Loose>>,
         Res<Trails>,
+        Res<Eye>,
+        Query<(), With<Still>>,
     ),
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -827,6 +831,23 @@ fn measure(
             let moving = |(thing, shown): &(&Thing, &Visibility)| {
                 matches!(thing, Thing::Character(_)) && **shown != Visibility::Hidden
             };
+            if extra.costs.is_some_and(|costs| costs.part == Some(Part::Far)) {
+                let name = |thing: &Thing| match thing {
+                    Thing::Object(name) | Thing::Character(name) => name.clone(),
+                };
+                let seen: HashSet<_> = people.iter().filter(moving).map(|(thing, _)| name(thing)).collect();
+                // Near and far, each of them all and those who are seen.
+                let mut men = [[0; 2]; 2];
+                for man in &now.0.characters {
+                    let [all, shown] =
+                        &mut men[far(Vec3::ZERO, (man.value.position - eye.position).as_vec3()) as usize];
+                    (*all, *shown) = (*all + 1, *shown + seen.contains(&man.name) as usize);
+                }
+                let ([[near, near_seen], [far, far_seen]], still) = (men, still.iter().count());
+                bench.add(&format!(
+                    "  men within 15 m: {near}, {near_seen} seen; farther: {far}, {far_seen} seen, {still} stand still\n"
+                ));
+            }
             extra.main.sort_by(f32::total_cmp);
             extra.mains.push((extra.current, share(&extra.main, 0.5), people.iter().filter(moving).count()));
             let stages = middle_of_each(&std::mem::take(&mut extra.stages));

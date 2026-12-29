@@ -4,7 +4,7 @@
 //! extras what it is, and is swapped for the right one here as soon as he is spawned. Nothing depends
 //! on the light he stands in.
 
-mod aside;
+pub(crate) mod aside;
 mod gaze;
 mod kinds;
 mod looks;
