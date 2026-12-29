@@ -7,5 +7,6 @@
 | [`decisions/`](./decisions/README.md) | What we decided, why, and what we rejected | Once accepted, supersede instead of rewriting |
 | [`AAA_ENGINE_ENCYCLOPEDIA.md`](./AAA_ENGINE_ENCYCLOPEDIA.md) | Glossary and techniques | Background only. If it disagrees with the blueprint, the blueprint wins |
 | [`LOOKDEV_BRIG_SUBSYSTEMS.md`](./LOOKDEV_BRIG_SUBSYSTEMS.md) | 10 photorealistic look-dev targets on the public brig + effect-to-subsystem mapping | Pictures to aim at. Not a gate or a to-do list; the look plan and specs win |
+| [`references/asset-qa-and-weathering.md`](./references/asset-qa-and-weathering.md) | Automated pre-review mesh QA (`flipped_faces`, `inward_shell`, `floating_part`), LOD pixel-error checks, 4-channel weathering masks | Clean-room concepts only (do not copy GPL code) |
 
 Keep docs short, in plain English, and link instead of repeating. No scratch notes.
