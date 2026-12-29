@@ -169,6 +169,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     })
     .insert_resource(scene.overhead)
     .insert_resource(scene.indoor_light)
+    .insert_resource(scene.unseen_sea)
     .insert_resource(scene.last_steps)
     .insert_resource(SeaWork { rays: scene.sea_rays, coarse_shore: scene.coarse_shore, ..default() })
     .insert_resource(RaysFirst(scene.rays_first))

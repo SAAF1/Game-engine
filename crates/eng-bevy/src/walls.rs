@@ -5,6 +5,8 @@
 //! So a hatch or an open gun port counts as what it is, and nobody has to say where they are. It is worked out beside
 //! the pictures, only where people stand, and lasts, because it is in the ship's own space. Until then he is seen.
 
+mod outlook;
+
 use crate::{
     models::{Model, SceneStatus},
     scene::Thing,
@@ -17,6 +19,7 @@ use bevy::{
     render::render_resource::Face,
     tasks::{Task, TaskPool, TaskPoolBuilder, available_parallelism, block_on, poll_once},
 };
+use outlook::Outlook;
 use std::{f32::consts::PI, sync::Arc};
 
 /// Metres. A place on board is a cube this wide for his feet.
@@ -50,6 +53,8 @@ const SHADOW_DOTS: f32 = 40.0;
 const SMALLEST: f32 = 4.0;
 /// People who lean more than this aren't looked at. A ship leans too, and the body is looked at in its space.
 const UPRIGHT: f32 = 0.8;
+/// So many places of an eye are worked out at once.
+const AHEAD: usize = 2;
 /// This part of all cores works places out, beside the pictures. It takes a few seconds after the start.
 const CORES: f32 = 0.5;
 
@@ -64,6 +69,16 @@ struct Triangle {
     sides: [Vec3A; 2],
     /// Stops a look at its back too.
     both: bool,
+}
+
+/// Which sides of a plank stop a ray, if only its front is drawn.
+#[derive(Clone, Copy)]
+enum Stops {
+    Both,
+    /// Those that it leaves through, for a look that comes the other way.
+    Leaving,
+    /// Those that it comes upon, for a look along the ray.
+    Coming,
 }
 
 #[derive(Clone, Copy)]
@@ -169,6 +184,10 @@ impl Walls {
     /// How far a look gets, from someone out to whoever sees him. The back of a plank drawn only from its front stops
     /// nothing, unless `any`.
     fn reach(&self, from: Vec3, way: Vec3, most: f32, any: bool) -> f32 {
+        self.stopped(from, way, most, if any { Stops::Both } else { Stops::Leaving })
+    }
+
+    fn stopped(&self, from: Vec3, way: Vec3, most: f32, stops: Stops) -> f32 {
         let (from, way) = (Vec3A::from(from), Vec3A::from(way));
         let (over, mut most) = (way.recip(), most);
         // The nearer half first, so that a hit there spares the other one. Halves are equal, so 64 are more than enough.
@@ -200,7 +219,12 @@ impl Walls {
                 let across = way.cross(*b);
                 let facing = a.dot(across);
                 // Below zero, the ray leaves through the side that is drawn.
-                if facing.abs() < 1e-12 || facing > 0.0 && !both && !any {
+                let drawn = match stops {
+                    Stops::Both => true,
+                    Stops::Leaving => facing < 0.0,
+                    Stops::Coming => facing > 0.0,
+                };
+                if facing.abs() < 1e-12 || !(drawn || *both) {
                     continue;
                 }
                 let from = from - *corner;
@@ -405,6 +429,10 @@ struct Hull {
     places: HashMap<IVec3, Reach>,
     wanted: HashSet<IVec3>,
     going: HashMap<IVec3, Task<Reach>>,
+    /// What an eye at each place where one was sees of the open.
+    outlooks: HashMap<IVec3, Outlook>,
+    looking: HashMap<IVec3, Task<Outlook>>,
+    looked_from: Option<IVec3>,
     /// Nobody aboard was asked for yet.
     new: bool,
 }
@@ -476,6 +504,7 @@ fn build(
             let solid = |paint: &&StandardMaterial| {
                 paint.alpha_mode == AlphaMode::Opaque
                     && paint.diffuse_transmission == 0.0
+                    && paint.specular_transmission == 0.0
                     && paint.cull_mode != Some(Face::Front)
             };
             let Some(paint) = paint.filter(solid) else { continue };
@@ -494,14 +523,28 @@ fn build(
     }
 }
 
-/// Works out the places where people stand by now.
-fn look_out(mut hulls: ResMut<Hulls>) {
+/// Works out the places where people stand by now, and the one where the eye is.
+pub(crate) fn look_out(mut hulls: ResMut<Hulls>) {
     let hulls = &mut *hulls;
     for hull in hulls.each.values_mut() {
         if let Some(walls) = hull.building.as_mut().and_then(|building| block_on(poll_once(building))) {
             (hull.walls, hull.building) = (Some(Arc::new(walls)), None);
         }
-        let Hull { walls: Some(walls), places, wanted, going, .. } = hull else { continue };
+        let Hull { walls: Some(walls), places, wanted, going, outlooks, looking, looked_from, .. } = hull else {
+            continue;
+        };
+        looking.retain(|place, task| {
+            let found = block_on(poll_once(task));
+            let done = found.is_some();
+            outlooks.extend(found.map(|outlook| (*place, outlook)));
+            !done
+        });
+        // Whoever moves fast leaves places behind before they are worked out.
+        if let Some(place) = looked_from.take().filter(|place| looking.len() < AHEAD && !looking.contains_key(place)) {
+            let walls = walls.clone();
+            let look = async move { Outlook::new(&walls, place) };
+            looking.insert(place, workers(&mut hulls.workers).spawn(look));
+        }
         going.retain(|place, task| {
             let found = block_on(poll_once(task));
             let done = found.is_some();
@@ -528,7 +571,8 @@ fn workers(now: &mut Option<TaskPool>) -> &TaskPool {
 impl Hull {
     fn new(walls: Option<Arc<Walls>>) -> Self {
         let (building, places, wanted, going) = default();
-        Self { walls, building, places, wanted, going, new: true }
+        let (outlooks, looking, looked_from) = default();
+        Self { walls, building, places, wanted, going, outlooks, looking, looked_from, new: true }
     }
 }
 
@@ -620,7 +664,7 @@ mod tests {
     use super::*;
 
     /// A closed room, 8 x 2.2 x 16 m, whose planks are drawn from both sides, with a hatch and a gun port in it.
-    fn room(hatch: f32, port: f32) -> Walls {
+    pub(super) fn room(hatch: f32, port: f32) -> Walls {
         let mut all = Vec::new();
         let mut plank = |at: Vec3, a: Vec3, b: Vec3| {
             let corners = [at, at + a, at + a + b, at + b];

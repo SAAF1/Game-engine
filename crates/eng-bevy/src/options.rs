@@ -4,7 +4,7 @@ use crate::{
     cinema::{Cinema, DrawnShare, LastSteps, OverheadLight},
     indoors::IndoorLight,
     look::Quality,
-    water::Newer,
+    water::{Newer, UnseenSea},
 };
 use clap::{Args, ValueEnum};
 use eng_sim::{Light, Scenario};
@@ -67,6 +67,9 @@ pub struct SceneOptions {
     /// Whether rooms are lit by what comes in, to compare
     #[arg(long, value_enum, default_value_t)]
     pub indoor_light: IndoorLight,
+    /// Whether the sea is left out while the camera is in a room from where nobody can see it, to compare
+    #[arg(long, value_enum, default_value_t)]
+    pub unseen_sea: UnseenSea,
     /// How many steps over the whole picture come after building it up, to compare
     #[arg(long, value_enum, default_value_t)]
     pub last_steps: LastSteps,

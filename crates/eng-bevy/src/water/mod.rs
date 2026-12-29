@@ -31,11 +31,12 @@ mod wake;
 mod wet;
 
 use crate::cinema::{Air, Rain, Rainy, falls_or_drips, rings};
-use crate::look::Look;
+use crate::look::{Look, Quality};
 use crate::play::Trails;
-use crate::scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet, to_render};
+use crate::scene::{CurrentFrame, LeftOut, Origin, SceneCamera, SceneData, SceneSet, Thing, place_things, to_render};
 use crate::smoke::{FLASHES, add_flashes};
 use crate::surface::HowWet;
+use crate::walls::{Hides, Hulls, look_out};
 
 use bevy::{
     asset::{AssetEventSystems, AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
@@ -89,6 +90,55 @@ pub struct WaterPlugin;
 /// Whether the camera is in the water that the picture shows. Only kept up to date while rain falls or drips.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct EyeInWater(pub bool);
+
+/// What happens to the open sea while the camera is in a room from where nobody can see it, see
+/// [`crate::walls::Hulls::shut_in`].
+#[derive(Resource, clap::ValueEnum, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UnseenSea {
+    /// It isn't drawn, once that is known.
+    #[default]
+    LeftOut,
+    /// The same, but the first picture waits until it is known. For those that are kept.
+    Waiting,
+    /// It is drawn behind the walls. To measure the difference.
+    Drawn,
+}
+
+/// Whether the open sea is left out of this picture.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SeaOutOfSight(pub bool);
+
+/// In the first so many pictures the sea is drawn anyway, so that its shaders are ready when it comes into sight.
+const SHADERS_READY: u32 = 60;
+
+/// Asks for this picture's camera, so nothing is late when it turns or walks out. Only in the interior of a ship, because
+/// elsewhere the sea itself can be in the room.
+fn look_for_sea(
+    (how, checks, work): (Res<UnseenSea>, Res<WaterChecks>, Res<SeaWork>),
+    (prepared, frame, origin): (Res<Prepared>, Res<CurrentFrame>, Res<Origin>),
+    cameras: Query<(&Transform, &Projection), With<SceneCamera>>,
+    ships: Query<(&Thing, &Hides, &Visibility), Without<LeftOut>>,
+    hulls: Option<ResMut<Hulls>>,
+    mut out: ResMut<SeaOutOfSight>,
+) {
+    let dry = !checks.ignore_hulls && work.without & SeaPiece::Hulls.bit() == 0;
+    let shut_in = match (cameras.single(), hulls) {
+        (Ok((eye, Projection::Perspective(lens))), Some(mut hulls)) if dry && *how != UnseenSea::Drawn => {
+            let at = eye.translation.as_dvec3() + origin.0;
+            let around = |(thing, hides, shown): (&Thing, _, &Visibility)| {
+                let Thing::Object(name) = thing else { return None };
+                let now = frame.0.objects.iter().find(|object| object.name == *name)?.value;
+                let within = prepared.hulls.iter().any(|(ship, _)| ship == name)
+                    && prepared.masks.get(name)?.contains(now.point_to_local(at).as_vec3());
+                (within && *shown != Visibility::Hidden)
+                    .then(|| (hides, to_render(now.position, &origin), now.rotation.as_quat()))
+            };
+            hulls.shut_in(ships.iter().filter_map(around), &(*eye).into(), lens, *how == UnseenSea::Waiting)
+        }
+        _ => false,
+    };
+    out.set_if_neq(SeaOutOfSight(shut_in));
+}
 
 /// Waves of the open sea don't reach over land, and there is no water inside ships.
 fn in_water(prepared: &Prepared, frame: &CurrentFrame, eye: DVec3) -> bool {
@@ -702,6 +752,8 @@ impl Plugin for WaterPlugin {
             .init_resource::<SeaWork>()
             .init_resource::<SeaDrawn>()
             .init_resource::<EyeInWater>()
+            .init_resource::<UnseenSea>()
+            .init_resource::<SeaOutOfSight>()
             .init_resource::<WaterMirror>()
             .init_resource::<Trails>()
             .add_plugins((
@@ -722,6 +774,15 @@ impl Plugin for WaterPlugin {
                     .after(film::Soak)
                     .after(splash::Throw)
                     .in_set(aboard_surface::Refreshed)
+                    .in_set(SceneSet::Draw)
+                    .run_if(resource_exists::<Prepared>),
+            )
+            .add_systems(
+                Update,
+                look_for_sea
+                    .after(place_things)
+                    .after(look_out)
+                    .before(update)
                     .in_set(SceneSet::Draw)
                     .run_if(resource_exists::<Prepared>),
             )
@@ -935,6 +996,8 @@ pub struct SeaDrawn(pub &'static str);
 struct Drawn {
     pictures: u32,
     since_start: u32,
+    /// Pictures with the sea in them, and the quality it had in them, which changes its shaders.
+    ready: (u32, Quality),
     /// The simulated time that the ripples were worked out for.
     ripples_at: Option<f64>,
 }
@@ -961,6 +1024,7 @@ fn update(
     ((rain, wet), rainy, mut eye_in_water): (Weather, Query<&Rainy>, ResMut<EyeInWater>),
     (checks, mirror, look): (Res<WaterChecks>, Res<WaterMirror>, Option<Res<Look>>),
     (keep_every_pixel, work, rays_first): (Res<KeepEveryPixel>, Res<SeaWork>, Res<RaysFirst>),
+    (unseen_sea, mut out_of_sight): (Res<UnseenSea>, ResMut<SeaOutOfSight>),
     camera: Query<(&Transform, &Projection, &Camera, Has<NormalPrepass>, &Msaa), CameraOnly>,
     (mut water, mut whole, mut unseen): (
         Query<Surface>,
@@ -1021,10 +1085,24 @@ fn update(
     if missed || work.added_up {
         kept.forget();
     }
+    let quality = look.map(|look| look.quality).unwrap_or_default();
+    if drawn.ready.1 != quality {
+        drawn.ready = (0, quality);
+    }
+    if early || (drawn.ready.0 < SHADERS_READY && *unseen_sea != UnseenSea::Waiting) {
+        out_of_sight.set_if_neq(SeaOutOfSight(false));
+    }
+    let out_of_sight = out_of_sight.0;
+    if out_of_sight {
+        // The next plan would build on one that never was.
+        kept.forget();
+    } else {
+        drawn.ready.0 = drawn.ready.0.saturating_add(1);
+    }
     // Rays and the mesh need different things from it, in the same buffers.
     let there = !missed && view_grid.is_for(terms.pixel > 0.0, cornered);
     view_grid.traced = terms.pixel > 0.0;
-    view_grid.worked_out = !windy || (work.frozen && there) || (work.added_up_per_pixel && meshed);
+    view_grid.worked_out = out_of_sight || !windy || (work.frozen && there) || (work.added_up_per_pixel && meshed);
     if !view_grid.worked_out {
         let lines = camera.physical_target_size().map_or(1080.0, |size| size.y as f32);
         view_grid.place = GridTerms::new(&view, &prepared.swell, &prepared.spacings, lines, work.fine_points);
@@ -1057,11 +1135,10 @@ fn update(
     }
     // From below the sea's middle level no mirror is drawn, and an old picture would be wrong.
     terms.show_mirror = (mirror.0 && view.eye.y > view.sea_level) as u32;
-    let quality = look.map(|look| look.quality).unwrap_or_default();
     if terms.shore.exists() && terms.pixel == 0.0 {
         terms.shore.curls = breaker::reach(quality);
     }
-    if terms.windy != 0 && quality == crate::look::Quality::Low {
+    if terms.windy != 0 && quality == Quality::Low {
         terms.windy = 1;
     }
     (terms.bursts, terms.bows) = (bursts.bursts, bursts.bows);
@@ -1108,7 +1185,7 @@ fn update(
     // At first also where no shore is in view, so that its shader is ready.
     let ashore = deep_shore && (shore_in_view || drawn.since_start < SPYGLASS_FIRST);
     for (entity, part, mut visibility, material) in &mut whole {
-        let shown = if part.ashore { ashore } else { from_depth };
+        let shown = !out_of_sight && if part.ashore { ashore } else { from_depth };
         visibility.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
         once.color[part.ashore as usize] = Some(entity);
         if shown && let Some(mut material) = materials.get_mut(&material.0) {
@@ -1137,8 +1214,9 @@ fn update(
             Some(square) => square.in_view(shore.low, view.sea_level, view.eye, shore.curls, &frustum),
             None => water.0 <= drawn_patches,
         };
+        let shown = shown && !out_of_sight;
         visibility.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
-        // All of them share one material.
+        // All of them share one material. Water on decks and drops read it too, so it goes on while nobody sees the sea.
         if water.0 == 0
             && let Some(mut material) = materials.get_mut(&material.0)
         {

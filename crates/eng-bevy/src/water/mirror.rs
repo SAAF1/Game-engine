@@ -4,7 +4,7 @@
 //! `bevy_metalfx` refuses to work when it finds two of those. It reuses the main view's lights, sky and
 //! shadow maps, so a mirrored ship is lit like the real one.
 
-use super::{MirrorImage, Prepared, WaterMirror};
+use super::{MirrorImage, Prepared, SeaOutOfSight, WaterMirror};
 use crate::{
     scene::{Origin, SceneCamera, SceneData, to_render},
     shaders::DumpShaders,
@@ -166,7 +166,7 @@ struct Seen {
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn extract(
     mut seen: ResMut<Seen>,
-    on: Extract<Res<WaterMirror>>,
+    (on, out_of_sight): (Extract<Res<WaterMirror>>, Extract<Res<SeaOutOfSight>>),
     image: Extract<Option<Res<MirrorImage>>>,
     prepared: Extract<Option<Res<Prepared>>>,
     origin: Extract<Res<Origin>>,
@@ -179,7 +179,7 @@ fn extract(
     let (Some(image), Some(prepared), Ok(eye)) = (image.as_ref(), prepared.as_ref(), camera.single()) else { return };
     seen.level = to_render(DVec3::ZERO, &origin).y;
     seen.wave_height = prepared.swell.height;
-    if !on.0 || eye.translation.y <= seen.level {
+    if !on.0 || out_of_sight.0 || eye.translation.y <= seen.level {
         return;
     }
     seen.image = Some(image.0.id());

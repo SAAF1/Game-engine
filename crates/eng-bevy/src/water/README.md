@@ -31,6 +31,7 @@ Draws the simulation's waves and keeps them out of ships. Everything comes from 
 | `water.wesl` | Moves the mesh, leaves out water inside hulls, then uses Bevy's own lighting, shadows and fog |
 | `tests.rs` | Gates 5 and 9, far water and gaps, measured from rendered pixels. About a minute on a cloud machine |
 
+- **Out of sight:** the sea isn't drawn while the camera is in a ship's interior and none of her planks leave a way out in the picture (`walls/outlook.rs`). Its waves go on for whatever else reads them. `--unseen-sea drawn` turns that off.
 - **Dry hulls:** every water pixel looks straight up, in the ship's own space, and counts the mask triangles that lead out minus those that lead in. Not zero means inside, also where parts of a mask overlap. The camera doesn't matter, so this also works from below deck.
 - **Masks** must be closed, or they are refused with an error in the log and water shows inside that ship. All parts must face the same way, normally outwards. If they don't, a warning is logged, because water shows where they overlap. Keep a mask slightly inside the outer planking.
 - **At most 8 ships are kept dry**, those in view first, then the nearest. More than 8 in view gives one warning.

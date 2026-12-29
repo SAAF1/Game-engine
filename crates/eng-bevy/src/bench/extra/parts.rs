@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     bench::Part,
-    water::{Newer, SeaPiece},
+    water::{Newer, SeaPiece, UnseenSea},
 };
 
 /// The people's detail levels as they were before there was one for the middle distance. That one is never seen.
@@ -312,6 +312,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without banks of fog", |change| change.without.fog = true),
             ("without shadows of clouds", |change| change.without.cloud_shadows = true),
             ("without the sea", |change| change.without_sea = true),
+            ("with the hidden sea drawn", |change| change.unseen_sea = UnseenSea::Drawn),
             ("without lamps", |change| change.without.lamps = true),
             ("without loose water", |change| change.loose = without_passes(6)),
             ("larger boxes to find the room in", |change| change.larger_boxes = 2.0),

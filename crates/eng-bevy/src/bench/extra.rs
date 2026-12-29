@@ -21,7 +21,7 @@ use crate::{
     smoke::SmokeWork,
     stats::{JOBS, MainThread, RENDER_STAGES, RenderThread, STAGES},
     surface::{PlacesSeen, RoomWork, SurfaceNoise, WetPlaces},
-    water::{KeepEveryPixel, Loose, LooseWater, NoSplashes, Overlay, SeaWork, WaterMirror, WholeCards},
+    water::{KeepEveryPixel, Loose, LooseWater, NoSplashes, Overlay, SeaWork, UnseenSea, WaterMirror, WholeCards},
 };
 use bevy::platform::collections::HashSet;
 use bevy::{
@@ -70,6 +70,7 @@ struct Change {
     /// `None` leaves it as the program was started.
     mirror: Option<bool>,
     without_sea: bool,
+    unseen_sea: UnseenSea,
     /// `None` leaves it as the program was started.
     loose: Option<LooseWater>,
     without_splashes: bool,
@@ -151,6 +152,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         shaded_at_once: false,
         mirror: None,
         without_sea: false,
+        unseen_sea: UnseenSea::LeftOut,
         loose: None,
         without_splashes: false,
         whole_cards: false,
@@ -436,6 +438,7 @@ impl Plugin for ExtraPlugin {
         // A scene without a sea never loads these, but they can be switched all the same.
         app.init_resource::<KeepEveryPixel>()
             .init_resource::<SeaWork>()
+            .init_resource::<UnseenSea>()
             .init_resource::<WaterMirror>()
             .init_resource::<LooseWater>()
             .init_resource::<NoSplashes>()
@@ -499,6 +502,7 @@ fn switch(
         mut rooms,
         mut room_work,
         mut boxes,
+        mut unseen_sea,
     ): (
         ResMut<OtherLimits>,
         ResMut<WithoutMaps>,
@@ -509,6 +513,7 @@ fn switch(
         ResMut<IndoorLight>,
         ResMut<RoomWork>,
         ResMut<LargerBoxes>,
+        ResMut<UnseenSea>,
     ),
     (mut less, mut skip, mut crowd, mut bones, mut join): (
         ResMut<LessInShadows>,
@@ -539,6 +544,7 @@ fn switch(
     water.set_if_neq(KeepEveryPixel(change.sea_keeps_pixels));
     // Without the sea nobody asks where its waves are, so they aren't worked out either. Nor what mirrors in it, below.
     work.set_if_neq(SeaWork { frozen: change.sea.frozen || change.without_sea, ..change.sea });
+    unseen_sea.set_if_neq(change.unseen_sea);
     noise.set_if_neq(change.surface_noise);
     share.set_if_neq(DrawnShare(change.share));
     coarsest.set_if_neq(WithoutCoarsest(change.without_coarsest));
@@ -1370,6 +1376,7 @@ mod tests {
                     change.shaded_at_once,
                     change.mirror != first.mirror,
                     change.without_sea,
+                    change.unseen_sea != first.unseen_sea,
                     change.loose != first.loose,
                     change.without_splashes,
                     change.whole_cards,

@@ -83,6 +83,7 @@ impl Snapshot {
             no_card_clusters: false,
             overhead: OverheadLight::default(),
             indoor_light: default(),
+            unseen_sea: default(),
             last_steps: default(),
         }
     }

@@ -15,7 +15,7 @@ use crate::{
     sort_lamps,
     stats::{LastStats, Stats},
     surface::Wetness,
-    water::{LooseWater, Newer, SeaWork, WaterMirror},
+    water::{LooseWater, Newer, SeaWork, UnseenSea, WaterMirror},
 };
 use bevy::{
     app::ScheduleRunnerPlugin,
@@ -73,6 +73,7 @@ pub struct CaptureSettings {
     pub no_card_clusters: bool,
     pub overhead: OverheadLight,
     pub indoor_light: IndoorLight,
+    pub unseen_sea: UnseenSea,
     pub last_steps: LastSteps,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
     pub camera: Option<String>,
@@ -108,6 +109,7 @@ impl Default for CaptureSettings {
             no_card_clusters: false,
             overhead: OverheadLight::default(),
             indoor_light: IndoorLight::default(),
+            unseen_sea: UnseenSea::default(),
             last_steps: LastSteps::default(),
             camera: None,
             allow_stand_ins: false,
@@ -375,6 +377,10 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         .insert_resource(match settings.indoor_light {
             IndoorLight::Off => IndoorLight::Off,
             _ => IndoorLight::Waiting,
+        })
+        .insert_resource(match settings.unseen_sea {
+            UnseenSea::Drawn => UnseenSea::Drawn,
+            _ => UnseenSea::Waiting,
         })
         .insert_resource(settings.last_steps)
         .insert_resource(SeaWork { rays: settings.sea_rays, coarse_shore: settings.coarse_shore, ..default() })
