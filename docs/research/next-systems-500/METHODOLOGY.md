@@ -8,7 +8,7 @@ This document defines the strict design bar, engine-generality rules, honest evi
 
 ## 1. Core Design Philosophy ("80–90% of AAA Believability for 10% of the Cost")
 
-Unlike [`docs/research/efficiency-500/`](../efficiency-500/README.md) — which optimized already-coded rendering and simulation loops — the systems here are **mostly unbuilt or early-stage**. Designing them right *before* code is written avoids massive rewrites (such as parked PR #100 animation) and unlocks 10×–100× efficiency from Day 1.
+Unlike Round 1 (`docs/research/efficiency-500/`, [PR #155](https://github.com/SAAF1/Game-engine/pull/155)) — which optimized already-coded rendering and simulation loops — the systems here are **mostly unbuilt or early-stage**. Designing them right *before* code is written avoids massive rewrites (such as parked PR #100 animation) and unlocks 10×–100× efficiency from Day 1.
 
 Every surviving idea (`M001`–`M500`) obeys **`ENGINE-PLAN.md`** and **`LATER.md`**:
 
