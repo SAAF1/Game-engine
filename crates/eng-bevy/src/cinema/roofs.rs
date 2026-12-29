@@ -5,6 +5,7 @@ use super::drips;
 use crate::{models::Model, scene::Thing, surface::SurfaceMaterial};
 use bevy::{
     asset::RenderAssetUsages,
+    ecs::entity::EntityIndexMap,
     mesh::VertexAttributeValues,
     prelude::*,
     render::render_resource::{
@@ -152,13 +153,14 @@ type Part<'a> = (
     Option<&'a MeshMaterial3d<SurfaceMaterial>>,
 );
 
-/// Each object once, as soon as its model is there.
+/// Each object once, as soon as its model is there. One without a model is made of plain shapes, right below it.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn measure(
     mut commands: Commands,
     things: Query<(Entity, &Thing, &GlobalTransform), Without<Measured>>,
     every: Query<(), With<Thing>>,
     models: Query<(&Model, &ChildOf)>,
+    shapes: Query<(Entity, &ChildOf), Added<Mesh3d>>,
     parts: Query<Part>,
     meshes: Res<Assets<Mesh>>,
     plain: Res<Assets<StandardMaterial>>,
@@ -169,13 +171,21 @@ pub(super) fn measure(
     let old = roofs.all.len();
     roofs.all.retain(|roof| every.contains(roof.of));
     let mut changed = roofs.all.len() != old;
+    let mut whole: EntityIndexMap<Vec<Entity>> = default();
     for (model, above) in &models {
-        let Ok((thing, Thing::Object(_), at)) = things.get(above.parent()) else { continue };
-        let Some(finest) = model.finest() else { continue };
+        if let Some(finest) = model.finest().filter(|_| things.contains(above.parent())) {
+            whole.insert(above.parent(), finest.collect());
+        }
+    }
+    for (shape, above) in shapes.iter().filter(|(_, above)| things.contains(above.parent())) {
+        whole.entry(above.parent()).or_default().push(shape);
+    }
+    for (thing, finest) in whole {
+        let Ok((thing, Thing::Object(_), at)) = things.get(thing) else { continue };
         let into = at.affine().inverse();
         // A sail may be cut into several meshes, and the cut is no foot. So all cloth is looked at together.
         let (mut triangles, mut sheets, mut edges) = (Vec::new(), Vec::new(), Vec::new());
-        for (mesh, at, material, surface) in finest.filter_map(|part| parts.get(part).ok()) {
+        for (mesh, at, material, surface) in finest.into_iter().filter_map(|part| parts.get(part).ok()) {
             let material = match (material, surface, &surfaces) {
                 (Some(material), ..) => plain.get(&material.0),
                 (None, Some(surface), Some(surfaces)) => surfaces.get(&surface.0).map(|surface| &surface.base),

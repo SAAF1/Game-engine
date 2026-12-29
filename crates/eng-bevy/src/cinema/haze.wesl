@@ -235,17 +235,19 @@ fn over_sky(in: FullscreenVertexOutput) -> vec4<f32> {
         return vec4(0.0, 0.0, 0.0, -1.0);
     }
     let low_sky = horizon(away);
-    // A photographed sky keeps its sun when a shadow drifts over the eye. The cloud that throws it hangs right there.
-    if terms.clouds.z < 1.5 {
+    let front = with_mist(low_sky, covered, through, low_sky, sunlit_air(away * 20000.0, in.position.xy));
+    var behind = low_clouds(away, low_sky);
+    // A sky keeps its sun when a shadow drifts over the eye. The cloud that throws it hangs right there. It only takes light
+    // away: where the sky's own clouds hide the sun already, there is nothing to cover.
+    if beside_sun(away) {
         let aside = acos(clamp(dot(away, terms.air.sun), -1.0, 1.0));
         let hidden = 1.0 - cloud_light(view.world_position, terms.air.sun, terms.clouds);
-        let covers = hidden * exp(-aside * aside / (VEIL * VEIL));
-        if covers > max(covered, 0.004) {
-            return vec4(1.6 * low_sky, covers);
-        }
+        let weights = vec3(0.2126, 0.7152, 0.0722);
+        let shows = dot(moving_sky(away), weights) / max(dot(1.6 * low_sky, weights), 1e-6);
+        let covers = hidden * exp(-aside * aside / (VEIL * VEIL)) * smoothstep(1.0, 2.0, shows);
+        behind = mix(behind, vec4(1.6 * low_sky, 1.0), covers);
     }
-    let front = with_mist(low_sky, covered, through, low_sky, sunlit_air(away * 20000.0, in.position.xy));
-    let behind = low_clouds(away, low_sky) * (1.0 - front.a);
+    behind *= 1.0 - front.a;
     let all = front.a + behind.a;
     return vec4((front.rgb * front.a + behind.rgb) / max(all, 1e-6), all);
 }

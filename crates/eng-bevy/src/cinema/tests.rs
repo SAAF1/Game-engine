@@ -500,6 +500,19 @@ fn no_rain_falls_under_a_roof() {
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn plain_shapes_keep_rain_off_too() {
+    let (mut app, target) = under(Light::Overcast, |choice| choice.rain = 0.7, Quality::Medium, |_| {});
+    card(&mut app, 9.0, 40.0, Color::BLACK, AlphaMode::Opaque);
+    let board = app.world_mut().resource_mut::<Assets<Mesh>>().add(Cuboid::new(40.0, 0.2, 40.0));
+    app.world_mut()
+        .spawn((Thing::Object("roof".into()), Transform::from_xyz(0.0, 50.0, 0.0), Visibility::default()))
+        .with_child((Mesh3d(board), Transform::from_xyz(0.0, 10.0, 0.0)));
+    let brightest = view(&mut app, &target, Vec3::NEG_Z).iter().map(|pixel| pixel[1]).fold(0.0, f32::max);
+    assert!(brightest < 0.002, "it rains through a roof made of a plain shape: {brightest}");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn roofs_keep_light_off_without_rain_too() {
     // The eye is 50 m up. Under a deck, shadow maps take over from roofs.
     let maps = |roof: f32| {

@@ -41,6 +41,9 @@ pub struct Channel {
 
 /// Seconds after which a strike is over.
 pub const LASTS: f64 = 0.9;
+/// Seconds from one strike to the next at the least. So two never flicker as one, and there are at most three flashes in any
+/// second: more are bad for people who are sensitive to flicker.
+const APART: f64 = 1.2;
 /// Of ten strikes, so many reach the ground. In nature it is about a quarter.
 const TO_GROUND: f64 = 0.4;
 /// Halvings of the way down: pieces of about 1/128 of it.
@@ -52,7 +55,7 @@ impl Storm {
     /// All that can still be seen at `time`, the latest last.
     pub fn strikes(&self, time: f64) -> impl Iterator<Item = Strike> {
         // One in each slot of time, anywhere in it. So they come in no rhythm and yet never all at once.
-        let slot = 60.0 / self.per_minute.max(1e-6);
+        let slot = (60.0 / self.per_minute.max(1e-6)).max(APART);
         let first = ((time - LASTS) / slot).floor() as i64;
         let last = (time / slot).floor() as i64;
         let storm = *self;
@@ -69,7 +72,7 @@ impl Storm {
         let [near, far] = [self.nearest, self.farthest].map(|far| far * far);
         let far = (near + (far - near) * unit(seed, 2)).sqrt();
         Strike {
-            time: (n as f64 + unit(seed, 0)) * slot,
+            time: n as f64 * slot + unit(seed, 0) * (slot - APART),
             place: DVec2::new(libm::cos(turn), libm::sin(turn)) * far,
             height: self.height,
             to_ground: unit(seed, 3) < TO_GROUND,
@@ -86,7 +89,8 @@ impl Strike {
         if !(0.0..LASTS).contains(&since) {
             return 0.0;
         }
-        let strokes = 2 + (unit(self.seed, 10) * 4.0) as u64;
+        // No more than three, see `APART`.
+        let strokes = 2 + (unit(self.seed, 10) * 2.0) as u64;
         let mut at = 0.0;
         let mut light = 0.0;
         for n in 0..strokes {
@@ -185,8 +189,21 @@ mod tests {
             let light: Vec<f64> = (0..200).map(|i| strike.light(strike.time + f64::from(i) * 0.005)).collect();
             assert!(light[0] > 0.9 && light.iter().all(|light| (0.0..=1.2).contains(light)));
             let again = light.windows(2).filter(|pair| pair[1] > pair[0] + 0.05).count();
-            assert!((1..=5).contains(&again), "{again} strokes after the first");
+            assert!((1..=2).contains(&again), "{again} strokes after the first");
             assert!(light[170] < 0.01 && light[199] == 0.0);
+        }
+    }
+
+    /// At most three flashes in any second.
+    #[test]
+    fn it_never_flickers_too_fast() {
+        for per_minute in [10.0, 30.0, 60.0] {
+            let storm = Storm { per_minute, ..STORM };
+            let light =
+                |i: u32| storm.strikes(f64::from(i) * 0.005).map(|strike| strike.light(f64::from(i) * 0.005)).sum();
+            let light: Vec<f64> = (0..200 * 600).map(light).collect();
+            let flashes: Vec<usize> = (1..light.len()).filter(|i| light[*i] > light[*i - 1] + 0.05).collect();
+            assert!(flashes.windows(4).all(|four| four[3] - four[0] >= 200), "{per_minute} a minute");
         }
     }
 
