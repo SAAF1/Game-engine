@@ -2128,3 +2128,15 @@ Lamps' shadows half as fine saves nothing here. "Choosing what to draw, shadows"
 Don't trust the end of part 1 and of part 2: "without corner shading" (12.70 / 31.98 in the hold, 17.12 card on deck; 2.42 and 0.97 in job 101) and "without shadows" in the hold (frame 41.80, more than a whole picture takes). The "everything" beside them must have been slow: its highest was 98.44 ms in part 1, and part 2 ended at 40.53 / 44.6 after beginning at 31.92 / 31.1. The lines measured once near the end (rain, half as fine in the hold) may suffer from it too. From 12:04:42 to the end a program named grep, whose I don't know, showed about 100 % of a core in many of the looks every 2 s; the same from 10:03:45 in job 101. Whether that is the cause, I don't know.
 
 No "isn't tight" warning is in the logs of these 4 parts.
+
+hold-smoke (940490e0): both shots done, 60 and 4 pictures. Your question: does smoke, fog or light get in other than through the hatch? What the Mac's agent sees in stills and measured, not the owner's opinion. Picture hold-smoke-seen-notes.jpg: above, the right half of the hold from 16 s on, every 0.5 s (gamma 1.6); below, the rail on deck at night (gamma 1.5).
+
+LIGHT: yes, it seems so. "ship isn't tight" is in the log of both shots, with the same 4 cracks: (-3.4, 1.7, -6.1) 2729 rays; (3.1, 1.7, -7.2) 2570; (-4.0, 0.2, -2.0) 1880; (-3.3, 1.7, 4.8) 1499. (Correction to job 102's note: only the logs of its 4 measuring parts have no such warning.)
+- The orange on the right wall comes twice: from the first picture (5.0 s) to about 6 s, and again from about 15 to 18 s. No gun fires between 8.05 and 21 s, so it isn't the guns. My guess, not checked: the low sun through those cracks each time the ship rolls that way.
+
+SMOKE: none that I can tell in the first 10 s, while and after the ten guns fire (5.0 to 8.05 s).
+FOG OR HAZE: from about 17 s on a brown haze lies over the right wall, strongest near 18.5 s, and still there at the end (19.75 s). It hides the planks in the upper half of the wall and ends below in a nearly level, rather sharp line. The left wall and the far end grow brighter slowly over the same time. Whether that is fog, smoke or lit dust, I can't tell from pictures. It doesn't look as if it came in by the hatch.
+
+ALSO
+- Deck at night: the lamplight on the right rail stops at a hard upright line beside the third gun. Left of it the planks are reddish brown, right of it nearly black. It moves only a little between the 4 pictures. I don't know whether it is new.
+- Still there: level streaks of rain far into the hold, hard-edged wet streaks on the floor.
