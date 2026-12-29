@@ -1275,6 +1275,10 @@ mod tests {
                     dry_corners,
                     sparing_haze,
                     beams,
+                    fog,
+                    cloud_shadows,
+                    moving_sky,
+                    lamps,
                     finish,
                 } = change.without;
                 let switches = [
@@ -1295,6 +1299,10 @@ mod tests {
                     dry_corners,
                     sparing_haze,
                     beams,
+                    fog,
+                    cloud_shadows,
+                    moving_sky,
+                    lamps,
                     finish,
                     change.people.is_some(),
                     change.without_coarsest != first.without_coarsest,
