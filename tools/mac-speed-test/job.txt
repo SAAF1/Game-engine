@@ -1,7 +1,10 @@
-job 97-room-light
-commit bf896ada0736a176cda1c3dc10a64a9f66898b63
-note Job 96 again: at every start it was chance whether our shaders or Bevy's own were used, and the owner's photo shows Bevy's, with wrong colors. The same four parts, now always with ours.
-scenarios/dark_room.scenario.ron --camera lit --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test rooms
-scenarios/dark_room.scenario.ron --camera dark --from 10.5 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test rooms
-scenarios/dark_room.scenario.ron --camera dark --quality medium --mirror --size 2560x1440 --seconds 25 --pace
-scenarios/dark_room.scenario.ron --camera dark --quality medium --mirror --size 2560x1440 --seconds 25 --pace --indoor-light off
+job 98-air
+commit d6ce86e8ed0707e4a12d0b6715f37dceca616661
+note One build, seven parts, please in one go, with the charger in. Everything that is new since job 94, all at once in one scene: a ship in a storm at sunset with sunbeams, dust, fog, rain, shadows of clouds, a moving sky, lamps, guns and loose water, and light in her hold that has to keep up while she rolls. Parts 1 and 2 leave out one thing at a time, seen from the hold and from the deck. Parts 3 to 5 are windows with their stutters: the hold, the same without light for rooms, and the whole ship from outside. Part 6 is what smoke costs and part 7 what loose water costs, again, because the first time it was chance whether our shaders or Bevy's were used.
+scenarios/air.scenario.ron --camera below --from 8 --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test air
+scenarios/air.scenario.ron --camera deck --from 8 --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test air
+scenarios/air.scenario.ron --camera below --quality medium --mirror --size 2560x1440 --seconds 25 --pace
+scenarios/air.scenario.ron --camera below --quality medium --mirror --size 2560x1440 --seconds 25 --pace --indoor-light off
+scenarios/air.scenario.ron --camera beside --quality medium --mirror --size 2560x1440 --seconds 25 --pace
+scenarios/battle_guns.scenario.ron --from 62 --camera deck --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test smoke
+scenarios/storm_loose.scenario.ron --from 66 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test i

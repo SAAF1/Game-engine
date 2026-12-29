@@ -110,7 +110,7 @@ impl Night {
     /// The whole sky, with the moon in the middle at `elevation` in radians, and `clouds` before it.
     pub fn scan(&self, elevation: f32, clouds: Option<&Painted>) -> Scan {
         let moon = sun_way(elevation);
-        let painter = clouds.map(|clouds| Painter::new(clouds, moon));
+        let painter = clouds.map(|clouds| Painter::new(clouds, moon, &[moon]));
         let mut pixels = paint(WIDTH, |way, _| self.color(way, moon));
         self.add_stars(&mut pixels, moon);
         if let Some(painter) = painter {

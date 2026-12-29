@@ -49,6 +49,8 @@ const DUST_SWALLOWS: f32 = 0.444e-3;
 const SEA: Vec3 = Vec3::new(0.06, 0.07, 0.08);
 /// What a metre in the middle of a cloud scatters.
 const DENSE: f32 = 0.045;
+/// Kilometres up to thin high clouds.
+const WISPS_UP: f32 = 8.0;
 /// Shortest step through a cloud, metres.
 const STEP: f32 = 16.0;
 
@@ -166,6 +168,7 @@ impl Block {
 }
 
 /// A picture of numbers, read between its dots.
+#[derive(Clone)]
 struct Table {
     wide: usize,
     high: usize,
@@ -201,10 +204,11 @@ fn horizon(from: f32) -> f32 {
     -(1.0 - GROUND * GROUND / (from * from)).max(0.0).sqrt()
 }
 
-struct Air {
+#[derive(Clone)]
+pub(crate) struct Air {
     dust: f32,
     /// Toward the sun.
-    sun: Vec3,
+    pub sun: Vec3,
     /// What is left of light that came from outside the air.
     left: Table,
     /// Light that was scattered more than once.
@@ -212,7 +216,7 @@ struct Air {
 }
 
 impl Air {
-    fn new(dust: f32, sun: Vec3) -> Self {
+    pub fn new(dust: f32, sun: Vec3) -> Self {
         let mut air =
             Self { dust, sun, left: Table::new(2, 2, |_, _| Vec3::ONE), wandered: Table::new(2, 2, |_, _| Vec3::ZERO) };
         air.left = Table::new(256, 64, |x, y| {
@@ -248,6 +252,34 @@ impl Air {
         let x = ((up - low) / (1.0 - low)).clamp(0.0, 1.0).sqrt();
         let y = ((from - GROUND) / (SPACE - GROUND)).clamp(0.0, 1.0).sqrt();
         self.left.at(x, y) * smoothstep(low - 0.0047, low + 0.0047, up)
+    }
+
+    /// What lights clouds: the sun as it is up there, the sky above, and what comes from the sides and below.
+    pub(crate) fn on_clouds(&self, like: &Painted) -> (Vec3, Vec3, Vec3) {
+        let there = GROUND + (like.base + 0.6 * like.tall) / 1000.0;
+        let mut above = Vec3::ZERO;
+        for i in 0..256 {
+            let (turn, up) = (2.0 * PI * ((i / 16) as f32 + 0.5) / 16.0, ((i % 16) as f32 + 0.5) / 16.0);
+            let flat = (1.0 - up * up).sqrt();
+            let way = Vec3::new(turn.cos() * flat, up, turn.sin() * flat);
+            above += self.between(Vec3::Y * there, way, f32::MAX, 16).0 * 2.0 * PI / 256.0;
+        }
+        let sea = self.sun_on_sea() * self.sun.y.max(0.0) + above;
+        (self.sun_at(there, self.sun.y), above, sea * SEA + above * 0.35)
+    }
+
+    pub(crate) fn sun_on_sea(&self) -> Vec3 {
+        self.sun_at(GROUND + 0.001, self.sun.y)
+    }
+
+    /// Where thin high clouds are.
+    pub(crate) fn sun_on_wisps(&self) -> Vec3 {
+        self.sun_at(GROUND + WISPS_UP, self.sun.y)
+    }
+
+    /// The same air under another sun.
+    pub(crate) fn under(&self, sun: Vec3) -> Self {
+        Self { sun, ..self.clone() }
     }
 
     fn wander(&self, sun_up: f32, from: f32) -> Vec3 {
@@ -290,12 +322,18 @@ impl Air {
     /// What the first `far` kilometres send to the eye, and what they leave of the light from behind. A 1 is the sun's
     /// light outside the air. `from` is where the eye is, seen from the middle of the earth.
     fn between(&self, from: Vec3, way: Vec3, far: f32, steps: usize) -> (Vec3, Vec3) {
+        let (air, dust, left) = self.apart(from, way, far, steps);
+        (air + dust * dust_ahead(way.dot(self.sun)), left)
+    }
+
+    /// The same, but what dust sends straight on comes second, and still has to be multiplied by [`dust_ahead`]. Without
+    /// that glow around the sun, the light changes little from one direction to the next.
+    pub(crate) fn apart(&self, from: Vec3, way: Vec3, far: f32, steps: usize) -> (Vec3, Vec3, Vec3) {
         let high = from.length();
         let far = far.min(way_out(high, from.dot(way) / high, SPACE));
         let c = way.dot(self.sun);
         let clean_ahead = 3.0 / (16.0 * PI) * (1.0 + c * c);
-        let dust_ahead = mix(ahead(c, 0.8), ahead(c, 0.5), 0.25);
-        let (mut light, mut left, mut was) = (Vec3::ZERO, Vec3::ONE, 0.0);
+        let (mut light, mut glow, mut left, mut was) = (Vec3::ZERO, Vec3::ZERO, Vec3::ONE, 0.0);
         for i in 0..steps {
             // Shorter steps near the eye.
             let to = far * ((i + 1) as f32 / steps as f32).powi(2);
@@ -308,13 +346,24 @@ impl Air {
             let passes = (-swallows * step).exp();
             let up = at.dot(self.sun) / high;
             let wandered = self.wandered.at(0.5 + 0.5 * up, (high - GROUND) / (SPACE - GROUND));
-            let sends = self.sun_at(high, up) * (AIR * clean * clean_ahead + dust * dust_ahead)
-                + wandered * (AIR * clean + dust);
-            light += left * sends * (Vec3::ONE - passes) / swallows;
+            let sun = self.sun_at(high, up);
+            let share = left * (Vec3::ONE - passes) / swallows;
+            light += share * (sun * AIR * clean * clean_ahead + wandered * (AIR * clean + dust));
+            glow += share * sun * dust;
             left *= passes;
         }
-        (light, left)
+        (light, glow, left)
     }
+}
+
+/// How much of its light dust sends in a direction whose cosine to the old one is `c`.
+pub(crate) fn dust_ahead(c: f32) -> f32 {
+    mix(ahead(c, 0.8), ahead(c, 0.5), 0.25)
+}
+
+/// The same for the ice of thin high clouds, brightened by what gets through on a second try.
+pub(crate) fn ice_ahead(c: f32) -> f32 {
+    mix(ahead(c, 0.75), ahead(c, 0.0), 0.45) * 1.6
 }
 
 /// So much noise is exceeded in none of the area, a tenth of it, and so on, as in `crates/eng-env/src/clouds.rs`.
@@ -323,16 +372,33 @@ const THICKER: [f32; 11] = [0.949, 0.695, 0.635, 0.588, 0.546, 0.506, 0.466, 0.4
 /// A sky that is ready to be looked at.
 pub(crate) struct Painter {
     like: Painted,
-    air: Air,
+    pub air: Air,
     shape: Block,
     detail: Block,
     thinnest: f32,
     /// How far the heaped clouds were moved along x and z, metres.
     shift: Vec2,
     /// What lights the clouds: the sun as it is up there, the sky above, and what comes from the sides and below.
-    sunlight: Vec3,
-    above: Vec3,
-    beside: Vec3,
+    pub sunlight: Vec3,
+    pub above: Vec3,
+    pub beside: Vec3,
+}
+
+/// The most suns that can be asked for at once.
+pub(crate) const SUNS: usize = 18;
+
+/// Heaped clouds in one direction. Every number still has to be multiplied by the light it is a share of.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Heaped {
+    /// What they send on of each sun's light.
+    pub suns: [f32; SUNS],
+    /// The same for the light from above, and from the sides and below.
+    pub above: f32,
+    pub beside: f32,
+    /// The share of what lies behind that still shows.
+    pub through: f32,
+    /// Metres.
+    pub far: f32,
 }
 
 /// What clouds do to one direction.
@@ -345,7 +411,8 @@ pub(crate) struct Seen {
 }
 
 impl Painter {
-    pub fn new(like: &Painted, sun: Vec3) -> Self {
+    /// No cloud hangs before anything in `bare`.
+    pub fn new(like: &Painted, sun: Vec3, bare: &[Vec3]) -> Self {
         let air = Air::new(like.dust, sun);
         let shape = Block::new(128, |at| {
             let (mut sum, mut share, mut n) = (0.0, 1.0, 4);
@@ -361,21 +428,12 @@ impl Painter {
         });
         let detail = Block::new(64, |at| heaps(at, 4, 500));
 
-        let there = GROUND + (like.base + 0.6 * like.tall) / 1000.0;
-        let mut above = Vec3::ZERO;
-        for i in 0..256 {
-            let (turn, up) = (2.0 * PI * ((i / 16) as f32 + 0.5) / 16.0, ((i % 16) as f32 + 0.5) / 16.0);
-            let flat = (1.0 - up * up).sqrt();
-            let way = Vec3::new(turn.cos() * flat, up, turn.sin() * flat);
-            above += air.between(Vec3::Y * there, way, f32::MAX, 16).0 * 2.0 * PI / 256.0;
-        }
-        let sea = air.sun_at(GROUND + 0.001, sun.y) * sun.y.max(0.0) + above;
         let i = ((like.cover * 10.0) as usize).min(9);
         let thinnest = mix(THICKER[i], THICKER[i + 1], like.cover * 10.0 - i as f32);
-        let (sunlight, beside) = (air.sun_at(there, sun.y), sea * SEA + above * 0.35);
+        let (sunlight, above, beside) = air.on_clouds(like);
         let shift = Vec2::ZERO;
         let mut painter = Self { like: like.clone(), air, shape, detail, thinnest, shift, sunlight, above, beside };
-        painter.place_clouds();
+        painter.place_clouds(bare);
         painter
     }
 
@@ -472,23 +530,22 @@ impl Painter {
         sum * DENSE
     }
 
-    /// The heaped clouds in one direction: their light, what they let through, and how many metres away they are.
-    fn heaped(&self, way: Vec3, jitter: f32) -> (Vec3, f32, f32) {
+    /// The heaped clouds in one direction, lit by each of `suns`.
+    pub fn heaped(&self, way: Vec3, jitter: f32, suns: &[Vec3]) -> Heaped {
         let like = &self.like;
         let eye = Vec3::Y * 5.0;
         let from = GROUND * 1000.0 + eye.y;
         let start = way_out(from, way.y, GROUND * 1000.0 + like.base);
         let end = way_out(from, way.y, GROUND * 1000.0 + like.base + like.tall).min(start + 26_000.0);
-        let (mut light, mut through, mut far) = (Vec3::ZERO, 1.0, 0.0);
+        let mut seen = Heaped { through: 1.0, ..Default::default() };
         if start > 90_000.0 {
-            return (light, through, far);
+            return seen;
         }
         let step = ((end - start) / 128.0).min(STEP + start * 0.004).max(STEP);
         let is_cloud = |along: f32| {
             let at = eye + way * along;
             self.cloud(at, height(at), false) > 0.0
         };
-        let c = way.dot(self.air.sun);
         let (mut along, mut inside, mut empty) = (start + step * jitter, false, 0);
         for _ in 0..400 {
             if along >= end {
@@ -519,34 +576,57 @@ impl Painter {
             }
             empty = 0;
             let swallows = cloud * DENSE;
-            // Light that lost its way a few times still gets through: ever weaker, wider and deeper.
-            let hidden = self.hidden(at, self.air.sun);
-            let (mut sun, mut share, mut depth, mut narrow) = (0.0, 1.0, 1.0, 1.0);
-            for _ in 0..5 {
-                sun += share * mix(ahead(c, 0.82 * narrow), ahead(c, -0.25 * narrow), 0.32) * f32::exp(-hidden * depth);
-                share *= 0.55;
-                depth *= 0.36;
-                narrow *= 0.55;
-            }
             // Creases where little has gathered are dark, and so is a belly with much cloud above it.
             let edge = 1.0 - (-swallows * 90.0).exp() * 0.55;
             let above = self.cloud(at + Vec3::Y * 120.0, high + 120.0, false);
             let open = ((-above * DENSE * 130.0).exp() * 0.55 + 0.45)
                 * mix(0.3, 1.1, 1.0 / (1.0 + 0.07 * self.hidden(at, Vec3::Y)));
             let up = ((high - like.base) / like.tall).clamp(0.0, 1.0);
-            let around = self.above * (0.35 + 0.65 * up) + self.beside * (0.5 * (1.0 - up));
             let passes = (-swallows * step).exp();
-            let share = through * (1.0 - passes);
-            light += (self.sunlight * (sun * edge) + around * (open * 1.5 / (4.0 * PI))) * share;
-            far += share * along;
-            through *= passes;
-            if through < 0.01 {
-                through = 0.0;
+            let here = seen.through * (1.0 - passes);
+            for (sum, sun) in seen.suns.iter_mut().zip(suns) {
+                *sum += here * edge * self.sent_on(at, way.dot(*sun), *sun);
+            }
+            let open = here * open * 1.5 / (4.0 * PI);
+            seen.above += open * (0.35 + 0.65 * up);
+            seen.beside += open * 0.5 * (1.0 - up);
+            seen.far += here * along;
+            seen.through *= passes;
+            if seen.through < 0.01 {
+                seen.through = 0.0;
                 break;
             }
             along += step;
         }
-        (light, through, far / (1.0 - through).max(1e-4))
+        seen.far /= (1.0 - seen.through).max(1e-4);
+        seen
+    }
+
+    /// The share of a sun's light that a place in a cloud sends to the eye. `c` is the cosine between the two ways.
+    fn sent_on(&self, at: Vec3, c: f32, sun: Vec3) -> f32 {
+        // Light that lost its way a few times still gets through: ever weaker, wider and deeper.
+        let hidden = self.hidden(at, sun);
+        let (mut sum, mut share, mut depth, mut narrow) = (0.0, 1.0, 1.0, 1.0);
+        for _ in 0..5 {
+            sum += share * mix(ahead(c, 0.82 * narrow), ahead(c, -0.25 * narrow), 0.32) * f32::exp(-hidden * depth);
+            share *= 0.55;
+            depth *= 0.36;
+            narrow *= 0.55;
+        }
+        sum
+    }
+
+    /// Metres to thin high clouds in a direction.
+    pub fn wisps_far(way: Vec3) -> f32 {
+        1000.0 * WISPS_UP / (way.y + 0.02)
+    }
+
+    /// How thick they are there.
+    pub fn wisps_at(&self, way: Vec3) -> f32 {
+        if self.like.wisps == 0.0 {
+            return 0.0;
+        }
+        self.wisps(Vec2::new(way.x, way.z) * Self::wisps_far(way)) * smoothstep(0.0, 0.12, way.y)
     }
 
     /// Thin high clouds, combed and bent by the wind.
@@ -566,23 +646,19 @@ impl Painter {
 
     /// All clouds in one direction. `jitter` is another number from 0 to 1 for each dot.
     pub fn clouds(&self, way: Vec3, jitter: f32) -> Seen {
-        let eye = Vec3::Y * (GROUND + 0.005);
+        let eye = eye();
         let mut seen = Seen { light: Vec3::ZERO, through: 1.0 };
-        let far = 8000.0 / (way.y + 0.02);
-        let much = match self.like.wisps {
-            0.0 => 0.0,
-            _ => self.wisps(Vec2::new(way.x, way.z) * far) * smoothstep(0.0, 0.12, way.y),
-        };
+        let much = self.wisps_at(way);
         if much > 0.0 {
-            let c = way.dot(self.air.sun);
             seen.through = (-0.55 * much).exp();
-            let (before, left) = self.air.between(eye, way, far / 1000.0, 16);
-            let sun = self.air.sun_at(GROUND + 8.0, self.air.sun.y);
-            let light = sun * (mix(ahead(c, 0.75), ahead(c, 0.0), 0.45) * 1.6) + self.above * 0.08;
+            let (before, left) = self.air.between(eye, way, Self::wisps_far(way) / 1000.0, 16);
+            let light = self.air.sun_on_wisps() * ice_ahead(way.dot(self.air.sun)) + self.above * 0.08;
             seen.light = (light * left + before) * (1.0 - seen.through);
         }
-        let (light, through, far) = self.heaped(way, 0.25 + 0.5 * jitter);
-        if through < 1.0 {
+        let heaped = self.heaped(way, 0.25 + 0.5 * jitter, &[self.air.sun]);
+        if heaped.through < 1.0 {
+            let Heaped { through, far, .. } = heaped;
+            let light = self.sunlight * heaped.suns[0] + self.above * heaped.above + self.beside * heaped.beside;
             let (before, left) = self.air.between(eye, way, far / 1000.0, 20);
             seen.light = seen.light * through + light * left + before * (1.0 - through);
             seen.through *= through;
@@ -590,20 +666,23 @@ impl Painter {
         seen
     }
 
-    /// Moves the heaped clouds until none hides the sun: a light that shines on everything from behind one looks wrong. Or
-    /// until one does, if asked.
-    fn place_clouds(&mut self) {
-        let sun = self.air.sun;
-        let around = [Vec2::ZERO, Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y]
-            .map(|side| (sun + (Vec3::X * side.x + Vec3::X.cross(sun) * side.y) * 1.5f32.to_radians()).normalize());
+    /// Moves the heaped clouds until none hides the sun, or whatever else is in `bare`: a light that shines on everything
+    /// from behind one looks wrong. Or until one does, if asked.
+    fn place_clouds(&mut self, bare: &[Vec3]) {
+        let around = |sun: &Vec3| {
+            [Vec2::ZERO, Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y].map(|side| {
+                (*sun + (Vec3::X * side.x + Vec3::X.cross(*sun) * side.y) * 1.5f32.to_radians()).normalize()
+            })
+        };
+        let around: Vec<Vec3> = bare.iter().flat_map(around).collect();
         let hides = self.like.hides_sun;
         let fits = |painter: &Self| {
             around
                 .iter()
-                .map(|way| painter.heaped(*way, 0.5).1)
+                .map(|way| painter.heaped(*way, 0.5, &[]).through)
                 .all(|left| if hides { left < 0.02 } else { left > 0.9 })
         };
-        let found = (0..400).find(|i| {
+        let found = (0..4000).find(|i| {
             self.shift.x = *i as f32 * 0.25 * self.like.size;
             fits(self)
         });
@@ -615,12 +694,17 @@ impl Painter {
     fn color(&self, way: Vec3, jitter: f32) -> Vec3 {
         let up = Vec3::new(way.x, way.y.max(0.002), way.z).normalize();
         let clouds = self.clouds(up, jitter);
-        let clear = self.air.between(Vec3::Y * (GROUND + 0.005), up, f32::MAX, 40).0;
+        let clear = self.air.between(eye(), up, f32::MAX, 40).0;
         // Its strength comes from the recipe. It only has to outshine everything else, clouds before it or not.
         let sun = self.air.sun_at(GROUND + 0.001, self.air.sun.y);
         let disc = if way.dot(self.air.sun) > 0.0065f32.cos() { sun / lum(sun) * 400.0 } else { Vec3::ZERO };
         clear * clouds.through + clouds.light + disc
     }
+}
+
+/// Where an eye on the ground is, in kilometres from the middle of the earth.
+pub(crate) fn eye() -> Vec3 {
+    Vec3::Y * (GROUND + 0.005)
 }
 
 /// Metres above the round earth.
@@ -638,7 +722,7 @@ impl Painted {
 
     /// The whole sky, with the sun in the middle at `elevation` in radians.
     pub fn scan(&self, elevation: f32) -> Scan {
-        let painter = Painter::new(self, crate::sun_way(elevation));
+        let painter = Painter::new(self, crate::sun_way(elevation), &[crate::sun_way(elevation)]);
         const WIDTH: usize = 4096;
         let pixels = paint(WIDTH, |way, jitter| painter.color(way, jitter));
         Scan { width: WIDTH, height: WIDTH / 2, pixels }
@@ -684,18 +768,18 @@ mod tests {
     fn no_cloud_hides_the_sun_unless_asked() {
         for degrees in [19.0f32, 63.0] {
             let sun = crate::sun_way(degrees.to_radians());
-            let painter = Painter::new(&sky(0.35), sun);
+            let painter = Painter::new(&sky(0.35), sun, &[sun]);
             println!("moved by {}", painter.shift);
-            assert!(painter.heaped(sun, 0.5).1 > 0.9);
-            let painter = Painter::new(&Painted { hides_sun: true, ..sky(0.35) }, sun);
-            assert!(painter.heaped(sun, 0.5).1 < 0.02);
+            assert!(painter.heaped(sun, 0.5, &[]).through > 0.9);
+            let painter = Painter::new(&Painted { hides_sun: true, ..sky(0.35) }, sun, &[sun]);
+            assert!(painter.heaped(sun, 0.5, &[]).through < 0.02);
         }
     }
 
     #[test]
     fn more_cover_hides_more_sky() {
         let hidden = |cover: f32| {
-            let painter = Painter::new(&sky(cover), crate::sun_way(0.33));
+            let painter = Painter::new(&sky(cover), crate::sun_way(0.33), &[crate::sun_way(0.33)]);
             (0..400)
                 .map(|i| {
                     let (up, turn) = (0.2 + 0.75 * (i as f32 + 0.5) / 400.0, i as f32 * 2.4);

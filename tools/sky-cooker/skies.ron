@@ -40,6 +40,22 @@
         size: 1024,
     ),
     (
+        // Every hour of one day and a night with a full moon.
+        name: "day",
+        painted: (
+            cover: 0.33, size: 2100, base: 900, tall: 1400, crowds: 1.7, billows: 0.5, feet: 0.16, wisps: 0.35, dust: 1.2, seed: 3,
+        ),
+        day: (
+            heights: [-50, -25, -12, -6, -3, 0, 3, 7, 13, 25, 45, 65],
+            // Four times as bright as a real one, see "night".
+            moon_lux: 1.6,
+            moon_color: (0.93, 1.0, 1.1),
+            moonlit_air: 0.35,
+            starlight: (0.0004, 0.0005, 0.0007),
+        ),
+        size: 768,
+    ),
+    (
         name: "noon",
         source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/kloofendal_48d_partly_cloudy_puresky_8k.hdr",
         sun_elevation: 63.43,
