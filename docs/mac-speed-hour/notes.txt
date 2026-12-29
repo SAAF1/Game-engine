@@ -2102,3 +2102,29 @@ hold-guns (19f80822): 120 pictures, exit code 0. Your question: does any light g
 - The hairline of light where wall and ceiling meet is there the whole time, brightest in one piece on the right.
 - The splashes over the whole ceiling and the golden streaks are gone. White streaks of rain below the hatch fly far into the hold, almost level.
 - The wet, hard-edged streaks on the floor are still there.
+
+102-tight-walls (99feb841), 4 parts, all exit code 0, on the charger, no heat warning. Job 101 in brackets.
+
+Windows, middle / slowest 1 % from / worst ms, pictures a second:
+3 hold: 34.3 / 55.8 / 244, 28.2 (34.7 / 53.3 / 248, 28.3)
+4 from outside: 26.0 / 47.0 / 247, 37.8 (25.9 / 47.6 / 245, 38.2)
+So no gain and no loss to speak of. The one picture of 0.25 s at 2.4 to 2.7 s is still there. In the hold's window the shadows now have 784,154 triangles (595,850) and 306 draws (248): floors and inner walls.
+
+Card / frame ms, positive = cheaper without it:
+| | 1 hold | 2 deck, night |
+| everything | 38.45 / 35.61 (37.54 / 35.03) | 35.01 / 32.34 (32.95 / 31.44) |
+| light for rooms, now only itself | 10.35 / 10.58 (16.82 / 16.04, with more in it) | 5.07 / 5.18 (4.99 / 4.87) |
+| sunbeams, glow, dust | 5.61 / 5.59 (6.15 / 5.72) | 0.40 / 2.18 |
+| banks of fog | 1.79 / 3.12 | 2.75 / 3.47 |
+| shadows of clouds | 1.98 / 2.12 | 1.79 / 2.43 |
+| moving sky | 0.70 / 1.63 | -1.00 / -0.50 |
+| lamps | 10.44 / 8.16 (10.79 / 8.88) | 7.23 / 2.33 (7.61 / 2.64) |
+| lamps' shadows half as fine | -1.65 / -1.30 | 0.81 / -6.39 |
+| rain | -0.27 / -1.36 | 1.71 / -0.06 |
+| all of these | 25.49 / 23.82 | 18.42 / 14.77 |
+The 16 of job 101 and the 10 of this one are different questions, not a gain: the hold's window is as fast as before.
+Lamps' shadows half as fine saves nothing here. "Choosing what to draw, shadows" goes from 5.92 to 4.99 in the hold, but the column after "sky light" goes up from 25.14 to 27.86.
+
+Don't trust the end of part 1 and of part 2: "without corner shading" (12.70 / 31.98 in the hold, 17.12 card on deck; 2.42 and 0.97 in job 101) and "without shadows" in the hold (frame 41.80, more than a whole picture takes). The "everything" beside them must have been slow: its highest was 98.44 ms in part 1, and part 2 ended at 40.53 / 44.6 after beginning at 31.92 / 31.1. The lines measured once near the end (rain, half as fine in the hold) may suffer from it too. From 12:04:42 to the end a program named grep, whose I don't know, showed about 100 % of a core in many of the looks every 2 s; the same from 10:03:45 in job 101. Whether that is the cause, I don't know.
+
+No "isn't tight" warning is in the logs of these 4 parts.
