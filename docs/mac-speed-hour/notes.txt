@@ -2218,3 +2218,25 @@ STILL THERE
 
 Before job 105-calm-flash (66153d54): remade the ship on the Mac with the cooker of that commit (19,691,344 bytes, 371,124 triangles), so the closed bow is in.
 BUT: tools/mac-speed-test/newer/detailed_ship/detailed_ship.model.ron is still the one from before the inner stem, and test.sh puts it over the Mac's. It lacks the new nodes "painted_below_fore_LOD0", "painted_below_LOD1" and "painted_below_LOD2" in the three levels (the only lines that differ from what the cooker wrote here). As I read models.rs, a node in no level is never drawn, so the new post inside the bow is missing in job 105 and its pictures; only the meeting of the two inner sides is there. Please bring the new model.ron along. I left your files as they are.
+
+105-calm-flash (66153d54, with the remade ship but without the inner stem, see the note before), 4 parts, all exit code 0, on the charger, no heat warning. Job 104 in brackets.
+
+Windows, middle / slowest 1 % from / worst ms, pictures a second:
+3 hold: 25.9 / 45.9 / 224, 38.4 (26.4 / 48.7 / 245, 37.5)
+4 from outside: 26.6 / 47.5 / 243, 37.0 (26.9 / 46.2 / 247, 36.8)
+About the same, perhaps a shade faster in the hold. The one picture of about 0.25 s at 2.7 s is still there.
+
+Card / frame ms, positive = cheaper without it:
+| | 1 hold | 2 deck, night |
+| everything | 28.82 / 26.26 (28.94 / 26.45) | 32.77 / 30.25 (33.19 / 30.39) |
+| light for rooms | 6.63 / 6.59 (6.70 / 6.38) | 3.85 / 4.08 (4.01 / 4.19) |
+| light for rooms worked out for each dot | -6.35 / -3.78 | -2.32 / -8.67 |
+| sunbeams, glow, dust | 1.80 / 1.23 (2.45 / 1.23) | 0.25 / 2.93 (0.30 / 2.74) |
+| banks of fog | 1.96 / 2.17 (2.10 / 1.72) | 2.53 / 4.20 (2.14 / 3.56) |
+| shadows of clouds | 1.44 / 0.31 | 1.57 / 2.28 |
+| moving sky | -0.03 / 0.75 | -1.22 / -0.93 |
+| lamps | 4.93 / 3.19 (5.11 / 3.66) | 4.97 / 0.45 (4.92 / 0.55) |
+| rain | -1.38 / 0.46 | 0.69 / 0.13 |
+| all of these | 16.34 / 12.13 | 15.95 / 12.96 |
+Reading the lamps' shadows 8 times and not 16 saves next to nothing here: about 0.2 ms of the card in the hold, nothing on deck. The glows: about 0.6 ms of the card in the hold.
+The last lines of each part aren't to be trusted, as before.
