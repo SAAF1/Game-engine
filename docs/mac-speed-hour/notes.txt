@@ -2012,3 +2012,28 @@ A film of 6 s in the hold with the new ship shows the same: the splashes through
 
 Does the light keep up on a rolling ship? In the windows of parts 2, 3 and 5 the log never says "light in ship: new after …", which comes once all of it is there. So in 25 s it never finished [worked out from the code of job 95, not certain for this one]. In eng-shot, which waits for it, all the light of the ship takes 4.1 to 4.2 s for each picture, 11.4 s the first time.
 Part 1 is NOT run again for now, to leave the owner the Mac. Parts 3 and 4 answer the main question. Ask if you want it.
+
+Job 99 (22922753): 6 parts, exit code 0, no errors, on the charger, built-in screen, the only one. With the ship's NEW file (job 98 had the old one). mediaanalysisd (macOS) and Creative Cloud ran now and then.
+
+Windows, middle / slowest 1 % from / worst ms, pictures a second (job 98):
+4 hold: 39.1 / 57.0 / 247, 25.4 (37.9 / 59.0 / 271, 26.2)
+5 from outside: 26.4 / 44.9 / 256, 37.6 (32.0 / 56.1 / 262, 31.0)
+6 a day in 16 s: 22.8 / 40.8 / 111, 42.3. The sky doesn't stutter by itself: one picture of 111 ms at 8.1 s, led by the render thread writing down the card's work, +88; all others at most 49.
+Hold and outside have one picture of about 0.25 s at 2.5 s again, before asking for the window's next picture.
+
+Lines, card / frame ms, positive = cheaper without it. One or two rounds, much drift, so rough:
+| | 1 hold | 2 deck, sunset (job 98) | 3 deck, night |
+| everything | 41.90 / 39.50 | 27.84 / 27.87 (39.46 / 36.75) | 35.69 / 33.71 |
+| light for rooms | 20.42 / 20.77 | 4.67 / 4.80 (8.57 / 8.69) | 4.55 / 4.58 |
+| sunbeams, glow, dust | 5.72 / 6.03 | 0.36 / 2.70 | -0.04 / 2.22 |
+| banks of fog | 0.70 / 1.58 | 1.48 / 2.11 | 1.23 / 2.49 |
+| shadows of clouds | 2.52 / 1.69 | 1.83 / 2.42 | 1.44 / 2.08 |
+| moving sky | 1.12 / 0.91 | -1.55 / -1.02 | 0.30 / -1.64 |
+| lamps | 12.93 / 9.54 | -0.33 / -2.32 (11.31 / 6.19) | 11.53 / 6.59 |
+| rain | -0.75 / -1.28 | 0.29 / -5.75 | 2.28 / 0.29 |
+| all of these | 28.46 / 24.87 | 11.41 / 10.56 (24.93 / 22.22) | 20.46 / 17.43 |
+
+What stands out:
+- Lamps cost nothing on the deck by day now. In the hold and at night they still cost 6.6 to 9.5 ms a frame. "choosing what to draw, shadows" is 7.2 to 7.3 with them and 1.5 to 1.9 without.
+- Light for rooms is half of the picture in the hold. "ships, things, sea and sky" goes from 26.63 to 10.08 without it.
+- IT DOESN'T KEEP UP WITH A ROLLING SHIP: part 1 logs once "light in ship: new after 7.058 s, all of it after 241.507 s". Parts 2 to 6 never log it.
