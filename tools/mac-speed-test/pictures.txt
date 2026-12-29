@@ -1,2 +1,2 @@
-pictures air-1
-shot scenarios/air.scenario.ron --film beside --fps 24 --start 14 --seconds 5 --quality medium --mirror --width 1280 --height 720
+pictures day-1
+shot scenarios/sea_day.scenario.ron --film west --fps 24 --start 0 --seconds 5.33 --quality medium --mirror --width 1280 --height 720
