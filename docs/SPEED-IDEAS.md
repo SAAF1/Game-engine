@@ -879,6 +879,8 @@ Not reachable from our shaders today: a promise to the chip that written depth o
 - What `view_grid` costs on a Mac: up to 1.4 million points × 112 waves, twice per picture.
 
 ## From the list of 500 ideas (PR #155)
+**Newer:** the [sorted list](./research/efficiency-500-sorted.md) of all 500, and [SAVINGS.md](./SAVINGS.md), the best ones by part of the engine. Where they differ from this section, they win.
+
 All 500 index rows and about 35 full entries were read and checked against the code, by reading only. **Every gain here is a guess**, in ms of the graphics card unless it says otherwise. E-numbers are those of the PR. Paths are inside `crates/eng-bevy/src/` unless they start with a crate.
 
 **What to expect:** together perhaps 4–10 of the 37.5 ms below deck. That is not 60 pictures a second. Without rooms, lamps, beams, fog, cloud shadows and rain, below deck still takes 17.5 ms and the deck at night 18.2 ([job 101](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/101-closed-walls)), so the plain picture must get cheaper too.
@@ -903,9 +905,10 @@ All 500 index rows and about 35 full entries were read and checked against the c
 9. **Release settings** (E455): thin LTO, one codegen unit. 3 lines. **2–8% of the processor.**
 10. **Loose water beside Jolt, not after it** (E405). `crates/eng-sim/src/sim.rs`, ~80 lines. **1–2 a step.** Recorded runs change once.
 
-**Second round, asked of the author:** stored poses for far men (E301; people cost 12 ms of the frame with 3,200 men, job 87), far men stepped less often (E303), leaving out what thick smoke hides (E202), one way to shade smoke (E203), rain before enlarging (E001), the sea grid's sum in a wide view (E101), overcast roofs (E256).
+**Second round, asked of the author:** stored poses for far men (E301, since [measured and parked](./SAVINGS.md#people-as-they-are-drawn); people cost 12 ms of the frame with 3,200 men, job 87), far men stepped less often (E303), leaving out what thick smoke hides (E202), one way to shade smoke (E203), rain before enlarging (E001), the sea grid's sum in a wide view (E101), overcast roofs (E256).
 
 ### Refused
+**No longer refused, now worth a test:** E054, E068, E103, E353, E354, E355, E404, E451, E468. The reasons below are the old ones.
 - **MetalFX (E355):** idea 1 above; our own enlarging exists.
 - **New systems for lamp shadows (E068, E092):** large; try 1 and 2 first.
 - **Loose water at a third of the size (E151):** built; saves 0.56 (job 101).

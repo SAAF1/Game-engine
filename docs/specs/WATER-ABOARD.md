@@ -43,6 +43,13 @@ Pictures: [`l/`](https://github.com/SAAF1/Game-engine/tree/gemini/pictures/docs/
 
 Cost: at most **0.5 ms** of the main thread for the nearest ship and 0.7 ms of the graphics card with a full deck, on the M1 Pro. Ships far off get larger squares or none. A dry ship costs nothing.
 
+**Proposed savings.** Gemini's ideas for this, to weigh when it is built. Options, not decisions, and none is measured unless it says so. What the numbers mean: [SAVINGS.md](../SAVINGS.md).
+- **Today's waste:** 40 copies of the water where 12 would do (E160), work on dry ships (E162).
+- **A thin sheet on deck, loose pieces only in the air** (E153). A large change.
+- **Flooded holds:** a cheaper way for deep water (E159). One budget for all ships (E156), and water that stopped moving costs nothing (E155).
+- **`@saaf1`'s own picture of water in groups** that hold together and tear apart (E173, E174), also for bow waves and splashes of balls (E195).
+- **Much larger places:** store water only where there is some (E172).
+
 ## Proof, before anyone calls it good
 - **The book balances:** in − out − aboard = 0 to a millionth, over 5 minutes of storm.
 - **It sloshes at the right pace:** in a closed box, the time of one swing is within 3% of 2 × length ÷ √(g × depth). A burst dam runs as fast as the known answer says, within 10%.

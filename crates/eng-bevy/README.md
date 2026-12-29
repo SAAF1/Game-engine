@@ -3,6 +3,8 @@ Draws `Frame`s in Bevy 0.20.1. Reads the simulation and never changes it.
 
 **Before you change how people move, act, look or get hurt, or how things are hit and break:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
 
+**Making this faster, or building on it:** see the proposed savings in [SAVINGS.md](../../docs/SAVINGS.md). Optional.
+
 ```sh
 cargo xtask shot scenarios/fake.scenario.ron --fake   # pictures and shots.json in out/shot
 cargo xtask view scenarios/fake.scenario.ron --fake   # a window with a free camera
