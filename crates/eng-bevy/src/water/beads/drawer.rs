@@ -5,6 +5,7 @@ use super::{
     Moment,
     field::{Field, Part, Room},
     handfuls::{Asks, HANDFUL, MOST, handfuls},
+    hidden::Hidden,
     level::{SQUARE, squares},
     sheets::{Patch, Sheets},
 };
@@ -155,6 +156,7 @@ pub struct Drawer {
     pub tuning: Tuning,
     pub spares: Spares,
     field: Field,
+    hidden: Hidden,
     sheets: Sheets,
     /// Of steps.
     step: u32,
@@ -457,6 +459,7 @@ impl Drawer {
         let drops = make.pipeline(&module, [Some("corner"), Some("drop")], &[], &[Some(over)], None, strip);
         let mut drawer = Self {
             tuning: Tuning::default(),
+            hidden: Hidden::default(),
             spares,
             field: Field::new(room),
             sheets: Sheets::default(),
@@ -608,7 +611,7 @@ impl Drawer {
         self.step += 1;
         self.field.only_at_rest = self.tuning.rests;
         self.field.take(moment);
-        let handfuls = handfuls(moment, &self.field, asks);
+        let handfuls = handfuls(moment, &self.field, &mut self.hidden, asks);
         self.beads = handfuls.len() as u32 * HANDFUL;
         let mut rules: Vec<u8> =
             self.field.room.cells.extend(self.beads).to_array().into_iter().flat_map(u32::to_ne_bytes).collect();

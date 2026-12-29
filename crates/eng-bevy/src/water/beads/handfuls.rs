@@ -1,7 +1,7 @@
 //! How many beads each piece gets: the nearer, the more. Water that lies or can't be seen needs none. The water stays
 //! the same, only its grain changes.
 
-use super::{Moment, field::Field};
+use super::{Moment, field::Field, hidden::Hidden};
 use bevy::math::Vec3;
 use eng_ocean::pieces::Piece;
 
@@ -35,14 +35,19 @@ fn wish(piece: &Piece, lies: f32, asks: &Asks) -> f32 {
 
 /// Each entry is four beads: the slot in the low 20 bits, which four in the next 4, how many fours its piece has, less
 /// one, in the next 4. Not more than about `Asks::room` in all, except that every piece that is seen keeps four.
-pub fn handfuls(moment: &Moment, field: &Field, asks: &Asks) -> Vec<u32> {
+pub fn handfuls(moment: &Moment, field: &Field, hidden: &mut Hidden, asks: &Asks) -> Vec<u32> {
+    hidden.look_from(&field.room, asks.eye);
     const FOURS: f32 = (MOST / HANDFUL) as f32;
     let room = asks.room;
     let wished: Vec<f32> = (moment.pieces.iter())
         .map(|piece| {
             let inside = field.waters[field.cell_of(piece)].deep;
             let wish = if inside { 0.0 } else { wish(piece, field.lies(piece), asks) };
-            if wish < 1.0 { 0.0 } else { (wish * asks.wishes / HANDFUL as f32).clamp(1.0, FOURS) }
+            if wish < 1.0 || hidden.hides(&field.room, piece) {
+                0.0
+            } else {
+                (wish * asks.wishes / HANDFUL as f32).clamp(1.0, FOURS)
+            }
         })
         .collect();
     // Everyone keeps one four, and what they want above that is shared out.

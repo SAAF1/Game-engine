@@ -159,8 +159,10 @@ fn find_spot(
     if (belongs.z < -0.5) {
         let first = box;
         let ahead = spot.turned * normalize(front);
-        for (var i = 1; i <= 4; i += 1) {
-            let way = select(1.5 * f32(i) * back, ahead * (space.w / labels.w + f32(i) - 3.0), i > 2);
+        // Shapes cut corners: a curved wall may be drawn half a metre deeper than its shape. Never past the eye.
+        let most = distance(view.world_position, world_position) / labels.w;
+        for (var i = 1; i <= 6; i += 1) {
+            let way = select(min(1.5 * f32(i), most) * back, ahead * (space.w / labels.w + f32(i) - 5.0), i > 4);
             let further = clamp(first + way, vec3(0.0), labels.xyz - 0.001);
             let found = dot_of(spot.which, vec3<i32>(further) + vec3(0, 0, 1));
             if (belongs.z < -0.5 && found.z > -0.5) {
@@ -256,15 +258,19 @@ const SOFT_DEPTH: f32 = 0.5;
 /// How wide a window is as seen from the middle of a room: the tangent of half of it.
 const SOFT_WIDTH: f32 = 0.35;
 const SOFT_STEPS: u32 = 6;
+/// How many dots of the picture lie between two that are worked out. The noise is told, or it would see only every other one
+/// of its own dots and draw lines.
+var<private> apart: f32 = 1.0;
 
 /// How much of the light from `way` something close by takes, as far as the picture shows it. The light points stand too
 /// far apart to know about chairs, balls and feet. Another way in each picture, which smoothing adds up.
 fn taken_close_by(world_position: vec3<f32>, N: vec3<f32>, way: vec3<f32>) -> f32 {
     @if(DEPTH_PREPASS) {
         let from_camera = -position_world_to_view(world_position).z;
+        // The dots that are worked out are the even ones.
         let here = floor(ndc_to_frag_coord(position_world_to_ndc(world_position).xy));
-        let chance = interleaved_gradient_noise(here, globals.frame_count);
-        let other = interleaved_gradient_noise(here + vec2(37.0, 17.0), globals.frame_count);
+        let chance = interleaved_gradient_noise(here / apart, globals.frame_count);
+        let other = interleaved_gradient_noise(here / apart + vec2(37.0, 17.0), globals.frame_count);
         let side = normalize(select(cross(way, vec3(0.0, 1.0, 0.0)), cross(way, vec3(1.0, 0.0, 0.0)), abs(way.y) > 0.9));
         let angle = 6.2831853 * chance;
         let along = normalize(way + (side * cos(angle) + cross(side, way) * sin(angle)) * (SOFT_WIDTH * sqrt(other)));
@@ -356,6 +362,7 @@ fn see(
     clusterable_object_index_ranges: ptr<function, ClusterableObjectIndexRanges>,
 ) -> Seen {
     var seen: Seen;
+    apart = 2.0;
     let whole = irradiance_volume_light(world_position, N, clusterable_object_index_ranges);
     let spot = last_spot;
     if (spot.weight <= 0.0) {
@@ -417,7 +424,7 @@ fn seen_at(at: vec2<f32>, size: vec2<f32>, which: f32) -> vec4<f32> {
     return textureSampleLevel(view_transmission_texture, view_transmission_sampler, place / vec2<f32>(textureDimensions(view_transmission_texture)), 0.0);
 }
 
-/// Between the four dots around it where they lie on the same surface, or else from the one that lies nearest to it.
+/// Between those of the four dots around it that lie on the same surface, or else from the one that lies nearest to it.
 fn spot_at(
     world_position: vec3<f32>,
     N: vec3<f32>,
@@ -443,6 +450,8 @@ fn spot_at(
     var best = first;
     var least = 1e9;
     var all_same = true;
+    var shares = vec4(0.0);
+    let between = 0.5 * vec2<f32>(dot_at - 2 * first);
     for (var i = 0; i < 4; i += 1) {
         let one = vec2(i & 1, i >> 1u);
         let half_at = min(first + one, vec2<i32>(size) - 1);
@@ -451,16 +460,33 @@ fn spot_at(
         let plane = ndc.z * (1.0 + dot(slope, vec2<f32>(there - dot_at)) / select(here_faces, 1e-4, abs(here_faces) < 1e-4));
         let off = abs(code - plane) / ndc.z;
         // One that an even dot doesn't need doesn't matter.
-        all_same = all_same && (off < SAME || any(one > dot_at - 2 * first));
+        let share = mix(1.0 - between, between, vec2<f32>(one));
+        all_same = all_same && (off < SAME || share.x * share.y <= 0.0);
+        shares[i] = select(0.0, share.x * share.y, off < SAME);
         if (off < least) {
             least = off;
             best = half_at;
         }
     }
     let at = select(vec2<f32>(best) + 0.5, 0.5 * vec2<f32>(dot_at) + 0.5, all_same);
-    let x = seen_at(at, size, 0.0);
-    let y = seen_at(at, size, 1.0);
-    let z = seen_at(at, size, 2.0);
+    var x = seen_at(at, size, 0.0);
+    var y = seen_at(at, size, 1.0);
+    var z = seen_at(at, size, 2.0);
+    let sum = dot(shares, vec4(1.0));
+    // At an edge. One dot alone would show its noise there.
+    if (!all_same && sum > 0.0) {
+        x = vec4(0.0);
+        y = vec4(0.0);
+        z = vec4(0.0);
+        for (var i = 0; i < 4; i += 1) {
+            if (shares[i] > 0.0) {
+                let one = vec2<f32>(first + vec2(i & 1, i >> 1u)) + 0.5;
+                x += seen_at(one, size, 0.0) * (shares[i] / sum);
+                y += seen_at(one, size, 1.0) * (shares[i] / sum);
+                z += seen_at(one, size, 2.0) * (shares[i] / sum);
+            }
+        }
+    }
     let place = seen_at(vec2<f32>(best) + 0.5, size, 3.0);
     here.light = mat3x3<f32>(x.rgb, y.rgb, z.rgb) * (1.0 / view.exposure);
     here.open = vec3(x.a, y.a, z.a);

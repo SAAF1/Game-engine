@@ -479,18 +479,27 @@ fn who_says(bvh: &Bvh, rooms: &Rooms, labels: Boxes, before: Before<Vec<Says>>) 
 }
 
 /// A floor may be thinner than a fine box. Then the top of the wall below it reads the same box as what stands on it. A dark
-/// line there is less wrong than daylight along a ceiling, so such a box is taken to be indoors.
+/// line there is less wrong than daylight along a ceiling, so such a box is taken to be indoors. The same goes for a room
+/// against the hollow of its wall, and for the narrow end of a room, where slanted walls cut boxes at their corners.
 fn beside_dark(bvh: &Bvh, rooms: &Rooms, labels: Boxes, says: &[Says], i: usize) -> Option<u32> {
     let own = says[i].from?;
-    if !rooms.open(own) {
+    // The lower the better: a room, the hollow of a wall, the open.
+    let rank = |from: u32| if rooms.open(from) { 2 } else { u8::from(rooms.gap[from as usize]) };
+    if rank(own) == 0 {
         return Some(own);
     }
     let (place, middle) = (labels.place(i), labels.middle(i));
-    let dark = |way: Vec3| {
-        let other = says[labels.index(place + way.as_ivec3())?].from?;
-        (!rooms.open(other) && bvh.blocked(middle, way * 0.5 * labels.size, 1.0)).then_some(other)
+    let behind = |way: &IVec3| {
+        let other = says[labels.index(place + way)?].from?;
+        (rank(other) < rank(own) && bvh.blocked(middle, way.as_vec3() * 0.5 * labels.size, 1.0)).then_some(other)
     };
-    Some(FACES.into_iter().find_map(dark).unwrap_or(own))
+    let all_around = (0..27).map(|n| IVec3::new(n % 3 - 1, n / 3 % 3 - 1, n / 9 - 1)).filter(|way| *way != IVec3::ZERO);
+    // What is next to its sides counts before what is next to its corners.
+    all_around
+        .filter_map(|way| Some((way.length_squared(), behind(&way)?)))
+        .min_by_key(|(far, from)| (rank(*from), *far))
+        .map(|(_, from)| from)
+        .or(Some(own))
 }
 
 /// Where each room's points look from: their own place on the lattice, or the nearest one that is in the room. Points

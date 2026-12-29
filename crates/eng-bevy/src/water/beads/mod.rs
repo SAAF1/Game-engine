@@ -10,6 +10,7 @@ mod engine;
 mod field;
 mod hand;
 mod handfuls;
+mod hidden;
 mod level;
 mod open;
 mod sheets;
