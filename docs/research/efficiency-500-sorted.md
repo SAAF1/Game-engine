@@ -32,7 +32,7 @@ All 500 ideas in [`efficiency-500/`](https://github.com/SAAF1/Game-engine/tree/d
 
 **Too kind:**
 - E222: its worst waste went away with E228, so now it is a test.
-- E405: the physics already runs beside the picture, so it only helps where the physics itself is too slow.
+- E405: its gain was a guess, the water would come one step late and all recorded runs would change. In recorded runs, physics already runs beside the picture (E451 is that step for play). So measure first.
 
 **Right:** joining the last steps (E365, E368) and leaving things out of the sun's shadow maps (E077) or drawing those maps in turns (E071) were measured and don't help.
 
