@@ -2248,3 +2248,30 @@ FLASHES AT NIGHT: yes, shapes stay visible in every one of the 16 pictures. Not 
 FAR WALL OF THE HOLD: no, not clean yet. The long upright golden line is nearly gone, a very faint one is left. What is left: a bright patch at the top, a thin level blue line with a very bright dot in the middle, the jagged light streak at the bottom, a small golden slanting line behind the ladder, and several pale dots. The dots stay in their places, so they aren't drops. The new inner stem isn't in these pictures, because its nodes are missing in model.ron (see the note before job 105): perhaps it covers some of this.
 
 STILL THERE: the same 4 cracks with the same numbers of rays; the orange on the right wall until about 6 s; the fine lines under the lowest step. A few streaks of rain show just below the hatch now and then.
+
+106-hidden (c0622652, now with the inner stem and its model.ron), 4 parts, all exit code 0, on the charger, no heat warning. Job 105 in brackets.
+
+Windows, middle / slowest 1 % from / worst ms, pictures a second:
+3 hold: 26.0 / 41.6 / 248, 38.2 (25.9 / 45.9 / 224, 38.4)
+4 from outside: 26.6 / 44.7 / 248, 37.1 (26.6 / 47.5 / 243, 37.0)
+No gain in the windows; the slowest 1 % are a little better.
+Odd: in the measuring parts everything got clearly cheaper, 23.65 ms a picture in the hold (26.26) and 26.40 on deck (30.25), but the hold's window stays at 26.0. In that window 838 of 954 pictures took about 3 steps of the screen (25 ms), from outside 819 of 928, and the middle of both hardly moves from job to job. Perhaps something still holds the window's pictures to the screen's steps though it is asked not to wait. A guess, not checked. If so, small gains won't show in the windows until a picture fits into 2 steps.
+The one picture of 0.25 s at 2.7 s is still there.
+
+Card / frame ms, positive = cheaper without it:
+| | 1 hold | 2 deck, night |
+| everything | 26.02 / 23.65 (28.82 / 26.26) | 29.03 / 26.40 (32.77 / 30.25) |
+| light for rooms | 6.18 / 6.18 (6.63 / 6.59) | 4.30 / 4.27 (3.85 / 4.08) |
+| sunbeams, glow, dust | 2.01 / 1.04 | 0.66 / 2.63 |
+| banks of fog | 2.28 / 1.56 | 2.16 / 2.82 |
+| shadows of clouds | 1.08 / -0.03 | 1.16 / 1.55 |
+| the sea, new | 4.46 / 3.18 | 4.81 / 4.43 |
+| lamps | 4.57 / 3.15 | 3.99 / 0.31 |
+| loose water, new | -0.74 / -1.84 | -0.51 / -7.23 |
+| larger boxes to find the room in, new | -0.38 / 0.57 | 0.01 / -1.31 |
+| what the walls of the lower deck hide, new | 1.95 / 0.49 | 12.11 / 9.62 |
+| rain | 1.57 / 0.63 | 6.92 / 1.63 |
+| all but the two waters | 13.43 / 7.70 | 17.60 / 9.45 |
+In the hold the sea still costs 4.46 ms of the card, though little of it can be seen from there. Leaving out what the lower deck's walls hide saves only 1.95 there. The 12.11 on deck is with the picture wrong, so not a gain to be had.
+Loose water comes out as below nothing in both, so it costs too little here to be measured this way, or something else gets slower without it.
+The lines near the end of each part aren't to be trusted, as before.
