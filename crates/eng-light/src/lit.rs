@@ -3,7 +3,9 @@
 use crate::{
     all, anywhere,
     bvh::{Bvh, Triangle},
-    matte, point,
+    matte,
+    patches::{Patches, Share, direct, gather},
+    point,
     rooms::{Boxes, NONE, Rooms},
 };
 use glam::{IVec3, UVec3, Vec3, Vec4};
@@ -60,7 +62,7 @@ pub struct Lamp {
 
 impl Lamp {
     /// On something at the end of `apart`, square metres away, that faces it.
-    fn left(&self, apart: f32) -> Vec3 {
+    pub(crate) fn left(&self, apart: f32) -> Vec3 {
         let fades = (1.0 - (apart / (self.reach * self.reach)).powi(2)).max(0.0);
         // Closer than this it would be inside of the lamp.
         self.light * (fades * fades / apart.max(0.01))
@@ -117,12 +119,22 @@ impl Lit {
 
     /// Reads as the shader does. `at` is on the surface.
     pub fn at(&self, at: Vec3, normal: Vec3) -> Vec3 {
-        let from = |times: usize| self.belongs(at + normal * (OFF + self.fine.x * AGAIN * times as f32));
-        let near = from(0);
-        let found = if near.wall { (1..=TIMES).map(from).find(|found| !found.wall).unwrap_or(near) } else { near };
-        let Belongs { a, b, share, .. } = found;
+        let Belongs { a, b, share, .. } = self.before(at, normal);
         let first = self.room(a as usize, at, normal);
         if a == b { first } else { first.lerp(self.room(b as usize, at, normal), share) }
+    }
+
+    /// The air before a surface.
+    fn before(&self, at: Vec3, normal: Vec3) -> Belongs {
+        let from = |times: usize| self.belongs(at + normal * (OFF + self.fine.x * AGAIN * times as f32));
+        let near = from(0);
+        if near.wall { (1..=TIMES).map(from).find(|found| !found.wall).unwrap_or(near) } else { near }
+    }
+
+    /// The room that most of the light on a surface comes from.
+    pub(crate) fn room_at(&self, at: Vec3, normal: Vec3) -> u16 {
+        let Belongs { a, b, share, .. } = self.before(at, normal);
+        if share > 0.5 { b } else { a }
     }
 
     pub fn belongs(&self, at: Vec3) -> Belongs {
@@ -163,13 +175,20 @@ impl Lit {
 
 /// What a ray found, as small as can be: there are millions.
 #[derive(Clone, Copy)]
-struct Seen {
+pub(crate) struct Seen {
     /// `SKY` for none.
     triangle: u32,
     distance: f32,
 }
 
 const SKY: u32 = u32::MAX;
+
+impl Seen {
+    /// The triangle, and how far away. `None` for the sky.
+    pub fn end(&self) -> Option<(u32, f32)> {
+        (self.triangle != SKY).then_some((self.triangle, self.distance))
+    }
+}
 
 /// Works the light out again and again as things move, and only does again what a change can reach.
 pub struct Solver {
@@ -180,6 +199,8 @@ pub struct Solver {
 }
 
 struct Known {
+    bvh: Bvh,
+    patches: Patches,
     rooms: Rooms,
     /// For each fine box.
     says: Vec<Says>,
@@ -191,8 +212,8 @@ struct Known {
 
 struct Point {
     seen: Vec<Seen>,
-    /// The light straight from the sky, and of the surfaces that the sun and lamps shine on.
-    first: [Vec3; 6],
+    /// The same, put together.
+    shares: Vec<Share>,
 }
 
 /// All at once.
@@ -213,82 +234,70 @@ impl Solver {
     /// After a change light goes one bounce further with each call, so a few more calls with nothing changed get closer.
     pub fn solve(&mut self, asked: &Asked, changed: Option<&[(Vec3, Vec3)]>, other_sky: bool) -> Lit {
         let Settings { rays, bounces, .. } = self.settings;
-        let bvh = Bvh::new(asked.triangles);
         // A little wider, or rays that end right on a side would be missed.
         let wider = |(low, high): &(Vec3, Vec3)| (*low - 0.01, *high + 0.01);
         let before = self.known.take().filter(|_| changed.is_some());
         let changed: Vec<_> = changed.unwrap_or_default().iter().map(wider).collect();
         let again = before.is_some();
-        let Known { rooms, says, places, mut points, mut lit } = match before {
+        let mut known = match before {
             Some(before) if changed.is_empty() => before,
-            before => self.build(asked, &bvh, before, &changed),
+            before => self.look(asked, before, &changed),
         };
-        let lattice = lit.points.element_product() as usize;
-        // The same way round every time, so that nothing flickers when walls move.
-        let along = |i: usize, ray: usize| anywhere(point(ray, i % lattice));
         if !again || !changed.is_empty() || other_sky {
-            let sun = asked.sun.map(|(way, _)| way);
-            points = all(places.len(), |i| {
-                let from = places[i]?;
-                let mut first = [Vec3::ZERO; 6];
-                let touched = |ray: &Seen, along: Vec3| {
-                    let reach = if ray.triangle == SKY { FAR } else { ray.distance };
-                    let at = from + along * reach;
-                    changed.iter().any(|(low, high)| {
-                        crosses(from, along, reach, *low, *high)
-                            || ray.triangle != SKY && sun.is_some_and(|sun| crosses(at, sun, FAR, *low, *high))
-                    })
-                };
-                let look = |ray: usize| {
-                    let along = along(i, ray);
-                    let known = points[i].as_ref().map(|point| point.seen[ray]).filter(|known| !touched(known, along));
-                    let seen = known.unwrap_or_else(|| look(&bvh, from, along));
-                    add(&mut first, along, glow(asked, &bvh, from, along, &seen));
-                    seen
-                };
-                let seen = (0..rays).map(look).collect();
-                Some(Point { seen, first })
-            });
+            known.patches.shine(asked, &known.bvh);
         }
         let open = around(&|along| (asked.sky)(along), rays);
-        let (middle, half) = ((self.low + self.high) * 0.5, (self.high - self.low) * 0.5);
         for _ in 0..if again { 1 } else { bounces } {
-            let before = &lit;
-            // Points on both sides of a sheet count right beside it, and then it would light itself.
-            let aside = before.spacing.max_element();
-            let falls = |at: Vec3, normal: Vec3| {
-                let inside = (at - middle).abs().cmplt(half).all();
-                if inside { before.at(at, normal) } else { cube(&open, normal) }
-            };
-            lit.faces = all(places.len(), |i| {
-                let (Some(from), Some(point)) = (places[i], &points[i]) else { return [Vec3::ZERO; 6] };
-                let mut faces = point.first;
-                for (ray, seen) in point.seen.iter().enumerate().filter(|(_, seen)| seen.triangle != SKY) {
-                    let along = along(i, ray);
-                    let (at, normal) = (from + along * seen.distance, bvh.toward(seen.triangle, along));
-                    let Triangle { color, through, .. } = asked.triangles[seen.triangle as usize];
-                    let light = if through == Vec3::ZERO {
-                        color * falls(at, normal)
-                    } else {
-                        color * falls(at + normal * aside, normal) + through * falls(at - normal * aside, -normal)
-                    };
-                    add(&mut faces, along, light);
-                }
+            let glows = known.patches.glow(&known.lit, self.high, &open);
+            known.lit.faces = all(known.points.len(), |i| {
+                let faces = known.points[i].as_ref().map(|point| gather(&point.shares, &glows)).unwrap_or_default();
                 faces.map(|face| face * 4.0 / rays as f32)
             });
         }
-        self.known = Some(Known { rooms, says, places, points, lit: lit.clone() });
+        let lit = known.lit.clone();
+        self.known = Some(known);
         lit
     }
 
+    /// Sends the rays that a change can reach, and puts all of them together.
+    fn look(&self, asked: &Asked, before: Option<Known>, changed: &[(Vec3, Vec3)]) -> Known {
+        let bvh = Bvh::new(asked.triangles);
+        let mut known = self.build(asked, bvh, before, changed);
+        let lattice = known.lit.points.element_product() as usize;
+        // The same way round every time, so that nothing flickers when walls move.
+        let along = |i: usize, ray: usize| anywhere(point(ray, i % lattice));
+        let (old, bvh) = (&known.points, &known.bvh);
+        let seen: Vec<Option<Vec<Seen>>> = all(known.places.len(), |i| {
+            let from = known.places[i]?;
+            let touched = |ray: &Seen, along: Vec3| {
+                let reach = ray.end().map_or(FAR, |(_, distance)| distance);
+                changed.iter().any(|(low, high)| crosses(from, along, reach, *low, *high))
+            };
+            let look = |ray: usize| {
+                let along = along(i, ray);
+                let known = old[i].as_ref().map(|point| point.seen[ray]).filter(|known| !touched(known, along));
+                known.unwrap_or_else(|| look(bvh, from, along))
+            };
+            Some((0..self.settings.rays).map(look).collect())
+        });
+        let rays = |i: usize| {
+            let rays = seen[i].as_ref()?.iter().enumerate();
+            Some((known.places[i]?, rays.map(move |(ray, seen)| (along(i, ray), *seen))))
+        };
+        let (patches, shares) = Patches::find(asked.triangles, bvh, &known.lit, seen.len(), rays);
+        known.patches = patches;
+        known.points = seen.into_iter().zip(shares).map(|(seen, shares)| Some(Point { seen: seen?, shares })).collect();
+        known
+    }
+
     /// Rooms, and points in them that know what they knew, if they still are where they were.
-    fn build(&self, asked: &Asked, bvh: &Bvh, before: Option<Known>, changed: &[(Vec3, Vec3)]) -> Known {
+    fn build(&self, asked: &Asked, bvh: Bvh, before: Option<Known>, changed: &[(Vec3, Vec3)]) -> Known {
         let Settings { spacing, coarse, fine, .. } = self.settings;
         let (low, high) = (self.low, self.high);
         let solid: Vec<Triangle> = asked.triangles.iter().filter(|t| t.through == Vec3::ZERO).copied().collect();
-        let walls = if solid.len() < asked.triangles.len() { &Bvh::new(&solid) } else { bvh };
+        let walls = if solid.len() < asked.triangles.len() { &Bvh::new(&solid) } else { &bvh };
         let (rooms, says, old) = match before {
-            Some(Known { rooms, says, places, points, lit }) => {
+            Some(Known { rooms, says, places, points, lit, .. }) => {
                 (Some((rooms, changed)), Some((says, changed)), Some((places, points, lit)))
             }
             None => (None, None, None),
@@ -332,11 +341,11 @@ impl Solver {
             })
             .unzip();
         lit.faces = faces;
-        Known { rooms, says, places, points, lit }
+        Known { bvh, patches: Patches::default(), rooms, says, places, points, lit }
     }
 }
 
-const FAR: f32 = 1e4;
+pub(crate) const FAR: f32 = 1e4;
 
 /// Whether a ray goes through a box.
 fn crosses(from: Vec3, along: Vec3, reach: f32, low: Vec3, high: Vec3) -> bool {
@@ -351,7 +360,7 @@ fn add(faces: &mut [Vec3; 6], along: Vec3, light: Vec3) {
     }
 }
 
-fn cube(faces: &[Vec3; 6], normal: Vec3) -> Vec3 {
+pub(crate) fn cube(faces: &[Vec3; 6], normal: Vec3) -> Vec3 {
     (0..3).map(|axis| faces[axis * 2 + usize::from(normal[axis] < 0.0)] * normal[axis] * normal[axis]).sum()
 }
 
@@ -377,21 +386,7 @@ fn glow(asked: &Asked, bvh: &Bvh, from: Vec3, along: Vec3, seen: &Seen) -> Vec3 
     }
     let (at, normal) = (from + along * seen.distance, bvh.toward(seen.triangle, along));
     let Triangle { color, through, .. } = asked.triangles[seen.triangle as usize];
-    let shines = |light: Vec3, to: Vec3, reach: f32| {
-        let toward = normal.dot(to);
-        let (share, side) = if toward > 0.0 { (color, normal) } else { (through, -normal) };
-        if light == Vec3::ZERO || share == Vec3::ZERO || bvh.blocked(at + side * 1e-3, to, reach) {
-            return Vec3::ZERO;
-        }
-        share * light * toward.abs()
-    };
-    let sun = asked.sun.map_or(Vec3::ZERO, |(way, sun)| shines(sun, way, FAR));
-    let lamp = |lamp: &Lamp| {
-        let apart = lamp.at - at;
-        let far = apart.length();
-        shines(lamp.left(far * far), apart / far.max(1e-3), far)
-    };
-    sun + asked.lamps.iter().map(lamp).sum::<Vec3>()
+    direct(asked, bvh, (at, normal), color, through)
 }
 
 type Before<'a, T> = Option<(T, &'a [(Vec3, Vec3)])>;

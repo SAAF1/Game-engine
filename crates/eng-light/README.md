@@ -7,7 +7,8 @@ Light that isn't straight from the sun or a lamp, inside things that shut it out
 |---|---|---|
 | 1 | `rooms.rs` | Boxes of 20 cm. Air far from walls is the heart of a room; two hearts stay apart if the neck between them is narrow |
 | 2 | `lit.rs` | Every room gets points of its own on one lattice, at places inside it. No spot reads a point of another room, so nothing shines through a wall, however thin |
-| 3 | `lit.rs` | Rays from each point find sky, or a surface that glows with sunlight, with lamplight and with its own room's light. A few rounds of that are the bounces |
+| 3 | `lit.rs` | Rays from each point find sky, or a surface |
+| 4 | `patches.rs` | Where they end is put together in patches as wide as half the way between two points, and in pieces of sky. Each glows with sunlight, with lamplight and with its own room's light. A few rounds of that are the bounces |
 
 `Lit::at` reads the light at a spot, the same way the shader in `eng-bevy` does. `exact` is the slow answer to compare with.
 
@@ -15,4 +16,4 @@ For things that change, keep a `Solver`: it remembers the rays, and after a door
 
 Sails, awnings and curtains are sheets: a triangle whose `through` isn't black. They part no rooms, and give light on both sides.
 
-While nothing but the sky turns, as on a ship that rolls, every ray still ends where it did. Then `Lit::packed_light` is all that the graphics card needs: about a twentieth of the whole.
+While nothing but the sky turns, as on a ship that rolls, every ray still ends where it did, and only the patches are asked again: some ten thousand instead of millions of rays. Then `Lit::packed_light` is all that the graphics card needs: about a twentieth of the whole.

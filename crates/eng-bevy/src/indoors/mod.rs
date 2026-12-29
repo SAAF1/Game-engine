@@ -36,6 +36,12 @@ const MARGIN: f32 = 1.0;
 /// After a change the light goes one bounce further each time. That many times are enough.
 const BOUNCES: u32 = 8;
 
+/// Seconds between two starts while a home keeps turning, as a ship does that rolls. The light may be that late: nobody
+/// sees it, and the processors have other work.
+const PAUSE: f32 = 0.12;
+/// Bounces with each of those.
+const AT_ONCE: u32 = 2;
+
 /// Whether rooms have light of their own.
 #[derive(Resource, clap::ValueEnum, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum IndoorLight {
@@ -95,6 +101,28 @@ struct Work {
     solver: Solver,
     lit: Lit,
     dots: Dots,
+    seconds: f32,
+}
+
+/// How often the light was worked out since that was last told, and the seconds it took together and at most.
+#[derive(Default)]
+struct Passes {
+    count: u32,
+    sum: f32,
+    longest: f32,
+}
+
+impl Passes {
+    const TELL: u32 = 100;
+
+    fn add(&mut self, seconds: f32, of: &str) {
+        *self = Self { count: self.count + 1, sum: self.sum + seconds, longest: self.longest.max(seconds) };
+        if self.count == Self::TELL {
+            let mean = self.sum / Self::TELL as f32;
+            info!("light in {of}: {mean:.3} s each of the last {} times, {:.3} s at most", Self::TELL, self.longest);
+            *self = Self::default();
+        }
+    }
 }
 
 struct Home {
@@ -110,6 +138,9 @@ struct Home {
     away: f64,
     /// How often the light still has to go round.
     rest: u32,
+    passes: Passes,
+    /// When light was last begun to be worked out.
+    last: Option<Instant>,
     /// When something moved while all was still, and how many seconds the first new light took.
     began: Option<(Instant, Option<f32>)>,
     lit: Option<Lit>,
@@ -168,6 +199,8 @@ fn homes(data: &SceneData) -> Vec<Home> {
             known: None,
             away: f64::INFINITY,
             rest: 0,
+            passes: Passes::default(),
+            last: None,
             began: None,
             lit: None,
             shown: None,
@@ -300,7 +333,7 @@ impl Home {
     fn changed(&self, now: &mut Moment, exactly: bool) -> Changed {
         let known = self.known.as_ref()?;
         // The sky turns the other way then, and with it all light.
-        let turned = if exactly { 0.5f64 } else { 2.0 }.to_radians();
+        let turned = if exactly { 0.5f64 } else { 1.0 }.to_radians();
         let mut other_sky = known.sky != now.sky;
         // Travelling only matters for what stands in the world: as much as it seems to turn.
         let moved = known.base.position.distance(now.base.position);
@@ -353,6 +386,7 @@ impl Home {
         let same_walls = self.shown.is_some() && changed.as_ref().is_some_and(|(boxes, _)| boxes.is_empty());
         let (sky, base, lamps) = (sky.clone(), now.base.rotation.as_quat(), now.lamps.clone());
         move |times| {
+            let began = Instant::now();
             let asked = Asked {
                 triangles: &triangles,
                 low,
@@ -368,7 +402,7 @@ impl Home {
                 lit = solver.solve(&asked, Some(&[]), false);
             }
             let dots = if same_walls { lit.packed_light() } else { lit.packed() };
-            Work { solver, lit, dots: dots.into() }
+            Work { solver, lit, dots: dots.into(), seconds: began.elapsed().as_secs_f32() }
         }
     }
 }
@@ -408,8 +442,16 @@ fn brighten(
             let changed = home.changed(&mut now, wait);
             let turned = changed.as_ref().is_none_or(|(_, other_sky)| *other_sky);
             let moved = changed.as_ref().is_none_or(|(boxes, other_sky)| *other_sky || !boxes.is_empty());
-            home.rest = if moved { BOUNCES } else { home.rest };
-            if home.rest > 0 {
+            // A door or a wall is done at once.
+            let walls = changed.as_ref().is_none_or(|(boxes, _)| !boxes.is_empty());
+            let early = home.last.is_some_and(|last| last.elapsed().as_secs_f32() < PAUSE);
+            let start = wait || walls || !early;
+            home.rest = if moved && start { BOUNCES } else { home.rest };
+            if home.rest > 0 && start {
+                home.last = Some(Instant::now());
+                if moved {
+                    home.began.get_or_insert((Instant::now(), None));
+                }
                 let solver = home.solver.take();
                 let solver = solver.unwrap_or_else(|| Solver::new(home.low, home.high, home.settings));
                 let work = home.work(solver, &now, sky, changed);
@@ -418,11 +460,11 @@ fn brighten(
                     home.rest = 0;
                     home.done(work, &mut commands, &mut images, &mut news);
                 } else {
-                    home.rest -= 1;
-                    home.task = Some(AsyncComputeTaskPool::get().spawn(async move { work(1) }));
+                    let times = if walls { 1 } else { AT_ONCE.min(home.rest) };
+                    home.rest -= times;
+                    home.task = Some(AsyncComputeTaskPool::get().spawn(async move { work(times) }));
                 }
                 if moved {
-                    home.began.get_or_insert((Instant::now(), None));
                     // Small turns add up until they count.
                     let base = home.known.as_ref().filter(|_| !turned).map_or(now.base, |known| known.base);
                     let moment = Moment { base, ..now.clone() };
@@ -457,12 +499,13 @@ impl Home {
 
     fn done(
         &mut self,
-        Work { solver, lit, dots }: Work,
+        Work { solver, lit, dots, seconds }: Work,
         commands: &mut Commands,
         images: &mut Assets<Image>,
         news: &mut News,
     ) {
         self.solver = Some(solver);
+        self.passes.add(seconds, &self.of);
         self.lit = Some(lit);
         self.show(dots, commands, images, news);
         if let Some((began, first)) = &mut self.began {

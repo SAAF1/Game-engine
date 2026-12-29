@@ -4,6 +4,7 @@
 
 mod bvh;
 mod lit;
+mod patches;
 mod rooms;
 
 pub use bvh::{Bvh, Triangle};

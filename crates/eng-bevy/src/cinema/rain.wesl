@@ -67,14 +67,14 @@ fn random(seed: vec3<u32>) -> vec3<f32> {
 }
 
 /// Light that rain sends to the eye from the direction `ray`. A drop shows nearly the whole sky around it, and what the sun
-/// sends through it goes on almost the same way: against a low sun, rain glows.
-fn light(ray: vec3<f32>, blur: f32) -> vec3<f32> {
+/// sends through it goes on almost the same way: against a low sun, rain glows. `open` is from [`reaches`].
+fn light(ray: vec3<f32>, blur: f32, open: vec2<f32>) -> vec3<f32> {
     let up = quat_rotate(rain.rotation, normalize(vec3(ray.x, max(ray.y, 0.035), ray.z) + vec3(1e-4, 0.0, 0.0)));
     // Cubemaps are left-handed.
     let around = textureSampleLevel(sky, sky_sampler, up * vec3(1.0, 1.0, -1.0), blur).rgb * rain.nits;
     let ahead = vec2(dot(ray, rain.to_sun), dot(ray, rain.to_flash.xyz));
     let scattered = 0.0796 * 0.51 / pow(1.49 - 1.4 * ahead, vec2(1.5));
-    return (around + rain.sun * scattered.x + rain.flash.rgb * scattered.y) * view.exposure;
+    return (around * open.y + rain.sun * scattered.x * open.x + rain.flash.rgb * scattered.y * open.y) * view.exposure;
 }
 
 /// The same for what lamps send to a drop at `place`, which the eye sees in the direction `ray`.
@@ -168,6 +168,23 @@ fn highest_roof(place: vec3<f32>) -> f32 {
     return up;
 }
 
+/// How much of the sun, and of the sky, gets to a drop that falls into a hatch or a yard. 1 where nothing around is higher.
+fn reaches(place: vec3<f32>) -> vec2<f32> {
+    if highest_roof(place) < -900.0 {
+        return vec2(1.0);
+    }
+    var sun = 1.0;
+    for (var far = 0.6; far < 5.0; far *= 2.5) {
+        sun = select(sun, 0.0, highest_roof(place + rain.to_sun * far) > 0.05);
+    }
+    var sky = 0.2;
+    for (var i = 0; i < 4; i++) {
+        let turn = f32(i) * 1.5708 + 0.4;
+        sky += select(0.2, 0.0, highest_roof(place + vec3(cos(turn), 0.7, sin(turn))) > 0.05);
+    }
+    return vec2(sun, sky);
+}
+
 @vertex
 fn streak(@builtin(vertex_index) corner: u32, @builtin(instance_index) drop: u32) -> Streak {
     var out: Streak;
@@ -236,7 +253,10 @@ fn drawn(corner: u32, away: vec3<f32>, end: vec3<f32>, near: f32, size: f32, sho
     out.shake = steady(vec2(0.0));
     // Mostly the sky above and behind the drop.
     let ray = normalize(away);
-    out.color = vec4(as_seen(0.5 * (light(normalize(ray + vec3(0.0, 0.5, 0.0)), 5.0) + light(ray, 5.0)) + lamplight(view.world_position + away, ray)), hidden);
+    let place = view.world_position + away;
+    let open = reaches(place);
+    let around = light(normalize(ray + vec3(0.0, 0.5, 0.0)), 5.0, open) + light(ray, 5.0, open);
+    out.color = vec4(as_seen(0.5 * around + lamplight(place, ray)), hidden);
     return out;
 }
 
@@ -393,7 +413,7 @@ fn splash(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u
     out.shake = steady(vec2(0.0));
     let ray = normalize(place - view.world_position);
     // Part of what a droplet shows is the dark floor below it.
-    out.color = vec4(as_seen(0.7 * light(normalize(vec3(ray.x, 0.6, ray.z)), 5.0) + lamplight(place, ray)), shown * mix(0.2, 0.75, kind.y * kind.y));
+    out.color = vec4(as_seen(0.7 * light(normalize(vec3(ray.x, 0.6, ray.z)), 5.0, reaches(place + vec3(0.0, 0.1, 0.0))) + lamplight(place, ray)), shown * mix(0.2, 0.75, kind.y * kind.y));
     // Few throw droplets that can be seen.
     out.state = vec4(age, own.z, 1.0 / (tall * metre), smoothstep(0.35, 1.0, kind.z));
     return out;
@@ -455,7 +475,7 @@ fn towards(still: vec2<f32>) -> vec3<f32> {
 @fragment
 fn rain_far(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let ray = normalize(towards(steady(in_clip(in.uv))));
-    return vec4(light(ray, 2.5), thickness(ray));
+    return vec4(light(ray, 2.5, vec2(1.0)), thickness(ray));
 }
 
 /// All drops too far away to see one by one, in one direction.

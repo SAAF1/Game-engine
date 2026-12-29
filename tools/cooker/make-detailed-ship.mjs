@@ -91,8 +91,10 @@ function planking(m, side) {
   for (const [name, material, width, thick, place, options] of [
     ['rail', 'surface:spar', 0.36, 0.06, (u) => add(add(mirror(at(u, ROWS), side), flat(u), -WALL / 2), Y, 0.03), { round: 0.02, wear: 0.9, handled: 0.35 }],
     ['waterway', 'surface:painted/ochre', 0.13, 0.09, (u) => { const x = deckEdge(MAIN, u) - 0.09; return [side * x, deckHeight(MAIN, u, x) + 0.03, zAt(u)]; }, { round: 0.02, wear: 0.9 }],
+    // The timber along her sides that the deck lies on. Without it, light finds its way between the two.
+    ['shelf', 'surface:spar', 0.16, 0.18, (u) => { const x = Math.max(deckEdge(MAIN, u) - 0.11, 0.02); return [side * x, deckHeight(MAIN, u, x) - 0.14, zAt(u)]; }, { round: 0.02, wear: 0.4 }],
   ]) {
-    const list = level === 2 ? [0.5, STATIONS] : cuts(name === 'rail' ? 0.3 : 2, STATIONS - (name === 'rail' ? 0 : 0.6), 11, 1);
+    const list = level === 2 ? [0.5, STATIONS] : cuts({ rail: 0.3, shelf: 0.5 }[name] ?? 2, STATIONS - (name === 'rail' ? 0 : 0.6), 11, 1);
     for (let k = 0; k + 1 < list.length; k++) {
       restart(`${name} ${side} ${k}`);
       m.sweep(material, between2(list[k] + 0.003, list[k + 1] - 0.003, STEP[level]).map((u) => ({ p: place(u), side: flat(u), up: Y, width })), thick, options);
@@ -105,6 +107,12 @@ function ends(m) {
     const [a, b] = [at(STATIONS, j), at(STATIONS, j + 1)], y = (a[1] + b[1]) / 2, w = (a[0] + b[0]) / 2;
     restart(`stern ${j}`);
     if (w > 0.1) m.board(MATERIAL[paintOf(a[1], j)], [-w, y, a[2] - 0.002], [w, y, a[2] - 0.002], Y, Z, b[1] - a[1] - 0.004, 0.03, { round: 0.004 });
+  }
+  // The deck ends a little before both ends of the ship. Boards close what is left.
+  for (const [from, to] of [[0.1, 2.05], [STATIONS - 1.05, STATIONS - 0.1]]) for (let u = from; u < to - 1e-6; u += (to - from) / 4) {
+    const middle = u + (to - from) / 8, w = deckEdge(MAIN, middle) + 0.03, y = deckHeight(MAIN, middle, 0) - 0.05;
+    restart(`end ${u.toFixed(2)}`);
+    if (w > 0.03) m.board('surface:spar', [-w, y, zAt(middle)], [w, y, zAt(middle)], Z, Y, (zAt(to) - zAt(from)) / 4, 0.06, { round: 0.004 });
   }
   restart('stem');
   m.sweep('surface:tarred', between2(0, ROWS + 0.6, 2).map((j) => ({ p: [0, at(0, j)[1], zAt(0) - 0.05], side: X, up: [0, 0, -1], width: 0.16 })), 0.14, { round: 0.02, wear: 0.8 });
