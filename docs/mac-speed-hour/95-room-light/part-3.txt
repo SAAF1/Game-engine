@@ -1,0 +1,46 @@
+Benchmark 3
+scene: dark_room.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: BATTERY, plug in the charger for a fair result
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 2560 x 1440 (44% of the dots drawn: 1707 x 960), Medium, Noon, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: none
+
+camera dark: 117.7 FPS on average, 2942 frames
+  whole frame: median 7.3 ms, 95% 20.3, 99% 35.5, worst 56.3
+  graphics card time: NOT MEASURED, the timer gave no usable times
+  triangles 3048 + 18360 in shadows, draws 18 + 114, textures 21.4 MB
+  kinds of passes Bevy names: 13
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  within budget
+pace, not waiting, window, 2560 x 1440 (44% of the dots drawn: 1707 x 960): middle 7.3 ms, slowest 1 % from 35.5 ms; of 2942 pictures 2704 took 1 step of 8.33 ms, 98 took 2, 77 took 3, 41 took 4, 22 more
+  From one picture handed over to the next. When the screen showed it, nobody tells us.
+slowest pictures. The middle one takes 7.3 ms, of which the main thread works 1.2. More than normal, in ms:
+  56 ms at 13.1 s, main thread 2: render thread, writing down the card's work and handing it over +27; render thread, waiting for the window's next picture +14; render thread, preparing +14; main thread, before the simulation +13; main thread, what is seen, and the rest +5; main thread, where everything is +4; main thread, handing over the simulation's steps, and what runs once a step +3
+  53 ms at 12.7 s, main thread 1: render thread, writing down the card's work and handing it over +28; render thread, waiting for the window's next picture +14; main thread, scene, people and water +9; render thread, preparing +9; render thread, cleaning up +8; main thread, joints of people +5
+  48 ms at 13.3 s, main thread 4: render thread, writing down the card's work and handing it over +42; render thread, taking over from the main thread, which waits +4
+  48 ms at 13.6 s, main thread 29: render thread, before asking for the window's next picture +16; render thread, preparing +14; render thread, writing down the card's work and handing it over +14; main thread, joints of people +12; main thread, before the simulation +6; render thread, taking over from the main thread, which waits +6; main thread, what is seen, and the rest +4
+  48 ms at 12.9 s, main thread 3: render thread, writing down the card's work and handing it over +34
+  48 ms at 13.2 s, main thread 29: render thread, writing down the card's work and handing it over +14; render thread, preparing +14; main thread, what is seen, and the rest +5; main thread, where everything is +4
+  48 ms at 12.3 s, main thread 3: render thread, preparing +25; render thread, writing down the card's work and handing it over +25; render thread, waiting for the window's next picture +13; render thread, cleaning up +7; render thread, taking over from the main thread, which waits +4
+  47 ms at 12.2 s, main thread 27: render thread, before asking for the window's next picture +15; main thread, scene, people and water +15; main thread, before the simulation +15; render thread, preparing +14; render thread, writing down the card's work and handing it over +14; main thread, what is seen, and the rest +10
+  46 ms at 12.7 s, main thread 16: render thread, writing down the card's work and handing it over +28; main thread, scene, people and water +9; render thread, preparing +9; main thread, joints of people +5
+  45 ms at 11.8 s, main thread 31: render thread, before asking for the window's next picture +27; render thread, writing down the card's work and handing it over +20; render thread, preparing +9; main thread, scene, people and water +6; main thread, joints of people +6; render thread, cleaning up +3
+
+part 3, exit code 0, run as ./eng-view, ended 20:47:47
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 [2m2026-12-29T01:47:47.419571Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(529711139328)
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+System-wide memory free percentage: 52%
