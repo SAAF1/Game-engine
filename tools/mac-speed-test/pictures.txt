@@ -1,2 +1,2 @@
-pictures day-3
-shot scenarios/sea_day.scenario.ron --film west --fps 24 --start 10.67 --seconds 5.33 --quality medium --mirror --width 1280 --height 720
+pictures hold-guns
+shot scenarios/air.scenario.ron --film below --fps 24 --start 4.5 --seconds 5 --quality medium --mirror --indoor-light on --width 1280 --height 720

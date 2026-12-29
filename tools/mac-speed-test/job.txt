@@ -1,8 +1,8 @@
-job 100-quick-rooms
-commit 4d0cf1c5260aada093ff584bd0dfe45c9f780fbe
-note One build, five parts. Job 99 showed that the light for rooms slowed down everything the card does, also what doesn't use it, because it was worked out again all the time on half of the processors. That now takes a small part of the work. Part 1 is the hold with one thing at a time left out, part 2 the same on deck. Parts 3 and 4 are windows with their stutters: the hold, and the ship from outside. Part 5 is the little house whose door opens, to see that its light still follows at once. The log says how long the light takes, every hundred times. Thank you for the notes on job 98: the splashes through the ceiling were fixed in job 99's commit already, and the golden rain in the dark is fixed in this one. The flames at the end of the hold I am looking into.
-scenarios/air.scenario.ron --camera below --from 8 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test air
-scenarios/air.scenario.ron --camera deck --from 8 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test air
+job 101-closed-walls
+commit 8cb6b330a5efcfa217dc3e6a5eaa4e98a17d433c
+note One build, five parts. New: the light of a cannon flash no longer comes through walls (the owner saw that on this very screen), a broad line of light where wall and ceiling meet is gone (a hairline is left, being worked on), spray stops at the hull, lamps take turns to redraw their shadows, soft contact shadows cost less. A window that can't be seen now gives up after 60 s, not 300. Part 1 is the hold with one thing at a time left out, which job 100 couldn't measure. Part 2 the deck at night with lamps. Parts 3 and 4 are windows: the hold, and the ship from outside. Part 5 takes the longest: loose water in a storm, for its whole cost. The pictures "hold-guns" are the hold while the guns fire: please say whether any light gets in other than through the hatch.
+scenarios/air.scenario.ron --camera below --from 8 --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test air
+scenarios/air.scenario.ron --camera deck --light night --from 8 --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test air
 scenarios/air.scenario.ron --camera below --quality medium --mirror --size 2560x1440 --seconds 25 --pace
 scenarios/air.scenario.ron --camera beside --quality medium --mirror --size 2560x1440 --seconds 25 --pace
-scenarios/dark_room.scenario.ron --camera lit --quality medium --mirror --size 2560x1440 --seconds 16 --pace
+scenarios/storm_loose.scenario.ron --from 66 --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test i
