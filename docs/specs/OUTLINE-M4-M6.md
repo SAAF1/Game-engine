@@ -28,3 +28,4 @@
 - **Delivers:** islands and land from height maps, plants, roads and buildings, loading while you move, texture streaming, and a flight test over it.
 - **Waits for:** memory and speed numbers from Milestone 2, and what the next game is. A walking game, a flying game and a racing game need different worlds.
 - **Decide first:** the largest distance and speed we support, and whether worlds are made by hand, by rules or both.
+- **Building windows (non-enterable towns/ports & distant stern galleries):** [`../references/interior-mapping-and-glass.md`](../references/interior-mapping-and-glass.md) (zero-triangle interior mapping, mid-room furniture parallax + alpha-packed glow, vertex-color room variety, `textureSampleGrad` seam fix, shared box for curved facades, and `T²`/`T` + wavy glass refraction).

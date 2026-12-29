@@ -11,3 +11,5 @@ Scanned materials that vary, wear, gather dirt and get wet. The scans and their 
 - **`Wetness`** is one number for the whole scene: 0 dry, 1 streaming. `cargo xtask shot … --wet 0.8`.
 
 Not done: wetness for single places (spray at the bow), and moving water drops.
+
+Glass & non-enterable window tricks (two-trip `T²`/`T` transmission, `IOR ≈ 1.02` wavy antique panes, interior mapping): [`docs/references/interior-mapping-and-glass.md`](../../../../docs/references/interior-mapping-and-glass.md).
