@@ -49,10 +49,15 @@ impl Clouds {
 
     /// Air counts as cloud from this [`thickness`] on. `None` without any clouds.
     pub fn thinnest(&self) -> Option<f64> {
-        let at = self.cover.clamp(0.0, 1.0) * 10.0;
-        let i = (at as usize).min(9);
-        (self.cover > 0.0).then(|| THICKER[i] + (THICKER[i + 1] - THICKER[i]) * (at - i as f64))
+        thinnest(self.cover)
     }
+}
+
+/// So much [`thickness`] or more is found in this share of the area.
+pub(crate) fn thinnest(cover: f64) -> Option<f64> {
+    let at = cover.clamp(0.0, 1.0) * 10.0;
+    let i = (at as usize).min(9);
+    (cover > 0.0).then(|| THICKER[i] + (THICKER[i + 1] - THICKER[i]) * (at - i as f64))
 }
 
 /// Metres sideways for each metre up toward the light. A light at the horizon would come from endlessly far.
@@ -61,7 +66,7 @@ fn slope(towards: DVec3) -> DVec2 {
 }
 
 /// From 0 to 1, for a place in the layer.
-fn thickness(place: DVec2) -> f64 {
+pub(crate) fn thickness(place: DVec2) -> f64 {
     let mut at = place / CELL;
     let mut sum = 0.0;
     for (layer, share) in LAYERS.into_iter().enumerate() {

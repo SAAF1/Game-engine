@@ -1,5 +1,7 @@
 // Haze for what is drawn after `haze.wesl`: spray, and films on something that has its haze already.
 import super::air::{Air, light_left, sunlit};
+@if(VIEW_TRANSMISSION_TEXTURE) import super::fog::from_box;
+@if(VIEW_TRANSMISSION_TEXTURE) import bevy_pbr::render::mesh_view_bindings::{view_transmission_sampler, view_transmission_texture};
 import bevy_pbr::render::mesh_view_bindings::{light_probes, specular_environment_map, specular_environment_maps, environment_map_sampler, view};
 import bevy_pbr::render::{mesh_view_bindings::lights, shadows::cloud_shade};
 import bevy_render::maths::quat_rotate;
@@ -25,10 +27,22 @@ fn horizon(air: Air, away: vec3<f32>) -> vec3<f32> {
     return sky_light(normalize(vec3(ahead.x, 0.035, ahead.z)), 1.0) * air.tint;
 }
 
-/// `color` is premultiplied and covers `color.a` of a picture that has its haze already.
+/// The fog before something, see `fog.rs`.
+fn behind_fog(color: vec4<f32>, world: vec3<f32>) -> vec4<f32> {
+    @if(VIEW_TRANSMISSION_TEXTURE) {
+        let clip = view.clip_from_world * vec4(world, 1.0);
+        let uv = clip.xy / clip.w * vec2(0.5, -0.5) + 0.5;
+        let fog = from_box(view_transmission_texture, view_transmission_sampler, uv, clip.w);
+        return vec4(color.rgb * (1.0 - fog.a) + fog.rgb * color.a, color.a);
+    }
+    @if(!VIEW_TRANSMISSION_TEXTURE)
+    return color;
+}
+
+/// `color` is premultiplied and covers `color.a` of a picture that has its haze and fog already.
 fn through_air(air: Air, color: vec4<f32>, world: vec3<f32>) -> vec4<f32> {
     if air.density <= 0.0 {
-        return color;
+        return behind_fog(color, world);
     }
     let away = world - view.world_position;
     let left = light_left(air, away);
@@ -38,5 +52,5 @@ fn through_air(air: Air, color: vec4<f32>, world: vec3<f32>) -> vec4<f32> {
         sunny = 0.5 * (cloud_shade(0u, view.world_position + 0.25 * away) + cloud_shade(0u, view.world_position + 0.75 * away));
     }
     let haze = horizon(air, away) + sunlit(air, normalize(away)) * sunny * view.exposure * left;
-    return vec4(color.rgb * left + haze * (1.0 - left) * color.a, color.a);
+    return behind_fog(vec4(color.rgb * left + haze * (1.0 - left) * color.a, color.a), world);
 }

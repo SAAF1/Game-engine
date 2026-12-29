@@ -1,6 +1,6 @@
 # One sky: clouds, fog and weather light
 
-*Design study, 29 December 2026. Nothing here is built. No new cost here was measured on the Mac.*
+*Design study, 29 December 2026. What is built stands under "Steps". No new cost here was measured on the Mac.*
 
 ## In ten lines
 1. The sky, haze, reflections and sunlight already come from one picture per hour. That is good, and we keep it.
@@ -209,6 +209,8 @@ An RTX 4090 can use the same system with a finer box and a 2048² dome. Nothing 
 | **5** | **Night and storm** | Moonlit clouds, lamps in fog, lightning | "All men move" for one lamp | Medium |
 
 **Built so far.** Cloud shadows (golden look: sunset, morning, noon). Clouds and mist go with the scene's wind, and land has a breeze of its own until a scene can name one. The haze leaves 2% at `visibility_km`, as `eng-env` says; the numbers in the look files stayed, so those skies are about 9% hazier than before. The photographed clouds drift with the wind (`sky_height` in a look file): around the sun they stand still, and a second picture fades in every 2 km of wind. **Still open:** the clouds in the sky aren't the ones that throw the shadows; reflections and light of the sky stand still; the night sky doesn't move, for its stars would too; the lowest quality has no mist, so one sees a little further there; hours still change at once. A crossfade between two photographed hours would show two suns, so soft hours wait for the sky of step 4.
+
+**The box of air (step 3)** holds fog banks, sunlight in them (with shadows of sails, clouds and people) and up to four lamps: 128x64x64 cells, out to 2 km. `eng-env` says where a bank is (`Fog`), a look file how thick (`fog`). A drawn haze step, spray, films of water and smoke all read the same finished box. Checked: black boards at 40, 80 and 160 m, with sight at 160 m, show 27%, 9% and 1% contrast in the finished picture at low and medium quality alike (38%, 14% and 2% before the film curve). **Still open:** `beams.wesl` and the mist aren't moved into it yet; its cost on the Mac is unknown; films of water beyond 600 m miss the far fog; reflections and light of the sky don't know of fog; a material with `specular_transmission` can't be used in a scene with fog, for the box takes the place of its picture.
 
 **Checks, and where we stop.**
 

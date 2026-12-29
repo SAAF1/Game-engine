@@ -16,6 +16,7 @@ One field of wind and weather: a pure function of seed, place and time. No pictu
 - Answers are the same bits in any order, on any thread and for any time, also before 0. `tests/field.rs` holds a fingerprint that CI compares on Linux and macOS.
 - Gusts are ten layers of noise that drift with the wind. Every 10 minutes a new pattern fades in over 2 minutes, so nothing repeats.
 - Clouds and rain come in patches of four sizes, each layer turned at random, that drift 1.5 times as fast as the wind 10 m up.
+- `Clouds` shades the ground and `Fog` lies on it in banks. Both drift, and both are worked out the same on a graphics card.
 - `size` in `Moment::wind` averages out gusts smaller than the thing they hit. In the `storm` preset, where the test's mean wind reaches 30 m/s, and at 60 steps per second the wind on a point can jump by 7 m/s in a step, on something 2 m wide by 3.6 and on something 10 m wide by 1.4.
 - Surfaces get wet from `rain_mm_h` and dry by `drying_mm_h`. How wet something is has a history, so the game adds that up.
 - Files whose gusts could pass 200 m/s are refused.

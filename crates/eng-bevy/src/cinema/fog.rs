@@ -1,0 +1,435 @@
+//! Banks of fog, lit by sun, sky, rooms and lamps, with the shadows of whatever stands in them. `eng-env` says where they
+//! are, and `fog.wesl` is its card side.
+//!
+//! What they add is worked out in a box of air before the camera, 128 x 64 cells wide and 64 deep over 2 km, each slice a
+//! ninth thicker than the one before. [`super::haze`] reads it once for each dot, and adds banks farther away and the plain
+//! haze by distance itself, sharp at every dot. Without fog in the look nothing of this is made.
+
+use super::{Cinema, ScannedLight, clouds::Breeze, haze, light_direction, replaced};
+use crate::{
+    look::Look,
+    scene::{CurrentFrame, Eye, Origin, SceneSet},
+};
+use bevy::{
+    asset::{embedded_asset, load_embedded_asset},
+    core_pipeline::{
+        FullscreenShader,
+        core_3d::main_opaque_pass_3d,
+        schedule::{Core3d, Core3dSystems},
+    },
+    math::DVec3,
+    pbr::{
+        MeshPipeline, MeshPipelineSystems, MeshPipelineViewLayoutKey, MeshPipelineViewLayouts, MeshViewBindGroup,
+        ScreenSpaceTransmission, ViewKeyCache, ViewTransmissionTexture,
+    },
+    prelude::*,
+    render::{
+        Extract, ExtractSchedule, Render, RenderApp, RenderStartup, RenderSystems,
+        extract_component::{ComponentUniforms, DynamicUniformIndex, UniformComponentPlugin},
+        render_resource::{
+            binding_types::{
+                sampler, texture_2d, texture_3d, texture_depth_2d, texture_storage_2d, texture_storage_3d,
+                uniform_buffer,
+            },
+            *,
+        },
+        renderer::{RenderContext, RenderDevice, ViewQuery},
+        sync_component::{SyncComponent, SyncComponentPlugin},
+        sync_world::RenderEntity,
+        view::{ExtractedView, ViewDepthStencilTexture},
+    },
+    shader::load_shader_library,
+};
+use eng_env::Fog;
+
+/// What a look says about fog.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FogBanks {
+    /// Metres after which only 2% of the contrast is left in the middle of a bank.
+    pub sight_m: f32,
+    /// Metres above y = 0 up to which the thickest banks reach.
+    pub height_m: f32,
+    /// The share of the area with fog, from 0 to 1.
+    pub cover: f32,
+}
+
+/// On a camera with [`haze::Haze`].
+#[derive(Component, Clone, Copy)]
+#[require(ScreenSpaceTransmission = ScreenSpaceTransmission { steps: 0, ..default() })]
+pub(super) struct Foggy;
+
+/// The fog of this moment, and how much of the sun gets through it to the camera.
+#[derive(Resource, Clone, Copy, Default)]
+pub(super) struct FogNow(Option<(Fog, f64)>);
+
+impl FogNow {
+    pub(super) fn terms(&self, origin: DVec3) -> FogTerms {
+        let Some((fog, _)) = self.0 else { return default() };
+        let Some(thinnest) = fog.thinnest() else { return default() };
+        FogTerms {
+            shift: fog.shift(origin).as_vec2(),
+            level: origin.y as f32,
+            thickest: fog.thickest() as f32,
+            height: fog.height as f32,
+            thinnest: thinnest as f32,
+        }
+    }
+}
+
+/// As in `fog.wesl`.
+#[derive(ShaderType, Clone, Copy, Default)]
+pub(super) struct FogTerms {
+    shift: Vec2,
+    level: f32,
+    thickest: f32,
+    height: f32,
+    thinnest: f32,
+}
+
+/// `Box` in `fog.wesl`.
+#[derive(Component, ShaderType, Clone, Copy, Default)]
+pub struct BoxTerms {
+    fog: FogTerms,
+    eye: Vec3,
+    ahead: Vec3,
+    right: Vec3,
+    up: Vec3,
+    before: Mat4,
+    known: u32,
+    frame: u32,
+    pub(super) count: u32,
+    sun: f32,
+    pub(super) lamps: UVec4,
+}
+
+/// Where Bevy's (0, 0, 0) lies in the world.
+#[derive(Component, Clone, Copy)]
+pub struct Lies(DVec3);
+
+/// How the last picture was taken.
+#[derive(Component, Clone, Copy)]
+pub struct Before {
+    clip_from_world: Mat4,
+    origin: DVec3,
+    frame: u32,
+    /// How many pictures of it there have been, the shaders being ready.
+    known: u32,
+}
+
+impl SyncComponent<RenderApp> for Foggy {
+    type Target = (BoxTerms, Lies, Before, Boxes, BoxPipelines, ViewTransmissionTexture);
+}
+
+pub(super) fn plugin(app: &mut App) {
+    app.init_resource::<FogNow>()
+        .add_systems(Update, drift.in_set(SceneSet::Draw).run_if(resource_exists::<Cinema>))
+        .add_plugins((SyncComponentPlugin::<Foggy>::default(), UniformComponentPlugin::<BoxTerms>::default()));
+    embedded_asset!(app, "box_fill.wesl");
+    embedded_asset!(app, "box_gather.wesl");
+    replaced::try_out(app, "eng_bevy/cinema/box_fill.wesl");
+    replaced::try_out(app, "eng_bevy/cinema/box_gather.wesl");
+    // There is none without graphics, as in tests.
+    if app.get_sub_app(RenderApp).is_none() {
+        return;
+    }
+    load_shader_library!(app, "fog.wesl");
+    app.sub_app_mut(RenderApp)
+        .add_systems(ExtractSchedule, extract)
+        .add_systems(RenderStartup, start.after(MeshPipelineSystems))
+        .add_systems(Render, aim.in_set(RenderSystems::Queue))
+        .add_systems(Render, prepare.in_set(RenderSystems::PrepareResources))
+        .add_systems(Core3d, draw.after(main_opaque_pass_3d).before(haze::draw).in_set(Core3dSystems::MainPass));
+}
+
+/// Banks go with the wind near the ground. One around the camera takes sunlight from everything there.
+fn drift(
+    (cinema, look): (Res<Cinema>, Res<Look>),
+    (frame, eye): (Option<Res<CurrentFrame>>, Option<Res<Eye>>),
+    breeze: Res<Breeze>,
+    mut now: ResMut<FogNow>,
+    mut suns: Query<&mut DirectionalLight, With<ScannedLight>>,
+) {
+    let (Some(banks), Some(sun)) = (cinema.choice.fog, cinema.sky.sun) else {
+        now.0 = cinema.choice.fog.map(|banks| (fog(banks, *breeze, &frame), 1.0));
+        return;
+    };
+    let fog = fog(banks, *breeze, &frame);
+    let towards = -light_direction(look.light, &cinema.choice).normalize().as_dvec3();
+    let left = eye.map_or(1.0, |eye| fog.light(eye.position, towards));
+    now.0 = Some((fog, left));
+    for mut light in &mut suns {
+        light.illuminance = sun.lux * sun.color.max_element() * left as f32;
+    }
+}
+
+fn fog(banks: FogBanks, breeze: Breeze, frame: &Option<Res<CurrentFrame>>) -> Fog {
+    Fog {
+        sight: banks.sight_m.into(),
+        height: banks.height_m.into(),
+        cover: banks.cover.into(),
+        drift: breeze.0 * frame.as_ref().map_or(0.0, |frame| frame.0.time),
+    }
+}
+
+fn extract(
+    mut commands: Commands,
+    cameras: Extract<Query<RenderEntity, With<Foggy>>>,
+    now: Extract<Res<FogNow>>,
+    origin: Extract<Option<Res<Origin>>>,
+) {
+    let origin = origin.as_ref().map_or(DVec3::ZERO, |origin| origin.0);
+    let fog = now.terms(origin);
+    let sun = now.0.map_or(1.0, |(_, left)| 1.0 / left.max(1e-6)) as f32;
+    for entity in &cameras {
+        commands.entity(entity).insert((BoxTerms { fog, sun, ..default() }, Lies(origin)));
+    }
+}
+
+#[derive(Resource)]
+struct Layouts {
+    view: MeshPipelineViewLayouts,
+    /// Whether light probes come in lists, as Bevy decides for its own shaders.
+    lists: bool,
+    fill: BindGroupLayoutDescriptor,
+    gather: BindGroupLayoutDescriptor,
+    smoothly: Sampler,
+}
+
+const CELLS: UVec3 = UVec3::new(128, 64, 64);
+const FORMAT: TextureFormat = TextureFormat::Rgba16Float;
+
+fn start(mut commands: Commands, mesh: Res<MeshPipeline>, device: Res<RenderDevice>) {
+    let filterable = TextureSampleType::Float { filterable: true };
+    let fill = BindGroupLayoutDescriptor::new(
+        "box_fill",
+        &BindGroupLayoutEntries::sequential(
+            ShaderStages::FRAGMENT,
+            (uniform_buffer::<BoxTerms>(true), texture_depth_2d()),
+        ),
+    );
+    let gather = BindGroupLayoutDescriptor::new(
+        "box_gather",
+        &BindGroupLayoutEntries::sequential(
+            ShaderStages::COMPUTE,
+            (
+                uniform_buffer::<BoxTerms>(true),
+                texture_2d(filterable),
+                texture_3d(filterable),
+                sampler(SamplerBindingType::Filtering),
+                texture_storage_3d(FORMAT, StorageTextureAccess::WriteOnly),
+                texture_storage_2d(FORMAT, StorageTextureAccess::WriteOnly),
+            ),
+        ),
+    );
+    let smoothly = device.create_sampler(&SamplerDescriptor {
+        label: Some("box_of_air"),
+        mag_filter: FilterMode::Linear,
+        min_filter: FilterMode::Linear,
+        ..default()
+    });
+    let lists = mesh.binding_arrays_are_usable;
+    commands.insert_resource(Layouts { view: mesh.view_layouts.clone(), lists, fill, gather, smoothly });
+}
+
+type NewAim = (
+    Entity,
+    &'static ExtractedView,
+    &'static Lies,
+    Option<&'static Before>,
+    Option<&'static BoxPipelines>,
+    &'static mut BoxTerms,
+);
+
+/// The box lies before the camera, and keeps what it knew of the air it still holds.
+fn aim(mut commands: Commands, pipelines: Res<PipelineCache>, mut cameras: Query<NewAim>) {
+    for (camera, view, lies, before, own, mut terms) in &mut cameras {
+        let space = view.world_from_view.affine();
+        let clip = view.clip_from_view;
+        terms.eye = space.translation.into();
+        terms.ahead = (-space.matrix3.z_axis).into();
+        terms.right = (space.matrix3.x_axis / clip.x_axis.x).into();
+        terms.up = (space.matrix3.y_axis / clip.y_axis.y).into();
+        if let Some(before) = before {
+            terms.known = before.known;
+            terms.frame = before.frame + 1;
+            terms.before = before.clip_from_world * Mat4::from_translation((lies.0 - before.origin).as_vec3());
+        }
+        let clip_from_world = clip * Mat4::from(space.inverse());
+        let ready = own.is_some_and(|own| {
+            pipelines.get_render_pipeline(own.fill).is_some() && pipelines.get_compute_pipeline(own.gather).is_some()
+        });
+        let known = if ready { terms.known + 1 } else { 0 };
+        commands.entity(camera).insert(Before { clip_from_world, origin: lies.0, frame: terms.frame, known });
+    }
+}
+
+/// The cells side by side, two boxes that take turns in remembering them, and the sums for the picture, side by side too.
+///
+/// Whatever is drawn after the haze needs the sums as well: films of water, spray. Every material can read the picture that
+/// Bevy makes of what lies behind glass. [`Foggy`] has it make none, and the sums stand in for it, see `through_air.wesl`.
+#[derive(Component)]
+pub struct Boxes {
+    cells: TextureView,
+    kept: [TextureView; 2],
+    sums: ViewTransmissionTexture,
+}
+
+impl Boxes {
+    pub(super) fn sums(&self) -> &TextureView {
+        &self.sums.view
+    }
+}
+
+#[derive(Component)]
+pub struct BoxPipelines {
+    fill: CachedRenderPipelineId,
+    gather: CachedComputePipelineId,
+    key: MeshPipelineViewLayoutKey,
+}
+
+type NewView = (Entity, &'static ExtractedView, Option<&'static BoxPipelines>, Option<&'static Boxes>);
+
+fn prepare(
+    mut commands: Commands,
+    device: Res<RenderDevice>,
+    pipelines: Res<PipelineCache>,
+    whole_picture: Res<FullscreenShader>,
+    assets: Res<AssetServer>,
+    (layouts, keys): (Res<Layouts>, Res<ViewKeyCache>),
+    cameras: Query<NewView, With<BoxTerms>>,
+) {
+    for (camera, view, old, boxes) in &cameras {
+        if let Some(Boxes { sums: ViewTransmissionTexture { texture, view, sampler }, .. }) = boxes {
+            let (texture, view, sampler) = (texture.clone(), view.clone(), sampler.clone());
+            commands.entity(camera).insert(ViewTransmissionTexture { texture, view, sampler });
+        } else {
+            let texture = |dimension, size: UVec3, usage| {
+                let texture = device.create_texture(&TextureDescriptor {
+                    label: Some("box_of_air"),
+                    size: Extent3d { width: size.x, height: size.y, depth_or_array_layers: size.z },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension,
+                    format: FORMAT,
+                    usage: usage | TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                });
+                (texture.create_view(&default()), texture)
+            };
+            let deep = || texture(TextureDimension::D3, CELLS, TextureUsages::STORAGE_BINDING).0;
+            let flat = UVec3::new(CELLS.x * 8, CELLS.y * 8, 1);
+            let (view, sums) = texture(TextureDimension::D2, flat, TextureUsages::STORAGE_BINDING);
+            commands.entity(camera).insert(Boxes {
+                cells: texture(TextureDimension::D2, flat, TextureUsages::RENDER_ATTACHMENT).0,
+                kept: [deep(), deep()],
+                sums: ViewTransmissionTexture { texture: sums, view, sampler: layouts.smoothly.clone() },
+            });
+        }
+        let Some(key) = keys.get(&view.retained_view_entity) else { continue };
+        let key = MeshPipelineViewLayoutKey::from(*key);
+        if old.is_some_and(|old| old.key == key) {
+            continue;
+        }
+        let mut shader_defs: Vec<bevy::shader::ShaderDefVal> =
+            vec!["SHADOW_FILTER_METHOD_HARDWARE_2X2".into(), "IRRADIANCE_VOLUMES_ARE_USABLE".into()];
+        if layouts.lists {
+            shader_defs.push("MULTIPLE_LIGHT_PROBES_IN_ARRAY".into());
+        }
+        if key.contains(MeshPipelineViewLayoutKey::ENVIRONMENT_MAP) {
+            shader_defs.push("ENVIRONMENT_MAP".into());
+        }
+        if key.contains(MeshPipelineViewLayoutKey::IRRADIANCE_VOLUME) {
+            shader_defs.push("IRRADIANCE_VOLUME".into());
+        }
+        let of_view = layouts.view.get_view_layout(key);
+        let fill = pipelines.queue_render_pipeline(RenderPipelineDescriptor {
+            label: Some("box_fill".into()),
+            layout: vec![of_view.main_layout, of_view.binding_array_layout, layouts.fill.clone()],
+            vertex: whole_picture.to_vertex_state(),
+            fragment: Some(FragmentState {
+                shader: load_embedded_asset!(assets.as_ref(), "box_fill.wesl"),
+                entry_point: Some("fill".into()),
+                shader_defs,
+                targets: vec![Some(FORMAT.into())],
+                ..default()
+            }),
+            ..default()
+        });
+        let gather = pipelines.queue_compute_pipeline(ComputePipelineDescriptor {
+            label: Some("box_gather".into()),
+            layout: vec![layouts.gather.clone()],
+            shader: load_embedded_asset!(assets.as_ref(), "box_gather.wesl"),
+            entry_point: Some("gather".into()),
+            ..default()
+        });
+        commands.entity(camera).insert(BoxPipelines { fill, gather, key });
+    }
+}
+
+type BoxView = (
+    &'static ViewDepthStencilTexture,
+    &'static BoxPipelines,
+    &'static Boxes,
+    &'static BoxTerms,
+    &'static MeshViewBindGroup,
+    &'static DynamicUniformIndex<BoxTerms>,
+);
+
+fn draw(
+    view: ViewQuery<BoxView>,
+    pipelines: Res<PipelineCache>,
+    layouts: Res<Layouts>,
+    terms: Res<ComponentUniforms<BoxTerms>>,
+    mut ctx: RenderContext,
+) {
+    let (depth, own, boxes, now, group, index) = view.into_inner();
+    let (Some(fill), Some(gather), Some(terms), Some(depth)) = (
+        pipelines.get_render_pipeline(own.fill),
+        pipelines.get_compute_pipeline(own.gather),
+        terms.binding(),
+        depth.attachment.depth_stencil_views().depth_only_view(),
+    ) else {
+        return;
+    };
+    let turn = (now.frame % 2) as usize;
+    let to_fill = ctx.render_device().create_bind_group(
+        "box_fill",
+        &pipelines.get_bind_group_layout(&layouts.fill),
+        &BindGroupEntries::sequential((terms.clone(), depth)),
+    );
+    let to_gather = ctx.render_device().create_bind_group(
+        "box_gather",
+        &pipelines.get_bind_group_layout(&layouts.gather),
+        &BindGroupEntries::sequential((
+            terms,
+            &boxes.cells,
+            &boxes.kept[1 - turn],
+            &layouts.smoothly,
+            &boxes.kept[turn],
+            boxes.sums(),
+        )),
+    );
+    {
+        let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
+            label: Some("box_fill"),
+            color_attachments: &[Some(RenderPassColorAttachment {
+                view: &boxes.cells,
+                depth_slice: None,
+                resolve_target: None,
+                ops: Operations { load: LoadOp::Clear(default()), store: StoreOp::Store },
+            })],
+            ..default()
+        });
+        pass.set_pipeline(fill);
+        pass.set_bind_group(0, &group.main, &group.main_offsets);
+        pass.set_bind_group(1, &group.binding_array, &[]);
+        pass.set_bind_group(2, &to_fill, &[index.index()]);
+        pass.draw(0..3, 0..1);
+    }
+    let mut pass =
+        ctx.command_encoder().begin_compute_pass(&ComputePassDescriptor { label: Some("box_gather"), ..default() });
+    pass.set_pipeline(gather);
+    pass.set_bind_group(0, &to_gather, &[index.index()]);
+    pass.dispatch_workgroups(CELLS.x / 8, CELLS.y / 8, 1);
+}

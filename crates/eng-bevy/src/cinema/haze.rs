@@ -8,6 +8,7 @@
 use super::{
     Rainy,
     clouds::{Breeze, CloudsNow, FASTER},
+    fog::{Boxes, FogNow, FogTerms, Foggy},
     gleam::Gleam,
     replaced,
 };
@@ -30,13 +31,13 @@ use bevy::{
         extract_component::{ComponentUniforms, DynamicUniformIndex, UniformComponentPlugin},
         render_asset::RenderAssets,
         render_resource::{
-            binding_types::{sampler, texture_cube, texture_depth_2d, uniform_buffer},
+            binding_types::{sampler, texture_2d, texture_cube, texture_depth_2d, uniform_buffer},
             *,
         },
         renderer::{RenderContext, ViewQuery},
         sync_component::{SyncComponent, SyncComponentPlugin},
         sync_world::RenderEntity,
-        texture::GpuImage,
+        texture::{FallbackImage, GpuImage},
         view::{ExtractedView, ViewDepthStencilTexture, ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms},
     },
     shader::load_shader_library,
@@ -102,6 +103,7 @@ impl From<&Haze> for Air {
 #[derive(Component, ShaderType, Clone, Copy)]
 pub struct HazeTerms {
     air: Air,
+    fog: FogTerms,
     rotation: Vec4,
     nits: f32,
     mist: f32,
@@ -110,6 +112,8 @@ pub struct HazeTerms {
     low_clouds: f32,
     least: f32,
     clouds: Vec3,
+    /// Whether there is a box of air to read, see [`super::fog`].
+    boxed: u32,
     drift: Drift,
 }
 
@@ -225,19 +229,23 @@ fn mist_origin(origin: DVec3, blown: DVec2) -> Vec3 {
 
 fn extract(
     mut commands: Commands,
-    cameras: Extract<Query<(RenderEntity, &Haze)>>,
+    cameras: Extract<Query<(RenderEntity, &Haze, Has<Foggy>)>>,
     now: Extract<Option<Res<CurrentFrame>>>,
     origin: Extract<Option<Res<Origin>>>,
     clouds: Extract<Option<Res<CloudsNow>>>,
     breeze: Extract<Option<Res<Breeze>>>,
+    fog: Extract<Option<Res<FogNow>>>,
 ) {
     let clouds = clouds.as_ref().map_or(CloudsNow::default(), |clouds| **clouds).0;
     let now = now.as_ref().map_or(0.0, |now| now.0.time);
     let wind = breeze.as_ref().map_or(Breeze::default(), |breeze| **breeze).0;
-    let mist_origin = mist_origin(origin.as_ref().map_or(DVec3::ZERO, |origin| origin.0), wind * now);
-    for (entity, haze) in &cameras {
+    let origin = origin.as_ref().map_or(DVec3::ZERO, |origin| origin.0);
+    let mist_origin = mist_origin(origin, wind * now);
+    let fog = fog.as_ref().map_or(FogTerms::default(), |fog| fog.terms(origin));
+    for (entity, haze, foggy) in &cameras {
         let terms = HazeTerms {
             air: haze.into(),
+            fog,
             rotation: haze.rotation.inverse().into(),
             nits: haze.nits,
             mist: haze.mist,
@@ -246,6 +254,7 @@ fn extract(
             least: if haze.everywhere { -1.0 } else { LEAST },
             clouds,
             drift: Drift::new(wind * FASTER, now, haze.sky_height),
+            boxed: foggy.into(),
         };
         commands.entity(entity).insert((terms, HazeSky(haze.sky.id(), haze.background.id())));
     }
@@ -282,6 +291,7 @@ fn prepare(
                     texture_cube(TextureSampleType::Float { filterable: true }),
                     sampler(SamplerBindingType::Filtering),
                     texture_cube(TextureSampleType::Float { filterable: true }),
+                    texture_2d(TextureSampleType::Float { filterable: true }),
                 ),
             ),
         );
@@ -294,7 +304,7 @@ fn prepare(
                 entry_point: Some("haze".into()),
                 targets: vec![Some(ColorTargetState {
                     format,
-                    blend: Some(BlendState::ALPHA_BLENDING),
+                    blend: Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                     write_mask: ColorWrites::COLOR,
                 })],
                 ..default()
@@ -313,6 +323,7 @@ type HazeView = (
     &'static HazeSky,
     &'static ViewUniformOffset,
     &'static DynamicUniformIndex<HazeTerms>,
+    Option<&'static Boxes>,
 );
 
 pub fn draw(
@@ -321,9 +332,10 @@ pub fn draw(
     views: Res<ViewUniforms>,
     terms: Res<ComponentUniforms<HazeTerms>>,
     images: Res<RenderAssets<GpuImage>>,
+    none: Res<FallbackImage>,
     mut ctx: RenderContext,
 ) {
-    let (target, depth, haze, sky, view, index) = view.into_inner();
+    let (target, depth, haze, sky, view, index, air) = view.into_inner();
     let (Some(pipeline), Some(views), Some(terms), Some(depth), Some(sky), Some(sharp)) = (
         pipelines.get_render_pipeline(haze.haze),
         views.uniforms.binding(),
@@ -334,10 +346,11 @@ pub fn draw(
     ) else {
         return;
     };
+    let air = air.map_or(&none.d2.texture_view, |air| air.sums());
     let bindings = ctx.render_device().create_bind_group(
         "haze",
         &pipelines.get_bind_group_layout(&haze.layout),
-        &BindGroupEntries::sequential((views, terms, depth, &sky.texture_view, &sky.sampler, &sharp.texture_view)),
+        &BindGroupEntries::sequential((views, terms, depth, &sky.texture_view, &sky.sampler, &sharp.texture_view, air)),
     );
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
         label: Some("haze"),

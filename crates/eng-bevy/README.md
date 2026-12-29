@@ -66,6 +66,8 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
   thick fog. `haze_glow` lets it take the sun's color, and `haze_tint` warms or cools it on its own. The lowest degrees of
   the sky blend into it, or a line would show where the sea ends. `haze_band` says how far up, in degrees.
   What rain hides comes on top, so a light with rain needs a larger `visibility_km` than without.
+- **`fog: Some((sight_m, height_m, cover))`** lays banks of fog on the ground that drift with the wind. Sun and lamps light them, and
+  things throw shadows into them (`cinema/fog.rs`). Anything drawn after the haze reads them with `through_air.wesl`.
 - **`mist`** hangs patches of haze over far land, from some metres up, so the sea below stays clear. They are four soft layers
   around the eye that take their shape from places in the world, so they pass by as one sails, and drift with the time. It
   doesn't know the land: hills far higher than 60 m stand out of it. 0 costs nothing, and the lowest quality leaves it out.
@@ -99,7 +101,6 @@ nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
 - **Known gaps:** smoothing starts over when the origin moves, every kilometre, so one picture there has rougher edges. A walking person's step depends on the pictures before (`character/person.rs`). Another quality in the studio keeps the
   texture samples it started with.
 - Contrast isn't Bevy's own, which cuts dark colors off to black.
-- **Not here:** light bounced between surfaces, clouds that move, rays of light, and shadows from clouds.
 
 ## Good to know
 - **Splashes, spray on the hull and wet decks** need nothing from you: `water` draws them from `Frame::splashes` and the recorded

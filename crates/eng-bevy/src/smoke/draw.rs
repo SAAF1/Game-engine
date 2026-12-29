@@ -18,6 +18,7 @@ use bevy::{
         schedule::{Core3d, Core3dSystems},
     },
     image::{CompressedImageFormats, ImageSampler, ImageSamplerDescriptor, ImageType},
+    pbr::ViewTransmissionTexture,
     prelude::*,
     render::{
         Extract, ExtractSchedule, Render, RenderApp, RenderStartup, RenderSystems,
@@ -33,7 +34,7 @@ use bevy::{
         renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery},
         sync_component::{SyncComponent, SyncComponentPlugin},
         sync_world::RenderEntity,
-        texture::{CachedTexture, GpuImage, TextureCache},
+        texture::{CachedTexture, FallbackImage, GpuImage, TextureCache},
         view::{ExtractedView, ViewDepthStencilTexture, ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms},
     },
 };
@@ -302,6 +303,7 @@ fn prepare(
                     sampler(SamplerBindingType::Filtering),
                     storage_buffer_read_only::<Vec<Shade>>(false),
                     storage_buffer_read_only::<Vec<Shade>>(false),
+                    texture_2d(float),
                 ),
             ),
         );
@@ -309,7 +311,7 @@ fn prepare(
             "smoke_join",
             &BindGroupLayoutEntries::with_indices(
                 ShaderStages::FRAGMENT,
-                ((0, uniform_buffer::<ViewUniform>(true)), (2, texture_depth_2d()), (11, texture_2d(float))),
+                ((0, uniform_buffer::<ViewUniform>(true)), (2, texture_depth_2d()), (12, texture_2d(float))),
             ),
         );
         let shader: Handle<Shader> = load_embedded_asset!(assets.as_ref(), "smoke.wesl");
@@ -372,16 +374,18 @@ type SmokeView = (
     &'static Small,
     &'static ViewUniformOffset,
     &'static DynamicUniformIndex<SmokeTerms>,
+    Option<&'static ViewTransmissionTexture>,
 );
 
 fn draw(
     view: ViewQuery<SmokeView>,
     pipelines: Res<PipelineCache>,
     (views, uniforms): (Res<ViewUniforms>, Res<ComponentUniforms<SmokeTerms>>),
-    (images, buffer, corners): (Res<RenderAssets<GpuImage>>, Res<PuffBuffer>, Res<Corners>),
+    (images, none): (Res<RenderAssets<GpuImage>>, Res<FallbackImage>),
+    (buffer, corners): (Res<PuffBuffer>, Res<Corners>),
     mut ctx: RenderContext,
 ) {
-    let (target, depth, own, sky, small, view, index) = view.into_inner();
+    let (target, depth, own, sky, small, view, index, fog) = view.into_inner();
     let count = buffer.puffs.get().len() as u32;
     let (Some(puffs), Some(join)) = (pipelines.get_render_pipeline(own.puffs), pipelines.get_render_pipeline(own.join))
     else {
@@ -426,12 +430,13 @@ fn draw(
             &ahead.sampler,
             clouds,
             shades,
+            fog.map_or(&none.d2.texture_view, |fog| &fog.view),
         )),
     );
     let join_bindings = ctx.render_device().create_bind_group(
         "smoke_join",
         &pipelines.get_bind_group_layout(&own.join_layout),
-        &BindGroupEntries::with_indices(((0, views), (2, depth), (11, &small.0.default_view))),
+        &BindGroupEntries::with_indices(((0, views), (2, depth), (12, &small.0.default_view))),
     );
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
         label: Some("smoke"),

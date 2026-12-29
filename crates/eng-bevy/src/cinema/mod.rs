@@ -7,6 +7,7 @@ mod drips;
 mod file;
 mod finish;
 mod flats;
+mod fog;
 mod gleam;
 mod haze;
 mod join;
@@ -145,6 +146,7 @@ impl Plugin for CinemaPlugin {
         app.add_plugins((
             clouds::plugin,
             finish::FinishPlugin,
+            fog::plugin,
             haze::HazePlugin,
             beams::BeamsPlugin,
             join::JoinPlugin,
@@ -514,6 +516,9 @@ fn dress_cameras(
                 background: sky.background.clone(),
                 sky_height: if look.quality == crate::look::Quality::Low { 0.0 } else { choice.sky_height },
             });
+        }
+        if step.haze && choice.fog.is_some() {
+            camera.insert(fog::Foggy);
         }
         if choice.beams_m > 0.0 && !without.beams && look.quality != crate::look::Quality::Low {
             camera.insert(Beams { clear: choice.beams_m, uneven: 0.6, sun: scan.sun.is_some() });

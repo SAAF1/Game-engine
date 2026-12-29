@@ -68,6 +68,9 @@ pub struct SkyChoice {
     /// stands still, as it has to with stars in it, which would drift too. The lowest quality keeps it still.
     #[serde(default)]
     pub sky_height: f32,
+    /// Banks of fog that drift with the wind. The haze above thins out evenly; these have a top, edges and shadows.
+    #[serde(default)]
+    pub fog: Option<super::fog::FogBanks>,
     /// How hard it rains at least, see [`super::Rain`]. `--rain` can only add to it.
     #[serde(default, alias = "drizzle")]
     pub rain: f32,
@@ -298,6 +301,11 @@ impl LookFile {
             }
             if choice.beams_m != 0.0 {
                 within("beams_m", choice.beams_m, 20.0, 100_000.0)?;
+            }
+            if let Some(fog) = choice.fog {
+                within("fog: sight_m", fog.sight_m, 5.0, 20_000.0)?;
+                within("fog: height_m", fog.height_m, 1.0, 1000.0)?;
+                within("fog: cover", fog.cover, 0.0, 1.0)?;
             }
             within("low_clouds", choice.low_clouds, 0.0, 1.0)?;
             within("rain", choice.rain, 0.0, 1.0)?;

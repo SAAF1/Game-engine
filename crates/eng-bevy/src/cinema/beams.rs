@@ -1,7 +1,7 @@
 //! Sunbeams between sails and masts, through hatches and windows, the glow around lamps, and specks of dust in both: see
 //! `beams.wesl`. The haze has the air far away.
 
-use super::{haze, replaced};
+use super::{fog::BoxTerms, haze, replaced};
 use crate::scene::{CurrentFrame, Origin};
 use bevy::{
     asset::{embedded_asset, load_embedded_asset},
@@ -125,9 +125,12 @@ fn extract(
 fn find_lamps(
     lamps: Query<(Entity, &ExtractedPointLight)>,
     numbers: Res<GlobalClusterableObjectMeta>,
-    mut cameras: Query<(&ExtractedView, &mut BeamTerms)>,
+    mut cameras: Query<(&ExtractedView, Option<&mut BeamTerms>, Option<&mut BoxTerms>)>,
 ) {
-    for (view, mut terms) in &mut cameras {
+    for (view, mut beams, mut fog) in &mut cameras {
+        if beams.is_none() && fog.is_none() {
+            continue;
+        }
         let eye = view.world_from_view.translation();
         let bright =
             |lamp: &ExtractedPointLight| lamp.intensity / lamp.transform.translation().distance_squared(eye).max(0.01);
@@ -138,9 +141,16 @@ fn find_lamps(
             .collect();
         found.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
         found.truncate(4);
-        terms.count = found.len() as u32;
+        let count = found.len() as u32;
+        let mut numbers = UVec4::ZERO;
         for (i, (_, number)) in found.into_iter().enumerate() {
-            terms.lamps[i] = number as u32;
+            numbers[i] = number as u32;
+        }
+        if let Some(beams) = &mut beams {
+            (beams.count, beams.lamps) = (count, numbers);
+        }
+        if let Some(fog) = &mut fog {
+            (fog.count, fog.lamps) = (count, numbers);
         }
     }
 }

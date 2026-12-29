@@ -1,10 +1,12 @@
 import super::air::{Air, light_left, sunlit};
 import super::clouds::cloud_light;
+import super::fog::{CELLS, Fog, fog_at, from_box, in_box};
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
 import bevy_render::{maths::quat_rotate, view::View};
 
 struct Haze {
     air: Air,
+    fog: Fog,
     /// Turns a direction in the world into one in the sky.
     rotation: vec4<f32>,
     nits: f32,
@@ -16,6 +18,7 @@ struct Haze {
     least: f32,
     /// Those that throw shadows, see `cloud_light`.
     clouds: vec3<f32>,
+    boxed: u32,
     drift: Drift,
 }
 
@@ -34,6 +37,7 @@ struct Drift {
 @group(0) @binding(3) var sky: texture_cube<f32>;
 @group(0) @binding(4) var sky_sampler: sampler;
 @group(0) @binding(5) var sharp_sky: texture_cube<f32>;
+@group(0) @binding(6) var box: texture_2d<f32>;
 
 /// Light of the sky 2 degrees above the horizon, in the direction one looks. Lower, the map blends into the sea.
 fn horizon(away: vec3<f32>) -> vec3<f32> {
@@ -240,18 +244,76 @@ fn over_sky(in: FullscreenVertexOutput) -> vec4<f32> {
     return vec4((front.rgb * front.a + behind.rgb) / max(all, 1e-6), all);
 }
 
-/// Blended over the picture: the color of the haze, and how much of it there is.
+/// The light that fog sends to the eye from before what is seen here, and the share of the light from behind that it takes.
+fn in_fog(in: FullscreenVertexOutput, distance_code: f32) -> vec4<f32> {
+    // Cells are far larger than dots. Read a little beside, each time elsewhere, their edges don't show.
+    let pixel = in.position.xy + 5.588238 * f32(view.frame_count % 64u);
+    let chance = fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715)))) - 0.5;
+    let other = fract(chance * 7.0 + 0.5) - 0.5;
+    let beside = in.uv + vec2(chance, other) * 0.6 / vec2<f32>(CELLS.xy);
+    return from_box(box, sky_sampler, beside, view.clip_from_view[3][2] / max(distance_code, 1e-9));
+}
+
+/// Metres. Banks farther off are one with the horizon.
+const FARTHEST: f32 = 12000.0;
+
+/// The share of the light from behind that gets through the fog too far away for the box.
+fn through_far_fog(in: FullscreenVertexOutput, distance_code: f32) -> f32 {
+    let one = from_eye(spot(in.uv), view.clip_from_view[3][2]);
+    let eye = view.world_position;
+    let high = terms.fog.height - terms.fog.level - eye.y;
+    // The part of the way that lies lower than fog goes.
+    var start = 600.0;
+    var end = min(FARTHEST, view.clip_from_view[3][2] / max(distance_code, 1e-9));
+    if one.y > 0.0 {
+        end = min(end, high / one.y);
+    } else if high < 0.0 {
+        start = max(start, high / min(one.y, -1e-6));
+    }
+    if end <= start {
+        return 1.0;
+    }
+    let chance = fract(52.9829189 * fract(dot(in.position.xy, vec2(0.06711056, 0.00583715))));
+    let longer = pow(end / start, 1.0 / 5.0);
+    var thick = 0.0;
+    var from_here = start;
+    for (var i = 0; i < 5; i++) {
+        let to_there = from_here * longer;
+        let ahead = mix(from_here, to_there, chance);
+        thick += fog_at(terms.fog, eye + one * ahead).x * (1.0 - in_box(ahead)) * (to_there - from_here);
+        from_here = to_there;
+    }
+    return exp(-thick * length(one));
+}
+
+/// Laid over the picture: the light of haze and fog, and how much they hide.
 @fragment
 fn haze(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let distance_code = textureLoad(depth, vec2<i32>(in.position.xy), 0);
+    let far = by_distance(in, distance_code);
+    var light = vec4(far.rgb * max(far.a, 0.0), max(far.a, 0.0));
+    if terms.boxed == 1u {
+        let through = through_far_fog(in, distance_code);
+        if through < 1.0 {
+            let away = from_eye(spot(in.uv), max(distance_code, 0.001));
+            light = mix(vec4(horizon(away), 1.0), light, through);
+        }
+        let fog = in_fog(in, distance_code);
+        return vec4(fog.rgb + light.rgb * (1.0 - fog.a), 1.0 - (1.0 - fog.a) * (1.0 - light.a));
+    }
+    if far.a < 0.0 {
+        discard;
+    }
+    return light;
+}
+
+/// The color of the haze and how much of it there is. Less than none where nothing needs to be drawn.
+fn by_distance(in: FullscreenVertexOutput, distance_code: f32) -> vec4<f32> {
     if distance_code == 0.0 {
         let over = over_sky(in);
         if terms.drift.moving == 1u {
             let sky = moving_sky(normalize(from_eye(spot(in.uv), 0.001)));
             return vec4(mix(sky, over.rgb, max(over.a, 0.0)), 1.0);
-        }
-        if over.a < 0.0 {
-            discard;
         }
         return over;
     }
@@ -259,7 +321,7 @@ fn haze(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let left = light_left(terms.air, away);
     let through = through_mist(away);
     if 1.0 - left < terms.least && through == 1.0 {
-        discard;
+        return vec4(0.0, 0.0, 0.0, -1.0);
     }
     let low_sky = horizon(away);
     // The sky behind has the sunlight already, so at the far end only its own color is left.

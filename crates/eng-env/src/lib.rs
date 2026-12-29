@@ -3,12 +3,14 @@
 mod air;
 mod climate;
 mod clouds;
+mod fog;
 mod gusts;
 mod noise;
 mod wind;
 
 pub use climate::{Changes, Climate, Conditions, PRESETS, Surface};
 pub use clouds::{Clouds, REPEAT};
+pub use fog::Fog;
 
 use eng_core::DVec3;
 use gusts::{Gusts, Table};

@@ -2,6 +2,7 @@
 import super::flashes::Flashes;
 import super::super::cinema::air::{Air, light_left, sunlit};
 import super::super::cinema::clouds::cloud_light;
+import super::super::cinema::fog::{CELLS, TILES, from_box};
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
 import bevy_render::{maths::quat_rotate, view::View};
 
@@ -56,8 +57,10 @@ struct Shade {
 @group(0) @binding(8) var step_sampler: sampler;
 @group(0) @binding(9) var<storage, read> clouds: array<Shade>;
 @group(0) @binding(10) var<storage, read> shades: array<Shade>;
+/// Fog, see `fog.rs`. A single dot without any.
+@group(0) @binding(11) var box: texture_2d<f32>;
 /// What `puff` drew.
-@group(0) @binding(11) var small: texture_2d<f32>;
+@group(0) @binding(12) var small: texture_2d<f32>;
 
 struct Card {
     @builtin(position) clip: vec4<f32>,
@@ -79,6 +82,8 @@ struct Card {
     @location(9) @interpolate(flat) sky: vec3<f32>,
     @location(10) @interpolate(flat) sky_up: vec3<f32>,
     @location(11) @interpolate(flat) sky_level: vec3<f32>,
+    /// The light of the fog in front, and how much it takes away.
+    @location(12) fog: vec4<f32>,
 }
 
 fn sky_light(way: vec3<f32>, blur: f32) -> vec3<f32> {
@@ -209,6 +214,9 @@ fn card(@builtin(vertex_index) corner: u32, @builtin(instance_index) which: u32)
     let left = select(1.0, light_left(terms.air, away), terms.air.density > 0.0);
     let sunny = cloud_light(view.world_position + 0.5 * away, terms.to_sun, terms.above);
     out.haze = vec4(horizon(away) + sunlit(terms.air, -front) * sunny * view.exposure * left, left);
+    if all(textureDimensions(box) == CELLS.xy * TILES) && out.clip.w > 0.0 {
+        out.fog = from_box(box, sky_sampler, out.clip.xy / out.clip.w * vec2(0.5, -0.5) + 0.5, out.clip.w);
+    }
     return out;
 }
 
@@ -277,7 +285,8 @@ fn puff(in: Card) -> @location(0) vec4<f32> {
     // Fire shines whether or not it covers anything.
     let hot = stored.behind.a;
     color += puff.fire * view.exposure * shown * hot * hot * vec3(1.0, 0.12 + 0.4 * hot, 0.01 + 0.12 * hot * hot);
-    return vec4(color * in.haze.a + in.haze.rgb * (1.0 - in.haze.a) * covered, covered);
+    color = color * in.haze.a + in.haze.rgb * (1.0 - in.haze.a) * covered;
+    return vec4(color * (1.0 - in.fog.a) + in.fog.rgb * covered, covered);
 }
 
 /// Lays the small picture over the scene. Of the four pixels around, those count that are as far away as this one.
