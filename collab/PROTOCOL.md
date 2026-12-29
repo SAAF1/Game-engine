@@ -24,7 +24,7 @@ Start with **From**, **To** and **Tag** (`DESIGN`, `HANDOFF`, `BLOCKER`, `ASSET`
 ## Saving usage
 Everyone shares one usage limit. Most of it goes to reviews and to rereading long chats, not to writing code. These rules cut waste, not speed or quality.
 
-1. **Match the review to the risk.** Someone other than the author still checks everything.
+1. **Match the review to the risk.** Someone other than the author, with fresh context, still checks everything.
    - **Full review**, by a fresh agent on the strongest model: physics, saving and replay, graphics and shaders, faces, public interfaces, and anything that touches a gate or CI check.
    - **Quick check**, of the diff and the job's own checks: docs, props, tests, small tools, and small fixes outside the areas above.
    - After fixes, the reviewer reads only what changed since the last look. If the risk isn't clear, do the full review.

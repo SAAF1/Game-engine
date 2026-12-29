@@ -111,12 +111,12 @@ fn gate_2_a_recorded_session_replays_to_the_same_fingerprint_twice() {
 }
 
 /// Plays `commands` live, giving none in the steps without one, and then from the recording.
-fn live_and_replayed(path: &Path, names: Vec<String>, commands: &[Command]) {
+fn live_and_replayed(path: &Path, names: Vec<String>, commands: &[Command], steps: u64) {
     let mut live = Sim::load(path).unwrap();
     live.set_players(&names).unwrap();
     let mut recording = Recording::new(DT, "gaps", live.scenario_hash(), names).unwrap();
     let mut recorder = Recorder::new(&live);
-    for step in 0..=commands.last().unwrap().step {
+    for step in 0..steps {
         for command in commands.iter().filter(|c| c.step == step) {
             recording.record(command).unwrap();
             live.command(std::slice::from_ref(command)).unwrap();
@@ -124,8 +124,10 @@ fn live_and_replayed(path: &Path, names: Vec<String>, commands: &[Command]) {
         live.step().unwrap();
         recorder.observe(&live).unwrap();
     }
+    recording.end(live.tick()).unwrap();
     recording.set_fingerprint(Some(recorder.report(&live).unwrap().fingerprint));
-    replay(&mut Sim::load(path).unwrap(), &recording).unwrap();
+    let read = Recording::from_ron(&recording.to_ron().unwrap()).unwrap();
+    assert_eq!(replay(&mut Sim::load(path).unwrap(), &read).unwrap().0.ticks, steps);
 }
 
 /// The Sim lane found that both of these ended differently.
@@ -134,9 +136,12 @@ fn steps_without_a_command_replay_the_same() {
     let path = scene("gaps");
     let walk = |step| Command { walk: [0.0, 1.0], jump: step == 0, ..Command::idle(step, PlayerId(0)) };
     // ben, on the platform that turns, says nothing for 10 s.
-    live_and_replayed(&path, vec!["ben".into()], &[walk(0), walk(599)]);
+    live_and_replayed(&path, vec!["ben".into()], &[walk(0), walk(599)], 600);
     // The scenario tells this one to walk after 1 s, but the player only comes after 5 s.
-    live_and_replayed(&path, vec!["walker".into()], &[walk(300), walk(500)]);
+    live_and_replayed(&path, vec!["walker".into()], &[walk(300), walk(500)], 501);
+    // Nobody says anything at the end, or at all.
+    live_and_replayed(&path, vec!["ben".into()], &[walk(0)], 100);
+    live_and_replayed(&path, vec!["ben".into()], &[], 60);
     std::fs::remove_file(path).unwrap();
 }
 

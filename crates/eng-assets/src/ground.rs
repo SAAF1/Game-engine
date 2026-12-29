@@ -1,7 +1,7 @@
 use crate::AssetError;
 use eng_core::Pose;
 use eng_physics::HeightGround;
-use image::{ImageBuffer, Luma};
+use image::{ColorType, ImageBuffer, ImageDecoder, ImageReader, Luma};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -24,7 +24,8 @@ pub struct GroundFile {
     pub pose: Pose,
 }
 
-/// Pixels each way. Collisions for a full square of this size take about 300 MB.
+/// Pixels each way. A full square of this size takes 1 GB while it loads. Collisions keep
+/// 245 MB of it, and the heights another 256 MB for as long as the model is kept.
 const MOST: u32 = 8192;
 
 fn small_enough(columns: u32, rows: u32) -> Result<(), String> {
@@ -39,21 +40,21 @@ impl GroundFile {
     pub fn read(&self, manifest: &Path) -> Result<HeightGround, AssetError> {
         let path = manifest.parent().unwrap_or(Path::new("")).join(&self.file);
         let fail = |message: String| AssetError { path: path.clone(), message };
+        let reader = ImageReader::open(&path).and_then(ImageReader::with_guessed_format);
+        let decoder = reader.map_err(|e| fail(e.to_string()))?.into_decoder().map_err(|e| fail(e.to_string()))?;
         // From the first bytes, before anything is unpacked.
-        let (columns, rows) = image::image_dimensions(&path).map_err(|e| fail(e.to_string()))?;
+        let (columns, rows) = decoder.dimensions();
         small_enough(columns, rows).map_err(fail)?;
-        let picture = image::open(&path).map_err(|e| fail(e.to_string()))?;
-        let image::DynamicImage::ImageLuma16(picture) = picture else {
-            return Err(fail(format!("has {:?} pixels; heights need 16 bits of grey (L16)", picture.color())));
-        };
+        if decoder.color_type() != ColorType::L16 {
+            return Err(fail(format!("has {:?} pixels; heights need 16 bits of grey (L16)", decoder.color_type())));
+        }
+        let mut grey = vec![0; decoder.total_bytes() as usize];
+        decoder.read_image(&mut grey).map_err(|e| fail(e.to_string()))?;
         let (low, range) = (f64::from(self.low), f64::from(self.high) - f64::from(self.low));
-        let height = |Luma([grey]): &Luma<u16>| (low + f64::from(*grey) / 65_535.0 * range) as f32;
-        let ground = HeightGround {
-            columns: picture.width(),
-            rows: picture.height(),
-            spacing: self.spacing,
-            heights: picture.pixels().map(height).collect(),
-        };
+        let height = |two: &[u8]| (low + f64::from(u16::from_ne_bytes([two[0], two[1]])) / 65_535.0 * range) as f32;
+        let heights = grey.chunks_exact(2).map(height).collect();
+        drop(grey);
+        let ground = HeightGround { columns, rows, spacing: self.spacing, heights };
         ground.check().map_err(|e| fail(e.to_string()))?;
         Ok(ground)
     }

@@ -68,9 +68,16 @@ fn mistakes_in_the_picture_are_explained() {
     // Cut off in the middle.
     let whole = std::fs::read(folder.join("a.png")).unwrap();
     std::fs::write(folder.join("cut.png"), &whole[..whole.len() / 2]).unwrap();
+    // The wrong kind of pixels is told from the first bytes, so what follows them doesn't matter.
+    image::ImageBuffer::<image::Rgb<u16>, _>::from_fn(64, 64, |x, y| image::Rgb([(x * y) as u16; 3]))
+        .save(folder.join("rgb.png"))
+        .unwrap();
+    let whole = std::fs::read(folder.join("rgb.png")).unwrap();
+    std::fs::write(folder.join("rgb.png"), &whole[..whole.len() / 2]).unwrap();
     for (file, spacing, reason) in [
         ("gone.png", 1.0, "gone.png"),
         ("grey8.png", 1.0, "16 bits"),
+        ("rgb.png", 1.0, "16 bits"),
         ("thin.png", 1.0, "at least 4"),
         ("text.png", 1.0, "text.png"),
         ("huge.png", 1.0, "at most 8192"),
@@ -88,6 +95,17 @@ fn mistakes_in_the_picture_are_explained() {
     let outside = format!("../eng-assets-outside-{}.png", std::process::id());
     assert!(write(&ground, &outside).unwrap_err().to_string().contains("without `..`"));
     assert!(!folder.join(&outside).exists());
+    // Nor names that lead elsewhere only on Windows.
+    for outside in ["..\\a.png", "C:\\a.png", "C:a.png", "\\a.png", "heights\\a.png"] {
+        assert!(write(&ground, outside).unwrap_err().to_string().contains("without `..`"), "{outside}");
+        let text = format!(
+            "(gltf_path: \"a.glb\", lods: [], colliders: None, ground: Some({}), center_of_mass: None, float: None, \
+             interior_mask: None, sockets: [])",
+            ron::to_string(&GroundFile { file: outside.into(), ..good.clone() }).unwrap()
+        );
+        std::fs::write(&manifest, text).unwrap();
+        assert!(AssetManifest::load(&manifest).unwrap_err().to_string().contains("without `..`"), "{outside}");
+    }
     let manifest = AssetManifest {
         gltf_path: "a.glb".into(),
         gltf_path_astc: None,

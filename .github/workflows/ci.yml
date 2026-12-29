@@ -41,39 +41,88 @@ jobs:
       - run: npm ci --prefix tools/cooker
       - run: npm test --prefix tools/cooker
 
-  everything:
-    name: Everything (${{ matrix.os }})
-    # Nothing here starts until the fast check has passed.
-    needs: simulation
-    runs-on: ${{ matrix.os }}
+  # Everything below starts together with the fast check, to save time. Merging needs every job.
+  #
+  # Drawing water without a graphics card is slow, so three machines share the tests. The first also does the rest.
+  linux:
+    name: Everything (ubuntu-24.04, part ${{ matrix.part }} of 3)
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04", "macos-15", "windows-2025"]' || '["ubuntu-24.04", "windows-2025"]') }}
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v5
-      - if: runner.os == 'Linux'
-        run: tools/setup-vm.sh
+      - run: tools/setup-vm.sh
+      # One cache for all parts. The first part saves it, because it builds the most.
       - uses: Swatinem/rust-cache@v2
-      - run: cargo xtask check --all
+        with:
+          shared-key: everything
+          save-if: ${{ matrix.part == 1 }}
+      - run: cargo xtask check --all --part ${{ matrix.part }}/3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tests-part-${{ matrix.part }}
+          path: out/parts/*.json
+          if-no-files-found: error
 
       - name: Render the fake scene and collect our shaders
-        if: runner.os == 'Linux'
+        if: matrix.part == 1
         run: cargo xtask shaders
       - name: Use the engine from a separate project, through git
-        if: runner.os == 'Linux'
+        if: matrix.part == 1
         run: cargo xtask external
       # Every other check here builds it with the tools for agents.
       - name: Check the program people download
-        if: runner.os == 'Linux'
+        if: matrix.part == 1
         run: cargo check --locked --release -p eng-bevy --bin eng-view
-      - if: runner.os == 'Linux'
+      - if: matrix.part == 1
         uses: actions/upload-artifact@v4
         with:
           name: shaders
           path: out/shaders/*.wgsl
           if-no-files-found: error
+      - if: matrix.part == 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-Linux
+          path: out/shot
+          if-no-files-found: error
+
+  every-test:
+    name: No test was left out
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: tools/setup-vm.sh
+      # Only reads the cache of the fast check, which builds the same command.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: simulation
+          save-if: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tests-part-*
+          path: out/parts
+          merge-multiple: true
+      - run: cargo xtask check --joined out/parts | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+
+  everything:
+    name: Everything (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'push' && '["macos-15", "windows-2025"]' || '["windows-2025"]') }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask check --all
 
       # The answer goes in ADR-004. A Mac runner without a usable GPU isn't a failure.
       - name: Does this Mac runner have a usable GPU?
@@ -83,13 +132,12 @@ jobs:
           if cargo xtask shot scenarios/fake.scenario.ron --fake --out out/shot 2>&1 | tee probe.txt
           then result="rendered"; else result="did not render"; fi
           echo "Mac runner: $result. $(grep -m1 '^adapter:' probe.txt || echo 'no adapter found')" | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - if: runner.os != 'Windows'
+      - if: runner.os == 'macOS'
         uses: actions/upload-artifact@v4
         with:
-          name: pictures-${{ runner.os }}
+          name: pictures-macOS
           path: out/shot
-          if-no-files-found: ${{ runner.os == 'Linux' && 'error' || 'warn' }}
+          if-no-files-found: warn
 
       # What people download. Unsigned: the README.txt inside says how to open it.
       # Only on `main`: it takes long, there are few Macs, and no pull request depends on it.
@@ -105,7 +153,8 @@ jobs:
 
   native-shaders:
     name: Native shader compiler (${{ matrix.os }})
-    needs: everything
+    # Compiles the shaders that the first Linux part collects.
+    needs: linux
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
