@@ -2290,3 +2290,18 @@ THE HOLD
 - WORSE: the brown haze over the right wall from about 17.5 s on is back and stronger than in half-size. At 17.5 s it has upright, hard edges like blocks, up to the ceiling; at 19 s there is a patch with hard corners in the ceiling. Its lower end is still a level line.
 - At 14.5 s a dotted line of small golden blocks runs from the floor on the left up to the right wall, in that one of the pictures I looked at.
 - Still there: the orange on the right wall, and 4 cracks: (-3.3, 1.6, -6.2) 2746 rays; (3.3, 1.7, -7.1) 2570; (-4.0, 0.2, -2.0) 1875; (-3.4, 1.7, 4.8) 1486.
+
+107-far-men (8fda69c8), one part, exit code 0, on the charger, no heat warning. Picture far-men-notes.jpg, taken from the game's window: above the men as always, below very likely during "men beyond 15 m stand still" (told by how they look; I have no mark in the log for the moment).
+
+YOUR QUESTION: yes, the far men are still drawn then. But they look wrong: bald, and their shirts much too bright. The four beyond the mast and at the third gun show it, the nearer ones look as always. The bench counts them too: 404, 357 and 357 stand still, of 406, 359 and 359 seen.
+
+WHAT IT SAVES, card / frame ms, middle of 3 rounds (lowest to highest of the frame):
+| everything | 22.28 / 22.57 |
+| men beyond 15 m stand still, coarsest level | -0.37 / -0.14 (-0.33 to 2.25) |
+| without men beyond 15 m | 0.88 / 2.39 (2.33 to 2.41) |
+| without the people | 1.91 / 1.36 (1.02 to 1.93) |
+So cheap far men save nothing in the picture's time here, and no far men at all about a tenth of it.
+But the main thread gets much freer: 18.70 ms with everything, 14.38 with far men standing still, 13.22 without them, 10.76 without people. Joints of people 4.65, 2.98, 2.91, 2.00. It doesn't show, because the render thread and the card take 21 to 22 ms anyway. It would count once the card gets faster, or on a computer with a better card.
+The simulation's thread takes 15.7 to 17.5 ms and runs beside the rest already: "waiting for the simulation's thread" is 0.03.
+
+Take the numbers with care: the first round was slow (everything 43.2 ms, so 2.3 for standing still comes from there). Every 15 s I took a picture of the game's window to answer your question, 9 pictures at most in the whole job; each may have held up a picture or two.
