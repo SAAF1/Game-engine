@@ -99,6 +99,9 @@ struct Detail {
 /// A lamp draws its shadows in up to six directions, so a part of a ship costs six times its triangles. Parts with
 /// more than this cast none by lamplight.
 const HEAVY: usize = 5_000;
+/// The same for what every detail level shares: the insides of hulls and houses, floors and ceilings. Without them a lamp
+/// shines through the floor above it.
+const HEAVY_WALLS: usize = 20_000;
 /// Metres from the middle to the farthest corner. A person has about 1.1.
 const SMALL: f32 = 2.0;
 /// A level only drawn below this share of the picture's height is a speck.
@@ -562,10 +565,10 @@ fn change(now: Option<usize>, ready: Option<usize>, wanted: usize) -> usize {
     now.filter(|_| ready != Some(wanted)).unwrap_or(wanted)
 }
 
-/// Whether a mesh casts shadows by lamplight. Nobody simplified what every level shares, because it is hardly seen, such
-/// as the inside of a hull.
+/// Whether a mesh casts shadows by lamplight.
 fn lamplit(shown: &[bool], triangles: usize) -> bool {
-    triangles <= HEAVY && (shown.len() < 2 || shown.contains(&false))
+    let shared = shown.len() > 1 && !shown.contains(&false);
+    triangles <= if shared { HEAVY_WALLS } else { HEAVY }
 }
 
 /// The first level whose limit is met, or the last one. A level is kept until the size is 10% past
@@ -613,9 +616,9 @@ mod tests {
     }
 
     #[test]
-    fn lamps_leave_out_heavy_parts_and_what_every_level_shares() {
+    fn lamps_leave_out_heavy_parts_but_no_walls() {
         assert!(lamplit(&[false, false, true], HEAVY) && lamplit(&[true], 12), "a model without levels too");
-        assert!(!lamplit(&[false, false, true], HEAVY + 1) && !lamplit(&[true, true, true], 12));
+        assert!(!lamplit(&[false, false, true], HEAVY + 1) && lamplit(&[true, true, true], HEAVY + 1), "walls");
     }
 
     #[test]
