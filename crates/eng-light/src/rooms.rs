@@ -55,6 +55,8 @@ pub(crate) struct Rooms {
     pub count: usize,
     /// For each box, whether something thin stands between its middle and the next one's along x, y and z.
     shut: Vec<[bool; 3]>,
+    /// How far each box is from what is solid, in boxes.
+    width: Vec<f32>,
 }
 
 pub(crate) const NONE: u16 = u16::MAX;
@@ -81,9 +83,11 @@ impl Rooms {
             (solid, shut)
         });
         let (solid, shut): (Vec<bool>, Vec<[bool; 3]>) = known.into_iter().unzip();
-        let mut rooms = Self { boxes, room: vec![NONE; boxes.len()], count: 0, shut };
+        let mut rooms = Self { boxes, room: vec![NONE; boxes.len()], count: 0, shut, width: Vec::new() };
         let width = rooms.widths(&solid);
         rooms.flood(&width);
+        rooms.straighten();
+        rooms.width = width;
         rooms.join_outside();
         rooms.join_tiny();
         rooms
@@ -101,10 +105,10 @@ impl Rooms {
         // Two sweeps with steps to all neighbours come within a tenth of the true distance.
         let mut far: Vec<f32> = solid.iter().map(|solid| if *solid { 0.0 } else { f32::MAX }).collect();
         for i in 0..far.len() {
-            for way in 0..3 {
+            for (way, step) in WAYS.iter().enumerate().take(3) {
                 if self.shut[i][way] {
                     far[i] = far[i].min(0.5);
-                    if let Some(other) = self.boxes.index(self.boxes.place(i) + WAYS[way]) {
+                    if let Some(other) = self.boxes.index(self.boxes.place(i) + step) {
                         far[other] = far[other].min(0.5);
                     }
                 }
@@ -173,15 +177,34 @@ impl Rooms {
             }
         }
         let mut number = vec![NONE; parent.len()];
-        for i in 0..owner.len() {
-            if owner[i] != u32::MAX {
-                let top = top(&mut parent, owner[i]) as usize;
+        for (i, owner) in owner.into_iter().enumerate() {
+            if owner != u32::MAX {
+                let top = top(&mut parent, owner) as usize;
                 if number[top] == NONE {
                     number[top] = self.count as u16;
                     self.count += 1;
                 }
                 self.room[i] = number[top];
             }
+        }
+    }
+
+    /// A box that touches more of another room than of its own goes over to it, or it would shine as a square of its own.
+    fn straighten(&mut self) {
+        for _ in 0..2 {
+            let before = &self.room;
+            self.room = all(before.len(), |i| {
+                let own = before[i];
+                if own == NONE {
+                    return own;
+                }
+                let near: Vec<u16> = (0..6).filter_map(|way| self.next(i, way)).map(|next| before[next]).collect();
+                let count = |room: u16| near.iter().filter(|near| **near == room).count();
+                near.iter()
+                    .copied()
+                    .filter(|room| *room != NONE)
+                    .fold(own, |most, room| if count(room) > count(most) { room } else { most })
+            });
         }
     }
 
@@ -232,7 +255,7 @@ impl Rooms {
     }
 
     /// Which rooms each box belongs to. The share goes evenly from one room to the other straight through an open doorway,
-    /// over `reach` boxes on each side. The walls beside it stay with their own room. A shut door mixes nothing.
+    /// over at most `reach` boxes on each side, and fewer where it is narrow: little light gets far through a gap. The walls beside it stay with their own room. A shut door mixes nothing.
     pub fn mixed(&self, reach: usize) -> Vec<Belongs> {
         let mut mixed: Vec<Belongs> = self.room.iter().map(|room| Belongs::to(*room)).collect();
         // How far each is from the doorway, to keep the nearest.
@@ -240,7 +263,8 @@ impl Rooms {
         for i in (0..self.room.len()).filter(|i| self.room[*i] != NONE) {
             let own = self.room[i];
             for way in 0..6 {
-                let Some(other) = self.next(i, way).map(|next| self.room[next]) else { continue };
+                let Some(next) = self.next(i, way) else { continue };
+                let (other, reach) = (self.room[next], reach.min(self.width[i].min(self.width[next]) as usize));
                 if other == own || other == NONE {
                     continue;
                 }

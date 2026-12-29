@@ -29,7 +29,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { spacing: 0.7, coarse: 0.2, fine: 0.1, rays: 512, bounces: 6 }
+        Self { spacing: 0.7, coarse: 0.2, fine: 0.1, rays: 1024, bounces: 6 }
     }
 }
 
@@ -180,7 +180,7 @@ impl Solver {
         let points = (size / spacing).ceil().as_uvec3() + 1;
         let labels = Boxes::new(low, high, fine);
         self.says = who_says(&bvh, &rooms, labels, changed.map(|changed| (std::mem::take(&mut self.says), changed)));
-        let mixed = rooms.mixed(3);
+        let mixed = rooms.mixed(2);
         let near_mixed = rooms.near_mixed(&mixed);
         let belongs = all(labels.len(), |i| match self.says[i].map(|says| says as usize) {
             Some(own) if near_mixed[own] => rooms.finer(&mixed, own, labels.middle(i), fine),

@@ -25,6 +25,7 @@ use eng_light::{Asked, Lit, Settings, Solver, Triangle};
 use eng_physics::{BodyKind, Shape};
 use eng_sim::Frame;
 use sky::OpenSky;
+use std::time::Instant;
 
 /// Metres around an enclosure in which its light turns into that of the open.
 const MARGIN: f32 = 1.0;
@@ -91,6 +92,8 @@ struct Home {
     known: Option<Moment>,
     /// How often the light still has to go round.
     rest: u32,
+    /// When something moved while all was still, and how many seconds the first new light took.
+    began: Option<(Instant, Option<f32>)>,
     lit: Option<Lit>,
     shown: Option<(Entity, Handle<Image>)>,
 }
@@ -137,6 +140,7 @@ fn homes(data: &SceneData) -> Vec<Home> {
             task: None,
             known: None,
             rest: 0,
+            began: None,
             lit: None,
             shown: None,
         })
@@ -260,9 +264,20 @@ fn brighten(
     let Homes { all, sky } = &mut *homes;
     let (Some(all), Some(sky)) = (all, sky) else { return };
     let wait = *light == IndoorLight::Waiting;
-    for home in all.iter_mut().filter(|_| *light != IndoorLight::Off) {
+    for home in all.iter_mut() {
+        if *light == IndoorLight::Off {
+            if let Some((entity, _)) = home.shown.take() {
+                commands.entity(entity).despawn();
+            }
+            continue;
+        }
+        if home.shown.is_none()
+            && let Some(lit) = home.lit.take()
+        {
+            home.show(lit, &mut commands, &mut images);
+        }
         if let Some(task) = home.task.take_if(|task| task.is_finished()) {
-            home.show(block_on(task), &mut commands, &mut images);
+            home.done(block_on(task), &mut commands, &mut images);
         }
         let Some(mut now) = home.now(&frame.0) else { continue };
         if home.task.is_none() {
@@ -276,12 +291,13 @@ fn brighten(
                 if wait {
                     let work = work(home.rest);
                     home.rest = 0;
-                    home.show(work, &mut commands, &mut images);
+                    home.done(work, &mut commands, &mut images);
                 } else {
                     home.rest -= 1;
                     home.task = Some(AsyncComputeTaskPool::get().spawn(async move { work(1) }));
                 }
                 if moved {
+                    home.began.get_or_insert((Instant::now(), None));
                     home.known = Some(now.clone());
                 }
             }
@@ -308,7 +324,23 @@ impl Home {
         (self.low + self.high) * 0.5
     }
 
-    fn show(&mut self, Work { solver, lit }: Work, commands: &mut Commands, images: &mut Assets<Image>) {
+    fn done(&mut self, Work { solver, lit }: Work, commands: &mut Commands, images: &mut Assets<Image>) {
+        self.solver = Some(solver);
+        self.show(lit, commands, images);
+        if let Some((began, first)) = &mut self.began {
+            let first = *first.get_or_insert(began.elapsed().as_secs_f32());
+            if self.rest == 0 {
+                info!(
+                    "light in {}: new after {first:.3} s, all of it after {:.3} s",
+                    self.of,
+                    began.elapsed().as_secs_f32()
+                );
+                self.began = None;
+            }
+        }
+    }
+
+    fn show(&mut self, lit: Lit, commands: &mut Commands, images: &mut Assets<Image>) {
         let (size, dots) = lit.packed();
         let numbers = dots.iter().flat_map(|dot| dot.to_array()).map(|n| half::f16::from_f32(n.min(65504.0)));
         let mut picture = Image::new(
@@ -319,7 +351,6 @@ impl Home {
             RenderAssetUsages::RENDER_WORLD,
         );
         picture.sampler = ImageSampler::linear();
-        self.solver = Some(solver);
         self.lit = Some(lit);
         match &self.shown {
             Some((_, handle)) => {

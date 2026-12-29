@@ -9,6 +9,7 @@ use super::{
 use crate::{
     cinema::{Cinema, DrawnShare, HalfGlow, JoinWork, LastSteps, Occlusion, OverheadLight, SkipEmptyPass},
     draws::Grouping,
+    indoors::IndoorLight,
     look::Without,
     models::{CoarserMen, LessInShadows, OtherLimits, WithoutCoarsest, WithoutMaps},
     play::{PlayAgain, Trails},
@@ -101,6 +102,8 @@ struct Change {
     /// See [`CoarserMen`].
     coarser_men: f32,
     half_glow: bool,
+    /// Rooms are lit by the whole sky, as if they had no walls.
+    without_rooms: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -165,6 +168,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         grouping: Grouping::default(),
         coarser_men: 1.4,
         half_glow: false,
+        without_rooms: false,
     };
     if let Kind::Costs(Costs { size, part: Some(part), .. }) = kind {
         let everything =
@@ -463,13 +467,14 @@ fn switch(
         ResMut<WholeCards>,
         ResMut<SmokeWork>,
     ),
-    (mut limits, mut maps, mut map_size, mut grouping, mut coarser_men, mut half_glow): (
+    (mut limits, mut maps, mut map_size, mut grouping, mut coarser_men, mut half_glow, mut rooms): (
         ResMut<OtherLimits>,
         ResMut<WithoutMaps>,
         ResMut<DirectionalLightShadowMap>,
         ResMut<Grouping>,
         ResMut<CoarserMen>,
         ResMut<HalfGlow>,
+        ResMut<IndoorLight>,
     ),
     (mut less, mut skip, mut crowd, mut bones, mut join): (
         ResMut<LessInShadows>,
@@ -505,6 +510,7 @@ fn switch(
     calm.set_if_neq(NoSplashes(change.without_splashes));
     whole.set_if_neq(WholeCards(change.whole_cards));
     smoke.set_if_neq(change.smoke);
+    rooms.set_if_neq(if change.without_rooms { IndoorLight::Off } else { IndoorLight::On });
     if let Some(on) = change.mirror.map(|on| on && !change.without_sea)
         && mirror.0 != on
     {
@@ -1312,6 +1318,7 @@ mod tests {
                     change.grouping != first.grouping,
                     change.coarser_men != first.coarser_men,
                     change.half_glow,
+                    change.without_rooms,
                 ];
                 let changed = switches.iter().filter(|on| **on).count() + (change.size != first.size) as usize;
                 assert_eq!(changed, 1, "{}", change.name);

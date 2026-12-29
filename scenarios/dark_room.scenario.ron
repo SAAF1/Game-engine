@@ -4,7 +4,7 @@
 (
     seed: 1,
     duration: 18.0,
-    look: "../../../assets/looks/golden-dry.look.ron",
+    look: "../assets/looks/golden-dry.look.ron",
     light: Noon,
     enclosures: [(of: "floor", with: ["roof", "red wall", "walls", "door", "loose piece"])],
     objects: [
@@ -59,7 +59,7 @@
         Turn(at: 4.0, objects: ["door"], about: (0.7, 0.0, 0.0), axis: (0.0, 1.0, 0.0), degrees: -55.0, takes: 1.0),
         Turn(at: 7.0, objects: ["door"], about: (0.7, 0.0, 0.0), axis: (0.0, 1.0, 0.0), degrees: 95.0, takes: 1.5),
         Vanish(at: 10.0, object: "loose piece"),
-        Turn(at: 13.0, objects: ["floor", "roof", "red wall", "walls", "door", "matt ball", "chrome ball", "matt ball in the dark", "chrome ball in the dark"], about: (0.0, 0.0, 0.0), axis: (0.0, 0.0, 1.0), degrees: 15.0, takes: 3.0),
+        Turn(at: 13.0, objects: ["floor", "roof", "red wall", "walls", "door", "matt ball", "chrome ball", "matt ball in the dark", "chrome ball in the dark"], about: (-2.2, -0.2, 0.0), axis: (0.0, 0.0, 1.0), degrees: 15.0, takes: 3.0),
     ],
     cameras: [
         (name: "lit", follow: FollowPose("floor"), position: (-1.2, 1.75, 3.75), look_at: (0.75, 1.05, -0.2), fov_deg: 72.0),

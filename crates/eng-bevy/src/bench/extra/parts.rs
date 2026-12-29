@@ -294,6 +294,10 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("as many puffs far away and later on as near and at first", |change| change.smoke.every_puff = true),
             ("smoke that keeps no light off itself", |change| change.smoke.no_shadows = true),
         ],
+        Part::Rooms => vec![
+            ("without light for rooms", |change| change.without_rooms = true),
+            ("without corner shading", |change| change.without.occlusion = true),
+        ],
         // Never drawn with a scene.
         Part::Y | Part::Z => vec![],
         Part::L => vec![

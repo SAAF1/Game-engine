@@ -160,6 +160,8 @@ pub enum Part {
     Z,
     /// What smoke costs, in a scenario that has some.
     Smoke,
+    /// What light for rooms costs, in a scenario that has some.
+    Rooms,
 }
 
 /// Rounds of a [`Part`].
