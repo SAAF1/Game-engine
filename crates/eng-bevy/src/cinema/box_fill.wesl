@@ -10,7 +10,7 @@ import bevy_pbr::{
     render::shadow_sampling::{sample_shadow_cubemap_hardware, sample_shadow_map_hardware},
     render::shadows::{cloud_shade, get_cascade_index, world_to_directional_light_local},
 };
-@if(IRRADIANCE_VOLUME) import bevy_pbr::light_probe::irradiance_volume::irradiance_volume_light;
+@if(IRRADIANCE_VOLUME) import bevy_pbr::light_probe::irradiance_volume::{from_outdoors, irradiance_volume_light};
 @if(IRRADIANCE_VOLUME)
 import bevy_pbr::render::clustered_forward::{
     fragment_cluster_index, unpack_clusterable_object_index_ranges, view_z_to_z_slice,
@@ -56,7 +56,7 @@ fn all_around(at: vec3<f32>, uv: vec2<f32>, far: f32) -> vec3<f32> {
     return 0.5 * (open_sky(up) + open_sky(-up));
 }
 
-/// The light a metre of air sends to the camera, and how much it takes away.
+/// The light a metre of air sends to the camera, and how much it takes away: less than zero in rooms, where no flash gets to.
 @fragment
 fn fill(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let dot_at = vec2<u32>(in.position.xy);
@@ -78,6 +78,10 @@ fn fill(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         return vec4(0.0);
     }
     var light = all_around(at, uv, far);
+    var open = 1.0;
+    @if(IRRADIANCE_VOLUME) {
+        open = from_outdoors(vec3(0.0, 1.0, 0.0));
+    }
     if box.sun > 0.0 && lights.n_directional_lights > 0u {
         let sun = &lights.directional_lights[0];
         let towards = (*sun).direction_to_light.xyz;
@@ -99,5 +103,5 @@ fn fill(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
                 * (0.0795775 * fades * fades / square * exp(-fog.x * sqrt(square)) * past_lamp(box.lamps[i], apart));
         }
     }
-    return vec4(light * (fog.x * view.exposure), fog.x);
+    return vec4(light * (fog.x * view.exposure), select(-fog.x, fog.x, open > 0.5));
 }

@@ -62,7 +62,7 @@ const MOST_RESTARTS: usize = 5;
 /// Seconds the window may be hidden before anyone is told.
 const TELL_HIDDEN: f32 = 3.0;
 /// Give up if nobody brings the window back.
-const LONGEST_HIDDEN: f32 = 300.0;
+const LONGEST_HIDDEN: f32 = 60.0;
 /// Slow machines never get there, so don't wait longer than this.
 const LONGEST_SETTLE: f32 = 20.0;
 /// Bevy leaves things out of the picture until their shaders are prepared. After this long the times are worthless.

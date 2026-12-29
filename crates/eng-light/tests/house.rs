@@ -122,6 +122,27 @@ fn a_shut_room_is_black() {
     assert!(outside > 1000.0 && inside < outside * 0.001);
 }
 
+/// A flash outside may only come in where there is a way.
+#[test]
+fn light_from_outdoors_finds_only_the_window() {
+    let triangles = house(Door::Shut, false);
+    let lit = light(&ask(&triangles, SUN));
+    let lattice = lit.points.element_product() as usize;
+    // Which share of what comes from each of the six ways is outdoors, at the point nearest to a place.
+    let out = |at: Vec3| {
+        let room = lit.room_of(at).map(usize::from);
+        let point = ((at - lit.low) / lit.spacing).round().as_uvec3();
+        let room = room.unwrap_or_else(|| lit.belongs(Vec3::splat(-1e3)).a.into());
+        lit.out[room * lattice + ((point.z * lit.points.y + point.y) * lit.points.x + point.x) as usize]
+    };
+    let (sealed, by_window, garden) =
+        (out(Vec3::new(2.0, 1.3, 0.0)), out(Vec3::new(-2.0, 1.4, 1.3)), out(Vec3::new(-2.0, 1.4, 2.9)));
+    println!("sealed {sealed:?}, by the window {by_window:?}, in the garden {garden:?}");
+    assert_eq!(sealed, [0.0; 6]);
+    assert_eq!(garden, [1.0; 6]);
+    assert!(by_window[4] > 0.3 && by_window[5] < 0.02, "it is on the side of +z");
+}
+
 #[test]
 fn a_lit_room_is_nearly_right() {
     for (name, door, hole, low, high) in [

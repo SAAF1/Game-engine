@@ -11,12 +11,14 @@ pub use draw::Smoky;
 pub(crate) use flashes::{FLASHES, Flash, add_flashes};
 
 use crate::{
+    indoors,
     play::Trails,
     scene::{CurrentFrame, Eye, Origin, SceneData, to_render},
 };
 use bevy::{platform::collections::HashMap, prelude::*, render::render_resource::ShaderType};
 use eng_core::DVec3;
 use eng_sim::Blown;
+use flashes::{FIRST_ROOM, ONLY_SMOKE, OUTDOORS};
 use std::f32::consts::TAU;
 
 /// What any source blew out: by the name of the source, all of it. A source replaces its own list. For the same moment to
@@ -64,6 +66,8 @@ struct Puff {
     /// Which cloud it is a part of, and which of all shades it is itself.
     cloud: u32,
     shade: u32,
+    /// 1 if it is in another room than the eye, or only one of them is outdoors.
+    apart: f32,
 }
 
 /// What a puff, or a whole cloud, keeps off of the light of others: a soft ball.
@@ -260,7 +264,7 @@ fn flash(blown: &Blown, now: f64, origin: &Origin) -> Option<Flash> {
         place: to_render(blown.place + blown.direction * 0.35 * whole, origin),
         size: (0.2 * whole) as f32,
         candelas: Vec3::new(1.0, 0.38, 0.08) * candelas as f32,
-        spare: 0.0,
+        spare: OUTDOORS,
     })
 }
 
@@ -285,7 +289,7 @@ fn spread(
     (smokes, work): (Res<Smokes>, Res<SmokeWork>),
     (frame, eye, origin): (Res<CurrentFrame>, Res<Eye>, Res<Origin>),
     data: Option<Res<SceneData>>,
-    lamps: Query<(&PointLight, &GlobalTransform)>,
+    (lamps, homes): (Query<(&PointLight, &GlobalTransform)>, Option<Res<indoors::Homes>>),
     mut all: ResMut<Puffs>,
 ) {
     if smokes.0.values().all(Vec::is_empty) || work.none {
@@ -322,8 +326,18 @@ fn spread(
         size: lamp.radius.max(0.05),
         candelas: Vec3::from(lamp.color.to_linear().to_f32_array_no_alpha()) * lamp.intensity
             / (4.0 * std::f32::consts::PI),
-        spare: 1.0,
+        spare: ONLY_SMOKE,
     }));
+    // Walls keep both to their own room.
+    let rooms = indoors::rooms(homes.as_deref(), &frame.0);
+    if !rooms.is_empty() {
+        let room = |place: Vec3| rooms.iter().find_map(|room| room(origin.0 + place.as_dvec3()));
+        let own = room(eye);
+        all.iter_mut().for_each(|puff| puff.apart = f32::from(room(puff.place) != own));
+        for flash in flashes.iter_mut().filter(|flash| flash.spare == OUTDOORS) {
+            flash.spare = room(flash.place).map_or(OUTDOORS, |(_, number)| FIRST_ROOM + f32::from(number));
+        }
+    }
     all.sort_by(|a, b| b.place.distance_squared(eye).total_cmp(&a.place.distance_squared(eye)));
     let shows = |flash: &Flash| flash.candelas.x / (flash.place.distance_squared(eye) + 100.0);
     flashes.sort_by(|a, b| shows(b).total_cmp(&shows(a)));

@@ -14,6 +14,7 @@ import bevy_pbr::render::{
     view_transformations::position_world_to_clip,
 };
 import super::splash::{left_by, Left, Mark};
+import super::inside::{leaves_above, Hull};
 @if(GRID)
 import super::rise::{Rises, RISE_REACH, STATIONS, behind_edge, rise_at, rise_station, unevenness};
 @if(!PREPASS_PIPELINE)
@@ -43,19 +44,6 @@ struct Wave {
     amplitude: f32,
     sideways: f32,
     groups: vec2<f32>,
-}
-
-struct Hull {
-    ship_from_render: mat4x4<f32>,
-    low: vec3<f32>,
-    cells_per_metre: f32,
-    high: vec3<f32>,
-    first_cell: u32,
-    cells: vec2<u32>,
-    foam_size: vec2<u32>,
-    foam_low: vec2<f32>,
-    foam_per_metre: f32,
-    first_foam: u32,
 }
 
 struct Patch {
@@ -1742,26 +1730,9 @@ fn is_inside(i: u32, p: vec3<f32>) -> bool {
     let end = u32(list.x) + 3u * u32(list.y);
     var out = 0.0;
     for (var at = u32(list.x); at < end; at += 3u) {
-        let ab = interiors[at];
-        let c = interiors[at + 1u];
-        let below = (crosses(p.xz, ab.xy, ab.zw) != crosses(p.xz, ab.zw, c.xy)) != crosses(p.xz, c.xy, ab.xy);
-        let height_and_way = interiors[at + 2u].xy;
-        if below && height_and_way.x + dot(c.zw, p.xz - ab.xy) > p.y {
-            out += height_and_way.y;
-        }
+        out += leaves_above(p, interiors[at], interiors[at + 1u], interiors[at + 2u].xy);
     }
     return out != 0.0;
-}
-
-/// Whether a line from `p` towards +x crosses the edge. Two triangles that share an edge get exactly
-/// the same answer, so no point is ever under both or neither of them.
-fn crosses(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> bool {
-    if (a.y > p.y) == (b.y > p.y) {
-        return false;
-    }
-    let low = select(b, a, a.y < b.y);
-    let high = select(a, b, a.y < b.y);
-    return p.x < low.x + (p.y - low.y) / (high.y - low.y) * (high.x - low.x);
 }
 
 fn hull_distance(i: u32, p: vec2<f32>) -> f32 {

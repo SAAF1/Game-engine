@@ -67,6 +67,11 @@ pub(crate) struct Rooms {
 pub(crate) const NONE: u16 = u16::MAX;
 
 impl Rooms {
+    /// Whether a box is outdoors. The first one always is, at the edge of the space.
+    pub fn open(&self, i: u32) -> bool {
+        self.room[i as usize] == self.room[0]
+    }
+
     /// `before` is what was found last time, and boxes around what has changed since.
     pub fn find(bvh: &Bvh, boxes: Boxes, before: Option<(Self, &[(Vec3, Vec3)])>) -> Self {
         let known = all(boxes.len(), |i| {

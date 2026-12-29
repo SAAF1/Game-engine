@@ -5,9 +5,10 @@
 //! and how hard, and everything else follows from that and the time.
 
 use super::{
-    Prepared,
+    Interiors, Prepared,
     blows::{self, Blow, Blows, Brings},
     film,
+    hulls::{HullTerm, MAX_HULLS},
     sea::Swell,
     spouts::{Spout, Spouts},
 };
@@ -32,6 +33,7 @@ use bevy::{
         AsBindGroup, Extent3d, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError, TextureDimension,
         TextureFormat,
     },
+    render::storage::ShaderBuffer,
     shader::ShaderRef,
 };
 use eng_core::*;
@@ -141,11 +143,13 @@ pub struct Mark {
 
 #[derive(ShaderType, Clone, Copy, Default, Debug)]
 struct Thrown {
+    hulls: [HullTerm; MAX_HULLS],
     strikes: [Strike; STRIKES],
     wind: Vec2,
     cards: f32,
     whole: u32,
     air: Air,
+    hull_count: u32,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
@@ -155,6 +159,8 @@ struct DropsMaterial {
     #[texture(1)]
     #[sampler(2)]
     clusters: Handle<Image>,
+    #[storage(3, read_only)]
+    interiors: Handle<ShaderBuffer>,
     /// See `lumps.wesl`.
     #[texture(101, dimension = "3d")]
     #[sampler(102)]
@@ -200,25 +206,27 @@ struct Drops(usize);
 #[derive(Resource, Clone, Default)]
 pub struct Marks(pub [Mark; MARKS], pub u32);
 
-/// Keeps the file that `water.wesl` imports from alive.
+/// Keeps the files that `water.wesl` imports from alive.
 #[derive(Resource)]
-struct Shared(#[allow(dead_code)] Handle<Shader>);
+struct Shared(#[allow(dead_code)] [Handle<Shader>; 2]);
 
 pub struct SplashPlugin;
 
 impl Plugin for SplashPlugin {
     fn build(&self, app: &mut App) {
+        embedded_asset!(app, "inside.wesl");
         embedded_asset!(app, "splash.wesl");
         embedded_asset!(app, "drops.wesl");
-        let shared = AssetPath::from_path_buf(embedded_path!("splash.wesl")).with_source("embedded");
-        let shared = app.world().resource::<AssetServer>().load(shared);
+        let shared = [embedded_path!("inside.wesl"), embedded_path!("splash.wesl")]
+            .map(|path| AssetPath::from_path_buf(path).with_source("embedded"))
+            .map(|path| app.world().resource::<AssetServer>().load(path));
         app.insert_resource(Shared(shared))
             .add_plugins(MaterialPlugin::<DropsMaterial>::default())
             .init_resource::<Marks>()
             .init_resource::<NoSplashes>()
             .init_resource::<WholeCards>()
             .init_resource::<Tossed>()
-            .add_systems(Startup, spawn.run_if(resource_exists::<SceneData>))
+            .add_systems(Startup, spawn.after(super::spawn).run_if(resource_exists::<Interiors>))
             .add_systems(
                 Update,
                 throw.after(film::Soak).in_set(Throw).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>),
@@ -239,17 +247,15 @@ fn wind_over(data: &SceneData) -> Vec2 {
 
 fn spawn(
     mut commands: Commands,
-    data: Res<SceneData>,
+    (data, interiors): (Res<SceneData>, Res<Interiors>),
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<DropsMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    if data.sea.is_none() {
-        return;
-    }
     let thrown = Thrown { wind: wind_over(&data), cards: CARDS as f32, ..default() };
     images.insert(&CLUSTERS, clusters()).expect("no other picture has this number");
-    let material = materials.add(DropsMaterial { thrown, clusters: CLUSTERS, lumps: LUMPS });
+    let material =
+        materials.add(DropsMaterial { thrown, clusters: CLUSTERS, interiors: interiors.0.clone(), lumps: LUMPS });
     let corners = (0..CARDS).flat_map(|card| {
         [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[x, y]| Vec3::new(x, y, card as f32))
     });
@@ -605,6 +611,14 @@ fn throw(
     if !thrown.is_empty() {
         for (_, material) in materials.iter_mut() {
             material.thrown.air = *haze;
+            let mut hulls = prepared.hulls_now(&frame.0, &origin);
+            hulls.sort_by(|a, b| {
+                let away = |hull: &HullTerm| hull.place().distance(eye.translation);
+                away(a).total_cmp(&away(b))
+            });
+            hulls.truncate(MAX_HULLS);
+            material.thrown.hull_count = hulls.len() as u32;
+            material.thrown.hulls = std::array::from_fn(|i| hulls.get(i).copied().unwrap_or_default());
             material.thrown.whole = whole.0.into();
             material.thrown.strikes = std::array::from_fn(|i| thrown.get(i).copied().unwrap_or_default());
         }

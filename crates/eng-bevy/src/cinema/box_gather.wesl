@@ -45,6 +45,8 @@ fn gather(@builtin(global_invocation_id) id: vec3<u32>) {
     for (var slice = 0u; slice < CELLS.z; slice++) {
         let flat_at = vec2(slice % TILES.x, slice / TILES.x) * CELLS.xy + id.xy;
         var air = textureLoad(cells, flat_at, 0);
+        let open = air.a > 0.0;
+        air.a = abs(air.a);
         let middle = ahead_at((f32(slice) + 0.5) / f32(CELLS.z));
         let was = box.before * vec4(box.eye + ray * middle, 1.0);
         let place = vec3(was.xy / max(was.w, 1e-3) * vec2(0.5, -0.5) + 0.5, share_at(max(was.w, 0.0)));
@@ -55,7 +57,7 @@ fn gather(@builtin(global_invocation_id) id: vec3<u32>) {
         textureStore(next, vec3(id.xy, slice), air);
         let long = along * (ahead_at(f32(slice + 1u) / f32(CELLS.z)) - ahead_at(f32(slice) / f32(CELLS.z)));
         // Not smoothed: they are over after a few pictures.
-        if air.a > 0.0 && flashes.count > 0u {
+        if open && flashes.count > 0u {
             air += vec4(flashed(box.eye + ray * middle, air.a, long), 0.0);
         }
         let passes = exp(-air.a * long);

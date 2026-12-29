@@ -29,6 +29,14 @@ fn between(which: i32, at: vec3<f32>) -> vec3<f32> {
     return textureSampleLevel(irradiance_volume, irradiance_volume_sampler, at, 0.0).rgb;
 }
 
+/// As [`between`], but the share that comes from outdoors.
+fn out_between(which: i32, at: vec3<f32>) -> f32 {
+    @if(MULTIPLE_LIGHT_PROBES_IN_ARRAY)
+    return textureSampleLevel(irradiance_volumes[which], irradiance_volume_sampler, at, 0.0).a;
+    @else
+    return textureSampleLevel(irradiance_volume, irradiance_volume_sampler, at, 0.0).a;
+}
+
 fn size_of(which: i32) -> vec3<f32> {
     @if(MULTIPLE_LIGHT_PROBES_IN_ARRAY)
     return vec3<f32>(textureDimensions(irradiance_volumes[which]));
@@ -78,6 +86,8 @@ struct Spot {
     turned: mat3x3<f32>,
     /// Across the six sides, up, and in the first and the second room.
     at: vec4<f32>,
+    /// The first and the second room.
+    rooms: vec2<f32>,
     side: f32,
     /// How much of the second room.
     share: f32,
@@ -90,7 +100,7 @@ var<private> last_spot: Spot;
 var<private> last_place: vec3<f32>;
 var<private> last_front: vec3<f32>;
 
-/// The room is that of the air in front of `front`. What is mirrored asks for the same place again.
+/// The room is that of the air in front, to where `front` points. What is mirrored asks for the same place again.
 fn spot_at(
     world_position: vec3<f32>,
     front: vec3<f32>,
@@ -126,7 +136,9 @@ fn find_spot(
     spot.turned = mat3x3<f32>(scaled[0] * space.xyz, scaled[1] * space.xyz, scaled[2] * space.xyz);
     // Metres from the low corner, turned along with whatever carries the rooms.
     let unit = (found.light_from_world * vec4(world_position, 1.0)).xyz + 0.5;
-    let ahead = spot.turned * front;
+    // Also a bit towards the eye. What it sees is in the same air, while `front` alone can reach through a thin floor where
+    // an edge is slanted.
+    let ahead = spot.turned * normalize(front + 1.5 * normalize(view.world_position - world_position));
 
     var box = clamp((unit * space.xyz + ahead * space.w) / labels.w, vec3(0.0), labels.xyz - 0.001);
     var belongs = dot_of(spot.which, vec3<i32>(box) + vec3(0, 0, 1));
@@ -153,6 +165,7 @@ fn find_spot(
     let dots = 1.0 / size_of(spot.which);
     let first = 1.0 + labels.z + place.z;
     spot.at = vec4(place.x, place.y, first + belongs.x * points.z, first + belongs.y * points.z) * dots.xyzz;
+    spot.rooms = belongs.xy;
     spot.side = points.x * dots.x;
     return spot;
 }
@@ -191,51 +204,80 @@ fn room_light(
     return vec4(light * spot.intensity, 1.0) * spot.weight;
 }
 
+/// Below the first share nothing gets in, from the second on all of it. The light points are too coarse to say through which
+/// chink light comes, and a flash is so strong that a hundredth of it would show.
+const CHINK: vec2<f32> = vec2(0.02, 0.3);
+
+/// How much of a light outdoors, somewhere along `way`, gets to the place that was lit last. All of it in the open.
+fn from_outdoors(way: vec3<f32>) -> f32 {
+    let spot = last_spot;
+    if (spot.weight <= 0.0) {
+        return 1.0;
+    }
+    let toward = spot.turned * way;
+    let across = (vec3(0.0, 2.0, 4.0) + select(vec3(0.0), vec3(1.0), toward < vec3(0.0))) * spot.side + spot.at.x;
+    var out = vec3(
+        out_between(spot.which, vec3(across.x, spot.at.yz)),
+        out_between(spot.which, vec3(across.y, spot.at.yz)),
+        out_between(spot.which, vec3(across.z, spot.at.yz)),
+    );
+    if (spot.share > 0.0) {
+        out = mix(out, vec3(
+            out_between(spot.which, vec3(across.x, spot.at.yw)),
+            out_between(spot.which, vec3(across.y, spot.at.yw)),
+            out_between(spot.which, vec3(across.z, spot.at.yw)),
+        ), spot.share);
+    }
+    let open = dot(out, toward * toward);
+    return mix(1.0, open * smoothstep(CHINK.x, CHINK.y, open), spot.weight);
+}
+
+/// How much of the place that was lit last is in a room.
+fn in_room(room: f32) -> f32 {
+    let same = vec2<f32>(last_spot.rooms == vec2(room));
+    return mix(same.x, same.y, last_spot.share) * last_spot.weight;
+}
+
 /// Metres that small things throw a soft shadow, away from where most of the room's light comes from.
 const SOFT_REACH: f32 = 2.0;
 /// Metres that things are taken to go on behind what the picture shows of them.
 const SOFT_DEPTH: f32 = 0.5;
 /// How wide a window is as seen from the middle of a room: the tangent of half of it.
 const SOFT_WIDTH: f32 = 0.35;
-const SOFT_WAYS: u32 = 3;
 const SOFT_STEPS: u32 = 6;
 
 /// How much of the light from `way` something close by takes, as far as the picture shows it. The light points stand too
-/// far apart to know about chairs, balls and feet. Another few ways in each picture, which smoothing adds up.
+/// far apart to know about chairs, balls and feet. Another way in each picture, which smoothing adds up.
 fn taken_close_by(world_position: vec3<f32>, N: vec3<f32>, way: vec3<f32>) -> f32 {
     @if(DEPTH_PREPASS) {
         let from_camera = -position_world_to_view(world_position).z;
-        // Clear of the surface itself, whose depth is known to a dot.
-        let start = world_position + N * (0.004 + 0.004 * from_camera);
-        let here = ndc_to_frag_coord(position_world_to_ndc(world_position).xy);
-        let chance = interleaved_gradient_noise(floor(here), globals.frame_count);
-        let other = interleaved_gradient_noise(floor(here) + vec2(37.0, 17.0), globals.frame_count);
+        let here = floor(ndc_to_frag_coord(position_world_to_ndc(world_position).xy));
+        let chance = interleaved_gradient_noise(here, globals.frame_count);
+        let other = interleaved_gradient_noise(here + vec2(37.0, 17.0), globals.frame_count);
         let side = normalize(select(cross(way, vec3(0.0, 1.0, 0.0)), cross(way, vec3(1.0, 0.0, 0.0)), abs(way.y) > 0.9));
-        let above = cross(side, way);
+        let angle = 6.2831853 * chance;
+        let along = normalize(way + (side * cos(angle) + cross(side, way) * sin(angle)) * (SOFT_WIDTH * sqrt(other)));
+        if (dot(along, N) <= 0.0) {
+            return 0.0;
+        }
+        // Clear of the surface itself, whose depth is known to a dot. In the camera's space a straight way stays straight.
+        let start = view.clip_from_world * vec4(world_position + N * (0.004 + 0.004 * from_camera), 1.0);
+        let ahead = view.clip_from_world * vec4(along * SOFT_REACH, 0.0);
         let size = vec2<i32>(view.viewport.zw);
-        var taken = 0.0;
-        for (var i = 0u; i < SOFT_WAYS; i += 1u) {
-            let angle = 6.2831853 * (chance + f32(i) / f32(SOFT_WAYS));
-            let out = SOFT_WIDTH * sqrt((f32(i) + other) / f32(SOFT_WAYS));
-            let along = normalize(way + (side * cos(angle) + above * sin(angle)) * out);
-            if (dot(along, N) <= 0.0) {
-                continue;
+        for (var k = 0u; k < SOFT_STEPS; k += 1u) {
+            let far = (f32(k) + fract(chance + other)) / f32(SOFT_STEPS);
+            let clip = start + ahead * (far * far);
+            let ndc = clip.xyz / clip.w;
+            let dot = vec2<i32>(ndc_to_frag_coord(ndc.xy));
+            if (clip.w <= 0.0 || any(dot < vec2(0)) || any(dot >= size)) {
+                break;
             }
-            for (var k = 0u; k < SOFT_STEPS; k += 1u) {
-                let far = (f32(k) + fract(other + f32(i) * 0.618)) / f32(SOFT_STEPS);
-                let ndc = position_world_to_ndc(start + along * (SOFT_REACH * far * far));
-                let dot = vec2<i32>(ndc_to_frag_coord(ndc.xy));
-                if (any(dot < vec2(0)) || any(dot >= size) || ndc.z <= 0.0) {
-                    break;
-                }
-                let behind = depth_ndc_to_view_z(textureLoad(depth_prepass_texture, dot + vec2<i32>(view.viewport.xy), 0)) - depth_ndc_to_view_z(ndc.z);
-                if (behind > 0.0 && behind < SOFT_DEPTH) {
-                    taken += 1.0 - far * far * far * far;
-                    break;
-                }
+            let behind = depth_ndc_to_view_z(textureLoad(depth_prepass_texture, dot + vec2<i32>(view.viewport.xy), 0)) - depth_ndc_to_view_z(ndc.z);
+            if (behind > 0.0 && behind < SOFT_DEPTH) {
+                return 1.0 - far * far * far * far;
             }
         }
-        return taken / f32(SOFT_WAYS);
+        return 0.0;
     }
     @if(!DEPTH_PREPASS)
     return 0.0;

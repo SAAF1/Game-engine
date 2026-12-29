@@ -33,6 +33,7 @@ struct Puff {
     fire: f32,
     cloud: u32,
     shade: u32,
+    apart: f32,
 }
 
 /// A soft ball that keeps light off: a puff, or a whole cloud with its puffs from `first` on.
@@ -194,7 +195,7 @@ fn card(@builtin(vertex_index) corner: u32, @builtin(instance_index) which: u32)
         let far = dot(way, way) + flash.size * flash.size;
         let between = smoke_between(inside, way / sqrt(far), sqrt(far), puff);
         // Of a gun most is lost in the smoke right around the fire.
-        let light = flash.candelas * (mix(0.3, 1.0, flash.spare) / (far * (1.0 + 5.0 * between)));
+        let light = flash.candelas * (select(0.3, 1.0, flash.spare == 1.0) / (far * (1.0 + 5.0 * between)));
         sum += light;
         sides += light.r * way / sqrt(far);
     }
@@ -263,7 +264,9 @@ fn puff(in: Card) -> @location(0) vec4<f32> {
     let half = 0.6 * puff.radius * sqrt(max(1.0 - dot(from_middle, from_middle), 0.04));
     let middle = 1.0 / in.clip.w;
     let solid = far_at(stands_for(vec2<i32>(in.clip.xy)));
-    let shown = clamp((min(middle + half, solid) - max(middle - half, 0.3)) / (2.0 * half), 0.0, 1.0);
+    var shown = clamp((min(middle + half, solid) - max(middle - half, 0.3)) / (2.0 * half), 0.0, 1.0);
+    // A puff beside a wall would reach through it. Seen from another room, its middle has to be before the wall.
+    shown *= mix(1.0, step(middle, solid), puff.apart);
     // Stored as the root of the depth, times what makes 1 of an 8, and light as a share of 1.25.
     let recorded = puff.last < 64.0;
     let depth_here = select(cover, 8.0 * cover * cover, recorded);

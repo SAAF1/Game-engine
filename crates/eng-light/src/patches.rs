@@ -34,6 +34,7 @@ struct Patch {
     through: Vec3,
     /// Places and which way they face. The first is the one nearest to the middle of all.
     spots: Vec<(Vec3, Vec3)>,
+    outdoors: bool,
 }
 
 /// The rays of one point that end in one piece.
@@ -139,7 +140,8 @@ impl Patches {
             for Bundle { key, triangle, spot, weights } in bundles {
                 let number = *numbers.entry(key).or_insert_with(|| {
                     let Triangle { color, through, .. } = triangles[triangle as usize];
-                    surfaces.push(Patch { color, through, spots: Vec::new() });
+                    let outdoors = lit.room_at(spot.0, spot.1) == lit.outdoors();
+                    surfaces.push(Patch { color, through, spots: Vec::new(), outdoors });
                     middles.push((Vec3::ZERO, 0));
                     surfaces.len() as u32 - 1
                 });
@@ -163,12 +165,25 @@ impl Patches {
         (Self { surfaces, direct: Vec::new() }, shares)
     }
 
+    /// The share of what a point sees in each of its six directions that is outdoors.
+    pub fn out(&self, shares: &[Share]) -> [f32; 6] {
+        let (mut out, mut all) = ([0.0; 6], [1e-6; 6]);
+        for Share { patch, weights } in shares {
+            let outdoors = (*patch as usize).checked_sub(SKY_PIECES).is_none_or(|i| self.surfaces[i].outdoors);
+            for (face, weight) in weights.iter().enumerate() {
+                all[face] += weight;
+                out[face] += if outdoors { *weight } else { 0.0 };
+            }
+        }
+        std::array::from_fn(|face| out[face] / all[face])
+    }
+
     /// Asks the sky, the sun and the lamps again.
     pub fn shine(&mut self, asked: &Asked, bvh: &Bvh) {
         let surfaces = &self.surfaces;
         self.direct = skies(asked.sky);
         self.direct.extend(all(surfaces.len(), |i| {
-            let Patch { color, through, spots } = &surfaces[i];
+            let Patch { color, through, spots, .. } = &surfaces[i];
             let sum: Vec3 = spots.iter().map(|spot| direct(asked, bvh, *spot, *color, *through)).sum();
             sum / spots.len() as f32
         }));
@@ -185,7 +200,7 @@ impl Patches {
         let (skies, surfaces) = self.direct.split_at(SKY_PIECES);
         let mut glows = skies.to_vec();
         glows.extend(all(surfaces.len(), |i| {
-            let Patch { color, through, spots } = &self.surfaces[i];
+            let Patch { color, through, spots, .. } = &self.surfaces[i];
             let (at, normal) = spots[0];
             surfaces[i]
                 + if *through == Vec3::ZERO {

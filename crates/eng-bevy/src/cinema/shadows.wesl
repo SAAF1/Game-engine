@@ -40,7 +40,14 @@ fn fetch_point_shadow(
     let offset_position = frag_position.xyz + normal_offset + depth_offset;
 
     // similar largest-absolute-axis trick as above, but now with the offset fragment position
-    let frag_ls = offset_position.xyz - (*light).position_radius.xyz ;
+    var frag_ls = offset_position.xyz - (*light).position_radius.xyz ;
+    // Ours: a shadow may be a few pictures old, and all around it has turned since. See `lamps/turns.rs`.
+    let turned = (*light).spot_light_tan_angle;
+    if (turned > 0.0) {
+        let digits = vec3(turned % 256.0, floor(turned / 256.0) % 256.0, floor(turned / 65536.0));
+        let back = (digits - 128.0) * 0.0005;
+        frag_ls += cross(back, frag_ls + 0.5 * cross(back, frag_ls));
+    }
     let abs_position_ls = abs(frag_ls);
     let major_axis_magnitude = max(abs_position_ls.x, max(abs_position_ls.y, abs_position_ls.z));
 

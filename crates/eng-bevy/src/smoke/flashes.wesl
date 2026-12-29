@@ -1,12 +1,14 @@
 // Light of the moment, from the list in `flashes.rs`. A material that asks for it has the list at binding 120.
 import bevy_pbr::render::{mesh_view_bindings::view, pbr_types::PbrInput};
+@if(IRRADIANCE_VOLUME) import bevy_pbr::light_probe::irradiance_volume::{from_outdoors, in_room};
 
 struct Flash {
     place: vec3<f32>,
     /// Metres. Light doesn't get stronger nearer than this.
     size: f32,
     candelas: vec3<f32>,
-    /// 1 for one that lights only smoke, because the rest has it from elsewhere.
+    /// 0 outdoors. 1 for one that lights only smoke, because the rest has it from elsewhere. In a room, 2 more than its
+    /// number.
     spare: f32,
 }
 
@@ -17,8 +19,20 @@ struct Flashes {
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(120) var<storage, read> flashes: Flashes;
 
-/// What a surface sends to the eye of all of them, ready for the picture. Nothing keeps their light off: a shadow would
-/// have to be drawn for each.
+/// How much of one gets to the surface that was lit last. Shadows would have to be drawn for each, but the light worked out
+/// for rooms knows from which sides they are open.
+fn gets_in(flash: Flash, way: vec3<f32>) -> f32 {
+    @if(IRRADIANCE_VOLUME) {
+        if flash.spare > 1.5 {
+            return in_room(flash.spare - 2.0);
+        }
+        return from_outdoors(way);
+    }
+    @if(!IRRADIANCE_VOLUME)
+    return 1.0;
+}
+
+/// What a surface sends to the eye of all of them, ready for the picture. To be asked after its other light.
 fn lit_by_flashes(p: PbrInput) -> vec3<f32> {
     var sum = vec3(0.0);
     if flashes.count == 0u {
@@ -31,7 +45,7 @@ fn lit_by_flashes(p: PbrInput) -> vec3<f32> {
     let open = dot(p.diffuse_occlusion, vec3(0.3333));
     for (var i = 0u; i < min(flashes.count, 16u); i++) {
         let flash = flashes.list[i];
-        if flash.spare > 0.5 {
+        if flash.spare > 0.5 && flash.spare < 1.5 {
             continue;
         }
         let way = flash.place - p.world_position.xyz;
@@ -51,7 +65,7 @@ fn lit_by_flashes(p: PbrInput) -> vec3<f32> {
             shown += more * (spread / (3.14159265 * bell * bell) * 0.25 / (along * along) * faces);
         }
         // Held back where it is much too strong for the picture, as at night, or everything near would be plain white.
-        let light = flash.candelas * (view.exposure / far);
+        let light = flash.candelas * (view.exposure / far * gets_in(flash, toward));
         sum += shown * light / (1.0 + 0.12 * light.r);
     }
     return sum;

@@ -20,8 +20,14 @@ pub(crate) struct Flash {
     /// Metres. Light doesn't get stronger nearer than this.
     pub size: f32,
     pub candelas: Vec3,
+    /// [`OUTDOORS`], [`ONLY_SMOKE`], or [`FIRST_ROOM`] and the number of the room it is in.
     pub spare: f32,
 }
+
+pub(super) const OUTDOORS: f32 = 0.0;
+/// Everything else has its light from elsewhere.
+pub(super) const ONLY_SMOKE: f32 = 1.0;
+pub(super) const FIRST_ROOM: f32 = 2.0;
 
 /// How many light things at the same time.
 pub(crate) const MOST: usize = 16;
@@ -47,7 +53,9 @@ impl From<&[Flash]> for List {
 /// Always the same size, so that the materials keep their places.
 fn buffer(list: List) -> ShaderBuffer {
     let mut rows: Vec<[f32; 4]> = Vec::with_capacity(MOST * 2 + 1);
-    rows.extend(list.list.iter().flat_map(|f| [f.place.extend(f.size).to_array(), f.candelas.extend(0.0).to_array()]));
+    rows.extend(
+        list.list.iter().flat_map(|f| [f.place.extend(f.size).to_array(), f.candelas.extend(f.spare).to_array()]),
+    );
     rows.push([f32::from_bits(list.count), 0.0, 0.0, 0.0]);
     ShaderBuffer::new(rows, RenderAssetUsages::RENDER_WORLD)
 }

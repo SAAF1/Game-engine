@@ -652,6 +652,26 @@ struct Prepared {
     ground: Vec<(String, Pose)>,
 }
 
+/// Every ship's interior, see [`hulls`].
+#[derive(Resource)]
+struct Interiors(Handle<ShaderBuffer>);
+
+impl Prepared {
+    /// Every ship with an interior, where it is now.
+    fn hulls_now(&self, frame: &eng_sim::Frame, origin: &Origin) -> Vec<HullTerm> {
+        let place = |(name, hull): &(String, HullTerm)| {
+            let object = frame.objects.iter().find(|o| o.name == *name)?;
+            let inverse = object.value.rotation.inverse();
+            let offset = inverse * (origin.0 - object.value.position);
+            let ship_from_render = Mat4::from_rotation_translation(inverse.as_quat(), offset.as_vec3());
+            let mut hull = *hull;
+            hull.ship_from_render = ship_from_render;
+            Some(hull)
+        };
+        self.hulls.iter().filter_map(place).collect()
+    }
+}
+
 /// Corners of a hull known only by its float columns, which are upright boxes of unknown width.
 fn column_bounds(float: &HullFloat) -> Option<[Vec3; 2]> {
     let ends: Vec<Vec3> = (float.columns.iter())
@@ -800,6 +820,7 @@ fn spawn(
     commands.insert_resource(Kept::new(&prepared.swell));
     let view_grid = ViewGrid::new(prepared.swell.ripples.is_some(), &mut buffers);
     let interiors = buffers.add(ShaderBuffer::new(interiors, RenderAssetUsages::RENDER_WORLD));
+    commands.insert_resource(Interiors(interiors.clone()));
     if prepared.floor.is_some() {
         commands.insert_resource(wet::Shore::new(&mut wets, interiors.clone()));
     }
@@ -1171,7 +1192,7 @@ fn sea_terms(
     view: &View,
     frustum: Option<&Frustum>,
 ) -> SeaTerms {
-    let Prepared { swell, radii, hulls, floating, .. } = prepared;
+    let Prepared { swell, radii, floating, .. } = prepared;
     let out_of_view = |center: Vec3, radius: f32| {
         let sphere = Sphere { center: center.into(), radius };
         frustum.is_some_and(|frustum| !frustum.intersects_sphere(&sphere, false))
@@ -1179,13 +1200,8 @@ fn sea_terms(
     // Ships with whether they are out of view, and how far away.
     let mut ships: Vec<(bool, f32, HullTerm)> = Vec::new();
     if !checks.ignore_hulls {
-        for (name, hull) in hulls {
-            let Some(object) = frame.0.objects.iter().find(|o| o.name == *name) else { continue };
-            let inverse = object.value.rotation.inverse();
-            let offset = inverse * (origin.0 - object.value.position);
-            let mut hull = *hull;
-            hull.ship_from_render = Mat4::from_rotation_translation(inverse.as_quat(), offset.as_vec3());
-            let center = to_render(object.value.position, origin);
+        for hull in prepared.hulls_now(&frame.0, origin) {
+            let center = hull.place();
             ships.push((out_of_view(center, hull.radius()), center.distance(view.eye), hull));
         }
         ships.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));

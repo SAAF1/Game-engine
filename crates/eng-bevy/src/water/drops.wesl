@@ -11,6 +11,7 @@ import bevy_pbr::render::{
 };
 import super::super::cinema::{air::Air, through_air::through_air};
 import super::super::lumps::{endless_noise, noise};
+import super::inside::{leaves_above, Hull};
 
 struct Strike {
     place: vec3<f32>,
@@ -43,17 +44,20 @@ struct Strike {
 }
 
 struct Thrown {
+    hulls: array<Hull, 8>,
     strikes: array<Strike, 32>,
     wind: vec2<f32>,
     cards: f32,
     /// 1 to draw every card whole, also where nothing is on it, to measure what that costs.
     whole: u32,
     air: Air,
+    hull_count: u32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> thrown: Thrown;
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var clusters: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var cluster_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(3) var<storage, read> interiors: array<vec4<f32>>;
 
 const TAU: f32 = 6.283185307;
 const G: f32 = 9.81;
@@ -801,6 +805,28 @@ fn cluster(in: Drop, to_eye: vec3<f32>, sheet: vec4<f32>, drops: vec4<f32>, metr
     return out;
 }
 
+/// Whether it is inside a ship, as in `water.wesl`. A wave that hits her side is thrown up along a line that only follows
+/// her roughly, and would come through the planks.
+fn inside_a_ship(world: vec3<f32>) -> bool {
+    for (var i = 0u; i < thrown.hull_count; i++) {
+        let p = (thrown.hulls[i].ship_from_render * vec4(world, 1.0)).xyz;
+        if any(p < thrown.hulls[i].low) || any(p > thrown.hulls[i].high) {
+            continue;
+        }
+        let cells = thrown.hulls[i].cells;
+        let cell = min(vec2<u32>(floor((p.xz - thrown.hulls[i].low.xz) * thrown.hulls[i].cells_per_metre)), cells - 1u);
+        let list = interiors[thrown.hulls[i].first_cell + cell.y * cells.x + cell.x];
+        var out = 0.0;
+        for (var at = u32(list.x); at < u32(list.x) + 3u * u32(list.y); at += 3u) {
+            out += leaves_above(p, interiors[at], interiors[at + 1u], interiors[at + 2u].xy);
+        }
+        if out != 0.0 {
+            return true;
+        }
+    }
+    return false;
+}
+
 @fragment
 fn fragment(in: Drop) -> @location(0) vec4<f32> {
     // The slopes of the water's skin, how thick it is, and that squared.
@@ -837,7 +863,7 @@ fn fragment(in: Drop) -> @location(0) vec4<f32> {
         skin = cluster(in, to_eye, sheet, drops, metres);
     }
     // The other way round, something that isn't a number would be drawn.
-    if !(skin.hides >= LEAST) {
+    if !(skin.hides >= LEAST) || inside_a_ship(in.world) {
         discard;
     }
     var pbr = pbr_input_new();

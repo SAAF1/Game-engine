@@ -71,12 +71,30 @@ fn any_home(homes: Res<Homes>, light: Res<IndoorLight>) -> bool {
 }
 
 #[derive(Resource, Default)]
-struct Homes {
+pub(crate) struct Homes {
     /// `None` before the first look at the scene.
     all: Option<Vec<Home>>,
     sky: Option<OpenSky>,
     /// What that was made for, and how many there have been.
     seen: (Option<Daylight>, u32),
+}
+
+/// For each enclosure whose rooms are known: which of the enclosures and which of its rooms a place is in, if any.
+pub(crate) fn rooms<'a>(
+    homes: Option<&'a Homes>,
+    frame: &'a eng_sim::Frame,
+) -> Vec<impl Fn(DVec3) -> Option<(usize, u16)> + use<'a>> {
+    let all = homes.and_then(|homes| homes.all.as_ref()).into_iter().flatten().enumerate();
+    all.filter_map(|(i, home)| {
+        let base = frame.objects.iter().find(|object| object.name == home.of)?.value;
+        let lit = home.lit.as_ref()?;
+        Some(move |place: DVec3| {
+            let at = (base.rotation.inverse() * (place - base.position)).as_vec3();
+            let inside = at.cmpge(home.low).all() && at.cmple(home.high).all();
+            lit.room_of(at).filter(|_| inside).map(|room| (i, room))
+        })
+    })
+    .collect()
 }
 
 struct Part {

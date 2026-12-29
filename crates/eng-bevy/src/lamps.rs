@@ -1,6 +1,8 @@
 //! The lamps of a scene: a light, and the glass one sees glow. A scene without any, or in a light in which none burns, has
 //! nothing of them.
 
+mod turns;
+
 use crate::{
     cinema::Daylight,
     look::{Look, Quality, Without},
@@ -10,6 +12,7 @@ use bevy::{camera::Exposure, light::NotShadowCaster, prelude::*};
 use eng_core::{DQuat, DVec3, Pose};
 use eng_sim::{Follow, Frame, Lamp, Light};
 use std::f32::consts::PI;
+use turns::Carried;
 
 pub(crate) struct LampPlugin;
 
@@ -21,6 +24,7 @@ impl Plugin for LampPlugin {
                 .in_set(SceneSet::Draw)
                 .run_if(resource_exists::<SceneData>),
         );
+        turns::add(app);
     }
 }
 
@@ -85,6 +89,7 @@ fn light_lamps(
         commands
             .spawn((
                 Part::Lantern(i),
+                Carried::default(),
                 PointLight {
                     color: glow.into(),
                     intensity: lamp.lumens,
@@ -169,9 +174,9 @@ fn shine(lamp: &Lamp) -> (LinearRgba, f32) {
 fn hang_lamps(
     data: Res<SceneData>,
     (frame, origin): (Res<CurrentFrame>, Res<Origin>),
-    mut lamps: Query<(&Part, &mut Transform)>,
+    mut lamps: Query<(&Part, &mut Transform, Option<&mut Carried>)>,
 ) {
-    for (part, mut transform) in &mut lamps {
+    for (part, mut transform, carried_by) in &mut lamps {
         let (Part::Lantern(i) | Part::Arm(i)) = *part;
         let Some(lamp) = data.scenario.lamps.get(i) else { continue };
         let base = carried(lamp, &frame.0);
@@ -191,6 +196,9 @@ fn hang_lamps(
         };
         transform.translation = to_render(middle, &origin);
         transform.rotation = turn.as_quat();
+        if let Some(mut carried_by) = carried_by {
+            carried_by.0 = base.rotation.as_quat();
+        }
     }
 }
 

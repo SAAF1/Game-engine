@@ -206,6 +206,11 @@ impl HullTerm {
     pub fn radius(&self) -> f32 {
         self.low.abs().max(self.high.abs()).length()
     }
+
+    /// The ship's origin, in Bevy's space.
+    pub fn place(&self) -> Vec3 {
+        self.ship_from_render.inverse().w_axis.truncate()
+    }
 }
 
 /// Where the mask's surface crosses the height `y`, as line pieces seen from above.

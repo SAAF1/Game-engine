@@ -108,9 +108,23 @@ pub struct Lit {
     pub belongs: Arc<[Belongs]>,
     /// For each room, each point: what a white matte surface facing each of [`FACES`] glows with.
     pub faces: Vec<[Vec3; 6]>,
+    /// For the same: the share of what comes from there that would come from outdoors, 0 behind walls and 1 in the open.
+    /// Light that is over in a moment, as from a cannon, is weighed with it instead of being worked out.
+    pub out: Vec<[f32; 6]>,
 }
 
 impl Lit {
+    /// The edge of the space is always outdoors.
+    pub(crate) fn outdoors(&self) -> u16 {
+        self.belongs[0].a
+    }
+
+    /// The room that a place in the air is in, if any.
+    pub fn room_of(&self, at: Vec3) -> Option<u16> {
+        let Belongs { a, b, share, .. } = self.belongs(at);
+        Some(if share > 0.5 { b } else { a }).filter(|room| *room != self.outdoors())
+    }
+
     fn index(&self, room: usize, at: UVec3) -> usize {
         let of = |axis: usize| at[axis].min(self.points[axis] - 1) as usize;
         let size = self.points.as_usizevec3();
@@ -147,8 +161,7 @@ impl Lit {
 
     /// 1 in a room, 0 in the open and in between in a doorway.
     pub fn indoors(&self, at: Vec3) -> f32 {
-        // The edge of the space is always outdoors.
-        let outdoors = self.belongs[0].a;
+        let outdoors = self.outdoors();
         let Belongs { a, b, share, .. } = self.belongs(at);
         let under = |room: u16| f32::from(room != outdoors);
         under(a) * (1.0 - share) + under(b) * share
@@ -285,6 +298,11 @@ impl Solver {
             Some((known.places[i]?, rays.map(move |(ray, seen)| (along(i, ray), *seen))))
         };
         let (patches, shares) = Patches::find(asked.triangles, bvh, &known.lit, seen.len(), rays);
+        let lattice = known.lit.points.element_product() as usize;
+        let outdoors = usize::from(known.lit.outdoors());
+        known.lit.out = (shares.iter().enumerate())
+            .map(|(i, shares)| if i / lattice == outdoors { [1.0; 6] } else { patches.out(shares) })
+            .collect();
         known.patches = patches;
         known.points = seen.into_iter().zip(shares).map(|(seen, shares)| Some(Point { seen: seen?, shares })).collect();
         known
@@ -310,7 +328,7 @@ impl Solver {
         let mixed = rooms.mixed(2);
         let near_mixed = rooms.near_mixed(&mixed);
         let belongs = all(labels.len(), |i| {
-            let found = match says[i].from.map(|from| from as usize) {
+            let found = match beside_dark(walls, &rooms, labels, &says, i).map(|from| from as usize) {
                 Some(own) if near_mixed[own] => rooms.finer(&mixed, own, labels.middle(i), fine),
                 Some(own) => mixed[own],
                 None => Belongs::to(0),
@@ -326,6 +344,7 @@ impl Solver {
             labels: labels.count,
             belongs: belongs.into(),
             faces: Vec::new(),
+            out: Vec::new(),
         };
         let places = place_points(walls, &rooms, &lit);
         let lattice = points.element_product() as usize;
@@ -440,13 +459,29 @@ fn who_says(bvh: &Bvh, rooms: &Rooms, labels: Boxes, before: Before<Vec<Says>>) 
     for _ in 0..4 {
         let next = |i: usize| {
             let place = labels.place(i);
-            FACES.into_iter().filter_map(|way| labels.index(place + way.as_ivec3())).find_map(|other| found[other].from)
+            let known = |way: Vec3| found[labels.index(place + way.as_ivec3())?].from;
+            FACES.into_iter().filter_map(known).min_by_key(|from| rooms.open(*from))
         };
         let filled: Vec<(usize, Option<u32>)> = empty.iter().map(|i| (*i, next(*i))).collect();
         filled.iter().for_each(|(i, from)| found[*i].from = *from);
         empty = filled.into_iter().filter(|(_, from)| from.is_none()).map(|(i, _)| i).collect();
     }
     found
+}
+
+/// A floor may be thinner than a fine box. Then the top of the wall below it reads the same box as what stands on it. A dark
+/// line there is less wrong than daylight along a ceiling, so such a box is taken to be indoors.
+fn beside_dark(bvh: &Bvh, rooms: &Rooms, labels: Boxes, says: &[Says], i: usize) -> Option<u32> {
+    let own = says[i].from?;
+    if !rooms.open(own) {
+        return Some(own);
+    }
+    let (place, middle) = (labels.place(i), labels.middle(i));
+    let dark = |way: Vec3| {
+        let other = says[labels.index(place + way.as_ivec3())?].from?;
+        (!rooms.open(other) && bvh.blocked(middle, way * 0.5 * labels.size, 1.0)).then_some(other)
+    };
+    Some(FACES.into_iter().find_map(dark).unwrap_or(own))
 }
 
 /// Where each room's points look from: their own place on the lattice, or the nearest one that is in the room. Points
@@ -535,7 +570,8 @@ impl Lit {
     /// For a graphics card: a picture in depth of four numbers a dot. The shader in `eng-bevy` reads it.
     ///
     /// The first dots of layer 0 hold `(points, rooms)`, `(fine boxes, size of one)` and `(size of the space, OFF)`. Then come
-    /// the fine boxes `(a, b, share, slope)`, the share less two inside of something solid, the slope as one number with three digits of 15, and then the points, room after room, with the six faces side by side.
+    /// the fine boxes `(a, b, share, slope)`, the share less two inside of something solid, the slope as one number with three digits of 15, and then the points, room after room, with the six faces
+    /// side by side: the light, and [`Self::out`].
     pub fn packed(&self) -> Packed {
         let (points, labels) = (self.points, self.labels);
         let light = self.packed_light();
@@ -565,10 +601,10 @@ impl Lit {
         let points = self.points;
         let size = UVec3::new(points.x * 6, points.y, points.z * self.rooms as u32);
         let mut dots = vec![Vec4::ZERO; size.element_product() as usize];
-        for (i, faces) in self.faces.iter().enumerate() {
+        for (i, (faces, out)) in self.faces.iter().zip(&self.out).enumerate() {
             let (x, row) = (i % points.x as usize, i / points.x as usize);
-            for (face, light) in faces.iter().enumerate() {
-                dots[row * size.x as usize + face * points.x as usize + x] = light.extend(1.0);
+            for (face, (light, out)) in faces.iter().zip(out).enumerate() {
+                dots[row * size.x as usize + face * points.x as usize + x] = light.extend(*out);
             }
         }
         Packed { from: UVec3::new(0, 0, 1 + self.labels.z), size, dots }
