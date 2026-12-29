@@ -44,7 +44,7 @@ Model pages read on 2026-12-27, nothing was run. For [crews with minds of their 
 - **[GARP](https://arxiv.org/html/2611.11064v1):** people in a game engine run by a small local model. It cuts more than 50 possible actions to at most 8 before asking, and picks at random when no answer comes. We'd fall back on rules instead.
 - **First test:** 200 written situations round one cannon. Does it choose better than twenty lines of rules, and how long does it take while a battle is drawn?
 
-## Three notes by Gemini: a renderer's cookbook, ground like GTA VI, people and motion
+## Notes by Gemini: skies, ground, people, checking models, breaking
 Written and prescreened by Gemini, read on 2026-12-29 and held against our code. We haven't read the sources themselves, so check each license before anything is used.
 
 | From | What | Verdict |
@@ -59,3 +59,15 @@ Written and prescreened by Gemini, read on 2026-12-29 and held against our code.
 | | Depth painted on flat stone and planks | Later, for stone walls and pebbles |
 | [People and motion](./references/characters-and-motion.md) | Handcraft: 64 clips of two hands, among them pulling a rope | **First thing to try** when people start |
 | | Mesh2Motion, Kimodo, the tricks for eyes and wet skin | Later, with people |
+| | Neko Animator: finds sliding or sinking feet, puts a movement on another skeleton, holds hands and feet in place | **First tool to try** for [G5 and gate 6](./specs/SPEC-M3-any-game.md#jobs) |
+| | Several photos vote on what is skin and what is hair, and show where they disagree | With the second person made from photos. A few lines of our own |
+| | Show the judge each pair twice, sides swapped | **From now on,** in every blind comparison |
+| | SuperReal's finely graded marks | Later. It needs paid access to a model |
+| [Checking models, wear](./references/asset-qa-and-weathering.md) | Find faces the wrong way round, shells inside out and parts that hang in the air, before anyone looks at a picture | **Next in the cooker**, before [brick 4, breaking](./specs/ENGINE-PLAN.md#4-breaking). Gaps between parts belong to it: the thin line of light between deck and hull may be one |
+| | Simpler copies judged by how many pixels they are off at the distance where they appear | Take it when we make simpler copies. The cooker makes none today |
+| | Four maps of wear: near the ground, in corners, on edges, where rain runs | Later, with the final ship models. Today there is one number for it |
+| | Angelo itself, where these ideas come from | No code: GPL-3.0 |
+| [Neural Clouds](./references/neural-clouds.md) | A tiny trained formula for light that bounces around in a cloud | Not for now: our clouds are painted beforehand, where the exact way costs nothing in the game. **First thing to try** if a game needs clouds that change shape or can be flown through |
+| | Less glare when a cloud covers the sun | Have it: the sun's disk fades with the cloud's shadow |
+| [Physika](https://github.com/voyager-so/physika), pull request 143 | Cuts a model into pieces beforehand and lists which piece touches which | To try in [brick 4](./specs/ENGINE-PLAN.md#4-breaking), for stone and for things without parts of their own. MIT or Apache-2.0, but its Blender part is GPL |
+| | Its recorded smoke and fire | No: our own smoke is accepted |

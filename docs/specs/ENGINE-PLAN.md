@@ -68,7 +68,8 @@ A text file for each material: weight, friction, hardness, toughness, grain, how
 
 ### 4. Breaking
 A blow weakens the parts and bonds it reaches. What is no longer held by anything comes loose as a thing of its own (brick 1), with the motion it had. Marks and damage stay, are saved and add up. Untouched things cost nothing.
-- **First, by parts:** things break along the parts they were built from. **Later, if wanted:** cuts of any depth inside one part.
+- **Before it starts,** the cooker checks every model: no part inside out, no part hanging in the air, no gap where two should meet ([how](../references/asset-qa-and-weathering.md)). Otherwise a model's fault looks like a fault in breaking.
+- **First, by parts:** things break along the parts they were built from. What has no parts, such as a stone block, can be cut beforehand, perhaps with [Physika](../RESOURCES.md#notes-by-gemini-skies-ground-people-checking-models-breaking). **Later, if wanted:** cuts of any depth inside one part.
 - **Proof, on land first:** a wall loses the stones that were hit and then what they carried. A tree falls the way it was cut. **Then** a mast, with no new code.
 
 ### 5. What follows from it

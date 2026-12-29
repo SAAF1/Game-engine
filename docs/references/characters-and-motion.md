@@ -6,12 +6,15 @@
 
 ---
 
-## 1. Motion, Grasping & Animation (for `G5` and M5 Crew)
+## 1. Motion, Retargeting, Grasping & Automated Animation QA (for `G5` and M5 Crew)
+
+**Recommended G5/M5 pipeline:** `Kimodo` (bespoke AI motion) + `Handcraft` (rope/climb/carry hand grips) + `Mesh2Motion` (CC0 starter cycles) → **`Neko Animator`** (headless MIT CLI to retarget onto our skeleton, pin feet/hands, splice/layer, run automated foot-slide/loop `check` + `picture` contact sheets, and export clean `.glb` clips into `tools/characters/`).
 
 | Resource | License | What we like & why | When to use |
 |---|---|---|---|
+| **[Neko Animator](https://github.com/neko-legends/neko-animator)**<br>`bin/neko-animation.mjs`, `scripts/ninja-moves.mjs`, `--mcp` | **MIT** | **Headline headless AI animation workbench.** Runs headlessly in cloud Linux VMs over CLI/SSH/MCP, reads/writes our `.glb` directly without disturbing materials/textures, and bakes IK + foot/hand pins into standard bone keys. Killer features for autonomous AI hill-climbing: (1) **`check`** mathematically detects sliding/sinking feet (directly matching `SPEC-M3` Gate 6 ≤ 2 cm!), unreachable pins, frame pops, and broken loops; (2) **`picture`** renders multi-frame/multi-angle contact sheets; (3) **`import`** retargets Mixamo/Rigify/Unreal/VRM clips onto our skeleton while keeping standing feet planted and two-hand grips together; (4) timeline foot/hand pinning, prop gripping, `join`/`borrow`/hit-pause editing, gridded photo posing (`reference`/`pose_from`/`compare`), text-scriptable moves, and custom IK chains for **wings, tails & animal legs** (future *Flight* creature). | **Immediate for `G5 Animation` & Gate 6**, M5 crew, and future non-human rigs |
 | **[Handcraft](https://github.com/kevintngo/handcraft)**<br>`library/hands.glb`, `library/bindings.json`, `blender/Interactions.blend` | **MIT** | **64 two-hand animations at 60 fps** as plain `glTF` + Blender + layerable finger/wrist joint masks. Designed to layer finger/wrist grips on top of our own arm IK reach, and specifically includes **two-hand rope pulling (`HC_AdvanceLine_r`), climbing recovery, and carrying weighted cases/bars** with finger-tightening before lift and wrist yield under load. | **Soon — `G5 Animation`** & hands-on-rails/ropes/crates (`ENGINE-PLAN`: grasping & carrying) |
-| **[Kimodo](https://github.com/nv-tlabs/kimodo)**<br>Checkpoints: `nvidia/Kimodo-SOMA-RP` / `SEED` | **Apache 2.0** (code) + **NVIDIA Open Model License** (commercial-friendly weights) | Kinematic motion diffusion model generating 3D skeletal body motion from text + pose/waypoint/path constraints. Needs a GPU (run via Colab / HF Space, like Marigold in ADR-008) and retargeting onto our MPFB2 skeleton. Strongest option for bespoke sailing/climbing/combat clips that stock packs lack. | **`G5` / Milestone 5** crew actions |
+| **[Kimodo](https://github.com/nv-tlabs/kimodo)**<br>Checkpoints: `nvidia/Kimodo-SOMA-RP` / `SEED` | **Apache 2.0** (code) + **NVIDIA Open Model License** (commercial-friendly weights) | Kinematic motion diffusion model generating 3D skeletal body motion from text + pose/waypoint/path constraints. Needs a GPU (run via Colab / HF Space, like Marigold in ADR-008) and retargeting onto our MPFB2 skeleton (e.g., via `Neko Animator`). Strongest option for bespoke sailing/climbing/combat clips that stock packs lack. | **`G5` / Milestone 5** crew actions |
 | **[Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app)** | **MIT** (code) + **CC0** (rigs & animations) | 40+ basic locomotion GLB cycles under **CC0** (safe to commit even into public `SAAF1/Game-engine`). Author notes animations are indie-grade, so not final AAA quality—but ideal zero-risk CC0 starter clips to build and test `G5` blending & foot-lock IK before upgrading. Ignore its auto-rigger (we already have MPFB2 weights). | **`G5 Animation`** starter test clips |
 
 ---
@@ -25,8 +28,15 @@
 
 ---
 
-## 3. Organic & Sculptural Asset Workflow (High-Poly Sculpt → Retopo/Bake → Pose-Sweep Rig QA)
+## 3. Character & Organic Asset QA Workflows
 
+### A. Multi-View Skin/Hair Voting & Disagreement Diagnostics (`tools/characters/skin.py`, `hair.py`)
+From `@Michaelzsguo`'s multi-view hairline study (2026-12-29) — pure geometry/camera math, zero external dependency:
+- Project each bald 3D scalp/face vertex into **every available reference photo** and vote *skin* vs. *hair*.
+- **Automatic hairline extraction:** The 3D red/green (skin/hair) vote boundary on the scalp gives the true hairline/beard boundary automatically instead of hand-tuning `[sideways, up]` coordinates.
+- **Disagreement heatmap (the killer diagnostic):** Flag vertices where photos **disagree** (one angle votes skin, another votes hair). A cluster of disagreeing vertices immediately exposes **~1 cm camera/pose misalignment between views or missing hair coverage behind ears** before skin delighting or strand grooming bakes the error in.
+
+### B. Organic & Sculptural Asset Workflow (High-Poly Sculpt → Retopo/Bake → Pose-Sweep Rig QA)
 Distilled from production 3D character workflow notes (`@Southclaws`, 2026-12-29) and adapted to our headless Blender (`bpy`) pipeline:
 
 - **For humans — keep our current shortcut:** Do **not** sculpt humans from scratch. `ICT-FaceKit` + `MPFB2` (`ADR-008`) already give us scan-grade facial anatomy and animation-ready quad edge loops.

@@ -16,7 +16,7 @@ One job is about one agent-hour of focused work, plus review. That is the rate M
 | **G2 One door for input** | Commands with step and player number, live or from a file. Recording and replay. Two players | `eng-sim` | G1 | 2 |
 | **G3 Save and restore** | Full simulation state in one versioned file, physics included | `eng-sim`, `eng-physics` | G2 | 2 |
 | **G4 Moving like a person** | Crouch, stand only when there is room, climb ladders and steep stairs, slide on steep ground, step off moving floors | `eng-physics` | P4 (people and crates, #17) merged | 3 |
-| **G5 Animation** | Blend walk, run, crouch, climb and idle from the simulated motion. Feet and hands placed on moving, uneven ground. **Read [LATER.md](../LATER.md) first:** movements must also fit people and uses that come later | `eng-bevy/src/animation/` | G4, a public man (C1), M2's decision | 4 |
+| **G5 Animation** | Blend walk, run, crouch, climb and idle from the simulated motion. Feet and hands placed on moving, uneven ground. **Read [LATER.md](../LATER.md) first:** movements must also fit people and uses that come later. **Try first:** Handcraft for hands, Neko Animator for fitting and checking ([notes](../references/characters-and-motion.md)) | `eng-bevy/src/animation/` | G4, a public man (C1), M2's decision | 4 |
 | **G6 Sound** | Sounds from simulation events, placed in space, muffled by walls, by material. Checked by rendering to a file | `crates/eng-audio` | G2 | 3 |
 | **G7 Menus and settings** | Menu, settings, key and gamepad mapping, readable text at any size | `eng-bevy/src/ui/` | G2, M2's decision | 3 |
 | **G8 Land scene** | Rolling ground from a height map with collision, one building to walk into, no water plugin loaded | `sandboxes/land`, `eng-physics` shape, `eng-assets` | G1 | 3 |
@@ -34,7 +34,7 @@ Total: about **26 jobs**.
 | 3 | Save | 60 s without a break and 30 s + save + new process + 30 s end with the same fingerprint, on the ship and on land |
 | 4 | Two players | Two people with separate inputs in one scene, on the ship and on land |
 | 5 | Crouch and climb | A 1.8 m man passes a 1.5 m opening crouched and never stands up into a ceiling. He climbs ladders from 50° to 90° on a deck rolling 15° |
-| 6 | Feet | While a foot is down it slides ≤ 2 cm and sinks or floats ≤ 2 cm, on stairs, slopes and the rolling deck |
+| 6 | Feet | While a foot is down it slides ≤ 2 cm and sinks or floats ≤ 2 cm, on stairs, slopes and the rolling deck. Stored movements are checked before they go in, perhaps with [Neko Animator](../references/characters-and-motion.md) |
 | 7 | Sound | Every event sounds within one step, from the right side, without clipping. Measured from the rendered file |
 | 8 | Menus | Every page works with keyboard and gamepad alone, and passes a picture check at 1280 × 800 and 4K |
 | 9 | Milestone 1 still holds | All its gates pass unchanged from `sandboxes/naval/` |
