@@ -230,7 +230,7 @@ fn look_up(
     if open.is_none()
         && let Some(sky) = sky
     {
-        *open = OpenSky::new(&cinema, &look, &sky, &images);
+        *open = OpenSky::new(&cinema, &look, &sky, &images, data.sea.as_ref());
         // Other light, so everything is done again.
         all.iter_mut().for_each(|home| home.known = None);
     }
