@@ -1929,3 +1929,17 @@ Suggestions, in this order:
 1. Have the test write down, per step: people, hulls, loose water, Jolt, and how many people are awake.
 2. Only if people lead: work out those far away or below deck less often, a share of them each step, carried along with their deck in between; or spread them over several cores. Anyone near the player, a ball or a loose thing stays at every step. Both must keep runs repeatable.
 A longer lead would hide short peaks only, and doesn't suit a ship that a player steers, as ahead.rs says.
+
+Job 95 (bb980800). ON BATTERY (96 to 93%), so take the times as rough. All windows on the built-in screen, the only one.
+
+Parts 1 and 2: exit code 101 while starting, before any measuring: "Encountered an error in system ...: Parameter ... failed validation: Resource does not exist".
+Cause, from reading the source, not tried: dark_room has no sea, and lib.rs:93 leaves out WaterPlugin when there is none. `switch` in bench/extra.rs asks for KeepEveryPixel, NoSplashes and WholeCards, which only WaterPlugin and its SplashPlugin set up. `measure` asks for WetPlaces, PlacesSeen in `switch` comes from the same place (WetPlugin), and Trails is worth a look too. So --mac-test probably can't run in any scene without a sea. Setting those up in the test itself, or making them Option, should do; or give the scene a sea out of sight. A check that starts --mac-test in a scene without a sea would have caught it.
+
+Part 3, dark room, window: exit code 0. Middle 7.3 ms, slowest 1 % from 35.5, worst 56.3; 117.7 pictures a second.
+How long the light took to follow, first new light / all of it:
+start 0.435 / 1.207 s; then 0.054 / 1.349, 0.061 / 1.324, 0.055 / 1.821 (the door three times); 0.051 / 0.375 (the hole); 0.476 / 2.708 (the tilt). Which is which is worked out from the times in the log.
+The ten slowest pictures, 45 to 56 ms, all lie between 11.8 and 13.6 s of the measuring. By the clock of the log that is while the house tilts [worked out, not certain]. They are led by the render thread preparing and handing over the card's work.
+
+Part 4, battle: exit code 0. Middle 20.0 / slowest 1 % from 38.5 / worst 43.0 ms, 49.7 pictures a second (job 94: 20.1 / 38.8 / 57.9, 49.3). So nothing got slower there. macOS's mediaanalysisd ran now and then beside it.
+
+What the owner thinks of the light: not heard yet.
