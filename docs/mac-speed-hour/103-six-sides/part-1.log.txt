@@ -1,0 +1,221 @@
+[2m2026-12-29T18:00:57.853901Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-29T18:00:57.854479Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-29T18:00:57.886829Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-29T18:00:58.904542Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-29T18:00:58.904641Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-29T18:00:58.941385Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/air.scenario.ron (65v0)
+[2m2026-12-29T18:00:59.104184Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+[2m2026-12-29T18:00:59.384295Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-29T18:00:59.553488Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 5614, draws: 25, size: UVec2(960, 540), views: 0 }
+[2m2026-12-29T18:01:05.302561Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 6418, draws: 26, size: UVec2(960, 540), views: 0 }
+[2m2026-12-29T18:01:05.312021Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light for the 3 rooms of ship, from [-4.955447, -3.9551501, -16.065605] to [4.955447, 4.79485, 16.078018], a picture of [100, 88, 464]
+camera 1 of 1: below
+[2m2026-12-29T18:01:29.442162Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 42856, draws: 46, size: UVec2(960, 540), views: 0 }
+[2m2026-12-29T18:01:33.537025Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 5.941 s, all of it after 34.166 s
+[2m2026-12-29T18:01:35.065279Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 42856, draws: 46, size: UVec2(960, 540), views: 1 }
+[2m2026-12-29T18:01:35.179435Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+Benchmark 3
+scene: air.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080 (100% of the dots drawn: 1920 x 1080), Medium, Sunset, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+drawn once: everything
+[2m2026-12-29T18:01:35.258811Z[0m [33m WARN[0m [2meng_bevy::water::beads::engine[0m[2m:[0m loose water needs a scene with a sea and a look
+[2m2026-12-29T18:01:35.439647Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 42856, draws: 46, size: UVec2(853, 480), views: 1 }
+drawn once: without light for rooms
+drawn once: without sunbeams, the glow around lamps and dust
+[2m2026-12-29T18:01:40.690500Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light for the 3 rooms of ship, from [-4.955447, -3.9551501, -16.065605] to [4.955447, 4.79485, 16.078018], a picture of [100, 88, 464]
+drawn once: without banks of fog
+drawn once: without shadows of clouds
+[2m2026-12-29T18:01:56.885445Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 1.248 s, all of it after 23.077 s
+drawn once: a sky that stands still
+[2m2026-12-29T18:01:57.674984Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.055 s, all of it after 0.686 s
+drawn once: without lamps
+[2m2026-12-29T18:01:58.468658Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 37242, draws: 21, size: UVec2(853, 480), views: 1 }
+drawn once: rooms without soft shadows close by
+drawn once: rooms that mirror the sky
+drawn once: without rain
+drawn once: without all of these
+drawn once: without corner shading
+[2m2026-12-29T18:02:14.997480Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light for the 3 rooms of ship, from [-4.955447, -3.9551501, -16.065605] to [4.955447, 4.79485, 16.078018], a picture of [100, 88, 464]
+[2m2026-12-29T18:02:14.998796Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture
+drawn once: without shadows
+[2m2026-12-29T18:02:36.276293Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-29T18:02:36.360361Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 42856, draws: 46, size: UVec2(853, 480), views: 1 }
+
+everything was drawn once before measuring: 85 s
+
+camera below, everything on, 2560 x 1440. What each part costs:
+[2m2026-12-29T18:02:40.962810Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.064 s, all of it after 43.040 s
+[2m2026-12-29T18:02:41.498169Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.068 s, all of it after 0.437 s
+[2m2026-12-29T18:02:42.183676Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.076 s, all of it after 0.471 s
+  everything: frame 33.3 ms, graphics card 35.43 ms
+[2m2026-12-29T18:02:47.863702Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light for the 3 rooms of ship, from [-4.955447, -3.9551501, -16.065605] to [4.955447, 4.79485, 16.078018], a picture of [100, 88, 464]
+[2m2026-12-29T18:02:48.312757Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: 0.069 s each of the last 100 times, 3.600 s at most
+  without light for rooms: 10.14 ms of the graphics card, 9.8 ms of the frame
+[2m2026-12-29T18:03:01.839647Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: 0.039 s each of the last 100 times, 0.058 s at most
+[2m2026-12-29T18:03:01.839690Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.075 s, all of it after 19.550 s
+  without sunbeams, the glow around lamps and dust: 5.64 ms of the graphics card, 5.5 ms of the frame
+[2m2026-12-29T18:03:05.500029Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.069 s, all of it after 3.523 s
+[2m2026-12-29T18:03:08.548331Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.064 s, all of it after 2.927 s
+  without banks of fog: 1.74 ms of the graphics card, 3.4 ms of the frame
+[2m2026-12-29T18:03:13.643831Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.062 s, all of it after 4.990 s
+[2m2026-12-29T18:03:15.669494Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.066 s, all of it after 1.654 s
+[2m2026-12-29T18:03:15.852533Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: 0.036 s each of the last 100 times, 0.057 s at most
+[2m2026-12-29T18:03:16.252970Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.071 s, all of it after 0.472 s
+[2m2026-12-29T18:03:17.933294Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.062 s, all of it after 1.559 s
+[2m2026-12-29T18:03:18.477491Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.074 s, all of it after 0.448 s
+[2m2026-12-29T18:03:20.903812Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.068 s, all of it after 1.693 s
+[2m2026-12-29T18:03:21.493252Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.059 s, all of it after 0.466 s
+  without shadows of clouds: 1.08 ms of the graphics card, 1.5 ms of the frame
+[2m2026-12-29T18:03:27.069822Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.066 s, all of it after 5.493 s
+[2m2026-12-29T18:03:30.494868Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: 0.031 s each of the last 100 times, 0.058 s at most
+[2m2026-12-29T18:03:30.494946Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.067 s, all of it after 3.025 s
+  a sky that stands still: 0.48 ms of the graphics card, 1.0 ms of the frame
+[2m2026-12-29T18:03:31.886111Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 37242, draws: 21, size: UVec2(853, 480), views: 1 }
+[2m2026-12-29T18:03:36.318557Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.092 s, all of it after 5.458 s
+[2m2026-12-29T18:03:36.706242Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 42856, draws: 46, size: UVec2(853, 480), views: 1 }
+[2m2026-12-29T18:03:38.090389Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.073 s, all of it after 1.639 s
+  without lamps: 9.32 ms of the graphics card, 7.2 ms of the frame
+[2m2026-12-29T18:03:44.304978Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: 0.045 s each of the last 100 times, 0.061 s at most
+[2m2026-12-29T18:03:46.924108Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.064 s, all of it after 8.738 s
+  rooms without soft shadows close by: -0.17 ms of the graphics card, -0.9 ms of the frame
+[2m2026-12-29T18:03:57.767588Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.072 s, all of it after 10.725 s
+[2m2026-12-29T18:03:58.868965Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: 0.046 s each of the last 100 times, 0.060 s at most
+  rooms that mirror the sky: -0.50 ms of the graphics card, -1.0 ms of the frame
+[2m2026-12-29T18:04:02.773225Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.075 s, all of it after 4.884 s
+[2m2026-12-29T18:04:03.462634Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.074 s, all of it after 0.504 s
+[2m2026-12-29T18:04:06.315566Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.081 s, all of it after 2.755 s
+  without rain: 1.92 ms of the graphics card, 0.9 ms of the frame
+[2m2026-12-29T18:04:11.068072Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 37242, draws: 21, size: UVec2(853, 480), views: 1 }
+[2m2026-12-29T18:04:16.863291Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light for the 3 rooms of ship, from [-4.955447, -3.9551501, -16.065605] to [4.955447, 4.79485, 16.078018], a picture of [100, 88, 464]
+[2m2026-12-29T18:04:19.254364Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 42856, draws: 46, size: UVec2(853, 480), views: 1 }
+[2m2026-12-29T18:04:19.319313Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: 0.040 s each of the last 100 times, 0.064 s at most
+  without all of these: 30.12 ms of the graphics card, 25.6 ms of the frame
+[2m2026-12-29T18:04:21.911299Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture
+[2m2026-12-29T18:04:25.886101Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.061 s, all of it after 19.295 s
+[2m2026-12-29T18:04:29.540822Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+  without corner shading: 2.76 ms of the graphics card, 8.9 ms of the frame
+[2m2026-12-29T18:04:37.017800Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: 0.050 s each of the last 100 times, 0.105 s at most
+  without shadows: 7.00 ms of the graphics card, 16.3 ms of the frame
+[2m2026-12-29T18:04:49.815140Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.126 s, all of it after 23.814 s
+[2m2026-12-29T18:04:50.647522Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.067 s, all of it after 0.733 s
+  without shadows: 7.00 ms of the graphics card, 16.3 ms of the frame
+[2m2026-12-29T18:04:56.631677Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light for the 3 rooms of ship, from [-4.955447, -3.9551501, -16.065605] to [4.955447, 4.79485, 16.078018], a picture of [100, 88, 464]
+[2m2026-12-29T18:04:57.631792Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: 0.041 s each of the last 100 times, 0.088 s at most
+  without light for rooms: 9.23 ms of the graphics card, 9.7 ms of the frame
+[2m2026-12-29T18:05:10.430039Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.069 s, all of it after 19.544 s
+  without sunbeams, the glow around lamps and dust: 5.14 ms of the graphics card, 5.4 ms of the frame
+[2m2026-12-29T18:05:11.307891Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: 0.039 s each of the last 100 times, 0.058 s at most
+[2m2026-12-29T18:05:14.339157Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.080 s, all of it after 3.737 s
+[2m2026-12-29T18:05:17.248379Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.065 s, all of it after 2.787 s
+  without banks of fog: 1.61 ms of the graphics card, 3.1 ms of the frame
+
+In the middle of 2 rounds (lowest to highest):
+  everything: graphics card 36.42 ms (34.18 to 52.24)  frame 33.79 ms (32.02 to 65.62)
+  without light for rooms: graphics card 10.14 ms (9.23 to 10.14)  frame 9.78 ms (9.71 to 9.78)
+  without sunbeams, the glow around lamps and dust: graphics card 5.64 ms (5.14 to 5.64)  frame 5.46 ms (5.42 to 5.46)
+  without banks of fog: graphics card 1.74 ms (1.61 to 1.74)  frame 3.41 ms (3.08 to 3.41)
+  without shadows of clouds: graphics card 1.08 ms (1.08 to 1.08)  frame 1.50 ms (1.50 to 1.50)
+  a sky that stands still: graphics card 0.48 ms (0.48 to 0.48)  frame 0.96 ms (0.96 to 0.96)
+  without lamps: graphics card 9.32 ms (9.32 to 9.32)  frame 7.16 ms (7.16 to 7.16)
+  rooms without soft shadows close by: graphics card -0.17 ms (-0.17 to -0.17)  frame -0.91 ms (-0.91 to -0.91)
+  rooms that mirror the sky: graphics card -0.50 ms (-0.50 to -0.50)  frame -1.03 ms (-1.03 to -1.03)
+  without rain: graphics card 1.92 ms (1.92 to 1.92)  frame 0.90 ms (0.90 to 0.90)
+  without all of these: graphics card 30.12 ms (30.12 to 30.12)  frame 25.59 ms (25.59 to 25.59)
+  without corner shading: graphics card 2.76 ms (2.76 to 2.76)  frame 8.93 ms (8.93 to 8.93)
+  without shadows: graphics card 7.00 ms (7.00 to 7.00)  frame 16.27 ms (16.27 to 16.27)
+
+Everything, first: 35.43 ms of the graphics card, 33.3 ms of the frame. Last: 36.98 ms of the graphics card, 35.2 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 33.79 | 6.55 | 33.07 | 36.42 | 4.46 | 1.65 | 2.73 | 24.68 | 3.38 | 2560 x 1440 | 0 men move
+  without light for rooms: 23.43 | 6.07 | 22.67 | 25.78 | 4.50 | 1.66 | 1.47 | 15.26 | 3.31 | 2560 x 1440 | 0 men move
+  without sunbeams, the glow around lamps and dust: 27.92 | 6.25 | 27.22 | 29.99 | 4.71 | 1.60 | 0.93 | 19.48 | 3.40 | 2560 x 1440 | 0 men move
+  without banks of fog: 31.50 | 6.38 | 30.83 | 34.46 | 4.72 | 1.58 | 2.85 | 22.13 | 3.39 | 2560 x 1440 | 0 men move
+  without shadows of clouds: 33.46 | 6.27 | 32.77 | 35.83 | 5.09 | 1.62 | 2.25 | 24.20 | 3.38 | 2560 x 1440 | 0 men move
+  a sky that stands still: 32.77 | 6.15 | 32.08 | 35.74 | 4.32 | 1.62 | 2.29 | 23.98 | 3.38 | 2560 x 1440 | 0 men move
+  without lamps: 25.68 | 6.44 | 24.76 | 26.12 | 1.63 | 2.02 | 1.88 | 17.28 | 3.24 | 2560 x 1440 | 0 men move
+  rooms without soft shadows close by: 34.16 | 6.94 | 33.40 | 36.74 | 4.75 | 1.72 | 2.14 | 25.03 | 3.43 | 2560 x 1440 | 0 men move
+  rooms that mirror the sky: 37.99 | 7.77 | 37.34 | 39.84 | 4.14 | 1.69 | 2.28 | 28.29 | 3.46 | 2560 x 1440 | 0 men move
+  without rain: 37.70 | 7.68 | 36.95 | 38.31 | 4.08 | 1.68 | 2.82 | 27.21 | 2.82 | 2560 x 1440 | 0 men move
+  without all of these: 16.82 | 6.92 | 16.04 | 16.10 | 1.93 | 1.82 | 1.03 | 8.54 | 2.72 | 2560 x 1440 | 0 men move
+  without corner shading: 47.41 | 14.10 | 46.68 | 45.75 | 4.57 | 1.77 | 0.02 | 35.74 | 4.03 | 2560 x 1440 | 0 men move
+  without shadows: 40.99 | 12.76 | 40.09 | 38.26 | 1.41 | 2.24 | 1.02 | 30.17 | 3.55 | 2560 x 1440 | 0 men move
+
+What the main thread did, in ms, for each line above in its order:
+  before the simulation: 0.53 | 0.48 | 0.53 | 0.67 | 0.46 | 0.44 | 0.46 | 0.48 | 0.72 | 0.48 | 0.49 | 0.65 | 0.63
+  handing over the simulation's steps, and what runs once a step: 0.16 | 0.11 | 0.14 | 0.15 | 0.14 | 0.13 | 0.15 | 0.16 | 0.18 | 0.17 | 0.11 | 0.32 | 0.20
+  scene, people and water: 4.14 | 3.53 | 3.92 | 4.11 | 4.03 | 3.93 | 4.11 | 4.58 | 5.74 | 5.54 | 4.27 | 11.50 | 10.53
+  joints of people: 0.22 | 0.21 | 0.22 | 0.21 | 0.19 | 0.17 | 0.24 | 0.24 | 0.23 | 0.24 | 0.29 | 0.25 | 0.27
+  where everything is: 0.13 | 0.12 | 0.12 | 0.12 | 0.12 | 0.11 | 0.12 | 0.13 | 0.14 | 0.14 | 0.14 | 0.15 | 0.14
+  what is seen, and the rest: 1.17 | 1.30 | 1.24 | 1.26 | 1.20 | 1.24 | 1.14 | 0.91 | 0.79 | 0.75 | 1.12 | 0.86 | 0.69
+  within these, partly side by side in several threads:
+  placing things: 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01
+  people's levels of detail: 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00
+  wakes and the sea's numbers: 1.11 | 1.13 | 1.13 | 1.13 | 1.10 | 1.11 | 1.11 | 1.11 | 1.10 | 1.12 | 1.12 | 1.16 | 1.11
+  waiting for the smallest waves: 0.48 | 0.57 | 0.54 | 0.53 | 0.49 | 0.54 | 0.47 | 0.01 | 0.01 | 0.01 | 0.38 | 0.01 | 0.01
+  throwing drops: 0.28 | 0.13 | 0.19 | 0.27 | 0.29 | 0.18 | 0.29 | 0.28 | 0.30 | 0.29 | 0.29 | 0.31 | 0.31
+  blows of the sea on hulls: 0.03 | 0.02 | 0.02 | 0.03 | 0.04 | 0.03 | 0.03 | 0.04 | 0.56 | 0.57 | 0.03 | 0.60 | 0.56
+  how wet hulls are: 0.69 | 0.68 | 0.69 | 0.70 | 0.69 | 0.69 | 0.70 | 0.71 | 0.69 | 0.70 | 0.72 | 0.73 | 0.69
+  loose water aboard, moving: 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00
+  loose water aboard, its surface: 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00
+  what is wet aboard: 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01
+  waiting for the simulation's thread: 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01
+  steps in the simulation's thread: 4.47 | 2.29 | 4.25 | 4.40 | 4.18 | 4.19 | 4.13 | 10.31 | 9.92 | 9.33 | 4.39 | 46.60 | 23.83
+
+What the render thread did, in ms, in the same order:
+  taking over from the main thread, which waits: 0.61 | 0.60 | 0.59 | 0.61 | 0.60 | 0.61 | 0.62 | 0.63 | 0.62 | 0.61 | 0.63 | 0.63 | 0.61
+  before asking for the window's next picture: 1.53 | 1.54 | 1.53 | 1.48 | 1.46 | 1.44 | 1.56 | 1.56 | 1.55 | 1.61 | 1.53 | 1.73 | 1.43
+  waiting for the window's next picture: 24.08 | 15.40 | 19.42 | 23.11 | 25.11 | 24.25 | 17.59 | 16.20 | 19.62 | 17.24 | 5.72 | 0.10 | 10.76
+  preparing: 2.93 | 2.58 | 2.88 | 2.78 | 2.36 | 2.45 | 2.77 | 11.98 | 12.36 | 12.49 | 6.56 | 37.22 | 25.27
+  writing down the card's work and handing it over: 3.41 | 3.35 | 3.40 | 3.37 | 3.38 | 3.35 | 2.33 | 3.41 | 3.46 | 3.48 | 2.26 | 3.46 | 2.23
+  cleaning up: 0.08 | 0.09 | 0.08 | 0.08 | 0.08 | 0.08 | 0.07 | 0.08 | 0.09 | 0.09 | 0.07 | 0.09 | 0.06
+  the card between two pictures (copying one to the window, or waiting for work): 0.51 | 0.37 | 0.51 | 0.47 | 0.49 | 0.46 | 0.36 | 0.80 | 0.80 | 0.75 | 0.38 | 1.05 | 1.12
+
+Each line in the order measured, with the card's times (choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges), how far the scene was, and whether the card did its work:
+  everything: 4.42 | 1.61 | 2.75 | 23.58 | 3.36; 13 s, 6 wet places, 0.00 m³ on deck; 8 loose pieces of water; 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1042 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 50%
+  without light for rooms: 4.39 | 1.66 | 1.47 | 15.26 | 3.31; 18 s, 6 wet places, 0.00 m³ on deck; 6 loose pieces of water; 56 pictures timed (58 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 999 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 50%
+  everything: 4.46 | 1.68 | 2.05 | 24.83 | 3.37; 23 s, 7 wet places, 0.00 m³ on deck; 5 loose pieces of water; 39 pictures timed (41 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1043 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 50%
+  without sunbeams, the glow around lamps and dust: 4.67 | 1.58 | 0.93 | 19.48 | 3.40; 28 s, 7 wet places, 0.00 m³ on deck; 10 loose pieces of water; 48 pictures timed (50 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1041 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 50%
+  everything: 4.50 | 1.70 | 2.01 | 23.19 | 3.41; 32 s, 12 wet places, 0.00 m³ on deck; 2 loose pieces of water; 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1044 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 50%
+  without banks of fog: 4.67 | 1.58 | 2.85 | 22.13 | 3.39; 37 s, 12 wet places, 0.00 m³ on deck; 2 loose pieces of water; 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1027 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 50%
+  everything: 5.28 | 1.65 | 2.89 | 24.98 | 3.39; 42 s, 12 wet places, 0.00 m³ on deck; 2 loose pieces of water; 39 pictures timed (41 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1043 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 50%
+  without shadows of clouds: 5.09 | 1.62 | 2.25 | 24.20 | 3.38; 47 s, 13 wet places, 0.00 m³ on deck; 1 loose pieces of water; 40 pictures timed (42 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1042 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 50%
+  everything: 4.47 | 1.65 | 2.87 | 24.06 | 3.36; 52 s, 13 wet places, 0.00 m³ on deck; 1 loose pieces of water; 39 pictures timed (41 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1042 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  a sky that stands still: 4.32 | 1.62 | 2.29 | 23.98 | 3.38; 57 s, 13 wet places, 0.00 m³ on deck; 1 loose pieces of water; 40 pictures timed (42 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1044 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  everything: 4.21 | 1.68 | 2.90 | 24.06 | 3.38; 62 s, 13 wet places, 0.00 m³ on deck; 8 loose pieces of water; 39 pictures timed (41 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1044 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 52%
+  without lamps: 1.63 | 2.02 | 1.88 | 17.28 | 3.24; 67 s, 15 wet places, 0.00 m³ on deck; 95 loose pieces of water; 54 pictures timed (56 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1019 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  everything: 4.60 | 1.49 | 0.94 | 24.58 | 3.38; 71 s, 15 wet places, 0.00 m³ on deck; 106 loose pieces of water; 40 pictures timed (42 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1045 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  rooms without soft shadows close by: 4.75 | 1.72 | 2.14 | 25.03 | 3.43; 76 s, 16 wet places, 0.00 m³ on deck; 7214 loose pieces of water; 39 pictures timed (41 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1064 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 50%
+  everything: 4.38 | 1.55 | 2.74 | 26.29 | 3.50; 81 s, 16 wet places, 0.00 m³ on deck; 5836 loose pieces of water; 37 pictures timed (39 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1067 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 50%
+  rooms that mirror the sky: 4.14 | 1.69 | 2.28 | 28.29 | 3.46; 86 s, 17 wet places, 0.00 m³ on deck; 5364 loose pieces of water; 35 pictures timed (37 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1063 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 50%
+  everything: 4.18 | 1.57 | 3.02 | 28.43 | 3.44; 91 s, 16 wet places, 0.00 m³ on deck; 5121 loose pieces of water; 36 pictures timed (37 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1051 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 50%
+  without rain: 4.08 | 1.68 | 2.82 | 27.21 | 2.82; 96 s, 19 wet places, 0.00 m³ on deck; 4846 loose pieces of water; 37 pictures timed (39 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1062 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  everything: 4.11 | 1.64 | 2.34 | 29.08 | 3.50; 101 s, 18 wet places, 0.00 m³ on deck; 4798 loose pieces of water; 35 pictures timed (37 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1068 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  without all of these: 1.93 | 1.82 | 1.03 | 8.54 | 2.72; 106 s, 18 wet places, 0.00 m³ on deck; 4541 loose pieces of water; 87 pictures timed (89 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 965 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 51%
+  everything: 9.47 | 1.76 | 2.52 | 35.37 | 3.64; 111 s, 20 wet places, 0.00 m³ on deck; 39756 loose pieces of water; 16 pictures timed (17 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1067 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 50%
+  without corner shading: 4.57 | 1.77 | 0.02 | 35.74 | 4.03; 116 s, 22 wet places, 0.00 m³ on deck; 30862 loose pieces of water; 30 pictures timed (32 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1049 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 49%
+  everything: 5.08 | 1.75 | 3.15 | 32.23 | 3.49; 123 s, 23 wet places, 0.00 m³ on deck; 27049 loose pieces of water; 29 pictures timed (31 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1075 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 49%
+  without shadows: 1.41 | 2.24 | 1.02 | 30.17 | 3.55; 128 s, 23 wet places, 0.00 m³ on deck; 25024 loose pieces of water; 36 pictures timed (38 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1010 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 50%
+  everything: 4.86 | 1.74 | 2.37 | 33.02 | 3.64; 133 s, 23 wet places, 0.00 m³ on deck; 23586 loose pieces of water; 29 pictures timed (31 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1068 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 49%
+  everything: 4.58 | 1.57 | 2.73 | 22.91 | 3.32; 13 s, 0 wet places, 0.00 m³ on deck; 8 loose pieces of water; 42 pictures timed (44 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1053 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 49%
+  without light for rooms: 4.50 | 1.66 | 1.47 | 15.10 | 3.26; 18 s, 3 wet places, 0.00 m³ on deck; 6 loose pieces of water; 56 pictures timed (58 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1011 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 49%
+  everything: 4.23 | 1.64 | 2.11 | 24.68 | 3.30; 23 s, 4 wet places, 0.00 m³ on deck; 5 loose pieces of water; 40 pictures timed (42 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1057 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 50%
+  without sunbeams, the glow around lamps and dust: 4.71 | 1.60 | 0.92 | 19.25 | 3.35; 28 s, 4 wet places, 0.00 m³ on deck; 10 loose pieces of water; 48 pictures timed (50 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1052 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 49%
+  everything: 4.46 | 1.67 | 2.02 | 22.92 | 3.34; 32 s, 9 wet places, 0.00 m³ on deck; 2 loose pieces of water; 42 pictures timed (44 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1055 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 49%
+  without banks of fog: 4.72 | 1.58 | 2.81 | 21.74 | 3.38; 37 s, 9 wet places, 0.00 m³ on deck; 2 loose pieces of water; 42 pictures timed (44 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1039 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 49%
+  everything: 4.44 | 1.66 | 2.86 | 24.64 | 3.36; 42 s, 9 wet places, 0.00 m³ on deck; 2 loose pieces of water; 38 pictures timed (40 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1055 MB of 12124 recommended, swap total = 0.00M  used = 0.00M  free = 0.00M  (encrypted), system-wide memory free percentage: 49%
+
+saved in results/part-1.txt
+[2m2026-12-29T18:05:20.888012Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(517380983296)
