@@ -176,6 +176,40 @@ fn no_sun_comes_through_a_crack() {
     assert!(with < sunny.sun.map_or(0.0, |(_, sun)| bright(sun)) * 0.001);
 }
 
+/// The two sides of a floor thinner than a fine box: a dark room below it, the open above. Whoever looks across it from
+/// above must not read the room's darkness on it, nor from below daylight.
+#[test]
+fn a_thin_floor_keeps_its_sides_apart() {
+    // Where the fine boxes cut the floor depends on its height.
+    for height in [2.5, 2.53, 2.56, 2.59] {
+        let mut triangles = Vec::new();
+        block(&mut triangles, [-2.5, -0.3, -2.5], [2.5, 0.0, 2.5], GREY);
+        block(&mut triangles, [-2.5, height, -2.5], [2.5, height + 0.06, 2.5], GREY);
+        for (low, high) in [
+            ([-2.5, -2.5], [-2.2, 2.5]),
+            ([2.2, -2.5], [2.5, 2.5]),
+            ([-2.2, -2.5], [2.2, -2.2]),
+            ([-2.2, 2.2], [2.2, 2.5]),
+        ] {
+            block(&mut triangles, [low[0], 0.0, low[1]], [high[0], height, high[1]], GREY);
+        }
+        let lit = light(&ask(&triangles, SUN));
+        for (x, z) in (0..100).map(|n| (-1.9 + 0.42 * (n % 10) as f32, -1.9 + 0.42 * (n / 10) as f32)) {
+            for n in 0..12 {
+                let off = 0.005 + 0.02 * n as f32;
+                for (y, indoors) in [(height + 0.06 + off, 0.0), (height - off, 1.0)] {
+                    let at = Vec3::new(x, y, z);
+                    assert!(
+                        lit.belongs(at).wall || lit.indoors(at) == indoors,
+                        "{at} at {height}: {:?}",
+                        lit.belongs(at)
+                    );
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn a_lit_room_is_nearly_right() {
     for (name, door, hole, low, high) in [
