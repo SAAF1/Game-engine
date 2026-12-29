@@ -13,9 +13,9 @@ pub(crate) use flashes::{FLASHES, Flash, add_flashes};
 use crate::{
     indoors,
     play::Trails,
-    scene::{CurrentFrame, Eye, Origin, SceneData, to_render},
+    scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneData, to_render},
 };
-use bevy::{platform::collections::HashMap, prelude::*, render::render_resource::ShaderType};
+use bevy::{camera::Exposure, platform::collections::HashMap, prelude::*, render::render_resource::ShaderType};
 use eng_core::DVec3;
 use eng_sim::Blown;
 use flashes::{FIRST_ROOM, ONLY_SMOKE, OUTDOORS};
@@ -253,8 +253,36 @@ fn puffs(blown: &Blown, wind: DVec3, now: f64, eye: Option<Vec3>, origin: &Origi
     }
 }
 
+/// An eye that is wide open for the night narrows at once when something flashes. So a picture never gets more light from
+/// fire than it can show, whatever it was set for, and by day fire looks the way it is.
+#[derive(Clone, Copy)]
+struct Squint {
+    /// What cd/m² are multiplied by for the picture.
+    exposure: f32,
+    eye: Vec3,
+}
+
+impl Squint {
+    /// Of light on white cloth as far from the flash as the eye is, where 3 is as white as the picture gets.
+    const ONE: f32 = 8.0;
+    /// Of all flashes together.
+    const ALL: f32 = 12.0;
+    /// Of fire itself. It may glow well beyond white.
+    const FIRE: f32 = 30.0;
+
+    /// The share that is left where there is `much` and `most` is the limit.
+    fn left(much: f32, most: f32) -> f32 {
+        (1.0 + (much / most).powi(2)).sqrt().recip()
+    }
+
+    /// How much a flash of so many `candelas` lights up what is around the eye.
+    fn lights(self, candelas: f32, place: Vec3) -> f32 {
+        candelas * self.exposure / (place.distance_squared(self.eye) + 25.0)
+    }
+}
+
 /// The light of its fire, `now`.
-fn flash(blown: &Blown, now: f64, origin: &Origin) -> Option<Flash> {
+fn flash(blown: &Blown, now: f64, origin: &Origin, squint: Squint) -> Option<Flash> {
     let since = now - blown.time;
     let heat = blown.smoke.heat;
     if heat <= GLOWS || !(0.0..0.6).contains(&since) {
@@ -262,13 +290,11 @@ fn flash(blown: &Blown, now: f64, origin: &Origin) -> Option<Flash> {
     }
     let whole = blown.smoke.amount.cbrt();
     let now = smooth(0.0, 0.015, since) * (-since / 0.09).exp() * (1.0 - smooth(0.3, 0.6, since));
-    let candelas = 3e4 * heat * whole * whole * now;
-    Some(Flash {
-        place: to_render(blown.place + blown.direction * 0.35 * whole, origin),
-        size: (0.2 * whole) as f32,
-        candelas: Vec3::new(1.0, 0.38, 0.08) * candelas as f32,
-        spare: OUTDOORS,
-    })
+    let place = to_render(blown.place + blown.direction * 0.35 * whole, origin);
+    let peak = (3e4 * heat * whole * whole) as f32;
+    // The eye narrows for the peak. If it did for each moment, a flash would stay white until it is nearly out.
+    let candelas = peak * Squint::left(squint.lights(peak, place), Squint::ONE) * now as f32;
+    Some(Flash { place, size: (0.2 * whole) as f32, candelas: Vec3::new(1.0, 0.38, 0.08) * candelas, spare: OUTDOORS })
 }
 
 fn wind_over(data: Option<&SceneData>) -> DVec3 {
@@ -293,6 +319,7 @@ fn spread(
     (frame, eye, origin): (Res<CurrentFrame>, Res<Eye>, Res<Origin>),
     data: Option<Res<SceneData>>,
     (lamps, homes): (Query<(&PointLight, &GlobalTransform)>, Option<Res<indoors::Homes>>),
+    cameras: Query<&Exposure, With<SceneCamera>>,
     mut all: ResMut<Puffs>,
 ) {
     if smokes.0.values().all(Vec::is_empty) || work.none {
@@ -303,6 +330,7 @@ fn spread(
     }
     let (now, wind) = (frame.0.time, wind_over(data.as_deref()));
     let eye = to_render(eye.position, &origin);
+    let squint = Squint { exposure: cameras.iter().next().map_or(0.0, Exposure::exposure), eye };
     let rooms = indoors::rooms(homes.as_deref(), &frame.0);
     let room = |place: Vec3| rooms.iter().find_map(|room| room(origin.0 + place.as_dvec3()));
     let Puffs { puffs: all, walls, clouds, shades, flashes } = &mut *all;
@@ -329,8 +357,11 @@ fn spread(
             clouds.push(Shade { first, count: own.len() as u32, ..as_one(&shades[first as usize..]) });
             all.append(&mut own);
         }
-        flashes.extend(flash(blown, now, &origin));
+        flashes.extend(flash(blown, now, &origin, squint));
     }
+    let lights: f32 = flashes.iter().map(|flash| squint.lights(flash.candelas.x, flash.place)).sum();
+    flashes.iter_mut().for_each(|flash| flash.candelas *= Squint::left(lights, Squint::ALL));
+    all.iter_mut().for_each(|puff| puff.fire *= Squint::left(puff.fire * squint.exposure, Squint::FIRE));
     // Whatever burns lights smoke too. Everything else already has the light of these.
     flashes.extend(lamps.iter().map(|(lamp, at)| Flash {
         place: at.translation(),
@@ -435,6 +466,24 @@ mod tests {
         assert_eq!(flashes.len(), flashes::MOST);
         assert!(flashes.iter().all(|flash| flash.place.x < 30.0 * 16.0), "the near ones");
         assert!(at(&mut many, 2.0).flashes.is_empty());
+    }
+
+    #[test]
+    fn a_broadside_never_blinds() {
+        let lights = |ev100: f32, guns: i32, time: f64| {
+            let mut world = world((0..guns).map(|i| blown(1.0, f64::from(i) * 3.0, 1.0)).collect());
+            world.spawn((SceneCamera, Exposure { ev100 }));
+            let (all, exposure) = (at(&mut world, time), Exposure { ev100 }.exposure());
+            let squint = Squint { exposure, eye: Vec3::ZERO };
+            assert!(all.puffs.iter().all(|puff| puff.fire * exposure <= Squint::FIRE));
+            all.flashes.iter().map(|flash| squint.lights(flash.candelas.x, flash.place)).sum::<f32>()
+        };
+        let (night, day) = (-1.4, 13.5);
+        assert!(lights(night, 1, 1.02) > 1.0, "still bright");
+        assert!(lights(night, 16, 1.02) <= Squint::ALL);
+        assert!(lights(night, 1, 1.3) < 0.1 * lights(night, 1, 1.02), "as short by night as by day");
+        let (one, two) = (lights(day, 1, 1.02), lights(day + 1.0, 1, 1.02));
+        assert!((one / two - 2.0).abs() < 0.1, "by day nothing is held back");
     }
 
     #[test]

@@ -109,7 +109,7 @@ fn past_lamp(number: u32, from_lamp: vec3<f32>) -> f32 {
 
 /// Candelas that a lamp lends to the air on the way to something solid, summed up over its metres. Light spreads with the
 /// square of the distance, so equal steps are those of the angle seen from the lamp: Kulla and Fajardo, 2012.
-fn around_lamp(number: u32, way: vec3<f32>, solid: f32, jitter: f32) -> vec3<f32> {
+fn around_lamp(number: u32, way: vec3<f32>, solid: f32, jitter: f32, of_it: f32) -> vec3<f32> {
     let lamp = &clustered_lights.data[number];
     let place = (*lamp).position_radius.xyz;
     let nearest = dot(place - view.world_position, way);
@@ -122,12 +122,17 @@ fn around_lamp(number: u32, way: vec3<f32>, solid: f32, jitter: f32) -> vec3<f32
     }
     let first = atan(-nearest / h);
     let last = atan((solid - nearest) / h);
+    let most = (*lamp).color_inverse_square_range.rgb * (fades * fades * (last - first) / h);
+    // Too faint to see even with nothing in the way.
+    if max(most.r, max(most.g, most.b)) * of_it < 0.0004 {
+        return vec3(0.0);
+    }
     var past = 0.0;
     for (var i = 0; i < LAMP_STEPS; i++) {
         let along = h * tan(mix(first, last, (f32(i) + jitter) / f32(LAMP_STEPS)));
         past += past_lamp(number, aside + way * along);
     }
-    return (*lamp).color_inverse_square_range.rgb * (fades * fades * (last - first) / h * past / f32(LAMP_STEPS));
+    return most * (past / f32(LAMP_STEPS));
 }
 
 @fragment
@@ -139,10 +144,12 @@ fn shine(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let solid = far_at(pixel) * slant;
     let jitter = interleaved_gradient_noise(in.position.xy, globals.frame_count);
     var light = vec3(0.0);
+    // How much of their light the picture shows.
+    let of_it = 0.0795775 * (beams.thick + 0.3 * beams.dust * DUSTY) * view.exposure;
     for (var i = 0u; i < beams.count; i++) {
-        light += around_lamp(beams.lamps[i], way, solid, jitter);
+        light += around_lamp(beams.lamps[i], way, solid, jitter, of_it);
     }
-    light *= 0.0795775 * (beams.thick + 0.3 * beams.dust * DUSTY) * view.exposure;
+    light *= of_it;
     if beams.sun != 0u && lights.n_directional_lights > 0u {
         light += in_sunlight(way, slant, min(solid, REACH), jitter);
     }

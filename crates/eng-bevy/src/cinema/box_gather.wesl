@@ -13,8 +13,6 @@ import super::super::smoke::flashes::Flashes;
 
 /// The share of a new picture in what is kept, once there have been a few.
 const NEW: f32 = 0.08;
-/// How bright a flash gets at most, 20 m from it.
-const STRONGEST: f32 = 120.0;
 
 /// What a metre of air as thick as `thick` sends on from all flashes. `long` is how far its cell goes.
 fn flashed(at: vec3<f32>, thick: f32, long: f32) -> vec3<f32> {
@@ -27,10 +25,7 @@ fn flashed(at: vec3<f32>, thick: f32, long: f32) -> vec3<f32> {
         }
         let way = flash.place - at;
         let far = dot(way, way) + flash.size * flash.size + 0.08 * long * long;
-        // At night the eye is so wide open that nothing but white would be left. So the whole flash is held back, not each
-        // place: near it the air still glows more. 400 is a place 20 m away.
-        let light = flash.candelas * box.exposure;
-        sum += light / (1.0 + light.r / (400.0 * STRONGEST)) * (exp(-thick * sqrt(far)) / far);
+        sum += flash.candelas * box.exposure * (exp(-thick * sqrt(far)) / far);
     }
     return sum * (0.0795775 * thick);
 }

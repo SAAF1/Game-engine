@@ -8,7 +8,8 @@ import package::render::{
     mesh_view_types::POINT_LIGHT_FLAGS_SPOT_LIGHT_Y_NEGATIVE,
     mesh_view_bindings as view_bindings,
     shadow_sampling::{
-        SPOT_SHADOW_TEXEL_SIZE, sample_shadow_cubemap, sample_shadow_cubemap_pcss,
+        D3D_SAMPLE_POINT_COEFFS, D3D_SAMPLE_POINT_POSITIONS, POINT_SHADOW_SCALE, SPOT_SHADOW_TEXEL_SIZE,
+        sample_shadow_cubemap, sample_shadow_cubemap_at_offset, sample_shadow_cubemap_pcss,
         sample_shadow_map, sample_shadow_map_pcss,
     }
 };
@@ -108,7 +109,35 @@ fn fetch_point_shadow(
 
     // Do the lookup, using HW PCF and comparison. Cubemaps assume a left-handed
     // coordinate space, so we have to flip the z-axis when sampling.
+    @if(!SHADOW_FILTER_METHOD_GAUSSIAN)
     return sample_shadow_cubemap(frag_ls * flip_z, distance_to_light, depth, light_id, frag_coord_xy);
+    @if(SHADOW_FILTER_METHOD_GAUSSIAN)
+    return smooth_shadow(frag_ls * flip_z, distance_to_light, depth, light_id);
+}
+
+/// Ours: Bevy's `sample_shadow_cubemap_gaussian`, but where the four outermost of its eight spots are all lit or all dark, the
+/// others are too, and that is nearly everywhere.
+@if(SHADOW_FILTER_METHOD_GAUSSIAN)
+fn smooth_shadow(light_local: vec3<f32>, distance_to_light: f32, depth: f32, light_id: u32) -> f32 {
+    let basis = orthonormalize(normalize(light_local)) * POINT_SHADOW_SCALE * distance_to_light;
+    var spots = array(7u, 4u, 6u, 3u, 0u, 1u, 2u, 5u);
+    var where_at = D3D_SAMPLE_POINT_POSITIONS;
+    var counts = D3D_SAMPLE_POINT_COEFFS;
+    var sum = 0.0;
+    for (var i = 0u; i < 4u; i++) {
+        let n = spots[i];
+        sum += sample_shadow_cubemap_at_offset(where_at[n], counts[n], basis[0], basis[1], light_local, depth, light_id);
+    }
+    // Together they count this much.
+    const OUTER = 0.079001 + 0.114946 + 0.107982 + 0.130251;
+    if (sum < 1e-4 || sum > OUTER - 1e-4) {
+        return sum / OUTER;
+    }
+    for (var i = 4u; i < 8u; i++) {
+        let n = spots[i];
+        sum += sample_shadow_cubemap_at_offset(where_at[n], counts[n], basis[0], basis[1], light_local, depth, light_id);
+    }
+    return sum;
 }
 
 fn fetch_spot_shadow(

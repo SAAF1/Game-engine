@@ -142,11 +142,13 @@ fn extract(
     }
 }
 
+type Shown = (&'static ExtractedView, Option<&'static mut BeamTerms>, Option<&'static mut BoxTerms>);
+
 /// The four that look brightest from the camera. Bevy has just numbered them for this picture.
 fn find_lamps(
     lamps: Query<(Entity, &ExtractedPointLight)>,
     numbers: Res<GlobalClusterableObjectMeta>,
-    mut cameras: Query<(&ExtractedView, Option<&mut BeamTerms>, Option<&mut BoxTerms>)>,
+    mut cameras: Query<Shown>,
 ) {
     for (view, mut beams, mut fog) in &mut cameras {
         if beams.is_none() && fog.is_none() {

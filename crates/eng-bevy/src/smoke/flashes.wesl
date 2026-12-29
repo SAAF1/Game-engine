@@ -64,7 +64,7 @@ fn lit_by_flashes(p: PbrInput) -> vec3<f32> {
             let more = mirrored + (1.0 - mirrored) * (edge * edge * edge * edge * edge);
             shown += more * (spread / (3.14159265 * bell * bell) * 0.25 / (along * along) * faces);
         }
-        // Held back where it is much too strong for the picture, as at night, or everything near would be plain white.
+        // Held back right beside the fire, or everything there would be plain white.
         let light = flash.candelas * (view.exposure / far * gets_in(flash, toward));
         sum += shown * light / (1.0 + 0.12 * light.r);
     }
