@@ -303,6 +303,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
         ],
         Part::Rooms => vec![
             ("without light for rooms", |change| change.without_rooms = true),
+            ("light for rooms worked out for each dot", |change| change.room_work = RoomWork::EachDot),
             ("without corner shading", |change| change.without.occlusion = true),
         ],
         Part::Air => vec![
@@ -310,11 +311,17 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without sunbeams, the glow around lamps and dust", |change| change.without.beams = true),
             ("without banks of fog", |change| change.without.fog = true),
             ("without shadows of clouds", |change| change.without.cloud_shadows = true),
-            ("a sky that stands still", |change| change.without.moving_sky = true),
+            ("without the sea", |change| change.without_sea = true),
             ("without lamps", |change| change.without.lamps = true),
-            ("light for rooms worked out for each dot", |change| change.room_work = RoomWork::EachDot),
+            ("without loose water", |change| change.loose = without_passes(6)),
+            ("larger boxes to find the room in", |change| change.larger_boxes = 2.0),
+            ("without what the walls of the lower deck hide", |change| {
+                change.only_named = Some("below");
+                (change.without_sea, change.without_splashes, change.people) = (true, true, Some(0));
+                change.loose = without_passes(6);
+            }),
             ("without rain", |change| change.without.rain = true),
-            ("without all of these", |change| {
+            ("without all of these but the two waters", |change| {
                 change.without_rooms = true;
                 let without = &mut change.without;
                 (without.beams, without.fog, without.cloud_shadows) = (true, true, true);

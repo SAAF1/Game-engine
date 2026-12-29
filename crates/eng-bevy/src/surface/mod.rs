@@ -248,16 +248,10 @@ type NewPart =
 
 fn dress(
     parts: Query<NewPart, Added<GltfMaterialExtras>>,
-    plain: Res<Assets<StandardMaterial>>,
-    mut surfaces: ResMut<Assets<SurfaceMaterial>>,
+    (plain, mut surfaces): (Res<Assets<StandardMaterial>>, ResMut<Assets<SurfaceMaterial>>),
     (mut made, mut meshes): (ResMut<Made>, ResMut<Assets<Mesh>>),
-    (noise, rooms, blocks, places, roofs): (
-        Res<SurfaceNoise>,
-        Res<RoomWork>,
-        Res<noise::Blocks>,
-        Res<WetPlaces>,
-        Option<Res<Roofs>>,
-    ),
+    (noise, rooms): (Res<SurfaceNoise>, Res<RoomWork>),
+    (blocks, places, roofs): (Res<noise::Blocks>, Res<WetPlaces>, Option<Res<Roofs>>),
     (mut status, soaked): (ResMut<SceneStatus>, Res<Soaked>),
     mut commands: Commands,
 ) {

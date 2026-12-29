@@ -38,6 +38,16 @@ use std::{f32::consts::PI, time::Instant};
 /// Metres around an enclosure in which its light turns into that of the open.
 const MARGIN: f32 = 1.0;
 
+/// How many times larger the boxes are that say which room a spot is in. To measure what a smaller picture would save.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub(crate) struct LargerBoxes(pub f32);
+
+impl Default for LargerBoxes {
+    fn default() -> Self {
+        Self(1.0)
+    }
+}
+
 /// After a change the light goes one bounce further each time. That many times are enough.
 const BOUNCES: u32 = 8;
 
@@ -75,6 +85,7 @@ impl Plugin for IndoorsPlugin {
         let on = resource_exists::<Cinema>.and_then(resource_exists::<SceneData>);
         app.init_resource::<IndoorLight>()
             .init_resource::<Homes>()
+            .init_resource::<LargerBoxes>()
             .add_systems(Update, (look_up, hang, brighten, open_eyes).chain().in_set(SceneSet::Draw).run_if(on))
             .add_systems(PostUpdate, find_flats.after(TransformSystems::Propagate).run_if(any_home));
     }
@@ -327,12 +338,21 @@ fn around(triangles: &[Triangle], (at, turned): (Vec3, Quat)) -> (Vec3, Vec3) {
 fn look_up(
     mut homes: ResMut<Homes>,
     (data, cinema, look, now): (Res<SceneData>, Res<Cinema>, Res<Look>, Res<Daylight>),
-    (sky, images): (Option<Res<Sky>>, Res<Assets<Image>>),
+    (sky, images, larger): (Option<Res<Sky>>, Res<Assets<Image>>, Res<LargerBoxes>),
 ) {
     let Homes { all, sky: open, seen } = &mut *homes;
     let all = all.get_or_insert_with(|| self::homes(&data));
     if all.is_empty() {
         return;
+    }
+    if larger.is_changed() {
+        for home in all.iter_mut() {
+            let fine = fitting(home.high - home.low).fine * larger.0;
+            if home.settings.fine != fine {
+                home.settings.fine = fine;
+                (home.solver, home.task, home.known, home.lit) = (None, None, None, None);
+            }
+        }
     }
     if cinema.is_changed() || look.is_changed() {
         *open = None;

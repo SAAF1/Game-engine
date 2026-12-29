@@ -21,3 +21,5 @@ While nothing but the sky turns, as on a ship that rolls, every ray still ends w
 Others that have to stop at walls ask here too, instead of finding out for themselves: `Lit::room_of` tells the room of a place, and `Lit::out` which share of what each point sees is outdoors. Smoke, fog and the flashes of guns do so.
 
 `Solver::cracks` checks a model: it looks around from everywhere indoors and names the gaps narrower than 8 cm that lead out. `eng-shot` does that with everything that has rooms, and warns.
+
+**Before you change how light is kept inside walls:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.

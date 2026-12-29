@@ -40,9 +40,10 @@ pub struct Painted {
 /// Kilometres from the middle of the earth to the ground, and to the end of the air.
 const GROUND: f32 = 6360.0;
 const SPACE: f32 = 6460.0;
-/// What a kilometre of clean air at sea level scatters, and what ozone swallows.
+/// What a kilometre of clean air at sea level scatters, and what ozone swallows. A screen's red is orange light, which ozone
+/// swallows most of all. That is what makes dusk blue: with the usual numbers, for a much deeper red, it gets violet.
 const AIR: Vec3 = Vec3::new(5.802e-3, 13.558e-3, 33.1e-3);
-const OZONE: Vec3 = Vec3::new(0.65e-3, 1.881e-3, 0.085e-3);
+const OZONE: Vec3 = Vec3::new(2.0e-3, 1.7e-3, 0.09e-3);
 const DUST: f32 = 3.996e-3;
 const DUST_SWALLOWS: f32 = 0.444e-3;
 /// The share of the light that sea sends back up.

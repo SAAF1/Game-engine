@@ -373,3 +373,25 @@ fn empty_recording_round_trip_and_append_after_load() {
     assert!(p.next_step()[0].bits_eq(&step1));
     assert!(p.next_step()[0].bits_eq(&step2));
 }
+
+#[test]
+fn a_recording_can_end_after_its_last_command() {
+    let mut rec = Recording::new(DEFAULT_DT, "end", "hash", vec!["ann".into(), "ben".into()]).unwrap();
+    let walk = |step, player| Command { walk: [0.0, 1.0], ..Command::idle(step, PlayerId(player)) };
+    rec.record(&walk(4, 0)).unwrap();
+    assert!(rec.end(4).is_err() && rec.end(u64::MAX).is_err());
+    // Ending where it is changes nothing: the other player may still come.
+    rec.end(5).unwrap();
+    rec.record(&walk(4, 1)).unwrap();
+    rec.end(100).unwrap();
+    assert!(rec.record(&walk(99, 1)).is_err(), "that step is over");
+    let text = rec.to_ron().unwrap();
+    let mut read = Recording::from_ron(&text).unwrap();
+    assert_eq!((read.steps(), read.to_ron().unwrap()), (100, text));
+    let mut player = read.player(99);
+    assert!(!player.is_over());
+    assert!(player.next_step().iter().all(|c| c.walk == [0.0, 1.0]));
+    assert!(player.is_over());
+    read.record(&walk(100, 0)).unwrap();
+    assert_eq!(read.steps(), 101);
+}

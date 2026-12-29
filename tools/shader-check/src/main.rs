@@ -48,6 +48,10 @@ fn check(path: &Path, translate_only: bool) -> Result<&'static str, String> {
     let info = valid::Validator::new(valid::ValidationFlags::all(), valid::Capabilities::all())
         .validate(&module)
         .map_err(|e| e.emit_to_string(&source))?;
+    let copied = copied_indices(&module)?;
+    if !copied.is_empty() {
+        return Err(copied.join("\n"));
+    }
 
     let options = back::msl::Options { lang_version: (3, 0), fake_missing_bindings: true, ..Default::default() };
     let (metal, _) =
@@ -91,6 +95,57 @@ fn check(path: &Path, translate_only: bool) -> Result<&'static str, String> {
     } else {
         Ok("translated only: no native compiler on this system")
     }
+}
+
+/// `vertex_index` and `instance_index` start at 0 in every draw on DirectX. Naga adds where the draw really starts, but only
+/// where the vertex shader reads its own argument. Read from a copy, or in a function that got the whole argument, they stay
+/// wrong, and nothing else complains: https://github.com/gfx-rs/wgpu/issues/2416
+fn copied_indices(module: &naga::Module) -> Result<Vec<String>, String> {
+    use naga::{BuiltIn, Expression, Function, TypeInner, valid::FunctionInfo};
+    let mut module = module.clone();
+    // Bevy's imports bring functions along that nobody calls.
+    naga::compact::compact(&mut module, naga::compact::KeepUnused::No);
+    let info = valid::Validator::new(valid::ValidationFlags::all(), valid::Capabilities::all())
+        .validate(&module)
+        .map_err(|e| e.to_string())?;
+    let mut found = Vec::new();
+    let mut look = |name: &str, function: &Function, info: &FunctionInfo, is_entry_point: bool| {
+        // The name of the index, if this expression is one inside a struct that isn't the vertex shader's own argument.
+        let index = |expression: naga::Handle<Expression>| {
+            let Expression::AccessIndex { base, index } = function.expressions[expression] else { return None };
+            let inner = match info[base].ty.inner_with(&module.types) {
+                TypeInner::Pointer { base, .. } => &module.types[*base].inner,
+                inner => inner,
+            };
+            let TypeInner::Struct { members, .. } = inner else { return None };
+            let member = &members[index as usize];
+            let is_index =
+                matches!(member.binding, Some(naga::Binding::BuiltIn(BuiltIn::VertexIndex | BuiltIn::InstanceIndex)));
+            let own = is_entry_point && matches!(function.expressions[base], Expression::FunctionArgument(_));
+            (is_index && !own).then(|| member.name.clone().unwrap_or_default())
+        };
+        for (handle, expression) in function.expressions.iter() {
+            // Writing one into a copy is harmless, so a pointer to it only counts once it is read.
+            let read = match expression {
+                Expression::Load { pointer } => index(*pointer),
+                _ if info[handle].ty.inner_with(&module.types).pointer_space().is_some() => None,
+                _ => index(handle),
+            };
+            if let Some(member) = read {
+                found.push(format!(
+                    "`{name}` reads `{member}` from a copy of the vertex shader's argument. On DirectX a copy loses where the \
+                     draw starts (naga #2416). Read it from the argument itself and hand on the number"
+                ));
+            }
+        }
+    };
+    for (handle, function) in module.functions.iter() {
+        look(function.name.as_deref().unwrap_or("a function"), function, &info[handle], false);
+    }
+    for (i, entry) in module.entry_points.iter().enumerate() {
+        look(&entry.name, &entry.function, info.get_entry_point(i), true);
+    }
+    Ok(found)
 }
 
 /// Gives every resource its own DirectX register. An array of textures needs one for each texture, which
@@ -156,6 +211,35 @@ fn run(command: &mut Command) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn indices_from_a_copy_are_refused() {
+        let found = |body: &str| {
+            let source = format!(
+                "struct Point {{ @builtin(vertex_index) index: u32, @builtin(instance_index) instance: u32, @location(0) at: vec4<f32> }}
+                fn whole(point: Point) -> vec4<f32> {{ return point.at * f32(point.instance); }}
+                fn number(instance: u32) -> vec4<f32> {{ return vec4(f32(instance)); }}
+                @vertex fn vertex(point: Point) -> @builtin(position) vec4<f32> {{ {body} }}"
+            );
+            copied_indices(&naga::front::wgsl::parse_str(&source).unwrap()).unwrap()
+        };
+        let fine = [
+            "return number(point.instance) * f32(point.index);",
+            "let i = point.instance; var copy = point; copy.at = vec4(1.0); return copy.at * f32(i);",
+            "var copy = point; copy.index = 0u; return copy.at;",
+        ];
+        for body in fine {
+            assert_eq!(found(body), Vec::<String>::new(), "{body}");
+        }
+        let wrong = [
+            ("var copy = point; return copy.at * f32(copy.index);", "`vertex` reads `index`"),
+            ("var copy = point; return number(copy.instance);", "`vertex` reads `instance`"),
+            ("return whole(point);", "`whole` reads `instance`"),
+        ];
+        for (body, text) in wrong {
+            assert!(matches!(&found(body)[..], [one] if one.contains(text)), "{body}: {:?}", found(body));
+        }
+    }
 
     #[test]
     fn texture_arrays_do_not_overlap_their_neighbours() {

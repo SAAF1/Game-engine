@@ -10,7 +10,7 @@ use crate::{
     character::aside::Still,
     cinema::{Cinema, DrawnShare, HalfGlow, JoinWork, LastSteps, Occlusion, OverheadLight, SkipEmptyPass},
     draws::Grouping,
-    indoors::IndoorLight,
+    indoors::{IndoorLight, LargerBoxes},
     look::Without,
     models::{CoarserMen, LessInShadows, OtherLimits, WithoutCoarsest, WithoutMaps},
     play::{PlayAgain, Trails},
@@ -109,6 +109,11 @@ struct Change {
     /// Rooms are lit by the whole sky, as if they had no walls.
     without_rooms: bool,
     room_work: RoomWork,
+    /// See [`LargerBoxes`].
+    larger_boxes: f32,
+    /// Only meshes with this in their name are drawn, and neither sea nor people: the most that leaving out what walls hide
+    /// could save.
+    only_named: Option<&'static str>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -176,6 +181,8 @@ fn changes(kind: Kind) -> Vec<Change> {
         half_glow: false,
         without_rooms: false,
         room_work: RoomWork::All,
+        larger_boxes: 1.0,
+        only_named: None,
     };
     if let Kind::Costs(Costs { size, part: Some(part), .. }) = kind {
         let everything =
@@ -482,7 +489,17 @@ fn switch(
         ResMut<WholeCards>,
         ResMut<SmokeWork>,
     ),
-    (mut limits, mut maps, mut map_size, mut grouping, mut coarser_men, mut half_glow, mut rooms, mut room_work): (
+    (
+        mut limits,
+        mut maps,
+        mut map_size,
+        mut grouping,
+        mut coarser_men,
+        mut half_glow,
+        mut rooms,
+        mut room_work,
+        mut boxes,
+    ): (
         ResMut<OtherLimits>,
         ResMut<WithoutMaps>,
         ResMut<DirectionalLightShadowMap>,
@@ -491,6 +508,7 @@ fn switch(
         ResMut<HalfGlow>,
         ResMut<IndoorLight>,
         ResMut<RoomWork>,
+        ResMut<LargerBoxes>,
     ),
     (mut less, mut skip, mut crowd, mut bones, mut join): (
         ResMut<LessInShadows>,
@@ -536,6 +554,7 @@ fn switch(
     smoke.set_if_neq(change.smoke);
     rooms.set_if_neq(if change.without_rooms { IndoorLight::Unlit } else { IndoorLight::On });
     room_work.set_if_neq(change.room_work);
+    boxes.set_if_neq(LargerBoxes(change.larger_boxes));
     if let Some(on) = change.mirror.map(|on| on && !change.without_sea)
         && mirror.0 != on
     {
@@ -609,8 +628,13 @@ fn switch(
         } else if muted && !mute {
             commands.entity(mesh).remove::<(Muted, NotShadowCaster)>();
         }
-        if extra.costs.is_some_and(|costs| costs.part.is_some()) && name.is_some_and(|name| name.contains("rope")) {
-            commands.entity(mesh).insert(RenderLayers::layer(if change.without_ropes { 31 } else { 0 }));
+        let named = |word| name.is_some_and(|name| name.contains(word));
+        // The word stays the same in a list of changes, so all others come back afterwards.
+        let word = extra.changes.iter().find_map(|change| change.only_named);
+        let other = word.is_some_and(|word| !named(word)) && owner().is_some();
+        if extra.costs.is_some_and(|costs| costs.part.is_some()) && (named("rope") || other) {
+            let hidden = (change.without_ropes && named("rope")) || (change.only_named.is_some() && other);
+            commands.entity(mesh).insert(RenderLayers::layer(if hidden { 31 } else { 0 }));
         }
     }
     if let Some(camera) = &extra.camera {
@@ -1375,6 +1399,8 @@ mod tests {
                     change.half_glow,
                     change.without_rooms,
                     change.room_work != first.room_work,
+                    change.larger_boxes != first.larger_boxes,
+                    change.only_named.is_some(),
                 ];
                 let changed = switches.iter().filter(|on| **on).count() + (change.size != first.size) as usize;
                 assert_eq!(changed, 1, "{}", change.name);
