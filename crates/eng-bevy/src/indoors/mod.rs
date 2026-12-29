@@ -368,9 +368,9 @@ impl Home {
 }
 
 /// How far the eye opens at most, in doublings of light.
-const WIDEST: f32 = 5.0;
+const WIDEST: f32 = 7.0;
 /// How much of the darkness it makes up for. A room should still look darker than the garden.
-const MADE_UP: f32 = 0.7;
+const MADE_UP: f32 = 0.82;
 /// Seconds until it is two thirds of the way.
 const SLOWNESS: f32 = 0.6;
 
