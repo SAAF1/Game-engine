@@ -1962,3 +1962,20 @@ So half of the processors costs little for the door, and 0.2 s for the first lig
 
 A question, not measured: a ship in a sea never stops tilting. Here the house tilts once, for 3 s. A room below deck in a storm would show whether the light ever catches up, and what working on it all the time does to the battle's simulation, which wants the same processors.
 What the owner thinks of the light: not heard yet.
+
+Job 97 (bf896ada): 4 parts, exit code 0, no errors, built-in screen, the only one. ON BATTERY (about 82%), times are rough. mediaanalysisd ran now and then beside it.
+
+Middle of 3 rounds, card / frame in ms (positive = cheaper without it), job 96 behind it:
+lit room: everything 7.29 / 7.43 (6.85 / 7.23); without light for rooms 1.25 (0.65 to 1.58) / 0.44 (0.47 / 0.35); without corner shading 1.37 (1.23 to 1.75) / 0.81 (1.92 / 1.78)
+dark room: everything 7.15 / 7.30 (7.12 / 7.27); without light for rooms 0.85 (0.65 to 1.10) / 0.43 (0.78 / 0.44); without corner shading 1.10 / 0.48 (0.95 / 0.51)
+The whole card's numbers for the lit room jump between rounds. Steadier is the line "ships, things, sea and sky": light for rooms adds 0.94 there in the lit room and 0.98 in the dark one, with the room filling the picture. LIGHT-PLAN gives step 1 0.2 to 0.7 ms and step 2 up to 0.4.
+In job 96 that line was 1.36 in the lit room and is 1.91 now, while the dark room had 1.95 both times. So part 1 of job 96 seems to have run with Bevy's shader and part 2 with yours [worked out, not certain].
+
+Window, middle / slowest 1 % from / worst, pictures a second:
+3 with it: 7.3 / 25.6 / 30.7 ms, 131.0 (job 96: 133.3)
+4 without it: 6.9 / 23.5 / 28.3 ms, 154.2 (job 96: 153.7)
+Slowest pictures of both: nearly all wait for the window's next picture.
+Light following, first new / all: door 0.079 / 1.471, 0.078 / 1.472, 0.077 / 1.924; hole 0.069 / 0.489; tilt 0.709 / 3.304 s. As in job 96.
+
+QUESTION: corners, corners_smooth, glow and smooth were swapped the same way before. Could they too have been Bevy's at some starts? Then earlier jobs may have compared different pictures between parts and between jobs, for example the smoke cost in jobs 91 to 93 and the water in 94. If so, please say which are worth repeating.
+What the owner thinks of the colors in this run: not heard yet.
