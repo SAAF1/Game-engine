@@ -28,3 +28,4 @@
 - **Delivers:** islands and land from height maps, plants, roads and buildings, loading while you move, texture streaming, and a flight test over it.
 - **Waits for:** memory and speed numbers from Milestone 2, and what the next game is. A walking game, a flying game and a racing game need different worlds.
 - **Decide first:** the largest distance and speed we support, and whether worlds are made by hand, by rules or both.
+- **External references (read when starting M6):** [`../references/terrain-and-cliffs.md`](../references/terrain-and-cliffs.md) (`eridervishi/cliffgen` — pure Rust MIT multi-res stream-power erosion, post-erosion bedded cliffs, headless Blender modular 1.1 m strata cliff-wall dressing + contour placement, and drainage/waterfalls).
