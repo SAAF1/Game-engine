@@ -2043,3 +2043,18 @@ day-1 (931f4bfd): 128 pictures, exit code 0. What the Mac's agent sees in 9 stil
 - The first moments before sunrise are strongly pink and violet, sky, sea and clouds alike, like a filter over the picture. The orange right after is strong too, above all on the sails.
 - The clouds change shape and move believably over the day.
 What the owner thinks: not heard yet.
+
+Job 100 (4d0cf1c5): parts 2 to 5 exit code 0, on the charger, built-in screen, the only one. With the ship's file made anew from this very commit (shelf along the deck edge, boards at both ends).
+
+GOOD: the light follows a rolling ship. Hold window: first new light after 0.066 to 0.081 s (6.2 s once at the start), 0.070 s each of the last 100 times. Deck 0.039 s each. In job 99 it was 7 s and 241 s for all of it.
+All of it still takes 0.4 to 16 s, as she never stops rolling.
+
+NOT BETTER: speed. Middle / slowest 1 % from / worst ms, pictures a second (job 99):
+3 hold: 39.4 / 60.5 / 246, 25.2 (39.1 / 57.0 / 247, 25.4)
+4 from outside: 26.3 / 42.7 / 249, 37.6 (26.4 / 44.9 / 256, 37.6)
+2 deck: everything 27.58 card / 28.06 frame (27.84 / 27.87); light for rooms 4.61 / 5.09 (4.67 / 4.80); lamps -0.60 / -2.18; all of these 11.49 / 10.93 (11.41 / 10.56)
+So working the light out on the processor was NOT what slowed the card: that is a small part of the work now and the cost is the same. What is left is what each dot does on the card: "ships, things, sea and sky" 18.88 with it, 14.84 without, on deck; in the hold it was 26.63 against 10.08 in job 99.
+
+A LITTLE WORSE: the little house (part 5): door 0.14 s until the first new light (0.07 to 0.08 in job 97), tilt 0.44 (0.71), all of the tilt 3.5 (3.3). 9.3 ms in the middle, 106.6 a second; camera lit, so not to be compared with jobs 95 to 97.
+
+Part 1, hold, one thing at a time: exit code 1, "No picture ever reached the window", as in job 98. This time my log saw why: the window was at x = -2808 and then -3193, a second after it opened, so it slid off to the left. Probably the owner changed desktops at that moment [guess]. It then stood on the other desktop for 5 minutes. Could the program bring its window to the desktop in view, or give up after 30 s? This part ran on battery, too.
