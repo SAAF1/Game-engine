@@ -16,6 +16,15 @@ struct Haze {
     least: f32,
     /// Those that throw shadows, see `cloud_light`.
     clouds: vec3<f32>,
+    drift: Drift,
+}
+
+/// See `haze.rs`.
+struct Drift {
+    first: vec2<f32>,
+    second: vec2<f32>,
+    fade: f32,
+    moving: u32,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -24,6 +33,7 @@ struct Haze {
 @group(0) @binding(2) var depth: texture_depth_2d;
 @group(0) @binding(3) var sky: texture_cube<f32>;
 @group(0) @binding(4) var sky_sampler: sampler;
+@group(0) @binding(5) var sharp_sky: texture_cube<f32>;
 
 /// Light of the sky 2 degrees above the horizon, in the direction one looks. Lower, the map blends into the sea.
 fn horizon(away: vec3<f32>) -> vec3<f32> {
@@ -31,6 +41,24 @@ fn horizon(away: vec3<f32>) -> vec3<f32> {
     ahead = quat_rotate(terms.rotation, normalize(vec3(ahead.x, 0.035, ahead.z)));
     // Cubemaps are left-handed. The second level is smooth enough to hide clouds.
     return textureSampleLevel(sky, sky_sampler, ahead * vec3(1.0, 1.0, -1.0), 1.0).rgb * terms.air.tint * terms.nits * view.exposure;
+}
+
+/// What the scanned sky shows in a direction once its clouds have drifted `by` heights. On a flat layer of clouds that is a
+/// plain shift, small toward the horizon by itself.
+fn drifted(away: vec3<f32>, by: vec2<f32>) -> vec3<f32> {
+    let source = normalize(vec3(away.xz - by * max(away.y, 0.0), away.y).xzy);
+    return textureSampleLevel(sharp_sky, sky_sampler, quat_rotate(terms.rotation, source) * vec3(1.0, 1.0, -1.0), 0.0).rgb;
+}
+
+/// The sky with clouds that move. The sun in it stays where the light comes from: around it everything stands still.
+fn moving_sky(away: vec3<f32>) -> vec3<f32> {
+    let aside = acos(clamp(dot(away, terms.air.sun), -1.0, 1.0));
+    let loose = smoothstep(0.03, 0.5, aside);
+    var light = drifted(away, terms.drift.first * loose);
+    if terms.drift.fade > 0.0 {
+        light = mix(light, drifted(away, terms.drift.second * loose), smoothstep(0.0, 1.0, terms.drift.fade));
+    }
+    return light * terms.nits * view.exposure;
 }
 
 fn spot(uv: vec2<f32>) -> vec2<f32> {
@@ -184,35 +212,48 @@ fn beside_sun(away: vec3<f32>) -> bool {
 /// Radians from the sun that the cloud before it hides.
 const VEIL: f32 = 0.12;
 
+/// What lies over the sky: haze, low clouds, and a veil before the sun. Less than none where there is nothing.
+fn over_sky(in: FullscreenVertexOutput) -> vec4<f32> {
+    // The sky has its haze already. Only its lowest part runs into the color of the farthest sea, so no line parts them.
+    let away = normalize(from_eye(spot(in.uv), 0.001));
+    // As far down as up: below the horizon, looking into a wave's trough, there is no bright sky to blend into.
+    let low = away.y / terms.air.band;
+    let covered = exp(-low * low) * (1.0 - light_left(terms.air, vec3(20000.0, 0.0, 0.0)));
+    let through = through_mist(away * 20000.0);
+    // Most of the sky: nothing to blend.
+    if covered < terms.least && through == 1.0 && !beside_sun(away) && (terms.low_clouds <= 0.0 || steepness(away) > HIGHEST) {
+        return vec4(0.0, 0.0, 0.0, -1.0);
+    }
+    let low_sky = horizon(away);
+    // A photographed sky keeps its sun when a shadow drifts over the eye. The cloud that throws it hangs right there.
+    if terms.clouds.z < 1.5 {
+        let aside = acos(clamp(dot(away, terms.air.sun), -1.0, 1.0));
+        let hidden = 1.0 - cloud_light(view.world_position, terms.air.sun, terms.clouds);
+        let covers = hidden * exp(-aside * aside / (VEIL * VEIL));
+        if covers > max(covered, 0.004) {
+            return vec4(1.6 * low_sky, covers);
+        }
+    }
+    let front = with_mist(low_sky, covered, through, low_sky, sunlit_air(away * 20000.0, in.position.xy));
+    let behind = low_clouds(away, low_sky) * (1.0 - front.a);
+    let all = front.a + behind.a;
+    return vec4((front.rgb * front.a + behind.rgb) / max(all, 1e-6), all);
+}
+
 /// Blended over the picture: the color of the haze, and how much of it there is.
 @fragment
 fn haze(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let distance_code = textureLoad(depth, vec2<i32>(in.position.xy), 0);
     if distance_code == 0.0 {
-        // The sky has its haze already. Only its lowest part runs into the color of the farthest sea, so no line parts them.
-        let away = normalize(from_eye(spot(in.uv), 0.001));
-        // As far down as up: below the horizon, looking into a wave's trough, there is no bright sky to blend into.
-        let low = away.y / terms.air.band;
-        let covered = exp(-low * low) * (1.0 - light_left(terms.air, vec3(20000.0, 0.0, 0.0)));
-        let through = through_mist(away * 20000.0);
-        // Most of the sky: nothing to blend.
-        if covered < terms.least && through == 1.0 && !beside_sun(away) && (terms.low_clouds <= 0.0 || steepness(away) > HIGHEST) {
+        let over = over_sky(in);
+        if terms.drift.moving == 1u {
+            let sky = moving_sky(normalize(from_eye(spot(in.uv), 0.001)));
+            return vec4(mix(sky, over.rgb, max(over.a, 0.0)), 1.0);
+        }
+        if over.a < 0.0 {
             discard;
         }
-        let low_sky = horizon(away);
-        // A photographed sky keeps its sun when a shadow drifts over the eye. The cloud that throws it hangs right there.
-        if terms.clouds.z < 1.5 {
-            let aside = acos(clamp(dot(away, terms.air.sun), -1.0, 1.0));
-            let hidden = 1.0 - cloud_light(view.world_position, terms.air.sun, terms.clouds);
-            let covers = hidden * exp(-aside * aside / (VEIL * VEIL));
-            if covers > max(covered, 0.004) {
-                return vec4(1.6 * low_sky, covers);
-            }
-        }
-        let front = with_mist(low_sky, covered, through, low_sky, sunlit_air(away * 20000.0, in.position.xy));
-        let behind = low_clouds(away, low_sky) * (1.0 - front.a);
-        let all = front.a + behind.a;
-        return vec4((front.rgb * front.a + behind.rgb) / max(all, 1e-6), all);
+        return over;
     }
     let away = from_eye(spot(in.uv), distance_code);
     let left = light_left(terms.air, away);

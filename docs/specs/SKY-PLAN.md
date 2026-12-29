@@ -208,6 +208,8 @@ An RTX 4090 can use the same system with a finer box and a 2048² dome. Nothing 
 | **4** | **Clouds in the dome** | Clouds that grow, thin out and catch the evening light | The sliding photographs | Large |
 | **5** | **Night and storm** | Moonlit clouds, lamps in fog, lightning | "All men move" for one lamp | Medium |
 
+**Built so far.** Cloud shadows (golden look: sunset, morning, noon). Clouds and mist go with the scene's wind, and land has a breeze of its own until a scene can name one. The haze leaves 2% at `visibility_km`, as `eng-env` says; the numbers in the look files stayed, so those skies are about 9% hazier than before. The photographed clouds drift with the wind (`sky_height` in a look file): around the sun they stand still, and a second picture fades in every 2 km of wind. **Still open:** the clouds in the sky aren't the ones that throw the shadows; reflections and light of the sky stand still; the night sky doesn't move, for its stars would too; the lowest quality has no mist, so one sees a little further there; hours still change at once. A crossfade between two photographed hours would show two suns, so soft hours wait for the sky of step 4.
+
 **Checks, and where we stop.**
 
 1. *Cloud shadows.* First settle the slot risk from part 5. **Checks:** at 20 places the shade on screen equals `cloud_shade` within 5%. Sea, sail and haze at one place darken in the same picture. **Stop:** a 20-second film of noon and the storm break. One flaw will show: the sun still shines in the sky while the deck is in shade. So its glow must dim with the shade at the camera.

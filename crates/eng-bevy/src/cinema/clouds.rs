@@ -17,9 +17,18 @@ pub struct CloudsNow(pub Vec3);
 /// Nothing is ever this thick.
 const NONE: f32 = 2.0;
 /// High up the wind is about this much faster than at 10 m, see `eng-env`.
-const FASTER: f64 = 1.5;
-/// Metres per second on land, which has no wind of its own yet.
-const BREEZE: DVec2 = DVec2::new(6.0, 2.0);
+pub(super) const FASTER: f64 = 1.5;
+
+/// The wind near the ground along x and z, metres per second. Clouds and mist go with it. Dust in the beams drifts at its own slow pace, as the air between decks does.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Breeze(pub DVec2);
+
+/// For land, which has no wind of its own yet.
+impl Default for Breeze {
+    fn default() -> Self {
+        Self(DVec2::new(6.0, 2.0))
+    }
+}
 
 impl Default for CloudsNow {
     fn default() -> Self {
@@ -34,6 +43,7 @@ pub(super) fn load(app: &mut App) {
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<CloudsNow>()
+        .init_resource::<Breeze>()
         .add_systems(Update, drift_clouds.in_set(SceneSet::Draw).run_if(resource_exists::<Cinema>));
 }
 
@@ -41,20 +51,21 @@ fn drift_clouds(
     (cinema, look): (Res<Cinema>, Res<Look>),
     (frame, origin): (Option<Res<CurrentFrame>>, Option<Res<Origin>>),
     data: Option<Res<SceneData>>,
-    mut now: ResMut<CloudsNow>,
+    (mut now, mut breeze): (ResMut<CloudsNow>, ResMut<Breeze>),
     mut suns: Query<(Entity, &mut DirectionalLight, Option<&mut SunDisk>), With<ScannedLight>>,
     mut commands: Commands,
 ) {
     let wind = data.as_ref().and_then(|data| data.sea.as_ref()?.wind.as_ref());
-    let wind = wind.map_or(BREEZE, |wind| {
+    let wind = wind.map_or(Breeze::default(), |wind| {
         let (sin, cos) = wind.heading_deg.to_radians().sin_cos();
-        DVec2::new(sin, -cos) * wind.wind_speed_10m
+        Breeze(DVec2::new(sin, -cos) * wind.wind_speed_10m)
     });
+    breeze.set_if_neq(wind);
     let time = frame.map_or(0.0, |frame| frame.0.time);
     let clouds = Clouds {
         cover: cinema.choice.clouds.into(),
         height: cinema.choice.cloud_height.into(),
-        drift: wind * FASTER * time,
+        drift: wind.0 * FASTER * time,
     };
     let thinnest = clouds.thinnest().filter(|_| cinema.sky.sun.is_some());
     let towards = -light_direction(look.light, &cinema.choice).normalize().as_dvec3();

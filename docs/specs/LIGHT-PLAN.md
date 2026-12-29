@@ -71,7 +71,7 @@ Each step stands alone. If bounce fails, the darkness stays. Eyes adapt **within
 | Idea | Where it stands |
 |---|---|
 | **Shadows of clouds** drifting over sea and ships | **Built.** They darken the sun for everything at once: sea, ships, haze, smoke, spray and beams |
-| Small shadows right where things touch, outdoors | **To try.** Bevy has them (`ContactShadows`), we don't use them |
+| Small shadows right where things touch, outdoors | **Tried, dropped.** In a before/after of the deck (Bevy's `ContactShadows`, 12 steps, 25 cm) one hardly sees a change: the shadow maps and the corner shading already do it |
 | One description of sky, sun, haze and exposure | Built for each hour (`SkyChoice`). **Missing:** going smoothly from one to the next |
 | Light from the sea onto the hull | Partly built: the cooked skies have a sea below the horizon (`tools/sky-cooker`). It doesn't know where the ship shades the water |
 | Shadows seen through a sail, lamps mirrored in the water, smoke lit by a flash | Built |

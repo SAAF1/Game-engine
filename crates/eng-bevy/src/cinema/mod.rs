@@ -511,6 +511,8 @@ fn dress_cameras(
                 mist: if look.quality == crate::look::Quality::Low { 0.0 } else { choice.mist },
                 low_clouds: if look.quality == crate::look::Quality::Low { 0.0 } else { choice.low_clouds },
                 everywhere: without.sparing_haze,
+                background: sky.background.clone(),
+                sky_height: if look.quality == crate::look::Quality::Low { 0.0 } else { choice.sky_height },
             });
         }
         if choice.beams_m > 0.0 && !without.beams && look.quality != crate::look::Quality::Low {

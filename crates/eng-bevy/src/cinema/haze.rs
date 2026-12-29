@@ -5,7 +5,12 @@
 //! because the pass can't know how far they are. Spray and the wet film on hulls work out their own, with `through_air.wesl`.
 //! Glass and hair have none.
 
-use super::{Rainy, clouds::CloudsNow, gleam::Gleam};
+use super::{
+    Rainy,
+    clouds::{Breeze, CloudsNow, FASTER},
+    gleam::Gleam,
+    replaced,
+};
 use crate::{
     scene::{CurrentFrame, Origin, SceneSet},
     smoke::Smoky,
@@ -17,7 +22,7 @@ use bevy::{
         core_3d::{main_opaque_pass_3d, main_transparent_pass_3d},
         schedule::{Core3d, Core3dSystems},
     },
-    math::DVec3,
+    math::{DVec2, DVec3},
     pbr::main_transmissive_pass_3d,
     prelude::*,
     render::{
@@ -45,7 +50,7 @@ pub struct Haze {
     pub rotation: Quat,
     /// cd/m² for a 1 in the sky.
     pub nits: f32,
-    /// Metres after which only 5% of the contrast is left. The one number for how thick it is: what is much nearer stays clear.
+    /// Metres after which only 2% of the contrast is left, as in `eng-env`. The one number for how thick it is: what is much nearer stays clear.
     pub visibility: f32,
     /// Metres that stay free of it altogether.
     pub clear: f32,
@@ -63,6 +68,10 @@ pub struct Haze {
     pub low_clouds: f32,
     /// Works it out for every pixel, also where there is too little to see. Only to measure what leaving those out saves.
     pub everywhere: bool,
+    /// The sharp sky, a cubemap. This pass draws it anew where its clouds drift.
+    pub background: Handle<Image>,
+    /// Metres up to those clouds. With 0 the sky stands still, which costs nothing.
+    pub sky_height: f32,
 }
 
 /// How haze thickens with the distance. All zeros is clear air. The same as in `air.wesl`.
@@ -81,7 +90,7 @@ impl From<&Haze> for Air {
     fn from(haze: &Haze) -> Self {
         Self {
             sun: haze.sun,
-            density: 20f32.ln().cbrt() / (haze.visibility - haze.clear).max(1.0),
+            density: 50f32.ln().cbrt() / (haze.visibility - haze.clear).max(1.0),
             glow: haze.glow,
             clear: haze.clear,
             tint: haze.tint,
@@ -101,6 +110,39 @@ pub struct HazeTerms {
     low_clouds: f32,
     least: f32,
     clouds: Vec3,
+    drift: Drift,
+}
+
+/// How far the clouds of a scanned sky have drifted, in heights, along x and z. A picture has nothing to show beyond its own
+/// horizon, so they can't go on for ever: a second picture, set back, fades in before the first has gone too far.
+#[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
+struct Drift {
+    first: Vec2,
+    second: Vec2,
+    /// How much of the second one there is.
+    fade: f32,
+    moving: u32,
+}
+
+impl Drift {
+    /// Heights that one picture goes before the next has taken over.
+    const FAR: f64 = 0.8;
+    /// The share of that way on which two are seen at once.
+    const FADES: f64 = 0.25;
+
+    fn new(wind: DVec2, time: f64, height: f32) -> Self {
+        if height <= 0.0 {
+            return Self::default();
+        }
+        let part = (wind.length() * time / f64::from(height) / Self::FAR).rem_euclid(1.0);
+        let way = wind.normalize_or_zero() * Self::FAR;
+        Self {
+            first: (way * (part - 0.5)).as_vec2(),
+            second: (way * (part - 1.5)).as_vec2(),
+            fade: ((part - 1.0) / Self::FADES + 1.0).max(0.0) as f32,
+            moving: 1,
+        }
+    }
 }
 
 /// Less cover than this isn't drawn. The brightest haze over pure black is half a step out of 255 then. It spares most of
@@ -108,7 +150,7 @@ pub struct HazeTerms {
 const LEAST: f32 = 2e-4;
 
 #[derive(Component)]
-pub struct HazeSky(AssetId<Image>);
+pub struct HazeSky(AssetId<Image>, AssetId<Image>);
 
 impl SyncComponent<RenderApp> for Haze {
     type Target = (HazeTerms, HazeSky, HazePipeline);
@@ -134,6 +176,7 @@ impl Plugin for HazePlugin {
     fn build(&self, app: &mut App) {
         add_air(app);
         embedded_asset!(app, "haze.wesl");
+        replaced::try_out(app, "eng_bevy/cinema/haze.wesl");
         app.add_observer(let_read_depth).add_systems(Update, fill_the_air.before(SceneSet::Draw));
         app.add_plugins((SyncComponentPlugin::<Haze>::default(), UniformComponentPlugin::<HazeTerms>::default()));
         // There is none without graphics, as in tests.
@@ -174,10 +217,10 @@ fn let_read_depth(
 /// Metres to the side after which the mist repeats: 256 patches of 64.
 const MIST_PERIOD: f64 = 16384.0;
 
-/// The mist stays where it is in the world when the render origin moves, but for a wind of 3 m/s. Wrapped, so it stays exact.
-fn mist_origin(origin: DVec3, now: f64) -> Vec3 {
+/// The mist stays where it is in the world when the render origin moves, but for the wind. Wrapped, so it stays exact.
+fn mist_origin(origin: DVec3, blown: DVec2) -> Vec3 {
     let wrap = |place: f64| place.rem_euclid(MIST_PERIOD);
-    DVec3::new(wrap(origin.x - 3.0 * now), origin.y, wrap(origin.z)).as_vec3()
+    DVec3::new(wrap(origin.x - blown.x), origin.y, wrap(origin.z - blown.y)).as_vec3()
 }
 
 fn extract(
@@ -186,10 +229,12 @@ fn extract(
     now: Extract<Option<Res<CurrentFrame>>>,
     origin: Extract<Option<Res<Origin>>>,
     clouds: Extract<Option<Res<CloudsNow>>>,
+    breeze: Extract<Option<Res<Breeze>>>,
 ) {
     let clouds = clouds.as_ref().map_or(CloudsNow::default(), |clouds| **clouds).0;
     let now = now.as_ref().map_or(0.0, |now| now.0.time);
-    let mist_origin = mist_origin(origin.as_ref().map_or(DVec3::ZERO, |origin| origin.0), now);
+    let wind = breeze.as_ref().map_or(Breeze::default(), |breeze| **breeze).0;
+    let mist_origin = mist_origin(origin.as_ref().map_or(DVec3::ZERO, |origin| origin.0), wind * now);
     for (entity, haze) in &cameras {
         let terms = HazeTerms {
             air: haze.into(),
@@ -200,8 +245,9 @@ fn extract(
             low_clouds: haze.low_clouds,
             least: if haze.everywhere { -1.0 } else { LEAST },
             clouds,
+            drift: Drift::new(wind * FASTER, now, haze.sky_height),
         };
-        commands.entity(entity).insert((terms, HazeSky(haze.sky.id())));
+        commands.entity(entity).insert((terms, HazeSky(haze.sky.id(), haze.background.id())));
     }
 }
 
@@ -235,6 +281,7 @@ fn prepare(
                     texture_depth_2d(),
                     texture_cube(TextureSampleType::Float { filterable: true }),
                     sampler(SamplerBindingType::Filtering),
+                    texture_cube(TextureSampleType::Float { filterable: true }),
                 ),
             ),
         );
@@ -277,19 +324,20 @@ pub fn draw(
     mut ctx: RenderContext,
 ) {
     let (target, depth, haze, sky, view, index) = view.into_inner();
-    let (Some(pipeline), Some(views), Some(terms), Some(depth), Some(sky)) = (
+    let (Some(pipeline), Some(views), Some(terms), Some(depth), Some(sky), Some(sharp)) = (
         pipelines.get_render_pipeline(haze.haze),
         views.uniforms.binding(),
         terms.binding(),
         depth.attachment.depth_stencil_views().depth_only_view(),
         images.get(sky.0),
+        images.get(sky.1),
     ) else {
         return;
     };
     let bindings = ctx.render_device().create_bind_group(
         "haze",
         &pipelines.get_bind_group_layout(&haze.layout),
-        &BindGroupEntries::sequential((views, terms, depth, &sky.texture_view, &sky.sampler)),
+        &BindGroupEntries::sequential((views, terms, depth, &sky.texture_view, &sky.sampler, &sharp.texture_view)),
     );
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
         label: Some("haze"),
@@ -299,4 +347,25 @@ pub fn draw(
     pass.set_pipeline(pipeline);
     pass.set_bind_group(0, &bindings, &[view.offset, index.index()]);
     pass.draw(0..3, 0..1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sky_drifts_without_a_jump() {
+        // Where the clouds are that one sees, by how much there is of each picture.
+        let at = |time: f64| Drift::new(DVec2::new(0.6, -0.8), time, 2500.0);
+        let steps: Vec<_> = (0..4000).map(|i| at(f64::from(i))).collect();
+        for pair in steps.windows(2) {
+            let [before, after] = [pair[0], pair[1]];
+            // The second one has become the first.
+            let same = after.first.distance(before.first) < 1e-3 && (after.fade - before.fade).abs() < 0.01;
+            let swapped = before.fade > 0.99 && after.fade < 0.01 && after.first.distance(before.second) < 1e-3;
+            assert!(same || swapped, "{before:?}, then {after:?}");
+            assert!(before.first.length() < 0.41 && before.fade * before.second.length() < 0.6);
+        }
+        assert_eq!(Drift::new(DVec2::ONE, 1e5, 0.0).moving, 0);
+    }
 }

@@ -31,7 +31,7 @@ pub struct SkyChoice {
     /// stopped by nothing yet, so without this the inside of a ship is as bright as its deck.
     #[serde(default)]
     pub overhead_lux: f32,
-    /// Kilometres after which only 5% of the contrast is left. The rest is the color of the sky at the horizon.
+    /// Kilometres after which only 2% of the contrast is left. The rest is the color of the sky at the horizon.
     pub visibility_km: f32,
     /// Metres that stay free of haze. Real drizzle doesn't spare them, but a ship in the middle of the picture then keeps
     /// her blacks while the land behind her fades.
@@ -64,6 +64,10 @@ pub struct SkyChoice {
     /// Metres up to them.
     #[serde(default = "fair_weather")]
     pub cloud_height: f32,
+    /// Metres up to the clouds in the scanned sky, which then drift with the wind. Higher ones look slower. With 0 the sky
+    /// stands still, as it has to with stars in it, which would drift too. The lowest quality keeps it still.
+    #[serde(default)]
+    pub sky_height: f32,
     /// How hard it rains at least, see [`super::Rain`]. `--rain` can only add to it.
     #[serde(default, alias = "drizzle")]
     pub rain: f32,
@@ -289,6 +293,9 @@ impl LookFile {
             within("mist", choice.mist, 0.0, 1.0)?;
             within("clouds", choice.clouds, 0.0, 1.0)?;
             within("cloud_height", choice.cloud_height, 100.0, 10_000.0)?;
+            if choice.sky_height != 0.0 {
+                within("sky_height", choice.sky_height, 500.0, 20_000.0)?;
+            }
             if choice.beams_m != 0.0 {
                 within("beams_m", choice.beams_m, 20.0, 100_000.0)?;
             }
