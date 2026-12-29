@@ -192,15 +192,20 @@ impl Home {
         Some(Moment { base, parts })
     }
 
-    /// Boxes around whatever moved, `None` if it has to be done all over.
-    fn changed(&self, now: &mut Moment, exactly: bool) -> Option<Vec<(Vec3, Vec3)>> {
+    /// Boxes around whatever moved and whether the sky did, `None` if it has to be done all over.
+    fn changed(&self, now: &mut Moment, exactly: bool) -> Changed {
         let known = self.known.as_ref()?;
         // The sky turns the other way then, and with it all light.
         let turned = if exactly { 0.1f64 } else { 2.0 };
+        let mut other_sky = false;
         if known.base.rotation.angle_between(now.base.rotation) > turned.to_radians()
             || known.base.position.distance(now.base.position) > if exactly { 0.02 } else { 0.5 }
         {
-            return None;
+            // What stands in the world turns the other way too, close by.
+            if self.parts.iter().any(|part| !part.own) {
+                return None;
+            }
+            other_sky = true;
         }
         let mut boxes = Vec::new();
         for ((part, before), now) in self.parts.iter().zip(&known.parts).zip(&mut now.parts) {
@@ -217,7 +222,7 @@ impl Home {
                 boxes.extend(before.iter().chain(now.iter()).map(|at| around(&part.triangles, *at)));
             }
         }
-        Some(boxes)
+        Some((boxes, other_sky))
     }
 
     fn work(
@@ -243,16 +248,17 @@ impl Home {
                 sun: sky.sun.map(|(way, light)| (base.inverse() * way, light)),
                 settings: Settings::default(),
             };
-            let mut lit = solver.solve(&asked, changed.as_deref());
+            let (boxes, other_sky) = changed.unzip();
+            let mut lit = solver.solve(&asked, boxes.as_deref(), other_sky.unwrap_or(false));
             for _ in 1..times {
-                lit = solver.solve(&asked, Some(&[]));
+                lit = solver.solve(&asked, Some(&[]), false);
             }
             Work { solver, lit }
         }
     }
 }
 
-type Changed = Option<Vec<(Vec3, Vec3)>>;
+type Changed = Option<(Vec<(Vec3, Vec3)>, bool)>;
 
 fn brighten(
     mut commands: Commands,
@@ -282,7 +288,8 @@ fn brighten(
         let Some(mut now) = home.now(&frame.0) else { continue };
         if home.task.is_none() {
             let changed = home.changed(&mut now, wait);
-            let moved = changed.as_ref().is_none_or(|boxes| !boxes.is_empty());
+            let turned = changed.as_ref().is_none_or(|(_, other_sky)| *other_sky);
+            let moved = changed.as_ref().is_none_or(|(boxes, other_sky)| *other_sky || !boxes.is_empty());
             home.rest = if moved { BOUNCES } else { home.rest };
             if home.rest > 0 {
                 let solver = home.solver.take();
@@ -298,7 +305,9 @@ fn brighten(
                 }
                 if moved {
                     home.began.get_or_insert((Instant::now(), None));
-                    home.known = Some(now.clone());
+                    // Small turns add up until they count.
+                    let base = home.known.as_ref().filter(|_| !turned).map_or(now.base, |known| known.base);
+                    home.known = Some(Moment { base, ..now.clone() });
                 }
             }
         }

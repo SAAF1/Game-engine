@@ -50,6 +50,10 @@ pub struct SkyChoice {
     /// How much drifting mist hangs over the land from some metres up, from 0 to 1. The lowest quality leaves it out.
     #[serde(default)]
     pub mist: f32,
+    /// Metres of air near the camera after which dust and salt in it have sent on two thirds of the sunlight: it shows
+    /// as beams between sails and through windows then. 0 leaves them out, 300 is a dusty room, 2000 a clear evening.
+    #[serde(default)]
+    pub beams_m: f32,
     /// How many small clouds hang low over the horizon, in front of the scanned sky, from 0 to 1. The lowest quality leaves
     /// them out.
     #[serde(default)]
@@ -273,6 +277,9 @@ impl LookFile {
             }
             within("haze_band", choice.haze_band, 0.5, 30.0)?;
             within("mist", choice.mist, 0.0, 1.0)?;
+            if choice.beams_m != 0.0 {
+                within("beams_m", choice.beams_m, 20.0, 100_000.0)?;
+            }
             within("low_clouds", choice.low_clouds, 0.0, 1.0)?;
             within("rain", choice.rain, 0.0, 1.0)?;
             within("wetness", choice.wetness, 0.0, 1.0)?;

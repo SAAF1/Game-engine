@@ -12,8 +12,9 @@ use std::collections::HashMap;
 /// Which way each of a point's six numbers looks.
 pub const FACES: [Vec3; 6] = [Vec3::X, Vec3::NEG_X, Vec3::Y, Vec3::NEG_Y, Vec3::Z, Vec3::NEG_Z];
 
-/// Metres off a surface at which its room is looked up, so that it is always on the right side of it.
-pub const OFF: f32 = 0.08;
+/// Metres off a surface at which its room is looked up, so that it is always on the right side of it. More than half a fine
+/// box and the few centimetres that a thing may be drawn thinner than it is.
+pub const OFF: f32 = 0.12;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
@@ -153,7 +154,7 @@ struct Point {
 
 /// All at once.
 pub fn light(asked: &Asked) -> Lit {
-    Solver::new(asked.low, asked.high, asked.settings).solve(asked, None)
+    Solver::new(asked.low, asked.high, asked.settings).solve(asked, None, false)
 }
 
 impl Solver {
@@ -162,10 +163,11 @@ impl Solver {
     }
 
     /// `changed` are boxes around everything that has moved, come or gone since the last time, where it was and where it
-    /// is. Without them, or if the sky or the sun is another, everything is done again.
+    /// is. Without them everything is done again. `other_sky` says that the sky and the sun are others, or turned: a ship
+    /// that rolls. Then every ray still ends where it did, and only what shines there is asked again.
     ///
     /// After a change light goes one bounce further with each call, so a few more calls with nothing changed get closer.
-    pub fn solve(&mut self, asked: &Asked, changed: Option<&[(Vec3, Vec3)]>) -> Lit {
+    pub fn solve(&mut self, asked: &Asked, changed: Option<&[(Vec3, Vec3)]>, other_sky: bool) -> Lit {
         let Settings { spacing, coarse, fine, rays, bounces } = self.settings;
         let (low, high) = (self.low, self.high);
         let bvh = Bvh::new(asked.triangles);
@@ -214,7 +216,13 @@ impl Solver {
                     let touches = |(low, high): &(Vec3, Vec3)| {
                         crosses(from, ray.along, reach, *low, *high) || lit && crosses(ray.at, sun, FAR, *low, *high)
                     };
-                    if changed.iter().any(touches) { look(asked, &bvh, from, ray.along) } else { *ray }
+                    if changed.iter().any(touches) {
+                        look(asked, &bvh, from, ray.along)
+                    } else if other_sky {
+                        Seen { glow: glow(asked, &bvh, ray), ..*ray }
+                    } else {
+                        *ray
+                    }
                 };
                 return point.seen.iter().map(again).collect();
             }
@@ -284,14 +292,21 @@ fn look(asked: &Asked, bvh: &Bvh, from: Vec3, along: Vec3) -> Seen {
     let triangle = &asked.triangles[hit.triangle as usize];
     let normal = triangle.cross().normalize_or_zero();
     let normal = if normal.dot(along) > 0.0 { -normal } else { normal };
-    let at = from + along * hit.distance;
-    let glow = match asked.sun {
-        Some((way, sun)) if normal.dot(way) > 0.0 && !bvh.blocked(at + normal * 1e-3, way, FAR) => {
-            triangle.color * sun * normal.dot(way)
+    let seen = Seen { along, glow: Vec3::ZERO, color: triangle.color, at: from + along * hit.distance, normal };
+    Seen { glow: glow(asked, bvh, &seen), ..seen }
+}
+
+/// What the sky or the sun makes of the end of a ray.
+fn glow(asked: &Asked, bvh: &Bvh, seen: &Seen) -> Vec3 {
+    if seen.color == Vec3::ZERO {
+        return (asked.sky)(seen.along);
+    }
+    match asked.sun {
+        Some((way, sun)) if seen.normal.dot(way) > 0.0 && !bvh.blocked(seen.at + seen.normal * 1e-3, way, FAR) => {
+            seen.color * sun * seen.normal.dot(way)
         }
         _ => Vec3::ZERO,
-    };
-    Seen { along, glow, color: triangle.color, at, normal }
+    }
 }
 
 type Before<'a, T> = Option<(T, &'a [(Vec3, Vec3)])>;

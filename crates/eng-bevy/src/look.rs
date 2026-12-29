@@ -86,6 +86,8 @@ pub struct Without {
     pub dry_corners: bool,
     /// Leaving haze out where there is too little of it to see.
     pub sparing_haze: bool,
+    /// Sunbeams in the air near the camera.
+    pub beams: bool,
     /// Sharpness, dark corners and grain.
     pub finish: bool,
 }

@@ -65,6 +65,15 @@ Each step stands alone. If bounce fails, the darkness stays. Eyes adapt **within
 
 **Not now:** hundreds of lamps with shadows each, mirrors that show the room, light bent by glass or water, a grid for whole landscapes. All can be added to the same grid later.
 
+## Outdoors, from Gemini's review (PR #145)
+| Idea | Where it stands |
+|---|---|
+| **Shadows of clouds** drifting over sea and ships | **Taken,** after the light that bounces off sails. They have to darken the sun for everything at once: sea, ships, haze and beams |
+| Small shadows right where things touch, outdoors | **To try.** Bevy has them (`ContactShadows`), we don't use them |
+| One description of sky, sun, haze and exposure | Built for each hour (`SkyChoice`). **Missing:** going smoothly from one to the next |
+| Light from the sea onto the hull | Partly built: the cooked skies have a sea below the horizon (`tools/sky-cooker`). It doesn't know where the ship shades the water |
+| Shadows seen through a sail, lamps mirrored in the water, smoke lit by a flash | Built |
+
 ## What it may cost
 At most **2 ms of the card's time** in a full battle at 60, and that is not there today: the battle with guns runs at 57, four ships in a storm at 49. So light must pay for itself:
 - It replaces today's light from above, which is worked out twice under a deck: 0.2 to 1 ms.

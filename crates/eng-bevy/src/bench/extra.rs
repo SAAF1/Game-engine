@@ -1274,6 +1274,7 @@ mod tests {
                     one_mirror_ray,
                     dry_corners,
                     sparing_haze,
+                    beams,
                     finish,
                 } = change.without;
                 let switches = [
@@ -1293,6 +1294,7 @@ mod tests {
                     one_mirror_ray,
                     dry_corners,
                     sparing_haze,
+                    beams,
                     finish,
                     change.people.is_some(),
                     change.without_coarsest != first.without_coarsest,

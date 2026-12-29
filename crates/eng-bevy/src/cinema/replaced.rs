@@ -26,12 +26,35 @@ const OURS: [(&str, &str); 6] = [
     (MIRRORS, include_str!("../indoors/mirrors.wesl")),
 ];
 
+/// For trying things out without a build of minutes: `ENG_SHADERS=<folder>` with files named as Bevy names them.
+fn as_written(path: &str, ours: &str) -> String {
+    #[cfg(feature = "dev")]
+    if let Some(folder) = std::env::var_os("ENG_SHADERS")
+        && let Some(name) = Path::new(path).file_name()
+        && let Ok(text) = std::fs::read_to_string(Path::new(&folder).join(name))
+    {
+        return text;
+    }
+    #[cfg(not(feature = "dev"))]
+    let _ = path;
+    ours.to_owned()
+}
+
+/// The same for a shader of ours, right after it was embedded.
+pub(super) fn try_out(app: &App, path: &'static str) {
+    let Some(files) = app.world().get_resource::<EmbeddedAssetRegistry>() else { return };
+    let text = as_written(path, "");
+    if !text.is_empty() {
+        files.insert_asset(PathBuf::from(path), Path::new(path), text.into_bytes());
+    }
+}
+
 /// After Bevy's own plugins. They have begun to load their shaders by then, on other threads. So whichever of theirs was
 /// read before ours lay there is swapped once more when it arrives, before anything is drawn with it.
 pub(super) fn replace(app: &mut App) {
     let Some(files) = app.world().get_resource::<EmbeddedAssetRegistry>() else { return };
     for (path, ours) in OURS {
-        files.insert_asset(PathBuf::from(path), Path::new(path), ours.as_bytes());
+        files.insert_asset(PathBuf::from(path), Path::new(path), as_written(path, ours).into_bytes());
     }
     app.add_systems(PreUpdate, swap_late.after(AssetTrackingSystems));
 }
@@ -41,7 +64,8 @@ fn swap_late(server: Res<AssetServer>, shaders: Option<ResMut<Assets<Shader>>>, 
     for ((path, ours), done) in OURS.into_iter().zip(&mut *done).filter(|(_, done)| !**done) {
         let Some(handle) = server.get_handle::<Shader>(AssetPath::from(format!("embedded://{path}"))) else { continue };
         let Some(shader) = shaders.get(&handle) else { continue };
-        if !matches!(&shader.source, Source::Wesl(text) if text == ours) {
+        let ours = as_written(path, ours);
+        if !matches!(&shader.source, Source::Wesl(text) if *text == ours) {
             let swapped = Shader { shader_defs: shader.shader_defs.clone(), ..Shader::from_wesl(ours, &shader.path) };
             let _ = shaders.insert(&handle, swapped);
         }

@@ -326,7 +326,7 @@ function plainParts(m, plain) {
       const use = below || dark ? 'surface:spar/below' : material, part = m.part(use), s = m.surface(use), main = [0, 1, 2].sort((a, b) => Math.abs(n[0][b]) - Math.abs(n[0][a]))[0];
       // Pictures are laid on from the side a face looks to most, boards along the ship or up a mast.
       const uv = ([x, y, z]) => { const [across, along] = main === 1 ? [x, z] : main === 0 ? [y, z] : [y, x]; return s.grain === 'u' ? [along / s.size, across / s.size] : [across / s.size, along / s.size]; };
-      part.index.push(...three.map((k, q) => { const p = add(P.getElement(k, []), n[q], below ? 0 : -sink); return m.vertex(part, p, n[q], uv(p), [0.5, use.endsWith('/below') ? 0.1 : 0.5]); }));
+      part.index.push(...three.map((k, q) => { const p = add(P.getElement(k, []), n[q], below ? 0 : -sink); return m.vertex(part, p, n[q], uv(p), [0.5, use.endsWith('/below') ? 0.4 : 0.5]); }));
     }
   }
 }

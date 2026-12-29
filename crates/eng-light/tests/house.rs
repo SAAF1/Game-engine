@@ -163,7 +163,7 @@ fn only_what_a_change_reaches_is_done_again() {
     let shut = house(Door::Shut, false);
     let asked = ask(&shut, SUN);
     let mut solver = Solver::new(asked.low, asked.high, asked.settings);
-    let first = solver.solve(&asked, None);
+    let first = solver.solve(&asked, None, false);
     let door = [(Vec3::new(-0.02, 0.0, -0.2), Vec3::new(0.9, 2.0, 0.7))];
     let hole = [(Vec3::new(4.0, 0.0, -0.4), Vec3::new(4.2, 2.6, 0.4))];
     let spots = spots(0.0, 4.0);
@@ -176,16 +176,41 @@ fn only_what_a_change_reaches_is_done_again() {
     ] {
         let asked = ask(&triangles, SUN);
         let start = std::time::Instant::now();
-        let mut lit = solver.solve(&asked, Some(changed));
+        let mut lit = solver.solve(&asked, Some(changed), false);
         println!("{name}: {:?}", start.elapsed());
         let mut long = ask(&triangles, SUN);
         long.settings.bounces = 20;
         let (soon, fresh) = (sum(&lit), sum(&light(&long)));
-        (0..20).for_each(|_| lit = solver.solve(&asked, Some(&[])));
+        (0..20).for_each(|_| lit = solver.solve(&asked, Some(&[]), false));
         let settled = sum(&lit);
         println!("  at once {soon:.1}, a little later {settled:.1}, from scratch {fresh:.1}");
         // What is left of a light that went out keeps bouncing for a while.
         assert!((settled - fresh).abs() <= fresh * 0.05 + 1.0, "{name}");
     }
     assert_eq!(sum(&first), 0.0);
+}
+
+/// A house that rolls like a ship: its walls stay, and the sky and the sun turn around it.
+#[test]
+fn only_the_sky_is_asked_again_when_it_turns() {
+    let triangles = house(Door::Open, false);
+    let asked = ask(&triangles, SUN);
+    let mut solver = Solver::new(asked.low, asked.high, asked.settings);
+    solver.solve(&asked, None, false);
+    let back = Quat::from_rotation_z(15f32.to_radians()).inverse();
+    let turned_sky = move |along: Vec3| sky(back.inverse() * along);
+    let mut asked = ask(&triangles, back * SUN);
+    asked.sky = &turned_sky;
+    let start = std::time::Instant::now();
+    let mut lit = solver.solve(&asked, Some(&[]), true);
+    println!("turned: {:?}", start.elapsed());
+    (0..20).for_each(|_| lit = solver.solve(&asked, Some(&[]), false));
+    asked.settings.bounces = 20;
+    let start = std::time::Instant::now();
+    let fresh = light(&asked);
+    println!("from scratch: {:?}", start.elapsed());
+    for (at, normal) in spots(-4.0, 0.0).into_iter().chain(spots(0.0, 4.0)) {
+        let (a, b) = (bright(lit.at(at, normal)), bright(fresh.at(at, normal)));
+        assert!((a - b).abs() <= b * 0.05 + 1.0, "{at}: {a} and not {b}");
+    }
 }

@@ -5,6 +5,10 @@
 import package::light_probe::{light_probe_iterator_new, light_probe_iterator_next};
 import package::render::mesh_view_bindings::{irradiance_volumes, irradiance_volume, irradiance_volume_sampler, light_probes};
 import package::render::clustered_forward::ClusterableObjectIndexRanges;
+import package::render::mesh_view_bindings::{globals, view};
+import package::render::view_transformations::{depth_ndc_to_view_z, ndc_to_frag_coord, position_world_to_ndc, position_world_to_view};
+@if(DEPTH_PREPASS) import package::render::mesh_view_bindings::depth_prepass_texture;
+import package::render::utils::interleaved_gradient_noise;
 import bevy_render::maths::quat_rotate;
 @if(ENVIRONMENT_MAP) import package::render::mesh_view_bindings::{diffuse_environment_map, diffuse_environment_maps, environment_map_sampler};
 
@@ -47,57 +51,143 @@ fn open_sky(N: vec3<f32>) -> vec3<f32> {
     return vec3(0.0);
 }
 
-/// The light in rooms from the way `N`, times how much of it counts here, and how much that is.
+/// Which light points count at a place, and where to read them.
+struct Spot {
+    which: i32,
+    /// From the world to the rooms, without the scale.
+    turned: mat3x3<f32>,
+    /// Across the six sides, up, and in the first and the second room.
+    at: vec4<f32>,
+    side: f32,
+    /// How much of the second room.
+    share: f32,
+    intensity: f32,
+    /// How much of all this counts. None outside of every volume.
+    weight: f32,
+}
+
 /// The room is that of the air in front of `front`.
+fn spot_at(
+    world_position: vec3<f32>,
+    front: vec3<f32>,
+    clusterable_object_index_ranges: ptr<function, ClusterableObjectIndexRanges>,
+) -> Spot {
+    var spot: Spot;
+    var iterator = light_probe_iterator_new(world_position, true, clusterable_object_index_ranges);
+    let found = light_probe_iterator_next(&iterator);
+    if (found.texture_index < 0) {
+        return spot;
+    }
+    spot.which = found.texture_index;
+    spot.intensity = found.intensity;
+    spot.weight = found.weight;
+    let points = dot_of(spot.which, vec3(0, 0, 0));
+    let labels = dot_of(spot.which, vec3(1, 0, 0));
+    let space = dot_of(spot.which, vec3(2, 0, 0));
+    let scaled = mat3x3<f32>(found.light_from_world[0].xyz, found.light_from_world[1].xyz, found.light_from_world[2].xyz);
+    spot.turned = mat3x3<f32>(scaled[0] * space.xyz, scaled[1] * space.xyz, scaled[2] * space.xyz);
+    // Metres from the low corner, turned along with whatever carries the rooms.
+    let unit = (found.light_from_world * vec4(world_position, 1.0)).xyz + 0.5;
+    let ahead = spot.turned * front;
+
+    let box = clamp((unit * space.xyz + ahead * space.w) / labels.w, vec3(0.0), labels.xyz - 0.001);
+    let belongs = dot_of(spot.which, vec3<i32>(box) + vec3(0, 0, 1));
+    // Three digits of 15: how fast the share changes along x, y and z.
+    let digits = belongs.w + 1687.0;
+    let slope = (vec3(digits % 15.0, floor(digits / 15.0) % 15.0, floor(digits / 225.0)) - 7.0) * (0.25 / 7.0);
+    spot.share = select(0.0, saturate(belongs.z + dot(slope, fract(box) - 0.5)), belongs.x != belongs.y);
+
+    // Half a dot from the edges of each block, or the next block would shine in.
+    let place = clamp(unit, vec3(0.0), vec3(1.0)) * (points.xyz - 1.0) + 0.5;
+    let dots = 1.0 / size_of(spot.which);
+    let first = 1.0 + labels.z + place.z;
+    spot.at = vec4(place.x, place.y, first + belongs.x * points.z, first + belongs.y * points.z) * dots.xyzz;
+    spot.side = points.x * dots.x;
+    return spot;
+}
+
+/// The light from three ways: x, y and z, each from its low side where `low` is one.
+fn from_sides(spot: Spot, low: vec3<f32>) -> mat3x3<f32> {
+    let across = (vec3(0.0, 2.0, 4.0) + low) * spot.side + spot.at.x;
+    var light = mat3x3<f32>(
+        between(spot.which, vec3(across.x, spot.at.yz)),
+        between(spot.which, vec3(across.y, spot.at.yz)),
+        between(spot.which, vec3(across.z, spot.at.yz)),
+    );
+    if (spot.share > 0.0) {
+        light = light * (1.0 - spot.share) + mat3x3<f32>(
+            between(spot.which, vec3(across.x, spot.at.yw)),
+            between(spot.which, vec3(across.y, spot.at.yw)),
+            between(spot.which, vec3(across.z, spot.at.yw)),
+        ) * spot.share;
+    }
+    return light;
+}
+
+/// The light in rooms from the way `N`, times how much of it counts here, and how much that is.
 fn room_light(
     world_position: vec3<f32>,
     front: vec3<f32>,
     N: vec3<f32>,
     clusterable_object_index_ranges: ptr<function, ClusterableObjectIndexRanges>,
 ) -> vec4<f32> {
-    var iterator = light_probe_iterator_new(world_position, true, clusterable_object_index_ranges);
-    let found = light_probe_iterator_next(&iterator);
-    if (found.texture_index < 0) {
+    let spot = spot_at(world_position, front, clusterable_object_index_ranges);
+    if (spot.weight <= 0.0) {
         return vec4(0.0);
     }
-    let which = found.texture_index;
-    let points = dot_of(which, vec3(0, 0, 0));
-    let labels = dot_of(which, vec3(1, 0, 0));
-    let space = dot_of(which, vec3(2, 0, 0));
-    let turned = mat3x3<f32>(found.light_from_world[0].xyz, found.light_from_world[1].xyz, found.light_from_world[2].xyz);
-    // Metres from the low corner, turned along with whatever carries the rooms.
-    let unit = (found.light_from_world * vec4(world_position, 1.0)).xyz + 0.5;
-    let ahead = (turned * front) * space.xyz;
-    let toward = (turned * N) * space.xyz;
+    let toward = spot.turned * N;
+    let light = from_sides(spot, select(vec3(0.0), vec3(1.0), toward < vec3(0.0))) * (toward * toward);
+    return vec4(light * spot.intensity, 1.0) * spot.weight;
+}
 
-    let box = clamp((unit * space.xyz + ahead * space.w) / labels.w, vec3(0.0), labels.xyz - 0.001);
-    let belongs = dot_of(which, vec3<i32>(box) + vec3(0, 0, 1));
-    // Three digits of 15: how fast the share changes along x, y and z.
-    let digits = belongs.w + 1687.0;
-    let slope = (vec3(digits % 15.0, floor(digits / 15.0) % 15.0, floor(digits / 225.0)) - 7.0) * (0.25 / 7.0);
-    let share = saturate(belongs.z + dot(slope, fract(box) - 0.5));
+/// Metres that small things throw a soft shadow, away from where most of the room's light comes from.
+const SOFT_REACH: f32 = 2.0;
+/// Metres that things are taken to go on behind what the picture shows of them.
+const SOFT_DEPTH: f32 = 0.5;
+/// How wide a window is as seen from the middle of a room: the tangent of half of it.
+const SOFT_WIDTH: f32 = 0.35;
+const SOFT_WAYS: u32 = 3;
+const SOFT_STEPS: u32 = 6;
 
-    // Half a dot from the edges of each block, or the next block would shine in.
-    let place = clamp(unit, vec3(0.0), vec3(1.0)) * (points.xyz - 1.0) + 0.5;
-    let dots = 1.0 / size_of(which);
-    let face = vec3(0.0, 2.0, 4.0) + select(vec3(0.0), vec3(1.0), toward < vec3(0.0));
-    let across = (face * points.x + place.x) * dots.x;
-    let up = place.y * dots.y;
-    let squares = toward * toward;
-    let first = 1.0 + labels.z + place.z;
-
-    let a = (first + belongs.x * points.z) * dots.z;
-    var light = between(which, vec3(across.x, up, a)) * squares.x
-        + between(which, vec3(across.y, up, a)) * squares.y
-        + between(which, vec3(across.z, up, a)) * squares.z;
-    if (belongs.x != belongs.y && share > 0.0) {
-        let b = (first + belongs.y * points.z) * dots.z;
-        let other = between(which, vec3(across.x, up, b)) * squares.x
-            + between(which, vec3(across.y, up, b)) * squares.y
-            + between(which, vec3(across.z, up, b)) * squares.z;
-        light = mix(light, other, share);
+/// How much of the light from `way` something close by takes, as far as the picture shows it. The light points stand too
+/// far apart to know about chairs, balls and feet. Another few ways in each picture, which smoothing adds up.
+fn taken_close_by(world_position: vec3<f32>, N: vec3<f32>, way: vec3<f32>) -> f32 {
+    @if(DEPTH_PREPASS) {
+        let from_camera = -position_world_to_view(world_position).z;
+        // Clear of the surface itself, whose depth is known to a dot.
+        let start = world_position + N * (0.004 + 0.004 * from_camera);
+        let here = ndc_to_frag_coord(position_world_to_ndc(world_position).xy);
+        let chance = interleaved_gradient_noise(floor(here), globals.frame_count);
+        let other = interleaved_gradient_noise(floor(here) + vec2(37.0, 17.0), globals.frame_count);
+        let side = normalize(select(cross(way, vec3(0.0, 1.0, 0.0)), cross(way, vec3(1.0, 0.0, 0.0)), abs(way.y) > 0.9));
+        let above = cross(side, way);
+        let size = vec2<i32>(view.viewport.zw);
+        var taken = 0.0;
+        for (var i = 0u; i < SOFT_WAYS; i += 1u) {
+            let angle = 6.2831853 * (chance + f32(i) / f32(SOFT_WAYS));
+            let out = SOFT_WIDTH * sqrt((f32(i) + other) / f32(SOFT_WAYS));
+            let along = normalize(way + (side * cos(angle) + above * sin(angle)) * out);
+            if (dot(along, N) <= 0.0) {
+                continue;
+            }
+            for (var k = 0u; k < SOFT_STEPS; k += 1u) {
+                let far = (f32(k) + fract(other + f32(i) * 0.618)) / f32(SOFT_STEPS);
+                let ndc = position_world_to_ndc(start + along * (SOFT_REACH * far * far));
+                let dot = vec2<i32>(ndc_to_frag_coord(ndc.xy));
+                if (any(dot < vec2(0)) || any(dot >= size) || ndc.z <= 0.0) {
+                    break;
+                }
+                let behind = depth_ndc_to_view_z(textureLoad(depth_prepass_texture, dot + vec2<i32>(view.viewport.xy), 0)) - depth_ndc_to_view_z(ndc.z);
+                if (behind > 0.0 && behind < SOFT_DEPTH) {
+                    taken += 1.0 - far * far * far * far;
+                    break;
+                }
+            }
+        }
+        return taken / f32(SOFT_WAYS);
     }
-    return vec4(light * found.intensity, 1.0) * found.weight;
+    @if(!DEPTH_PREPASS)
+    return 0.0;
 }
 
 fn irradiance_volume_light(
@@ -105,11 +195,22 @@ fn irradiance_volume_light(
     N: vec3<f32>,
     clusterable_object_index_ranges: ptr<function, ClusterableObjectIndexRanges>,
 ) -> vec3<f32> {
-    let room = room_light(world_position, N, N, clusterable_object_index_ranges);
-    if (room.w >= 1.0) {
-        return room.rgb;
+    let spot = spot_at(world_position, N, clusterable_object_index_ranges);
+    if (spot.weight <= 0.0) {
+        return open_sky(N);
     }
-    return room.rgb + open_sky(N) * (1.0 - room.w);
+    let toward = spot.turned * N;
+    let low = select(vec3(0.0), vec3(1.0), toward < vec3(0.0));
+    let near = from_sides(spot, low);
+    var light = near * (toward * toward);
+    // What one side gets more than the other comes from somewhere: a window, a door. The rest comes from all around.
+    let more = near - from_sides(spot, 1.0 - low);
+    let aimed = clamp(more * abs(toward), vec3(0.0), light);
+    let aim = (vec3(0.2126, 0.7152, 0.0722) * more) * (1.0 - 2.0 * low);
+    if (aimed.g > 0.02 * light.g) {
+        light -= aimed * taken_close_by(world_position, N, normalize(aim * spot.turned));
+    }
+    return mix(open_sky(N), light * spot.intensity, spot.weight);
 }
 
 /// What is mirrored where the picture of the sky says `sky`. Little light from that way means that walls are there and not

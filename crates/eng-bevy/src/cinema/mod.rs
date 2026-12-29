@@ -1,6 +1,7 @@
 //! The new look: a scanned sky that lights the scene and is mirrored in the sea, smoothing over several frames,
 //! and a camera with film in it. All of it comes from a text file and does nothing until [`Cinema`] is inserted.
 
+mod beams;
 mod drips;
 mod file;
 mod finish;
@@ -16,6 +17,7 @@ mod roofs;
 #[cfg(test)]
 mod tests;
 
+pub use beams::Beams;
 pub use file::*;
 pub use finish::Finish;
 pub use flats::{Flat, Flats};
@@ -140,6 +142,7 @@ impl Plugin for CinemaPlugin {
         app.add_plugins((
             finish::FinishPlugin,
             haze::HazePlugin,
+            beams::BeamsPlugin,
             join::JoinPlugin,
             most_dots::MostDotsPlugin,
             last::LastPlugin,
@@ -505,6 +508,9 @@ fn dress_cameras(
                 low_clouds: if look.quality == crate::look::Quality::Low { 0.0 } else { choice.low_clouds },
                 everywhere: without.sparing_haze,
             });
+        }
+        if choice.beams_m > 0.0 && scan.sun.is_some() && !without.beams && look.quality != crate::look::Quality::Low {
+            camera.insert(Beams { clear: choice.beams_m, uneven: 0.6 });
         }
         let (sunlight, sun) = match scan.sun {
             Some(sun) => (light_direction(look.light, choice), sun.lux * sun.color),
