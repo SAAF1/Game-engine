@@ -877,3 +877,54 @@ Not reachable from our shaders today: a promise to the chip that written depth o
 - What each part costs in "Everything, Max". Apple's chips only let us time whole passes, and timing makes them wait for each other.
 - Whether `bevy_metalfx` 0.5.0 runs with our mirror, water and an M1 Pro. An [earlier review](../collab/messages/2026-12-25-gemini-brig-lookdev-and-review.md) says that it is made for Bevy 0.20.
 - What `view_grid` costs on a Mac: up to 1.4 million points × 112 waves, twice per picture.
+
+## From the list of 500 ideas (PR #155)
+All 500 index rows and about 35 full entries were read and checked against the code, by reading only. **Every gain here is a guess**, in ms of the graphics card unless it says otherwise. E-numbers are those of the PR. Paths are inside `crates/eng-bevy/src/` unless they start with a crate.
+
+**What to expect:** together perhaps 4–10 of the 37.5 ms below deck. That is not 60 pictures a second. Without rooms, lamps, beams, fog, cloud shadows and rain, below deck still takes 17.5 ms and the deck at night 18.2 ([job 101](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/101-closed-walls)), so the plain picture must get cheaper too.
+
+### Small bugs first
+| What | Where | Gain |
+|---|---|---|
+| **Fixed, not timed yet:** overcast kept detail levels for shadow maps that aren't drawn (E251) | `models.rs:411` | 0.5–2 of the processor in the huge battle |
+| **Fixed, not timed yet:** dust was searched for behind the wall (E228) | `cinema/beams.wesl:193-208` | 0.3–1 below deck |
+| `Foley::listen` compares everybody with everybody (E458) | `crates/eng-audio/src/foley.rs:124-127` | None today; fix before crowds make sounds |
+| `Low` draws 100% of the pixels, `Medium` 44% (E351) | `cinema/mod.rs:535` | None at the best quality |
+
+### Then build, in this order
+1. **Ask for a lamp's shadow only where its light can arrive** (near E078): within its reach, on surfaces that face it. **Built, not timed yet.** Then try 4 reads, not 8. `cinema/shadows.wesl`, ~10 lines. **1–3.** Check sails and skin.
+2. **Draw lamps' shadow maps less** (E079): redraw only if something near moved, and leave out other closed rooms. `lamps/turns.rs`, up to 200 lines. **1.5–3.** Time sides of 1024 (now), 512 and 256 first.
+3. **Shade of clouds once per pixel in the sea too** (part of E107). `cloud_shade` keeps its last answer already; the sea asks at several places. `water/water.wesl`, ~15 lines, same picture. **Under 0.5.**
+4. **Dust as small drawn specks** (E222), only if beams still cost over 2 ms after the bug fix. ~200 lines. **0.5–2.** Time beams without dust first.
+5. **Ask for room light less often** (E004, E056). `cinema/box_fill.wesl:53`, `indoors/volume.wesl`, 30–80 lines. **1–2.** Can bring leaks back: check a closed room, a doorway and a hatch. Fix the test first (below).
+6. **Log each step of the battle:** men, hulls, loose water, Jolt, how many are awake. ~40 lines. Decides 7, 8 and 10.
+7. **Cheaper footing for walking men** (E402). `crates/eng-physics/src/character.rs`, ~60 lines. **10–20% of the men's time.**
+8. **Walking men on several cores** (E406, E416). `crates/eng-physics/src/world.rs`, 300+ lines and a change to our copy of `oxijolt`, so ask first. **The men's part 2–3 times faster.** Runs must stay repeatable.
+9. **Release settings** (E455): thin LTO, one codegen unit. 3 lines. **2–8% of the processor.**
+10. **Loose water beside Jolt, not after it** (E405). `crates/eng-sim/src/sim.rs`, ~80 lines. **1–2 a step.** Recorded runs change once.
+
+**Second round, asked of the author:** stored poses for far men (E301; people cost 12 ms of the frame with 3,200 men, job 87), far men stepped less often (E303), leaving out what thick smoke hides (E202), one way to shade smoke (E203), rain before enlarging (E001), the sea grid's sum in a wide view (E101), overcast roofs (E256).
+
+### Refused
+- **MetalFX (E355):** idea 1 above; our own enlarging exists.
+- **New systems for lamp shadows (E068, E092):** large; try 1 and 2 first.
+- **Loose water at a third of the size (E151):** built; saves 0.56 (job 101).
+- **Less in the sun's shadow maps (E077):** built; saves nothing.
+- **The sun's shadow maps in turns (E071):** timed; next to nothing.
+- **Corners at half size (E054):** idea 5 above; later, for below deck.
+- **End steps in one (E365, E368):** tried in jobs 17 and 22, dropped.
+- **One wave sum per column of a hull (E404):** hulls already run side by side; wait for the log.
+- **The sea's own light formula (E103):** changes the look of the sea.
+- **Depth without normals or motion (E353, E354):** the sea, corners and enlarging read them.
+- **Threads kept alive (E468):** small; do it with 8.
+- **Live bounce light with rays (E096, E097):** already refused in the light plan.
+- **Visibility buffer, neural clouds, Koopman (E297, E047, E449):** research projects.
+- **Taking detail away (E206, E385–E387):** against the best quality.
+- **Small sound savings (E481–E500):** hundredths of a millisecond.
+- **Running ahead in a steered game (E451):** it can't take input ahead of time.
+
+### Two of our own measurements mislead (job 101)
+- **"Without light for rooms" below deck, 16.8 ms, is not room light alone.** The switch also stops the eye from opening indoors, and that hides faint lamps and dust. Room light is probably 2–5 there (*guess*). The deck at night is cleaner: 4.99 card, 4.87 frame. **Fixed:** the test's switch now leaves eye, lamps and dust as they are (`IndoorLight::Unlit`).
+- **"Without shadows", 16.1 below and 22.9 on deck, is too high.** The scene gets heavier late in each round, when a broadside throws 39,000 loose pieces of water. Against the line just before it, shadows cost about 10.6 and 10.5. **Fix:** stop before the broadside, or time the same seconds each time.
+
+**Open question:** room light costs about ten times more per pixel on the ship than in [job 97](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/97-room-light)'s small room. Try a coarser grid: the 3D picture is about 33 MB and may not fit the card's cache.
