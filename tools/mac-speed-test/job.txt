@@ -1,7 +1,7 @@
-job 95-room-light
-commit bb980800a17bf7ef434107a18f3232463820b919
-note New: rooms have light of their own. A small house with two rooms, a door, a hole knocked in the wall, and the whole house tilting. Part 1 is what the light costs the card with a room filling the picture. Part 2 is the same in the dark room. Part 3 is a window with its stutters while the door moves, the hole opens and the house tilts; its log also says how long the light took to follow each change. Part 4 is the battle as a check that nothing got slower where there are no rooms.
+job 96-room-light
+commit 1a986248904b3733edab18859c5b4ef0b9c1c443
+note Job 95 again: its first two parts stopped because a scene without a sea had nothing to switch. The light is also worked out on half of the processors now, so that the other half can draw. Parts 1 and 2 are what the light costs the card, in the lit and in the dark room. Part 3 is a window with its stutters while the door moves, the hole opens and the house tilts. Part 4 is the same without light for rooms, to compare the stutters.
 scenarios/dark_room.scenario.ron --camera lit --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test rooms
 scenarios/dark_room.scenario.ron --camera dark --from 10.5 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test rooms
 scenarios/dark_room.scenario.ron --camera dark --quality medium --mirror --size 2560x1440 --seconds 25 --pace
-scenarios/battle_four_ships.scenario.ron --camera deck --quality medium --mirror --size 2560x1440 --seconds 25 --pace
+scenarios/dark_room.scenario.ron --camera dark --quality medium --mirror --size 2560x1440 --seconds 25 --pace --indoor-light off
