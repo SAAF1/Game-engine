@@ -111,7 +111,7 @@ fn homes(data: &SceneData) -> Vec<Home> {
         let color = Color::srgb(r, g, b).to_linear().to_vec3();
         let mut triangles = Vec::new();
         for (mesh, at) in shapes::meshes(shape).0 {
-            let corners = mesh.triangles().ok()?.map(|t| t.vertices.map(|corner| at.transform_point(corner.into())));
+            let corners = mesh.triangles().ok()?.map(|t| t.vertices.map(|corner| at.transform_point(corner)));
             triangles.extend(corners.map(|corners| Triangle { corners, color }));
         }
         Some(Part { name: object.name.clone(), triangles, own })
