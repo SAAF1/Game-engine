@@ -1917,3 +1917,15 @@ What else used more than a quarter of a core while job 94's part 4 (18:03:18 to 
 18:03:42 32.5% MTLCompilerService
 18:03:47 77.6% mediaanalysisd
 mediaanalysisd is macOS looking through photos by itself. It also ran now and then in the other parts, which had no picture over 100 ms.
+
+The owner asks whether working out where the 800 men are has to happen at the same moment as the drawing, since most of it doesn't seem urgent.
+
+Read in the source at 8438bf2c by the Mac's agent, nothing measured anew:
+- It already runs in a thread of its own, up to 6 steps (0.1 s) ahead (eng-bevy/src/ahead.rs). In job 94 part 4 the picture still waited for it, +37 to +65 ms in most of the slowest pictures, so the lead was used up.
+- Everything is worked out at 60 steps a second. In World::step the people are gone through one after another in one thread. Those who rest are skipped cheaply (rest.rs).
+- NOT KNOWN: how much of a step in the huge battle is people, how much hulls, loose water or the rest, and how many people were awake.
+
+Suggestions, in this order:
+1. Have the test write down, per step: people, hulls, loose water, Jolt, and how many people are awake.
+2. Only if people lead: work out those far away or below deck less often, a share of them each step, carried along with their deck in between; or spread them over several cores. Anyone near the player, a ball or a loose thing stays at every step. Both must keep runs repeatable.
+A longer lead would hide short peaks only, and doesn't suit a ship that a player steers, as ahead.rs says.
