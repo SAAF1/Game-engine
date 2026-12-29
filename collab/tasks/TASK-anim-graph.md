@@ -22,3 +22,6 @@ From the simulated motion of a person, decide which movements play, how far alon
 - [ ] Changes never jump: the largest jump of any joint between two steps is measured for every pair of movements
 - [ ] State saves and loads to the same bits; bad files and not-a-number are refused with a reason
 - [ ] Crowd cost: 100 people in at most 0.5 ms on one core, measured
+
+## Vetted clip & QA tooling references
+- See [`docs/references/characters-and-motion.md`](../../docs/references/characters-and-motion.md#1-motion-retargeting-grasping--automated-animation-qa-for-g5-and-m5-crew) — especially **`Neko Animator`** (MIT, headless CLI `bin/neko-animation.mjs`: cross-skeleton `import` retargeting, foot/hand pinning, automated foot-slide/sink/loop `check` & `picture` contact sheets), **`Handcraft`** (MIT rope/climbing/carrying hand grips), **`Kimodo`** (text-to-motion), and **`Mesh2Motion`** (CC0 starter cycles).
