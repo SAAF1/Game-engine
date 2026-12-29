@@ -20,6 +20,8 @@ struct Haze {
     clouds: vec3<f32>,
     boxed: u32,
     drift: Drift,
+    /// Toward lightning, and how strong it is now, from 0 to 1.
+    flash: vec4<f32>,
 }
 
 /// See `haze.rs`.
@@ -39,12 +41,16 @@ struct Drift {
 @group(0) @binding(5) var sharp_sky: texture_cube<f32>;
 @group(0) @binding(6) var box: texture_2d<f32>;
 
+/// As `SKY` in `lightning.rs`.
+const LIT_AIR: f32 = 3.0;
+
 /// Light of the sky 2 degrees above the horizon, in the direction one looks. Lower, the map blends into the sea.
 fn horizon(away: vec3<f32>) -> vec3<f32> {
     var ahead = normalize(vec3(away.x, 0.0, away.z) + vec3(1e-4, 0.0, 0.0));
     ahead = quat_rotate(terms.rotation, normalize(vec3(ahead.x, 0.035, ahead.z)));
     // Cubemaps are left-handed. The second level is smooth enough to hide clouds.
-    return textureSampleLevel(sky, sky_sampler, ahead * vec3(1.0, 1.0, -1.0), 1.0).rgb * terms.air.tint * terms.nits * view.exposure;
+    return textureSampleLevel(sky, sky_sampler, ahead * vec3(1.0, 1.0, -1.0), 1.0).rgb * terms.air.tint * terms.nits * view.exposure
+        * (1.0 + LIT_AIR * terms.flash.w);
 }
 
 /// What the scanned sky shows in a direction once its clouds have drifted `by` heights. On a flat layer of clouds that is a
@@ -286,10 +292,26 @@ fn through_far_fog(in: FullscreenVertexOutput, distance_code: f32) -> f32 {
     return exp(-thick * length(one));
 }
 
+/// The light that a strike adds to the sky, 1 being white paper in the sun. Clouds light up from inside, mostly right before
+/// it. A scanned sky doesn't say how thick they are, but their shapes are in how bright it is beside its surroundings.
+fn lit_by_strike(away: vec3<f32>) -> vec3<f32> {
+    let aside = acos(clamp(dot(away, terms.flash.xyz), -1.0, 1.0));
+    let near = 0.4 * exp(-aside * aside / 0.03) + 0.2 * exp(-aside * aside / 0.3) + 0.03;
+    let weights = vec3(0.2126, 0.7152, 0.0722);
+    let way = quat_rotate(terms.rotation, away) * vec3(1.0, 1.0, -1.0);
+    let around = dot(textureSampleLevel(sky, sky_sampler, way, 3.0).rgb, weights);
+    let here = dot(textureSampleLevel(sharp_sky, sky_sampler, way, 0.0).rgb, weights);
+    return vec3(0.78, 0.87, 1.0) * (near * terms.flash.w * clamp(here / max(around, 1e-9), 0.35, 1.8));
+}
+
 /// Laid over the picture: the light of haze and fog, and how much they hide.
 @fragment
 fn haze(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let distance_code = textureLoad(depth, vec2<i32>(in.position.xy), 0);
+    var strike = vec3(0.0);
+    if terms.flash.w > 0.0 && distance_code == 0.0 {
+        strike = lit_by_strike(normalize(from_eye(spot(in.uv), 0.001)));
+    }
     let far = by_distance(in, distance_code);
     var light = vec4(far.rgb * max(far.a, 0.0), max(far.a, 0.0));
     if terms.boxed == 1u {
@@ -299,12 +321,12 @@ fn haze(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             light = mix(vec4(horizon(away), 1.0), light, through);
         }
         let fog = in_fog(in, distance_code);
-        return vec4(fog.rgb + light.rgb * (1.0 - fog.a), 1.0 - (1.0 - fog.a) * (1.0 - light.a));
+        return vec4(fog.rgb + (light.rgb + strike) * (1.0 - fog.a), 1.0 - (1.0 - fog.a) * (1.0 - light.a));
     }
-    if far.a < 0.0 {
+    if far.a < 0.0 && terms.flash.w == 0.0 {
         discard;
     }
-    return light;
+    return vec4(light.rgb + strike, light.a);
 }
 
 /// The color of the haze and how much of it there is. Less than none where nothing needs to be drawn.

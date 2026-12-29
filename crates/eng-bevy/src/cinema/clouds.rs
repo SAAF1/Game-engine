@@ -47,7 +47,7 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(Update, drift_clouds.in_set(SceneSet::Draw).run_if(resource_exists::<Cinema>));
 }
 
-fn drift_clouds(
+pub(super) fn drift_clouds(
     (cinema, look): (Res<Cinema>, Res<Look>),
     (frame, origin): (Option<Res<CurrentFrame>>, Option<Res<Origin>>),
     data: Option<Res<SceneData>>,

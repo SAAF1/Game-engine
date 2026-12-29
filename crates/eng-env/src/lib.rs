@@ -5,12 +5,14 @@ mod climate;
 mod clouds;
 mod fog;
 mod gusts;
+mod lightning;
 mod noise;
 mod wind;
 
 pub use climate::{Changes, Climate, Conditions, PRESETS, Surface};
 pub use clouds::{Clouds, REPEAT};
 pub use fog::Fog;
+pub use lightning::{Channel, LASTS, Storm, Strike};
 
 use eng_core::DVec3;
 use gusts::{Gusts, Table};

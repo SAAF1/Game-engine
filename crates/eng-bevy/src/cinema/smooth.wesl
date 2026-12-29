@@ -1,5 +1,5 @@
 // Bevy 0.20.1's own `taa.wesl` (MIT or Apache-2.0), put in its place by `replaced.rs`. Changed: water may ask for
-// less history, see `RESTLESS`, and broken numbers are left out. Bevy's pipeline stays as it is.
+// less history, see `RESTLESS`, and broken and negative numbers are left out. Bevy's pipeline stays as it is.
 
 // References:
 // https://www.elopezr.com/temporal-aa-and-the-quest-for-the-holy-trail
@@ -46,7 +46,8 @@ fn broken(color: vec4<f32>) -> bool {
 
 fn rcp(x: f32) -> f32 { return 1.0 / x; }
 fn max3(x: vec3<f32>) -> f32 { return max(x.r, max(x.g, x.b)); }
-fn tonemap(color: vec3<f32>) -> vec3<f32> { return color * rcp(max3(color) + 1.0); }
+// Less than no light, which rounding can give, would come back as a white spark.
+fn tonemap(color: vec3<f32>) -> vec3<f32> { return max(color, vec3(0.0)) * rcp(max(max3(color), 0.0) + 1.0); }
 fn reverse_tonemap(color: vec3<f32>) -> vec3<f32> { return color * rcp(max(1.0 - max3(color), 1e-3)); }
 
 // The following 3 functions are from Playdead (MIT-licensed)

@@ -151,7 +151,7 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// Banks go with the wind near the ground. One around the camera takes sunlight from everything there.
-fn drift(
+pub(super) fn drift(
     (cinema, look): (Res<Cinema>, Res<Look>),
     (frame, eye): (Option<Res<CurrentFrame>>, Option<Res<Eye>>),
     breeze: Res<Breeze>,

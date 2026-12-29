@@ -3213,7 +3213,8 @@ fn fragment(seen: Varyings, @builtin(front_facing) facing_us: bool) -> Picture {
         light = vec4(max(light.rgb + spread * beside_hull, vec3(0.0)), light.a);
     }
     // Water casts no shadow, but neither sun nor sky shines into the hollow under a falling sheet.
-    light = vec4(light.rgb * (1.0 - 0.75 * fall.hollow), light.a);
+    // On steep edges the sum can come out below zero, and the smoothing over frames would turn that into a spark.
+    light = vec4(max(light.rgb, vec3(0.0)) * (1.0 - 0.75 * fall.hollow), light.a);
     if hides >= 0.995 {
         picture.color = main_pass_post_lighting_processing(pbr, light);
         // See `specialize` in `mod.rs`. With a shore, blending adds this up.

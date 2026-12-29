@@ -10,6 +10,7 @@ use super::{
     clouds::{Breeze, CloudsNow, FASTER},
     fog::{Boxes, FogNow, FogTerms, Foggy},
     gleam::Gleam,
+    lightning::FlashNow,
     replaced,
 };
 use crate::{
@@ -115,6 +116,8 @@ pub struct HazeTerms {
     /// Whether there is a box of air to read, see [`super::fog`].
     boxed: u32,
     drift: Drift,
+    /// Toward lightning, and how strong it is now.
+    flash: Vec4,
 }
 
 /// How far the clouds of a scanned sky have drifted, in heights, along x and z. A picture has nothing to show beyond its own
@@ -227,15 +230,17 @@ fn mist_origin(origin: DVec3, blown: DVec2) -> Vec3 {
     DVec3::new(wrap(origin.x - blown.x), origin.y, wrap(origin.z - blown.y)).as_vec3()
 }
 
+#[allow(clippy::type_complexity)]
 fn extract(
     mut commands: Commands,
     cameras: Extract<Query<(RenderEntity, &Haze, Has<Foggy>)>>,
     now: Extract<Option<Res<CurrentFrame>>>,
     origin: Extract<Option<Res<Origin>>>,
-    clouds: Extract<Option<Res<CloudsNow>>>,
-    breeze: Extract<Option<Res<Breeze>>>,
+    (clouds, breeze): (Extract<Option<Res<CloudsNow>>>, Extract<Option<Res<Breeze>>>),
     fog: Extract<Option<Res<FogNow>>>,
+    flash: Extract<Option<Res<FlashNow>>>,
 ) {
+    let flash = flash.as_ref().map_or(FlashNow::default(), |flash| **flash);
     let clouds = clouds.as_ref().map_or(CloudsNow::default(), |clouds| **clouds).0;
     let now = now.as_ref().map_or(0.0, |now| now.0.time);
     let wind = breeze.as_ref().map_or(Breeze::default(), |breeze| **breeze).0;
@@ -255,6 +260,7 @@ fn extract(
             clouds,
             drift: Drift::new(wind * FASTER, now, haze.sky_height),
             boxed: foggy.into(),
+            flash: flash.towards.extend(flash.much),
         };
         commands.entity(entity).insert((terms, HazeSky(haze.sky.id(), haze.background.id())));
     }

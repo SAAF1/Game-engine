@@ -12,6 +12,7 @@ mod gleam;
 mod haze;
 mod join;
 mod last;
+mod lightning;
 mod most_dots;
 mod rain;
 pub(crate) mod replaced;
@@ -147,6 +148,7 @@ impl Plugin for CinemaPlugin {
             clouds::plugin,
             finish::FinishPlugin,
             fog::plugin,
+            lightning::plugin,
             haze::HazePlugin,
             beams::BeamsPlugin,
             join::JoinPlugin,

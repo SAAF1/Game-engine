@@ -32,6 +32,9 @@ pub struct Painted {
     dust: f32,
     /// Another number, other clouds.
     seed: u32,
+    /// A thick cloud hangs before the sun or the moon, as in a storm. Else none does.
+    #[serde(default)]
+    hides_sun: bool,
 }
 
 /// Kilometres from the middle of the earth to the ground, and to the end of the air.
@@ -372,7 +375,7 @@ impl Painter {
         let (sunlight, beside) = (air.sun_at(there, sun.y), sea * SEA + above * 0.35);
         let shift = Vec2::ZERO;
         let mut painter = Self { like: like.clone(), air, shape, detail, thinnest, shift, sunlight, above, beside };
-        painter.uncover_sun();
+        painter.place_clouds();
         painter
     }
 
@@ -587,15 +590,22 @@ impl Painter {
         seen
     }
 
-    /// Moves the heaped clouds until none hides the sun: a light that shines on everything from behind one looks wrong.
-    fn uncover_sun(&mut self) {
+    /// Moves the heaped clouds until none hides the sun: a light that shines on everything from behind one looks wrong. Or
+    /// until one does, if asked.
+    fn place_clouds(&mut self) {
         let sun = self.air.sun;
         let around = [Vec2::ZERO, Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y]
             .map(|side| (sun + (Vec3::X * side.x + Vec3::X.cross(sun) * side.y) * 1.5f32.to_radians()).normalize());
-        let clear = |painter: &Self| around.iter().all(|way| painter.heaped(*way, 0.5).1 > 0.9);
+        let hides = self.like.hides_sun;
+        let fits = |painter: &Self| {
+            around
+                .iter()
+                .map(|way| painter.heaped(*way, 0.5).1)
+                .all(|left| if hides { left < 0.02 } else { left > 0.9 })
+        };
         let found = (0..400).find(|i| {
             self.shift.x = *i as f32 * 0.25 * self.like.size;
-            clear(self)
+            fits(self)
         });
         if found.is_none() {
             self.shift.x = 0.0;
@@ -651,6 +661,7 @@ mod tests {
             wisps: 0.0,
             dust: 1.0,
             seed: 5,
+            hides_sun: false,
         }
     }
 
@@ -670,12 +681,14 @@ mod tests {
     }
 
     #[test]
-    fn no_cloud_hides_the_sun() {
+    fn no_cloud_hides_the_sun_unless_asked() {
         for degrees in [19.0f32, 63.0] {
             let sun = crate::sun_way(degrees.to_radians());
             let painter = Painter::new(&sky(0.35), sun);
             println!("moved by {}", painter.shift);
             assert!(painter.heaped(sun, 0.5).1 > 0.9);
+            let painter = Painter::new(&Painted { hides_sun: true, ..sky(0.35) }, sun);
+            assert!(painter.heaped(sun, 0.5).1 < 0.02);
         }
     }
 

@@ -9,6 +9,7 @@ use super::{
     LitFromAbove,
     join::{HDR, Joined, NEAREST, Shifting},
     last::{self, Toned},
+    lightning::{FlashNow, SKY},
     roofs::{self, MOST_NEAR, Roofs},
 };
 use crate::{
@@ -359,12 +360,13 @@ fn let_it_fall(
     (eye, origin, frame, in_water): (Res<Eye>, Res<Origin>, Res<CurrentFrame>, Res<EyeInWater>),
     mut jumped: ResMut<Jumped>,
     data: Option<Res<SceneData>>,
-    (mut roofs, wet): (ResMut<Roofs>, Option<Res<HowWet>>),
+    (mut roofs, wet, flash): (ResMut<Roofs>, Option<Res<HowWet>>, Option<Res<FlashNow>>),
     cameras: Query<(Entity, &Rainy, &Camera, Has<Falling>)>,
     (finished, lamps): (Query<(&Joined, &Camera)>, Query<(&PointLight, &GlobalTransform)>),
     mut before: Local<Option<Before>>,
     mut fallen: Local<Option<Fallen>>,
 ) {
+    let flash = flash.map_or(FlashNow::default(), |flash| *flash);
     let time = frame.0.time;
     let speed = eye_speed(&mut before, eye.position, time, std::mem::take(&mut jumped.0));
     let wind = wind(data.as_ref().and_then(|data| data.sea.as_ref()));
@@ -388,6 +390,10 @@ fn let_it_fall(
         }
         let mut terms = terms(*rain, wind, &eye, &fallen, rainy);
         terms.eye_speed = speed;
+        terms.nits *= 1.0 + SKY * flash.much;
+        if flash.lux != Vec3::ZERO {
+            (terms.to_sun, terms.sun) = (flash.towards, flash.lux * (0.3 * (-terms.density * 600.0).exp()));
+        }
         let finished = finished.iter().find(|(joined, _)| joined.scene == camera);
         let full = finished.and_then(|(_, camera)| camera.physical_viewport_size());
         if let Some((full, small)) = full.zip(drawn.physical_viewport_size()) {

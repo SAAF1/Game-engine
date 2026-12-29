@@ -71,6 +71,9 @@ pub struct SkyChoice {
     /// Banks of fog that drift with the wind. The haze above thins out evenly; these have a top, edges and shadows.
     #[serde(default)]
     pub fog: Option<super::fog::FogBanks>,
+    /// Lightning around the camera.
+    #[serde(default)]
+    pub lightning: Option<super::lightning::Thunderstorm>,
     /// How hard it rains at least, see [`super::Rain`]. `--rain` can only add to it.
     #[serde(default, alias = "drizzle")]
     pub rain: f32,
@@ -302,6 +305,12 @@ impl LookFile {
             if choice.beams_m != 0.0 {
                 within("beams_m", choice.beams_m, 20.0, 100_000.0)?;
             }
+            if let Some(storm) = choice.lightning {
+                within("lightning: per_minute", storm.per_minute, 0.0, 60.0)?;
+                within("lightning: nearest_m", storm.nearest_m, 100.0, 20_000.0)?;
+                within("lightning: farthest_m", storm.farthest_m, storm.nearest_m, 30_000.0)?;
+                within("lightning: height_m", storm.height_m, 100.0, 5000.0)?;
+            }
             if let Some(fog) = choice.fog {
                 within("fog: sight_m", fog.sight_m, 5.0, 20_000.0)?;
                 within("fog: height_m", fog.height_m, 1.0, 1000.0)?;
@@ -348,7 +357,8 @@ impl SkyFile {
         if let Some(sun) = self.sun {
             let parts = sun.color.to_array();
             let color = parts.iter().all(|part| (0.0..=20.0).contains(part)) && parts.iter().any(|part| *part > 0.1);
-            if !(color && (0.0..=90.0).contains(&sun.elevation) && (1.0..=200_000.0).contains(&sun.lux)) {
+            // A moon behind thick clouds still gives some hundredths of a lux.
+            if !(color && (0.0..=90.0).contains(&sun.elevation) && (0.01..=200_000.0).contains(&sun.lux)) {
                 return Err(format!("this can't be a sun: {sun:?}"));
             }
         }

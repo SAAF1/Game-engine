@@ -1,0 +1,11 @@
+// Written by `cargo run --release -p sky-cooker`. Change tools/sky-cooker/skies.ron instead.
+(
+    source: "made by tools/sky-cooker",
+    // Lux on flat ground from the sky alone: 0.036. The scan's brightest spot was at 19.4 degrees.
+    sun: Some((elevation: 19.44, lux: 0.25, color: (0.8568, 1.0200, 1.2240))),
+    // cd/m2 for a 1 in the files.
+    nits: 0.01146,
+    background: "storm_night.background.ktx2",
+    reflections: "storm_night.reflections.ktx2",
+    diffuse: "storm_night.diffuse.ktx2",
+)
