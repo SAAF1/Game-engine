@@ -1,6 +1,6 @@
-job 104-half-size
-commit af531f76de90e26c87638155729f3b18fb84643d
-note One build, four parts, the same as in job 103, to compare with it. New: the light of rooms is worked out once at half size before the picture is drawn (the line "light for rooms worked out for each dot" is the old way); no fog is worked out behind walls; dust is drawn as specks; rain no longer blows sideways into the hold. During the lines that leave something out the picture looks wrong on purpose. The pictures "half-size" are the hold and the deck at night: please say whether edges of things in the hold flicker, crawl or have bright or dark seams, compared with "six-sides".
+job 105-calm-flash
+commit 66153d54ff7c48fcb5b0ccd7b4e18f9eebac0f7f
+note One build, four parts, the same as in job 104, to compare with it. New: flashes of guns are held back at night, lamp shadows are read 8 times for each dot instead of 16, faint glows of lamps are skipped, and the bow of the ship is closed. During the lines that leave something out the picture looks wrong on purpose. The pictures "calm-flash" are the hold and the deck at night while six guns fire: please say whether shapes stay visible in every flash, and whether a bright line or dots are left on the far wall of the hold.
 scenarios/air.scenario.ron --camera below --from 8 --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test air
 scenarios/air.scenario.ron --camera deck --light night --from 8 --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test air
 scenarios/air.scenario.ron --camera below --quality medium --mirror --size 2560x1440 --seconds 25 --pace
