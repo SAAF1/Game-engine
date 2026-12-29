@@ -10,4 +10,4 @@ Scanned materials that vary, wear, gather dirt and get wet. The scans and their 
 - **Marks are placed in metres on the model**, so they don't slide, repeat or follow the scan's edges.
 - **`Wetness`** is one number for the whole scene: 0 dry, 1 streaming. `cargo xtask shot … --wet 0.8`.
 
-Not done: wetness for single places (spray at the bow), and moving water drops.
+Not done: wetness for single places (spray at the bow, dry under roofs/decks — see [RaySynapse rain-shelter reference](../../../../docs/references/raysynapse.md)), and moving water drops.
