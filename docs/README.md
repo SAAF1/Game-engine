@@ -8,5 +8,6 @@
 | [`AAA_ENGINE_ENCYCLOPEDIA.md`](./AAA_ENGINE_ENCYCLOPEDIA.md) | Glossary and techniques | Background only. If it disagrees with the blueprint, the blueprint wins |
 | [`LOOKDEV_BRIG_SUBSYSTEMS.md`](./LOOKDEV_BRIG_SUBSYSTEMS.md) | 10 photorealistic look-dev targets on the public brig + effect-to-subsystem mapping | Pictures to aim at. Not a gate or a to-do list; the look plan and specs win |
 | [`LIVE-SCENE.md`](./LIVE-SCENE.md), [`MAC-TEST.md`](./MAC-TEST.md) | What an AI on `@saaf1`'s Mac does to open the ship at sunset, or to test the speed | [First result](./MAC-RESULTS-2026-12-27.md) |
+| [`research/efficiency-500/`](./research/efficiency-500/README.md) | 500 Fresh-Critic-vetted engine efficiency ideas (`E001`–`E500`), roadmaps, cross-domain index, ADR challenges & graveyard | Research catalog grounded in `claude/relaxed-mccarthy-flg182` & Mac Jobs 1–97 |
 
 Keep docs short, in plain English, and link instead of repeating. No scratch notes.

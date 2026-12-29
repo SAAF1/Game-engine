@@ -1,6 +1,6 @@
-# Efficiency Graveyard, Cross-Domain Consolidations & Verified Reserve Bench
+# Efficiency Graveyard (120 Critic-Killed Dead Ends) & Verified Reserve Bench
 
-> **Complete 722-Candidate Accounting:** **`500`** promoted into [`E001`–`E500`](./INDEX.md) · **`120`** rejected by Fresh Critics (Section 1 below) · **`65`** deduplicated/consolidated into single canonical owners (Section 2) · **`37`** verified reserve-bench survivors trimmed to fit 50/domain (Section 3). **Total accounted: `722` / `722` (`100%`).**
+> **Complete 722-Candidate Accounting:** **`500`** promoted into [`E001`–`E500`](./INDEX.md) · **`120`** rejected by Fresh Critics (Section 1 below) · **`65`** consolidated fallback alternatives moved to [`ALTERNATIVE-OPTIONS-AND-COMPETING-GROUPS.md`](./ALTERNATIVE-OPTIONS-AND-COMPETING-GROUPS.md) · **`37`** verified reserve-bench survivors trimmed to fit 50/domain (Section 3). **Total accounted: `722` / `722` (`100%`).**
 >
 > Every rejected idea below was independently checked against live `claude/relaxed-mccarthy-flg182` source, M1 Pro Mac benchmarks (Jobs 1–97), Bevy `=0.20.1` / `wgpu =30.0.2` / Apple7 Metal limits, or direct empirical tests (such as 6×6 covariance SVD on `ahead.webp`/`behind.webp`). For earlier reverted Mac experiments (`ROUND1–26`), also see [`PRIOR-AUDIT-AND-RESCUES.md`](./PRIOR-AUDIT-AND-RESCUES.md).
 
@@ -180,77 +180,9 @@
 
 ---
 
-## 2. Cross-Domain Deduplicated & Consolidated Candidates (65 Merged)
+## 2. Cross-Domain Alternative Approaches (65 Preserved — Moved Out of Graveyard!)
 
-These candidates survived their local domain Critic, but global cross-domain deduplication consolidated them into ONE canonical home (for example, consolidating 7 per-domain `enable f16;` proposals into one engine-wide `f16` + HLSL `V6_2` entry in Domain 08, and unifying shared `roofs.rs`, `scene.rs:205` ASTC, `QuadComm`, STBN, `NormalPrepass`, and `Ahead<S>` owners) so `E001`–`E500` has **zero duplicates** and **zero double-counting**.
-
-| Raw ID | Candidate Title | Canonical Owner / Consolidation Note |
-|---|---|---|
-| `D01-13` | Quantize `roofs.rs` `R32Float` Maps to Filterable `R16Unorm`, Eliminate Per-Frame Inverses/Allocs & Async-Bake | Cross-domain dedup -> folded into `E256` (`D06-05`) (roofs.rs R16 map + CPU cleanup) |
-| `D01-14` | Native `enable f16;` Mixed-Precision Radiance/Transmittance Split Across All Domain 01 Shaders | Cross-domain dedup -> consolidated into `E359` (`D08-12`) (canonical engine-wide enable f16) |
-| `D01-37` | Moment-Based Volumetric Transmittance (`Smolder` MBI, SIGGRAPH 2026) Unifying Cloud, Fog & Shaft Self-Shadowing | Cross-domain dedup -> owned by `E207` (`D05-36`) (SIGGRAPH 2026 Smolder MBOIT) |
-| `D01-47` | Compute-Shader Sub-Pixel Point-Splatting for Far Raindrops, Drizzle Specks & Room Dust Motes | Cross-domain dedup -> consolidated into `E231` (`D05-43`) (unified compute point splatting) |
-| `D01-62` | Lightning-Flash Temporal Post-Masking & Photoreceptor Bleaching Amortization Window | Cross-domain dedup -> overlaps `E227` (`D05-61`) (post-flash visual masking) |
-| `D01-64` | Retinal Eccentricity-Weighted Rain-Streak & Dust-Mote Thinning (Parafoveal vs Peripheral Motion Acuity) | Cross-domain dedup -> overlaps `E229` (`D05-63`)/`E386` (`D08-55`) (retinal eccentricity throttling) |
-| `D02-11` | Deduplicate 4× Redundant `fetch_directional_shadow()` Calls Per Pixel in `water.wesl` | Cross-domain dedup -> owned by `E107` (`D03-08`) (water.wesl 4x shadow dedup) |
-| `D02-12` | Deduplicate 3× Skin & 2× Hair Shadow/Cluster Loops in `skin.wesl`, `shine.wesl` & `common.wesl` | Cross-domain dedup -> owned by `E309` (`D07-01`) & `E310` (`D07-02`) (skin/hair shadow dedup) |
-| `D02-14` | Hardware-Bilinear `R16Float` Roof Map + Single-Pass Overhead Modulator (Killing `surface.wesl` Duplicate GGX Undo) | Cross-domain dedup -> owned by `E256` (`D06-05`) (roofs R16 + surface.wesl from_above) |
-| `D02-19` | Range/Backface Early-Out & `16×16` Screen-Tile Bitmask Culling for `smoke/flashes.wesl` | Cross-domain dedup -> owned by `E219` (`D05-11`) & `E209` (`D05-47`) (smoke/flashes.wesl culling) |
-| `D02-31` | Guided Laplacian Local Exposure Fusion Replacing Global Scalar `open_eyes()` | Cross-domain dedup -> owned by `E392` (`D08-42`) (Local Exposure bilateral pyramid on Bloom) |
-| `D02-53` | Mixed-Precision `f16` (`enable f16;`) Split Across All Domain-02 Lighting, GI, AO & Reflection Shaders | Cross-domain dedup -> consolidated into `E359` (`D08-12`) (canonical engine-wide enable f16) |
-| `D02-56` | Psychophysical Weber-Fechner & Scotopic Contrast-Threshold Shadow/AO/SSR Governor | Cross-domain dedup -> overlaps `E387` (`D08-58`) (Weber-Fechner & scotopic dark fast path) |
-| `D02-69` | Retinal Eccentricity & Angular-Velocity Adaptive Shadow/AO/SSR Sample Throttling | Cross-domain dedup -> overlaps `E386` (`D08-55`) (retinal eccentricity/velocity throttling) |
-| `D03-18` | Mipmapped 1-Tap Storm Mirror Lookup & Single-Matrix Clip Interpolation in `mirrored_ship()` | Cross-domain dedup -> owned by `E059` (`D02-10`) (mipmapped 1-tap mirrored_ship lookup) |
-| `D03-22` | Native `enable f16;` Half-Precision Ocean Shading & Wave-Grid Packing (Guarding `f32` World Phases) | Cross-domain dedup -> consolidated into `E359` (`D08-12`) (canonical engine-wide enable f16) |
-| `D03-26` | Native-1440p Post-Upscale Micro-Glint Injection & Restless-Water Temporal Blend Rescue | Cross-domain dedup -> owned by `E378` (`D08-35`) (native-1440p post-upscale micro-glints) |
-| `D03-53` | Spatiotemporal Blue Noise (STBN) Dithering for Ocean Shadow PCF, Mirror Blur & Foam Edges (`NVIDIA / EA SEED 2022`) | Cross-domain dedup -> owned by `E065` (`D02-39`) (unified STBN shadow/mirror dithering) |
-| `D03-63` | Visual Psychophysics: Peripheral Eccentricity & Retinal-Velocity Ocean Detail Throttling | Cross-domain dedup -> overlaps `E386` (`D08-55`) (retinal eccentricity/velocity throttling) |
-| `D04-27` | Compute-Shader Point Splatting for `≤ 2 px` Droplets (Kill 75% 2×2 Quad Helper-Lane Overdraw Tax) | Cross-domain dedup -> consolidated into `E231` (`D05-43`) (unified compute point splatting) |
-| `D04-45` | QuadComm Stochastic Multi-Layer Sample Reuse (`I3D 2025`, Wronski et al.) in `beads/lit.wesl` | Cross-domain dedup -> owned by `E143` (`D03-51`) (I3D 2025 QuadComm) |
-| `D05-10` | Native `f16` (`enable f16`) Fragment & Lighting ALU in `smoke.wesl` and `flashes.wesl` | Cross-domain dedup -> consolidated into `E359` (`D08-12`) (canonical engine-wide enable f16) |
-| `D06-14` | Enable `LessInShadows` Frustum-Slice & Crumb Culling + Strip Below-Deck Sun Shadow Casters | Cross-domain dedup -> overlaps `E077` (`D02-30`) (LessInShadows; below-deck strip folded into `E077` (`D02-30`)) |
-| `D06-16` | Drop CPU `MAIN_WORLD` Mesh Copies on Non-LOD0 Meshes After GPU Upload | Cross-domain dedup -> owned by `E460` (`D10-27`) (post-setup MAIN_WORLD CPU eviction) |
-| `D06-24` | Two-Tier Base/Hero KTX2 Mip Streaming With NVMe `F_NOCACHE` Residency Governor | Cross-domain dedup -> owned by `E472` (`D10-33`) (NVMe F_NOCACHE mip-tail streamer) |
-| `D06-36` | QuadComm Stochastic Texture Filtering Sample Reuse (`Wronski et al., NVIDIA Research / I3D 2025`) | Cross-domain dedup -> owned by `E143` (`D03-51`) (I3D 2025 QuadComm) |
-| `D06-49` | Position-Only Depth Prepass Removing `NormalPrepass` From `SurfaceMaterial` (`Frostbite` / `SIGGRAPH 2018` Depth-Reconstructed Normals) | Cross-domain dedup -> owned by `E353` (`D08-15`) (pure depth-only prepass) |
-| `D06-53` | Half-Precision `f16` Fragment Math Path in `surface.wesl` (`WWDC20 Apple7` / `Naga 30.0.2 shader-f16`) | Cross-domain dedup -> consolidated into `E359` (`D08-12`) (canonical engine-wide enable f16) |
-| `D06-70` | Analytical Kubelka-Munk Wet-Porosity & Dielectric Thin-Film Model Eliminating Duplicate Hull Wet-Film Passes | Cross-domain dedup -> owned by `E161` (`D04-13`) (fold film.wesl into surface.wesl) |
-| `D07-13` | Drop Permanent `MAIN_WORLD` Character Texture Copies (`load_person` RAM Leak) & Pre-Bake Mips in Cooker | Cross-domain dedup -> owned by `E460` (`D10-27`) (post-setup MAIN_WORLD character texture eviction) |
-| `D07-16` | Native `enable f16;` Half-Precision Arithmetic Across All 8 Character Fragment Shaders | Cross-domain dedup -> consolidated into `E359` (`D08-12`) (canonical engine-wide enable f16) |
-| `D07-33` | Spatiotemporal Blue Noise (STBN) Dithered Hair Cards Replacing Jimenez IGN in `strands.wesl` | Cross-domain dedup -> overlaps `E065` (`D02-39`) (unified STBN mask) |
-| `D07-35` | Inter-Ship Hull OBB & Broadside Smoke-Cloud (`z_opaque`) Occlusion Culling of Crowds | Cross-domain dedup -> owned by `E202` (`D05-21`) (smoke z_opaque occlusion culling) |
-| `D07-47` | `QuadComm` 2×2 Subgroup Stochastic Shading Reuse for Hero Skin Pores, Cloth Weave & Secondary Hair Lobes (I3D 2025) | Cross-domain dedup -> owned by `E143` (`D03-51`) (I3D 2025 QuadComm) |
-| `D07-49` | Texture-Free Parametric Micrograin Woven Fabric BSDF Replacing Per-Garment 2K Cloth Maps (Eurographics 2026) | Cross-domain dedup -> owned by `E294` (`D06-38`) (EG 2026 texture-free woven fabric BSDF) |
-| `D07-54` | Mean-Field Games (MFG) Continuum Fluid-Crowd Solver for 8,000+ Distant Soldiers (`> 20 m` From Players) | Cross-domain dedup -> owned by `E446` (`D09-17`) (Mean-Field continuum crowd density solver) |
-| `D08-02` | Hoist `veil_at()` Out of 3.69M `join.wesl` Pixels & Eliminate Dummy-Lane / Non-Edge `veiled()` Exponentials | Cross-domain dedup -> owned by Domain 01 (`E001`/`E005` rain veil in `join.wesl`) |
-| `D08-06` | Cache Persistent `BindGroup`s, `UniformBuffer`s & `TextureView`s Across `cinema/` Post Passes | Cross-domain dedup -> owned by Domain 10 (``E453` (`D10-34`)` persistent `BindGroup` pool) |
-| `D08-11` | Fix `rain.wesl` `rain_veil` Double 9-Tap Depth Loop (18 Loads) & `uncovered()` 9-Tap Particle Depth Tax | Cross-domain dedup -> owned by Domain 01 (`E008` `cinema/rain.wesl` depth sampling) |
-| `D08-28` | Zero-Copy Persistent UMA Staging Ring Buffer Mitigating `wgpu 30.0.2` Per-Frame Staging Storm (`wgpu#9123`) | Cross-domain dedup -> owned by Domain 10 (``E453` (`D10-34`)` zero-copy UMA staging ring fixing `wgpu#9123`) |
-| `D08-33` | XNU `QOS_CLASS_USER_INTERACTIVE` + macOS `NSActivityLatencyCritical` Pinning Eliminating `mediaanalysisd` Frame Spikes | Cross-domain dedup -> owned by Domain 10 (``E469` (`D10-57`)` Darwin XNU QoS + `NSActivityLatencyCritical`) |
-| `D08-56` | Cannon-Flash & Lightning Crawford Post-Flash Visual Masking (180 ms Peak-Load Budget Harvesting) | Cross-domain dedup -> overlaps Domain 05 (`E227` Stiles-Holladay post-flash visual masking) |
-| `D09-38` | Spectrum-Consistent Lagrangian Wave Particles for Deterministic CPU Wake & Splash Buoyancy | Cross-domain dedup -> owned by Domain 03 (`E138` Spectrum-Consistent Wave Particle-FFT Coupling) |
-| `D09-49` | Unified Scrolling `256×256` Cloud-Shadow & Fog-Bank Field Tile Sharing CPU & GPU Queries | Cross-domain dedup -> owned by Domain 01 (`E003` precomputed periodic cloud-shadow/fog tile) |
-| `D09-51` | Analytical 4 KB Vorticle & Potential-Flow Sail/Hull Wind-Shadow Field | Cross-domain dedup -> owned by Domain 05 (`E242` 4 KB analytical Lamb-Oseen vorticle air deflection) |
-| `D09-55` | Persistent Spin-Then-Park Deterministic Worker Pool (`eng_core::Pool`) Replacing 120×/s `std::thread::scope` | Cross-domain dedup -> owned by Domain 10 (``E468` (`D10-52`)` persistent `eng_core::Pool` worker threadpool) |
-| `D09-59` | 1-Step Input-Synchronized Background Sim Pipeline (`Ahead<S>`) Enabling Live Player Input Off Main Thread | Cross-domain dedup -> owned by Domain 10 (``E451` (`D10-56`)` 1-step live-input `Ahead<S>` pipeline) |
-| `D09-60` | Recycled Zero-Alloc `Frame` Ring & Async `LooseTrail` Worker Decoupling `Ahead<S>` | Cross-domain dedup -> owned by Domain 10 (``E463` (`D10-55`)` zero-alloc recycled `Frame` ring & `Trails`) |
-| `D09-61` | Deterministic Multi-Rate Staggered Crew Clocks (`30/15 Hz`) Beyond Player Interaction Radius | Cross-domain dedup -> owned by Domain 07 (`E303` deterministic multi-rate staggered crowd clocks) |
-| `D09-64` | Apple Silicon P-Core / E-Core QoS Thread Partitioning Protecting `Ahead` Sim & Jolt L2 Residency | Cross-domain dedup -> owned by Domain 10 (``E469` (`D10-57`)` Apple Silicon P-Core / E-Core QoS partitioning) |
-| `D09-66` | Spatial-Database Streaming Quantized `u16` Terrain Tiles Replacing Monolithic 570 MB `HeightGround` | Cross-domain dedup -> owned by Domain 10 (``E461` (`D10-30`)` `u16` `HeightGround` & demand-activated `512×512` terrain tiles) |
-| `D09-70` | Aerospace Phase-Locked Display Clock & Direct-Rate Look Filter Preventing 120 Hz Sim Over-Stepping | Cross-domain dedup -> owned by Domain 10 (``E477` (`D10-68`)` Aerospace Phase-Locked Display Clock PLL) |
-| `D10-25` | Fix `scene.rs:205` Apple Silicon ASTC Bypass & Per-Channel ASTC 5×5/6×6/8×8 Block Sizing | Cross-domain dedup -> owned by Domain 06 (`E252` `scene.rs:205` ASTC bypass + mixed ASTC) |
-| `D10-29` | Eliminate `SeaMeshes` 288 MB Corner Cache & `ViewGrid`/`Kept` 185.5 MB Spyglass Over-Allocation (`~380 MB` VRAM Saved) | Cross-domain dedup -> owned by Domain 03 (`E108`/`E109` `SeaMeshes` & `ViewGrid`/`Kept` VRAM) |
-| `D10-31` | Cook-Time BC7/ASTC 6×6 Smoke Atlases Eliminating 55.9 MB Uncompressed VRAM & First-Broadside Hitch | Cross-domain dedup -> owned by Domain 05 (`E205` cook-time BC7/ASTC 6×6 smoke atlases) |
-| `D10-32` | Split & Tightly Pack `eng-light` 3D GI Textures (`60–110 MB` Y-Padding Fix) & Sparse Hit-Only `Seen` Ray Cache | Cross-domain dedup -> owned by Domain 02 (`E052` `eng-light` 3D GI Y-padding fix) |
-| `D10-36` | Offline Cook-Time Triangle Reordering (`reuse.rs`) & 20 B/28 B Quantized Vertices (`KHR_mesh_quantization`) | Cross-domain dedup -> owned by Domain 06 (`E265`/`E266` 3-stage `meshoptimizer` + 16 B quantized vertices) |
-| `D10-38` | Sparse 8×8×8 Brick-Pooled `pieces::Tank` Eliminating 85% Empty-Air Unified Memory (`760 MB -> 40 MB`) | Cross-domain dedup -> owned by Domain 04 (`E158` sparse Morton brick-pooled `pieces::Tank`) |
-| `D10-39` | Cross-Ship Shared Trim-Sheet `Texture2DArray` Material Library With 0.5 MB Per-Hull Livery Masks | Cross-domain dedup -> owned by Domain 06 (`E257` shared `Texture2DArray` surface library) |
-| `D10-41` | Content-Addressed Pre-Cooked `walls::Reach` Visibility Cache & Time-Sliced Async Entity Spawning | Cross-domain dedup -> owned by Domain 06 (`E255` cook-time pre-baked `walls::Reach` BVH/PVS sidecar) |
-| `D10-53` | Tight Wedge-AABB Half-Plane Culling in `kept.rs::plan` & Shared `SeaTerms` Uniform Eliminating 5× 18 KB Clones | Cross-domain dedup -> owned by Domain 03 (`E111`/`E120` `kept.rs` wedge-AABB & shared `SeaTerms`) |
-| `D10-54` | Coalesced Single-Encoder `beads::move_on`, Gated `stats::count` & Cached/Sorted `mirror.rs` Draw Bind Groups | Cross-domain dedup -> owned by Domain 02 (`E070`), Domain 04 (`E168`) & Domain 10 (``E453` (`D10-34`)`) |
-| `D10-60` | Dual-Rail Asymmetric PID Frame Governor + `StelaCSF` Velocity/Haze Ladder (`ADR-009` Execution) | Cross-domain dedup -> owned by Domain 08 (``E371` (`D08-27`)`/``E364` (`D08-62`)` closed-loop Frame Governor) |
-| `D10-65` | Cook-Time Quadrant-Partitioned Static Per-Material Hull Merging (5× Fewer Ship Draw Calls) | Cross-domain dedup -> owned by Domain 06 (`E253`/`E257` static per-material hull merging) |
-| `D10-66` | Intra-Tick Task-Graph Pipelining Inside `Sim::step` (Overlapping `run_loose` + `LooseTrail` With `physics.step`) | Cross-domain dedup -> owned by Domain 09 (``E405` (`D09-56`)` intra-tick `Sim::step` `run_loose` + `physics.step` overlap) |
+> **Not dead ends!** The **65** Critic-approved ideas that overlapped another domain's primary `E###` owner are **NOT rejected** — they have been promoted into [`ALTERNATIVE-OPTIONS-AND-COMPETING-GROUPS.md`](./ALTERNATIVE-OPTIONS-AND-COMPETING-GROUPS.md) Part 2 alongside their canonical `E###` peers (with full preserved mechanisms and Critic fallback notes), explicitly labeled as **likely duplicative alternative options** so engineers can pivot to Option B or C if Option A hits a snag.
 
 ---
 
