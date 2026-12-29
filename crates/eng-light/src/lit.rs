@@ -7,7 +7,7 @@ use crate::{
     rooms::{Boxes, NONE, Rooms},
 };
 use glam::{IVec3, UVec3, Vec3, Vec4};
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 /// Which way each of a point's six numbers looks.
 pub const FACES: [Vec3; 6] = [Vec3::X, Vec3::NEG_X, Vec3::Y, Vec3::NEG_Y, Vec3::Z, Vec3::NEG_Z];
@@ -55,13 +55,19 @@ pub struct Belongs {
     pub share: f32,
     /// How much the share changes from one side of the box to the other, along x, y and z.
     pub slope: Vec3,
+    /// Inside something solid. Whoever is told that asks again further from the surface.
+    pub wall: bool,
 }
 
 impl Belongs {
     pub fn to(room: u16) -> Self {
-        Self { a: room, b: room, share: 0.0, slope: Vec3::ZERO }
+        Self { a: room, b: room, share: 0.0, slope: Vec3::ZERO, wall: false }
     }
 }
+
+/// Fine boxes further each time, and how often. A thing may be drawn deeper than the shape that stands for it.
+const AGAIN: f32 = 1.5;
+const TIMES: usize = 3;
 
 /// The steepest [`Belongs::slope`] that is kept, and how many steps up to it.
 const STEEPEST: f32 = 0.25;
@@ -77,7 +83,7 @@ pub struct Lit {
     /// Size of the fine boxes, which start at `low` too.
     pub fine: Vec3,
     pub labels: UVec3,
-    pub belongs: Vec<Belongs>,
+    pub belongs: Arc<[Belongs]>,
     /// For each room, each point: what a white matte surface facing each of [`FACES`] glows with.
     pub faces: Vec<[Vec3; 6]>,
 }
@@ -91,7 +97,10 @@ impl Lit {
 
     /// Reads as the shader does. `at` is on the surface.
     pub fn at(&self, at: Vec3, normal: Vec3) -> Vec3 {
-        let Belongs { a, b, share, .. } = self.belongs(at + normal * OFF);
+        let from = |times: usize| self.belongs(at + normal * (OFF + self.fine.x * AGAIN * times as f32));
+        let near = from(0);
+        let found = if near.wall { (1..=TIMES).map(from).find(|found| !found.wall).unwrap_or(near) } else { near };
+        let Belongs { a, b, share, .. } = found;
         let first = self.room(a as usize, at, normal);
         if a == b { first } else { first.lerp(self.room(b as usize, at, normal), share) }
     }
@@ -123,33 +132,38 @@ impl Lit {
     }
 }
 
-/// What a ray found.
+/// What a ray found, as small as can be: there are millions.
 #[derive(Clone, Copy)]
 struct Seen {
-    along: Vec3,
-    /// From the sky, or sunlight on a surface.
-    glow: Vec3,
-    /// Of a surface, or black for the sky.
-    color: Vec3,
-    at: Vec3,
-    normal: Vec3,
+    /// `SKY` for none.
+    triangle: u32,
+    distance: f32,
 }
+
+const SKY: u32 = u32::MAX;
 
 /// Works the light out again and again as things move, and only does again what a change can reach.
 pub struct Solver {
     low: Vec3,
     high: Vec3,
     settings: Settings,
-    rooms: Option<Rooms>,
-    /// For each fine box, the coarse one that says which room it is in.
-    says: Vec<Option<u32>>,
-    /// By the point's place on the lattice and where it really looks from.
-    points: HashMap<(usize, [u32; 3]), Point>,
+    known: Option<Known>,
+}
+
+struct Known {
+    rooms: Rooms,
+    /// For each fine box.
+    says: Vec<Says>,
+    /// Where each point really looks from.
+    places: Vec<Option<Vec3>>,
+    points: Vec<Option<Point>>,
+    lit: Lit,
 }
 
 struct Point {
     seen: Vec<Seen>,
-    faces: [Vec3; 6],
+    /// The light straight from the sky, and of the surfaces that the sun shines on.
+    first: [Vec3; 6],
 }
 
 /// All at once.
@@ -159,35 +173,111 @@ pub fn light(asked: &Asked) -> Lit {
 
 impl Solver {
     pub fn new(low: Vec3, high: Vec3, settings: Settings) -> Self {
-        Self { low, high, settings, rooms: None, says: Vec::new(), points: HashMap::new() }
+        Self { low, high, settings, known: None }
     }
 
     /// `changed` are boxes around everything that has moved, come or gone since the last time, where it was and where it
-    /// is. Without them everything is done again. `other_sky` says that the sky and the sun are others, or turned: a ship
-    /// that rolls. Then every ray still ends where it did, and only what shines there is asked again.
+    /// is. The triangles have to be the same ones in the same order then, those that are gone with all corners in one
+    /// place. Without `changed` everything is done again. `other_sky` says that the sky and the sun are others, or turned:
+    /// a ship that rolls. Then every ray still ends where it did, and only what shines there is asked again.
     ///
     /// After a change light goes one bounce further with each call, so a few more calls with nothing changed get closer.
     pub fn solve(&mut self, asked: &Asked, changed: Option<&[(Vec3, Vec3)]>, other_sky: bool) -> Lit {
-        let Settings { spacing, coarse, fine, rays, bounces } = self.settings;
-        let (low, high) = (self.low, self.high);
+        let Settings { rays, bounces, .. } = self.settings;
         let bvh = Bvh::new(asked.triangles);
-        let size = high - low;
         // A little wider, or rays that end right on a side would be missed.
         let wider = |(low, high): &(Vec3, Vec3)| (*low - 0.01, *high + 0.01);
-        let changed: Option<Vec<_>> =
-            changed.filter(|_| self.rooms.is_some()).map(|all| all.iter().map(wider).collect());
-        let changed = changed.as_deref();
-        let old = changed.and_then(|changed| Some((self.rooms.take()?, changed)));
-        let rooms = Rooms::find(&bvh, Boxes::new(low, high, coarse), old);
+        let before = self.known.take().filter(|_| changed.is_some());
+        let changed: Vec<_> = changed.unwrap_or_default().iter().map(wider).collect();
+        let again = before.is_some();
+        let Known { rooms, says, places, mut points, mut lit } = match before {
+            Some(before) if changed.is_empty() => before,
+            before => self.build(asked, &bvh, before, &changed),
+        };
+        let lattice = lit.points.element_product() as usize;
+        // The same way round every time, so that nothing flickers when walls move.
+        let along = |i: usize, ray: usize| anywhere(point(ray, i % lattice));
+        if !again || !changed.is_empty() || other_sky {
+            let sun = asked.sun.map(|(way, _)| way);
+            points = all(places.len(), |i| {
+                let from = places[i]?;
+                let mut first = [Vec3::ZERO; 6];
+                let touched = |ray: &Seen, along: Vec3| {
+                    let reach = if ray.triangle == SKY { FAR } else { ray.distance };
+                    let at = from + along * reach;
+                    changed.iter().any(|(low, high)| {
+                        crosses(from, along, reach, *low, *high)
+                            || ray.triangle != SKY && sun.is_some_and(|sun| crosses(at, sun, FAR, *low, *high))
+                    })
+                };
+                let look = |ray: usize| {
+                    let along = along(i, ray);
+                    let known = points[i].as_ref().map(|point| point.seen[ray]).filter(|known| !touched(known, along));
+                    let seen = known.unwrap_or_else(|| look(&bvh, from, along));
+                    add(&mut first, along, glow(asked, &bvh, from, along, &seen));
+                    seen
+                };
+                let seen = (0..rays).map(look).collect();
+                Some(Point { seen, first })
+            });
+        }
+        let open = around(&|along| (asked.sky)(along), rays);
+        let (middle, half) = ((self.low + self.high) * 0.5, (self.high - self.low) * 0.5);
+        for _ in 0..if again { 1 } else { bounces } {
+            let before = &lit;
+            // Points on both sides of a sheet count right beside it, and then it would light itself.
+            let aside = before.spacing.max_element();
+            let falls = |at: Vec3, normal: Vec3| {
+                let inside = (at - middle).abs().cmplt(half).all();
+                if inside { before.at(at, normal) } else { cube(&open, normal) }
+            };
+            lit.faces = all(places.len(), |i| {
+                let (Some(from), Some(point)) = (places[i], &points[i]) else { return [Vec3::ZERO; 6] };
+                let mut faces = point.first;
+                for (ray, seen) in point.seen.iter().enumerate().filter(|(_, seen)| seen.triangle != SKY) {
+                    let along = along(i, ray);
+                    let (at, normal) = (from + along * seen.distance, bvh.toward(seen.triangle, along));
+                    let Triangle { color, through, .. } = asked.triangles[seen.triangle as usize];
+                    let light = if through == Vec3::ZERO {
+                        color * falls(at, normal)
+                    } else {
+                        color * falls(at + normal * aside, normal) + through * falls(at - normal * aside, -normal)
+                    };
+                    add(&mut faces, along, light);
+                }
+                faces.map(|face| face * 4.0 / rays as f32)
+            });
+        }
+        self.known = Some(Known { rooms, says, places, points, lit: lit.clone() });
+        lit
+    }
+
+    /// Rooms, and points in them that know what they knew, if they still are where they were.
+    fn build(&self, asked: &Asked, bvh: &Bvh, before: Option<Known>, changed: &[(Vec3, Vec3)]) -> Known {
+        let Settings { spacing, coarse, fine, .. } = self.settings;
+        let (low, high) = (self.low, self.high);
+        let solid: Vec<Triangle> = asked.triangles.iter().filter(|t| t.through == Vec3::ZERO).copied().collect();
+        let walls = if solid.len() < asked.triangles.len() { &Bvh::new(&solid) } else { bvh };
+        let (rooms, says, old) = match before {
+            Some(Known { rooms, says, places, points, lit }) => {
+                (Some((rooms, changed)), Some((says, changed)), Some((places, points, lit)))
+            }
+            None => (None, None, None),
+        };
+        let rooms = Rooms::find(walls, Boxes::new(low, high, coarse), rooms);
+        let size = high - low;
         let points = (size / spacing).ceil().as_uvec3() + 1;
         let labels = Boxes::new(low, high, fine);
-        self.says = who_says(&bvh, &rooms, labels, changed.map(|changed| (std::mem::take(&mut self.says), changed)));
+        let says = who_says(walls, &rooms, labels, says);
         let mixed = rooms.mixed(2);
         let near_mixed = rooms.near_mixed(&mixed);
-        let belongs = all(labels.len(), |i| match self.says[i].map(|says| says as usize) {
-            Some(own) if near_mixed[own] => rooms.finer(&mixed, own, labels.middle(i), fine),
-            Some(own) => mixed[own],
-            None => Belongs::to(0),
+        let belongs = all(labels.len(), |i| {
+            let found = match says[i].from.map(|from| from as usize) {
+                Some(own) if near_mixed[own] => rooms.finer(&mixed, own, labels.middle(i), fine),
+                Some(own) => mixed[own],
+                None => Belongs::to(0),
+            };
+            Belongs { wall: says[i].wall, ..found }
         });
         let mut lit = Lit {
             low,
@@ -196,63 +286,24 @@ impl Solver {
             rooms: rooms.count.max(1),
             fine: Vec3::splat(fine),
             labels: labels.count,
-            belongs,
+            belongs: belongs.into(),
             faces: Vec::new(),
         };
-        let places = place_points(&bvh, &rooms, &lit);
+        let places = place_points(walls, &rooms, &lit);
         let lattice = points.element_product() as usize;
         let key = |i: usize, at: Vec3| (i % lattice, at.to_array().map(f32::to_bits));
-        let known: Vec<Option<&Point>> = (places.iter().enumerate())
-            .map(|(i, at)| self.points.get(&key(i, (*at)?)).filter(|_| changed.is_some()))
+        let mut old: HashMap<_, _> = (old.into_iter())
+            .flat_map(|(places, points, lit)| places.into_iter().zip(points).zip(lit.faces).enumerate())
+            .filter_map(|(i, ((at, point), faces))| Some((key(i, at?), (point?, faces))))
             .collect();
-        let sun = asked.sun.map_or(Vec3::Y, |(way, _)| way);
-        let seen: Vec<Vec<Seen>> = all(places.len(), |i| {
-            let Some(from) = places[i] else { return Vec::new() };
-            if let (Some(point), Some(changed)) = (known[i], changed) {
-                let again = |ray: &Seen| {
-                    let sky = ray.color == Vec3::ZERO;
-                    let reach = if sky { FAR } else { from.distance(ray.at) };
-                    let lit = asked.sun.is_some() && !sky && ray.normal.dot(sun) > 0.0;
-                    let touches = |(low, high): &(Vec3, Vec3)| {
-                        crosses(from, ray.along, reach, *low, *high) || lit && crosses(ray.at, sun, FAR, *low, *high)
-                    };
-                    if changed.iter().any(touches) {
-                        look(asked, &bvh, from, ray.along)
-                    } else if other_sky {
-                        Seen { glow: glow(asked, &bvh, ray), ..*ray }
-                    } else {
-                        *ray
-                    }
-                };
-                return point.seen.iter().map(again).collect();
-            }
-            // The same way round every time, so that nothing flickers when walls move.
-            (0..rays).map(|ray| look(asked, &bvh, from, anywhere(point(ray, i % lattice)))).collect()
-        });
-        lit.faces = known.iter().map(|known| known.map_or([Vec3::ZERO; 6], |point| point.faces)).collect();
-        let open = around(&|along| (asked.sky)(along), rays);
-        let (middle, half) = (low + size * 0.5, size * 0.5);
-        for _ in 0..if changed.is_some() { 1 } else { bounces } {
-            let before = &lit;
-            lit.faces = all(places.len(), |i| {
-                let mut faces = [Vec3::ZERO; 6];
-                for ray in &seen[i] {
-                    let mut light = ray.glow;
-                    if ray.color != Vec3::ZERO {
-                        let inside = (ray.at - middle).abs().cmplt(half).all();
-                        let there = if inside { before.at(ray.at, ray.normal) } else { cube(&open, ray.normal) };
-                        light += ray.color * there;
-                    }
-                    add(&mut faces, ray.along, light);
-                }
-                faces.map(|face| face * 4.0 / rays as f32)
-            });
-        }
-        self.points = (places.iter().zip(seen).zip(&lit.faces).enumerate())
-            .filter_map(|(i, ((at, seen), faces))| Some((key(i, (*at)?), Point { seen, faces: *faces })))
-            .collect();
-        self.rooms = Some(rooms);
-        lit
+        let (points, faces) = (places.iter().enumerate())
+            .map(|(i, at)| match at.and_then(|at| old.remove(&key(i, at))) {
+                Some((point, faces)) => (Some(point), faces),
+                None => (None, [Vec3::ZERO; 6]),
+            })
+            .unzip();
+        lit.faces = faces;
+        Known { rooms, says, places, points, lit }
     }
 }
 
@@ -285,40 +336,45 @@ fn around(sky: &(dyn Fn(Vec3) -> Vec3 + Sync), rays: usize) -> [Vec3; 6] {
     faces.map(|face| face * 4.0 / rays as f32)
 }
 
-fn look(asked: &Asked, bvh: &Bvh, from: Vec3, along: Vec3) -> Seen {
-    let Some(hit) = bvh.hit(from, along, FAR) else {
-        return Seen { along, glow: (asked.sky)(along), color: Vec3::ZERO, at: from, normal: along };
-    };
-    let triangle = &asked.triangles[hit.triangle as usize];
-    let normal = triangle.cross().normalize_or_zero();
-    let normal = if normal.dot(along) > 0.0 { -normal } else { normal };
-    let seen = Seen { along, glow: Vec3::ZERO, color: triangle.color, at: from + along * hit.distance, normal };
-    Seen { glow: glow(asked, bvh, &seen), ..seen }
+fn look(bvh: &Bvh, from: Vec3, along: Vec3) -> Seen {
+    bvh.hit(from, along, FAR)
+        .map_or(Seen { triangle: SKY, distance: 0.0 }, |hit| Seen { triangle: hit.triangle, distance: hit.distance })
 }
 
 /// What the sky or the sun makes of the end of a ray.
-fn glow(asked: &Asked, bvh: &Bvh, seen: &Seen) -> Vec3 {
-    if seen.color == Vec3::ZERO {
-        return (asked.sky)(seen.along);
+fn glow(asked: &Asked, bvh: &Bvh, from: Vec3, along: Vec3, seen: &Seen) -> Vec3 {
+    if seen.triangle == SKY {
+        return (asked.sky)(along);
     }
-    match asked.sun {
-        Some((way, sun)) if seen.normal.dot(way) > 0.0 && !bvh.blocked(seen.at + seen.normal * 1e-3, way, FAR) => {
-            seen.color * sun * seen.normal.dot(way)
-        }
-        _ => Vec3::ZERO,
+    let Some((way, sun)) = asked.sun else { return Vec3::ZERO };
+    let (at, normal) = (from + along * seen.distance, bvh.toward(seen.triangle, along));
+    let Triangle { color, through, .. } = asked.triangles[seen.triangle as usize];
+    let toward = normal.dot(way);
+    let (share, side) = if toward > 0.0 { (color, normal) } else { (through, -normal) };
+    if share == Vec3::ZERO || bvh.blocked(at + side * 1e-3, way, FAR) {
+        return Vec3::ZERO;
     }
+    share * sun * toward.abs()
 }
 
 type Before<'a, T> = Option<(T, &'a [(Vec3, Vec3)])>;
 
+/// Which room a fine box is in.
+#[derive(Clone, Copy)]
+struct Says {
+    /// A coarse box in the same air.
+    from: Option<u32>,
+    wall: bool,
+}
+
 /// For each fine box, the coarse one that it is in the same air with.
-fn who_says(bvh: &Bvh, rooms: &Rooms, labels: Boxes, before: Before<Vec<Option<u32>>>) -> Vec<Option<u32>> {
+fn who_says(bvh: &Bvh, rooms: &Rooms, labels: Boxes, before: Before<Vec<Says>>) -> Vec<Says> {
     let near_change = |middle: Vec3, changed: &[(Vec3, Vec3)]| {
         // As far as walls look for what is next to them.
         let far = Vec3::splat(rooms.boxes.size * 2.0 + labels.size * 4.0);
         changed.iter().any(|(low, high)| middle.cmpge(*low - far).all() && middle.cmple(*high + far).all())
     };
-    let mut found: Vec<Option<u32>> = all(labels.len(), |i| {
+    let mut found: Vec<Says> = all(labels.len(), |i| {
         let middle = labels.middle(i);
         if let Some((before, changed)) = &before
             && !near_change(middle, changed)
@@ -332,7 +388,7 @@ fn who_says(bvh: &Bvh, rooms: &Rooms, labels: Boxes, before: Before<Vec<Option<u
             rooms.room[i] != NONE && !bvh.blocked(from, middle - from, 1.0)
         };
         if let Some(own) = rooms.boxes.index(own).filter(|own| clear(*own)) {
-            return Some(own as u32);
+            return Says { from: Some(own as u32), wall: false };
         }
         let mut near: Vec<(f32, usize)> = (0..27)
             .map(|n| own + IVec3::new(n % 3 - 1, n / 3 % 3 - 1, n / 9 - 1))
@@ -340,18 +396,19 @@ fn who_says(bvh: &Bvh, rooms: &Rooms, labels: Boxes, before: Before<Vec<Option<u
             .map(|i| (rooms.boxes.middle(i).distance_squared(middle), i))
             .collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
-        near.into_iter().map(|(_, i)| i).find(|i| clear(*i)).map(|i| i as u32)
+        let from = near.into_iter().map(|(_, i)| i).find(|i| clear(*i)).map(|i| i as u32);
+        Says { from, wall: from.is_none() }
     });
     // Inside walls, what is next to them.
-    let mut empty: Vec<usize> = (0..found.len()).filter(|i| found[*i].is_none()).collect();
+    let mut empty: Vec<usize> = (0..found.len()).filter(|i| found[*i].from.is_none()).collect();
     for _ in 0..4 {
         let next = |i: usize| {
             let place = labels.place(i);
-            FACES.into_iter().filter_map(|way| labels.index(place + way.as_ivec3())).find_map(|other| found[other])
+            FACES.into_iter().filter_map(|way| labels.index(place + way.as_ivec3())).find_map(|other| found[other].from)
         };
         let filled: Vec<(usize, Option<u32>)> = empty.iter().map(|i| (*i, next(*i))).collect();
-        filled.iter().for_each(|(i, says)| found[*i] = *says);
-        empty = filled.into_iter().filter(|(_, says)| says.is_none()).map(|(i, _)| i).collect();
+        filled.iter().for_each(|(i, from)| found[*i].from = *from);
+        empty = filled.into_iter().filter(|(_, from)| from.is_none()).map(|(i, _)| i).collect();
     }
     found
 }
@@ -401,10 +458,25 @@ pub fn exact(asked: &Asked, at: Vec3, normal: Vec3, paths: usize) -> Vec3 {
             // Only the first is evenly spread. The same spread for all would tie each bounce to the one before.
             let toss = if bounce == 0 { point(path, 1) } else { point(0, path * 64 + bounce) };
             let along = matte(normal, toss);
-            let seen = look(asked, &bvh, at + normal * 1e-3, along);
-            sum += through * seen.glow;
-            through *= seen.color;
-            (at, normal) = (seen.at, seen.normal);
+            let from = at + normal * 1e-3;
+            let seen = look(&bvh, from, along);
+            sum += through * glow(asked, &bvh, from, along, &seen);
+            if seen.triangle == SKY {
+                break;
+            }
+            let (end, side) = (from + along * seen.distance, bvh.toward(seen.triangle, along));
+            let Triangle { color, through: sheet, .. } = asked.triangles[seen.triangle as usize];
+            // By chance back, or on through a sheet, each as often as it shines that way.
+            let (back, on) = (color.element_sum(), sheet.element_sum());
+            let passes = on > 0.0 && point(1, path * 64 + bounce).x * (back + on) < on;
+            (at, normal) = (end, if passes { -side } else { side });
+            through *= if passes {
+                sheet * ((back + on) / on)
+            } else if on > 0.0 {
+                color * ((back + on) / back)
+            } else {
+                color
+            };
             if through.max_element() < 1e-3 {
                 break;
             }
@@ -424,37 +496,52 @@ impl Lit {
         mean(a).lerp(mean(b), share)
     }
 
-    /// For a graphics card: a picture in depth of four numbers a dot, `(size, dots)`. The shader in `eng-bevy` reads it.
+    /// For a graphics card: a picture in depth of four numbers a dot. The shader in `eng-bevy` reads it.
     ///
     /// The first dots of layer 0 hold `(points, rooms)`, `(fine boxes, size of one)` and `(size of the space, OFF)`. Then come
-    /// the fine boxes `(a, b, share, slope)`, the slope as one number with three digits of 15, and then the points, room after room, with the six faces side by side.
-    pub fn packed(&self) -> (UVec3, Vec<Vec4>) {
+    /// the fine boxes `(a, b, share, slope)`, the share less two inside of something solid, the slope as one number with three digits of 15, and then the points, room after room, with the six faces side by side.
+    pub fn packed(&self) -> Packed {
         let (points, labels) = (self.points, self.labels);
-        let size = UVec3::new(
-            (points.x * 6).max(labels.x).max(3),
-            points.y.max(labels.y),
-            1 + labels.z + points.z * self.rooms as u32,
-        );
+        let light = self.packed_light();
+        let size = UVec3::new(light.size.x.max(labels.x).max(3), points.y.max(labels.y), light.from.z + light.size.z);
         let mut dots = vec![Vec4::ZERO; size.element_product() as usize];
         let at = |x: u32, y: u32, z: u32| ((z * size.y + y) * size.x + x) as usize;
         dots[at(0, 0, 0)] = points.as_vec3().extend(self.rooms as f32);
         dots[at(1, 0, 0)] = labels.as_vec3().extend(self.fine.x);
         dots[at(2, 0, 0)] = (self.spacing * (points - 1).as_vec3()).extend(OFF);
-        for (i, Belongs { a, b, share, slope }) in self.belongs.iter().enumerate() {
+        for (i, Belongs { a, b, share, slope, wall }) in self.belongs.iter().enumerate() {
             let i = i as u32;
             let (x, y, z) = (i % labels.x, i / labels.x % labels.y, i / labels.x / labels.y);
             // Small enough for a number of 16 bits to hold exactly, from -1687 to 1687.
             let slope = (*slope * (STEPS / STEEPEST)).round().clamp(Vec3::splat(-STEPS), Vec3::splat(STEPS));
             let slope = slope.dot(Vec3::new(1.0, 15.0, 225.0));
-            dots[at(x, y, 1 + z)] = Vec4::new(*a as f32, *b as f32, *share, slope);
+            dots[at(x, y, 1 + z)] = Vec4::new(*a as f32, *b as f32, if *wall { *share - 2.0 } else { *share }, slope);
         }
+        for (i, row) in (0..).zip(light.dots.chunks(light.size.x as usize)) {
+            let first = at(0, i % light.size.y, light.from.z + i / light.size.y);
+            dots[first..first + row.len()].copy_from_slice(row);
+        }
+        Packed { from: UVec3::ZERO, size, dots }
+    }
+
+    /// The part of [`Self::packed`] with the light itself. Nothing else changes while all walls stay where they are.
+    pub fn packed_light(&self) -> Packed {
+        let points = self.points;
+        let size = UVec3::new(points.x * 6, points.y, points.z * self.rooms as u32);
+        let mut dots = vec![Vec4::ZERO; size.element_product() as usize];
         for (i, faces) in self.faces.iter().enumerate() {
-            let i = i as u32;
-            let (x, y, z) = (i % points.x, i / points.x % points.y, i / points.x / points.y);
-            for (face, light) in (0..).zip(faces) {
-                dots[at(face * points.x + x, y, 1 + labels.z + z)] = light.extend(1.0);
+            let (x, row) = (i % points.x as usize, i / points.x as usize);
+            for (face, light) in faces.iter().enumerate() {
+                dots[row * size.x as usize + face * points.x as usize + x] = light.extend(1.0);
             }
         }
-        (size, dots)
+        Packed { from: UVec3::new(0, 0, 1 + self.labels.z), size, dots }
     }
+}
+
+/// A box of dots from `from` on, x fastest and z slowest.
+pub struct Packed {
+    pub from: UVec3,
+    pub size: UVec3,
+    pub dots: Vec<Vec4>,
 }

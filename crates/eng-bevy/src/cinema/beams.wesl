@@ -24,8 +24,8 @@ struct Beams {
 @group(1) @binding(1) var depth: texture_depth_2d;
 @group(1) @binding(2) var small: texture_2d<f32>;
 
-/// Metres. Farther air is left to the haze.
-const REACH: f32 = 70.0;
+/// Metres, thinning out towards the end. Farther air is left to the haze: more of it only washes out sky and sea.
+const REACH: f32 = 35.0;
 const STEPS: i32 = 16;
 
 /// The dot of the whole picture that one of the small one stands for.
@@ -98,7 +98,8 @@ fn shine(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         let lit = in_sun(at, far / slant);
         if lit > 0.0 {
             let much = mix(1.0, 2.0 * wisps((at + beams.origin) * vec3(0.5, 0.8, 0.5)), beams.uneven);
-            sum += lit * much * (next - before) * exp(-beams.thick * far);
+            let near = 1.0 - (far * far) / (REACH * REACH);
+            sum += lit * much * (next - before) * near * exp(-beams.thick * far);
         }
         before = next;
     }

@@ -90,8 +90,21 @@ fn spot_at(
     let unit = (found.light_from_world * vec4(world_position, 1.0)).xyz + 0.5;
     let ahead = spot.turned * front;
 
-    let box = clamp((unit * space.xyz + ahead * space.w) / labels.w, vec3(0.0), labels.xyz - 0.001);
-    let belongs = dot_of(spot.which, vec3<i32>(box) + vec3(0, 0, 1));
+    var box = clamp((unit * space.xyz + ahead * space.w) / labels.w, vec3(0.0), labels.xyz - 0.001);
+    var belongs = dot_of(spot.which, vec3<i32>(box) + vec3(0, 0, 1));
+    // Inside something solid, where a thing is drawn deeper than its shape is. Further out it is asked again.
+    if (belongs.z < -0.5) {
+        let first = box;
+        for (var i = 1; i <= 3; i += 1) {
+            let further = clamp(first + ahead * 1.5 * f32(i), vec3(0.0), labels.xyz - 0.001);
+            let found = dot_of(spot.which, vec3<i32>(further) + vec3(0, 0, 1));
+            if (belongs.z < -0.5 && found.z > -0.5) {
+                belongs = found;
+                box = further;
+            }
+        }
+        belongs.z += select(0.0, 2.0, belongs.z < -0.5);
+    }
     // Three digits of 15: how fast the share changes along x, y and z.
     let digits = belongs.w + 1687.0;
     let slope = (vec3(digits % 15.0, floor(digits / 15.0) % 15.0, floor(digits / 225.0)) - 7.0) * (0.25 / 7.0);

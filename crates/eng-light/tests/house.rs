@@ -10,8 +10,8 @@ fn block(out: &mut Vec<Triangle>, low: [f32; 3], high: [f32; 3], color: Vec3) {
     let (low, high) = (Vec3::from(low), Vec3::from(high));
     let corner = |n: usize| Vec3::select(glam::BVec3::new(n & 1 > 0, n & 2 > 0, n & 4 > 0), high, low);
     for [a, b, c, d] in [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]] {
-        out.push(Triangle { corners: [corner(a), corner(b), corner(c)], color });
-        out.push(Triangle { corners: [corner(a), corner(c), corner(d)], color });
+        out.push(Triangle { corners: [corner(a), corner(b), corner(c)], color, through: Vec3::ZERO });
+        out.push(Triangle { corners: [corner(a), corner(c), corner(d)], color, through: Vec3::ZERO });
     }
 }
 
@@ -37,9 +37,9 @@ fn house(door: Door, hole: bool) -> Vec<Triangle> {
     block(out, [-4.2, 0.0, -2.0], [-4.0, 2.6, 2.0], GREY);
     block(out, [4.0, 0.0, -2.0], [4.2, 2.6, -0.4], GREY);
     block(out, [4.0, 0.0, 0.4], [4.2, 2.6, 2.0], GREY);
-    if !hole {
-        block(out, [4.0, 0.0, -0.4], [4.2, 2.6, 0.4], GREY);
-    }
+    // Gone, but still in its place in the list.
+    let high = if hole { [4.0, 0.0, -0.4] } else { [4.2, 2.6, 0.4] };
+    block(out, [4.0, 0.0, -0.4], high, GREY);
     // The wall between them, with a doorway of 0.9 m by 2 m.
     block(out, [-0.01, 0.0, -2.0], [0.01, 2.6, -0.2], GREY);
     block(out, [-0.01, 0.0, 0.7], [0.01, 2.6, 2.0], GREY);
@@ -212,5 +212,35 @@ fn only_the_sky_is_asked_again_when_it_turns() {
     for (at, normal) in spots(-4.0, 0.0).into_iter().chain(spots(0.0, 4.0)) {
         let (a, b) = (bright(lit.at(at, normal)), bright(fresh.at(at, normal)));
         assert!((a - b).abs() <= b * 0.05 + 1.0, "{at}: {a} and not {b}");
+    }
+}
+
+/// A sail or an awning takes the light of the sky and gives some of the sun's back, on the side it shines on and, through
+/// the cloth, on the other. It parts no rooms.
+#[test]
+fn cloth_glows_on_both_sides() {
+    let (color, through) = (Vec3::new(0.35, 0.3, 0.2), Vec3::new(0.25, 0.2, 0.1));
+    let mut all = Vec::new();
+    block(&mut all, [-100.0, -1.0, -100.0], [100.0, 0.0, 100.0], Vec3::splat(0.1));
+    let bare = all.clone();
+    // 6 m by 5 m of upright cloth, across the sun's way.
+    let [a, b, c, d] = [[-3.0, 0.5, 0.0], [3.0, 0.5, 0.0], [3.0, 5.5, 0.0], [-3.0, 5.5, 0.0]].map(Vec3::from);
+    all.extend([[a, b, c], [a, c, d]].map(|corners| Triangle { corners, color, through }));
+    let (low, high) = (Vec3::new(-3.0, -0.5, -3.0), Vec3::new(3.0, 4.0, 3.0));
+    let sun = Vec3::new(0.2, 0.25, 1.0);
+    let (with, without) = (Asked { low, high, ..ask(&all, sun) }, Asked { low, high, ..ask(&bare, sun) });
+    let (lit, open) = (light(&with), light(&without));
+    assert_eq!(lit.rooms, open.rooms, "cloth is no wall");
+    for (name, z) in [("sunny", 1.0), ("shaded", -1.0)] {
+        // What faces the cloth, a man's height above the ground.
+        let (at, normal) = (Vec3::new(0.1, 1.7, z), Vec3::new(0.0, 0.0, -z));
+        let (got, truth) = (lit.at(at, normal), exact(&with, at, normal, 40000));
+        println!("{name} side: {got}, exactly {truth}, without the cloth {}", open.at(at, normal));
+        assert!((bright(got) / bright(truth) - 1.0).abs() < 0.12, "{name} side");
+        // Warmer than the sky.
+        assert!(
+            got.x / got.z > 1.4 * (truth.x / truth.z).min(open.at(at, normal).x / open.at(at, normal).z),
+            "{name} side"
+        );
     }
 }

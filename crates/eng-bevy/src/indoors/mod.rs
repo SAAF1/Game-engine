@@ -2,13 +2,14 @@
 //! processor and only when something moves, and `volume.wesl` reads it. Everything that Bevy lights gets it, whatever it
 //! is made of. It also opens the eye where it is dark.
 
+mod news;
 mod sky;
 
 use crate::{
-    cinema::{Cinema, Sky},
+    cinema::{Cinema, Flats, Sky, all_triangles, find_flats},
     look::Look,
     models::CameraCut,
-    scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneData, SceneSet, to_render},
+    scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneData, SceneSet, Thing, to_render},
     shapes,
 };
 use bevy::{
@@ -21,9 +22,10 @@ use bevy::{
     tasks::{AsyncComputeTaskPool, Task, block_on},
 };
 use eng_core::Pose;
-use eng_light::{Asked, Lit, Settings, Solver, Triangle};
+use eng_light::{Asked, Lit, MOST, Settings, Solver, Triangle};
 use eng_physics::{BodyKind, Shape};
 use eng_sim::Frame;
+use news::{Dots, News};
 use sky::OpenSky;
 use std::time::Instant;
 
@@ -48,11 +50,17 @@ pub struct IndoorsPlugin;
 
 impl Plugin for IndoorsPlugin {
     fn build(&self, app: &mut App) {
+        news::build(app);
         let on = resource_exists::<Cinema>.and_then(resource_exists::<SceneData>);
         app.init_resource::<IndoorLight>()
             .init_resource::<Homes>()
-            .add_systems(Update, (look_up, brighten, open_eyes).chain().in_set(SceneSet::Draw).run_if(on));
+            .add_systems(Update, (look_up, hang, brighten, open_eyes).chain().in_set(SceneSet::Draw).run_if(on))
+            .add_systems(PostUpdate, find_flats.after(TransformSystems::Propagate).run_if(any_home));
     }
+}
+
+fn any_home(homes: Res<Homes>, light: Res<IndoorLight>) -> bool {
+    *light != IndoorLight::Off && homes.all.as_ref().is_some_and(|all| !all.is_empty())
 }
 
 #[derive(Resource, Default)]
@@ -80,6 +88,7 @@ struct Moment {
 struct Work {
     solver: Solver,
     lit: Lit,
+    dots: Dots,
 }
 
 struct Home {
@@ -87,9 +96,12 @@ struct Home {
     parts: Vec<Part>,
     low: Vec3,
     high: Vec3,
+    settings: Settings,
     solver: Option<Solver>,
     task: Option<Task<Work>>,
     known: Option<Moment>,
+    /// Metres to what stands in the world, when the light was worked out.
+    away: f64,
     /// How often the light still has to go round.
     rest: u32,
     /// When something moved while all was still, and how many seconds the first new light took.
@@ -111,8 +123,8 @@ fn homes(data: &SceneData) -> Vec<Home> {
         let color = Color::srgb(r, g, b).to_linear().to_vec3();
         let mut triangles = Vec::new();
         for (mesh, at) in shapes::meshes(shape).0 {
-            let corners = mesh.triangles().ok()?.map(|t| t.vertices.map(|corner| at.transform_point(corner)));
-            triangles.extend(corners.map(|corners| Triangle { corners, color }));
+            let all = all_triangles(&mesh, at.compute_affine());
+            triangles.extend(all.into_iter().map(|corners| Triangle { corners, color, through: Vec3::ZERO }));
         }
         Some(Part { name: object.name.clone(), triangles, own })
     };
@@ -126,26 +138,69 @@ fn homes(data: &SceneData) -> Vec<Home> {
             data.scenario.objects.iter().map(|object| (object.name.clone(), object.body.pose)).collect();
         let base = poses.iter().find(|(name, _)| *name == enclosure.of)?.1;
         let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+        let mut boxes = Vec::new();
         for part in parts.iter().filter(|part| part.own) {
             let at = seen_from(&base, &poses.iter().find(|(name, _)| *name == part.name)?.1);
             let (a, b) = around(&part.triangles, at);
             (low, high) = (low.min(a), high.max(b));
+            boxes.extend(part.triangles.iter().map(|t| around(std::slice::from_ref(t), at)));
         }
-        (low.cmple(high).all()).then_some(Home {
+        if !low.cmple(high).all() {
+            return None;
+        }
+        // Nobody walks around masts and chimneys.
+        high.y = high.y.min(thin_above(&boxes, low.y, high.y) + HEADROOM);
+        let (low, high) = (low - MARGIN, high + MARGIN);
+        Some(Home {
             of: enclosure.of.clone(),
             parts,
-            low: low - MARGIN,
-            high: high + MARGIN,
+            low,
+            high,
+            settings: fitting(high - low),
             solver: None,
             task: None,
             known: None,
+            away: f64::INFINITY,
             rest: 0,
             began: None,
             lit: None,
             shown: None,
         })
     };
-    data.scenario.enclosures.iter().filter_map(home).collect()
+    let found: Vec<Home> = data.scenario.enclosures.iter().filter_map(home).collect();
+    if found.len() < data.scenario.enclosures.len() {
+        warn!("not every enclosure has a shape, so some rooms get no light of their own");
+    }
+    found
+}
+
+/// How far above the last wide thing the rooms' light still counts, for whoever stands on top of it. Metres.
+const HEADROOM: f32 = 1.0;
+
+/// The height above which only thin things go on, less than a twentieth as wide as the widest part.
+fn thin_above(boxes: &[(Vec3, Vec3)], low: f32, high: f32) -> f32 {
+    const STEP: f32 = 0.25;
+    let mut wide = vec![0.0; ((high - low) / STEP).ceil() as usize + 1];
+    for (a, b) in boxes {
+        // All triangles of a thing together are about twice as wide as it is from above, however it is cut up.
+        let steps = ((a.y - low) / STEP) as usize..=((b.y - low) / STEP) as usize;
+        let share = (b.x - a.x) * (b.z - a.z) / steps.clone().count() as f32;
+        wide[steps].iter_mut().for_each(|wide| *wide += share);
+    }
+    let widest = wide.iter().copied().fold(0.0, f32::max);
+    let last = wide.iter().rposition(|wide| *wide > 0.05 * widest).unwrap_or(0);
+    low + (last + 1) as f32 * STEP
+}
+
+/// Coarser where the light of so many rooms wouldn't fit into one picture otherwise.
+fn fitting(size: Vec3) -> Settings {
+    let fine = Settings::default();
+    let layers = |coarser: f32| {
+        let deep = |step: f32| (size.z / (step * coarser)).ceil() + 1.0;
+        1.0 + deep(fine.fine) + MOST as f32 * deep(fine.spacing)
+    };
+    let coarser = (0..).map(|n| 1.0 + 0.1 * n as f32).find(|coarser| layers(*coarser) <= 2048.0).unwrap_or(1.0);
+    Settings { spacing: fine.spacing * coarser, coarse: fine.coarse * coarser, fine: fine.fine * coarser, ..fine }
 }
 
 fn seen_from(base: &Pose, pose: &Pose) -> (Vec3, Quat) {
@@ -181,6 +236,25 @@ fn look_up(
     }
 }
 
+/// Sails, awnings, curtains: no wall of any room, but they take light from what is behind them, and shine in the sun.
+/// They are found once their model is there.
+fn hang(mut homes: ResMut<Homes>, found: Query<(&Thing, &Flats), Added<Flats>>) {
+    for home in homes.all.iter_mut().flatten() {
+        for (thing, flats) in &found {
+            let Thing::Object(name) = thing else { continue };
+            let Some(own) = home.parts.iter().find(|part| part.name == *name).map(|part| part.own) else { continue };
+            let sheets = flats.0.iter().flat_map(|flat| {
+                let [a, b, c, d] = flat.corners;
+                let (color, through) = (flat.color * (1.0 - flat.through), flat.color * flat.through);
+                [[a, b, c], [a, c, d]].map(|corners| Triangle { corners, color, through })
+            });
+            home.parts.push(Part { name: name.clone(), triangles: sheets.collect(), own });
+            // What was worked out without them is started over.
+            home.known = None;
+        }
+    }
+}
+
 impl Home {
     fn now(&self, frame: &Frame) -> Option<Moment> {
         let pose = |name: &str| {
@@ -192,15 +266,25 @@ impl Home {
         Some(Moment { base, parts })
     }
 
+    /// Metres to the nearest thing that stands in the world, but not less than across a room.
+    fn away(&self, known: &Moment) -> f64 {
+        let near = |(part, at): (&Part, &Option<(Vec3, Quat)>)| {
+            let (low, high) = around(&part.triangles, (*at)?);
+            Some((low - self.high).max(self.low - high).max(Vec3::ZERO).length())
+        };
+        let world = self.parts.iter().zip(&known.parts).filter(|(part, _)| !part.own);
+        f64::from(world.filter_map(near).fold(f32::INFINITY, f32::min).max(5.0))
+    }
+
     /// Boxes around whatever moved and whether the sky did, `None` if it has to be done all over.
     fn changed(&self, now: &mut Moment, exactly: bool) -> Changed {
         let known = self.known.as_ref()?;
         // The sky turns the other way then, and with it all light.
-        let turned = if exactly { 0.1f64 } else { 2.0 };
+        let turned = if exactly { 0.5f64 } else { 2.0 }.to_radians();
         let mut other_sky = false;
-        if known.base.rotation.angle_between(now.base.rotation) > turned.to_radians()
-            || known.base.position.distance(now.base.position) > if exactly { 0.02 } else { 0.5 }
-        {
+        // Travelling only matters for what stands in the world: as much as it seems to turn.
+        let moved = known.base.position.distance(now.base.position);
+        if known.base.rotation.angle_between(now.base.rotation) > turned || moved > turned * self.away {
             // What stands in the world turns the other way too, close by.
             if self.parts.iter().any(|part| !part.own) {
                 return None;
@@ -234,11 +318,14 @@ impl Home {
     ) -> impl FnOnce(u32) -> Work + use<> {
         let mut triangles = Vec::new();
         for (part, at) in self.parts.iter().zip(&now.parts) {
-            let Some((at, turned)) = at else { continue };
-            let placed = |t: &Triangle| Triangle { corners: t.corners.map(|c| *at + *turned * c), ..*t };
+            // What is gone keeps its place in the list, as nothing.
+            let place = |c: Vec3| at.map_or(Vec3::ZERO, |(at, turned)| at + turned * c);
+            let placed = |t: &Triangle| Triangle { corners: t.corners.map(place), ..*t };
             triangles.extend(part.triangles.iter().map(placed));
         }
-        let (low, high, sky, base) = (self.low, self.high, sky.clone(), now.base.rotation.as_quat());
+        let (low, high, settings) = (self.low, self.high, self.settings);
+        let same_walls = self.shown.is_some() && changed.as_ref().is_some_and(|(boxes, _)| boxes.is_empty());
+        let (sky, base) = (sky.clone(), now.base.rotation.as_quat());
         move |times| {
             let asked = Asked {
                 triangles: &triangles,
@@ -246,14 +333,15 @@ impl Home {
                 high,
                 sky: &|way| sky.toward(base * way),
                 sun: sky.sun.map(|(way, light)| (base.inverse() * way, light)),
-                settings: Settings::default(),
+                settings,
             };
             let (boxes, other_sky) = changed.unzip();
             let mut lit = solver.solve(&asked, boxes.as_deref(), other_sky.unwrap_or(false));
             for _ in 1..times {
                 lit = solver.solve(&asked, Some(&[]), false);
             }
-            Work { solver, lit }
+            let dots = if same_walls { lit.packed_light() } else { lit.packed() };
+            Work { solver, lit, dots: dots.into() }
         }
     }
 }
@@ -263,7 +351,7 @@ type Changed = Option<(Vec<(Vec3, Vec3)>, bool)>;
 fn brighten(
     mut commands: Commands,
     mut homes: ResMut<Homes>,
-    mut images: ResMut<Assets<Image>>,
+    (mut images, mut news): (ResMut<Assets<Image>>, ResMut<News>),
     (frame, origin, light): (Res<CurrentFrame>, Res<Origin>, Res<IndoorLight>),
     mut places: Query<&mut Transform, With<LightProbe>>,
 ) {
@@ -280,10 +368,12 @@ fn brighten(
         if home.shown.is_none()
             && let Some(lit) = home.lit.take()
         {
-            home.show(lit, &mut commands, &mut images);
+            let dots = lit.packed().into();
+            home.lit = Some(lit);
+            home.show(dots, &mut commands, &mut images, &mut news);
         }
         if let Some(task) = home.task.take_if(|task| task.is_finished()) {
-            home.done(block_on(task), &mut commands, &mut images);
+            home.done(block_on(task), &mut commands, &mut images, &mut news);
         }
         let Some(mut now) = home.now(&frame.0) else { continue };
         if home.task.is_none() {
@@ -293,12 +383,12 @@ fn brighten(
             home.rest = if moved { BOUNCES } else { home.rest };
             if home.rest > 0 {
                 let solver = home.solver.take();
-                let solver = solver.unwrap_or_else(|| Solver::new(home.low, home.high, Settings::default()));
+                let solver = solver.unwrap_or_else(|| Solver::new(home.low, home.high, home.settings));
                 let work = home.work(solver, &now, sky, changed);
                 if wait {
                     let work = work(home.rest);
                     home.rest = 0;
-                    home.done(work, &mut commands, &mut images);
+                    home.done(work, &mut commands, &mut images, &mut news);
                 } else {
                     home.rest -= 1;
                     home.task = Some(AsyncComputeTaskPool::get().spawn(async move { work(1) }));
@@ -307,7 +397,11 @@ fn brighten(
                     home.began.get_or_insert((Instant::now(), None));
                     // Small turns add up until they count.
                     let base = home.known.as_ref().filter(|_| !turned).map_or(now.base, |known| known.base);
-                    home.known = Some(Moment { base, ..now.clone() });
+                    let moment = Moment { base, ..now.clone() };
+                    if turned {
+                        home.away = home.away(&moment);
+                    }
+                    home.known = Some(moment);
                 }
             }
         }
@@ -333,9 +427,16 @@ impl Home {
         (self.low + self.high) * 0.5
     }
 
-    fn done(&mut self, Work { solver, lit }: Work, commands: &mut Commands, images: &mut Assets<Image>) {
+    fn done(
+        &mut self,
+        Work { solver, lit, dots }: Work,
+        commands: &mut Commands,
+        images: &mut Assets<Image>,
+        news: &mut News,
+    ) {
         self.solver = Some(solver);
-        self.show(lit, commands, images);
+        self.lit = Some(lit);
+        self.show(dots, commands, images, news);
         if let Some((began, first)) = &mut self.began {
             let first = *first.get_or_insert(began.elapsed().as_secs_f32());
             if self.rest == 0 {
@@ -349,18 +450,20 @@ impl Home {
         }
     }
 
-    fn show(&mut self, lit: Lit, commands: &mut Commands, images: &mut Assets<Image>) {
-        let (size, dots) = lit.packed();
-        let numbers = dots.iter().flat_map(|dot| dot.to_array()).map(|n| half::f16::from_f32(n.min(65504.0)));
+    fn show(&mut self, dots: Dots, commands: &mut Commands, images: &mut Assets<Image>, news: &mut News) {
+        if let Some((_, handle)) = self.shown.as_ref().filter(|_| dots.from != UVec3::ZERO) {
+            news.0.push((handle.id(), dots));
+            return;
+        }
+        let size = dots.size;
         let mut picture = Image::new(
             Extent3d { width: size.x, height: size.y, depth_or_array_layers: size.z },
             TextureDimension::D3,
-            numbers.flat_map(|n| n.to_le_bytes()).collect(),
+            dots.bytes,
             TextureFormat::Rgba16Float,
             RenderAssetUsages::RENDER_WORLD,
         );
         picture.sampler = ImageSampler::linear();
-        self.lit = Some(lit);
         match &self.shown {
             Some((_, handle)) => {
                 let _ = images.insert(handle, picture);
@@ -370,6 +473,13 @@ impl Home {
                 let volume = IrradianceVolume { voxels: voxels.clone(), intensity: 1.0, ..default() };
                 let falloff = Vec3::splat(MARGIN * 0.8) / (self.high - self.low);
                 let entity = commands.spawn((volume, LightProbe { falloff }, Transform::default())).id();
+                info!(
+                    "light for the {} rooms of {}, from {} to {}, a picture of {size}",
+                    self.lit.as_ref().map_or(0, |lit| lit.rooms),
+                    self.of,
+                    self.low,
+                    self.high
+                );
                 self.shown = Some((entity, voxels));
             }
         }
@@ -410,5 +520,53 @@ fn open_eyes(
         if (exposure.ev100 - ev100).abs() > 1e-4 {
             exposure.ev100 = ev100;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eng_sim::SimApi;
+
+    /// A ship is made of hulls, whose triangles are stored in another way than those of boxes.
+    #[test]
+    fn a_ship_has_rooms_of_her_own() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let text = format!(
+            "#![enable(implicit_some)]
+            (seed: 1, duration: 9.0, sea: \"{root}/scenarios/seas_strong.sea.ron\", enclosures: [(of: \"ship\", with: [])],
+            objects: [(name: \"ship\", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (0.0, 0.0, 0.0),
+            rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 344723.0,
+            center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None,
+            model: \"{root}/assets/cooked/test_ship/test_ship\")], characters: [], events: [], cameras: [], shots: [])"
+        );
+        let file = std::env::temp_dir().join(format!("indoors-{}.scenario.ron", std::process::id()));
+        std::fs::write(&file, text).unwrap();
+        let sim = eng_sim::Sim::load(&file).unwrap();
+        let data = SceneData::new(&sim, &file, false).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        let homes = homes(&data);
+        let home = homes.first().expect("the ship is an enclosure");
+        println!("from {} to {}, {} triangles", home.low, home.high, home.parts[0].triangles.len());
+        let triangles = &home.parts[0].triangles;
+        let asked = Asked {
+            triangles,
+            low: home.low,
+            high: home.high,
+            sky: &|way| Vec3::splat(if way.y > 0.0 { 9000.0 } else { 500.0 }),
+            sun: None,
+            // Enough to tell dark from bright.
+            settings: Settings { spacing: 1.4, rays: 128, ..home.settings },
+        };
+        let began = Instant::now();
+        let lit = eng_light::light(&asked);
+        // Above the deck, and below it far from the hatch.
+        let (above, below) = (lit.around(Vec3::new(0.0, 3.0, 6.0)).y, lit.around(Vec3::new(0.0, 0.5, 6.0)).y);
+        println!(
+            "{} rooms in {:.1} s: {above:.0} above deck, {below:.0} below",
+            lit.rooms,
+            began.elapsed().as_secs_f32()
+        );
+        assert!(above > 2000.0 && below < 0.1 * above, "{above} above deck and {below} below");
     }
 }

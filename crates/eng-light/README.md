@@ -11,4 +11,8 @@ Light that isn't straight from the sun or a lamp, inside things that shut it out
 
 `Lit::at` reads the light at a spot, the same way the shader in `eng-bevy` does. `exact` is the slow answer to compare with.
 
-For things that change, keep a `Solver`: it remembers the rays, and after a door, a wall or a lamp only what the change reaches is done again. Tell it with a box around what moved. The house as a whole may turn and travel: work in its own space, and turn the sky the other way.
+For things that change, keep a `Solver`: it remembers the rays, and after a door, a wall or a lamp only what the change reaches is done again. Tell it with a box around what moved, and keep the triangles in the same order. The house as a whole may turn and travel: work in its own space, and turn the sky the other way.
+
+Sails, awnings and curtains are sheets: a triangle whose `through` isn't black. They part no rooms, and give light on both sides.
+
+While nothing but the sky turns, as on a ship that rolls, every ray still ends where it did. Then `Lit::packed_light` is all that the graphics card needs: about a twentieth of the whole.

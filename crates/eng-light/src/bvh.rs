@@ -5,7 +5,11 @@ use glam::Vec3;
 #[derive(Clone, Copy, Debug)]
 pub struct Triangle {
     pub corners: [Vec3; 3],
+    /// The share of light that comes back from the side it falls on.
     pub color: Vec3,
+    /// The share that comes out of the other side: cloth, paper, leaves. Not black only for thin sheets, and those never
+    /// part one room from another.
+    pub through: Vec3,
 }
 
 impl Triangle {
@@ -37,7 +41,7 @@ pub struct Bvh {
     order: Vec<u32>,
     /// First corner and two edges of each triangle, in `order`.
     ready: Vec<[Vec3; 3]>,
-    /// Not normalized, in the order given.
+    /// In the order given.
     normals: Vec<Vec3>,
 }
 
@@ -122,7 +126,13 @@ impl Bvh {
                 [a, b - a, c - a]
             })
             .collect();
-        Self { nodes, order, ready, normals: triangles.iter().map(Triangle::cross).collect() }
+        Self { nodes, order, ready, normals: triangles.iter().map(|t| t.cross().normalize_or_zero()).collect() }
+    }
+
+    /// Out of the side of a triangle that a ray along `along` meets.
+    pub fn toward(&self, triangle: u32, along: Vec3) -> Vec3 {
+        let normal = self.normals[triangle as usize];
+        if normal.dot(along) > 0.0 { -normal } else { normal }
     }
 
     /// The first thing within `reach` that a ray from `from` along `along` meets.

@@ -2,11 +2,14 @@
 
 use crate::{all, bvh::Bvh, lit::Belongs};
 use glam::{IVec3, UVec3, Vec3};
+use std::collections::BTreeMap;
 
 /// Two hearts of air stay apart if the neck between them is narrower than this share of the smaller one's width.
 const NECK: f32 = 0.7;
 /// Smaller rooms than this many boxes belong to whatever they touch: corners behind furniture, gaps in walls.
 const TINY: usize = 60;
+/// Each room costs memory on the graphics card for all of the space around them.
+pub const MOST: usize = 24;
 /// Metres. Nothing narrower than that lets a room run on into the next.
 const CRACK: f32 = 0.02;
 
@@ -89,7 +92,7 @@ impl Rooms {
         rooms.straighten();
         rooms.width = width;
         rooms.join_outside();
-        rooms.join_tiny();
+        rooms.join_small();
         rooms
     }
 
@@ -223,26 +226,54 @@ impl Rooms {
         }
     }
 
-    fn join_tiny(&mut self) {
+    /// Rooms too small to matter become part of what they open into, and more so the more rooms there are.
+    fn join_small(&mut self) {
+        let mut small = TINY;
+        loop {
+            while self.join_below(small) {}
+            if self.count <= MOST || small > self.room.len() {
+                return;
+            }
+            small *= 2;
+        }
+    }
+
+    /// Joins each room of fewer boxes than `small` with the bigger one it opens into most. Says whether that left something
+    /// to join. Light gets into none of those that open into nothing: gaps inside of walls. They are one dark room.
+    fn join_below(&mut self, small: usize) -> bool {
         let mut size = vec![0usize; self.count];
         self.room.iter().filter(|room| **room != NONE).for_each(|room| size[*room as usize] += 1);
         let mut into: Vec<u16> = (0..self.count as u16).collect();
-        for tiny in (0..self.count).filter(|room| size[*room] < TINY) {
-            let mut touched = vec![0usize; self.count];
-            for i in (0..self.room.len()).filter(|i| self.room[*i] as usize == tiny) {
-                for other in (0..6).filter_map(|way| self.next(i, way)) {
-                    let other = self.room[other];
-                    if other != NONE && size[other as usize] >= TINY {
-                        touched[other as usize] += 1;
+        let bigger = |a: u16, b: u16| (size[a as usize], b) > (size[b as usize], a);
+        let (mut open, mut touch) = (vec![false; self.count], BTreeMap::new());
+        for i in (0..self.room.len()).filter(|i| self.room[*i] != NONE && size[self.room[*i] as usize] < small) {
+            let own = self.room[i];
+            for other in (0..6).filter_map(|way| self.next(i, way)).map(|next| self.room[next]) {
+                if other != NONE && other != own {
+                    open[own as usize] = true;
+                    if bigger(other, own) {
+                        *touch.entry((own, other)).or_insert(0) += 1;
                     }
                 }
             }
-            if let Some((most, _)) = touched.iter().enumerate().filter(|(_, n)| **n > 0).max_by_key(|(_, n)| **n) {
-                into[tiny] = most as u16;
+        }
+        let mut most = vec![0; self.count];
+        for ((own, other), count) in touch {
+            if count > most[own as usize] {
+                (most[own as usize], into[own as usize]) = (count, other);
             }
         }
-        // Without a neighbour it stays, as a cupboard would.
-        let mut number = vec![NONE; self.count];
+        let dark = (0..self.count).find(|room| !open[*room] && size[*room] < small);
+        for room in (0..self.count).filter(|room| !open[*room] && size[*room] < small) {
+            into[room] = dark.unwrap_or(room) as u16;
+        }
+        // Always into a bigger one, so this comes to an end.
+        for room in 0..self.count {
+            while into[into[room] as usize] != into[room] {
+                into[room] = into[into[room] as usize];
+            }
+        }
+        let (mut number, before) = (vec![NONE; self.count], self.count);
         self.count = 0;
         for room in self.room.iter_mut().filter(|room| **room != NONE) {
             let to = into[*room as usize] as usize;
@@ -252,6 +283,7 @@ impl Rooms {
             }
             *room = number[to];
         }
+        self.count < before
     }
 
     /// Which rooms each box belongs to. The share goes evenly from one room to the other straight through an open doorway,
@@ -274,7 +306,8 @@ impl Rooms {
                         far[at] = step;
                         let share = 0.5 * (1.0 - (step as f32 + 0.5) / reach as f32);
                         let share = if own < other { share } else { 1.0 - share };
-                        mixed[at] = Belongs { a: own.min(other), b: own.max(other), share, slope: Vec3::ZERO };
+                        mixed[at] =
+                            Belongs { a: own.min(other), b: own.max(other), share, slope: Vec3::ZERO, wall: false };
                     }
                     match self.next(at, (way + 3) % 6) {
                         Some(next) if self.room[next] == own => at = next,
@@ -337,7 +370,7 @@ impl Rooms {
             let (Some(before), Some(after)) = (at(place - way * half), at(place + way * half)) else { return 0.0 };
             after - before
         });
-        Belongs { a, b, share, slope: slope.into() }
+        Belongs { a, b, share, slope: slope.into(), wall: false }
     }
 
     /// Boxes with a mixed one next to them, or that are mixed. Nothing else needs [`Self::finer`].

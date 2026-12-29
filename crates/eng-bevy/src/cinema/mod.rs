@@ -21,7 +21,7 @@ pub use beams::Beams;
 pub use file::*;
 pub use finish::Finish;
 pub use flats::{Flat, Flats};
-pub(crate) use flats::{FlatsNear, Listed, add_flats};
+pub(crate) use flats::{FlatsNear, Listed, add_flats, find as find_flats};
 pub use gleam::Gleam;
 pub(crate) use haze::add_air;
 pub(crate) use haze::draw as draw_haze;
@@ -32,6 +32,7 @@ pub use last::{HalfGlow, LastSteps};
 pub use most_dots::MostDots;
 pub use rain::{Rain, RainDetail, Rainy};
 pub(crate) use rain::{falls_or_drips, rings};
+pub(crate) use roofs::all_triangles;
 pub(crate) use roofs::{MOST_NEAR, Roofs, follow as follow_roofs};
 
 use crate::{

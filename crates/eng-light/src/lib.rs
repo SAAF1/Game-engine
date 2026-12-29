@@ -7,7 +7,8 @@ mod lit;
 mod rooms;
 
 pub use bvh::{Bvh, Triangle};
-pub use lit::{Asked, Belongs, FACES, Lit, OFF, Settings, Solver, exact, light};
+pub use lit::{Asked, Belongs, FACES, Lit, OFF, Packed, Settings, Solver, exact, light};
+pub use rooms::MOST;
 
 use glam::{Vec2, Vec3};
 

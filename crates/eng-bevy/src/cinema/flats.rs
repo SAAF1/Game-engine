@@ -1,7 +1,8 @@
 //! Large flat things that wet floors mirror even where the picture doesn't show them, such as the upper part of a sail when
 //! looking down on deck. Each is a plane with four edges, so asking a ray whether it meets one takes no look at any picture.
 //!
-//! The sails of a model are found by themselves, once, when something first gets wet. Anything else can have [`Flats`] too.
+//! The sails of a model are found by themselves, once, when something first gets wet or when light is worked out for the
+//! rooms of something, which they shine on. Anything else can have [`Flats`] too.
 
 use super::{gleam::Gleam, roofs::all_triangles};
 use crate::{models::Model, scene::Thing, surface::SurfaceMaterial};
@@ -135,12 +136,12 @@ fn near<'a>(
 
 /// On objects whose sails were looked for already.
 #[derive(Component)]
-pub(super) struct Searched;
+pub(crate) struct Searched;
 
-type Part<'a> = (&'a Mesh3d, &'a GlobalTransform, &'a MeshMaterial3d<SurfaceMaterial>);
+pub(crate) type Part<'a> = (&'a Mesh3d, &'a GlobalTransform, &'a MeshMaterial3d<SurfaceMaterial>);
 
 /// Each object once, as soon as its model is there. One that has [`Flats`] already keeps them.
-pub(super) fn find(
+pub(crate) fn find(
     mut commands: Commands,
     things: Query<(&Thing, &GlobalTransform, Has<Flats>), Without<Searched>>,
     models: Query<(&Model, &ChildOf)>,
