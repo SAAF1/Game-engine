@@ -2,7 +2,7 @@
 
 use crate::{
     look::{Look, Quality},
-    scene::{Crowd, SceneCamera, SceneSet, Thing},
+    scene::{Crowd, SceneCamera, SceneSet, Thing, far},
 };
 use bevy::{
     asset::{AssetPath, RecursiveDependencyLoadState, RenderAssetUsages, UntypedAssetLoadFailedEvent},
@@ -70,6 +70,20 @@ impl Model {
     /// Metres from its middle to its farthest corner, once it has loaded.
     pub(crate) fn radius(&self) -> Option<f32> {
         self.parts.as_ref().map(|parts| parts.radius)
+    }
+
+    /// The meshes of its coarsest level, once it has loaded.
+    pub(crate) fn coarsest(&self) -> impl Iterator<Item = Entity> {
+        let meshes = self.parts.iter().flat_map(|parts| &parts.meshes);
+        meshes.filter(|(_, shown, _)| shown.last() == Some(&true)).map(|(mesh, ..)| *mesh)
+    }
+
+    /// Of one mesh, on its only level.
+    #[cfg(test)]
+    pub(crate) fn of_mesh(mesh: Entity) -> Self {
+        let mut model = Self::of_height(0.1);
+        model.parts.iter_mut().for_each(|parts| parts.meshes.push((mesh, vec![true], false)));
+        model
     }
 
     #[cfg(test)]
@@ -454,6 +468,9 @@ fn choose_levels(
             // Only people have that many.
             if limits.len() > 5 {
                 limits.iter_mut().filter(|limit| **limit < 0.45).for_each(|limit| *limit *= sooner.0);
+                if *crowd == Crowd::FarStandStill && far(eye.translation, place.translation()) {
+                    limits.iter_mut().rev().skip(1).for_each(|limit| *limit = f32::INFINITY);
+                }
             }
         }
         let now = parts.level.filter(|_| !cut);

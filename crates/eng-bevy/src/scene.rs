@@ -327,6 +327,16 @@ pub enum Crowd {
     SmallToo,
     /// Every man moves, with all his detail levels, as it was until 27 December 2026. To measure the difference.
     AllUpToDate,
+    /// Men [`far`] away stand still at their coarsest level, in one pose, without joints. A trial, to measure what cheap
+    /// far men would save.
+    FarStandStill,
+    /// Those men aren't drawn at all. The most that such a trial can save.
+    OnlyNear,
+}
+
+/// Whether someone is more than 15 m from the eye, for the trials [`Crowd::FarStandStill`] and [`Crowd::OnlyNear`].
+pub(crate) fn far(eye: Vec3, feet: Vec3) -> bool {
+    eye.distance_squared(feet + Vec3::Y * 0.9) > 15.0 * 15.0
 }
 
 /// A [`Thing`] that isn't drawn at all, to measure what it costs.
@@ -399,7 +409,8 @@ pub(crate) fn place_things(
         let Some(now) = now else { continue };
         let gone = matches!(thing, Thing::Object(name) if frame.0.gone.contains(name));
         let place = to_render(now.position, &origin);
-        if left_out || gone || person && !seen(place, now.rotation.as_quat()) {
+        let too_far = || *crowd == Crowd::OnlyNear && eye.is_some_and(|eye| far(eye, place));
+        if left_out || gone || person && (!seen(place, now.rotation.as_quat()) || too_far()) {
             shown.set_if_neq(Visibility::Hidden);
             continue;
         }

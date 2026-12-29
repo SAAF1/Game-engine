@@ -244,6 +244,12 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without shadows", |change| change.without.shadows = true),
             ("without the people", |change| change.people = Some(0)),
         ],
+        // Trials, not the normal way: above zero is what each would save.
+        Part::Far => vec![
+            ("men beyond 15 m stand still, coarsest level", |change| change.crowd = Crowd::FarStandStill),
+            ("without men beyond 15 m", |change| change.crowd = Crowd::OnlyNear),
+            ("without the people", |change| change.people = Some(0)),
+        ],
         Part::O => vec![
             ("a color for every triangle of the sea", |change| change.sea.color_on_mesh = true),
             ("the coarse mesh at a shore", |change| change.sea.coarse_shore = true),

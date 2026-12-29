@@ -1,6 +1,7 @@
 //! Plays a man's clips. He follows the simulation's clock, so the same moment always gives the same picture, but for men
 //! too small to tell: they take turns, see [`turns`].
 
+use super::aside::Still;
 use crate::{
     models::{CameraCut, Model},
     scene::{Crowd, CurrentFrame, SceneSet, place_things},
@@ -51,11 +52,17 @@ fn turns(height: f32) -> Option<f64> {
 pub(super) struct OutOfView<'w, 's> {
     placed: Query<'w, 's, &'static ChildOf>,
     shown: Query<'w, 's, &'static Visibility>,
+    still: Query<'w, 's, (), With<Still>>,
 }
 
 impl OutOfView<'_, '_> {
     pub fn has(&self, man: Entity) -> bool {
-        self.placed.get(man).and_then(|above| self.shown.get(above.parent())).is_ok_and(|v| *v == Visibility::Hidden)
+        self.still.contains(man)
+            || self
+                .placed
+                .get(man)
+                .and_then(|above| self.shown.get(above.parent()))
+                .is_ok_and(|v| *v == Visibility::Hidden)
     }
 }
 
