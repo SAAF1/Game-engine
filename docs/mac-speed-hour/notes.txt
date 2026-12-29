@@ -2275,3 +2275,18 @@ Card / frame ms, positive = cheaper without it:
 In the hold the sea still costs 4.46 ms of the card, though little of it can be seen from there. Leaving out what the lower deck's walls hide saves only 1.95 there. The 12.11 on deck is with the picture wrong, so not a gain to be had.
 Loose water comes out as below nothing in both, so it costs too little here to be measured this way, or something else gets slower without it.
 The lines near the end of each part aren't to be trusted, as before.
+
+hidden (5c03ea93): both shots done, 32 and 12 pictures. What the Mac's agent sees in stills, not the owner's opinion. Picture hidden-seen-notes.jpg: top left the deck at 9 s as it is; top right the hold at 14.5, 17.5, 19.0 and 19.5 s (gamma 1.4); below the far wall of the hold, calm-flash left, the new one right.
+
+A BAD FLAW: BY DAYLIGHT THE MIDDLE OF THE DECK IS BLACK, in all 12 pictures. It has a jagged edge like stairs on the left; from there to the right the planks can't be seen, while the gratings, the hatch's rim and the planks left of the edge are lit. In places a strip or a patch lit by the sun shows. This is the first deck by daylight among these picture jobs, so I can't say whether it is new; the deck by night in calm-flash shows no such edge, but it would be hard to see there.
+Where I would look first, not checked: beside_dark in eng-light/src/lit.rs. It now takes a box for indoors when any of its 26 neighbors is a room or the hollow of a wall behind something, not only those at its sides. A box just above the deck has the hold below it, so the deck may get the hold's light.
+This also puts job 106's gain in doubt: 26.26 to 23.65 ms in the hold and 30.25 to 26.40 on deck were measured with it. Please don't count it as a gain before the deck is right.
+
+YOUR QUESTION: is water on the deck ever missing where it should show? I can't tell, because the deck is black. Splashes and small wet spots show here and there. Nothing missing that I can point to through the hatch.
+
+THE HOLD
+- Better: the far wall is nearly clean. The jagged streak, the bright dot and the pale dots are gone. A small bright patch at the top, a thin level line and the slanting golden line behind the ladder are left.
+- Better: the slanting lines on the floor under the lowest step are much fainter. Fine level lines are left when enlarged four times.
+- WORSE: the brown haze over the right wall from about 17.5 s on is back and stronger than in half-size. At 17.5 s it has upright, hard edges like blocks, up to the ceiling; at 19 s there is a patch with hard corners in the ceiling. Its lower end is still a level line.
+- At 14.5 s a dotted line of small golden blocks runs from the floor on the left up to the right wall, in that one of the pictures I looked at.
+- Still there: the orange on the right wall, and 4 cracks: (-3.3, 1.6, -6.2) 2746 rays; (3.3, 1.7, -7.1) 2570; (-4.0, 0.2, -2.0) 1875; (-3.4, 1.7, 4.8) 1486.
