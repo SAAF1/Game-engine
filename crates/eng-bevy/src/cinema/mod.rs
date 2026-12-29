@@ -18,7 +18,7 @@ mod roofs;
 #[cfg(test)]
 mod tests;
 
-pub use beams::Beams;
+pub use beams::{Beams, Dust};
 pub(crate) use clouds::CloudsNow;
 pub use file::*;
 pub use finish::Finish;

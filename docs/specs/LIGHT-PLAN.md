@@ -61,6 +61,8 @@ Light that goes into a thing and comes out elsewhere: a red ear against the sun,
 | **3** | **Air:** beams through windows, dust in them. Today's haze reads the points; no second fog beside it | The look in `@saaf1`'s two reference photos | 0.1 to 0.2 ms for haze, 0.5 to 1 for full beams, only where wanted |
 | **4** | **Close bounce,** from the corner shading we already do | Color between things that nearly touch, also outdoors | 0.15 to 0.9 ms |
 
+**Built so far:** steps 1 and 2 with sun, sky and lamps, and step 3 with beams, the glow around lamps and dust that rides with its room. Fire doesn't color the points yet. Only step 1 with the bounce of the sun has been timed on the Mac: 1.25 ms in the lit test room.
+
 Each step stands alone. If bounce fails, the darkness stays. Eyes adapt **within limits**, or dark rooms turn gray again.
 
 **Not now:** hundreds of lamps with shadows each, mirrors that show the room, light bent by glass or water, a grid for whole landscapes. All can be added to the same grid later.
@@ -68,7 +70,7 @@ Each step stands alone. If bounce fails, the darkness stays. Eyes adapt **within
 ## Outdoors, from Gemini's review (PR #145)
 | Idea | Where it stands |
 |---|---|
-| **Shadows of clouds** drifting over sea and ships | **Taken,** after the light that bounces off sails. They have to darken the sun for everything at once: sea, ships, haze and beams |
+| **Shadows of clouds** drifting over sea and ships | **Built.** They darken the sun for everything at once: sea, ships, haze, smoke, spray and beams |
 | Small shadows right where things touch, outdoors | **To try.** Bevy has them (`ContactShadows`), we don't use them |
 | One description of sky, sun, haze and exposure | Built for each hour (`SkyChoice`). **Missing:** going smoothly from one to the next |
 | Light from the sea onto the hull | Partly built: the cooked skies have a sea below the horizon (`tools/sky-cooker`). It doesn't know where the ship shades the water |

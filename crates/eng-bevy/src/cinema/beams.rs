@@ -1,4 +1,5 @@
-//! Sunbeams between sails and masts, through hatches and windows, and the glow around lamps: see `beams.wesl`. The haze has the air far away.
+//! Sunbeams between sails and masts, through hatches and windows, the glow around lamps, and specks of dust in both: see
+//! `beams.wesl`. The haze has the air far away.
 
 use super::{haze, replaced};
 use crate::scene::{CurrentFrame, Origin};
@@ -40,6 +41,15 @@ pub struct Beams {
     pub sun: bool,
 }
 
+/// Specks of dust that hang in the air of a room and go where it goes. Outdoors the wind has taken them.
+#[derive(Resource, Clone, Copy, Default)]
+pub struct Dust {
+    /// How much of it one sees, from 0 to 1.
+    pub much: f32,
+    /// From Bevy's space to that of the room.
+    pub rides: Mat4,
+}
+
 #[derive(Component, ShaderType, Clone, Copy)]
 pub struct BeamTerms {
     thick: f32,
@@ -49,6 +59,8 @@ pub struct BeamTerms {
     /// Where Bevy keeps the lamps that light up most of the air, and how many there are.
     lamps: UVec4,
     count: u32,
+    dust: f32,
+    rides: Mat4,
 }
 
 impl SyncComponent<RenderApp> for Beams {
@@ -59,6 +71,7 @@ pub struct BeamsPlugin;
 
 impl Plugin for BeamsPlugin {
     fn build(&self, app: &mut App) {
+        app.init_resource::<Dust>();
         embedded_asset!(app, "beams.wesl");
         replaced::try_out(app, "eng_bevy/cinema/beams.wesl");
         app.add_plugins((SyncComponentPlugin::<Beams>::default(), UniformComponentPlugin::<BeamTerms>::default()));
@@ -85,6 +98,7 @@ fn extract(
     cameras: Extract<Query<(RenderEntity, &Beams)>>,
     now: Extract<Option<Res<CurrentFrame>>>,
     origin: Extract<Option<Res<Origin>>>,
+    dust: Extract<Res<Dust>>,
 ) {
     let now = now.as_ref().map_or(0.0, |now| now.0.time);
     let origin = origin.as_ref().map_or(default(), |origin| origin.0);
@@ -101,6 +115,8 @@ fn extract(
             sun: beams.sun.into(),
             lamps: UVec4::ZERO,
             count: 0,
+            dust: dust.much,
+            rides: dust.rides,
         });
     }
 }

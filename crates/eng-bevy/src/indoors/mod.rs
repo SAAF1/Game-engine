@@ -6,7 +6,7 @@ mod news;
 mod sky;
 
 use crate::{
-    cinema::{Cinema, Flats, Sky, all_triangles, find_flats},
+    cinema::{Cinema, Dust, Flats, Sky, all_triangles, find_flats},
     lamps,
     look::Look,
     models::CameraCut,
@@ -515,10 +515,12 @@ fn open_eyes(
     (frame, eye, cut): (Res<CurrentFrame>, Res<Eye>, Res<CameraCut>),
     mut cameras: Query<&mut Exposure, With<SceneCamera>>,
     mut opened: Local<(f32, f64)>,
+    (mut dust, origin): (ResMut<Dust>, Res<Origin>),
 ) {
     let (Some(all), Some(sky)) = (&homes.all, &homes.sky) else { return };
     let bright = |light: Vec3| light.dot(Vec3::new(0.2126, 0.7152, 0.0722));
     let mut wanted: f32 = 0.0;
+    dust.much = 0.0;
     for home in all.iter().filter(|_| *light != IndoorLight::Off) {
         let Some(base) = frame.0.objects.iter().find(|object| object.name == home.of) else { continue };
         let (Some(lit), base) = (&home.lit, base.value) else { continue };
@@ -526,6 +528,12 @@ fn open_eyes(
         if at.cmpge(home.low).all() && at.cmple(home.high).all() {
             let darker = bright(sky.mean()) / bright(lit.around(at)).max(1e-3);
             wanted = wanted.max((darker.log2() * MADE_UP).clamp(0.0, WIDEST));
+            let much = lit.indoors(at);
+            if much > dust.much {
+                let place = Transform::from_translation(to_render(base.position, &origin));
+                let rides = place.with_rotation(base.rotation.as_quat()).to_matrix().inverse();
+                *dust = Dust { much, rides };
+            }
         }
     }
     let (open, since) = &mut *opened;

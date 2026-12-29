@@ -22,6 +22,8 @@ struct Beams {
     sun: u32,
     lamps: vec4<u32>,
     count: u32,
+    dust: f32,
+    rides: mat4x4<f32>,
 }
 
 @group(1) @binding(0) var<uniform> beams: Beams;
@@ -42,6 +44,13 @@ fn far_at(pixel: vec2<i32>) -> f32 {
     let most = vec2<i32>(textureDimensions(depth)) - 1;
     let code = textureLoad(depth, clamp(pixel, vec2(0), most), 0);
     return min(view.clip_from_view[3][2] / max(code, 1e-6), 1000.0);
+}
+
+/// The line of sight through a dot of the whole picture.
+fn way_through(place: vec2<f32>) -> vec3<f32> {
+    let spot = place / view.main_pass_viewport.zw * vec2(2.0, -2.0) + vec2(-1.0, 1.0);
+    let ahead = view.world_from_clip * vec4(spot, 0.5, 1.0);
+    return normalize(ahead.xyz / ahead.w - view.world_position);
 }
 
 fn random(at: vec3<i32>) -> f32 {
@@ -78,6 +87,9 @@ fn in_sun(at: vec3<f32>, deep: f32) -> f32 {
     }
     return sample_shadow_map_hardware(place.xy, place.z, i32((*light).depth_texture_base_index + map));
 }
+
+/// The share of the light that each metre of a room's air sends on, on top of `thick`.
+const DUSTY: f32 = 0.02;
 
 const LAMP_STEPS: i32 = 6;
 
@@ -117,9 +129,7 @@ fn around_lamp(number: u32, way: vec3<f32>, solid: f32, jitter: f32) -> vec3<f32
 @fragment
 fn shine(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let pixel = stands_for(vec2<i32>(in.position.xy));
-    let spot = (vec2<f32>(pixel) + 0.5) / view.main_pass_viewport.zw * vec2(2.0, -2.0) + vec2(-1.0, 1.0);
-    let ahead = view.world_from_clip * vec4(spot, 0.5, 1.0);
-    let way = normalize(ahead.xyz / ahead.w - view.world_position);
+    let way = way_through(vec2<f32>(pixel) + 0.5);
     // Metres along the way for each one straight ahead.
     let slant = 1.0 / max(dot(way, -view.world_from_view[2].xyz), 0.1);
     let solid = far_at(pixel) * slant;
@@ -128,7 +138,7 @@ fn shine(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     for (var i = 0u; i < beams.count; i++) {
         light += around_lamp(beams.lamps[i], way, solid, jitter);
     }
-    light *= 0.0795775 * beams.thick * view.exposure;
+    light *= 0.0795775 * (beams.thick + 0.3 * beams.dust * DUSTY) * view.exposure;
     if beams.sun != 0u && lights.n_directional_lights > 0u {
         light += in_sunlight(way, slant, min(solid, REACH), jitter);
     }
@@ -148,7 +158,9 @@ fn in_sunlight(way: vec3<f32>, slant: f32, end: f32, jitter: f32) -> vec3<f32> {
         if lit > 0.0 {
             let much = mix(1.0, 2.0 * wisps((at + beams.origin) * vec3(0.5, 0.8, 0.5)), beams.uneven);
             let near = 1.0 - (far * far) / (REACH * REACH);
-            sum += lit * much * (next - before) * near * exp(-beams.thick * far);
+            // The air of a room is dustier.
+            let dusty = beams.thick + beams.dust * DUSTY * exp(-far * far / 40.0);
+            sum += lit * much * dusty * (next - before) * near * exp(-beams.thick * far);
         }
         before = next;
     }
@@ -156,10 +168,66 @@ fn in_sunlight(way: vec3<f32>, slant: f32, end: f32, jitter: f32) -> vec3<f32> {
     // `sunlit` only asks for the way to the sun and the light averaged over all directions.
     var air: Air;
     air.sun = (*sun).direction_to_light.xyz;
-    air.glow = (*sun).color.rgb * (0.0795775 * beams.thick * view.exposure);
+    air.glow = (*sun).color.rgb * (0.0795775 * view.exposure);
     // Clouds are far larger than what this reaches.
     return sunlit(air, way) * sum * cloud_shade(0u, view.world_position + way * (0.4 * end));
 }
+
+/// Metres between two specks of dust, and how often a line of sight is looked at. Each speck stays in the middle of its own
+/// box, so with steps this long none is missed.
+const APART: f32 = 0.15;
+const LOOKS: i32 = 36;
+
+/// Specks of dust that the sun or a lamp shines on, as far as an eye can make them out.
+fn specks(way: vec3<f32>, solid: f32) -> vec3<f32> {
+    let eye = (beams.rides * vec4(view.world_position, 1.0)).xyz;
+    let along = (beams.rides * vec4(way, 0.0)).xyz;
+    let dot_wide = 2.0 / (view.clip_from_view[1][1] * view.main_pass_viewport.w);
+    let sun = &lights.directional_lights[0];
+    var air: Air;
+    air.sun = (*sun).direction_to_light.xyz;
+    air.glow = (*sun).color.rgb;
+    let from_sun = sunlit(air, way);
+    var sum = vec3(0.0);
+    var last = vec3(2147483647);
+    for (var i = 0; i < LOOKS; i++) {
+        let cell = vec3<i32>(floor((eye + along * (0.25 + 0.6 * APART * f32(i))) / APART));
+        if all(cell == last) {
+            continue;
+        }
+        last = cell;
+        let luck = vec3(random(cell), random(cell + vec3(57, 0, 0)), random(cell + vec3(0, 91, 0)));
+        // They wander, each at its own pace.
+        let part = 0.5 + 0.2 * sin(6.2831853 * luck + globals.time * (0.15 + 0.35 * luck.yzx));
+        let from_eye = (vec3<f32>(cell) + part) * APART - eye;
+        let far = dot(from_eye, along);
+        let wide = max(far, 0.25) * dot_wide;
+        let aside = length(from_eye - along * far) / (1.2 * wide);
+        if far < 0.25 || far > solid || aside >= 1.0 {
+            continue;
+        }
+        let at = view.world_position + way * far;
+        // Metres across: most are tiny.
+        let size = mix(0.0001, 0.0006, luck.x * luck.x * luck.x * luck.x);
+        var light = vec3(0.0);
+        if beams.sun != 0u && lights.n_directional_lights > 0u {
+            light = from_sun * in_sun(at, dot(way, -view.world_from_view[2].xyz) * far);
+        }
+        for (var j = 0u; j < beams.count; j++) {
+            let lamp = &clustered_lights.data[beams.lamps[j]];
+            let apart = at - (*lamp).position_radius.xyz;
+            let square = max(dot(apart, apart), 0.01);
+            let fades = saturate(1.0 - square * (*lamp).color_inverse_square_range.w);
+            light += (*lamp).color_inverse_square_range.rgb * (fades * fades / square * past_lamp(beams.lamps[j], apart));
+        }
+        let share = size * size / (wide * wide) * (1.0 - aside * aside);
+        sum += light * share * saturate(2.0 * (3.4 - far) / 3.4);
+    }
+    return sum * (0.0795775 * SPARKLE * beams.dust * view.exposure);
+}
+
+/// Specks as wide as a hair send light on far more strongly than haze does. By eye.
+const SPARKLE: f32 = 50.0;
 
 /// Of the dots around, those count that are as far away as this one.
 @fragment
@@ -178,5 +246,11 @@ fn join(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         sum += textureLoad(small, texel, 0).rgb * counts;
         weight += counts;
     }
-    return vec4(sum / weight, 0.0);
+    var light = sum / weight;
+    // Without any glow in the air, nothing shines on dust either.
+    if beams.dust > 0.0 && any(light > vec3(0.0)) {
+        let way = way_through(vec2<f32>(pixel) + 0.5);
+        light += specks(way, far_at(pixel) / max(dot(way, -view.world_from_view[2].xyz), 0.1));
+    }
+    return vec4(light, 0.0);
 }

@@ -1009,7 +1009,7 @@ fn floor_under(clouds: f32, places: &[DVec3]) -> Vec<f32> {
     let look = StandardMaterial { base_color: Color::WHITE, perceptual_roughness: 1.0, reflectance: 0.0, ..default() };
     let material = world.resource_mut::<Assets<StandardMaterial>>().add(look);
     world.spawn((Mesh3d(mesh), MeshMaterial3d(material), Transform::from_rotation(Quat::from_rotation_x(-PI / 2.0))));
-    let mut seen = |place: &DVec3| {
+    let seen = |place: &DVec3| {
         // The floor stays below Bevy's (0, 0, 0), which goes along.
         app.world_mut().resource_mut::<Origin>().0 = DVec3::new(place.x, 0.0, place.z);
         let eye = *place + DVec3::Y * 50.0;
@@ -1017,7 +1017,7 @@ fn floor_under(clouds: f32, places: &[DVec3]) -> Vec<f32> {
             view_from(&mut app, &target, eye, Vec3::new(0.0, -1.0, -0.01))[(SIZE * SIZE / 2 + SIZE / 2) as usize];
         pixel[0] + pixel[1] + pixel[2]
     };
-    places.iter().map(|place| seen(place)).collect()
+    places.iter().map(seen).collect()
 }
 
 #[test]

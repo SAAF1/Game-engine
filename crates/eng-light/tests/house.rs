@@ -115,6 +115,7 @@ fn a_shut_room_is_black() {
     let start = std::time::Instant::now();
     let lit = light(&ask(&triangles, SUN));
     println!("{:?}: {} rooms, {} points in each", start.elapsed(), lit.rooms, lit.points.element_product());
+    assert_eq!((lit.indoors(Vec3::new(2.0, 1.3, 0.0)), lit.indoors(Vec3::new(4.8, 1.0, 0.0))), (1.0, 0.0));
     let outside = bright(lit.at(Vec3::new(4.8, -0.2, 0.0), Vec3::Y));
     let inside = spots(0.0, 4.0).iter().map(|(at, normal)| bright(lit.at(*at, *normal))).fold(0.0, f32::max);
     println!("outside {outside}, brightest inside {inside}");
@@ -265,5 +266,34 @@ fn cloth_glows_on_both_sides() {
             got.x / got.z > 1.4 * (truth.x / truth.z).min(open.at(at, normal).x / open.at(at, normal).z),
             "{name} side"
         );
+    }
+}
+
+/// A chest carried through the house: after every step, each spot knows its room as if all had been looked at afresh.
+#[test]
+fn whoever_moves_leaves_no_stale_air() {
+    let chest = |step: usize| {
+        let low = Vec3::new(-3.013, 0.307, -1.019) + Vec3::new(0.2317, 0.0513, 0.0719) * step as f32;
+        (low, low + Vec3::new(0.703, 0.509, 0.611))
+    };
+    let with_chest = |step: usize| {
+        let mut all = house(Door::Open, false);
+        let (low, high) = chest(step);
+        block(&mut all, low.into(), high.into(), GREY);
+        all
+    };
+    let quick = Settings { rays: 4, bounces: 1, ..Settings::default() };
+    let first = with_chest(0);
+    let asked = Asked { settings: quick, ..ask(&first, SUN) };
+    let mut solver = Solver::new(asked.low, asked.high, asked.settings);
+    solver.solve(&asked, None, false);
+    for step in 1..24 {
+        let triangles = with_chest(step);
+        let asked = Asked { settings: quick, ..ask(&triangles, SUN) };
+        let carried = solver.solve(&asked, Some(&[chest(step - 1), chest(step)]), false);
+        let fresh = light(&asked);
+        let wrong = carried.belongs.iter().zip(fresh.belongs.iter()).filter(|(a, b)| a != b).count();
+        assert!(carried.belongs.iter().all(|spot| usize::from(spot.b) < carried.rooms), "step {step}: in no room");
+        assert_eq!(wrong, 0, "step {step}");
     }
 }

@@ -133,6 +133,15 @@ impl Lit {
         Belongs { share: share.clamp(0.0, 1.0), ..found }
     }
 
+    /// 1 in a room, 0 in the open and in between in a doorway.
+    pub fn indoors(&self, at: Vec3) -> f32 {
+        // The edge of the space is always outdoors.
+        let outdoors = self.belongs[0].a;
+        let Belongs { a, b, share, .. } = self.belongs(at);
+        let under = |room: u16| f32::from(room != outdoors);
+        under(a) * (1.0 - share) + under(b) * share
+    }
+
     fn room(&self, room: usize, at: Vec3, normal: Vec3) -> Vec3 {
         let place = ((at - self.low) / self.spacing).clamp(Vec3::ZERO, (self.points - 1).as_vec3());
         let (from, part) = (place.floor().as_uvec3(), place.fract());
@@ -393,21 +402,26 @@ struct Says {
     /// A coarse box in the same air.
     from: Option<u32>,
     wall: bool,
+    /// Not seen from here, but heard from the next one.
+    told: bool,
 }
 
 /// For each fine box, the coarse one that it is in the same air with.
 fn who_says(bvh: &Bvh, rooms: &Rooms, labels: Boxes, before: Before<Vec<Says>>) -> Vec<Says> {
     let near_change = |middle: Vec3, changed: &[(Vec3, Vec3)]| {
-        // As far as walls look for what is next to them.
-        let far = Vec3::splat(rooms.boxes.size * 2.0 + labels.size * 4.0);
+        // Spots ask up to one and a half coarse boxes away, and a change can fill coarse boxes one further from it.
+        let far = Vec3::splat(rooms.boxes.size * 3.0);
         changed.iter().any(|(low, high)| middle.cmpge(*low - far).all() && middle.cmple(*high + far).all())
     };
+    let says =
+        |from: Option<u32>| Says { from, wall: from.is_none_or(|from| rooms.gap[from as usize]), told: from.is_none() };
     let mut found: Vec<Says> = all(labels.len(), |i| {
         let middle = labels.middle(i);
         if let Some((before, changed)) = &before
             && !near_change(middle, changed)
         {
-            return before[i];
+            // What a wall was told is asked again, or it would keep the word of air that is gone.
+            return says(before[i].from.filter(|_| !before[i].told));
         }
         let own = rooms.boxes.around(middle);
         // From the box to the spot, because inside of a solid nothing can be said.
@@ -416,7 +430,7 @@ fn who_says(bvh: &Bvh, rooms: &Rooms, labels: Boxes, before: Before<Vec<Says>>) 
             rooms.room[i] != NONE && !bvh.blocked(from, middle - from, 1.0)
         };
         if let Some(own) = rooms.boxes.index(own).filter(|own| clear(*own)) {
-            return Says { from: Some(own as u32), wall: rooms.gap[own] };
+            return says(Some(own as u32));
         }
         let mut near: Vec<(f32, usize)> = (0..27)
             .map(|n| own + IVec3::new(n % 3 - 1, n / 3 % 3 - 1, n / 9 - 1))
@@ -424,8 +438,7 @@ fn who_says(bvh: &Bvh, rooms: &Rooms, labels: Boxes, before: Before<Vec<Says>>) 
             .map(|i| (rooms.boxes.middle(i).distance_squared(middle), i))
             .collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let from = near.into_iter().map(|(_, i)| i).find(|i| clear(*i)).map(|i| i as u32);
-        Says { from, wall: from.is_none_or(|from| rooms.gap[from as usize]) }
+        says(near.into_iter().map(|(_, i)| i).find(|i| clear(*i)).map(|i| i as u32))
     });
     // Inside walls, what is next to them.
     let mut empty: Vec<usize> = (0..found.len()).filter(|i| found[*i].from.is_none()).collect();
