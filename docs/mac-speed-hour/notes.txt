@@ -2058,3 +2058,8 @@ So working the light out on the processor was NOT what slowed the card: that is 
 A LITTLE WORSE: the little house (part 5): door 0.14 s until the first new light (0.07 to 0.08 in job 97), tilt 0.44 (0.71), all of the tilt 3.5 (3.3). 9.3 ms in the middle, 106.6 a second; camera lit, so not to be compared with jobs 95 to 97.
 
 Part 1, hold, one thing at a time: exit code 1, "No picture ever reached the window", as in job 98. This time my log saw why: the window was at x = -2808 and then -3193, a second after it opened, so it slid off to the left. Probably the owner changed desktops at that moment [guess]. It then stood on the other desktop for 5 minutes. Could the program bring its window to the desktop in view, or give up after 30 s? This part ran on battery, too.
+
+day-2 (c566d28f): 128 pictures, exit code 0. What the Mac's agent sees in 9 stills, not the owner's opinion:
+- The best sky so far. Clouds look big and solid, with bright edges when the sun stands behind them, and the glitter on the water fits the sun.
+- Towards the end, against the sun, the ship gets pale and flat: hull and sails lose their dark sides.
+What the owner thinks: not heard yet.
