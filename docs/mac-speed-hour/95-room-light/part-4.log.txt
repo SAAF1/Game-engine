@@ -1,0 +1,54 @@
+[2m2026-12-29T01:48:21.051558Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-29T01:48:21.051901Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-29T01:48:21.081501Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-29T01:48:21.150766Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-29T01:48:21.150825Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-29T01:48:21.207865Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/battle_four_ships.scenario.ron (65v0)
+[2m2026-12-29T01:48:21.372261Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+[2m2026-12-29T01:48:21.399147Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-29T01:48:21.411568Z[0m [33m WARN[0m [2meng_bevy::water::beads::engine[0m[2m:[0m loose water needs a scene with a sea and a look
+[2m2026-12-29T01:48:21.496433Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 0, draws: 0, size: UVec2(1, 1), views: 1 }
+[2m2026-12-29T01:48:24.813350Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 0, draws: 0, size: UVec2(853, 480), views: 1 }
+camera 1 of 1: deck
+[2m2026-12-29T01:48:51.307110Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 145208, draws: 80, size: UVec2(853, 480), views: 1 }
+[2m2026-12-29T01:49:04.039117Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 148424, draws: 81, size: UVec2(853, 480), views: 1 }
+[2m2026-12-29T01:49:04.542702Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+Benchmark 3
+scene: battle_four_ships.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: BATTERY, plug in the charger for a fair result
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 2560 x 1440 (44% of the dots drawn: 1707 x 960), Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+
+camera deck: 49.7 FPS on average, 1242 frames
+  whole frame: median 20.0 ms, 95% 22.6, 99% 38.5, worst 43.0
+  graphics card time: NOT MEASURED, the timer gave no usable times
+  triangles 2916666 + 0 in shadows, draws 257 + 0, textures 196.1 MB
+  kinds of passes Bevy names: 13
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  OVER BUDGET: 2916666 triangles, budget 650000; 257 draws, budget 200
+pace, not waiting, window, 2560 x 1440 (44% of the dots drawn: 1707 x 960): middle 20.0 ms, slowest 1 % from 38.5 ms; of 1242 pictures 27 took 1 step of 8.33 ms, 991 took 2, 181 took 3, 28 took 4, 15 more
+  From one picture handed over to the next. When the screen showed it, nobody tells us.
+slowest pictures. The middle one takes 20.0 ms, of which the main thread works 10.7. More than normal, in ms:
+  43 ms at 16.6 s, main thread 10: render thread, waiting for the window's next picture +23; steps in the simulation's thread +5
+  43 ms at 6.5 s, main thread 10: render thread, waiting for the window's next picture +22; steps in the simulation's thread +4
+  43 ms at 19.8 s, main thread 11: render thread, waiting for the window's next picture +22; steps in the simulation's thread +17
+  42 ms at 0.1 s, main thread 11: render thread, waiting for the window's next picture +22; steps in the simulation's thread +4
+  41 ms at 9.2 s, main thread 10: render thread, waiting for the window's next picture +21; steps in the simulation's thread +4
+  41 ms at 6.0 s, main thread 11: render thread, waiting for the window's next picture +19; steps in the simulation's thread +4
+  40 ms at 12.9 s, main thread 36: main thread, what is seen, and the rest +26; render thread, waiting for the window's next picture +14; render thread, before asking for the window's next picture +5; steps in the simulation's thread +4
+  40 ms at 21.5 s, main thread 11: render thread, waiting for the window's next picture +19; steps in the simulation's thread +5
+  40 ms at 16.1 s, main thread 10: render thread, waiting for the window's next picture +19; steps in the simulation's thread +4
+  39 ms at 22.0 s, main thread 12: render thread, waiting for the window's next picture +19; steps in the simulation's thread +13
+
+saved in results/part-4.txt
+[2m2026-12-29T01:49:33.672053Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(502709209600)
