@@ -17,7 +17,7 @@ Every system in `M001`–`M500` was audited by 10 independent Fresh Critics dire
 - **Decision §1 (`L14`):** *"Pin **Bevy to exactly 0.20.1**. No upgrades unless a milestone is blocked."*
 - **Decision §2 (`L15`):** *"Simulation crates have **no Bevy dependency**, checked in CI. `eng-bevy` is the bridge."*
 - **Decision §3 (`L16`):** *"**`tools/cooker`** converts source models into files Bevy 0.20.1 can load. Originals are never changed."*
-- **Audit Status:** **`0` challenges.** Every new simulation crate proposed across `M001`–`M500` (`eng-motion`, `eng-rig`, `eng-mind`, `eng-aero`, `eng-cloth`, `eng-destruction`, `eng-topology`) is pure Rust with zero Bevy dependency, communicating with `eng-bevy` solely through `Frame` and `Command`/`Order`.
+- **Audit Status:** **`0` challenges.** Every new simulation crate proposed across `M001`–`M500` (`eng-motion`, `eng-rig`, `eng-mind`, `eng-aero`, `eng-cloth`, `eng-destruction`) is pure Rust with zero Bevy dependency, communicating with `eng-bevy` solely through `Frame` and `Command`/`Order`.
 
 ### 1.2 [`ADR-006`](../../decisions/ADR-006-agent-native-design.md) — Agent-Native Design (`500 / 500` Compliant)
 - **Decision §1 (`L11`):** *"**Text only.** Scenes, materials, tuning values and test scenarios are validated text files. Nothing exists only in an editor."*
