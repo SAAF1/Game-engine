@@ -4,7 +4,7 @@
 use super::{Cinema, Daylight, Scan, ScannedLight};
 use crate::{
     look::Without,
-    scene::{CurrentFrame, Origin, SceneData, SceneSet},
+    scene::{CurrentFrame, Origin, SceneCamera, SceneData, SceneSet},
 };
 use bevy::{light::SunDisk, prelude::*, shader::load_shader_library};
 use eng_core::DVec2;
@@ -16,6 +16,8 @@ pub struct CloudsNow(pub Vec3);
 
 /// Nothing is ever this thick.
 const NONE: f32 = 2.0;
+/// How finely the shade at the eye is told, as in `shadows.wesl`.
+const SHADE_STEPS: f64 = 200.0;
 /// High up the wind is about this much faster than at 10 m, see `eng-env`.
 pub(super) const FASTER: f64 = 1.5;
 
@@ -52,6 +54,7 @@ pub(super) fn drift_clouds(
     (frame, origin): (Option<Res<CurrentFrame>>, Option<Res<Origin>>),
     data: Option<Res<SceneData>>,
     (mut now, mut breeze): (ResMut<CloudsNow>, ResMut<Breeze>),
+    eyes: Query<&GlobalTransform, With<SceneCamera>>,
     mut suns: Query<(Entity, &mut DirectionalLight, Option<&mut SunDisk>), With<ScannedLight>>,
     mut commands: Commands,
 ) {
@@ -71,12 +74,16 @@ pub(super) fn drift_clouds(
         drift: wind.0 * FASTER * time,
     };
     let thinnest = clouds.thinnest().filter(|_| daylight.sun.is_some() && !without.cloud_shadows);
-    let shift = clouds.shift(towards, origin.map_or(default(), |origin| origin.0)).as_vec2();
+    let origin = origin.map_or(default(), |origin| origin.0);
+    let shift = clouds.shift(towards, origin).as_vec2();
+    let eye = eyes.iter().next().map_or(default(), |eye| eye.translation().as_dvec3()) + origin;
+    // Two numbers in one: steps of two for the shade at the eye, and what is left is how thick a cloud is.
+    let packed = thinnest.map(|thinnest| 2.0 * (clouds.light(eye, towards) * SHADE_STEPS).round() + thinnest);
     now.set_if_neq(CloudsNow(shift.extend(thinnest.map_or(NONE, |thinnest| thinnest as f32))));
     for (sun, mut light, disk) in &mut suns {
         // Read back by `cloud_shade` in `shadows.wesl`. Nothing else looks at these: the sun's disk belongs to an atmosphere,
         // which no scanned sky has.
-        let color = light.color.with_alpha(thinnest.map_or(1.0, |thinnest| -thinnest as f32));
+        let color = light.color.with_alpha(packed.map_or(1.0, |packed| -packed as f32));
         if light.color != color {
             light.color = color;
         }

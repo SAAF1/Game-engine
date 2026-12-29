@@ -95,7 +95,8 @@ const LAMP_STEPS: i32 = 6;
 
 fn past_lamp(number: u32, from_lamp: vec3<f32>) -> f32 {
     let lamp = &clustered_lights.data[number];
-    if ((*lamp).flags & POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) == 0u {
+    // Less than zero without shadows of its own: see `lamps/turns.rs`.
+    if ((*lamp).flags & POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) == 0u || (*lamp).spot_light_tan_angle < 0.0 {
         return 1.0;
     }
     let along = abs(from_lamp);

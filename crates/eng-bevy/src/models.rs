@@ -82,7 +82,7 @@ impl Model {
 
 /// On every mesh of a model with detail levels, so that each pass can pick those of its own level.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
-struct Detail {
+pub(crate) struct Detail {
     /// A bit for each level that shows this mesh.
     levels: u8,
     /// The level the camera sees, and the coarsest there is.
@@ -488,7 +488,7 @@ fn choose_levels(
 }
 
 /// Every level that any pass needs is visible as far as Bevy knows. This leaves each pass only its own.
-fn pick_levels(
+pub(crate) fn pick_levels(
     details: Query<&Detail>,
     (look, without, less): (Option<Res<Look>>, Res<WithoutMaps>, Res<LessInShadows>),
     mut cameras: Query<&mut VisibleEntities>,

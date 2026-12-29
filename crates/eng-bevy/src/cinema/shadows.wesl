@@ -2,6 +2,8 @@
 // `cloud_shade`, with `fetch_directional_shadow` around what had that name before, and what says "Ours".
 
 import eng_bevy::cinema::clouds::cloud_light;
+@if(IRRADIANCE_VOLUME) import package::light_probe::irradiance_volume::{past_walls, spot_at};
+@if(IRRADIANCE_VOLUME) import package::render::clustered_forward::{unpack_clusterable_object_index_ranges, view_fragment_cluster_index};
 import package::render::{
     mesh_view_types::POINT_LIGHT_FLAGS_SPOT_LIGHT_Y_NEGATIVE,
     mesh_view_bindings as view_bindings,
@@ -18,6 +20,25 @@ import bevy_render::{
 
 const flip_z: vec3<f32> = vec3<f32>(1.0, 1.0, -1.0);
 const TURNED_AWAY: f32 = -0.5;
+
+/// Ours: how much of a lamp's light its room lets out to a surface. 0 is outdoors, and rooms begin after that.
+fn from_its_room(
+    room: f32,
+    surface_to_light: vec3<f32>,
+    frag_position: vec4<f32>,
+    surface_normal: vec3<f32>,
+    frag_coord_xy: vec2<f32>,
+) -> f32 {
+    @if(IRRADIANCE_VOLUME) {
+        let view_z = (view_bindings::view.view_from_world * vec4(frag_position.xyz, 1.0)).z;
+        let flat = view_bindings::view.clip_from_view[3].w == 1.0;
+        var ranges = unpack_clusterable_object_index_ranges(view_fragment_cluster_index(frag_coord_xy, view_z, flat));
+        let here = spot_at(frag_position.xyz, surface_normal, &ranges);
+        return past_walls(room, normalize(surface_to_light));
+    }
+    @if(!IRRADIANCE_VOLUME)
+    return 1.0;
+}
 
 fn fetch_point_shadow(
     light_id: u32,
@@ -37,6 +58,10 @@ fn fetch_point_shadow(
     }
     if (dot(surface_normal, surface_to_light) < TURNED_AWAY * sqrt(far)) {
         return 0.0;
+    }
+    // Ours: a lamp that draws no shadows says which room it is in instead.
+    if ((*light).spot_light_tan_angle < 0.0) {
+        return from_its_room(-1.0 - (*light).spot_light_tan_angle, surface_to_light, frag_position, surface_normal, frag_coord_xy);
     }
     let surface_to_light_abs = abs(surface_to_light);
     let distance_to_light = max(surface_to_light_abs.x, max(surface_to_light_abs.y, surface_to_light_abs.z));
@@ -239,6 +264,11 @@ fn sample_directional_cascade(
     );
 }
 
+/// Metres.
+const NEAR_THE_EYE: f32 = 80.0;
+/// As in `clouds.rs`.
+const SHADE_STEPS: f32 = 200.0;
+
 var<private> shade_known: bool;
 var<private> shaded_at: vec3<f32>;
 var<private> shade_there: f32;
@@ -246,7 +276,7 @@ var<private> shade_there: f32;
 /// The share of the sun's light that clouds let through to `world`. `drift_clouds` in `clouds.rs` puts where they are into
 /// numbers of the light that only Bevy's own atmosphere reads.
 ///
-/// The sun, the light in rooms and what is mirrored all ask for the same place, so the last answer is kept.
+/// The light in rooms asks about the same place again where the sun shines, so the last answer is kept.
 fn cloud_shade(light_id: u32, world: vec3<f32>) -> f32 {
     let light = &view_bindings::lights.directional_lights[light_id];
     let color = (*light).color;
@@ -254,13 +284,27 @@ fn cloud_shade(light_id: u32, world: vec3<f32>) -> f32 {
         return 1.0;
     }
     if (!shade_known || any(shaded_at != world)) {
-        let thinnest = -color.a / max(color.r, max(color.g, color.b));
+        let packed = -color.a / max(color.r, max(color.g, color.b));
+        let thinnest = packed % 2.0;
         let clouds = vec3((*light).sun_disk_angular_size, (*light).sun_disk_intensity, thinnest);
         shade_there = cloud_light(world, (*light).direction_to_light, clouds);
         shaded_at = world;
         shade_known = true;
     }
     return shade_there;
+}
+
+/// The same for all that a place gets by way of other things. Clouds are far larger than a room or a ship, so near the eye
+/// one answer does for everything, and `drift_clouds` has that ready.
+fn shade_around(light_id: u32, world: vec3<f32>) -> f32 {
+    let color = view_bindings::lights.directional_lights[light_id].color;
+    if (color.a >= 0.0) {
+        return 1.0;
+    }
+    if (distance(world, view_bindings::view.world_position) < NEAR_THE_EYE) {
+        return floor(-color.a / max(color.r, max(color.g, color.b)) / 2.0) / SHADE_STEPS;
+    }
+    return cloud_shade(light_id, world);
 }
 
 fn fetch_directional_shadow(
@@ -270,8 +314,12 @@ fn fetch_directional_shadow(
     view_z: f32,
     frag_coord_xy: vec2<f32>,
 ) -> f32 {
-    let clouds = cloud_shade(light_id, frag_position.xyz);
-    return clouds * fetch_mapped_shadow(light_id, frag_position, surface_normal, view_z, frag_coord_xy);
+    let sunlit = fetch_mapped_shadow(light_id, frag_position, surface_normal, view_z, frag_coord_xy);
+    // Clouds take nothing away where the sun doesn't get to anyway, as below a deck.
+    if (sunlit <= 0.0) {
+        return 0.0;
+    }
+    return sunlit * cloud_shade(light_id, frag_position.xyz);
 }
 
 fn fetch_mapped_shadow(

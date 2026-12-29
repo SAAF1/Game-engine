@@ -306,7 +306,8 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without shadows of clouds", |change| change.without.cloud_shadows = true),
             ("a sky that stands still", |change| change.without.moving_sky = true),
             ("without lamps", |change| change.without.lamps = true),
-            ("lamps' shadows half as fine", |change| change.lamp_map_size = Some(512)),
+            ("rooms without soft shadows close by", |change| change.room_work = RoomWork::NothingCloseBy),
+            ("rooms that mirror the sky", |change| change.room_work = RoomWork::NothingMirrored),
             ("without rain", |change| change.without.rain = true),
             ("without all of these", |change| {
                 change.without_rooms = true;

@@ -10,7 +10,7 @@ import bevy_pbr::{
     render::shadow_sampling::{sample_shadow_cubemap_hardware, sample_shadow_map_hardware},
     render::shadows::{cloud_shade, get_cascade_index, world_to_directional_light_local},
 };
-@if(IRRADIANCE_VOLUME) import bevy_pbr::light_probe::irradiance_volume::{from_outdoors, irradiance_volume_light};
+@if(IRRADIANCE_VOLUME) import bevy_pbr::light_probe::irradiance_volume::{from_outdoors, irradiance_volume_light, past_walls};
 @if(IRRADIANCE_VOLUME)
 import bevy_pbr::render::clustered_forward::{
     fragment_cluster_index, unpack_clusterable_object_index_ranges, view_z_to_z_slice,
@@ -36,6 +36,13 @@ fn in_sun(at: vec3<f32>, deep: f32) -> f32 {
 fn past_lamp(number: u32, from_lamp: vec3<f32>) -> f32 {
     let lamp = &clustered_lights.data[number];
     if ((*lamp).flags & POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) == 0u {
+        return 1.0;
+    }
+    // It draws no shadows, but says which room it is in. `all_around` has looked up this place.
+    if (*lamp).spot_light_tan_angle < 0.0 {
+        @if(IRRADIANCE_VOLUME)
+        return past_walls(-1.0 - (*lamp).spot_light_tan_angle, -normalize(from_lamp));
+        @if(!IRRADIANCE_VOLUME)
         return 1.0;
     }
     let along = abs(from_lamp);

@@ -19,7 +19,7 @@ use crate::{
     skins::Bones,
     smoke::SmokeWork,
     stats::{JOBS, MainThread, RENDER_STAGES, RenderThread, STAGES},
-    surface::{PlacesSeen, SurfaceNoise, WetPlaces},
+    surface::{PlacesSeen, RoomWork, SurfaceNoise, WetPlaces},
     water::{KeepEveryPixel, Loose, LooseWater, NoSplashes, Overlay, SeaWork, WaterMirror, WholeCards},
 };
 use bevy::{
@@ -106,6 +106,7 @@ struct Change {
     half_glow: bool,
     /// Rooms are lit by the whole sky, as if they had no walls.
     without_rooms: bool,
+    room_work: RoomWork,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -172,6 +173,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         coarser_men: 1.4,
         half_glow: false,
         without_rooms: false,
+        room_work: RoomWork::All,
     };
     if let Kind::Costs(Costs { size, part: Some(part), .. }) = kind {
         let everything =
@@ -478,7 +480,7 @@ fn switch(
         ResMut<WholeCards>,
         ResMut<SmokeWork>,
     ),
-    (mut limits, mut maps, mut map_size, mut grouping, mut coarser_men, mut half_glow, mut rooms): (
+    (mut limits, mut maps, mut map_size, mut grouping, mut coarser_men, mut half_glow, mut rooms, mut room_work): (
         ResMut<OtherLimits>,
         ResMut<WithoutMaps>,
         ResMut<DirectionalLightShadowMap>,
@@ -486,6 +488,7 @@ fn switch(
         ResMut<CoarserMen>,
         ResMut<HalfGlow>,
         ResMut<IndoorLight>,
+        ResMut<RoomWork>,
     ),
     (mut less, mut skip, mut crowd, mut bones, mut join): (
         ResMut<LessInShadows>,
@@ -494,7 +497,11 @@ fn switch(
         ResMut<Bones>,
         ResMut<JoinWork>,
     ),
-    (data, mut own_size, mut lamp_maps): (Res<SceneData>, Local<Option<usize>>, ResMut<bevy::light::PointLightShadowMap>),
+    (data, mut own_size, mut lamp_maps): (
+        Res<SceneData>,
+        Local<Option<usize>>,
+        ResMut<bevy::light::PointLightShadowMap>,
+    ),
     meshes: Query<(Entity, Option<&Name>, Has<Muted>), (With<Mesh3d>, Allow<Disabled>)>,
     (parents, owners): (Query<&ChildOf>, Query<&Thing>),
     (sea, overlays, cinema): (Query<Entity, Sea>, Query<(Entity, &Overlay)>, Option<ResMut<Cinema>>),
@@ -526,6 +533,7 @@ fn switch(
     }
     smoke.set_if_neq(change.smoke);
     rooms.set_if_neq(if change.without_rooms { IndoorLight::Unlit } else { IndoorLight::On });
+    room_work.set_if_neq(change.room_work);
     if let Some(on) = change.mirror.map(|on| on && !change.without_sea)
         && mirror.0 != on
     {
@@ -1345,6 +1353,7 @@ mod tests {
                     change.coarser_men != first.coarser_men,
                     change.half_glow,
                     change.without_rooms,
+                    change.room_work != first.room_work,
                 ];
                 let changed = switches.iter().filter(|on| **on).count() + (change.size != first.size) as usize;
                 assert_eq!(changed, 1, "{}", change.name);

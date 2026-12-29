@@ -5,7 +5,7 @@
 import package::light_probe::{light_probe_iterator_new, light_probe_iterator_next};
 import package::render::mesh_view_bindings::{irradiance_volumes, irradiance_volume, irradiance_volume_sampler, light_probes};
 import package::render::clustered_forward::ClusterableObjectIndexRanges;
-import package::render::shadows::cloud_shade;
+import package::render::shadows::shade_around;
 import package::render::mesh_view_bindings::{globals, lights, view};
 import package::render::view_transformations::{depth_ndc_to_view_z, ndc_to_frag_coord, position_world_to_ndc, position_world_to_view};
 @if(DEPTH_PREPASS) import package::render::mesh_view_bindings::depth_prepass_texture;
@@ -67,7 +67,7 @@ fn under_clouds(light: vec3<f32>, world_position: vec3<f32>, N: vec3<f32>) -> ve
     if (lights.n_directional_lights == 0u) {
         return light;
     }
-    let shade = cloud_shade(0u, world_position);
+    let shade = shade_around(0u, world_position);
     if (shade >= 1.0) {
         return light;
     }
@@ -100,14 +100,15 @@ var<private> last_spot: Spot;
 var<private> last_place: vec3<f32>;
 var<private> last_front: vec3<f32>;
 
-/// The room is that of the air in front, to where `front` points. What is mirrored asks for the same place again.
+/// The room is that of the air in front, to where `front` points. What is mirrored asks for the same place again, and so do
+/// lamps, for which bumps don't count: only another side is another place.
 fn spot_at(
     world_position: vec3<f32>,
     front: vec3<f32>,
     clusterable_object_index_ranges: ptr<function, ClusterableObjectIndexRanges>,
 ) -> Spot {
-    // No `front` is zero, as it is before the first time.
-    if (any(last_front != front) || any(last_place != world_position)) {
+    // It is zero before the first time.
+    if (dot(last_front, front) < 0.5 || any(last_place != world_position)) {
         last_spot = find_spot(world_position, front, clusterable_object_index_ranges);
         last_place = world_position;
         last_front = front;
@@ -239,6 +240,14 @@ fn in_room(room: f32) -> f32 {
     return mix(same.x, same.y, last_spot.share) * last_spot.weight;
 }
 
+/// The same for a lamp in a room. That number is one more than the room's, and 0 stands for outdoors.
+fn past_walls(room: f32, way: vec3<f32>) -> f32 {
+    if (room > 0.5) {
+        return in_room(room - 1.0);
+    }
+    return from_outdoors(way);
+}
+
 /// Metres that small things throw a soft shadow, away from where most of the room's light comes from.
 const SOFT_REACH: f32 = 2.0;
 /// Metres that things are taken to go on behind what the picture shows of them.
@@ -250,7 +259,7 @@ const SOFT_STEPS: u32 = 6;
 /// How much of the light from `way` something close by takes, as far as the picture shows it. The light points stand too
 /// far apart to know about chairs, balls and feet. Another way in each picture, which smoothing adds up.
 fn taken_close_by(world_position: vec3<f32>, N: vec3<f32>, way: vec3<f32>) -> f32 {
-    @if(DEPTH_PREPASS) {
+    @if(DEPTH_PREPASS && !NOTHING_CLOSE_BY) {
         let from_camera = -position_world_to_view(world_position).z;
         let here = floor(ndc_to_frag_coord(position_world_to_ndc(world_position).xy));
         let chance = interleaved_gradient_noise(here, globals.frame_count);
@@ -280,7 +289,7 @@ fn taken_close_by(world_position: vec3<f32>, N: vec3<f32>, way: vec3<f32>) -> f3
         }
         return 0.0;
     }
-    @if(!DEPTH_PREPASS)
+    @if(!DEPTH_PREPASS || NOTHING_CLOSE_BY)
     return 0.0;
 }
 
@@ -322,6 +331,9 @@ fn mirrored(
     sky: vec3<f32>,
     clusterable_object_index_ranges: ptr<function, ClusterableObjectIndexRanges>,
 ) -> vec3<f32> {
+    @if(NOTHING_MIRRORED)
+    return sky;
+    @if(!NOTHING_MIRRORED) {
     let room = room_light(world_position, N, way, clusterable_object_index_ranges);
     if (room.w <= 0.0) {
         return sky;
@@ -332,6 +344,7 @@ fn mirrored(
     // Far more light than the sky has isn't the sky's either, but that of a lamp.
     let open = smoothstep(0.0, 1.0, as_sky) * (1.0 - smoothstep(2.0, 4.0, as_sky));
     return mix(sky, mix(under_clouds(light, world_position, way), sky, open), room.w);
+    }
 }
 
 }

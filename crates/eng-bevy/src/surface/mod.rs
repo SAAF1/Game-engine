@@ -63,6 +63,17 @@ pub enum SurfaceNoise {
     Constant,
 }
 
+/// What surfaces do about the light of rooms, see `indoors/volume.wesl`. Anything but the default is only for measuring.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) enum RoomWork {
+    #[default]
+    All,
+    /// Without the soft shadows of small things that stand close by.
+    NothingCloseBy,
+    /// The sky is mirrored in rooms too.
+    NothingMirrored,
+}
+
 pub struct SurfacePlugin;
 
 impl Plugin for SurfacePlugin {
@@ -80,6 +91,7 @@ impl Plugin for SurfacePlugin {
             .init_resource::<PlacesSeen>()
             .add_message::<MakeWet>()
             .init_resource::<SurfaceNoise>()
+            .init_resource::<RoomWork>()
             .init_resource::<Made>()
             .add_plugins(MaterialPlugin::<SurfaceMaterial>::default())
             .add_systems(Startup, load_thin)
@@ -88,7 +100,10 @@ impl Plugin for SurfacePlugin {
                 (wet::soak, wet::remember).chain().after(TransformSystems::Propagate).after(follow_roofs),
             )
             .add_systems(PostUpdate, (show_roofs.after(follow_roofs), show_soaked))
-            .add_systems(Update, (dress, change_noise.run_if(resource_changed::<SurfaceNoise>)));
+            .add_systems(
+                Update,
+                (dress, change_work.run_if(resource_changed::<SurfaceNoise>.or_else(resource_changed::<RoomWork>))),
+            );
     }
 }
 
@@ -136,6 +151,7 @@ fn read(extras: &str) -> Result<Option<SurfaceLook>, serde_json::Error> {
 #[bind_group_data(SurfaceKey)]
 pub(crate) struct Surface {
     noise: SurfaceNoise,
+    rooms: RoomWork,
     #[uniform(100)]
     terms: SurfaceTerms,
     #[texture(101, dimension = "3d")]
@@ -162,11 +178,12 @@ pub(crate) struct Surface {
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct SurfaceKey {
     noise: SurfaceNoise,
+    rooms: RoomWork,
 }
 
 impl From<&Surface> for SurfaceKey {
     fn from(surface: &Surface) -> Self {
-        Self { noise: surface.noise }
+        Self { noise: surface.noise, rooms: surface.rooms }
     }
 }
 
@@ -206,6 +223,11 @@ impl MaterialExtension for Surface {
                 SurfaceNoise::WorkedOut => fragment.shader_defs.push("WORKED_OUT_NOISE".into()),
                 SurfaceNoise::Constant => fragment.shader_defs.push("CONSTANT_NOISE".into()),
             }
+            match key.bind_group_data.rooms {
+                RoomWork::All => {}
+                RoomWork::NothingCloseBy => fragment.shader_defs.push("NOTHING_CLOSE_BY".into()),
+                RoomWork::NothingMirrored => fragment.shader_defs.push("NOTHING_MIRRORED".into()),
+            }
         }
         Ok(())
     }
@@ -230,7 +252,13 @@ fn dress(
     plain: Res<Assets<StandardMaterial>>,
     mut surfaces: ResMut<Assets<SurfaceMaterial>>,
     (mut made, mut meshes): (ResMut<Made>, ResMut<Assets<Mesh>>),
-    (noise, blocks, places, roofs): (Res<SurfaceNoise>, Res<noise::Blocks>, Res<WetPlaces>, Option<Res<Roofs>>),
+    (noise, rooms, blocks, places, roofs): (
+        Res<SurfaceNoise>,
+        Res<RoomWork>,
+        Res<noise::Blocks>,
+        Res<WetPlaces>,
+        Option<Res<Roofs>>,
+    ),
     (mut status, soaked): (ResMut<SceneStatus>, Res<Soaked>),
     mut commands: Commands,
 ) {
@@ -261,7 +289,8 @@ fn dress(
             let (block, rough) = (noise::LUMPS, blocks.rough.clone());
             let (places, roofs) = (places.buffer.clone(), roofs.as_ref().map(|roofs| roofs.picture()));
             let soaked = soaked.shown.as_ref().map(|shown| shown.picture.clone());
-            let extension = Surface { noise: *noise, terms, block, rough, places, roofs, soaked, flashes: FLASHES };
+            let extension =
+                Surface { noise: *noise, rooms: *rooms, terms, block, rough, places, roofs, soaked, flashes: FLASHES };
             surfaces.add(ExtendedMaterial { base, extension })
         });
         if look.translucent > 0.0 {
@@ -299,16 +328,20 @@ fn show_soaked(
 }
 
 /// Gives every surface a new material, because one that is already drawn keeps its shader.
-fn change_noise(
-    noise: Res<SurfaceNoise>,
+fn change_work(
+    (noise, rooms): (Res<SurfaceNoise>, Res<RoomWork>),
     mut parts: Query<&mut MeshMaterial3d<SurfaceMaterial>>,
     mut surfaces: ResMut<Assets<SurfaceMaterial>>,
 ) {
     let mut others = HashMap::new();
     for mut part in &mut parts {
         let other = others.entry(part.id()).or_insert_with(|| {
-            let mut other = surfaces.get(&part.0).filter(|now| now.extension.noise != *noise)?.clone();
-            other.extension.noise = *noise;
+            let mut other = surfaces.get(&part.0)?.clone();
+            let surface = &mut other.extension;
+            if (surface.noise, surface.rooms) == (*noise, *rooms) {
+                return None;
+            }
+            (surface.noise, surface.rooms) = (*noise, *rooms);
             Some(surfaces.add(other))
         });
         if let Some(other) = other {
