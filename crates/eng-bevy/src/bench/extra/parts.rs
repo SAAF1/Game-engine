@@ -299,6 +299,23 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("without light for rooms", |change| change.without_rooms = true),
             ("without corner shading", |change| change.without.occlusion = true),
         ],
+        Part::Air => vec![
+            ("without light for rooms", |change| change.without_rooms = true),
+            ("without sunbeams, the glow around lamps and dust", |change| change.without.beams = true),
+            ("without banks of fog", |change| change.without.fog = true),
+            ("without shadows of clouds", |change| change.without.cloud_shadows = true),
+            ("a sky that stands still", |change| change.without.moving_sky = true),
+            ("without lamps", |change| change.without.lamps = true),
+            ("without rain", |change| change.without.rain = true),
+            ("without all of these", |change| {
+                change.without_rooms = true;
+                let without = &mut change.without;
+                (without.beams, without.fog, without.cloud_shadows) = (true, true, true);
+                (without.moving_sky, without.lamps, without.rain) = (true, true, true);
+            }),
+            ("without corner shading", |change| change.without.occlusion = true),
+            ("without shadows", |change| change.without.shadows = true),
+        ],
         // Never drawn with a scene.
         Part::Y | Part::Z => vec![],
         Part::L => vec![

@@ -38,6 +38,8 @@ struct Rain {
     time: f32,
     /// For each of the two nearest lamps, where it is, and its candelas. Then w is 1, or 0 if there is none.
     lamps: array<vec4<f32>, 4>,
+    to_flash: vec4<f32>,
+    flash: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -70,9 +72,9 @@ fn light(ray: vec3<f32>, blur: f32) -> vec3<f32> {
     let up = quat_rotate(rain.rotation, normalize(vec3(ray.x, max(ray.y, 0.035), ray.z) + vec3(1e-4, 0.0, 0.0)));
     // Cubemaps are left-handed.
     let around = textureSampleLevel(sky, sky_sampler, up * vec3(1.0, 1.0, -1.0), blur).rgb * rain.nits;
-    let ahead = dot(ray, rain.to_sun);
-    let scattered = 0.0796 * 0.51 / pow(1.49 - 1.4 * ahead, 1.5);
-    return (around + rain.sun * scattered) * view.exposure;
+    let ahead = vec2(dot(ray, rain.to_sun), dot(ray, rain.to_flash.xyz));
+    let scattered = 0.0796 * 0.51 / pow(1.49 - 1.4 * ahead, vec2(1.5));
+    return (around + rain.sun * scattered.x + rain.flash.rgb * scattered.y) * view.exposure;
 }
 
 /// The same for what lamps send to a drop at `place`, which the eye sees in the direction `ray`.

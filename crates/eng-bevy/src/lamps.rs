@@ -51,6 +51,9 @@ fn light_lamps(
         return;
     }
     old.iter().for_each(|entity| commands.entity(entity).despawn());
+    if without.as_ref().is_some_and(|w| w.lamps) {
+        return;
+    }
     let shadows = look.quality != Quality::Low && !without.is_some_and(|w| w.shadows);
     for (i, lamp) in data.scenario.lamps.iter().enumerate().filter(|(_, lamp)| lamp.burns.contains(&look.light)) {
         let iron =

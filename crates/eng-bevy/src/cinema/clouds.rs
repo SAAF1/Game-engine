@@ -3,7 +3,7 @@
 
 use super::{Cinema, ScannedLight, light_direction};
 use crate::{
-    look::Look,
+    look::{Look, Without},
     scene::{CurrentFrame, Origin, SceneData, SceneSet},
 };
 use bevy::{light::SunDisk, prelude::*, shader::load_shader_library};
@@ -48,7 +48,7 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 pub(super) fn drift_clouds(
-    (cinema, look): (Res<Cinema>, Res<Look>),
+    (cinema, look, without): (Res<Cinema>, Res<Look>, Res<Without>),
     (frame, origin): (Option<Res<CurrentFrame>>, Option<Res<Origin>>),
     data: Option<Res<SceneData>>,
     (mut now, mut breeze): (ResMut<CloudsNow>, ResMut<Breeze>),
@@ -67,7 +67,7 @@ pub(super) fn drift_clouds(
         height: cinema.choice.cloud_height.into(),
         drift: wind.0 * FASTER * time,
     };
-    let thinnest = clouds.thinnest().filter(|_| cinema.sky.sun.is_some());
+    let thinnest = clouds.thinnest().filter(|_| cinema.sky.sun.is_some() && !without.cloud_shadows);
     let towards = -light_direction(look.light, &cinema.choice).normalize().as_dvec3();
     let shift = clouds.shift(towards, origin.map_or(default(), |origin| origin.0)).as_vec2();
     now.set_if_neq(CloudsNow(shift.extend(thinnest.map_or(NONE, |thinnest| thinnest as f32))));

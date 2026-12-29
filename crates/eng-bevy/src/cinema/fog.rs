@@ -7,7 +7,7 @@
 
 use super::{Cinema, ScannedLight, clouds::Breeze, haze, light_direction, replaced};
 use crate::{
-    look::Look,
+    look::{Look, Without},
     scene::{CurrentFrame, Eye, Origin, SceneSet},
     smoke::flashes::{FLASHES, add_flashes},
 };
@@ -152,14 +152,15 @@ pub(super) fn plugin(app: &mut App) {
 
 /// Banks go with the wind near the ground. One around the camera takes sunlight from everything there.
 pub(super) fn drift(
-    (cinema, look): (Res<Cinema>, Res<Look>),
+    (cinema, look, without): (Res<Cinema>, Res<Look>, Res<Without>),
     (frame, eye): (Option<Res<CurrentFrame>>, Option<Res<Eye>>),
     breeze: Res<Breeze>,
     mut now: ResMut<FogNow>,
     mut suns: Query<&mut DirectionalLight, With<ScannedLight>>,
 ) {
-    let (Some(banks), Some(sun)) = (cinema.choice.fog, cinema.sky.sun) else {
-        now.0 = cinema.choice.fog.map(|banks| (fog(banks, *breeze, &frame), 1.0));
+    let banks = cinema.choice.fog.filter(|_| !without.fog);
+    let (Some(banks), Some(sun)) = (banks, cinema.sky.sun) else {
+        now.0 = banks.map(|banks| (fog(banks, *breeze, &frame), 1.0));
         return;
     };
     let fog = fog(banks, *breeze, &frame);

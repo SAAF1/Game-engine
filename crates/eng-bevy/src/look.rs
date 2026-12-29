@@ -88,6 +88,14 @@ pub struct Without {
     pub sparing_haze: bool,
     /// Sunbeams in the air near the camera.
     pub beams: bool,
+    /// Banks of fog.
+    pub fog: bool,
+    /// What clouds take from the sun as they pass.
+    pub cloud_shadows: bool,
+    /// The sky's drift with the wind.
+    pub moving_sky: bool,
+    /// The light of a scene's lamps and their shadows. Rooms keep what bounces.
+    pub lamps: bool,
     /// Sharpness, dark corners and grain.
     pub finish: bool,
 }

@@ -202,6 +202,9 @@ pub struct RainTerms {
     time: f32,
     /// For each of the two nearest lamps, where it is, and its candelas. Then w is 1, or 0 if there is none.
     lamps: [Vec4; 4],
+    /// Towards lightning, and its lux.
+    to_flash: Vec4,
+    flash: Vec4,
 }
 
 /// An hour. Whatever repeats in the shader does so a whole number of times in it.
@@ -392,7 +395,8 @@ fn let_it_fall(
         terms.eye_speed = speed;
         terms.nits *= 1.0 + SKY * flash.much;
         if flash.lux != Vec3::ZERO {
-            (terms.to_sun, terms.sun) = (flash.towards, flash.lux * (0.3 * (-terms.density * 600.0).exp()));
+            terms.to_flash = flash.towards.extend(0.0);
+            terms.flash = (flash.lux * (0.3 * (-terms.density * 600.0).exp())).extend(0.0);
         }
         let finished = finished.iter().find(|(joined, _)| joined.scene == camera);
         let full = finished.and_then(|(_, camera)| camera.physical_viewport_size());
@@ -482,6 +486,8 @@ fn terms(rain: Rain, wind: DVec3, eye: &Eye, fallen: &Fallen, rainy: &Rainy) -> 
         finer: Vec2::ONE,
         time: 0.0,
         lamps: [Vec4::ZERO; 4],
+        to_flash: Vec4::ZERO,
+        flash: Vec4::ZERO,
     }
 }
 

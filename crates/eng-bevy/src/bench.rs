@@ -162,6 +162,8 @@ pub enum Part {
     Smoke,
     /// What light for rooms costs, in a scenario that has some.
     Rooms,
+    /// Everything that light does in the air and in rooms, one thing left out at a time.
+    Air,
 }
 
 /// Rounds of a [`Part`].
