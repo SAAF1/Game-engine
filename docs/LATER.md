@@ -90,6 +90,8 @@ Touches: `crates/eng-bevy/src/cinema/`, [SKY-PLAN](./specs/SKY-PLAN.md) step 4
 **Keep to this:** nothing else needs to know how the clouds are made. Everything asks for the light and the shade of the sky (`Daylight`, `cloud_light`). The computed clouds of step 4 looked worse than the photos in a blind test, so they must win one first.
 
 ## Walls, light, smoke and fog
+Touches: `crates/eng-bevy/src/indoors/`, `crates/eng-bevy/src/smoke/`, `crates/eng-bevy/src/lamps.rs`, `crates/eng-bevy/src/cinema/fog.rs`, `crates/eng-light/src/`
+
 **Known limits** (2026-12-29): every dot of smoke and fog is asked which room it is in, not what is in the way. So:
 - A flash in a room doesn't shine out through its door.
 - Smoke that wind would blow through a hull fades there instead of flowing around it or piling up.

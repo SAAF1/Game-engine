@@ -2,7 +2,7 @@
 (
     skies: [
         (
-            light: Noon, sky: "../skies/day.day.ron", ev100: 0, beams_m: 300, visibility_km: 5, clouds: 0.35, sky_height: 2500,
+            light: Noon, sky: "../skies/day.day.ron", ev100: 0, beams_m: 900, visibility_km: 5, clouds: 0.35, sky_height: 2500,
             night_grade: Some((contrast: 1.3, saturation: 0.95, dim_saturation: 0.65, warmth: 0.0, glare: 0.04)),
         ),
     ],
