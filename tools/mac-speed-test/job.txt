@@ -1,6 +1,6 @@
-job 103-six-sides
-commit f75afde1806357a8f00f0f4827326d86c8867e15
-note One build, four parts, the same as in job 102, to compare with it. New: lamps' shadows are drawn on all six sides (five were empty before, and lamps shone through walls), but only when something around the lamp has moved; lamps without shadows stay in their room; clouds are only worked out where the sun gets through. Two lines are new and split up what the light of rooms costs. During the lines that leave something out the picture looks wrong on purpose. The pictures "six-sides" are the hold and the deck at night: please say whether light still gets in other than through the hatch, and whether the light on the right rail still ends in a hard upright line.
+job 104-half-size
+commit af531f76de90e26c87638155729f3b18fb84643d
+note One build, four parts, the same as in job 103, to compare with it. New: the light of rooms is worked out once at half size before the picture is drawn (the line "light for rooms worked out for each dot" is the old way); no fog is worked out behind walls; dust is drawn as specks; rain no longer blows sideways into the hold. During the lines that leave something out the picture looks wrong on purpose. The pictures "half-size" are the hold and the deck at night: please say whether edges of things in the hold flicker, crawl or have bright or dark seams, compared with "six-sides".
 scenarios/air.scenario.ron --camera below --from 8 --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test air
 scenarios/air.scenario.ron --camera deck --light night --from 8 --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test air
 scenarios/air.scenario.ron --camera below --quality medium --mirror --size 2560x1440 --seconds 25 --pace
