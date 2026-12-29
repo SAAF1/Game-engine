@@ -1943,3 +1943,22 @@ The ten slowest pictures, 45 to 56 ms, all lie between 11.8 and 13.6 s of the me
 Part 4, battle: exit code 0. Middle 20.0 / slowest 1 % from 38.5 / worst 43.0 ms, 49.7 pictures a second (job 94: 20.1 / 38.8 / 57.9, 49.3). So nothing got slower there. macOS's mediaanalysisd ran now and then beside it.
 
 What the owner thinks of the light: not heard yet.
+
+Job 96 (1a986248): 4 parts, exit code 0, no errors, on the built-in screen, the only one. ON BATTERY (about 91%), so take the times as rough. mediaanalysisd (macOS) ran now and then beside it.
+
+What each costs, middle of 3 rounds, card / frame in ms (positive = cheaper without it):
+lit room: everything 6.85 / 7.23; without light for rooms 0.47 (0.34 to 0.52) / 0.35; without corner shading 1.92 (1.88 to 2.00) / 1.78
+dark room: everything 7.12 / 7.27; without light for rooms 0.78 (0.69 to 0.86) / 0.44; without corner shading 0.95 (0.92 to 1.06) / 0.51
+In the dark room the line "ships, things, sea and sky" goes from 1.95 to 0.97 without it, and "choosing what to draw, shadows" the other way, 1.34 to 1.77.
+
+Window, middle / slowest 1 % from / worst, pictures a second:
+3 with it: 7.3 / 25.5 / 30.6 ms, 133.3 (job 95: 7.3 / 35.5 / 56.3, 117.7)
+4 without it: 6.8 / 25.1 / 28.6 ms, 153.7
+All ten slowest pictures of both are the render thread waiting for the window's next picture, spread over the whole time. So what was left of the stutters isn't the light.
+
+How long the light took to follow in part 3, first new light / all of it, with job 95 before it:
+start 0.497 / 1.681 s; door 0.071 / 1.487, 0.073 / 1.459, 0.076 / 1.946 (0.054 / 1.349, 0.061 / 1.324, 0.055 / 1.821); hole 0.069 / 0.487 (0.051 / 0.375); tilt 0.695 / 3.271 (0.476 / 2.708)
+So half of the processors costs little for the door, and 0.2 s for the first light of a tilt. In parts 1 and 2, where the picture has all dots, one tilt took up to 7.1 s until all of it was there.
+
+A question, not measured: a ship in a sea never stops tilting. Here the house tilts once, for 3 s. A room below deck in a storm would show whether the light ever catches up, and what working on it all the time does to the battle's simulation, which wants the same processors.
+What the owner thinks of the light: not heard yet.
