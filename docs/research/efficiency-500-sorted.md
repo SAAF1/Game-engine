@@ -358,7 +358,7 @@ The guess in brackets is how much it may save.
 - E264: **Do now** (small). Triangle lists take twice the space they need.
 - E265: **Test on the Mac** (medium). Sort all triangles for the card when models are prepared. Half is built, at load.
 - E266: **Test on the Mac** (medium). Pack ship and land corners into 16 bytes.
-- E267: **Test on the Mac** (large). Don't draw what walls hide. Start with the sea when a room hides it: 3.2 ms of the picture below deck.
+- E267: **Test on the Mac** (large). Don't draw what walls hide. Start with the sea when a room hides it: 3.2 ms of the picture below deck. The sea is built and [parked](../SAVINGS.md#ships-land-and-walls).
 - E268: **Test on the Mac** (small). Better small versions of pictures: crisper far wood.
 - E269: **Test on the Mac** (small). Less glitter on far rough things.
 - E270: **Test on the Mac** (medium). Spend less picture smoothing where nobody sees it.

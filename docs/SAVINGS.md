@@ -46,7 +46,7 @@ Touches: `crates/eng-bevy/src/water/water.wesl`, `crates/eng-bevy/src/water/view
 - **Measured waste:** the game waited 0.8 ms for the smallest waves. Start them a picture early (E470).
 - **Sure:** sea dots ask up to four times whether the sun reaches them (E107), and measure the distance to every ship (E122). The mirror draws ships that are behind you (E070). Water climbing the hulls is a new mesh for every picture (E137). The small waves ask for 1.5 MB of new memory at every step (E427).
 - **Test, maybe large:** near, middle and far versions of the sea (E106). A leaner light sum for the open sea (E103). Through the spyglass, update far waves in turns (E132).
-- **Test:** skip wave points nobody sees (E129). Next step after E267: with only a gun port or a door to look through, work out only the waves seen through it. Today the water is colored only where it shows, but its shape is worked out for the whole view. Also skip ripples that haze hides (E119).
+- **Test:** skip wave points nobody sees (E129). If the parked hidden sea (E267, below) is ever used, a next step: with only a gun port or a door to look through, work out only the waves seen through it. Today the water is colored only where it shows, but its shape is worked out for the whole view. Also skip ripples that haze hides (E119).
 - [All ideas about the sea](./research/efficiency-500-sorted.md#the-sea). Hiding the sea behind the walls of a room is E267, under "Ships, land and walls".
 
 ## Loose water, spray and wetness
@@ -71,7 +71,9 @@ Touches: `crates/eng-bevy/src/surface/`, `crates/eng-bevy/src/models.rs`, `crate
 
 - **Sure, a likely stutter:** each hit searches every triangle of the ship while the game waits (E254). Fix it before things break.
 - **Sure:** what can be seen from where on a ship is worked out again at each start. Store it once (E255, F33). Far sails and wood read fine patterns and multiply them by zero (E261).
-- **Test, maybe large:** don't draw what walls hide (E267). Measured below deck: without the sea, the picture takes 3.2 ms less and the card 4.5 (Mac job 106). The sea comes first. What the rest could give is open.
+- **Parked, not given up: don't draw the sea when a room hides it** (first part of E267). It is built, on branch `claude/hidden-sea`, so don't build it again. It leaves the sea out only when no opening of the ship is in or near the picture. Measured before it was built, by leaving the sea out altogether below deck: the picture takes 3.2 ms less and the card 4.5 (Mac job 106). But that camera looks at the open hatch, where the sea is still drawn, so the real gain isn't known.
+  **Worth it when** this test on the Mac saves 2 ms or more of a picture (compare "everything" with "with the hidden sea drawn"): `scenarios/air.scenario.ron --camera away --from 8 --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test air`. Before merging, film a walk from the hold up to the deck.
+- **Test:** don't draw the other things that walls hide (rest of E267). What it could give is open.
 - **Test, maybe large:** a leaner version of the surface code for each kind of thing (E259).
 - **Test:** weathering stored once per ship (E285); many wood colors in one material (E253); land in tiles (E284); shrouds on far ships as nets (E280).
 - [All ideas about ships and land](./research/efficiency-500-sorted.md#ships-land-surfaces)
