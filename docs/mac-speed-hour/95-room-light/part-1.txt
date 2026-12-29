@@ -1,0 +1,28 @@
+NOT FINISHED. Please run the benchmark again.
+
+Benchmark 3
+scene: dark_room.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: BATTERY, plug in the charger for a fair result
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080 (100% of the dots drawn: 1920 x 1080), Medium, Noon, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: none
+
+part 1, exit code 101, run as ./eng-view, ended 20:46:09
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 thread 'Compute Task Pool (3)' (4495904) panicked at ~/ship-speed-hour/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bevy_ecs-0.20.1/src/error/handler.rs:128:1:
+   1 [2m2026-12-29T01:46:09.858734Z[0m [31mERROR[0m [2mwinit::platform_impl::macos::event_handler[0m[2m:[0m tried to run event handler, but no handler was set
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+System-wide memory free percentage: 50%
