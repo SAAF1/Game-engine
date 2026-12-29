@@ -2,7 +2,11 @@
 //! fewer reads, the corner shading, which has nothing to do on the sea and the sky, and the light in rooms, which must not
 //! leak through walls. Their Rust sides have no switch for that, and copies of them would be 500 lines or more each to keep up to date.
 
-use bevy::{asset::io::embedded::EmbeddedAssetRegistry, prelude::*};
+use bevy::{
+    asset::{AssetPath, AssetTrackingSystems, io::embedded::EmbeddedAssetRegistry},
+    prelude::*,
+    shader::{Shader, Source},
+};
 use std::path::{Path, PathBuf};
 
 const SMOOTH: &str = "bevy_anti_alias/taa/taa.wesl";
@@ -13,17 +17,69 @@ const ROOMS: &str = "bevy_pbr/light_probe/irradiance_volume.wesl";
 const MIRRORS: &str = "bevy_pbr/light_probe/environment_map.wesl";
 pub(crate) const REPLACED: [&str; 6] = [SMOOTH, GLOW, CORNERS, CORNERS_SMOOTH, ROOMS, MIRRORS];
 
-/// After Bevy's own plugins and before anything is loaded.
+const OURS: [(&str, &str); 6] = [
+    (SMOOTH, include_str!("smooth.wesl")),
+    (GLOW, include_str!("glow.wesl")),
+    (CORNERS, include_str!("corners.wesl")),
+    (CORNERS_SMOOTH, include_str!("corners_smooth.wesl")),
+    (ROOMS, include_str!("../indoors/volume.wesl")),
+    (MIRRORS, include_str!("../indoors/mirrors.wesl")),
+];
+
+/// After Bevy's own plugins. They have begun to load their shaders by then, on other threads. So whichever of theirs was
+/// read before ours lay there is swapped once more when it arrives, before anything is drawn with it.
 pub(super) fn replace(app: &mut App) {
     let Some(files) = app.world().get_resource::<EmbeddedAssetRegistry>() else { return };
-    for (path, ours) in [
-        (SMOOTH, include_str!("smooth.wesl")),
-        (GLOW, include_str!("glow.wesl")),
-        (CORNERS, include_str!("corners.wesl")),
-        (CORNERS_SMOOTH, include_str!("corners_smooth.wesl")),
-        (ROOMS, include_str!("../indoors/volume.wesl")),
-        (MIRRORS, include_str!("../indoors/mirrors.wesl")),
-    ] {
+    for (path, ours) in OURS {
         files.insert_asset(PathBuf::from(path), Path::new(path), ours.as_bytes());
+    }
+    app.add_systems(PreUpdate, swap_late.after(AssetTrackingSystems));
+}
+
+fn swap_late(server: Res<AssetServer>, shaders: Option<ResMut<Assets<Shader>>>, mut done: Local<[bool; OURS.len()]>) {
+    let Some(mut shaders) = shaders else { return };
+    for ((path, ours), done) in OURS.into_iter().zip(&mut *done).filter(|(_, done)| !**done) {
+        let Some(handle) = server.get_handle::<Shader>(AssetPath::from(format!("embedded://{path}"))) else { continue };
+        let Some(shader) = shaders.get(&handle) else { continue };
+        if !matches!(&shader.source, Source::Wesl(text) if text == ours) {
+            let swapped = Shader { shader_defs: shader.shader_defs.clone(), ..Shader::from_wesl(ours, &shader.path) };
+            let _ = shaders.insert(&handle, swapped);
+        }
+        *done = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::shader::ShaderLoader;
+
+    #[test]
+    fn also_swapped_when_bevy_was_faster() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default())).init_asset::<Shader>();
+        app.init_asset_loader::<ShaderLoader>();
+        for (path, _) in OURS {
+            let files = app.world().resource::<EmbeddedAssetRegistry>();
+            files.insert_asset(PathBuf::from(path), Path::new(path), b"// Bevy's");
+        }
+        let load = |(path, _)| app.world().resource::<AssetServer>().load::<Shader>(format!("embedded://{path}"));
+        let handles = OURS.map(load);
+        let there = |app: &App| handles.iter().all(|handle| app.world().resource::<Assets<Shader>>().contains(handle));
+        for _ in 0..1000 {
+            app.update();
+            if there(&app) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(there(&app));
+        replace(&mut app);
+        app.update();
+        let shaders = app.world().resource::<Assets<Shader>>();
+        for ((path, ours), handle) in OURS.iter().zip(&handles) {
+            let shader = shaders.get(handle).unwrap();
+            assert!(matches!(&shader.source, Source::Wesl(text) if text == ours), "{path}");
+        }
     }
 }
