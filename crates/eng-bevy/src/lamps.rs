@@ -7,7 +7,7 @@ use crate::{
 };
 use bevy::{camera::Exposure, light::NotShadowCaster, prelude::*};
 use eng_core::{DQuat, DVec3, Pose};
-use eng_sim::{Follow, Lamp};
+use eng_sim::{Follow, Frame, Lamp, Light};
 use std::f32::consts::PI;
 
 pub(crate) struct LampPlugin;
@@ -110,6 +110,37 @@ fn hook(lamp: &Lamp, rope: f32) -> DVec3 {
     lamp.position + DVec3::Y * rope as f64
 }
 
+/// What a lamp goes along with.
+fn carried(lamp: &Lamp, frame: &Frame) -> Pose {
+    let object = |name: &str| frame.objects.iter().find(|o| o.name == name).map(|o| o.value).unwrap_or_default();
+    match &lamp.follow {
+        Follow::World => Pose::IDENTITY,
+        Follow::FollowPosition(name) => Pose { rotation: DQuat::IDENTITY, ..object(name) },
+        Follow::FollowPose(name) => object(name),
+    }
+}
+
+/// Where its flame is.
+fn middle(lamp: &Lamp, base: &Pose) -> DVec3 {
+    match lamp.hangs {
+        None => base.point_to_world(lamp.position),
+        // A rope this short swings to and fro in a second or two, far faster than a ship rolls: it hangs straight down.
+        Some(hangs) => base.point_to_world(hook(lamp, hangs.rope)) - DVec3::Y * hangs.rope as f64,
+    }
+}
+
+/// Where the lamps are that burn, their candelas and how far they reach.
+pub(crate) fn burning<'a>(
+    lamps: &'a [Lamp],
+    light: Light,
+    frame: &'a Frame,
+) -> impl Iterator<Item = (DVec3, Vec3, f32)> + 'a {
+    lamps.iter().filter(move |lamp| lamp.burns.contains(&light)).map(|lamp| {
+        let candelas = shine(lamp).0.to_vec3() * (lamp.lumens / (4.0 * PI));
+        (middle(lamp, &carried(lamp, frame)), candelas, lamp.reach)
+    })
+}
+
 /// The color, of which the brightest part is 1, and the brightness of the glass.
 fn shine(lamp: &Lamp) -> (LinearRgba, f32) {
     let most = lamp.color.into_iter().fold(0.0, f32::max);
@@ -126,25 +157,19 @@ fn hang_lamps(
     for (part, mut transform) in &mut lamps {
         let (Part::Lantern(i) | Part::Arm(i)) = *part;
         let Some(lamp) = data.scenario.lamps.get(i) else { continue };
-        let object = |name: &str| frame.0.objects.iter().find(|o| o.name == name).map(|o| o.value).unwrap_or_default();
-        let base = match &lamp.follow {
-            Follow::World => Pose::IDENTITY,
-            Follow::FollowPosition(name) => Pose { rotation: DQuat::IDENTITY, ..object(name) },
-            Follow::FollowPose(name) => object(name),
-        };
-        let place = |local: DVec3| base.position + base.rotation * local;
+        let base = carried(lamp, &frame.0);
         let (middle, turn) = match (part, lamp.hangs) {
-            (Part::Lantern(_), None) => (place(lamp.position), base.rotation),
-            // A rope this short swings to and fro in a second or two, far faster than a ship rolls: it hangs straight down.
-            (Part::Lantern(_), Some(hangs)) => {
+            (Part::Lantern(_), None) => (middle(lamp, &base), base.rotation),
+            (Part::Lantern(_), Some(_)) => {
                 let upright = DQuat::from_rotation_arc((base.rotation * DVec3::Y).normalize(), DVec3::Y);
-                (place(hook(lamp, hangs.rope)) - DVec3::Y * hangs.rope as f64, upright * base.rotation)
+                (middle(lamp, &base), upright * base.rotation)
             }
             (Part::Arm(_), hangs) => {
                 let Some(hangs) = hangs else { continue };
                 let hook = hook(lamp, hangs.rope);
                 let along = (hook - hangs.arm).try_normalize().unwrap_or(DVec3::Y);
-                (place((hook + hangs.arm) / 2.0), base.rotation * DQuat::from_rotation_arc(DVec3::Y, along))
+                let turn = base.rotation * DQuat::from_rotation_arc(DVec3::Y, along);
+                (base.point_to_world((hook + hangs.arm) / 2.0), turn)
             }
         };
         transform.translation = to_render(middle, &origin);
@@ -172,7 +197,7 @@ fn glow_as_seen(
 mod tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
-    use eng_sim::{Hanging, Light, Named, SimApi, fake::FakeSim};
+    use eng_sim::{Hanging, Named, SimApi, fake::FakeSim};
     use std::path::Path;
 
     #[test]

@@ -1,4 +1,4 @@
-//! Sunbeams between sails and masts, through hatches and windows: see `beams.wesl`. The haze has the air far away.
+//! Sunbeams between sails and masts, through hatches and windows, and the glow around lamps: see `beams.wesl`. The haze has the air far away.
 
 use super::{haze, replaced};
 use crate::scene::{CurrentFrame, Origin};
@@ -9,7 +9,10 @@ use bevy::{
         core_3d::main_transparent_pass_3d,
         schedule::{Core3d, Core3dSystems},
     },
-    pbr::{MeshPipeline, MeshPipelineSystems, MeshPipelineViewLayouts, MeshViewBindGroup, ViewKeyCache},
+    pbr::{
+        ExtractedPointLight, GlobalClusterableObjectMeta, MeshPipeline, MeshPipelineSystems, MeshPipelineViewLayouts,
+        MeshViewBindGroup, ViewKeyCache,
+    },
     prelude::*,
     render::{
         Extract, ExtractSchedule, Render, RenderApp, RenderStartup, RenderSystems,
@@ -26,13 +29,15 @@ use bevy::{
     },
 };
 
-/// On a camera with [`super::Haze`], in a light with a sun.
+/// On a camera with [`super::Haze`].
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct Beams {
     /// Metres after which the air has sent on two thirds of the light.
     pub clear: f32,
     /// How much it hangs in wisps, from 0 to 1.
     pub uneven: f32,
+    /// Without one only lamps shine in it.
+    pub sun: bool,
 }
 
 #[derive(Component, ShaderType, Clone, Copy)]
@@ -40,6 +45,10 @@ pub struct BeamTerms {
     thick: f32,
     uneven: f32,
     origin: Vec3,
+    sun: u32,
+    /// Where Bevy keeps the lamps that light up most of the air, and how many there are.
+    lamps: UVec4,
+    count: u32,
 }
 
 impl SyncComponent<RenderApp> for Beams {
@@ -58,6 +67,7 @@ impl Plugin for BeamsPlugin {
         render
             .add_systems(ExtractSchedule, extract)
             .add_systems(RenderStartup, start.after(MeshPipelineSystems))
+            .add_systems(Render, find_lamps.in_set(RenderSystems::Queue))
             .add_systems(Render, prepare.in_set(RenderSystems::PrepareResources))
             // Smoke, spray and glass are drawn over them.
             .add_systems(
@@ -84,7 +94,38 @@ fn extract(
         origin.z.rem_euclid(PERIOD) as f32,
     );
     for (entity, beams) in &cameras {
-        commands.entity(entity).insert(BeamTerms { thick: 1.0 / beams.clear, uneven: beams.uneven, origin });
+        commands.entity(entity).insert(BeamTerms {
+            thick: 1.0 / beams.clear,
+            uneven: beams.uneven,
+            origin,
+            sun: beams.sun.into(),
+            lamps: UVec4::ZERO,
+            count: 0,
+        });
+    }
+}
+
+/// The four that look brightest from the camera. Bevy has just numbered them for this picture.
+fn find_lamps(
+    lamps: Query<(Entity, &ExtractedPointLight)>,
+    numbers: Res<GlobalClusterableObjectMeta>,
+    mut cameras: Query<(&ExtractedView, &mut BeamTerms)>,
+) {
+    for (view, mut terms) in &mut cameras {
+        let eye = view.world_from_view.translation();
+        let bright =
+            |lamp: &ExtractedPointLight| lamp.intensity / lamp.transform.translation().distance_squared(eye).max(0.01);
+        let mut found: Vec<_> = lamps
+            .iter()
+            .filter(|(_, lamp)| lamp.spot_light_angles.is_none())
+            .filter_map(|(entity, lamp)| Some((bright(lamp), *numbers.entity_to_index.get(&entity)?)))
+            .collect();
+        found.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        found.truncate(4);
+        terms.count = found.len() as u32;
+        for (i, (_, number)) in found.into_iter().enumerate() {
+            terms.lamps[i] = number as u32;
+        }
     }
 }
 

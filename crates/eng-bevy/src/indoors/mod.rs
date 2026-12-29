@@ -7,6 +7,7 @@ mod sky;
 
 use crate::{
     cinema::{Cinema, Flats, Sky, all_triangles, find_flats},
+    lamps,
     look::Look,
     models::CameraCut,
     scene::{CurrentFrame, Eye, Origin, SceneCamera, SceneData, SceneSet, Thing, to_render},
@@ -21,13 +22,13 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
     tasks::{AsyncComputeTaskPool, Task, block_on},
 };
-use eng_core::Pose;
-use eng_light::{Asked, Lit, MOST, Settings, Solver, Triangle};
+use eng_core::{DVec3, Pose};
+use eng_light::{Asked, Lamp, Lit, MOST, Settings, Solver, Triangle};
 use eng_physics::{BodyKind, Shape};
-use eng_sim::Frame;
+use eng_sim::{Frame, Light};
 use news::{Dots, News};
 use sky::OpenSky;
-use std::time::Instant;
+use std::{f32::consts::PI, time::Instant};
 
 /// Metres around an enclosure in which its light turns into that of the open.
 const MARGIN: f32 = 1.0;
@@ -83,6 +84,7 @@ struct Moment {
     base: Pose,
     /// `None` for what is gone.
     parts: Vec<Option<(Vec3, Quat)>>,
+    lamps: Vec<Lamp>,
 }
 
 struct Work {
@@ -256,14 +258,21 @@ fn hang(mut homes: ResMut<Homes>, found: Query<(&Thing, &Flats), Added<Flats>>) 
 }
 
 impl Home {
-    fn now(&self, frame: &Frame) -> Option<Moment> {
+    fn now(&self, frame: &Frame, lamps: &[eng_sim::Lamp], light: Light) -> Option<Moment> {
         let pose = |name: &str| {
             let there = !frame.gone.iter().any(|gone| gone == name);
             frame.objects.iter().find(|object| object.name == name).filter(|_| there).map(|object| object.value)
         };
         let base = frame.objects.iter().find(|object| object.name == self.of)?.value;
         let parts = self.parts.iter().map(|part| Some(seen_from(&base, &pose(&part.name)?))).collect();
-        Some(Moment { base, parts })
+        let (low, high) = (self.low.as_dvec3(), self.high.as_dvec3());
+        let lamp = |(at, candelas, reach): (DVec3, Vec3, f32)| {
+            let at = base.rotation.inverse() * (at - base.position);
+            let near = at.distance(at.clamp(low, high)) < f64::from(reach);
+            near.then(|| Lamp { at: at.as_vec3(), light: candelas / PI, reach })
+        };
+        let lamps = lamps::burning(lamps, light, frame).filter_map(lamp).collect();
+        Some(Moment { base, parts, lamps })
     }
 
     /// Metres to the nearest thing that stands in the world, but not less than across a room.
@@ -289,6 +298,12 @@ impl Home {
             if self.parts.iter().any(|part| !part.own) {
                 return None;
             }
+            other_sky = true;
+        }
+        let as_before = |(a, b): (&Lamp, &Lamp)| a.at.distance(b.at) < 0.05 && Lamp { at: b.at, ..*a } == *b;
+        if known.lamps.len() == now.lamps.len() && known.lamps.iter().zip(&now.lamps).all(as_before) {
+            now.lamps.clone_from(&known.lamps);
+        } else {
             other_sky = true;
         }
         let mut boxes = Vec::new();
@@ -325,7 +340,7 @@ impl Home {
         }
         let (low, high, settings) = (self.low, self.high, self.settings);
         let same_walls = self.shown.is_some() && changed.as_ref().is_some_and(|(boxes, _)| boxes.is_empty());
-        let (sky, base) = (sky.clone(), now.base.rotation.as_quat());
+        let (sky, base, lamps) = (sky.clone(), now.base.rotation.as_quat(), now.lamps.clone());
         move |times| {
             let asked = Asked {
                 triangles: &triangles,
@@ -333,6 +348,7 @@ impl Home {
                 high,
                 sky: &|way| sky.toward(base * way),
                 sun: sky.sun.map(|(way, light)| (base.inverse() * way, light)),
+                lamps: &lamps,
                 settings,
             };
             let (boxes, other_sky) = changed.unzip();
@@ -353,6 +369,7 @@ fn brighten(
     mut homes: ResMut<Homes>,
     (mut images, mut news): (ResMut<Assets<Image>>, ResMut<News>),
     (frame, origin, light): (Res<CurrentFrame>, Res<Origin>, Res<IndoorLight>),
+    (data, look): (Res<SceneData>, Res<Look>),
     mut places: Query<&mut Transform, With<LightProbe>>,
 ) {
     let Homes { all, sky } = &mut *homes;
@@ -375,7 +392,7 @@ fn brighten(
         if let Some(task) = home.task.take_if(|task| task.is_finished()) {
             home.done(block_on(task), &mut commands, &mut images, &mut news);
         }
-        let Some(mut now) = home.now(&frame.0) else { continue };
+        let Some(mut now) = home.now(&frame.0, &data.scenario.lamps, look.light) else { continue };
         if home.task.is_none() {
             let changed = home.changed(&mut now, wait);
             let turned = changed.as_ref().is_none_or(|(_, other_sky)| *other_sky);
@@ -503,8 +520,9 @@ fn open_eyes(
     let bright = |light: Vec3| light.dot(Vec3::new(0.2126, 0.7152, 0.0722));
     let mut wanted: f32 = 0.0;
     for home in all.iter().filter(|_| *light != IndoorLight::Off) {
-        let (Some(lit), Some(now)) = (&home.lit, home.now(&frame.0)) else { continue };
-        let at = (now.base.rotation.inverse() * (eye.position - now.base.position)).as_vec3();
+        let Some(base) = frame.0.objects.iter().find(|object| object.name == home.of) else { continue };
+        let (Some(lit), base) = (&home.lit, base.value) else { continue };
+        let at = (base.rotation.inverse() * (eye.position - base.position)).as_vec3();
         if at.cmpge(home.low).all() && at.cmple(home.high).all() {
             let darker = bright(sky.mean()) / bright(lit.around(at)).max(1e-3);
             wanted = wanted.max((darker.log2() * MADE_UP).clamp(0.0, WIDEST));
@@ -555,6 +573,7 @@ mod tests {
             high: home.high,
             sky: &|way| Vec3::splat(if way.y > 0.0 { 9000.0 } else { 500.0 }),
             sun: None,
+            lamps: &[],
             // Enough to tell dark from bright.
             settings: Settings { spacing: 1.4, rays: 128, ..home.settings },
         };

@@ -513,8 +513,8 @@ fn dress_cameras(
                 everywhere: without.sparing_haze,
             });
         }
-        if choice.beams_m > 0.0 && scan.sun.is_some() && !without.beams && look.quality != crate::look::Quality::Low {
-            camera.insert(Beams { clear: choice.beams_m, uneven: 0.6 });
+        if choice.beams_m > 0.0 && !without.beams && look.quality != crate::look::Quality::Low {
+            camera.insert(Beams { clear: choice.beams_m, uneven: 0.6, sun: scan.sun.is_some() });
         }
         let (sunlight, sun) = match scan.sun {
             Some(sun) => (light_direction(look.light, choice), sun.lux * sun.color),

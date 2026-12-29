@@ -1,6 +1,6 @@
 //! A house with a window, and a second room behind a wall of 2 cm.
 
-use eng_light::{Asked, Lit, Settings, Solver, Triangle, exact, light};
+use eng_light::{Asked, Lamp, Lit, Settings, Solver, Triangle, exact, light};
 use glam::{Quat, Vec3};
 
 const GREY: Vec3 = Vec3::splat(0.6);
@@ -62,6 +62,7 @@ fn ask<'a>(triangles: &'a [Triangle], sun: Vec3) -> Asked<'a> {
         high: Vec3::new(5.2, 3.8, 3.2),
         sky: &sky,
         sun: Some((sun.normalize(), Vec3::splat(90000.0 / std::f32::consts::PI))),
+        lamps: &[],
         settings: Settings::default(),
     }
 }
@@ -132,6 +133,28 @@ fn a_lit_room_is_nearly_right() {
         let asked = ask(&triangles, SUN);
         let lit = light(&asked);
         assert!(report(name, &off(&asked, &lit, &spots(low, high))) < 0.2, "{name}, {} rooms", lit.rooms);
+    }
+}
+
+/// At night, in the room without a window.
+#[test]
+fn a_lamp_fills_its_room_and_shines_through_the_door() {
+    let lamp = |at: Vec3| [Lamp { at, light: Vec3::new(10.0, 6.0, 3.0), reach: 9.0 }];
+    let dark = |along: Vec3| sky(along) * 1e-8;
+    let (first, second) = (lamp(Vec3::new(2.4, 1.6, -0.6)), lamp(Vec3::new(1.2, 1.2, 0.3)));
+    for (name, door, low, high) in
+        [("lamp", Door::Shut, 0.0, 4.0), ("lamp behind the open door", Door::Open, -4.0, 0.0)]
+    {
+        let triangles = house(door, false);
+        let asked = Asked { sky: &dark, sun: None, lamps: &first, ..ask(&triangles, SUN) };
+        let mut solver = Solver::new(asked.low, asked.high, asked.settings);
+        let lit = solver.solve(&asked, None, false);
+        assert!(report(name, &off(&asked, &lit, &spots(low, high))) < 0.2, "{name}, {} rooms", lit.rooms);
+        // Carried on, only what shines is asked again, not where the rays end.
+        let asked = Asked { lamps: &second, ..asked };
+        solver.solve(&asked, Some(&[]), true);
+        let lit = (0..8).map(|_| solver.solve(&asked, Some(&[]), false)).last().unwrap();
+        assert!(report("carried on", &off(&asked, &lit, &spots(low, high))) < 0.2, "{name}, carried on");
     }
 }
 

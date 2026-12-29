@@ -1,13 +1,13 @@
 # eng-light
 Light that isn't straight from the sun or a lamp, inside things that shut it out: houses, holds, caves. It knows nothing of Bevy, and works on the processor, never on the graphics card. [LIGHT-PLAN](../../docs/specs/LIGHT-PLAN.md) says why it is built this way.
 
-`light(&Asked { .. })` takes triangles with colors, a box around them, the sky and the sun, and gives back `Lit`:
+`light(&Asked { .. })` takes triangles with colors, a box around them, the sky, the sun and lamps, and gives back `Lit`:
 
 | Step | File | Does |
 |---|---|---|
 | 1 | `rooms.rs` | Boxes of 20 cm. Air far from walls is the heart of a room; two hearts stay apart if the neck between them is narrow |
 | 2 | `lit.rs` | Every room gets points of its own on one lattice, at places inside it. No spot reads a point of another room, so nothing shines through a wall, however thin |
-| 3 | `lit.rs` | Rays from each point find sky, or a surface that glows with sunlight and with its own room's light. A few rounds of that are the bounces |
+| 3 | `lit.rs` | Rays from each point find sky, or a surface that glows with sunlight, with lamplight and with its own room's light. A few rounds of that are the bounces |
 
 `Lit::at` reads the light at a spot, the same way the shader in `eng-bevy` does. `exact` is the slow answer to compare with.
 

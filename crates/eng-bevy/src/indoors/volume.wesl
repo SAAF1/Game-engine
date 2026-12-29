@@ -261,7 +261,9 @@ fn mirrored(
     }
     let weights = vec3(0.2126, 0.7152, 0.0722);
     let light = room.rgb / room.w;
-    let open = smoothstep(0.0, 1.0, dot(light, weights) / max(dot(open_sky(way), weights), 1e-3));
+    let as_sky = dot(light, weights) / max(dot(open_sky(way), weights), 1e-3);
+    // Far more light than the sky has isn't the sky's either, but that of a lamp.
+    let open = smoothstep(0.0, 1.0, as_sky) * (1.0 - smoothstep(2.0, 4.0, as_sky));
     return mix(sky, mix(under_clouds(light, world_position, way), sky, open), room.w);
 }
 

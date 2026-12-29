@@ -9,7 +9,7 @@
             clear_m: 60, drizzle: 0.35, wetness: 0.2, turn: -131, grade: Some((contrast: 1.45, saturation: 0.95, warmth: 0.0, glare: 0.03)),
         ),
         (
-            light: Night, sky: "../skies/night.sky.ron", ev100: -1.4, visibility_km: 6,
+            light: Night, sky: "../skies/night.sky.ron", ev100: -1.4, beams_m: 300, visibility_km: 6,
             grade: Some((contrast: 1.3, saturation: 0.95, dim_saturation: 0.65, warmth: 0.0, glare: 0.04)),
         ),
     ],

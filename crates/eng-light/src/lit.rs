@@ -44,7 +44,27 @@ pub struct Asked<'a> {
     pub sky: &'a (dyn Fn(Vec3) -> Vec3 + Sync),
     /// The way to it, and its light on what faces it, in lux divided by pi.
     pub sun: Option<(Vec3, Vec3)>,
+    pub lamps: &'a [Lamp],
     pub settings: Settings,
+}
+
+/// What shines from one place to all sides: a lantern, a fire.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lamp {
+    pub at: Vec3,
+    /// Its light on what faces it from a metre away, in lux divided by pi.
+    pub light: Vec3,
+    /// Metres at which it has faded away.
+    pub reach: f32,
+}
+
+impl Lamp {
+    /// On something at the end of `apart`, square metres away, that faces it.
+    fn left(&self, apart: f32) -> Vec3 {
+        let fades = (1.0 - (apart / (self.reach * self.reach)).powi(2)).max(0.0);
+        // Closer than this it would be inside of the lamp.
+        self.light * (fades * fades / apart.max(0.01))
+    }
 }
 
 /// Which rooms a spot belongs to: `a <= b`, and the share of `b`.
@@ -162,7 +182,7 @@ struct Known {
 
 struct Point {
     seen: Vec<Seen>,
-    /// The light straight from the sky, and of the surfaces that the sun shines on.
+    /// The light straight from the sky, and of the surfaces that the sun and lamps shine on.
     first: [Vec3; 6],
 }
 
@@ -178,8 +198,8 @@ impl Solver {
 
     /// `changed` are boxes around everything that has moved, come or gone since the last time, where it was and where it
     /// is. The triangles have to be the same ones in the same order then, those that are gone with all corners in one
-    /// place. Without `changed` everything is done again. `other_sky` says that the sky and the sun are others, or turned:
-    /// a ship that rolls. Then every ray still ends where it did, and only what shines there is asked again.
+    /// place. Without `changed` everything is done again. `other_sky` says that the sky, the sun or lamps are others, or
+    /// turned: a ship that rolls. Then every ray still ends where it did, and only what shines there is asked again.
     ///
     /// After a change light goes one bounce further with each call, so a few more calls with nothing changed get closer.
     pub fn solve(&mut self, asked: &Asked, changed: Option<&[(Vec3, Vec3)]>, other_sky: bool) -> Lit {
@@ -341,20 +361,28 @@ fn look(bvh: &Bvh, from: Vec3, along: Vec3) -> Seen {
         .map_or(Seen { triangle: SKY, distance: 0.0 }, |hit| Seen { triangle: hit.triangle, distance: hit.distance })
 }
 
-/// What the sky or the sun makes of the end of a ray.
+/// What the sky, the sun and lamps make of the end of a ray.
 fn glow(asked: &Asked, bvh: &Bvh, from: Vec3, along: Vec3, seen: &Seen) -> Vec3 {
     if seen.triangle == SKY {
         return (asked.sky)(along);
     }
-    let Some((way, sun)) = asked.sun else { return Vec3::ZERO };
     let (at, normal) = (from + along * seen.distance, bvh.toward(seen.triangle, along));
     let Triangle { color, through, .. } = asked.triangles[seen.triangle as usize];
-    let toward = normal.dot(way);
-    let (share, side) = if toward > 0.0 { (color, normal) } else { (through, -normal) };
-    if share == Vec3::ZERO || bvh.blocked(at + side * 1e-3, way, FAR) {
-        return Vec3::ZERO;
-    }
-    share * sun * toward.abs()
+    let shines = |light: Vec3, to: Vec3, reach: f32| {
+        let toward = normal.dot(to);
+        let (share, side) = if toward > 0.0 { (color, normal) } else { (through, -normal) };
+        if light == Vec3::ZERO || share == Vec3::ZERO || bvh.blocked(at + side * 1e-3, to, reach) {
+            return Vec3::ZERO;
+        }
+        share * light * toward.abs()
+    };
+    let sun = asked.sun.map_or(Vec3::ZERO, |(way, sun)| shines(sun, way, FAR));
+    let lamp = |lamp: &Lamp| {
+        let apart = lamp.at - at;
+        let far = apart.length();
+        shines(lamp.left(far * far), apart / far.max(1e-3), far)
+    };
+    sun + asked.lamps.iter().map(lamp).sum::<Vec3>()
 }
 
 type Before<'a, T> = Option<(T, &'a [(Vec3, Vec3)])>;
