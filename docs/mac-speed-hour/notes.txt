@@ -2037,3 +2037,9 @@ What stands out:
 - Lamps cost nothing on the deck by day now. In the hold and at night they still cost 6.6 to 9.5 ms a frame. "choosing what to draw, shadows" is 7.2 to 7.3 with them and 1.5 to 1.9 without.
 - Light for rooms is half of the picture in the hold. "ships, things, sea and sky" goes from 26.63 to 10.08 without it.
 - IT DOESN'T KEEP UP WITH A ROLLING SHIP: part 1 logs once "light in ship: new after 7.058 s, all of it after 241.507 s". Parts 2 to 6 never log it.
+
+day-1 (931f4bfd): 128 pictures, exit code 0. What the Mac's agent sees in 9 stills, not the owner's opinion:
+- Midday looks the best: the clouds have shape and shadow, the sea and the ship's sails fit the light.
+- The first moments before sunrise are strongly pink and violet, sky, sea and clouds alike, like a filter over the picture. The orange right after is strong too, above all on the sails.
+- The clouds change shape and move believably over the day.
+What the owner thinks: not heard yet.
