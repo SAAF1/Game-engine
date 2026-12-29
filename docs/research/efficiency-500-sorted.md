@@ -4,14 +4,14 @@ All 500 ideas in [`efficiency-500/`](https://github.com/SAAF1/Game-engine/tree/d
 
 | Group | Ideas | Meaning |
 |---|---|---|
-| Do now | 94 | The waste is real, and the picture stays the same or gets better |
-| Test on the Mac | 148 | May help, but only a measurement or a comparison of pictures can tell |
-| Later | 167 | Good, but for another kind of game, for much larger worlds, or for something that isn't short today |
+| Do now | 93 | The waste is real, and the picture stays the same or gets better |
+| Test on the Mac | 149 | May help, but only a measurement or a comparison of pictures can tell |
+| Later | 166 | Good, but for another kind of game, for much larger worlds, or for something that isn't short today |
 | Duplicate | 61 | The same as another one here, or a rival of a better one |
-| Built or measured | 12 | Already in the engine, or tried and not faster |
+| Built or measured | 13 | Already in the engine, or tried and not faster |
 | No | 18 | Not worth it, with the reason |
 
-**So 242 of the 500 are worth work for this engine now, not ten.** 167 more are worth keeping.
+**So 242 of the 500 are worth work for this engine now, not ten.** 166 more are worth keeping.
 
 ## How sure this is
 
@@ -20,7 +20,7 @@ All 500 ideas in [`efficiency-500/`](https://github.com/SAAF1/Game-engine/tree/d
 - **Nothing was timed for this list.** "Large", "medium" and "small" are guesses: large may save more than a millisecond in some scene, medium some tenths, small less or only at loading or in rare moments. A picture has 16.7 milliseconds at 60 a second.
 - The gains Gemini writes are mostly estimates too, and they can't be added up: many save the same time.
 
-"Do now" has 50 medium and 44 small ones and none that is surely large. The large ones are all tests: E002, E051, E053, E068, E103, E106, E132, E259, E267, E301, E302, E303, E322, E378, E406, E451, E456, E471. So the small repairs won't bring 60 pictures a second by themselves. They need some of the large ones to work.
+"Do now" has 49 medium and 44 small ones and none that is surely large. The large ones are all tests: E002, E051, E052, E053, E068, E103, E106, E132, E259, E267, E301, E302, E303, E322, E378, E406, E451, E456, E471. So the small repairs won't bring 60 pictures a second by themselves. They need some of the large ones to work.
 
 ## Where the first review was wrong
 
@@ -42,6 +42,16 @@ All 500 ideas in [`efficiency-500/`](https://github.com/SAAF1/Game-engine/tree/d
 - E409: 3 of 12 sums are wasted, but the costly part before them is needed.
 - E201, E228 and E251 were right and are fixed since.
 - E227, E229, E337, E385, E386, E387 and E399 save time by a worse picture or sound where people are thought not to notice. That is against the goal of best quality.
+
+## Changed after Gemini's second round
+
+From [its answer](https://github.com/SAAF1/Game-engine/blob/docs/efficiency-500/docs/research/efficiency-500-round2.md), checked against the code at e9ac3d9c:
+
+- **E052** goes from "later" to a test. We had called it memory only, but 33 MB may be too big for the card's cache.
+- **E055** goes from "do now" to built: `last_spot` in `indoors/volume.wesl` keeps the room.
+- **E353:** enlarging doesn't read the directions. The sea and corner shading do.
+- **E256 stays a test.** Gemini calls the search for roofs wasted work at sunset, noon and night. It isn't: the count of roofs is only set under an overcast sky (`surface/wet.rs`, `LitFromAbove::by_roofs`), so the search is skipped otherwise.
+- **E056 stays built.** Gemini sees it leak onto the open deck at night. The test compares room light with the sky's own light, so darkness alone shouldn't start it. Not measured.
 
 ## All 500
 
@@ -104,10 +114,10 @@ The guess in brackets is how much it may save.
 ### Light and shadow
 
 - E051: **Test on the Mac** (large). Store room light split by where it comes from, so it follows at once when the ship rolls.
-- E052: Later. Tighter storage for room light. Memory only.
+- E052: **Test on the Mac** (large). Tighter storage for room light. The ship's is 33 MB, perhaps too big for the card's cache. Try a coarser one first to see.
 - E053: **Test on the Mac** (large). Work out the sun's shadows once per dot in the small picture and let everything reuse them.
 - E054: **Test on the Mac** (medium). Darkening in corners at half size, with sharp edges. Its smoothing already costs little.
-- E055: **Do now** (medium). A shiny surface looks up its room twice, once for light and once for what it mirrors.
+- E055: Built or measured. Its main part is there: the room is looked up once and remembered for what is mirrored.
 - E056: Built or measured. Its main part is there: the search for close obstacles now only runs indoors.
 - E057: Later. A ship's rooms needn't be redone because something on land changed.
 - E058: **Test on the Mac** (small). A simpler look for what the sea mirrors.
@@ -423,7 +433,7 @@ The guess in brackets is how much it may save.
 
 - E351: Later. Our enlarging for the lowest quality too. For the plain M1 and M2.
 - E352: Later. Change sharpness on the fly without a hitch. For steady 60.
-- E353: **Test on the Mac** (medium). Leave out a stored layer of directions. Sea and enlarging read it, so it is real work.
+- E353: **Test on the Mac** (medium). Leave out a stored layer of directions. The sea and corner shading read it, so it is real work.
 - E354: **Test on the Mac** (medium). Work out movement in the main pass instead of an earlier one.
 - E355: **Test on the Mac** (medium). Apple's own enlarging instead of ours.
 - E356: **Test on the Mac** (medium). Another known way to enlarge, with care for ropes.
