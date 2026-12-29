@@ -1,0 +1,9 @@
+commit d6ce86e8ed0707e4a12d0b6715f37dceca616661
+27.2.1
+Apple M1 Pro
+17179869184
+      Chipset Model: Apple M1 Pro
+      Total Number of Cores: 16
+          Resolution: 3456 x 2234 Retina
+Now drawing from 'AC Power'
+ lowpowermode         0
