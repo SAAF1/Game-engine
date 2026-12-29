@@ -1,0 +1,59 @@
+[2m2026-12-29T14:29:00.614486Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-29T14:29:00.615315Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-29T14:29:00.654245Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-29T14:29:01.732369Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-29T14:29:01.732422Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-29T14:29:01.766225Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/air.scenario.ron (65v0)
+[2m2026-12-29T14:29:01.964267Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+[2m2026-12-29T14:29:02.314679Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-29T14:29:02.475073Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 5614, draws: 25, size: UVec2(960, 540), views: 0 }
+[2m2026-12-29T14:29:08.718452Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 6418, draws: 26, size: UVec2(960, 540), views: 0 }
+[2m2026-12-29T14:29:08.724344Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light for the 3 rooms of ship, from [-4.955447, -3.9551501, -16.065605] to [4.955447, 4.79485, 16.078018], a picture of [100, 88, 464]
+camera 1 of 1: below
+[2m2026-12-29T14:29:28.553667Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 42856, draws: 46, size: UVec2(960, 540), views: 0 }
+[2m2026-12-29T14:29:32.203344Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 6.428 s, all of it after 29.907 s
+[2m2026-12-29T14:29:43.970792Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 1.032 s, all of it after 11.539 s
+[2m2026-12-29T14:29:45.068124Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.122 s, all of it after 0.589 s
+[2m2026-12-29T14:30:01.854199Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.116 s, all of it after 16.557 s
+[2m2026-12-29T14:30:14.536272Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.387 s, all of it after 12.682 s
+[2m2026-12-29T14:30:14.949436Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: 0.333 s each of the last 100 times, 3.693 s at most
+[2m2026-12-29T14:30:16.159525Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.413 s, all of it after 1.623 s
+[2m2026-12-29T14:30:17.789350Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.384 s, all of it after 1.630 s
+[2m2026-12-29T14:30:29.862078Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.395 s, all of it after 12.073 s
+[2m2026-12-29T14:30:53.103054Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.490 s, all of it after 23.241 s
+[2m2026-12-29T14:30:57.369070Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: 0.319 s each of the last 100 times, 0.780 s at most
+[2m2026-12-29T14:31:05.956337Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.737 s, all of it after 12.256 s
+[2m2026-12-29T14:31:07.571226Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.479 s, all of it after 1.614 s
+[2m2026-12-29T14:31:09.792949Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.441 s, all of it after 1.701 s
+[2m2026-12-29T14:31:22.200820Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.425 s, all of it after 12.408 s
+[2m2026-12-29T14:31:34.095464Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.447 s, all of it after 11.638 s
+[2m2026-12-29T14:31:40.371484Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: 0.311 s each of the last 100 times, 0.759 s at most
+[2m2026-12-29T14:31:44.864870Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.395 s, all of it after 10.273 s
+[2m2026-12-29T14:31:54.337522Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.435 s, all of it after 9.213 s
+[2m2026-12-29T14:31:56.135905Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.418 s, all of it after 1.546 s
+[2m2026-12-29T14:31:58.233434Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.465 s, all of it after 1.585 s
+[2m2026-12-29T14:32:01.081828Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.453 s, all of it after 2.848 s
+[2m2026-12-29T14:32:02.487591Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.418 s, all of it after 1.406 s
+[2m2026-12-29T14:32:04.517979Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.430 s, all of it after 1.554 s
+[2m2026-12-29T14:32:06.413600Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.445 s, all of it after 1.629 s
+[2m2026-12-29T14:32:10.311839Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.423 s, all of it after 3.898 s
+[2m2026-12-29T14:32:12.154373Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.426 s, all of it after 1.653 s
+[2m2026-12-29T14:32:20.875293Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.435 s, all of it after 6.497 s
+[2m2026-12-29T14:32:23.061586Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.446 s, all of it after 1.768 s
+[2m2026-12-29T14:32:25.436506Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: 0.283 s each of the last 100 times, 0.810 s at most
+[2m2026-12-29T14:32:32.727853Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.600 s, all of it after 9.425 s
+[2m2026-12-29T14:32:34.199150Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.438 s, all of it after 1.471 s
+[2m2026-12-29T14:32:36.278319Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.806 s, all of it after 2.079 s
+[2m2026-12-29T14:32:37.845016Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.467 s, all of it after 1.566 s
+[2m2026-12-29T14:32:45.464095Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.471 s, all of it after 7.619 s
+[2m2026-12-29T14:32:47.505993Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.517 s, all of it after 1.777 s
+[2m2026-12-29T14:33:00.922468Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.407 s, all of it after 12.636 s
+[2m2026-12-29T14:33:09.576058Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: 0.320 s each of the last 100 times, 0.797 s at most
+[2m2026-12-29T14:33:24.850107Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.418 s, all of it after 23.422 s
+[2m2026-12-29T14:33:26.957539Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.475 s, all of it after 1.596 s
+[2m2026-12-29T14:33:30.714051Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.653 s, all of it after 3.756 s
+[2m2026-12-29T14:33:32.252780Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.421 s, all of it after 1.539 s
+[2m2026-12-29T14:33:53.790268Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: 0.344 s each of the last 100 times, 0.687 s at most
+[2m2026-12-29T14:34:12.058609Z[0m [32m INFO[0m [2meng_bevy::indoors[0m[2m:[0m light in ship: new after 0.422 s, all of it after 39.805 s
+No picture ever reached the window, so nothing could be measured.
+[2m2026-12-29T14:34:21.106773Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(508220131840)
