@@ -111,7 +111,7 @@ fn a_helm_steers_from_point_to_point() {
     let raft = std::fs::read_to_string(scenario("raft.scenario.ron")).unwrap();
     let raft = raft
         .replacen("model: None,", &format!("model: None, {push}"), 1)
-        .replace("m1.sea.ron", scenario("m1.sea.ron").to_str().unwrap());
+        .replace("m1.sea.ron", &scenario("m1.sea.ron").to_str().unwrap().replace('\\', "/"));
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("helm.scenario.ron");
     std::fs::write(&path, raft).unwrap();
     let mut sim = Sim::load(&path).unwrap();

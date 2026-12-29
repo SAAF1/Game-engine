@@ -62,6 +62,8 @@ fn watch_pipelines(pipelines: Res<PipelineCache>, problems: Res<ShaderProblems>)
 /// Writes into this folder while the app runs.
 pub struct DumpShaders(pub PathBuf);
 
+/// The file for the shaders that a scene has loaded and not used, so that it can't check them. Another scene has to.
+const UNUSED: &str = "unused.txt";
 const OURS: &str = "embedded://eng_bevy/";
 
 #[derive(Resource)]
@@ -120,6 +122,11 @@ fn collect(mut dump: ResMut<Dump>, shaders: bevy::render::Extract<Res<Assets<Sha
     }
 }
 
+/// Without the number and the ending.
+fn file_name(shader: &str) -> String {
+    shader.trim_start_matches(OURS).replace(['/', '.', ':'], "_")
+}
+
 fn write(
     mut dump: ResMut<Dump>,
     pipelines: Res<PipelineCache>,
@@ -150,7 +157,7 @@ fn write(
                 continue;
             }
             let all: Vec<_> = everywhere.iter().chain(defs).cloned().collect();
-            let name = dump.names[&key.0].trim_start_matches(OURS).replace(['/', '.', ':'], "_");
+            let name = file_name(&dump.names[&key.0]);
             match dump.cache.get(0, key.0, &all) {
                 Ok(text) => {
                     let file = dump.folder.join(format!("{name}-{}.wgsl", dump.seen.len()));
@@ -164,8 +171,8 @@ fn write(
         }
     }
     let used: HashSet<_> = dump.seen.iter().map(|(id, _)| *id).collect();
-    for id in dump.entry_points.difference(&used) {
-        missing.push(format!("{} is never used by this scene, so it can't be checked", dump.names[id]));
-    }
+    let mut unused: Vec<_> = dump.entry_points.difference(&used).map(|id| file_name(&dump.names[id])).collect();
+    unused.sort_unstable();
+    std::fs::write(dump.folder.join(UNUSED), unused.join("\n")).expect("can't write a list of shaders");
     *problems.dump.lock().unwrap() = missing;
 }

@@ -24,7 +24,8 @@ fn root() -> PathBuf {
 
 fn with_model(name: &str, sea: &str, height: f64, loose: &str, model: &Path) -> Sim {
     let root = root();
-    let (root, model) = (root.to_str().unwrap(), model.to_str().unwrap());
+    // Windows' own strokes would start escapes in the text.
+    let [root, model] = [&root, model].map(|path| path.to_str().unwrap().replace('\\', "/"));
     let text = format!(
         "#![enable(implicit_some)]
         (seed: 1, duration: 60.0, sea: \"{root}/scenarios/{sea}\", objects: [(name: \"hull\", body: (kind: Dynamic,

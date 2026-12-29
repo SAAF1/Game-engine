@@ -5,7 +5,7 @@ use crate::{
     bevy_plugins,
     look::{Quality, Without},
     models::ModelPlugin,
-    scene::ScenePlugin,
+    scene::{ScenePlugin, Thing},
     shaders::*,
     surface::{MakeWet, SurfacePlugin},
 };

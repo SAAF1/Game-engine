@@ -1,0 +1,21 @@
+#![enable(implicit_some)]
+// The public test ship in a storm, with water aboard that the simulation moves. `cargo xtask shaders` uses it.
+(
+    seed: 1,
+    duration: 40.0,
+    sea: "storm.sea.ron",
+    objects: [
+        (name: "ship", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, -4.0), angular: (0.0, 0.0, 0.0)), mass: 400000.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../assets/cooked/test_ship/test_ship", loose: ()),
+    ],
+    characters: [],
+    events: [],
+    cameras: [
+        (name: "deck", follow: FollowPose("ship"), position: (0.4, 4.2, 9.5), look_at: (-0.4, 1.6, 0.0), fov_deg: 65.0),
+    ],
+    shots: [
+        (at: 12.0, camera: "deck"),
+        (at: 24.0, camera: "deck"),
+    ],
+    light: Overcast,
+    look: "../assets/looks/golden.look.ron",
+)
