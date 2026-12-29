@@ -51,6 +51,8 @@
     ],
     cameras: [
         (name: "below", follow: FollowPose("ship"), position: (-0.9, 0.9, 1.6), look_at: (-0.2, 0.7, -1.6), fov_deg: 65.0),
+        // From the same place away from the hatch, where nobody sees the sea.
+        (name: "away", follow: FollowPose("ship"), position: (-0.9, 0.9, 1.6), look_at: (-1.6, 0.7, 4.8), fov_deg: 65.0),
         (name: "aft", follow: FollowPose("ship"), position: (0.9, 0.9, -5.0), look_at: (-0.3, 0.6, 1.0), fov_deg: 65.0),
         (name: "hatch", follow: FollowPose("ship"), position: (1.9, 3.1, 0.7), look_at: (-0.4, 1.0, -1.9), fov_deg: 55.0),
         (name: "beside", follow: FollowPosition("ship"), position: (30.0, 4.0, 35.0), look_at: (3.0, 7.0, 3.0), fov_deg: 55.0),
