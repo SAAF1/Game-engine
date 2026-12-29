@@ -2070,3 +2070,27 @@ day-3 (4f981768): 128 pictures, exit code 0. What the Mac's agent sees in 9 stil
 - After sunset a small pink patch stays bright near the horizon when all around is dark already, and is still there well into the night (stills 6 and 7). It looks like a leftover of the sunset picture.
 - Just before sunset the ship is pale and see-through against the sun, above all the hull, as at the end of day-2.
 What the owner thinks: not heard yet.
+
+Job 101 (8cb6b330): 5 parts, exit code 0, no errors, on the charger, built-in screen, the only one, always in view. macOS's own virus scan (XProtect) and photo search ran for a part of it, see others below.
+
+THE LOOSE WATER'S WHOLE COST (part 5, storm, 9 minutes): 3.16 card / 1.93 frame ms, from "and without moving its beads", measured once. Step by step, card / frame: without drops 0.04 / 0.03; and color 0.55 / 0.12; and evening it out 1.97 / 1.58; and the beads added up 2.94 / 1.63; and its front and the copy of the scene 3.15 / 1.87; and moving its beads 3.16 / 1.93. So evening out and adding up are nearly all of it, moving the beads is nothing.
+There too: everything 21.16 / 17.18; splashes and spray of waves 1.83 / 1.36; the sea 5.16 / 4.15; splashes on whole cards -0.94 / -0.01.
+
+Windows, middle / slowest 1 % from / worst ms, pictures a second (job 100):
+3 hold: 34.7 / 53.3 / 248, 28.3 (39.4 / 60.5 / 246, 25.2)
+4 from outside: 25.9 / 47.6 / 245, 38.2 (26.3 / 42.7 / 249, 37.6)
+The one picture of 0.25 s at 2.6 s is still there, before asking for the window's next picture.
+
+Card / frame ms, positive = cheaper without it (job 99):
+| | 1 hold | 2 deck, night |
+| everything | 37.54 / 35.03 (41.90 / 39.50) | 32.95 / 31.44 (35.69 / 33.71) |
+| light for rooms | 16.82 / 16.04 (20.42 / 20.77) | 4.99 / 4.87 (4.55 / 4.58) |
+| sunbeams, glow, dust | 6.15 / 5.72 | 0.36 / 2.73 |
+| banks of fog | 1.18 / 2.00 | 2.12 / 2.42 |
+| shadows of clouds | 1.70 / 2.00 | 1.37 / 1.95 |
+| moving sky | 0.71 / 1.59 | -0.86 / -1.53 |
+| lamps | 10.79 / 8.88 (12.93 / 9.54) | 7.61 / 2.64 (11.53 / 6.59) |
+| rain | -1.77 / -0.89 | 1.30 / -5.47 |
+| all of these | 22.74 / 21.47 | 17.68 / 14.99 |
+Light for rooms is still nearly half of the hold's picture: "ships, things, sea and sky" 24.00 with, 9.79 without. Lamps: "choosing what to draw, shadows" 6.03 with, 1.67 without (7.17 / 1.53 in job 99).
+The light follows: 0.040 to 0.070 s each of the last 100 times.
