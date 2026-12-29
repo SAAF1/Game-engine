@@ -2173,3 +2173,27 @@ THE RAIL: the hard upright line is gone. The lamplight now fades out evenly alon
 LIGHT IN THE HOLD: still gets in, unchanged. The orange on the right wall comes at the same times (5.0 to about 6 s, about 15 to 18 s) and in the same strength: measured in one patch of the wall in all 60 pictures it equals the pictures of job 102, but for a step of 1 in 255 in two of them. So it isn't the lamps, and not the guns. The same 4 cracks are in the log with the same numbers of rays. The low sun through them stays my guess, not checked.
 The brown haze over the upper right wall from about 17 s on, with its nearly level, rather sharp lower edge, is unchanged too.
 Still there: level streaks of rain far into the hold, hard-edged wet streaks on the floor.
+
+104-half-size (af531f76), 4 parts, all exit code 0, on the charger, no heat warning. Job 103 in brackets.
+
+Windows, middle / slowest 1 % from / worst ms, pictures a second:
+3 hold: 26.4 / 48.7 / 245, 37.5 (33.1 / 54.7 / 234, 30.0)
+4 from outside: 26.9 / 46.2 / 247, 36.8 (26.4 / 47.8 / 248, 37.2)
+A quarter more pictures in the hold. Nothing gained from outside: 38.2, 37.8, 37.2, 36.8 in jobs 101 to 104. Each step is small enough to be chance, but they all go the same way.
+The one picture of 0.25 s at 2.7 s is still there.
+
+Card / frame ms, positive = cheaper without it:
+| | 1 hold | 2 deck, night |
+| everything | 28.94 / 26.45 (36.42 / 33.79) | 33.19 / 30.39 (34.65 / 31.16) |
+| light for rooms | 6.70 / 6.38 (10.14 / 9.78) | 4.01 / 4.19 (5.70 / 5.35) |
+| light for rooms worked out for each dot | -6.53 / -4.39 | -2.21 / -8.53 |
+| sunbeams, glow, dust | 2.45 / 1.23 (5.64 / 5.46) | 0.30 / 2.74 (-0.07 / 2.51) |
+| banks of fog | 2.10 / 1.72 (1.74 / 3.41) | 2.14 / 3.56 (1.96 / 3.50) |
+| shadows of clouds | 1.13 / -0.07 (1.08 / 1.50) | 1.48 / 1.65 (1.20 / 2.25) |
+| moving sky | 0.46 / 0.40 | -1.53 / -1.31 |
+| lamps | 5.11 / 3.66 (9.32 / 7.16) | 4.92 / 0.55 (5.75 / 1.33) |
+| rain | -1.65 / -0.22 | 1.58 / -0.60 |
+| all of these | 16.46 / 13.54 | 17.20 / 13.21 |
+"Ships, things, sea and sky" in the hold: 16.32 (24.68).
+
+As before the last lines of each part ("without corner shading", "without shadows") aren't to be trusted: the frame gets slower where something is left out, and part 2 ended at 36.08 / 36.0 with everything after 30.75 / 28.9 at the start.
