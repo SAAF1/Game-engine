@@ -12,3 +12,5 @@ One short spec per milestone, written before its code: scope, gates and open que
 | [`SPEC-M2-one-breathtaking-scene.md`](./SPEC-M2-one-breathtaking-scene.md) | Accepted, part 1 under way |
 | [`SPEC-M3-any-game.md`](./SPEC-M3-any-game.md) | Accepted |
 | [`OUTLINE-M4-M6.md`](./OUTLINE-M4-M6.md) | Proposed outlines |
+
+**Micro-surface, grounding & terrain technique reference:** [`../references/gta6-ground-and-surfaces.md`](../references/gta6-ground-and-surfaces.md) (power-sharpened height blending, SPX/PXM parallax, sun-only contact shadows + height offset, directional reflection cones — applies to decks, hulls, wetness, stonework, boots/props, shores, and land).

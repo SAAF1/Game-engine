@@ -11,3 +11,5 @@ Scanned materials that vary, wear, gather dirt and get wet. The scans and their 
 - **`Wetness`** is one number for the whole scene: 0 dry, 1 streaming. `cargo xtask shot … --wet 0.8`.
 
 Not done: wetness for single places (spray at the bow), and moving water drops.
+
+**Look-upgrade techniques to check before extending `surface.wesl`:** [`docs/references/gta6-ground-and-surfaces.md`](../../../../docs/references/gta6-ground-and-surfaces.md) — power-sharpened height blending (wetness/puddles in seams, peeling paint, rust, moss, shores), two-tier SPX/PXM parallax (decks, hulls, stonework), sun-only contact shadows, and directional reflection cones for wet crevices.

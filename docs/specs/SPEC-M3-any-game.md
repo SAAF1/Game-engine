@@ -19,7 +19,7 @@ One job is about one agent-hour of focused work, plus review. That is the rate M
 | **G5 Animation** | Blend walk, run, crouch, climb and idle from the simulated motion. Feet and hands placed on moving, uneven ground | `eng-bevy/src/animation/` | G4, a public man (C1), M2's decision | 4 |
 | **G6 Sound** | Sounds from simulation events, placed in space, muffled by walls, by material. Checked by rendering to a file | `crates/eng-audio` | G2 | 3 |
 | **G7 Menus and settings** | Menu, settings, key and gamepad mapping, readable text at any size | `eng-bevy/src/ui/` | G2, M2's decision | 3 |
-| **G8 Land scene** | Rolling ground from a height map with collision, one building to walk into, no water plugin loaded | `sandboxes/land`, `eng-physics` shape, `eng-assets` | G1 | 3 |
+| **G8 Land scene** | Rolling ground from a height map with collision, one building to walk into, no water plugin loaded (for height-blended ground, parallax & contact shadows see [GTA VI surface reference](../references/gta6-ground-and-surfaces.md)) | `sandboxes/land`, `eng-physics` shape, `eng-assets` | G1 | 3 |
 | **G9 Wind and weather core** | One wind and weather field, a pure function of seed, place and time. No visuals | `crates/eng-env` | Nothing | 2 |
 | **G10 Proof** | Both sandboxes, all gates, a short video of each | Everything here | All | 2 |
 
