@@ -419,7 +419,15 @@ pub(super) struct ExtraPlugin;
 
 impl Plugin for ExtraPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(First, switch.run_if(resource_exists::<Extra>))
+        // A scene without a sea never loads these, but they can be switched all the same.
+        app.init_resource::<KeepEveryPixel>()
+            .init_resource::<SeaWork>()
+            .init_resource::<WaterMirror>()
+            .init_resource::<LooseWater>()
+            .init_resource::<NoSplashes>()
+            .init_resource::<WholeCards>()
+            .init_resource::<Trails>()
+            .add_systems(First, switch.run_if(resource_exists::<Extra>))
             .add_systems(Last, undress.run_if(resource_exists::<Extra>))
             .add_systems(Update, measure.before(SceneSet::Camera).run_if(resource_exists::<Extra>));
     }

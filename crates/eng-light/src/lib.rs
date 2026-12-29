@@ -11,9 +11,10 @@ pub use lit::{Asked, Belongs, FACES, Lit, OFF, Settings, Solver, exact, light};
 
 use glam::{Vec2, Vec3};
 
-/// Runs `make` for every number below `count` on all processors. The result doesn't depend on how many there are.
+/// Runs `make` for every number below `count` on half of the processors: the other half has a picture to draw meanwhile.
+/// The result doesn't depend on how many there are.
 pub(crate) fn all<T: Send>(count: usize, make: impl Fn(usize) -> T + Sync) -> Vec<T> {
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().div_ceil(2));
     let next = std::sync::atomic::AtomicUsize::new(0);
     const BLOCK: usize = 32;
     let mut parts: Vec<(usize, Vec<T>)> = std::thread::scope(|scope| {
