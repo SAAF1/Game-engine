@@ -48,6 +48,8 @@ pub struct Dust {
     pub much: f32,
     /// From Bevy's space to that of the room.
     pub rides: Mat4,
+    /// Which enclosure that is.
+    pub home: usize,
 }
 
 #[derive(Component, ShaderType, Clone, Copy)]

@@ -37,6 +37,7 @@ impl Default for Settings {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct Asked<'a> {
     /// Closed solids, or thin sheets, all in the space that the rooms move with.
     pub triangles: &'a [Triangle],
@@ -337,12 +338,14 @@ impl Solver {
         let mixed = rooms.mixed(2);
         let near_mixed = rooms.near_mixed(&mixed);
         let belongs = all(labels.len(), |i| {
-            let found = match beside_dark(walls, &rooms, labels, &says, i).map(|from| from as usize) {
+            let from = beside_dark(walls, &rooms, labels, &says, i);
+            let found = match from.map(|from| from as usize) {
                 Some(own) if near_mixed[own] => rooms.finer(&mixed, own, labels.middle(i), fine),
                 Some(own) => mixed[own],
                 None => Belongs::to(0),
             };
-            Belongs { wall: says[i].wall, ..found }
+            // One with air of both sides in it says neither: which side counts depends on where one looks from.
+            Belongs { wall: says[i].wall || from != says[i].from, ..found }
         });
         let mut lit = Lit {
             low,
@@ -478,8 +481,9 @@ fn who_says(bvh: &Bvh, rooms: &Rooms, labels: Boxes, before: Before<Vec<Says>>) 
     found
 }
 
-/// A floor may be thinner than a fine box. Then the top of the wall below it reads the same box as what stands on it. A dark
-/// line there is less wrong than daylight along a ceiling, so such a box is taken to be indoors. The same goes for a room
+/// A floor may be thinner than a fine box. Then the top of the wall below it reads the same box as what stands on it. Such a
+/// box counts as a wall, so that whoever asks looks further out to its own side. If there is nothing either, a dark line is
+/// less wrong than daylight along a ceiling, so it is taken to be indoors. The same goes for a room
 /// against the hollow of its wall, and for the narrow end of a room, where slanted walls cut boxes at their corners.
 fn beside_dark(bvh: &Bvh, rooms: &Rooms, labels: Boxes, says: &[Says], i: usize) -> Option<u32> {
     let own = says[i].from?;

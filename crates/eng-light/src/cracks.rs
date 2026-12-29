@@ -49,14 +49,29 @@ fn crack(bvh: &Bvh, lit: &Lit, from: Vec3, way: Vec3) -> Option<Vec3> {
     let reach = lit.labels.as_vec3().length() * lit.fine.x;
     let steps = (reach / step) as usize;
     let out = (1..steps).map(|i| i as f32 * step).find(|far| lit.room_of(from + way * *far).is_none())?;
-    let (side, up) = way.any_orthonormal_pair();
     let stopped = |aside: Vec3| bvh.hit(from + aside, way, out + NEAR).is_some_and(|hit| hit.distance > out - NEAR);
-    let asides = [0, 1, 2, 3, 4, 5, 6, 7].map(|i| {
-        let (sin, cos) = (i as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
-        (side * cos + up * sin) * (WIDEST * 0.5)
-    });
+    let asides = asides(way);
     let narrow = |at: Vec3| (0..4).any(|i| stopped(at + asides[i]) && stopped(at + asides[i + 4]));
     // In the corner of a window it is narrow too, but a step away from there it isn't.
     let wide = || asides.iter().any(|aside| !stopped(*aside * 2.0) && !narrow(*aside * 2.0));
     (narrow(Vec3::ZERO) && !wide()).then(|| from + way * out)
+}
+
+/// All around a ray, half as far from it as the widest crack is wide. Opposite ones are four apart.
+fn asides(way: Vec3) -> [Vec3; 8] {
+    let (side, up) = way.any_orthonormal_pair();
+    std::array::from_fn(|i| {
+        let (sin, cos) = (i as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+        (side * cos + up * sin) * (WIDEST * 0.5)
+    })
+}
+
+/// Whether what shines from `way` can only get to a spot on a wall through a crack.
+pub(crate) fn squeezes(bvh: &Bvh, (at, normal): (Vec3, Vec3), way: Vec3) -> bool {
+    let from = at + normal * normal.dot(way).signum() * 1e-3;
+    if bvh.blocked(from, way, FAR) {
+        return false;
+    }
+    let stopped = asides(way).map(|aside| bvh.blocked(from + aside, way, FAR));
+    (0..4).any(|i| stopped[i] && stopped[i + 4])
 }
