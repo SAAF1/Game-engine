@@ -143,6 +143,23 @@ fn light_from_outdoors_finds_only_the_window() {
     assert!(by_window[4] > 0.3 && by_window[5] < 0.02, "it is on the side of +z");
 }
 
+/// A window is no crack, and neither is a doorway. A wall that ends 2 cm early is one.
+#[test]
+fn a_gap_between_walls_is_told() {
+    let cracks = |triangles: &[Triangle]| {
+        let asked = ask(triangles, SUN);
+        let mut solver = Solver::new(asked.low, asked.high, asked.settings);
+        solver.solve(&asked, None, false);
+        solver.cracks(4096)
+    };
+    assert_eq!(cracks(&house(Door::Open, false)), []);
+    let mut triangles = house(Door::Open, true);
+    block(&mut triangles, [4.0, 0.0, -0.4], [4.2, 2.6, 0.38], GREY);
+    let found = cracks(&triangles);
+    println!("{found:?}");
+    assert!(!found.is_empty() && found.iter().all(|crack| crack.at.x > 3.5 && (crack.at.z - 0.39).abs() < 0.15));
+}
+
 #[test]
 fn a_lit_room_is_nearly_right() {
     for (name, door, hole, low, high) in [

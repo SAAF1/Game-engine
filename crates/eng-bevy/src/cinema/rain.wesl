@@ -373,7 +373,9 @@ fn splash(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u
     // Beside all of them is the sea or its shore. How high exactly, only the picture knows.
     let outside = up <= -900.0;
     floor_at.y = select(floor_at.y + up, rain.sea, outside);
-    if view.world_position.y < floor_at.y {
+    // Which is higher is asked as the roof lies, for the low side of a deck that leans can be lower than an eye below it.
+    let above = view.world_position - floor_at;
+    if select((there_from_here * vec4(above, 0.0)).y, above.y, outside) < 0.0 {
         // From below only the ceiling can be seen there.
         return out;
     }

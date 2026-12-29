@@ -3,6 +3,7 @@
 use crate::{
     all, anywhere,
     bvh::{Bvh, Triangle},
+    cracks::{Crack, cracks},
     matte,
     patches::{Patches, Share, direct, gather},
     point,
@@ -270,6 +271,14 @@ impl Solver {
         let lit = known.lit.clone();
         self.known = Some(known);
         lit
+    }
+
+    /// Where rooms aren't tight, once their light is known. `rays` for each of their points: 4096 find a crack of a
+    /// centimetre along a wall.
+    pub fn cracks(&self, rays: usize) -> Vec<Crack> {
+        let Some(Known { bvh, places, lit, .. }) = &self.known else { return Vec::new() };
+        let indoors: Vec<Vec3> = places.iter().flatten().copied().filter(|at| lit.room_of(*at).is_some()).collect();
+        cracks(bvh, lit, &indoors, rays)
     }
 
     /// Sends the rays that a change can reach, and puts all of them together.

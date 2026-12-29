@@ -84,6 +84,8 @@ struct Change {
     unshadowed: Option<Casters>,
     /// How wide each shadow map is. As the look wants it if `None`.
     map_size: Option<usize>,
+    /// Of each of the six sides around a lamp.
+    lamp_map_size: Option<usize>,
     one_shadow_sample: bool,
     less_in_shadows: LessInShadows,
     skip_empty_pass: bool,
@@ -151,6 +153,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         without_maps: 0,
         unshadowed: None,
         map_size: None,
+        lamp_map_size: None,
         one_shadow_sample: false,
         less_in_shadows: LessInShadows { only_where_seen: false, light_people: false, no_crumbs: false },
         skip_empty_pass: true,
@@ -491,7 +494,7 @@ fn switch(
         ResMut<Bones>,
         ResMut<JoinWork>,
     ),
-    (data, mut own_size): (Res<SceneData>, Local<Option<usize>>),
+    (data, mut own_size, mut lamp_maps): (Res<SceneData>, Local<Option<usize>>, ResMut<bevy::light::PointLightShadowMap>),
     meshes: Query<(Entity, Option<&Name>, Has<Muted>), (With<Mesh3d>, Allow<Disabled>)>,
     (parents, owners): (Query<&ChildOf>, Query<&Thing>),
     (sea, overlays, cinema): (Query<Entity, Sea>, Query<(Entity, &Overlay)>, Option<ResMut<Cinema>>),
@@ -517,8 +520,12 @@ fn switch(
     }
     calm.set_if_neq(NoSplashes(change.without_splashes));
     whole.set_if_neq(WholeCards(change.whole_cards));
+    let size = change.lamp_map_size.unwrap_or(bevy::light::PointLightShadowMap::default().size);
+    if lamp_maps.size != size {
+        lamp_maps.size = size;
+    }
     smoke.set_if_neq(change.smoke);
-    rooms.set_if_neq(if change.without_rooms { IndoorLight::Off } else { IndoorLight::On });
+    rooms.set_if_neq(if change.without_rooms { IndoorLight::Unlit } else { IndoorLight::On });
     if let Some(on) = change.mirror.map(|on| on && !change.without_sea)
         && mirror.0 != on
     {
@@ -1321,6 +1328,7 @@ mod tests {
                     change.without_maps != 0,
                     change.unshadowed.is_some(),
                     change.map_size.is_some(),
+                    change.lamp_map_size.is_some(),
                     change.one_shadow_sample,
                     change.less_in_shadows != first.less_in_shadows,
                     change.skip_empty_pass != first.skip_empty_pass,

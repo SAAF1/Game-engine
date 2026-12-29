@@ -19,7 +19,11 @@ use bevy::{
     image::ImageSampler,
     light::{IrradianceVolume, LightProbe},
     prelude::*,
-    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+    render::{
+        RenderApp,
+        render_resource::{Extent3d, TextureDimension, TextureFormat},
+    },
+    shader::load_shader_library,
     tasks::{AsyncComputeTaskPool, Task, block_on},
 };
 use eng_core::{DVec3, Pose};
@@ -51,6 +55,14 @@ pub enum IndoorLight {
     Waiting,
     /// The whole sky shines through every wall. To measure the difference.
     Off,
+    /// The same, but the eye, the dust and with them the lamps stay as they are with it. To measure only the light itself.
+    Unlit,
+}
+
+impl IndoorLight {
+    fn drawn(self) -> bool {
+        !matches!(self, Self::Off | Self::Unlit)
+    }
 }
 
 pub struct IndoorsPlugin;
@@ -67,7 +79,7 @@ impl Plugin for IndoorsPlugin {
 }
 
 fn any_home(homes: Res<Homes>, light: Res<IndoorLight>) -> bool {
-    *light != IndoorLight::Off && homes.all.as_ref().is_some_and(|all| !all.is_empty())
+    light.drawn() && homes.all.as_ref().is_some_and(|all| !all.is_empty())
 }
 
 #[derive(Resource, Default)]
@@ -95,6 +107,40 @@ pub(crate) fn rooms<'a>(
         })
     })
     .collect()
+}
+
+/// The rooms of one enclosure, for `walls.wesl`: what is drawn in the air stays in its own room with them.
+#[derive(Clone, Debug)]
+pub(crate) struct Walls {
+    /// Which of the enclosures, as in [`rooms`].
+    pub home: usize,
+    /// From a place in Bevy's space to metres from the low corner of the rooms.
+    pub from_world: Mat4,
+    pub rooms: Handle<Image>,
+}
+
+impl Walls {
+    /// Those around the eye, or the nearest.
+    pub(crate) fn around(homes: Option<&Homes>, frame: &Frame, origin: &Origin, eye: Vec3) -> Option<Self> {
+        let all = homes?.all.as_ref()?.iter().enumerate().filter_map(|(i, home)| {
+            let base = frame.objects.iter().find(|object| object.name == home.of)?.value;
+            let (_, rooms) = home.shown.as_ref()?;
+            let turned = Mat4::from_quat(base.rotation.as_quat().inverse());
+            let from_world =
+                Mat4::from_translation(-home.low) * turned * Mat4::from_translation(-to_render(base.position, origin));
+            let at = from_world.transform_point3(eye);
+            let away = at.distance_squared(at.clamp(Vec3::ZERO, home.high - home.low));
+            Some((away, Self { home: i, from_world, rooms: rooms.clone() }))
+        });
+        all.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, walls)| walls)
+    }
+}
+
+/// For whoever has a shader that asks which room a place is in.
+pub(crate) fn add_walls(app: &mut App) {
+    if app.get_sub_app(RenderApp).is_some() {
+        load_shader_library!(app, "walls.wesl");
+    }
 }
 
 struct Part {
@@ -164,6 +210,11 @@ struct Home {
     lit: Option<Lit>,
     shown: Option<(Entity, Handle<Image>)>,
 }
+
+const CRACK_RAYS: usize = 4096;
+const MOST_CRACKS: usize = 5;
+/// Fewer slip past the edges of what touches, not through a crack.
+const FEWEST_RAYS: usize = 100;
 
 /// How a thing is painted that has no paint of its own.
 const PLAIN: [f32; 3] = [0.5, 0.45, 0.4];
@@ -439,7 +490,7 @@ fn brighten(
     let (Some(all), Some(sky)) = (all, sky) else { return };
     let wait = *light == IndoorLight::Waiting;
     for home in all.iter_mut() {
-        if *light == IndoorLight::Off {
+        if !light.drawn() {
             if let Some((entity, _)) = home.shown.take() {
                 commands.entity(entity).despawn();
             }
@@ -474,8 +525,12 @@ fn brighten(
                 let solver = solver.unwrap_or_else(|| Solver::new(home.low, home.high, home.settings));
                 let work = home.work(solver, &now, sky, changed);
                 if wait {
+                    let first = home.lit.is_none();
                     let work = work(home.rest);
                     home.rest = 0;
+                    if first {
+                        home.tell_cracks(&work.solver);
+                    }
                     home.done(work, &mut commands, &mut images, &mut news);
                 } else {
                     let times = if walls { 1 } else { AT_ONCE.min(home.rest) };
@@ -513,6 +568,17 @@ fn brighten(
 impl Home {
     fn middle(&self) -> Vec3 {
         (self.low + self.high) * 0.5
+    }
+
+    /// Whoever made the model wants to know: light, smoke and fog all go through. Takes a moment, so a game that is being
+    /// played doesn't look.
+    fn tell_cracks(&self, solver: &Solver) {
+        for eng_light::Crack { at, rays } in solver.cracks(CRACK_RAYS).into_iter().take(MOST_CRACKS) {
+            if rays < FEWEST_RAYS {
+                break;
+            }
+            warn!("{} isn't tight: a crack at ({:.1}, {:.1}, {:.1}) lets {rays} rays out", self.of, at.x, at.y, at.z);
+        }
     }
 
     fn done(
@@ -618,6 +684,36 @@ fn open_eyes(
         if (exposure.ev100 - ev100).abs() > 1e-4 {
             exposure.ev100 = ev100;
         }
+    }
+}
+
+#[cfg(test)]
+impl Homes {
+    /// A box in `of`'s own space whose air is room 1. All around it is outdoors.
+    pub(crate) fn one_room(of: &str, low: Vec3, high: Vec3) -> Self {
+        let fine = high - low;
+        let labels = UVec3::splat(3);
+        let belongs = (0..27).map(|i| eng_light::Belongs::to(u16::from(i == 13))).collect();
+        let (points, faces, out) = (UVec3::ONE, vec![[Vec3::ZERO; 6]; 2], vec![[0.0; 6]; 2]);
+        let lit = Lit { low: low - fine, spacing: fine, points, rooms: 2, fine, labels, belongs, faces, out };
+        let home = Home {
+            of: of.into(),
+            parts: Vec::new(),
+            low: low - fine,
+            high: high + fine,
+            settings: Settings::default(),
+            solver: None,
+            task: None,
+            known: None,
+            away: f64::INFINITY,
+            rest: 0,
+            passes: Passes::default(),
+            last: None,
+            began: None,
+            lit: Some(lit),
+            shown: Some((Entity::PLACEHOLDER, Handle::default())),
+        };
+        Self { all: Some(vec![home]), ..default() }
     }
 }
 

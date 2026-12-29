@@ -2,6 +2,7 @@
 import super::flashes::Flashes;
 import super::super::cinema::air::{Air, light_left, sunlit};
 import super::super::cinema::clouds::cloud_light;
+import super::super::indoors::walls::{in_this_room, light_in_room};
 import super::super::cinema::fog::{CELLS, TILES, from_box};
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
 import bevy_render::{maths::quat_rotate, view::View};
@@ -18,6 +19,8 @@ struct Smoke {
     flashes: Flashes,
     /// Those in the sky, see `cloud_light`.
     above: vec3<f32>,
+    /// See `walls.wesl`.
+    walls: mat4x4<f32>,
 }
 
 struct Puff {
@@ -33,7 +36,8 @@ struct Puff {
     fire: f32,
     cloud: u32,
     shade: u32,
-    apart: f32,
+    /// The room it came out in. -1 is outdoors.
+    room: f32,
 }
 
 /// A soft ball that keeps light off: a puff, or a whole cloud with its puffs from `first` on.
@@ -60,8 +64,10 @@ struct Shade {
 @group(0) @binding(10) var<storage, read> shades: array<Shade>;
 /// Fog, see `fog.rs`. A single dot without any.
 @group(0) @binding(11) var box: texture_2d<f32>;
+/// See `walls.wesl`. A single dot without any.
+@group(0) @binding(12) var rooms: texture_3d<f32>;
 /// What `puff` drew.
-@group(0) @binding(12) var small: texture_2d<f32>;
+@group(0) @binding(13) var small: texture_2d<f32>;
 
 struct Card {
     @builtin(position) clip: vec4<f32>,
@@ -85,12 +91,22 @@ struct Card {
     @location(11) @interpolate(flat) sky_level: vec3<f32>,
     /// The light of the fog in front, and how much it takes away.
     @location(12) fog: vec4<f32>,
+    /// From the eye to here.
+    @location(13) away: vec3<f32>,
 }
 
 fn sky_light(way: vec3<f32>, blur: f32) -> vec3<f32> {
     let turned = quat_rotate(terms.rotation, normalize(way));
     // Cubemaps are left-handed.
     return textureSampleLevel(sky, sky_sampler, turned * vec3(1.0, 1.0, -1.0), blur).rgb * terms.nits * view.exposure;
+}
+
+/// The light that a puff gets from around `way`: that of its room, or of the sky.
+fn light_from(way: vec3<f32>, puff: Puff) -> vec3<f32> {
+    if puff.room >= 0.0 && textureDimensions(rooms).x >= 3u {
+        return light_in_room(rooms, sky_sampler, terms.walls, puff.place, puff.room, normalize(way)) * view.exposure;
+    }
+    return sky_light(way, 5.0);
 }
 
 fn horizon(away: vec3<f32>) -> vec3<f32> {
@@ -174,6 +190,7 @@ fn card(@builtin(vertex_index) corner: u32, @builtin(instance_index) which: u32)
     out.clip = view.clip_from_world * vec4(place, 1.0);
     out.uv = vec2(at.x, -at.y) * 0.5 + 0.5;
     out.which = which;
+    out.away = place - view.world_position;
     let as_seen = transpose(mat3x3(right, up, front));
     out.to_sun = as_seen * terms.to_sun;
     out.up = as_seen * vec3(0.0, 1.0, 0.0);
@@ -184,7 +201,8 @@ fn card(@builtin(vertex_index) corner: u32, @builtin(instance_index) which: u32)
     let inside = mix(puff.place, place, 0.6);
     let over = smoke_over(inside, puff);
     // Light goes on through white smoke long after it has lost its way.
-    let sun = terms.sun * cloud_light(puff.place, terms.to_sun, terms.above);
+    // Of a room it is only known how much light there is in all, the sun's included.
+    let sun = select(terms.sun * cloud_light(puff.place, terms.to_sun, terms.above), vec3(0.0), puff.room >= 0.0);
     out.sun = vec4(sun * view.exposure / (PI * (1.0 + 5.0 * over.x)), 1.0 / (1.0 + 1.0 * over.y));
 
     var sum = vec3(0.0);
@@ -202,10 +220,10 @@ fn card(@builtin(vertex_index) corner: u32, @builtin(instance_index) which: u32)
     out.flash = sum * view.exposure / PI;
     out.to_flash = as_seen * (sides / max(sum.r, 1e-6));
 
-    let above = sky_light(vec3(0.0, 1.0, 0.0), 5.0);
-    let below = sky_light(vec3(0.0, -1.0, 0.0), 5.0);
-    let sunward = sky_light(sideways + vec3(0.0, 0.3, 0.0), 5.0);
-    let leeward = sky_light(-sideways + vec3(0.0, 0.3, 0.0), 5.0);
+    let above = light_from(vec3(0.0, 1.0, 0.0), puff);
+    let below = light_from(vec3(0.0, -1.0, 0.0), puff);
+    let sunward = light_from(sideways + vec3(0.0, 0.3, 0.0), puff);
+    let leeward = light_from(-sideways + vec3(0.0, 0.3, 0.0), puff);
     out.sky = 0.2 * (above + below) + 0.3 * (sunward + leeward);
     // Below a cloud it is darker than the sea alone would make it: the cloud itself shades the sea there.
     out.sky_up = 0.8 * (above - below) + 0.25 * out.sky;
@@ -264,9 +282,17 @@ fn puff(in: Card) -> @location(0) vec4<f32> {
     let half = 0.6 * puff.radius * sqrt(max(1.0 - dot(from_middle, from_middle), 0.04));
     let middle = 1.0 / in.clip.w;
     let solid = far_at(stands_for(vec2<i32>(in.clip.xy)));
-    var shown = clamp((min(middle + half, solid) - max(middle - half, 0.3)) / (2.0 * half), 0.0, 1.0);
-    // A puff beside a wall would reach through it. Seen from another room, its middle has to be before the wall.
-    shown *= mix(1.0, step(middle, solid), puff.apart);
+    let nearest = max(middle - half, 0.3);
+    let farthest = min(middle + half, solid);
+    var shown = clamp((farthest - nearest) / (2.0 * half), 0.0, 1.0);
+    if shown > 0.0 {
+        // A puff beside a wall would reach through it, and wind doesn't know of walls either.
+        let ray = in.away / middle;
+        let near = view.world_position + ray * mix(nearest, farthest, 0.25);
+        let far = view.world_position + ray * mix(nearest, farthest, 0.75);
+        shown *= 0.5
+            * (in_this_room(rooms, terms.walls, near, puff.room) + in_this_room(rooms, terms.walls, far, puff.room));
+    }
     // Stored as the root of the depth, times what makes 1 of an 8, and light as a share of 1.25.
     let recorded = puff.last < 64.0;
     let depth_here = select(cover, 8.0 * cover * cover, recorded);

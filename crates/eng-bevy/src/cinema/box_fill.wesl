@@ -56,7 +56,17 @@ fn all_around(at: vec3<f32>, uv: vec2<f32>, far: f32) -> vec3<f32> {
     return 0.5 * (open_sky(up) + open_sky(-up));
 }
 
+/// The share of the open that gets to where `all_around` looked last. Air has no side, so whichever way is most open.
+@if(IRRADIANCE_VOLUME)
+fn openness() -> f32 {
+    let x = vec3(1.0, 0.0, 0.0);
+    let z = vec3(0.0, 0.0, 1.0);
+    let beside = max(max(from_outdoors(x), from_outdoors(-x)), max(from_outdoors(z), from_outdoors(-z)));
+    return max(beside, from_outdoors(vec3(0.0, 1.0, 0.0)));
+}
+
 /// The light a metre of air sends to the camera, and how much it takes away: less than zero in rooms, where no flash gets to.
+/// Fog comes in through what is open, and thins out from there.
 @fragment
 fn fill(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let dot_at = vec2<u32>(in.position.xy);
@@ -70,17 +80,40 @@ fn fill(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     // Behind a wall in the middle of the cell there may be other light.
     let code = textureLoad(depth, vec2<i32>(uv * view.main_pass_viewport.zw + view.main_pass_viewport.xy), 0);
     let solid = view.clip_from_view[3][2] / max(code, 1e-9);
-    let far = mix(start, select(end, solid, solid > start && solid < end), part.z);
+    var far = mix(start, select(end, solid, solid > start && solid < end), part.z);
     let ray = box.ahead + box.right * (2.0 * uv.x - 1.0) + box.up * (1.0 - 2.0 * uv.y);
-    let at = box.eye + ray * far;
-    let fog = fog_at(box.fog, at) * vec2(in_box(far), 1.0);
+    var at = box.eye + ray * far;
+    var fog = fog_at(box.fog, at) * vec2(in_box(far), 1.0);
     if fog.x <= 0.0 {
         return vec4(0.0);
     }
-    var light = all_around(at, uv, far);
+    var light = vec3(0.0);
     var open = 1.0;
     @if(IRRADIANCE_VOLUME) {
-        open = from_outdoors(vec3(0.0, 1.0, 0.0));
+        // Seen from a room, nothing of the air behind its wall may show. But where the wall is seen from the side, the cells
+        // behind it lie beside others that do show, and are smoothed into them. So they get what is before the wall.
+        if far > solid {
+            let before = max(solid - 0.1, 0.0);
+            light = all_around(box.eye + ray * before, uv, before);
+            open = openness();
+            if open < 0.5 {
+                far = before;
+                at = box.eye + ray * far;
+            } else {
+                open = -1.0;
+            }
+        }
+        if far <= solid || open < 0.0 {
+            light = all_around(at, uv, far);
+            open = openness();
+        }
+        fog.x *= open;
+        if fog.x <= 0.0 {
+            return vec4(0.0);
+        }
+    }
+    @if(!IRRADIANCE_VOLUME) {
+        light = all_around(at, uv, far);
     }
     if box.sun > 0.0 && lights.n_directional_lights > 0u {
         let sun = &lights.directional_lights[0];

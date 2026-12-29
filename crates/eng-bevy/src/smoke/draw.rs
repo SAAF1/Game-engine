@@ -7,6 +7,7 @@ use super::{
 };
 use crate::{
     cinema::{Air, CloudsNow, Haze, add_air},
+    indoors::add_walls,
     play::Trails,
     scene::SceneSet,
 };
@@ -26,8 +27,8 @@ use bevy::{
         render_asset::RenderAssets,
         render_resource::{
             binding_types::{
-                sampler, storage_buffer_read_only, texture_2d, texture_2d_array, texture_cube, texture_depth_2d,
-                uniform_buffer,
+                sampler, storage_buffer_read_only, texture_2d, texture_2d_array, texture_3d, texture_cube,
+                texture_depth_2d, uniform_buffer,
             },
             *,
         },
@@ -66,6 +67,8 @@ pub struct SmokeTerms {
     flashes: List,
     /// Those in the sky.
     above: Vec3,
+    /// See `walls.wesl`.
+    walls: Mat4,
 }
 
 /// On every camera that will show smoke once there is some. Its pipelines are made at once: a flame is gone after a few
@@ -74,10 +77,13 @@ pub struct SmokeTerms {
 pub struct MaySmoke;
 
 #[derive(Component)]
-pub struct SmokeSky(AssetId<Image>);
+pub struct SmokePictures {
+    sky: AssetId<Image>,
+    rooms: Option<AssetId<Image>>,
+}
 
 impl SyncComponent<RenderApp> for Smoky {
-    type Target = (MaySmoke, SmokeTerms, SmokeSky, SmokePipelines, Small);
+    type Target = (MaySmoke, SmokeTerms, SmokePictures, SmokePipelines, Small);
 }
 
 /// Points along the side of a stored step.
@@ -151,6 +157,7 @@ impl Plugin for SmokePlugin {
         embedded_asset!(app, "smoke.wesl");
         add_air(app);
         add_flashes(app);
+        add_walls(app);
         app.init_resource::<Smokes>()
             .init_resource::<SmokeWork>()
             .init_resource::<Puffs>()
@@ -214,7 +221,7 @@ fn extract(
     for (entity, smoky, haze) in &cameras {
         commands.entity(entity).insert(MaySmoke);
         if !some {
-            commands.entity(entity).remove::<(SmokeTerms, SmokeSky)>();
+            commands.entity(entity).remove::<(SmokeTerms, SmokePictures)>();
             continue;
         }
         let terms = SmokeTerms {
@@ -226,8 +233,10 @@ fn extract(
             clouds: if work.no_shadows { 0 } else { puffs.clouds.len() as u32 },
             flashes,
             above,
+            walls: puffs.walls.as_ref().map_or(Mat4::IDENTITY, |walls| walls.from_world),
         };
-        commands.entity(entity).insert((terms, SmokeSky(smoky.sky.id())));
+        let rooms = puffs.walls.as_ref().map(|walls| walls.rooms.id());
+        commands.entity(entity).insert((terms, SmokePictures { sky: smoky.sky.id(), rooms }));
     }
 }
 
@@ -304,6 +313,7 @@ fn prepare(
                     storage_buffer_read_only::<Vec<Shade>>(false),
                     storage_buffer_read_only::<Vec<Shade>>(false),
                     texture_2d(float),
+                    texture_3d(float),
                 ),
             ),
         );
@@ -311,7 +321,7 @@ fn prepare(
             "smoke_join",
             &BindGroupLayoutEntries::with_indices(
                 ShaderStages::FRAGMENT,
-                ((0, uniform_buffer::<ViewUniform>(true)), (2, texture_depth_2d()), (12, texture_2d(float))),
+                ((0, uniform_buffer::<ViewUniform>(true)), (2, texture_depth_2d()), (13, texture_2d(float))),
             ),
         );
         let shader: Handle<Shader> = load_embedded_asset!(assets.as_ref(), "smoke.wesl");
@@ -370,7 +380,7 @@ type SmokeView = (
     &'static ViewTarget,
     &'static ViewDepthStencilTexture,
     &'static SmokePipelines,
-    &'static SmokeSky,
+    &'static SmokePictures,
     &'static Small,
     &'static ViewUniformOffset,
     &'static DynamicUniformIndex<SmokeTerms>,
@@ -385,7 +395,7 @@ fn draw(
     (buffer, corners): (Res<PuffBuffer>, Res<Corners>),
     mut ctx: RenderContext,
 ) {
-    let (target, depth, own, sky, small, view, index, fog) = view.into_inner();
+    let (target, depth, own, pictures, small, view, index, fog) = view.into_inner();
     let count = buffer.puffs.get().len() as u32;
     let (Some(puffs), Some(join)) = (pipelines.get_render_pipeline(own.puffs), pipelines.get_render_pipeline(own.join))
     else {
@@ -408,7 +418,7 @@ fn draw(
         buffer.puffs.binding(),
         buffer.clouds.binding(),
         buffer.shades.binding(),
-        images.get(sky.0),
+        images.get(pictures.sky),
         images.get(&AHEAD),
         images.get(&BEHIND),
     )
@@ -431,12 +441,16 @@ fn draw(
             clouds,
             shades,
             fog.map_or(&none.d2.texture_view, |fog| &fog.view),
+            pictures
+                .rooms
+                .and_then(|rooms| images.get(rooms))
+                .map_or(&none.d3.texture_view, |rooms| &rooms.texture_view),
         )),
     );
     let join_bindings = ctx.render_device().create_bind_group(
         "smoke_join",
         &pipelines.get_bind_group_layout(&own.join_layout),
-        &BindGroupEntries::with_indices(((0, views), (2, depth), (12, &small.0.default_view))),
+        &BindGroupEntries::with_indices(((0, views), (2, depth), (13, &small.0.default_view))),
     );
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
         label: Some("smoke"),

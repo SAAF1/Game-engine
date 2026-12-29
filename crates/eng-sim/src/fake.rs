@@ -217,6 +217,7 @@ impl SimApi for FakeSim {
                 place: source.point_to_world(*offset),
                 direction: source.rotation * direction.normalize(),
                 velocity: DVec3::ZERO,
+                from: (self.scenario.objects.iter().position(|object| object.name == *from)?, *offset),
                 smoke: *smoke,
             })
         });

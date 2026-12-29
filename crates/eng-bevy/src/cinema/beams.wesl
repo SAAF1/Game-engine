@@ -191,7 +191,12 @@ fn specks(way: vec3<f32>, solid: f32) -> vec3<f32> {
     var sum = vec3(0.0);
     var last = vec3(2147483647);
     for (var i = 0; i < LOOKS; i++) {
-        let cell = vec3<i32>(floor((eye + along * (0.25 + 0.6 * APART * f32(i))) / APART));
+        let on = 0.25 + 0.6 * APART * f32(i);
+        // A speck is at most a cell's diagonal from where its cell is met.
+        if on > solid + 1.8 * APART {
+            continue;
+        }
+        let cell = vec3<i32>(floor((eye + along * on) / APART));
         if all(cell == last) {
             continue;
         }

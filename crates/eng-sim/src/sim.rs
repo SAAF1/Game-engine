@@ -433,6 +433,7 @@ impl<P: PhysicsApi> Runner<P> {
                     place,
                     direction: state.pose.rotation * direction.normalize(),
                     velocity: state.motion.at(place, state.center_of_mass),
+                    from: (source, *offset),
                     smoke: *smoke,
                 });
             }

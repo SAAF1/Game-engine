@@ -136,17 +136,18 @@ fn find_spot(
     spot.turned = mat3x3<f32>(scaled[0] * space.xyz, scaled[1] * space.xyz, scaled[2] * space.xyz);
     // Metres from the low corner, turned along with whatever carries the rooms.
     let unit = (found.light_from_world * vec4(world_position, 1.0)).xyz + 0.5;
-    // Also a bit towards the eye. What it sees is in the same air, while `front` alone can reach through a thin floor where
-    // an edge is slanted.
-    let ahead = spot.turned * normalize(front + 1.5 * normalize(view.world_position - world_position));
-
-    var box = clamp((unit * space.xyz + ahead * space.w) / labels.w, vec3(0.0), labels.xyz - 0.001);
+    // What the eye sees is in the same air as what is just before it.
+    let back = spot.turned * normalize(view.world_position - world_position);
+    var box = clamp((unit * space.xyz + back * space.w) / labels.w, vec3(0.0), labels.xyz - 0.001);
     var belongs = dot_of(spot.which, vec3<i32>(box) + vec3(0, 0, 1));
-    // Inside something solid, where a thing is drawn deeper than its shape is. Further out it is asked again.
+    // Inside something solid, where a thing is drawn deeper than its shape is, or a wall is seen from beside it: further out it
+    // is asked again. `front` alone comes last, because from a slanted edge it can reach through a thin floor.
     if (belongs.z < -0.5) {
         let first = box;
-        for (var i = 1; i <= 3; i += 1) {
-            let further = clamp(first + ahead * 1.5 * f32(i), vec3(0.0), labels.xyz - 0.001);
+        let ahead = spot.turned * normalize(front);
+        for (var i = 1; i <= 4; i += 1) {
+            let way = select(1.5 * f32(i) * back, ahead * (space.w / labels.w + f32(i) - 3.0), i > 2);
+            let further = clamp(first + way, vec3(0.0), labels.xyz - 0.001);
             let found = dot_of(spot.which, vec3<i32>(further) + vec3(0, 0, 1));
             if (belongs.z < -0.5 && found.z > -0.5) {
                 belongs = found;

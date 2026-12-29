@@ -408,7 +408,7 @@ fn choose_levels(
     mut models: Query<(Entity, &mut Model, Option<&ChildOf>)>,
     placed: Query<&Visibility, With<Thing>>,
     (mut cut, crowd): (ResMut<CameraCut>, Res<Crowd>),
-    (suns, lamps): (Query<&CascadeShadowConfig>, Query<&PointLight>),
+    (suns, lamps): (Query<(&CascadeShadowConfig, &DirectionalLight)>, Query<&PointLight>),
     (look, without, other, less, sooner): (
         Option<Res<Look>>,
         Res<WithoutCoarsest>,
@@ -462,7 +462,8 @@ fn choose_levels(
         let drawn = [level, wanted].into_iter().fold(0, |drawn, seen| {
             let shadows = suns
                 .iter()
-                .flat_map(|maps| &maps.bounds)
+                .filter(|(_, sun)| sun.shadow_maps_enabled)
+                .flat_map(|(maps, _)| &maps.bounds)
                 .map(|&reach| shadow_level(quality, reach, (small, speck, less.light_people), seen, last));
             shadows.fold(drawn | 1 << seen, |drawn, level| drawn | 1 << level)
         }) | (lamps as u8) << last;

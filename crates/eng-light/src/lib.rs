@@ -3,11 +3,13 @@
 //! All light here is what a white matte surface would glow with: lux divided by pi, in cd/m2.
 
 mod bvh;
+mod cracks;
 mod lit;
 mod patches;
 mod rooms;
 
 pub use bvh::{Bvh, Triangle};
+pub use cracks::Crack;
 pub use lit::{Asked, Belongs, FACES, Lamp, Lit, OFF, Packed, Settings, Solver, exact, light};
 pub use rooms::MOST;
 

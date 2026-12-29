@@ -423,6 +423,8 @@ pub struct Blown {
     pub direction: DVec3,
     /// Of what it came out of, m/s.
     pub velocity: DVec3,
+    /// What it came out of, by its number in [`Frame::objects`], and where on it.
+    pub from: (usize, DVec3),
     pub smoke: Smoke,
 }
 

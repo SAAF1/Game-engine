@@ -17,3 +17,7 @@ For things that change, keep a `Solver`: it remembers the rays, and after a door
 Sails, awnings and curtains are sheets: a triangle whose `through` isn't black. They part no rooms, and give light on both sides.
 
 While nothing but the sky turns, as on a ship that rolls, every ray still ends where it did, and only the patches are asked again: some ten thousand instead of millions of rays. Then `Lit::packed_light` is all that the graphics card needs: about a twentieth of the whole.
+
+Others that have to stop at walls ask here too, instead of finding out for themselves: `Lit::room_of` tells the room of a place, and `Lit::out` which share of what each point sees is outdoors. Smoke, fog and the flashes of guns do so.
+
+`Solver::cracks` checks a model: it looks around from everywhere indoors and names the gaps narrower than 8 cm that lead out. `eng-shot` does that with everything that has rooms, and warns.

@@ -81,3 +81,19 @@ Touches: `crates/eng-bevy/src/water/`, `crates/eng-bevy/src/smoke/`
 
 **Two small things to try first,** from a look at [Intertidal](https://github.com/jeantimex/intertidal) (2026-12-29, not tried yet, and no code of theirs is needed). Darker hollows in all foam, the way breaking crests have them (`heap` in `water.wesl`), against foam that looks painted. A cap on how bright the sun's sparkle gets on the open sea, as the water aboard has. The four tweaks of pull request 144 aren't worth doing: lace, streaks and tilted foam are there already, and surface tension can't be seen.
 - **Huge battle (3,200 men), `@saaf1`'s idea:** not everything about the men has to be worked out at the moment of drawing. First have the test write down per step how long people, hulls, loose water and Jolt take and how many people are awake. Only if people lead: work out those far away or below deck less often, carried along with their deck in between, or spread them over several cores. Runs must stay repeatable.
+
+## Clouds that slowly change shape
+Touches: `crates/eng-bevy/src/cinema/`, [SKY-PLAN](./specs/SKY-PLAN.md) step 4
+
+**The wish** (2026-12-29): clouds blow with the wind today, and so do their shadows, but they keep their shape. Real ones change, slowly. `@saaf1`'s idea: because it is so slow, work out only a small part of them in each picture, and the next part in the next.
+
+**Keep to this:** nothing else needs to know how the clouds are made. Everything asks for the light and the shade of the sky (`Daylight`, `cloud_light`). The computed clouds of step 4 looked worse than the photos in a blind test, so they must win one first.
+
+## Walls, light, smoke and fog
+**Known limits** (2026-12-29): every dot of smoke and fog is asked which room it is in, not what is in the way. So:
+- A flash in a room doesn't shine out through its door.
+- Smoke that wind would blow through a hull fades there instead of flowing around it or piling up.
+- Smoke in front of an open hatch doesn't drift in, and smoke of a room is only seen in that room.
+- Smoke in a room gets the room's light, but no beam of sun through a window draws a bright stripe in it.
+- The hollow between the test ship's outer and inner planks isn't closed at the edge of the deck. Nobody can see into it, but the crack test names it at every start.
+- Only the walls of the enclosure nearest to the camera hold smoke. With several ships side by side the others leak.

@@ -1,5 +1,5 @@
-// Takes the place of Bevy 0.20.1's `shadows.wesl` (MIT or Apache-2.0), put there by `replaced.rs`. New are only the clouds:
-// `cloud_shade`, and `fetch_directional_shadow` around what had that name before.
+// Takes the place of Bevy 0.20.1's `shadows.wesl` (MIT or Apache-2.0), put there by `replaced.rs`. New are the clouds,
+// `cloud_shade`, with `fetch_directional_shadow` around what had that name before, and what says "Ours".
 
 import eng_bevy::cinema::clouds::cloud_light;
 import package::render::{
@@ -17,6 +17,7 @@ import bevy_render::{
 };
 
 const flip_z: vec3<f32> = vec3<f32>(1.0, 1.0, -1.0);
+const TURNED_AWAY: f32 = -0.5;
 
 fn fetch_point_shadow(
     light_id: u32,
@@ -29,6 +30,14 @@ fn fetch_point_shadow(
     // because the shadow maps align with the axes and the frustum planes are at 45 degrees
     // we can get the worldspace depth by taking the largest absolute axis
     let surface_to_light = (*light).position_radius.xyz - frag_position.xyz;
+    // Ours: no light gets this far, or only to the other side, so there is nothing to look up. What is bumpy leans a little.
+    let far = dot(surface_to_light, surface_to_light);
+    if (far * (*light).color_inverse_square_range.w >= 1.0) {
+        return 1.0;
+    }
+    if (dot(surface_normal, surface_to_light) < TURNED_AWAY * sqrt(far)) {
+        return 0.0;
+    }
     let surface_to_light_abs = abs(surface_to_light);
     let distance_to_light = max(surface_to_light_abs.x, max(surface_to_light_abs.y, surface_to_light_abs.z));
 

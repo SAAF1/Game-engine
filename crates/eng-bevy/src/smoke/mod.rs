@@ -66,8 +66,8 @@ struct Puff {
     /// Which cloud it is a part of, and which of all shades it is itself.
     cloud: u32,
     shade: u32,
-    /// 1 if it is in another room than the eye, or only one of them is outdoors.
-    apart: f32,
+    /// The number of the room it came out in, or [`NOWHERE`]. It is only drawn in there.
+    room: f32,
 }
 
 /// What a puff, or a whole cloud, keeps off of the light of others: a soft ball.
@@ -98,12 +98,15 @@ fn as_one(parts: &[Shade]) -> Shade {
 #[derive(Resource, Default, Clone)]
 struct Puffs {
     puffs: Vec<Puff>,
+    walls: Option<indoors::Walls>,
     clouds: Vec<Shade>,
     /// Of the puffs, cloud after cloud.
     shades: Vec<Shade>,
     flashes: Vec<Flash>,
 }
 
+/// Of [`Puff::room`]: outdoors.
+const NOWHERE: f32 = -1.0;
 /// Puffs of smoke that one source gets, and how many are left of them far away or late.
 const PUFFS: u32 = 40;
 const FEWEST: f64 = 7.0;
@@ -300,7 +303,10 @@ fn spread(
     }
     let (now, wind) = (frame.0.time, wind_over(data.as_deref()));
     let eye = to_render(eye.position, &origin);
-    let Puffs { puffs: all, clouds, shades, flashes } = &mut *all;
+    let rooms = indoors::rooms(homes.as_deref(), &frame.0);
+    let room = |place: Vec3| rooms.iter().find_map(|room| room(origin.0 + place.as_dvec3()));
+    let Puffs { puffs: all, walls, clouds, shades, flashes } = &mut *all;
+    *walls = indoors::Walls::around(homes.as_deref(), &frame.0, &origin, eye);
     all.clear();
     clouds.clear();
     shades.clear();
@@ -310,9 +316,14 @@ fn spread(
         puffs(blown, wind, now, (!work.every_puff).then_some(eye), &origin, &mut own);
         own.retain(|puff| puff.thick > 1e-3);
         if !own.is_empty() {
+            // Where that is now: the smoke may be far away, and the thing too.
+            let from = frame.0.objects.get(blown.from.0).map(|from| from.value.point_to_world(blown.from.1));
+            let from = from.and_then(|from| rooms.iter().find_map(|room| room(from)));
+            let here = from.filter(|(home, _)| walls.as_ref().is_some_and(|walls| walls.home == *home));
+            let from = here.map_or(NOWHERE, |(_, room)| f32::from(room));
             let first = shades.len() as u32;
             for (i, puff) in (first..).zip(&mut own) {
-                (puff.cloud, puff.shade) = (clouds.len() as u32, i);
+                (puff.cloud, puff.shade, puff.room) = (clouds.len() as u32, i, from);
                 shades.push(Shade { place: puff.place, radius: puff.radius, thick: puff.thick, ..default() });
             }
             clouds.push(Shade { first, count: own.len() as u32, ..as_one(&shades[first as usize..]) });
@@ -328,15 +339,8 @@ fn spread(
             / (4.0 * std::f32::consts::PI),
         spare: ONLY_SMOKE,
     }));
-    // Walls keep both to their own room.
-    let rooms = indoors::rooms(homes.as_deref(), &frame.0);
-    if !rooms.is_empty() {
-        let room = |place: Vec3| rooms.iter().find_map(|room| room(origin.0 + place.as_dvec3()));
-        let own = room(eye);
-        all.iter_mut().for_each(|puff| puff.apart = f32::from(room(puff.place) != own));
-        for flash in flashes.iter_mut().filter(|flash| flash.spare == OUTDOORS) {
-            flash.spare = room(flash.place).map_or(OUTDOORS, |(_, number)| FIRST_ROOM + f32::from(number));
-        }
+    for flash in flashes.iter_mut().filter(|flash| flash.spare == OUTDOORS) {
+        flash.spare = room(flash.place).map_or(OUTDOORS, |(_, number)| FIRST_ROOM + f32::from(number));
     }
     all.sort_by(|a, b| b.place.distance_squared(eye).total_cmp(&a.place.distance_squared(eye)));
     let shows = |flash: &Flash| flash.candelas.x / (flash.place.distance_squared(eye) + 100.0);
@@ -352,7 +356,14 @@ mod tests {
 
     fn blown(time: f64, x: f64, heat: f64) -> Blown {
         let smoke = Smoke { amount: 60.0, speed: 90.0, width: 0.3, heat, lasts: 0.05, color: [0.9; 3] };
-        Blown { time, place: DVec3::new(x, 2.0, 0.0), direction: DVec3::X, velocity: DVec3::ZERO, smoke }
+        Blown {
+            time,
+            place: DVec3::new(x, 2.0, 0.0),
+            direction: DVec3::X,
+            velocity: DVec3::ZERO,
+            from: (0, DVec3::ZERO),
+            smoke,
+        }
     }
 
     fn world(all: Vec<Blown>) -> World {
@@ -370,6 +381,24 @@ mod tests {
         world.resource_mut::<CurrentFrame>().0.time = time;
         world.run_system_once(spread).unwrap();
         world.resource::<Puffs>().clone()
+    }
+
+    #[test]
+    fn smoke_stays_in_the_room_it_came_out_in() {
+        let mut world = world(vec![blown(1.0, 0.0, 1.0), blown(1.0, 5.0, 1.0)]);
+        let object = |x: f64| eng_sim::Named {
+            name: "gun".into(),
+            value: eng_core::Pose { position: DVec3::X * x, ..default() },
+        };
+        world.resource_mut::<Smokes>().0.get_mut("test").unwrap()[1].from = (1, DVec3::ZERO);
+        world.resource_mut::<CurrentFrame>().0.objects = vec![object(0.0), object(5.0)];
+        world.insert_resource(indoors::Homes::one_room("gun", Vec3::new(4.0, -1.0, -1.0), Vec3::new(6.0, 1.0, 1.0)));
+        let all = at(&mut world, 9.0);
+        assert!(all.walls.is_some());
+        for puff in &all.puffs {
+            let from_first = puff.cloud == 0;
+            assert_eq!(puff.room, if from_first { NOWHERE } else { 1.0 }, "wherever the wind took it");
+        }
     }
 
     #[test]
