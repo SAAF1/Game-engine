@@ -9,7 +9,7 @@
 - **The sea follows the weather,** still as a pure function of seed and time ([ADR-010](../decisions/ADR-010-keep-multiplayer-possible.md)). Today it is fixed when a scene loads.
 - **One layer for disturbed water:** a moving grid of real height and foam round ships and splashes, with the same size and rules on every machine and quality step, felt by ships, boats and swimmers. Unlike the waves it has a memory, so it belongs to the simulation and is saved with it. It needs its own ADR first. It replaces the drawn wake. First a small trial: one ship, one grid, one boat in her wake. Estimates only: 5 or 6 jobs on top of the 30 to 40, 1 to 2 ms of one M1 core and 5 MB per 128 m. Worst risk: a ship that feels her own wave.
 - **For any game:** wind, weather, cloth, ropes, wetness. Also `eng-aero`: lift and drag for sails and wings, as a separate crate.
-- **Can be specified now:** the cloth and rope solver, wind on surfaces, wetness rules.
+- **Can be specified now:** the cloth and rope solver, wind on surfaces, wetness rules (see [GTA VI height-blended wetness, reflection cones & contact shadows](../references/gta6-ground-and-surfaces.md)).
 - **Waits for:** the spectral sea (L7), clouds (L9), wind core (G9), and frame budgets measured on real machines.
 - **First gates to define:** no cloth passes through a mast or a body, a sailed ship reaches the speed theory predicts within 10%, and storm pictures pass the same blind look as Milestone 2.
 
@@ -27,4 +27,4 @@
 
 - **Delivers:** islands and land from height maps, plants, roads and buildings, loading while you move, texture streaming, and a flight test over it.
 - **Waits for:** memory and speed numbers from Milestone 2, and what the next game is. A walking game, a flying game and a racing game need different worlds.
-- **Decide first:** the largest distance and speed we support, and whether worlds are made by hand, by rules or both.
+- **Decide first:** the largest distance and speed we support, and whether worlds are made by hand, by rules or both. For ground/road material blending, SPX/PXM parallax, UV-seam fixing, and texture-height contact shadows, see [GTA VI ground & surface reference](../references/gta6-ground-and-surfaces.md).

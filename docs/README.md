@@ -7,5 +7,6 @@
 | [`decisions/`](./decisions/README.md) | What we decided, why, and what we rejected | Once accepted, supersede instead of rewriting |
 | [`AAA_ENGINE_ENCYCLOPEDIA.md`](./AAA_ENGINE_ENCYCLOPEDIA.md) | Glossary and techniques | Background only. If it disagrees with the blueprint, the blueprint wins |
 | [`LOOKDEV_BRIG_SUBSYSTEMS.md`](./LOOKDEV_BRIG_SUBSYSTEMS.md) | 10 photorealistic look-dev targets on the public brig + effect-to-subsystem mapping | Pictures to aim at. Not a gate or a to-do list; the look plan and specs win |
+| [`references/gta6-ground-and-surfaces.md`](./references/gta6-ground-and-surfaces.md) | GTA VI (`firtoz`) micro-surface raster tricks: power-sharpened height blending, SPX/PXM parallax, sun-only contact shadows, reflection cones | Technique cookbook for surfaces, wetness, grounding, shores & terrain |
 
 Keep docs short, in plain English, and link instead of repeating. No scratch notes.
