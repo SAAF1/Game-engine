@@ -5,22 +5,22 @@ All 500 ideas in [`efficiency-500/`](https://github.com/SAAF1/Game-engine/tree/d
 | Group | Ideas | Meaning |
 |---|---|---|
 | Do now | 93 | The waste is real, and the picture stays the same or gets better |
-| Test on the Mac | 149 | May help, but only a measurement or a comparison of pictures can tell |
-| Later | 166 | Good, but for another kind of game, for much larger worlds, or for something that isn't short today |
+| Test on the Mac | 146 | May help, but only a measurement or a comparison of pictures can tell |
+| Later | 169 | Good, but for another kind of game, for much larger worlds, or for something that isn't short today |
 | Duplicate | 61 | The same as another one here, or a rival of a better one |
 | Built or measured | 13 | Already in the engine, or tried and not faster |
 | No | 18 | Not worth it, with the reason |
 
-**So 242 of the 500 are worth work for this engine now, not ten.** 166 more are worth keeping.
+**So 239 of the 500 are worth work for this engine now, not ten.** 169 more are worth keeping.
 
 ## How sure this is
 
 - **Read:** the title of every idea, with the main part of its problem, its way and its claimed gain. Not every word of every entry.
 - **Checked in the code:** the main claim of the ideas under "Do now". The waste is there. Many have three or four parts, and not each part was checked. Of the other groups only a few were checked.
-- **Nothing was timed for this list.** "Large", "medium" and "small" are guesses: large may save more than a millisecond in some scene, medium some tenths, small less or only at loading or in rare moments. A picture has 16.7 milliseconds at 60 a second.
+- **Nothing was timed for the first version of this list.** What was timed since is [below](#measured-since). "Large", "medium" and "small" are guesses: large may save more than a millisecond in some scene, medium some tenths, small less or only at loading or in rare moments. A picture has 16.7 milliseconds at 60 a second.
 - The gains Gemini writes are mostly estimates too, and they can't be added up: many save the same time.
 
-"Do now" has 49 medium and 44 small ones and none that is surely large. The large ones are all tests: E002, E051, E052, E053, E068, E103, E106, E132, E259, E267, E301, E302, E303, E322, E378, E406, E451, E456, E471. So the small repairs won't bring 60 pictures a second by themselves. They need some of the large ones to work.
+"Do now" has 49 medium and 44 small ones and none that is surely large. The large ones are all tests: E002, E051, E052, E053, E068, E103, E106, E132, E259, E267, E322, E378, E406, E451, E456, E471. So the small repairs won't bring 60 pictures a second by themselves. They need some of the large ones to work.
 
 ## Where the first review was wrong
 
@@ -52,6 +52,19 @@ From [its answer](https://github.com/SAAF1/Game-engine/blob/docs/efficiency-500/
 - **E353:** enlarging doesn't read the directions. The sea and corner shading do.
 - **E256 stays a test.** Gemini calls the search for roofs wasted work at sunset, noon and night. It isn't: the count of roofs is only set under an overcast sky (`surface/wet.rs`, `LitFromAbove::by_roofs`), so the search is skipped otherwise.
 - **E056 stays built.** Gemini sees it leak onto the open deck at night. The test compares room light with the sky's own light, so darkness alone shouldn't start it. Not measured.
+
+## Measured since
+
+**Far men (E301, E302, E303): from "test" to "later".** [Mac job 107](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/107-far-men/part-1.txt), huge battle from the deck, middle of 3 rounds:
+
+| | Whole picture | Graphics card | Main thread |
+|---|---|---|---|
+| Everything | 22.6 ms | 22.3 ms | 18.7 ms |
+| Men beyond 15 m stand still, one shared shape | 0.1 ms more | 0.4 ms more | 4.3 ms less |
+| No men beyond 15 m | 2.4 ms less | 0.9 ms less | 5.5 ms less |
+| No men at all | 1.4 ms less | 1.9 ms less | 7.9 ms less |
+
+The graphics card is the limit, so the time that the processor gains isn't seen. Look at these again when the card needs less than about 18 ms here, or when the main thread is the limit again.
 
 ## All 500
 
@@ -378,9 +391,9 @@ The guess in brackets is how much it may save.
 
 ### People
 
-- E301: **Test on the Mac** (large). Store the poses of far men and draw them in one go. Likely the largest gain in a huge battle.
-- E302: **Test on the Mac** (large). Keep full bodies only for the 24 to 48 men nearest to you.
-- E303: **Test on the Mac** (large). Far men move in turns, not each man in each picture.
+- E301: Later. Store the poses of far men and draw them in one go. Measured: saves nothing while the graphics card is the limit.
+- E302: Later, for the same reason as E301. Keep full bodies only for the 24 to 48 men nearest to you.
+- E303: Later, for the same reason as E301. Far men move in turns, not each man in each picture.
 - E304: **Do now** (medium). Tiny far men still move about 55 bones, fingers included. 16 would do.
 - E305: **Do now** (medium). Whether a man is hidden is looked up slowly, ship by ship.
 - E306: Duplicate or rival of E301, E302, E313, which is better.
