@@ -2140,3 +2140,28 @@ FOG OR HAZE: from about 17 s on a brown haze lies over the right wall, strongest
 ALSO
 - Deck at night: the lamplight on the right rail stops at a hard upright line beside the third gun. Left of it the planks are reddish brown, right of it nearly black. It moves only a little between the 4 pictures. I don't know whether it is new.
 - Still there: level streaks of rain far into the hold, hard-edged wet streaks on the floor.
+
+103-six-sides (f75afde1), 4 parts, all exit code 0, on the charger, no heat warning. Job 102 in brackets.
+
+Windows, middle / slowest 1 % from / worst ms, pictures a second:
+3 hold: 33.1 / 54.7 / 234, 30.0 (34.3 / 55.8 / 244, 28.2)
+4 from outside: 26.4 / 47.8 / 248, 37.2 (26.0 / 47.0 / 247, 37.8)
+A small gain in the hold. Outside about the same. The one picture of 0.25 s at 2.7 s is still there. The count of triangles in shadows in the hold's window is the same as before, 784,154 in 306 draws, though all six sides are drawn now; whether it counts what is really drawn each picture, I don't know.
+
+Card / frame ms, positive = cheaper without it:
+| | 1 hold | 2 deck, night |
+| everything | 36.42 / 33.79 (38.45 / 35.61) | 34.65 / 31.16 (35.01 / 32.34) |
+| light for rooms | 10.14 / 9.78 (10.35 / 10.58) | 5.70 / 5.35 (5.07 / 5.18) |
+| rooms without soft shadows close by, new | -0.17 / -0.91 | 0.46 / -7.47 |
+| rooms that mirror the sky, new | -0.50 / -1.03 | 1.36 / -0.33 |
+| sunbeams, glow, dust | 5.64 / 5.46 (5.61 / 5.59) | -0.07 / 2.51 |
+| banks of fog | 1.74 / 3.41 | 1.96 / 3.50 |
+| shadows of clouds | 1.08 / 1.50 (1.98 / 2.12) | 1.20 / 2.25 (1.79 / 2.43) |
+| moving sky | 0.48 / 0.96 | -1.48 / -1.46 |
+| lamps | 9.32 / 7.16 (10.44 / 8.16) | 5.75 / 1.33 (7.23 / 2.33) |
+| rain | 1.92 / 0.90 | 2.98 / 0.87 |
+| all of these | 30.12 / 25.59 | 30.42 / 15.05 |
+"Choosing what to draw, shadows": 4.46 (5.92) in the hold, 4.56 (5.90) on deck.
+The two new lines don't show where the 10 ms of light for rooms go: neither the soft shadows close by nor the mirrored sky costs anything clear in the hold.
+
+Don't trust the last lines of either part ("without corner shading", "without shadows", "without all of these"): the main thread takes 12 to 14 ms there and not 6 to 7, and part 2 ended with everything at 59.00 ms of the card after beginning at 31.69. The same as in job 102, so it comes back each time towards the end of a part. A program named grep that isn't the test's was busy again in many looks.
