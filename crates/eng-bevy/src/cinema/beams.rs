@@ -61,6 +61,25 @@ pub struct BeamTerms {
     count: u32,
     dust: f32,
     rides: Mat4,
+    /// The boxes with a speck of dust in each that can be in the picture: the lowest, and how many there are each way.
+    low: IVec3,
+    many: UVec3,
+}
+
+/// Metres between two specks of dust, and how far one sees them. As in `beams.wesl`.
+const APART: f32 = 0.15;
+const FARTHEST: f32 = 3.4;
+
+/// The boxes around all that the eye sees of the nearest metres of a room.
+fn boxes(rides: Mat4, seen_at: impl Fn(Vec3) -> Vec3) -> (IVec3, UVec3) {
+    let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (0.0, 0.0)];
+    let seen = corners.iter().enumerate().map(|(i, &(x, y))| {
+        let depth = if i == 4 { 0.0 } else { FARTHEST };
+        rides.transform_point3(seen_at(Vec3::new(x, y, depth)))
+    });
+    let (low, high) = seen.fold((Vec3::MAX, Vec3::MIN), |(low, high), at| (low.min(at), high.max(at)));
+    let low = (low / APART).floor().as_ivec3();
+    (low, ((high / APART).floor().as_ivec3() - low + 1).as_uvec3())
 }
 
 impl SyncComponent<RenderApp> for Beams {
@@ -117,6 +136,8 @@ fn extract(
             count: 0,
             dust: dust.much,
             rides: dust.rides,
+            low: IVec3::ZERO,
+            many: UVec3::ZERO,
         });
     }
 }
@@ -148,6 +169,15 @@ fn find_lamps(
         }
         if let Some(beams) = &mut beams {
             (beams.count, beams.lamps) = (count, numbers);
+            if beams.dust > 0.0 {
+                // How far the picture's edges are to the side, a metre ahead.
+                let edges = Vec2::new(view.clip_from_view.x_axis.x, view.clip_from_view.y_axis.y).recip();
+                let at = |at: Vec3| {
+                    let ahead = Vec3::new(at.x * edges.x * at.z, at.y * edges.y * at.z, -at.z);
+                    view.world_from_view.transform_point(ahead)
+                };
+                (beams.low, beams.many) = boxes(beams.rides, at);
+            }
         }
         if let Some(fog) = &mut fog {
             (fog.count, fog.lamps) = (count, numbers);
@@ -165,7 +195,7 @@ fn start(mut commands: Commands, mesh: Res<MeshPipeline>) {
     let own = BindGroupLayoutDescriptor::new(
         "beams",
         &BindGroupLayoutEntries::sequential(
-            ShaderStages::FRAGMENT,
+            ShaderStages::VERTEX_FRAGMENT,
             (
                 uniform_buffer::<BeamTerms>(true),
                 texture_depth_2d(),
@@ -180,6 +210,7 @@ fn start(mut commands: Commands, mesh: Res<MeshPipeline>) {
 pub struct BeamPipelines {
     shine: CachedRenderPipelineId,
     join: CachedRenderPipelineId,
+    dust: CachedRenderPipelineId,
     format: TextureFormat,
     key: bevy::pbr::MeshPipelineViewLayoutKey,
 }
@@ -225,15 +256,23 @@ fn prepare(
         if old.is_some_and(|old| old.format == format && old.key == key) {
             continue;
         }
-        let pipeline = |entry: &'static str, format, blend| {
+        let shader: Handle<Shader> = load_embedded_asset!(assets.as_ref(), "beams.wesl");
+        let defs = || vec!["SHADOW_FILTER_METHOD_HARDWARE_2X2".into()];
+        let speck = || VertexState {
+            shader: shader.clone(),
+            entry_point: Some("speck".into()),
+            shader_defs: defs(),
+            ..default()
+        };
+        let pipeline = |entry: &'static str, vertex: VertexState, format, blend| {
             pipelines.queue_render_pipeline(RenderPipelineDescriptor {
                 label: Some(format!("beams_{entry}").into()),
                 layout: vec![layouts.view.get_view_layout(key).main_layout, layouts.own.clone()],
-                vertex: whole_picture.to_vertex_state(),
+                vertex,
                 fragment: Some(FragmentState {
-                    shader: load_embedded_asset!(assets.as_ref(), "beams.wesl"),
+                    shader: shader.clone(),
                     entry_point: Some(entry.into()),
-                    shader_defs: vec!["SHADOW_FILTER_METHOD_HARDWARE_2X2".into()],
+                    shader_defs: defs(),
                     targets: vec![Some(ColorTargetState { format, blend, write_mask: ColorWrites::COLOR })],
                     ..default()
                 }),
@@ -245,9 +284,11 @@ fn prepare(
             dst_factor: BlendFactor::One,
             operation: BlendOperation::Add,
         };
+        let add = Some(BlendState { color: add, alpha: add });
         commands.entity(camera).insert(BeamPipelines {
-            shine: pipeline("shine", FORMAT, None),
-            join: pipeline("join", format, Some(BlendState { color: add, alpha: add })),
+            shine: pipeline("shine", whole_picture.to_vertex_state(), FORMAT, None),
+            join: pipeline("join", whole_picture.to_vertex_state(), format, add),
+            dust: pipeline("sparkle", speck(), format, add),
             format,
             key,
         });
@@ -258,6 +299,7 @@ type BeamView = (
     &'static ViewTarget,
     &'static ViewDepthStencilTexture,
     &'static BeamPipelines,
+    &'static BeamTerms,
     &'static Small,
     &'static MeshViewBindGroup,
     &'static DynamicUniformIndex<BeamTerms>,
@@ -270,7 +312,7 @@ fn draw(
     terms: Res<ComponentUniforms<BeamTerms>>,
     mut ctx: RenderContext,
 ) {
-    let (target, depth, own, small, group, index) = view.into_inner();
+    let (target, depth, own, air, small, group, index) = view.into_inner();
     let (Some(shine), Some(join), Some(terms), Some(depth)) = (
         pipelines.get_render_pipeline(own.shine),
         pipelines.get_render_pipeline(own.join),
@@ -291,7 +333,7 @@ fn draw(
         resolve_target: None,
         ops: Operations { load: LoadOp::Clear(default()), store: StoreOp::Store },
     };
-    for (label, pipeline, own, onto) in
+    for (label, pipeline, bound, onto) in
         [("beams", shine, &first, onto_small), ("beams_join", join, &second, target.get_unsampled_color_attachment())]
     {
         let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
@@ -301,7 +343,32 @@ fn draw(
         });
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &group.main, &group.main_offsets);
-        pass.set_bind_group(1, own, &[index.index()]);
+        pass.set_bind_group(1, bound, &[index.index()]);
         pass.draw(0..3, 0..1);
+        if label == "beams_join"
+            && air.many != UVec3::ZERO
+            && let Some(dust) = pipelines.get_render_pipeline(own.dust)
+        {
+            pass.set_pipeline(dust);
+            pass.draw(0..6 * air.many.element_product(), 0..1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dust_is_looked_for_where_the_eye_looks() {
+        let rides = Mat4::from_rotation_translation(Quat::from_rotation_y(0.7), Vec3::new(3.0, -20.0, 1.0));
+        let eye = Transform::from_xyz(5.0, 2.0, -3.0).looking_to(Vec3::new(0.4, -0.3, 0.8), Vec3::Y);
+        let seen = |at: Vec3| eye.transform_point(Vec3::new(at.x * 0.9 * at.z, at.y * 0.5 * at.z, -at.z));
+        let (low, many) = boxes(rides, seen);
+        assert!(many.element_product() < 100_000, "{many}");
+        for at in [Vec3::new(0.0, 0.0, 0.3), Vec3::new(0.9, -0.9, 3.3), Vec3::new(-0.9, 0.9, 2.0)] {
+            let cell = (rides.transform_point3(seen(at)) / APART).floor().as_ivec3();
+            assert!(cell.cmpge(low).all() && cell.cmplt(low + many.as_ivec3()).all(), "{cell} in {low} {many}");
+        }
     }
 }

@@ -7,6 +7,7 @@
 
 use super::{Cinema, Daylight, ScannedLight, clouds::Breeze, haze, replaced};
 use crate::{
+    indoors::seen::{AIR, OnShelf, Shelf},
     look::Without,
     scene::{CurrentFrame, Eye, Origin, SceneSet},
     smoke::flashes::{FLASHES, add_flashes},
@@ -21,7 +22,7 @@ use bevy::{
     math::DVec3,
     pbr::{
         MeshPipeline, MeshPipelineSystems, MeshPipelineViewLayoutKey, MeshPipelineViewLayouts, MeshViewBindGroup,
-        ScreenSpaceTransmission, ViewKeyCache, ViewTransmissionTexture,
+        ViewKeyCache,
     },
     prelude::*,
     render::{
@@ -60,7 +61,7 @@ pub struct FogBanks {
 
 /// On a camera with [`haze::Haze`].
 #[derive(Component, Clone, Copy)]
-#[require(ScreenSpaceTransmission = ScreenSpaceTransmission { steps: 0, ..default() })]
+#[require(Shelf)]
 pub(super) struct Foggy;
 
 /// The fog of this moment, and how much of the sun gets through it to the camera.
@@ -125,7 +126,7 @@ pub struct Before {
 }
 
 impl SyncComponent<RenderApp> for Foggy {
-    type Target = (BoxTerms, Lies, Before, Boxes, BoxPipelines, ViewTransmissionTexture);
+    type Target = (BoxTerms, Lies, Before, Boxes, BoxPipelines);
 }
 
 pub(super) fn plugin(app: &mut App) {
@@ -134,6 +135,7 @@ pub(super) fn plugin(app: &mut App) {
         .add_plugins((SyncComponentPlugin::<Foggy>::default(), UniformComponentPlugin::<BoxTerms>::default()));
     embedded_asset!(app, "box_fill.wesl");
     embedded_asset!(app, "box_gather.wesl");
+    embedded_asset!(app, "box_reach.wesl");
     replaced::try_out(app, "eng_bevy/cinema/box_fill.wesl");
     replaced::try_out(app, "eng_bevy/cinema/box_gather.wesl");
     // There is none without graphics, as in tests.
@@ -199,6 +201,7 @@ struct Layouts {
     view: MeshPipelineViewLayouts,
     /// Whether light probes come in lists, as Bevy decides for its own shaders.
     lists: bool,
+    reach: BindGroupLayoutDescriptor,
     fill: BindGroupLayoutDescriptor,
     gather: BindGroupLayoutDescriptor,
     smoothly: Sampler,
@@ -206,6 +209,8 @@ struct Layouts {
 
 const CELLS: UVec3 = UVec3::new(128, 64, 64);
 const FORMAT: TextureFormat = TextureFormat::Rgba16Float;
+/// Of how far one sees in each column.
+const REACH: TextureFormat = TextureFormat::R32Float;
 
 fn start(mut commands: Commands, mesh: Res<MeshPipeline>, device: Res<RenderDevice>) {
     let filterable = TextureSampleType::Float { filterable: true };
@@ -213,8 +218,16 @@ fn start(mut commands: Commands, mesh: Res<MeshPipeline>, device: Res<RenderDevi
         "box_fill",
         &BindGroupLayoutEntries::sequential(
             ShaderStages::FRAGMENT,
-            (uniform_buffer::<BoxTerms>(true), texture_depth_2d()),
+            (
+                uniform_buffer::<BoxTerms>(true),
+                texture_depth_2d(),
+                texture_2d(TextureSampleType::Float { filterable: false }),
+            ),
         ),
+    );
+    let reach = BindGroupLayoutDescriptor::new(
+        "box_reach",
+        &BindGroupLayoutEntries::with_indices(ShaderStages::FRAGMENT, ((1, texture_depth_2d()),)),
     );
     let gather = BindGroupLayoutDescriptor::new(
         "box_gather",
@@ -238,7 +251,7 @@ fn start(mut commands: Commands, mesh: Res<MeshPipeline>, device: Res<RenderDevi
         ..default()
     });
     let lists = mesh.binding_arrays_are_usable;
-    commands.insert_resource(Layouts { view: mesh.view_layouts.clone(), lists, fill, gather, smoothly });
+    commands.insert_resource(Layouts { view: mesh.view_layouts.clone(), lists, reach, fill, gather, smoothly });
 }
 
 type NewAim = (
@@ -269,7 +282,8 @@ fn aim(mut commands: Commands, pipelines: Res<PipelineCache>, mut cameras: Query
         }
         let clip_from_world = clip * Mat4::from(space.inverse());
         let ready = own.is_some_and(|own| {
-            pipelines.get_render_pipeline(own.fill).is_some() && pipelines.get_compute_pipeline(own.gather).is_some()
+            [own.reach, own.fill].iter().all(|&id| pipelines.get_render_pipeline(id).is_some())
+                && pipelines.get_compute_pipeline(own.gather).is_some()
         });
         let known = if ready { terms.known + 1 } else { 0 };
         commands.entity(camera).insert(Before {
@@ -282,31 +296,25 @@ fn aim(mut commands: Commands, pipelines: Res<PipelineCache>, mut cameras: Query
     }
 }
 
-/// The cells side by side, two boxes that take turns in remembering them, and the sums for the picture, side by side too.
-///
-/// Whatever is drawn after the haze needs the sums as well: films of water, spray. Every material can read the picture that
-/// Bevy makes of what lies behind glass. [`Foggy`] has it make none, and the sums stand in for it, see `through_air.wesl`.
+/// The cells side by side, and two boxes that take turns in remembering them. The sums for the picture lie on the [`Shelf`],
+/// side by side too, because whatever is drawn after the haze needs them as well: films of water, spray, see
+/// `through_air.wesl`.
 #[derive(Component)]
 pub struct Boxes {
+    farthest: TextureView,
     cells: TextureView,
     kept: [TextureView; 2],
-    sums: ViewTransmissionTexture,
-}
-
-impl Boxes {
-    pub(super) fn sums(&self) -> &TextureView {
-        &self.sums.view
-    }
 }
 
 #[derive(Component)]
 pub struct BoxPipelines {
+    reach: CachedRenderPipelineId,
     fill: CachedRenderPipelineId,
     gather: CachedComputePipelineId,
     key: MeshPipelineViewLayoutKey,
 }
 
-type NewView = (Entity, &'static ExtractedView, Option<&'static BoxPipelines>, Option<&'static Boxes>);
+type NewView = (Entity, &'static ExtractedView, Option<&'static BoxPipelines>, Has<Boxes>);
 
 fn prepare(
     mut commands: Commands,
@@ -318,30 +326,26 @@ fn prepare(
     cameras: Query<NewView, With<BoxTerms>>,
 ) {
     for (camera, view, old, boxes) in &cameras {
-        if let Some(Boxes { sums: ViewTransmissionTexture { texture, view, sampler }, .. }) = boxes {
-            let (texture, view, sampler) = (texture.clone(), view.clone(), sampler.clone());
-            commands.entity(camera).insert(ViewTransmissionTexture { texture, view, sampler });
-        } else {
-            let texture = |dimension, size: UVec3, usage| {
+        if !boxes {
+            let texture = |dimension, size: UVec3, format, usage| {
                 let texture = device.create_texture(&TextureDescriptor {
                     label: Some("box_of_air"),
                     size: Extent3d { width: size.x, height: size.y, depth_or_array_layers: size.z },
                     mip_level_count: 1,
                     sample_count: 1,
                     dimension,
-                    format: FORMAT,
+                    format,
                     usage: usage | TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
                 });
-                (texture.create_view(&default()), texture)
+                texture.create_view(&default())
             };
-            let deep = || texture(TextureDimension::D3, CELLS, TextureUsages::STORAGE_BINDING).0;
-            let flat = UVec3::new(CELLS.x * 8, CELLS.y * 8, 1);
-            let (view, sums) = texture(TextureDimension::D2, flat, TextureUsages::STORAGE_BINDING);
+            let deep = || texture(TextureDimension::D3, CELLS, FORMAT, TextureUsages::STORAGE_BINDING);
+            let drawn = |size, format| texture(TextureDimension::D2, size, format, TextureUsages::RENDER_ATTACHMENT);
             commands.entity(camera).insert(Boxes {
-                cells: texture(TextureDimension::D2, flat, TextureUsages::RENDER_ATTACHMENT).0,
+                farthest: drawn(CELLS.with_z(1), REACH),
+                cells: drawn(AIR.extend(1), FORMAT),
                 kept: [deep(), deep()],
-                sums: ViewTransmissionTexture { texture: sums, view, sampler: layouts.smoothly.clone() },
             });
         }
         let Some(key) = keys.get(&view.retained_view_entity) else { continue };
@@ -363,13 +367,25 @@ fn prepare(
         let of_view = layouts.view.get_view_layout(key);
         let fill = pipelines.queue_render_pipeline(RenderPipelineDescriptor {
             label: Some("box_fill".into()),
-            layout: vec![of_view.main_layout, of_view.binding_array_layout, layouts.fill.clone()],
+            layout: vec![of_view.main_layout.clone(), of_view.binding_array_layout.clone(), layouts.fill.clone()],
             vertex: whole_picture.to_vertex_state(),
             fragment: Some(FragmentState {
                 shader: load_embedded_asset!(assets.as_ref(), "box_fill.wesl"),
                 entry_point: Some("fill".into()),
                 shader_defs,
                 targets: vec![Some(FORMAT.into())],
+                ..default()
+            }),
+            ..default()
+        });
+        let reach = pipelines.queue_render_pipeline(RenderPipelineDescriptor {
+            label: Some("box_reach".into()),
+            layout: vec![of_view.main_layout, of_view.binding_array_layout, layouts.reach.clone()],
+            vertex: whole_picture.to_vertex_state(),
+            fragment: Some(FragmentState {
+                shader: load_embedded_asset!(assets.as_ref(), "box_reach.wesl"),
+                entry_point: Some("reach".into()),
+                targets: vec![Some(REACH.into())],
                 ..default()
             }),
             ..default()
@@ -381,14 +397,14 @@ fn prepare(
             entry_point: Some("gather".into()),
             ..default()
         });
-        commands.entity(camera).insert(BoxPipelines { fill, gather, key });
+        commands.entity(camera).insert(BoxPipelines { reach, fill, gather, key });
     }
 }
 
 type BoxView = (
     &'static ViewDepthStencilTexture,
     &'static BoxPipelines,
-    &'static Boxes,
+    (&'static Boxes, &'static OnShelf),
     &'static BoxTerms,
     &'static MeshViewBindGroup,
     &'static DynamicUniformIndex<BoxTerms>,
@@ -402,8 +418,9 @@ fn draw(
     buffers: Res<RenderAssets<GpuShaderBuffer>>,
     mut ctx: RenderContext,
 ) {
-    let (depth, own, boxes, now, group, index) = view.into_inner();
-    let (Some(fill), Some(gather), Some(terms), Some(depth), Some(flashes)) = (
+    let (depth, own, (boxes, shelf), now, group, index) = view.into_inner();
+    let (Some(reach), Some(fill), Some(gather), Some(terms), Some(depth), Some(flashes)) = (
+        pipelines.get_render_pipeline(own.reach),
         pipelines.get_render_pipeline(own.fill),
         pipelines.get_compute_pipeline(own.gather),
         terms.binding(),
@@ -413,10 +430,15 @@ fn draw(
         return;
     };
     let turn = (now.frame % 2) as usize;
+    let to_reach = ctx.render_device().create_bind_group(
+        "box_reach",
+        &pipelines.get_bind_group_layout(&layouts.reach),
+        &BindGroupEntries::with_indices(((1, depth),)),
+    );
     let to_fill = ctx.render_device().create_bind_group(
         "box_fill",
         &pipelines.get_bind_group_layout(&layouts.fill),
-        &BindGroupEntries::sequential((terms.clone(), depth)),
+        &BindGroupEntries::sequential((terms.clone(), depth, &boxes.farthest)),
     );
     let to_gather = ctx.render_device().create_bind_group(
         "box_gather",
@@ -427,25 +449,29 @@ fn draw(
             &boxes.kept[1 - turn],
             &layouts.smoothly,
             &boxes.kept[turn],
-            boxes.sums(),
+            shelf.view(),
             flashes.buffer.as_entire_buffer_binding(),
         )),
     );
-    {
+    let offset = [index.index()];
+    for (label, pipeline, own, offset, onto) in [
+        ("box_reach", reach, &to_reach, &[][..], &boxes.farthest),
+        ("box_fill", fill, &to_fill, &offset[..], &boxes.cells),
+    ] {
         let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
-            label: Some("box_fill"),
+            label: Some(label),
             color_attachments: &[Some(RenderPassColorAttachment {
-                view: &boxes.cells,
+                view: onto,
                 depth_slice: None,
                 resolve_target: None,
                 ops: Operations { load: LoadOp::Clear(default()), store: StoreOp::Store },
             })],
             ..default()
         });
-        pass.set_pipeline(fill);
+        pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &group.main, &group.main_offsets);
         pass.set_bind_group(1, &group.binding_array, &[]);
-        pass.set_bind_group(2, &to_fill, &[index.index()]);
+        pass.set_bind_group(2, own, offset);
         pass.draw(0..3, 0..1);
     }
     let mut pass =

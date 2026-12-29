@@ -44,6 +44,8 @@ fn through_fog(fog: vec2<f32>, towards: vec3<f32>) -> f32 {
 
 /// Cells across, down and away from the camera.
 const CELLS: vec3<u32> = vec3(128u, 64u, 64u);
+/// How thick air is of which nothing is known, because a wall hides it.
+const UNKNOWN: f32 = -1000.0;
 /// Slices grow with the distance: the first is about 25 cm thick, and the last ends at 2 km.
 const NEAR: f32 = 2.0;
 const GROWS: f32 = 6.9088;
@@ -65,6 +67,8 @@ fn in_box(ahead: f32) -> f32 {
 
 /// Slices lie side by side in the finished box.
 const TILES: vec2<u32> = vec2(8u, 8u);
+/// Below them, in dots, lies the light of rooms, see `indoors/seen.rs`.
+const SEEN_BELOW: u32 = 512u;
 
 /// What the box holds up to a place in the picture this many metres straight ahead: the light that fog sends from there on,
 /// and the share of the light from behind that it takes away. A slice holds that up to its far end.
@@ -74,8 +78,9 @@ fn from_box(box: texture_2d<f32>, smoothly: sampler, uv: vec2<f32>, ahead: f32) 
     let inside = clamp(uv, 0.5 / vec2<f32>(CELLS.xy), 1.0 - 0.5 / vec2<f32>(CELLS.xy));
     let first = u32(slice);
     let second = min(first + 1u, CELLS.z - 1u);
-    let near = (vec2<f32>(vec2(first % TILES.x, first / TILES.x)) + inside) / vec2<f32>(TILES);
-    let far = (vec2<f32>(vec2(second % TILES.x, second / TILES.x)) + inside) / vec2<f32>(TILES);
+    let dots = vec2<f32>(CELLS.xy) / vec2<f32>(textureDimensions(box));
+    let near = (vec2<f32>(vec2(first % TILES.x, first / TILES.x)) + inside) * dots;
+    let far = (vec2<f32>(vec2(second % TILES.x, second / TILES.x)) + inside) * dots;
     let both = mix(textureSampleLevel(box, smoothly, near, 0.0), textureSampleLevel(box, smoothly, far, 0.0), fract(slice));
     // Nearer than the first slice's end there is less than all of it.
     return both * min(deep, 1.0);

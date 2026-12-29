@@ -14,6 +14,7 @@ pub use wet::{MakeWet, PlacesSeen};
 
 use crate::{
     cinema::{Rain, Roofs, follow_roofs},
+    indoors::seen::worked_out,
     models::SceneStatus,
     smoke::{FLASHES, add_flashes},
 };
@@ -22,7 +23,7 @@ use bevy::{
     gltf::GltfMaterialExtras,
     light::TransmittedShadowReceiver,
     mesh::MeshVertexBufferLayoutRef,
-    pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
+    pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline, MeshPipelineKey},
     platform::collections::HashMap,
     prelude::*,
     render::{
@@ -68,10 +69,8 @@ pub enum SurfaceNoise {
 pub(crate) enum RoomWork {
     #[default]
     All,
-    /// Without the soft shadows of small things that stand close by.
-    NothingCloseBy,
-    /// The sky is mirrored in rooms too.
-    NothingMirrored,
+    /// All of it for each dot, instead of looking up what `indoors/seen.rs` found.
+    EachDot,
 }
 
 pub struct SurfacePlugin;
@@ -223,10 +222,10 @@ impl MaterialExtension for Surface {
                 SurfaceNoise::WorkedOut => fragment.shader_defs.push("WORKED_OUT_NOISE".into()),
                 SurfaceNoise::Constant => fragment.shader_defs.push("CONSTANT_NOISE".into()),
             }
-            match key.bind_group_data.rooms {
-                RoomWork::All => {}
-                RoomWork::NothingCloseBy => fragment.shader_defs.push("NOTHING_CLOSE_BY".into()),
-                RoomWork::NothingMirrored => fragment.shader_defs.push("NOTHING_MIRRORED".into()),
+            let solid =
+                key.mesh_key.intersection(MeshPipelineKey::BLEND_RESERVED_BITS) == MeshPipelineKey::BLEND_OPAQUE;
+            if solid && worked_out(key.mesh_key) && key.bind_group_data.rooms == RoomWork::All {
+                fragment.shader_defs.push("SEEN_ROOMS".into());
             }
         }
         Ok(())

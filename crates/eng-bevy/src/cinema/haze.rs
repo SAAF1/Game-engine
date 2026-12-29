@@ -8,12 +8,13 @@
 use super::{
     Rainy,
     clouds::{Breeze, CloudsNow, FASTER},
-    fog::{Boxes, FogNow, FogTerms, Foggy},
+    fog::{FogNow, FogTerms, Foggy},
     gleam::Gleam,
     lightning::FlashNow,
     replaced,
 };
 use crate::{
+    indoors::seen::OnShelf,
     scene::{CurrentFrame, Origin, SceneSet},
     smoke::Smoky,
 };
@@ -336,7 +337,7 @@ type HazeView = (
     &'static HazeSky,
     &'static ViewUniformOffset,
     &'static DynamicUniformIndex<HazeTerms>,
-    Option<&'static Boxes>,
+    Option<&'static OnShelf>,
 );
 
 pub fn draw(
@@ -359,7 +360,7 @@ pub fn draw(
     ) else {
         return;
     };
-    let air = air.map_or(&none.d2.texture_view, |air| air.sums());
+    let air = air.map_or(&none.d2.texture_view, |air| air.view());
     let bindings = ctx.render_device().create_bind_group(
         "haze",
         &pipelines.get_bind_group_layout(&haze.layout),

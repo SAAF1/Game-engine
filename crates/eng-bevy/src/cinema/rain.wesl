@@ -148,6 +148,24 @@ fn sheltered(place: vec3<f32>) -> bool {
     return false;
 }
 
+/// The same for rain that the wind carries: the way it came must be free as well, or the edge of the hatch caught it.
+fn kept_dry(place: vec3<f32>, fall: vec3<f32>) -> bool {
+    if sheltered(place) {
+        return true;
+    }
+    // Nothing stands around open ground.
+    if highest_roof(place) < -900.0 {
+        return false;
+    }
+    let back = fall / min(fall.y, -0.5);
+    var dry = false;
+    // Metres up.
+    for (var up = 0.15; up < 6.0; up *= 1.6) {
+        dry = dry || highest_roof(place + back * up) > 0.05;
+    }
+    return dry;
+}
+
 /// Metres that the top of the thing `i` is above `place`.
 fn roof_over(roof: mat4x4<f32>, i: i32, place: vec3<f32>) -> f32 {
     let at = roof * vec4(place, 1.0);
@@ -208,7 +226,7 @@ fn streak(@builtin(vertex_index) corner: u32, @builtin(instance_index) drop: u32
     let edge = min(inside, 1.0 - inside);
     let distance = length(away);
     var shown = smoothstep(0.0, 0.12, min(edge.x, min(edge.y, edge.z))) * smoothstep(0.4, 5.0, distance);
-    if shown <= 0.0 || beside_picture(away, end) || sheltered(view.world_position + away) {
+    if shown <= 0.0 || beside_picture(away, end) || kept_dry(view.world_position + away, fall.xyz) {
         return out;
     }
     let size = rain.drop_size * fall.w * (0.45 + 0.5 * kind.x * kind.x * kind.x);
@@ -389,7 +407,7 @@ fn splash(@builtin(vertex_index) corner: u32, @builtin(instance_index) number: u
     let seen = view.world_from_clip * vec4(there, max(code, 1e-7), 1.0);
     let place = seen.xyz / seen.w;
     let off = select(vec2(0.2, 1.0), vec2(2.5, 30.0), outside);
-    if code <= 0.0 || abs(place.y - floor_at.y) > off.x || distance(place, floor_at) > off.y || sheltered(place + vec3(0.0, 0.3, 0.0)) {
+    if code <= 0.0 || abs(place.y - floor_at.y) > off.x || distance(place, floor_at) > off.y || kept_dry(place + vec3(0.0, 0.3, 0.0), rain.falls[FLOCKS / 2u].xyz) {
         return out;
     }
     if outside && highest_roof(place) > -900.0 {

@@ -2,7 +2,7 @@
 // Bevy's lights and shadows.
 
 import super::air::{Air, sunlit};
-import super::fog::{Box, CELLS, TILES, ahead_at, chance, fog_at, in_box, through_fog};
+import super::fog::{Box, CELLS, TILES, UNKNOWN, ahead_at, chance, fog_at, in_box, through_fog};
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
 import bevy_pbr::{
     render::mesh_view_bindings::{clustered_lights, lights, view},
@@ -19,6 +19,8 @@ import bevy_pbr::render::clustered_forward::{
 
 @group(2) @binding(0) var<uniform> box: Box;
 @group(2) @binding(1) var depth: texture_depth_2d;
+/// For each column of cells how far one sees in it and in those beside it, as metres straight ahead.
+@group(2) @binding(2) var farthest: texture_2d<f32>;
 
 fn in_sun(at: vec3<f32>, deep: f32) -> f32 {
     let map = get_cascade_index(0u, -deep);
@@ -82,6 +84,10 @@ fn fill(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let slice = tile.y * TILES.x + tile.x;
     let part = chance(cell, box.frame);
     let uv = (vec2<f32>(cell) + part.xy) / vec2<f32>(CELLS.xy);
+    // Nobody sees what lies behind a wall. One slice more is worked out, for when the camera moves.
+    if ahead_at((f32(slice) - 1.0) / f32(CELLS.z)) > textureLoad(farthest, vec2<i32>(cell), 0).r {
+        return vec4(0.0, 0.0, 0.0, UNKNOWN);
+    }
     let start = ahead_at(f32(slice) / f32(CELLS.z));
     let end = ahead_at(f32(slice + 1u) / f32(CELLS.z));
     // Behind a wall in the middle of the cell there may be other light.

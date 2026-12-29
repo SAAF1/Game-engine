@@ -3,6 +3,7 @@
 //! is made of. It also opens the eye where it is dark.
 
 mod news;
+pub(crate) mod seen;
 mod sky;
 
 use crate::{
@@ -70,6 +71,7 @@ pub struct IndoorsPlugin;
 impl Plugin for IndoorsPlugin {
     fn build(&self, app: &mut App) {
         news::build(app);
+        seen::plugin(app);
         let on = resource_exists::<Cinema>.and_then(resource_exists::<SceneData>);
         app.init_resource::<IndoorLight>()
             .init_resource::<Homes>()
