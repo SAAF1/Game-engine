@@ -1,0 +1,1 @@
+shot 1, exit code 0, 206 s: scenarios/sea_day.scenario.ron --film west --fps 24 --start 0 --seconds 5.33 --quality medium --mirror --width 1280 --height 720
