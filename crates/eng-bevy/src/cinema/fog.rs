@@ -5,7 +5,7 @@
 //! ninth thicker than the one before. [`super::haze`] reads it once for each dot, and adds banks farther away and the plain
 //! haze by distance itself, sharp at every dot. Without fog in the look nothing of this is made.
 
-use super::{Cinema, Daylight, ScannedLight, clouds::Breeze, haze, replaced};
+use super::{Cinema, Daylight, ScannedLight, beams::Dust, clouds::Breeze, haze, replaced};
 use crate::{
     indoors::seen::{AIR, OnShelf, Shelf},
     look::Without,
@@ -114,11 +114,28 @@ pub struct BoxTerms {
 #[derive(Component, Clone, Copy)]
 pub struct Lies(DVec3);
 
+/// The enclosure that the camera is in, and from Bevy's space to that. Its air goes where it goes.
+#[derive(Component, Clone, Copy)]
+pub struct Rides(Option<(usize, Mat4)>);
+
+impl Rides {
+    /// Where the air at a place was in the last picture, in Bevy's space of that time. `moved` is how far that was moved since.
+    /// In a room it is what the walls are to it that counts: else some of the fog outdoors would stay behind in a hold that
+    /// sails into where it was.
+    fn back(&self, before: &Self, moved: Vec3) -> Mat4 {
+        match (self.0, before.0) {
+            (Some((home, now)), Some((same, before))) if home == same => before.inverse() * now,
+            _ => Mat4::from_translation(moved),
+        }
+    }
+}
+
 /// How the last picture was taken.
 #[derive(Component, Clone, Copy)]
 pub struct Before {
     clip_from_world: Mat4,
     origin: DVec3,
+    rides: Rides,
     exposure: f32,
     frame: u32,
     /// How many pictures of it there have been, the shaders being ready.
@@ -126,7 +143,7 @@ pub struct Before {
 }
 
 impl SyncComponent<RenderApp> for Foggy {
-    type Target = (BoxTerms, Lies, Before, Boxes, BoxPipelines);
+    type Target = (BoxTerms, Lies, Rides, Before, Boxes, BoxPipelines);
 }
 
 pub(super) fn plugin(app: &mut App) {
@@ -187,12 +204,14 @@ fn extract(
     cameras: Extract<Query<RenderEntity, With<Foggy>>>,
     now: Extract<Res<FogNow>>,
     origin: Extract<Option<Res<Origin>>>,
+    dust: Extract<Option<Res<Dust>>>,
 ) {
     let origin = origin.as_ref().map_or(DVec3::ZERO, |origin| origin.0);
     let fog = now.terms(origin);
     let sun = now.0.map_or(1.0, |(_, left)| 1.0 / left.max(1e-6)) as f32;
+    let rides = Rides(dust.as_ref().filter(|dust| dust.much > 0.5).map(|dust| (dust.home, dust.rides)));
     for entity in &cameras {
-        commands.entity(entity).insert((BoxTerms { fog, sun, ..default() }, Lies(origin)));
+        commands.entity(entity).insert((BoxTerms { fog, sun, ..default() }, Lies(origin), rides));
     }
 }
 
@@ -258,7 +277,7 @@ type NewAim = (
     Entity,
     &'static ExtractedView,
     &'static ExtractedCamera,
-    &'static Lies,
+    (&'static Lies, &'static Rides),
     Option<&'static Before>,
     Option<&'static BoxPipelines>,
     &'static mut BoxTerms,
@@ -266,7 +285,7 @@ type NewAim = (
 
 /// The box lies before the camera, and keeps what it knew of the air it still holds.
 fn aim(mut commands: Commands, pipelines: Res<PipelineCache>, mut cameras: Query<NewAim>) {
-    for (camera, view, shown, lies, before, own, mut terms) in &mut cameras {
+    for (camera, view, shown, (lies, rides), before, own, mut terms) in &mut cameras {
         let space = view.world_from_view.affine();
         let clip = view.clip_from_view;
         terms.eye = space.translation.into();
@@ -278,7 +297,7 @@ fn aim(mut commands: Commands, pipelines: Res<PipelineCache>, mut cameras: Query
             terms.brighter = shown.exposure / before.exposure;
             terms.known = before.known;
             terms.frame = before.frame + 1;
-            terms.before = before.clip_from_world * Mat4::from_translation((lies.0 - before.origin).as_vec3());
+            terms.before = before.clip_from_world * rides.back(&before.rides, (lies.0 - before.origin).as_vec3());
         }
         let clip_from_world = clip * Mat4::from(space.inverse());
         let ready = own.is_some_and(|own| {
@@ -289,6 +308,7 @@ fn aim(mut commands: Commands, pipelines: Res<PipelineCache>, mut cameras: Query
         commands.entity(camera).insert(Before {
             clip_from_world,
             origin: lies.0,
+            rides: *rides,
             exposure: shown.exposure,
             frame: terms.frame,
             known,
@@ -479,4 +499,25 @@ fn draw(
     pass.set_pipeline(gather);
     pass.set_bind_group(0, &to_gather, &[index.index()]);
     pass.dispatch_workgroups(CELLS.x / 8, CELLS.y / 8, 1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_air_of_a_room_goes_where_the_room_goes() {
+        let room =
+            |x: f32, turn: f32| Mat4::from_rotation_translation(Quat::from_rotation_z(turn), Vec3::new(x, 1.0, 0.0));
+        let (was, is) = (room(0.0, 0.0), room(2.0, 0.3));
+        let in_it = Vec3::new(0.5, 1.0, -3.0);
+        let now = Rides(Some((0, is.inverse())));
+        let moved = Vec3::X;
+        let from = now.back(&Rides(Some((0, was.inverse()))), moved).transform_point3(is.transform_point3(in_it));
+        assert!(from.distance(was.transform_point3(in_it)) < 1e-5, "{from}");
+        // The air outdoors, and that of another ship, doesn't.
+        for before in [Rides(None), Rides(Some((1, was.inverse())))] {
+            assert_eq!(now.back(&before, moved).transform_point3(in_it), in_it + moved);
+        }
+    }
 }

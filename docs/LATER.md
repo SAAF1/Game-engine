@@ -116,6 +116,7 @@ Touches: `crates/eng-bevy/src/indoors/`, `crates/eng-bevy/src/smoke/`, `crates/e
 - Smoke in a room gets the room's light, but no beam of sun through a window draws a bright stripe in it.
 - The hollow between the test ship's outer and inner planks isn't closed at the edge of the deck. Nobody can see into it, but the crack test names it at every start.
 - Only the walls of the enclosure nearest to the camera hold smoke. With several ships side by side the others leak.
+- Where two boxes meet at a wall, a lit room behind it can show as a line as thin as a hair. So can the outermost edge of a model at its bow.
 - The light and dust around a lamp that throws no shadows go through walls.
 - Shadows of a lamp have edges that are a bit too sharp close to the flame: a real one is as wide as the flame.
 - The crack test finds holes that light gets out through. It doesn't find walls one can see through from inside, because they only have an outside: a slit at the bow of the test ship was one (closed 2026-12-29). Checking models for that belongs with the model checks in the cooker, before things break.

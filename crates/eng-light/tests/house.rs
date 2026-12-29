@@ -160,6 +160,22 @@ fn a_gap_between_walls_is_told() {
     assert!(!found.is_empty() && found.iter().all(|crack| crack.at.x > 3.5 && (crack.at.z - 0.39).abs() < 0.15));
 }
 
+/// A low sun that shines along the crack would throw its colour on the whole room.
+#[test]
+fn no_sun_comes_through_a_crack() {
+    let mut triangles = house(Door::Shut, true);
+    block(&mut triangles, [4.0, 0.0, -0.4], [4.2, 2.6, 0.38], GREY);
+    let sunny = ask(&triangles, Vec3::new(1.0, 0.2, 0.0));
+    let brightest = |asked: &Asked| {
+        let lit = light(asked);
+        spots(0.5, 3.5).iter().map(|(at, normal)| bright(lit.at(*at, *normal))).fold(0.0, f32::max)
+    };
+    let (with, without) = (brightest(&sunny), brightest(&Asked { sun: None, ..sunny }));
+    println!("{with} with the sun, {without} without");
+    // Some comes in all the same: the sunlit ground outside is seen through the crack.
+    assert!(with < sunny.sun.map_or(0.0, |(_, sun)| bright(sun)) * 0.001);
+}
+
 #[test]
 fn a_lit_room_is_nearly_right() {
     for (name, door, hole, low, high) in [

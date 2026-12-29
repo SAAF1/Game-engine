@@ -37,6 +37,7 @@ impl Default for Settings {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct Asked<'a> {
     /// Closed solids, or thin sheets, all in the space that the rooms move with.
     pub triangles: &'a [Triangle],
