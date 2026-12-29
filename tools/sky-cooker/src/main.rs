@@ -1,10 +1,11 @@
-//! Turns scanned skies, and nights made from a formula, into what the engine needs: a sharp background, a set of ever blurrier reflections and
+//! Turns scanned skies, and ones made from formulas, into what the engine needs: a sharp background, a set of ever blurrier reflections and
 //! the light for matte surfaces, all without the sun, and the sun's own strength and color as numbers.
 
 mod bc6h;
 mod cube;
 mod ktx2;
 mod night;
+mod painted;
 
 use clap::Parser;
 use cube::{Cube, bearing_and_height, reflections};
@@ -37,6 +38,8 @@ struct Recipe {
     source: String,
     /// Makes one instead of reading a scan. Needs `sun_elevation`, for the moon.
     night: Option<night::Night>,
+    /// The same for a day, or for the clouds before a night.
+    painted: Option<painted::Painted>,
     /// How high the simulation's sun stands, in degrees. The sky is stretched a little to match.
     sun_elevation: Option<f32>,
     /// Sunlight on a surface facing it, and light from the sky alone on flat ground. Scans don't know either:
@@ -119,6 +122,30 @@ impl Scan {
     }
 }
 
+/// Asks for each direction of a painted sky, `width` of them around, down to a bit below the horizon for what blends into
+/// it. The second number is random, from 0 to 1.
+fn paint<T: Clone + Default + Send>(width: usize, one: impl Fn(Vec3, f32) -> T + Sync) -> Vec<T> {
+    let height = width / 2;
+    let mut all = vec![T::default(); width * height];
+    painted::fill(&mut all[..height * 9 / 16 * width], width, |i| {
+        let (x, y) = (i % width, i / width);
+        let way = toward((x as f32 + 0.5) / width as f32, (y as f32 + 0.5) / height as f32);
+        one(way, night::random(x as i32, y as i32, 3))
+    });
+    all
+}
+
+/// The direction of a place in a painted sky, counted from its upper left corner, each way from 0 to 1.
+fn toward(x: f32, y: f32) -> Vec3 {
+    let (bearing, height) = ((x - 0.5) * 2.0 * PI, (0.5 - y) * PI);
+    Vec3::new(bearing.sin() * height.cos(), height.sin(), -bearing.cos() * height.cos())
+}
+
+/// Painted skies have their sun or moon there, in their middle.
+fn sun_way(elevation: f32) -> Vec3 {
+    Vec3::new(0.0, elevation.sin(), -elevation.cos())
+}
+
 /// A night is so dark that one digit after the point says nothing.
 fn nits_text(nits: f32) -> String {
     if nits < 10.0 { format!("{nits:.5}") } else { format!("{nits:.1}") }
@@ -146,10 +173,12 @@ const HAZE: f32 = 0.05;
 const MOST_STRETCH: f32 = 16.0;
 
 fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
-    let mut scan = match (&recipe.night, recipe.sun_elevation) {
-        (Some(night), Some(elevation)) => night.scan(elevation.to_radians()),
-        (Some(_), None) => return Err("a night needs a sun_elevation, for its moon".into()),
-        (None, _) => {
+    recipe.painted.as_ref().map_or(Ok(()), |painted| painted.check())?;
+    let mut scan = match (&recipe.night, &recipe.painted, recipe.sun_elevation) {
+        (Some(night), clouds, Some(elevation)) => night.scan(elevation.to_radians(), clouds.as_ref()),
+        (None, Some(painted), Some(elevation)) => painted.scan(elevation.to_radians()),
+        (Some(_), ..) | (_, Some(_), _) => return Err("it needs a sun_elevation, for its sun or moon".into()),
+        (None, None, _) => {
             let file = recipe.source.rsplit('/').next().unwrap_or_default();
             let path = args.from.join(file);
             Scan::load(&path).map_err(|e| {
@@ -158,8 +187,9 @@ fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
         }
     };
     // A moon has dark spots, so its brightest point isn't its middle. Where a night puts it is known.
-    let (turn, scan_sun) = match (&recipe.night, recipe.sun_elevation) {
-        (Some(_), Some(elevation)) => (PI, elevation.to_radians()),
+    let made_here = recipe.night.is_some() || recipe.painted.is_some();
+    let (turn, scan_sun) = match recipe.sun_elevation {
+        Some(elevation) if made_here => (PI, elevation.to_radians()),
         _ => scan.sun(),
     };
     scan.develop(recipe);
@@ -197,7 +227,7 @@ fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
         clear(d).lerp(haze, (-(d.y.max(0.0) / HAZE).powi(2)).exp())
     };
     let sharp = Cube::from_fn(recipe.size, |d| if d.y > -0.02 { sky(d) } else { Vec3::ZERO });
-    let sun_way = wanted.map(|e| Vec3::new(0.0, e.sin(), -e.cos()));
+    let sun_way = wanted.map(sun_way);
 
     // What is brighter than the glow around the sun is the sun. It becomes a light, which casts shadows.
     let glow = sun_way.map(|sun| {
@@ -265,7 +295,7 @@ fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
          // cd/m2 for a 1 in the files.\n    nits: {},\n    \
          background: \"{name}.background.ktx2\",\n    reflections: \"{name}.reflections.ktx2\",\n    \
          diffuse: \"{name}.diffuse.ktx2\",\n)\n",
-        if recipe.night.is_some() { "made by tools/sky-cooker/src/night.rs" } else { &recipe.source },
+        if made_here { "made by tools/sky-cooker" } else { &recipe.source },
         recipe.sky_lux,
         scan_sun.to_degrees(),
         nits_text(average * nits),

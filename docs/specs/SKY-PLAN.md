@@ -208,9 +208,26 @@ An RTX 4090 can use the same system with a finer box and a 2048² dome. Nothing 
 | **4** | **Clouds in the dome** | Clouds that grow, thin out and catch the evening light | The sliding photographs | Large |
 | **5** | **Night and storm** | Moonlit clouds, lamps in fog, lightning | "All men move" for one lamp | Medium |
 
-**Built so far.** Cloud shadows (golden look: sunset, morning, noon). Clouds and mist go with the scene's wind, and land has a breeze of its own until a scene can name one. The haze leaves 2% at `visibility_km`, as `eng-env` says; the numbers in the look files stayed, so those skies are about 9% hazier than before. The photographed clouds drift with the wind (`sky_height` in a look file): around the sun they stand still, and a second picture fades in every 2 km of wind. **Still open:** the clouds in the sky aren't the ones that throw the shadows; reflections and light of the sky stand still; the night sky doesn't move, for its stars would too; the lowest quality has no mist, so one sees a little further there; hours still change at once. A crossfade between two photographed hours would show two suns, so soft hours wait for the sky of step 4.
+**Built so far.** Cloud shadows (golden look: sunset, morning, noon). Clouds and mist go with the scene's wind, and land has a breeze of its own until a scene can name one. The haze leaves 2% at `visibility_km`, as `eng-env` says; the numbers in the look files stayed, so those skies are about 9% hazier than before. The photographed clouds drift with the wind (`sky_height` in a look file): around the sun they stand still, and a second picture fades in every 2 km of wind. **Still open:** the clouds in the sky aren't the ones that throw the shadows; reflections and light of the sky stand still; the night sky doesn't move, for its stars would too; the lowest quality has no mist, so one sees a little further there; hours still change at once. A crossfade between two photographed hours would show two suns, so soft hours need another way, see step 4.
 
 **The box of air (step 3)** holds fog banks, sunlight in them (with shadows of sails, clouds and people) and up to four lamps: 128x64x64 cells, out to 2 km. `eng-env` says where a bank is (`Fog`), a look file how thick (`fog`). A drawn haze step, spray, films of water and smoke all read the same finished box. Checked: black boards at 40, 80 and 160 m, with sight at 160 m, show 27%, 9% and 1% contrast in the finished picture at low and medium quality alike (38%, 14% and 2% before the film curve). **Still open:** `beams.wesl` and the mist aren't moved into it yet; its cost on the Mac is unknown; films of water beyond 600 m miss the far fog; reflections and light of the sky don't know of fog; a material with `specular_transmission` can't be used in a scene with fog, for the box takes the place of its picture.
+
+**Flashes light the fog** too, straight from the list that lights smoke and wood, and outside the smoothing over time, so they are there at once and leave nothing behind. Lightning can use the same list. Nothing throws a shadow in their light.
+
+**Clouds in the dome (step 4): stopped, the photographs stay.** A painter of real cloud volumes was built and compared blind, twice, each time by a judge who knew nothing of either. The photographs won noon (65% sure) and evening (65%), rain was a near tie (55%), and the painted sky won the morning (75%). What still gave it away: hard, lumpy edges. So no sky is worked out while the game runs, and clouds drift without changing shape. The painter lives on in `tools/sky-cooker` (`src/painted.rs`), where it costs nothing later. A later, smarter model may try again: the design of parts 1 to 5 still stands. **Soft hours** without it: fade between two cooked skies whose suns were taken out, and draw the sun by itself. **What the painter is good for:** making sky pictures, which cost nothing per frame. A third blind judge preferred its later morning (88% sure, one view) and its moonlit clouds (85% and 78%, two views) to what we had, so `skies/morning` and `skies/night` now come from it. It moves its clouds until none covers the sun or moon.
+
+**A review of the box by `@gemini`** (pull request 147, 2026-12-29), checked against the code:
+
+| Point | Verdict |
+|---|---|
+| Light kept from earlier pictures isn't corrected when the eye adapts | Right. Fixed |
+| Flashes would show at 8% and leave a ghost | Right for lightning to come. Gun flashes weren't in the box at all. Both solved as above |
+| Light behind moving doors and swinging lamps trails | Right: about 0.2 s at 60 pictures a second. To solve when the beams move into the box |
+| Air from beyond 2 km is pulled in | No effect: the box has faded to nothing by 1.9 km |
+| Cells behind walls are worked out for nothing | Right, and a good saving. It has to keep what is remembered for when the wall is gone. First the cost on the Mac |
+| A thin rope makes the fog around it shimmer | Not so: it only moves where in its cell one picture looks. The fog isn't cut off there |
+| Beams should move into the box before it is timed | We time both first, to know what the move has to beat |
+| Mac jobs 91 to 94 may have run with Bevy's shaders in place of ours | Possible: glow and corner shading could be Bevy's at some starts until bf896ad. Ours read less, so those speeds are more likely too low than too high. Smoke and the new water are worth one more run |
 
 **Checks, and where we stop.**
 
@@ -245,7 +262,7 @@ After steps 3 and 4 comes a round of tuning on the Mac, before the next step.
 - **Good, and kept:** cloud shade for everything, one sky for everything, one read of the air for see-through things, no volume work in the mirror.
 
 ## Decision for the person
-Only one, and not before step 4: **if the computed clouds don't beat the photographed skies, do we stop there and keep the moving photographs?** I recommend yes. It protects against days spent on one effect.
+None is open. The one there was, whether to stop at the photographed skies if computed clouds don't beat them, is settled by the two blind comparisons, see step 4. `@saaf1` has seen the pictures of both and may overrule it.
 
 ## Not verified
 - All new costs on the Mac, and today's beams, which nobody has measured.

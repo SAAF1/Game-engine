@@ -97,6 +97,9 @@ struct Box {
     /// How much of the sun's light it had before the fog around the camera was taken off.
     sun: f32,
     lamps: vec4<u32>,
+    /// The camera's, and how many times as bright as in the last picture it makes things.
+    exposure: f32,
+    brighter: f32,
 }
 
 /// Where along its cell each picture looks, so that many of them together see all of it.

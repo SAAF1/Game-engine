@@ -4,7 +4,7 @@
 //! of every puff follow from that, the wind and the time. So a moment looks the same however one got there.
 
 mod draw;
-mod flashes;
+pub(crate) mod flashes;
 
 pub(crate) use draw::SmokePlugin;
 pub use draw::Smoky;

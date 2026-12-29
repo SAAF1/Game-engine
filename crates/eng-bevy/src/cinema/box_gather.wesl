@@ -1,6 +1,7 @@
 // Smooths the box of air over time and adds it up from the camera on.
 
 import super::fog::{Box, CELLS, TILES, ahead_at, share_at};
+import super::super::smoke::flashes::Flashes;
 
 @group(0) @binding(0) var<uniform> box: Box;
 @group(0) @binding(1) var cells: texture_2d<f32>;
@@ -8,9 +9,31 @@ import super::fog::{Box, CELLS, TILES, ahead_at, share_at};
 @group(0) @binding(3) var smoothly: sampler;
 @group(0) @binding(4) var next: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(5) var sums: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(6) var<storage, read> flashes: Flashes;
 
 /// The share of a new picture in what is kept, once there have been a few.
 const NEW: f32 = 0.08;
+/// How bright a flash gets at most, 20 m from it.
+const STRONGEST: f32 = 120.0;
+
+/// What a metre of air as thick as `thick` sends on from all flashes. `long` is how far its cell goes.
+fn flashed(at: vec3<f32>, thick: f32, long: f32) -> vec3<f32> {
+    var sum = vec3(0.0);
+    for (var i = 0u; i < min(flashes.count, 16u); i++) {
+        let flash = flashes.list[i];
+        // Lamps are in the box already.
+        if flash.spare > 0.5 {
+            continue;
+        }
+        let way = flash.place - at;
+        let far = dot(way, way) + flash.size * flash.size + 0.08 * long * long;
+        // At night the eye is so wide open that nothing but white would be left. So the whole flash is held back, not each
+        // place: near it the air still glows more. 400 is a place 20 m away.
+        let light = flash.candelas * box.exposure;
+        sum += light / (1.0 + light.r / (400.0 * STRONGEST)) * (exp(-thick * sqrt(far)) / far);
+    }
+    return sum * (0.0795775 * thick);
+}
 
 @compute @workgroup_size(8, 8, 1)
 fn gather(@builtin(global_invocation_id) id: vec3<u32>) {
@@ -26,10 +49,15 @@ fn gather(@builtin(global_invocation_id) id: vec3<u32>) {
         let was = box.before * vec4(box.eye + ray * middle, 1.0);
         let place = vec3(was.xy / max(was.w, 1e-3) * vec2(0.5, -0.5) + 0.5, share_at(max(was.w, 0.0)));
         if box.known > 0u && was.w > 0.0 && all(place.xy > vec2(0.0)) && all(place.xy < vec2(1.0)) {
-            air = mix(textureSampleLevel(last, smoothly, place, 0.0), air, max(NEW, 1.0 / f32(box.known + 1u)));
+            let old = textureSampleLevel(last, smoothly, place, 0.0) * vec4(vec3(box.brighter), 1.0);
+            air = mix(old, air, max(NEW, 1.0 / f32(box.known + 1u)));
         }
         textureStore(next, vec3(id.xy, slice), air);
         let long = along * (ahead_at(f32(slice + 1u) / f32(CELLS.z)) - ahead_at(f32(slice) / f32(CELLS.z)));
+        // Not smoothed: they are over after a few pictures.
+        if air.a > 0.0 && flashes.count > 0u {
+            air += vec4(flashed(box.eye + ray * middle, air.a, long), 0.0);
+        }
         let passes = exp(-air.a * long);
         // What the slice adds, less what it takes from its own light on the way out.
         sum += left * air.rgb * select(long, (1.0 - passes) / max(air.a, 1e-9), air.a > 1e-7);

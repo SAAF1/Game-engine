@@ -43,3 +43,19 @@ Model pages read on 2026-12-27, nothing was run. For [crews with minds of their 
 - **[OpenJev](https://huggingface.co/openjev/openjev): no.** Non-commercial, and at least 15 GB.
 - **[GARP](https://arxiv.org/html/2611.11064v1):** people in a game engine run by a small local model. It cuts more than 50 possible actions to at most 8 before asking, and picks at random when no answer comes. We'd fall back on rules instead.
 - **First test:** 200 written situations round one cannon. Does it choose better than twenty lines of rules, and how long does it take while a battle is drawn?
+
+## Three notes by Gemini: a renderer's cookbook, ground like GTA VI, people and motion
+Written and prescreened by Gemini, read on 2026-12-29 and held against our code. We haven't read the sources themselves, so check each license before anything is used.
+
+| From | What | Verdict |
+|---|---|---|
+| [RaySynapse](./references/raysynapse.md) | Sun, moon and stars by place and hour; the moon takes over the shadows after sunset | **Next**, with the changing hours in [SKY-PLAN](./specs/SKY-PLAN.md). Short math, so we write it ourselves |
+| | Eyes that adapt: when to jump, when to slide | Ours slide below deck. Take the rule for a camera that cuts |
+| | Its clouds, bounced light and fog | No. Gemini agrees that ours fit better |
+| | Dry under a roof, sorted particles, crowds on the graphics chip | Later: weather, breaking, people |
+| [Ground like GTA VI](./references/gta6-ground-and-surfaces.md) | Small shadows where things touch | Tried and dropped, see [LIGHT-PLAN](./specs/LIGHT-PLAN.md): shadow maps and corner shading do it already |
+| | Wet things under a rail don't mirror the sky the rail hides | **Worth a try.** Ours darken by how closed a corner is, not by which side is closed |
+| | Sharp borders between materials by height | Wet planks, chips and patina already work much like this. Take it for shores and soil |
+| | Depth painted on flat stone and planks | Later, for stone walls and pebbles |
+| [People and motion](./references/characters-and-motion.md) | Handcraft: 64 clips of two hands, among them pulling a rope | **First thing to try** when people start |
+| | Mesh2Motion, Kimodo, the tricks for eyes and wet skin | Later, with people |

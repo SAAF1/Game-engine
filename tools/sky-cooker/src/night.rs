@@ -1,7 +1,11 @@
 //! A night sky from a formula: the moon in a veil of light, thin clouds with silver edges, and stars. Scans of real nights
 //! are too noisy, and most have a town below them.
 
-use crate::Scan;
+use crate::{
+    Scan, lum, paint,
+    painted::{Painted, Painter},
+    sun_way, toward,
+};
 use glam::{IVec2, Vec2, Vec3};
 use serde::Deserialize;
 use std::f32::consts::PI;
@@ -11,7 +15,7 @@ use std::f32::consts::PI;
 pub struct Night {
     /// Degrees across. The real moon has 0.53, but on a screen it looks smaller than from a deck.
     moon_size: f32,
-    /// How much of the sky clouds cover, from 0 to 1.
+    /// How much of the sky a thin sheet of clouds covers, from 0 to 1.
     clouds: f32,
     /// Stars above the horizon.
     stars: usize,
@@ -24,9 +28,14 @@ pub struct Night {
 const MOON: f32 = 34.0;
 /// Almost grey, as an eye sees it, and not a blue day made dark.
 const SKY: Vec3 = Vec3::new(0.78, 0.98, 1.32);
+/// Dots around the whole sky, and from straight up to straight down.
+const WIDTH: usize = 8192;
+const HEIGHT: usize = WIDTH / 2;
+/// How bright painted clouds are, compared with the clear sky here.
+const MOONLIT: f32 = 24.0;
 const MOONLIGHT: Vec3 = Vec3::new(0.93, 1.0, 1.1);
 
-fn random(x: i32, y: i32, seed: u32) -> f32 {
+pub(crate) fn random(x: i32, y: i32, seed: u32) -> f32 {
     let mut h =
         (x as u32).wrapping_mul(0x8da6_b343) ^ (y as u32).wrapping_mul(0xd816_3841) ^ seed.wrapping_mul(0xcb1a_b31f);
     h = (h ^ (h >> 15)).wrapping_mul(0x2c1b_3c6d);
@@ -98,35 +107,33 @@ impl Night {
             + MOONLIGHT * (MOON * disc * seas * through.powf(0.6))
     }
 
-    /// The whole sky, with the moon in the middle at `elevation` in radians.
-    pub fn scan(&self, elevation: f32) -> Scan {
-        const HEIGHT: usize = 4096;
-        const WIDTH: usize = 2 * HEIGHT;
-        let toward = |x: f32, y: f32| {
-            let (bearing, height) = ((x / WIDTH as f32 - 0.5) * 2.0 * PI, (0.5 - y / HEIGHT as f32) * PI);
-            Vec3::new(bearing.sin() * height.cos(), height.sin(), -bearing.cos() * height.cos())
-        };
-        let moon = Vec3::new(0.0, elevation.sin(), -elevation.cos());
-        let mut pixels = vec![Vec3::ZERO; WIDTH * HEIGHT];
-        let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-        // A bit below the horizon too, for what blends into it.
-        let rows = (HEIGHT * 9 / 16).div_ceil(threads);
-        std::thread::scope(|scope| {
-            for (part, pixels) in pixels[..HEIGHT * 9 / 16 * WIDTH].chunks_mut(rows * WIDTH).enumerate() {
-                scope.spawn(move || {
-                    for (i, pixel) in pixels.iter_mut().enumerate() {
-                        let (x, y) = (i % WIDTH, i / WIDTH + part * rows);
-                        *pixel = self.color(toward(x as f32 + 0.5, y as f32 + 0.5), moon);
-                    }
-                });
+    /// The whole sky, with the moon in the middle at `elevation` in radians, and `clouds` before it.
+    pub fn scan(&self, elevation: f32, clouds: Option<&Painted>) -> Scan {
+        let moon = sun_way(elevation);
+        let painter = clouds.map(|clouds| Painter::new(clouds, moon));
+        let mut pixels = paint(WIDTH, |way, _| self.color(way, moon));
+        self.add_stars(&mut pixels, moon);
+        if let Some(painter) = painter {
+            // Half as fine, which their soft edges don't show.
+            let seen = paint(WIDTH / 2, |way, jitter| {
+                painter.clouds(Vec3::new(way.x, way.y.max(0.002), way.z).normalize(), jitter)
+            });
+            for (i, pixel) in pixels.iter_mut().enumerate() {
+                let cloud = &seen[i / WIDTH / 2 * (WIDTH / 2) + i % WIDTH / 2];
+                let light = Vec3::splat(lum(cloud.light)).lerp(cloud.light, 0.6) * MOONLIGHT * MOONLIT;
+                *pixel = *pixel * cloud.through + light;
             }
-        });
+        }
+        Scan { width: WIDTH, height: HEIGHT, pixels }
+    }
+
+    fn add_stars(&self, pixels: &mut [Vec3], moon: Vec3) {
         for star in 0..self.stars as i32 {
             let pick = |what: i32| random(star, what, self.seed + 100);
             // Evenly over the dome.
             let height = pick(1).asin();
             let (x, y) = (pick(0) * WIDTH as f32, (0.5 - height / PI) * HEIGHT as f32);
-            let way = toward(x, y);
+            let way = toward(x / WIDTH as f32, y / HEIGHT as f32);
             // Each step fainter has three times as many. Air, clouds and the moon's light hide the faint ones.
             let bright = 2.4 * pick(2).max(4e-4).powf(-0.62) * (-0.12 / way.y.max(0.01)).exp();
             let bright = bright
@@ -141,13 +148,13 @@ impl Night {
             let (row, column) = (y as i32, x as i32);
             for j in (row - reach).max(0)..=(row + reach).min(HEIGHT as i32 / 2) {
                 for i in column - wide..=column + wide {
-                    let far = toward(i as f32 + 0.5, j as f32 + 0.5).distance(way) / size;
+                    let far = toward((i as f32 + 0.5) / WIDTH as f32, (j as f32 + 0.5) / HEIGHT as f32);
+                    let far = far.distance(way) / size;
                     let i = i.rem_euclid(WIDTH as i32) as usize;
                     pixels[j as usize * WIDTH + i] += color * bright * (-far * far).exp();
                 }
             }
         }
-        Scan { width: WIDTH, height: HEIGHT, pixels }
     }
 }
 

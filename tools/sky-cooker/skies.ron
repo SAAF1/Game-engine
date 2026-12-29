@@ -1,4 +1,4 @@
-// Skies from Poly Haven, CC0. The elevations are those of the lights in `eng-bevy`'s `look.rs`.
+// Skies from Poly Haven, CC0, and painted ones. The elevations are those of the lights in `eng-bevy`'s `look.rs`.
 [
     (
         name: "low_sun",
@@ -31,7 +31,9 @@
     ),
     (
         name: "morning",
-        source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/table_mountain_1_puresky_8k.hdr",
+        painted: (
+            cover: 0.33, size: 2100, base: 900, tall: 1400, crowds: 1.7, billows: 0.5, feet: 0.16, wisps: 0.35, dust: 1.2, seed: 3,
+        ),
         sun_elevation: 18.94,
         sun_lux: 60000,
         sky_lux: 11000,
@@ -59,7 +61,10 @@
     (
         // Four times as bright as a real full moon, for a lens instead of eyes that got used to the dark.
         name: "night",
-        night: (moon_size: 0.95, clouds: 0.5, stars: 2600, seed: 7),
+        night: (moon_size: 0.95, clouds: 0.1, stars: 2600, seed: 7),
+        painted: (
+            cover: 0.35, size: 2600, base: 900, tall: 1400, crowds: 1.8, billows: 0.5, feet: 0.16, wisps: 0.25, dust: 1, seed: 11,
+        ),
         sun_elevation: 19.44,
         sun_lux: 1.0,
         // Colder than the disc looks, or moonlit wood looks like a dull day.

@@ -9,6 +9,7 @@ use super::{Cinema, ScannedLight, clouds::Breeze, haze, light_direction, replace
 use crate::{
     look::Look,
     scene::{CurrentFrame, Eye, Origin, SceneSet},
+    smoke::flashes::{FLASHES, add_flashes},
 };
 use bevy::{
     asset::{embedded_asset, load_embedded_asset},
@@ -25,15 +26,18 @@ use bevy::{
     prelude::*,
     render::{
         Extract, ExtractSchedule, Render, RenderApp, RenderStartup, RenderSystems,
+        camera::ExtractedCamera,
         extract_component::{ComponentUniforms, DynamicUniformIndex, UniformComponentPlugin},
+        render_asset::RenderAssets,
         render_resource::{
             binding_types::{
-                sampler, texture_2d, texture_3d, texture_depth_2d, texture_storage_2d, texture_storage_3d,
-                uniform_buffer,
+                sampler, storage_buffer_read_only_sized, texture_2d, texture_3d, texture_depth_2d, texture_storage_2d,
+                texture_storage_3d, uniform_buffer,
             },
             *,
         },
         renderer::{RenderContext, RenderDevice, ViewQuery},
+        storage::GpuShaderBuffer,
         sync_component::{SyncComponent, SyncComponentPlugin},
         sync_world::RenderEntity,
         view::{ExtractedView, ViewDepthStencilTexture},
@@ -101,6 +105,8 @@ pub struct BoxTerms {
     pub(super) count: u32,
     sun: f32,
     pub(super) lamps: UVec4,
+    exposure: f32,
+    brighter: f32,
 }
 
 /// Where Bevy's (0, 0, 0) lies in the world.
@@ -112,6 +118,7 @@ pub struct Lies(DVec3);
 pub struct Before {
     clip_from_world: Mat4,
     origin: DVec3,
+    exposure: f32,
     frame: u32,
     /// How many pictures of it there have been, the shaders being ready.
     known: u32,
@@ -134,6 +141,7 @@ pub(super) fn plugin(app: &mut App) {
         return;
     }
     load_shader_library!(app, "fog.wesl");
+    add_flashes(app);
     app.sub_app_mut(RenderApp)
         .add_systems(ExtractSchedule, extract)
         .add_systems(RenderStartup, start.after(MeshPipelineSystems))
@@ -219,6 +227,7 @@ fn start(mut commands: Commands, mesh: Res<MeshPipeline>, device: Res<RenderDevi
                 sampler(SamplerBindingType::Filtering),
                 texture_storage_3d(FORMAT, StorageTextureAccess::WriteOnly),
                 texture_storage_2d(FORMAT, StorageTextureAccess::WriteOnly),
+                storage_buffer_read_only_sized(false, None),
             ),
         ),
     );
@@ -235,6 +244,7 @@ fn start(mut commands: Commands, mesh: Res<MeshPipeline>, device: Res<RenderDevi
 type NewAim = (
     Entity,
     &'static ExtractedView,
+    &'static ExtractedCamera,
     &'static Lies,
     Option<&'static Before>,
     Option<&'static BoxPipelines>,
@@ -243,14 +253,16 @@ type NewAim = (
 
 /// The box lies before the camera, and keeps what it knew of the air it still holds.
 fn aim(mut commands: Commands, pipelines: Res<PipelineCache>, mut cameras: Query<NewAim>) {
-    for (camera, view, lies, before, own, mut terms) in &mut cameras {
+    for (camera, view, shown, lies, before, own, mut terms) in &mut cameras {
         let space = view.world_from_view.affine();
         let clip = view.clip_from_view;
         terms.eye = space.translation.into();
         terms.ahead = (-space.matrix3.z_axis).into();
         terms.right = (space.matrix3.x_axis / clip.x_axis.x).into();
         terms.up = (space.matrix3.y_axis / clip.y_axis.y).into();
+        (terms.exposure, terms.brighter) = (shown.exposure, 1.0);
         if let Some(before) = before {
+            terms.brighter = shown.exposure / before.exposure;
             terms.known = before.known;
             terms.frame = before.frame + 1;
             terms.before = before.clip_from_world * Mat4::from_translation((lies.0 - before.origin).as_vec3());
@@ -260,7 +272,13 @@ fn aim(mut commands: Commands, pipelines: Res<PipelineCache>, mut cameras: Query
             pipelines.get_render_pipeline(own.fill).is_some() && pipelines.get_compute_pipeline(own.gather).is_some()
         });
         let known = if ready { terms.known + 1 } else { 0 };
-        commands.entity(camera).insert(Before { clip_from_world, origin: lies.0, frame: terms.frame, known });
+        commands.entity(camera).insert(Before {
+            clip_from_world,
+            origin: lies.0,
+            exposure: shown.exposure,
+            frame: terms.frame,
+            known,
+        });
     }
 }
 
@@ -381,14 +399,16 @@ fn draw(
     pipelines: Res<PipelineCache>,
     layouts: Res<Layouts>,
     terms: Res<ComponentUniforms<BoxTerms>>,
+    buffers: Res<RenderAssets<GpuShaderBuffer>>,
     mut ctx: RenderContext,
 ) {
     let (depth, own, boxes, now, group, index) = view.into_inner();
-    let (Some(fill), Some(gather), Some(terms), Some(depth)) = (
+    let (Some(fill), Some(gather), Some(terms), Some(depth), Some(flashes)) = (
         pipelines.get_render_pipeline(own.fill),
         pipelines.get_compute_pipeline(own.gather),
         terms.binding(),
         depth.attachment.depth_stencil_views().depth_only_view(),
+        buffers.get(&FLASHES),
     ) else {
         return;
     };
@@ -408,6 +428,7 @@ fn draw(
             &layouts.smoothly,
             &boxes.kept[turn],
             boxes.sums(),
+            flashes.buffer.as_entire_buffer_binding(),
         )),
     );
     {
