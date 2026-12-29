@@ -1,4 +1,5 @@
 import super::air::{Air, light_left, sunlit};
+import super::clouds::cloud_light;
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
 import bevy_render::{maths::quat_rotate, view::View};
 
@@ -13,6 +14,8 @@ struct Haze {
     low_clouds: f32,
     /// Less cover than this isn't drawn.
     least: f32,
+    /// Those that throw shadows, see `cloud_light`.
+    clouds: vec3<f32>,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -147,15 +150,39 @@ fn low_clouds(away: vec3<f32>, low_sky: vec3<f32>) -> vec4<f32> {
     return vec4(color * covers, covers);
 }
 
+/// Sunlight that the air sends on, where no cloud keeps the sun off it, on the way to something `away` from the eye.
+fn sunlit_air(away: vec3<f32>, pixel: vec2<f32>) -> vec3<f32> {
+    let light = sunlit(terms.air, normalize(away)) * view.exposure;
+    // Thicker than anything: no clouds.
+    if terms.clouds.z > 1.5 {
+        return light;
+    }
+    let far = length(away);
+    let reach = away * (min(far, 1.3 / max(terms.air.density, 1e-6)) / far);
+    let chance = fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+    var sum = 0.0;
+    for (var i = 0; i < 6; i++) {
+        sum += cloud_light(view.world_position + reach * ((f32(i) + chance) / 6.0), terms.air.sun, terms.clouds);
+    }
+    return light * (sum / 6.0);
+}
+
 /// Mist over the haze behind it. `through` is what [`through_mist`] says, and `low_sky` the light of [`horizon`].
-fn with_mist(haze: vec3<f32>, amount: f32, away: vec3<f32>, through: f32, low_sky: vec3<f32>) -> vec4<f32> {
+fn with_mist(haze: vec3<f32>, amount: f32, through: f32, low_sky: vec3<f32>, sunny: vec3<f32>) -> vec4<f32> {
     if through == 1.0 {
         return vec4(haze, amount);
     }
     let covered = 1.0 - (1.0 - amount) * through;
-    let mist = low_sky + sunlit(terms.air, normalize(away)) * view.exposure;
+    let mist = low_sky + sunny;
     return vec4((haze * amount * through + mist * (1.0 - through)) / max(covered, 1e-6), covered);
 }
+
+fn beside_sun(away: vec3<f32>) -> bool {
+    return terms.clouds.z < 1.5 && dot(away, terms.air.sun) > 0.95;
+}
+
+/// Radians from the sun that the cloud before it hides.
+const VEIL: f32 = 0.12;
 
 /// Blended over the picture: the color of the haze, and how much of it there is.
 @fragment
@@ -169,11 +196,20 @@ fn haze(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         let covered = exp(-low * low) * (1.0 - light_left(terms.air, vec3(20000.0, 0.0, 0.0)));
         let through = through_mist(away * 20000.0);
         // Most of the sky: nothing to blend.
-        if covered < terms.least && through == 1.0 && (terms.low_clouds <= 0.0 || steepness(away) > HIGHEST) {
+        if covered < terms.least && through == 1.0 && !beside_sun(away) && (terms.low_clouds <= 0.0 || steepness(away) > HIGHEST) {
             discard;
         }
         let low_sky = horizon(away);
-        let front = with_mist(low_sky, covered, away * 20000.0, through, low_sky);
+        // A photographed sky keeps its sun when a shadow drifts over the eye. The cloud that throws it hangs right there.
+        if terms.clouds.z < 1.5 {
+            let aside = acos(clamp(dot(away, terms.air.sun), -1.0, 1.0));
+            let hidden = 1.0 - cloud_light(view.world_position, terms.air.sun, terms.clouds);
+            let covers = hidden * exp(-aside * aside / (VEIL * VEIL));
+            if covers > max(covered, 0.004) {
+                return vec4(1.6 * low_sky, covers);
+            }
+        }
+        let front = with_mist(low_sky, covered, through, low_sky, sunlit_air(away * 20000.0, in.position.xy));
         let behind = low_clouds(away, low_sky) * (1.0 - front.a);
         let all = front.a + behind.a;
         return vec4((front.rgb * front.a + behind.rgb) / max(all, 1e-6), all);
@@ -186,6 +222,7 @@ fn haze(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     }
     let low_sky = horizon(away);
     // The sky behind has the sunlight already, so at the far end only its own color is left.
-    let color = low_sky + sunlit(terms.air, normalize(away)) * view.exposure * left;
-    return with_mist(color, 1.0 - left, away, through, low_sky);
+    let sunny = sunlit_air(away, in.position.xy);
+    let color = low_sky + sunny * left;
+    return with_mist(color, 1.0 - left, through, low_sky, sunny);
 }

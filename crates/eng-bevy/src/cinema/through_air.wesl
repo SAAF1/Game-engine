@@ -1,6 +1,7 @@
 // Haze for what is drawn after `haze.wesl`: spray, and films on something that has its haze already.
 import super::air::{Air, light_left, sunlit};
 import bevy_pbr::render::mesh_view_bindings::{light_probes, specular_environment_map, specular_environment_maps, environment_map_sampler, view};
+import bevy_pbr::render::{mesh_view_bindings::lights, shadows::cloud_shade};
 import bevy_render::maths::quat_rotate;
 
 /// The light of the sky from some direction in the world, blurred more the higher `blur` is.
@@ -31,6 +32,11 @@ fn through_air(air: Air, color: vec4<f32>, world: vec3<f32>) -> vec4<f32> {
     }
     let away = world - view.world_position;
     let left = light_left(air, away);
-    let haze = horizon(air, away) + sunlit(air, normalize(away)) * view.exposure * left;
+    var sunny = 1.0;
+    if lights.n_directional_lights > 0u {
+        // The pass looks at six places.
+        sunny = 0.5 * (cloud_shade(0u, view.world_position + 0.25 * away) + cloud_shade(0u, view.world_position + 0.75 * away));
+    }
+    let haze = horizon(air, away) + sunlit(air, normalize(away)) * sunny * view.exposure * left;
     return vec4(color.rgb * left + haze * (1.0 - left) * color.a, color.a);
 }

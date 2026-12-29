@@ -2,6 +2,7 @@
 //! and a camera with film in it. All of it comes from a text file and does nothing until [`Cinema`] is inserted.
 
 mod beams;
+mod clouds;
 mod drips;
 mod file;
 mod finish;
@@ -18,6 +19,7 @@ mod roofs;
 mod tests;
 
 pub use beams::Beams;
+pub(crate) use clouds::CloudsNow;
 pub use file::*;
 pub use finish::Finish;
 pub use flats::{Flat, Flats};
@@ -141,6 +143,7 @@ impl Plugin for CinemaPlugin {
         let on = resource_exists::<Cinema>;
         replaced::replace(app);
         app.add_plugins((
+            clouds::plugin,
             finish::FinishPlugin,
             haze::HazePlugin,
             beams::BeamsPlugin,

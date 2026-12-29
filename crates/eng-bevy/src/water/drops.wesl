@@ -6,6 +6,7 @@ import bevy_pbr::render::{
     mesh_view_bindings::{lights, view},
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
     pbr_types::{pbr_input_new, STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT},
+    shadows::cloud_shade,
     view_transformations::position_world_to_clip,
 };
 import super::super::cinema::{air::Air, through_air::through_air};
@@ -852,7 +853,7 @@ fn fragment(in: Drop) -> @location(0) vec4<f32> {
     pbr.material.flags = STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;
     var light = apply_pbr_lighting(pbr).rgb;
     if lights.n_directional_lights > 0u {
-        light += lights.directional_lights[0].color.rgb * view.exposure * skin.glows;
+        light += lights.directional_lights[0].color.rgb * cloud_shade(0u, in.world) * view.exposure * skin.glows;
     }
     // The picture can't hold more than 65504, and the sun in a wet skin comes near.
     light = min(light, vec3(200.0));

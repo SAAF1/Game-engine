@@ -1,6 +1,7 @@
 // See mod.rs and draw.rs. Every puff is a card that shows a stored picture, lit from six sides.
 import super::flashes::Flashes;
 import super::super::cinema::air::{Air, light_left, sunlit};
+import super::super::cinema::clouds::cloud_light;
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
 import bevy_render::{maths::quat_rotate, view::View};
 
@@ -14,6 +15,8 @@ struct Smoke {
     sun: vec3<f32>,
     clouds: u32,
     flashes: Flashes,
+    /// Those in the sky, see `cloud_light`.
+    above: vec3<f32>,
 }
 
 struct Puff {
@@ -175,7 +178,8 @@ fn card(@builtin(vertex_index) corner: u32, @builtin(instance_index) which: u32)
     let inside = mix(puff.place, place, 0.6);
     let over = smoke_over(inside, puff);
     // Light goes on through white smoke long after it has lost its way.
-    out.sun = vec4(terms.sun * view.exposure / (PI * (1.0 + 5.0 * over.x)), 1.0 / (1.0 + 1.0 * over.y));
+    let sun = terms.sun * cloud_light(puff.place, terms.to_sun, terms.above);
+    out.sun = vec4(sun * view.exposure / (PI * (1.0 + 5.0 * over.x)), 1.0 / (1.0 + 1.0 * over.y));
 
     var sum = vec3(0.0);
     var sides = vec3(0.0);
@@ -203,7 +207,8 @@ fn card(@builtin(vertex_index) corner: u32, @builtin(instance_index) which: u32)
 
     let away = -to_eye;
     let left = select(1.0, light_left(terms.air, away), terms.air.density > 0.0);
-    out.haze = vec4(horizon(away) + sunlit(terms.air, -front) * view.exposure * left, left);
+    let sunny = cloud_light(view.world_position + 0.5 * away, terms.to_sun, terms.above);
+    out.haze = vec4(horizon(away) + sunlit(terms.air, -front) * sunny * view.exposure * left, left);
     return out;
 }
 

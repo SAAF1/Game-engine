@@ -5,7 +5,8 @@
 import package::light_probe::{light_probe_iterator_new, light_probe_iterator_next};
 import package::render::mesh_view_bindings::{irradiance_volumes, irradiance_volume, irradiance_volume_sampler, light_probes};
 import package::render::clustered_forward::ClusterableObjectIndexRanges;
-import package::render::mesh_view_bindings::{globals, view};
+import package::render::shadows::cloud_shade;
+import package::render::mesh_view_bindings::{globals, lights, view};
 import package::render::view_transformations::{depth_ndc_to_view_z, ndc_to_frag_coord, position_world_to_ndc, position_world_to_view};
 @if(DEPTH_PREPASS) import package::render::mesh_view_bindings::depth_prepass_texture;
 import package::render::utils::interleaved_gradient_noise;
@@ -49,6 +50,25 @@ fn open_sky(N: vec3<f32>) -> vec3<f32> {
     }
     @if(!ENVIRONMENT_MAP)
     return vec3(0.0);
+}
+
+/// The light in rooms was worked out in full sun. This takes away the sun's part of it as far as clouds do. How much is
+/// the sun's, the light points don't know. Indoors it is about the share that comes in from outside, and in the open what
+/// is more than the sky alone gives.
+fn under_clouds(light: vec3<f32>, world_position: vec3<f32>, N: vec3<f32>) -> vec3<f32> {
+    if (lights.n_directional_lights == 0u) {
+        return light;
+    }
+    let shade = cloud_shade(0u, world_position);
+    if (shade >= 1.0) {
+        return light;
+    }
+    let weights = vec3(0.2126, 0.7152, 0.0722);
+    let sun = lights.directional_lights[0].color.rgb * (max(lights.directional_lights[0].direction_to_light.y, 0.0) / 3.14159265);
+    let share = dot(sun, weights) / max(dot(sun + open_sky(vec3(0.0, 1.0, 0.0)), weights), 1e-3);
+    let sky = open_sky(N);
+    let open = saturate(dot(light, weights) / max(dot(sky, weights), 1e-3));
+    return light - (1.0 - shade) * mix(share * light, max(light - sky, vec3(0.0)), open);
 }
 
 /// Which light points count at a place, and where to read them.
@@ -223,7 +243,7 @@ fn irradiance_volume_light(
     if (aimed.g > 0.02 * light.g) {
         light -= aimed * taken_close_by(world_position, N, normalize(aim * spot.turned));
     }
-    return mix(open_sky(N), light * spot.intensity, spot.weight);
+    return mix(open_sky(N), under_clouds(light * spot.intensity, world_position, N), spot.weight);
 }
 
 /// What is mirrored where the picture of the sky says `sky`. Little light from that way means that walls are there and not
@@ -242,7 +262,7 @@ fn mirrored(
     let weights = vec3(0.2126, 0.7152, 0.0722);
     let light = room.rgb / room.w;
     let open = smoothstep(0.0, 1.0, dot(light, weights) / max(dot(open_sky(way), weights), 1e-3));
-    return mix(sky, mix(light, sky, open), room.w);
+    return mix(sky, mix(under_clouds(light, world_position, way), sky, open), room.w);
 }
 
 }

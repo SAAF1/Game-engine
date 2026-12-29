@@ -5,7 +5,7 @@ import super::super::cinema::through_air::through_air;
 import bevy_pbr::render::{
     mesh_functions::get_tag,
     mesh_view_bindings::lights,
-    shadows::fetch_directional_shadow,
+    shadows::{cloud_shade, fetch_directional_shadow},
     mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT,
     mesh_view_bindings::view,
     pbr_lighting::F_AB,
@@ -3803,7 +3803,7 @@ fn fragment(in: Card) -> @location(0) vec4<f32> {
         // Against the sun they light up.
         let sun = lights.directional_lights[0];
         let toward = saturate(dot(-to_eye, sun.direction_to_light));
-        light += sun.color.rgb * view.exposure * select(mix(0.3, 0.12, thick), 1.0, sheet) * pow(toward, 6.0);
+        light += sun.color.rgb * cloud_shade(0u, in.world) * view.exposure * select(mix(0.3, 0.12, thick), 1.0, sheet) * pow(toward, 6.0);
     }
     return through_air(sea.air, main_pass_post_lighting_processing(pbr, vec4(light * alpha, alpha)), in.world);
 }

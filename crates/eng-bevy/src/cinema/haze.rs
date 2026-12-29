@@ -5,7 +5,7 @@
 //! because the pass can't know how far they are. Spray and the wet film on hulls work out their own, with `through_air.wesl`.
 //! Glass and hair have none.
 
-use super::{Rainy, gleam::Gleam};
+use super::{Rainy, clouds::CloudsNow, gleam::Gleam};
 use crate::{
     scene::{CurrentFrame, Origin, SceneSet},
     smoke::Smoky,
@@ -100,6 +100,7 @@ pub struct HazeTerms {
     mist_origin: Vec3,
     low_clouds: f32,
     least: f32,
+    clouds: Vec3,
 }
 
 /// Less cover than this isn't drawn. The brightest haze over pure black is half a step out of 255 then. It spares most of
@@ -122,6 +123,7 @@ pub(crate) fn add_air(app: &mut App) {
     // There is none without graphics, as in tests.
     if app.get_sub_app(RenderApp).is_some() {
         load_shader_library!(app, "air.wesl");
+        super::clouds::load(app);
         load_shader_library!(app, "through_air.wesl");
     }
 }
@@ -183,7 +185,9 @@ fn extract(
     cameras: Extract<Query<(RenderEntity, &Haze)>>,
     now: Extract<Option<Res<CurrentFrame>>>,
     origin: Extract<Option<Res<Origin>>>,
+    clouds: Extract<Option<Res<CloudsNow>>>,
 ) {
+    let clouds = clouds.as_ref().map_or(CloudsNow::default(), |clouds| **clouds).0;
     let now = now.as_ref().map_or(0.0, |now| now.0.time);
     let mist_origin = mist_origin(origin.as_ref().map_or(DVec3::ZERO, |origin| origin.0), now);
     for (entity, haze) in &cameras {
@@ -195,6 +199,7 @@ fn extract(
             mist_origin,
             low_clouds: haze.low_clouds,
             least: if haze.everywhere { -1.0 } else { LEAST },
+            clouds,
         };
         commands.entity(entity).insert((terms, HazeSky(haze.sky.id())));
     }

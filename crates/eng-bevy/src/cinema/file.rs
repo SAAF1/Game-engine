@@ -58,6 +58,12 @@ pub struct SkyChoice {
     /// them out.
     #[serde(default)]
     pub low_clouds: f32,
+    /// The share of the sky from which clouds throw drifting shadows, from 0 to 1. Only with a sun.
+    #[serde(default)]
+    pub clouds: f32,
+    /// Metres up to them.
+    #[serde(default = "fair_weather")]
+    pub cloud_height: f32,
     /// How hard it rains at least, see [`super::Rain`]. `--rain` can only add to it.
     #[serde(default, alias = "drizzle")]
     pub rain: f32,
@@ -74,6 +80,10 @@ pub struct SkyChoice {
 
 fn plain() -> Vec3 {
     Vec3::ONE
+}
+
+fn fair_weather() -> f32 {
+    900.0
 }
 
 /// Just enough to hide the line where the sea ends.
@@ -277,6 +287,8 @@ impl LookFile {
             }
             within("haze_band", choice.haze_band, 0.5, 30.0)?;
             within("mist", choice.mist, 0.0, 1.0)?;
+            within("clouds", choice.clouds, 0.0, 1.0)?;
+            within("cloud_height", choice.cloud_height, 100.0, 10_000.0)?;
             if choice.beams_m != 0.0 {
                 within("beams_m", choice.beams_m, 20.0, 100_000.0)?;
             }

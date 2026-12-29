@@ -6,7 +6,7 @@ use super::{
     gather, spread,
 };
 use crate::{
-    cinema::{Air, Haze, add_air},
+    cinema::{Air, CloudsNow, Haze, add_air},
     play::Trails,
     scene::SceneSet,
 };
@@ -63,6 +63,8 @@ pub struct SmokeTerms {
     /// How many keep light off others. All or none.
     clouds: u32,
     flashes: List,
+    /// Those in the sky.
+    above: Vec3,
 }
 
 /// On every camera that will show smoke once there is some. Its pipelines are made at once: a flame is gone after a few
@@ -197,6 +199,7 @@ fn extract(
     mut commands: Commands,
     cameras: Extract<Query<(RenderEntity, &Smoky, Option<&Haze>)>>,
     (puffs, work): (Extract<Res<Puffs>>, Extract<Res<SmokeWork>>),
+    above: Extract<Option<Res<CloudsNow>>>,
     mut buffer: ResMut<PuffBuffer>,
 ) {
     let some = !puffs.puffs.is_empty();
@@ -206,6 +209,7 @@ fn extract(
         buffer.shades.set(puffs.shades.clone());
     }
     let flashes = List::from(&puffs.flashes[..]);
+    let above = above.as_ref().map_or(CloudsNow::default(), |above| **above).0;
     for (entity, smoky, haze) in &cameras {
         commands.entity(entity).insert(MaySmoke);
         if !some {
@@ -220,6 +224,7 @@ fn extract(
             sun: smoky.sun,
             clouds: if work.no_shadows { 0 } else { puffs.clouds.len() as u32 },
             flashes,
+            above,
         };
         commands.entity(entity).insert((terms, SmokeSky(smoky.sky.id())));
     }

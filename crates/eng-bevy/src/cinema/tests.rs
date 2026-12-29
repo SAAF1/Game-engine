@@ -45,8 +45,12 @@ type Picture = Vec<[f32; 4]>;
 
 /// What the camera sees 50 m up when it looks that way.
 fn view(app: &mut App, target: &Handle<Image>, look: Vec3) -> Picture {
+    view_from(app, target, DVec3::Y * 50.0, look)
+}
+
+fn view_from(app: &mut App, target: &Handle<Image>, position: DVec3, look: Vec3) -> Picture {
     let turn = Transform::default().looking_to(look, Vec3::Y).rotation.as_dquat();
-    *app.world_mut().resource_mut::<Eye>() = Eye { position: DVec3::Y * 50.0, rotation: turn, fov_deg: 60.0 };
+    *app.world_mut().resource_mut::<Eye>() = Eye { position, rotation: turn, fov_deg: 60.0 };
     (0..4).for_each(|_| update(app));
     // Beside other tests a shader can take longer to load than that.
     let asked = Instant::now();
@@ -994,4 +998,45 @@ fn haze_left_out_where_nobody_sees_it_changes_nothing() {
     // So thin a haze that only some pixels change at all.
     assert!(spared > 100, "nothing was spared: {spared} pixels");
     assert_eq!(seen, 0, "pixels changed that one can see");
+}
+
+/// What a white floor sends up from its middle, seen from 50 m above some places in the world.
+fn floor_under(clouds: f32, places: &[DVec3]) -> Vec<f32> {
+    let change = |choice: &mut SkyChoice| (choice.clouds, choice.visibility_km) = (clouds, 500.0);
+    let (mut app, target) = under(Light::Morning, change, Quality::Low, |_| {});
+    let world = app.world_mut();
+    let mesh = world.resource_mut::<Assets<Mesh>>().add(Rectangle::new(4000.0, 4000.0));
+    let look = StandardMaterial { base_color: Color::WHITE, perceptual_roughness: 1.0, reflectance: 0.0, ..default() };
+    let material = world.resource_mut::<Assets<StandardMaterial>>().add(look);
+    world.spawn((Mesh3d(mesh), MeshMaterial3d(material), Transform::from_rotation(Quat::from_rotation_x(-PI / 2.0))));
+    let mut seen = |place: &DVec3| {
+        // The floor stays below Bevy's (0, 0, 0), which goes along.
+        app.world_mut().resource_mut::<Origin>().0 = DVec3::new(place.x, 0.0, place.z);
+        let eye = *place + DVec3::Y * 50.0;
+        let pixel =
+            view_from(&mut app, &target, eye, Vec3::new(0.0, -1.0, -0.01))[(SIZE * SIZE / 2 + SIZE / 2) as usize];
+        pixel[0] + pixel[1] + pixel[2]
+    };
+    places.iter().map(|place| seen(place)).collect()
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn clouds_shade_the_ground_where_eng_env_says() {
+    let places: Vec<_> = (0..20).map(|i| DVec3::new(f64::from(i) * 173.0, 0.0, f64::from(i * i) * -31.0)).collect();
+    let towards = -sun_direction(Light::Morning).normalize().as_dvec3();
+    let light = |cover: f64, place: &DVec3| {
+        eng_env::Clouds { cover, height: 900.0, drift: default() }.light(*place, towards) as f32
+    };
+    let (clear, closed, half) = (floor_under(0.0, &places), floor_under(1.0, &places), floor_under(0.5, &places));
+    let mut seen = Vec::new();
+    for (i, place) in places.iter().enumerate() {
+        // The sky's light stays the same. Without it, this much of the sun's is left.
+        let sun = (clear[i] - closed[i]) / (1.0 - light(1.0, place));
+        assert!(sun > 0.2 * clear[i], "the sun hardly matters: {sun} of {}", clear[i]);
+        let left = 1.0 - (clear[i] - half[i]) / sun;
+        assert!((left - light(0.5, place)).abs() < 0.03, "{place}: {left} instead of {}", light(0.5, place));
+        seen.push(left);
+    }
+    assert!(seen.iter().any(|left| *left < 0.4) && seen.iter().any(|left| *left > 0.9), "{seen:?}");
 }

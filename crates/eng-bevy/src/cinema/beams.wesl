@@ -4,6 +4,7 @@
 import super::air::{Air, sunlit};
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
 import bevy_pbr::{
+    render::shadows::cloud_shade,
     render::mesh_view_bindings::{globals, lights, view},
     render::shadow_sampling::sample_shadow_map_hardware,
     render::shadows::{get_cascade_index, world_to_directional_light_local},
@@ -108,7 +109,8 @@ fn shine(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     var air: Air;
     air.sun = (*sun).direction_to_light.xyz;
     air.glow = (*sun).color.rgb * (0.0795775 * beams.thick * view.exposure);
-    return vec4(sunlit(air, way) * sum, 1.0);
+    // Clouds are far larger than what this reaches.
+    return vec4(sunlit(air, way) * sum * cloud_shade(0u, view.world_position + way * (0.4 * end)), 1.0);
 }
 
 /// Of the dots around, those count that are as far away as this one.
