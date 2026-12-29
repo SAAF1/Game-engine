@@ -78,3 +78,5 @@ Touches: `crates/eng-bevy/src/water/`, `crates/eng-bevy/src/smoke/`
 **Keep to this:** plain inputs and one form of each, so that the drawing can be swapped without touching what uses it.
 
 **Known weak spots to start from:** white clumps and a dry strip beside the hatch in the water aboard, painted foam, too many glints in calm light; smoke lit from the front by a low sun looks like cotton, and it leaves no shadow or reflection on sea and ship.
+
+**Two small things to try first,** from a look at [Intertidal](https://github.com/jeantimex/intertidal) (2026-12-29, not tried yet, and no code of theirs is needed). Darker hollows in all foam, the way breaking crests have them (`heap` in `water.wesl`), against foam that looks painted. A cap on how bright the sun's sparkle gets on the open sea, as the water aboard has. The four tweaks of pull request 144 aren't worth doing: lace, streaks and tilted foam are there already, and surface tension can't be seen.

@@ -70,8 +70,12 @@ fn room_light(
     let ahead = (turned * front) * space.xyz;
     let toward = (turned * N) * space.xyz;
 
-    let box = clamp((unit * space.xyz + ahead * space.w) / labels.w, vec3(0.0), labels.xyz - 1.0);
+    let box = clamp((unit * space.xyz + ahead * space.w) / labels.w, vec3(0.0), labels.xyz - 0.001);
     let belongs = dot_of(which, vec3<i32>(box) + vec3(0, 0, 1));
+    // Three digits of 15: how fast the share changes along x, y and z.
+    let digits = belongs.w + 1687.0;
+    let slope = (vec3(digits % 15.0, floor(digits / 15.0) % 15.0, floor(digits / 225.0)) - 7.0) * (0.25 / 7.0);
+    let share = saturate(belongs.z + dot(slope, fract(box) - 0.5));
 
     // Half a dot from the edges of each block, or the next block would shine in.
     let place = clamp(unit, vec3(0.0), vec3(1.0)) * (points.xyz - 1.0) + 0.5;
@@ -86,12 +90,12 @@ fn room_light(
     var light = between(which, vec3(across.x, up, a)) * squares.x
         + between(which, vec3(across.y, up, a)) * squares.y
         + between(which, vec3(across.z, up, a)) * squares.z;
-    if (belongs.z > 0.0) {
+    if (belongs.x != belongs.y && share > 0.0) {
         let b = (first + belongs.y * points.z) * dots.z;
         let other = between(which, vec3(across.x, up, b)) * squares.x
             + between(which, vec3(across.y, up, b)) * squares.y
             + between(which, vec3(across.z, up, b)) * squares.z;
-        light = mix(light, other, belongs.z);
+        light = mix(light, other, share);
     }
     return vec4(light * found.intensity, 1.0) * found.weight;
 }

@@ -7,6 +7,8 @@ use glam::{IVec3, UVec3, Vec3};
 const NECK: f32 = 0.7;
 /// Smaller rooms than this many boxes belong to whatever they touch: corners behind furniture, gaps in walls.
 const TINY: usize = 60;
+/// Metres. Nothing narrower than that lets a room run on into the next.
+const CRACK: f32 = 0.02;
 
 /// Boxes that fill a space. The first corner is at `low`.
 #[derive(Clone, Copy, Debug)]
@@ -71,7 +73,11 @@ impl Rooms {
                 }
             }
             let solid = bvh.inside(middle);
-            let shut = [Vec3::X, Vec3::Y, Vec3::Z].map(|way| bvh.blocked(middle, way, boxes.size));
+            // Three side by side, or one that goes right through the crack between a door and its frame finds nothing.
+            let shut = [Vec3::X, Vec3::Y, Vec3::Z].map(|way| {
+                let aside = (Vec3::ONE - way) * CRACK;
+                [Vec3::ZERO, aside, -aside].into_iter().any(|aside| bvh.blocked(middle + aside, way, boxes.size))
+            });
             (solid, shut)
         });
         let (solid, shut): (Vec<bool>, Vec<[bool; 3]>) = known.into_iter().unzip();
@@ -225,35 +231,101 @@ impl Rooms {
         }
     }
 
-    /// Which rooms each box belongs to. The share goes evenly from one room to the other across an open doorway, over
-    /// `reach` boxes on each side. A shut door mixes nothing.
+    /// Which rooms each box belongs to. The share goes evenly from one room to the other straight through an open doorway,
+    /// over `reach` boxes on each side. The walls beside it stay with their own room. A shut door mixes nothing.
     pub fn mixed(&self, reach: usize) -> Vec<Belongs> {
-        let whole = |room: u16| Belongs { a: room, b: room, share: 0.0 };
-        let mut mixed: Vec<Belongs> = self.room.iter().map(|room| whole(*room)).collect();
-        let mut done = vec![false; self.room.len()];
-        let mut edge = Vec::new();
+        let mut mixed: Vec<Belongs> = self.room.iter().map(|room| Belongs::to(*room)).collect();
+        // How far each is from the doorway, to keep the nearest.
+        let mut far = vec![usize::MAX; self.room.len()];
         for i in (0..self.room.len()).filter(|i| self.room[*i] != NONE) {
-            let across = (0..6).filter_map(|way| self.next(i, way)).map(|other| self.room[other]);
-            if let Some(other) = across.filter(|room| *room != self.room[i] && *room != NONE).min() {
-                edge.push((i, other));
-            }
-        }
-        // One box further than it takes, so that a filter between the last two finds the same rooms in both.
-        for step in 0..=reach {
-            let other_share = (0.5 * (1.0 - (step as f32 + 0.5) / reach as f32)).max(0.0);
-            let mut next = Vec::new();
-            for (i, other) in edge {
-                if std::mem::replace(&mut done[i], true) {
+            let own = self.room[i];
+            for way in 0..6 {
+                let Some(other) = self.next(i, way).map(|next| self.room[next]) else { continue };
+                if other == own || other == NONE {
                     continue;
                 }
-                let own = self.room[i];
-                let share = if own < other { other_share } else { 1.0 - other_share };
-                mixed[i] = Belongs { a: own.min(other), b: own.max(other), share };
-                let near = (0..6).filter_map(|way| self.next(i, way));
-                next.extend(near.filter(|j| self.room[*j] == own && !done[*j]).map(|j| (j, other)));
+                let mut at = i;
+                for step in 0..reach {
+                    if far[at] > step {
+                        far[at] = step;
+                        let share = 0.5 * (1.0 - (step as f32 + 0.5) / reach as f32);
+                        let share = if own < other { share } else { 1.0 - share };
+                        mixed[at] = Belongs { a: own.min(other), b: own.max(other), share, slope: Vec3::ZERO };
+                    }
+                    match self.next(at, (way + 3) % 6) {
+                        Some(next) if self.room[next] == own => at = next,
+                        _ => break,
+                    }
+                }
             }
-            edge = next;
         }
         mixed
+    }
+
+    /// The same for a finer box, evenly between the boxes of `mixed` that are in the same air as `own`.
+    pub fn finer(&self, mixed: &[Belongs], own: usize, middle: Vec3, size: f32) -> Belongs {
+        let place = (middle - self.boxes.low) / self.boxes.size - 0.5;
+        let corner = place.floor();
+        let step = |n: usize| IVec3::new(n as i32 & 1, n as i32 >> 1 & 1, n as i32 >> 2);
+        let eight: [Option<usize>; 8] = std::array::from_fn(|n| self.boxes.index(corner.as_ivec3() + step(n)));
+        let Some(first) = eight.iter().position(|i| *i == Some(own)) else { return mixed[own] };
+        let mut open = [false; 8];
+        open[first] = true;
+        // No two are more than three steps apart.
+        for _ in 0..3 {
+            for n in 0..8 {
+                for axis in 0..3 {
+                    let (Some(i), other) = (eight[n], n ^ 1 << axis) else { continue };
+                    let way = if n >> axis & 1 == 0 { axis } else { axis + 3 };
+                    open[n] |= open[other] && self.next(i, way).is_some();
+                }
+            }
+        }
+        let near = || (0..8).filter(|n| open[*n]).filter_map(|n| Some((n, mixed[eight[n]?])));
+        let (low, high) = (mixed[own].a, mixed[own].b);
+        let pair = std::iter::once(mixed[own])
+            .chain(near().map(|(_, near)| near))
+            .find(|near| near.a != near.b && [near.a, near.b].contains(&low) && [near.a, near.b].contains(&high));
+        let Some(Belongs { a, b, .. }) = pair else { return mixed[own] };
+        let shares: Vec<(Vec3, f32)> = near()
+            .filter_map(|(n, near)| {
+                let share = match (near.a, near.b) {
+                    known if known == (a, b) => near.share,
+                    known if known == (a, a) => 0.0,
+                    known if known == (b, b) => 1.0,
+                    _ => return None,
+                };
+                Some((step(n).as_vec3(), share))
+            })
+            .collect();
+        let at = |place: Vec3| {
+            let part = (place - corner).clamp(Vec3::ZERO, Vec3::ONE);
+            let (mut sum, mut all) = (0.0, 0.0);
+            for (step, share) in &shares {
+                let weight = (1.0 - (step - part).abs()).element_product();
+                (sum, all) = (sum + weight * share, all + weight);
+            }
+            (all > 1e-3).then(|| sum / all)
+        };
+        let Some(share) = at(place) else { return mixed[own] };
+        let half = 0.5 * size / self.boxes.size;
+        let slope = [Vec3::X, Vec3::Y, Vec3::Z].map(|way| {
+            let (Some(before), Some(after)) = (at(place - way * half), at(place + way * half)) else { return 0.0 };
+            after - before
+        });
+        Belongs { a, b, share, slope: slope.into() }
+    }
+
+    /// Boxes with a mixed one next to them, or that are mixed. Nothing else needs [`Self::finer`].
+    pub fn near_mixed(&self, mixed: &[Belongs]) -> Vec<bool> {
+        let mut near = vec![false; mixed.len()];
+        for i in (0..mixed.len()).filter(|i| mixed[*i].a != mixed[*i].b) {
+            let place = self.boxes.place(i);
+            for n in 0..27 {
+                let step = IVec3::new(n % 3 - 1, n / 3 % 3 - 1, n / 9 - 1);
+                self.boxes.index(place + step).into_iter().for_each(|i| near[i] = true);
+            }
+        }
+        near
     }
 }

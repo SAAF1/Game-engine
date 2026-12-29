@@ -769,3 +769,25 @@ fn a_sledge_on_land_steers_and_stops() {
     let moved = sim.frame().objects[1].value.position.distance(after);
     assert!(moved < 0.01, "still {moved} m in a step");
 }
+
+/// A door on its hinge ends where it was told to, and what vanishes is gone from the world and says so.
+#[test]
+fn things_turn_and_vanish_when_told_to() {
+    let mut sim = Sim::load(&scenario("doors.scenario.ron")).unwrap();
+    let pose = |sim: &Sim, name: &str| sim.frame().objects.iter().find(|o| o.name == name).unwrap().value;
+    let mut half = None;
+    for _ in 0..4 * 60 {
+        sim.step().unwrap();
+        if half.is_none() && sim.frame().time >= 1.5 {
+            half = Some(pose(&sim, "door"));
+        }
+    }
+    let angle = |pose: Pose| pose.rotation.to_axis_angle().1.to_degrees();
+    assert!((30.0..60.0).contains(&angle(half.unwrap())), "{half:?}");
+    // The hinge is at the door's left edge, half a metre from its middle.
+    let open = pose(&sim, "door");
+    assert!((angle(open) - 90.0).abs() < 0.1 && open.position.distance(DVec3::new(-0.5, 1.0, -0.5)) < 0.01, "{open:?}");
+    assert_eq!(sim.frame().gone, ["shelf"]);
+    // What stood on the shelf fell to the ground.
+    assert!(pose(&sim, "ball").position.y < 0.3, "{:?}", pose(&sim, "ball"));
+}

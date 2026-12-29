@@ -52,7 +52,19 @@ pub struct Belongs {
     pub a: u16,
     pub b: u16,
     pub share: f32,
+    /// How much the share changes from one side of the box to the other, along x, y and z.
+    pub slope: Vec3,
 }
+
+impl Belongs {
+    pub fn to(room: u16) -> Self {
+        Self { a: room, b: room, share: 0.0, slope: Vec3::ZERO }
+    }
+}
+
+/// The steepest [`Belongs::slope`] that is kept, and how many steps up to it.
+const STEEPEST: f32 = 0.25;
+const STEPS: f32 = 7.0;
 
 #[derive(Clone, Debug)]
 pub struct Lit {
@@ -78,14 +90,17 @@ impl Lit {
 
     /// Reads as the shader does. `at` is on the surface.
     pub fn at(&self, at: Vec3, normal: Vec3) -> Vec3 {
-        let Belongs { a, b, share } = self.belongs(at + normal * OFF);
+        let Belongs { a, b, share, .. } = self.belongs(at + normal * OFF);
         let first = self.room(a as usize, at, normal);
         if a == b { first } else { first.lerp(self.room(b as usize, at, normal), share) }
     }
 
     pub fn belongs(&self, at: Vec3) -> Belongs {
-        let cell = ((at - self.low) / self.fine).floor().max(Vec3::ZERO).as_uvec3().min(self.labels - 1);
-        self.belongs[((cell.z * self.labels.y + cell.y) * self.labels.x + cell.x) as usize]
+        let place = ((at - self.low) / self.fine).clamp(Vec3::ZERO, self.labels.as_vec3() - 1e-3);
+        let cell = place.as_uvec3();
+        let found = self.belongs[((cell.z * self.labels.y + cell.y) * self.labels.x + cell.x) as usize];
+        let share = found.share + found.slope.dot(place.fract() - 0.5);
+        Belongs { share: share.clamp(0.0, 1.0), ..found }
     }
 
     fn room(&self, room: usize, at: Vec3, normal: Vec3) -> Vec3 {
@@ -165,8 +180,13 @@ impl Solver {
         let points = (size / spacing).ceil().as_uvec3() + 1;
         let labels = Boxes::new(low, high, fine);
         self.says = who_says(&bvh, &rooms, labels, changed.map(|changed| (std::mem::take(&mut self.says), changed)));
-        let mixed = rooms.mixed(4);
-        let nowhere = Belongs { a: 0, b: 0, share: 0.0 };
+        let mixed = rooms.mixed(3);
+        let near_mixed = rooms.near_mixed(&mixed);
+        let belongs = all(labels.len(), |i| match self.says[i].map(|says| says as usize) {
+            Some(own) if near_mixed[own] => rooms.finer(&mixed, own, labels.middle(i), fine),
+            Some(own) => mixed[own],
+            None => Belongs::to(0),
+        });
         let mut lit = Lit {
             low,
             spacing: size / (points - 1).as_vec3(),
@@ -174,7 +194,7 @@ impl Solver {
             rooms: rooms.count.max(1),
             fine: Vec3::splat(fine),
             labels: labels.count,
-            belongs: self.says.iter().map(|says| says.map_or(nowhere, |i| mixed[i as usize])).collect(),
+            belongs,
             faces: Vec::new(),
         };
         let places = place_points(&bvh, &rooms, &lit);
@@ -384,7 +404,7 @@ pub fn exact(asked: &Asked, at: Vec3, normal: Vec3, paths: usize) -> Vec3 {
 impl Lit {
     /// What a white matte ball at `at` glows with on average, anywhere in the air.
     pub fn around(&self, at: Vec3) -> Vec3 {
-        let Belongs { a, b, share } = self.belongs(at);
+        let Belongs { a, b, share, .. } = self.belongs(at);
         let mean = |room: u16| FACES.iter().map(|way| self.room(room as usize, at, *way)).sum::<Vec3>() / 6.0;
         mean(a).lerp(mean(b), share)
     }
@@ -392,7 +412,7 @@ impl Lit {
     /// For a graphics card: a picture in depth of four numbers a dot, `(size, dots)`. The shader in `eng-bevy` reads it.
     ///
     /// The first dots of layer 0 hold `(points, rooms)`, `(fine boxes, size of one)` and `(size of the space, OFF)`. Then come
-    /// the fine boxes `(a, b, share, 0)`, and then the points, room after room, with the six faces side by side.
+    /// the fine boxes `(a, b, share, slope)`, the slope as one number with three digits of 15, and then the points, room after room, with the six faces side by side.
     pub fn packed(&self) -> (UVec3, Vec<Vec4>) {
         let (points, labels) = (self.points, self.labels);
         let size = UVec3::new(
@@ -405,10 +425,13 @@ impl Lit {
         dots[at(0, 0, 0)] = points.as_vec3().extend(self.rooms as f32);
         dots[at(1, 0, 0)] = labels.as_vec3().extend(self.fine.x);
         dots[at(2, 0, 0)] = (self.spacing * (points - 1).as_vec3()).extend(OFF);
-        for (i, Belongs { a, b, share }) in self.belongs.iter().enumerate() {
+        for (i, Belongs { a, b, share, slope }) in self.belongs.iter().enumerate() {
             let i = i as u32;
             let (x, y, z) = (i % labels.x, i / labels.x % labels.y, i / labels.x / labels.y);
-            dots[at(x, y, 1 + z)] = Vec4::new(*a as f32, *b as f32, *share, 0.0);
+            // Small enough for a number of 16 bits to hold exactly, from -1687 to 1687.
+            let slope = (*slope * (STEPS / STEEPEST)).round().clamp(Vec3::splat(-STEPS), Vec3::splat(STEPS));
+            let slope = slope.dot(Vec3::new(1.0, 15.0, 225.0));
+            dots[at(x, y, 1 + z)] = Vec4::new(*a as f32, *b as f32, *share, slope);
         }
         for (i, faces) in self.faces.iter().enumerate() {
             let i = i as u32;

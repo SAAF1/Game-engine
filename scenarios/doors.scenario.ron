@@ -1,0 +1,27 @@
+#![enable(implicit_some)]
+// A door turns on its hinge, and a shelf vanishes under a ball. For `crates/eng-sim/tests/runner.rs`.
+(
+    seed: 1,
+    duration: 4.0,
+    objects: [
+        (name: "ground", body: (kind: Static, layer: World, shape: Box(half: (10.0, 0.5, 10.0)), mass: 0.0,
+            pose: (position: (0.0, -0.5, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
+            center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false)),
+        (name: "door", body: (kind: Kinematic, layer: World, shape: Box(half: (0.5, 1.0, 0.02)), mass: 100.0,
+            pose: (position: (0.0, 1.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
+            center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false)),
+        (name: "shelf", body: (kind: Kinematic, layer: World, shape: Box(half: (0.5, 0.05, 0.5)), mass: 100.0,
+            pose: (position: (3.0, 1.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
+            center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false)),
+        (name: "ball", body: (kind: Dynamic, layer: World, shape: Sphere(radius: 0.2), mass: 5.0,
+            pose: (position: (3.0, 1.25, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)),
+            center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false)),
+    ],
+    characters: [],
+    events: [
+        Turn(at: 1.0, objects: ["door"], about: (-0.5, 0.0, 0.0), axis: (0.0, 1.0, 0.0), degrees: 90.0, takes: 1.0),
+        Vanish(at: 1.0, object: "shelf"),
+    ],
+    cameras: [],
+    shots: [],
+)

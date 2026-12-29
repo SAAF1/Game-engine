@@ -10,3 +10,5 @@ Light that isn't straight from the sun or a lamp, inside things that shut it out
 | 3 | `lit.rs` | Rays from each point find sky, or a surface that glows with sunlight and with its own room's light. A few rounds of that are the bounces |
 
 `Lit::at` reads the light at a spot, the same way the shader in `eng-bevy` does. `exact` is the slow answer to compare with.
+
+For things that change, keep a `Solver`: it remembers the rays, and after a door, a wall or a lamp only what the change reaches is done again. Tell it with a box around what moved. The house as a whole may turn and travel: work in its own space, and turn the sky the other way.

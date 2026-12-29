@@ -328,7 +328,7 @@ pub enum Event {
         /// Seconds.
         takes: f64,
     },
-    /// From now on the object isn't there. Nothing brings it back.
+    /// From now on the object isn't there. Nothing brings it back, and nothing it was to launch or be aimed at with happens.
     Vanish {
         at: f64,
         object: String,

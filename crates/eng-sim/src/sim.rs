@@ -283,6 +283,11 @@ impl<P: PhysicsApi> Runner<P> {
         &self.flights
     }
 
+    /// Whether this object, counted in scenario order, has vanished. Physics knows nothing of it then.
+    pub fn is_gone(&self, object: usize) -> bool {
+        self.gone[object]
+    }
+
     /// Physics ids, in scenario order.
     pub fn bodies(&self) -> &[BodyId] {
         &self.bodies
@@ -357,6 +362,9 @@ impl<P: PhysicsApi> Runner<P> {
             Event::Launch { at, from, offset, speed, radius, mass, .. }
             | Event::LaunchAt { at, from, offset, speed, radius, mass, .. } => {
                 let source = self.object(from).ok_or(PhysicsError::NotFound)?;
+                if self.gone[source] {
+                    return Ok(());
+                }
                 let state = self.physics.body(self.bodies[source])?;
                 let start = state.pose.point_to_world(*offset);
                 let carried = state.motion.at(start, state.center_of_mass);
@@ -364,6 +372,9 @@ impl<P: PhysicsApi> Runner<P> {
                     Event::Launch { direction, .. } => state.pose.rotation * direction.normalize(),
                     Event::LaunchAt { target: name, point, .. } => {
                         let target = self.object(name).ok_or(PhysicsError::NotFound)?;
+                        if self.gone[target] {
+                            return Ok(());
+                        }
                         let target = self.physics.body(self.bodies[target])?;
                         let point = target.pose.point_to_world(*point);
                         let moving = target.motion.at(point, target.center_of_mass) - carried;
@@ -411,7 +422,11 @@ impl<P: PhysicsApi> Runner<P> {
                 });
             }
             Event::Smoke { from, offset, direction, smoke, .. } => {
-                let state = self.physics.body(self.bodies[self.object(from).ok_or(PhysicsError::NotFound)?])?;
+                let source = self.object(from).ok_or(PhysicsError::NotFound)?;
+                if self.gone[source] {
+                    return Ok(());
+                }
+                let state = self.physics.body(self.bodies[source])?;
                 let place = state.pose.point_to_world(*offset);
                 self.frame.blown.push(Blown {
                     time: self.time(),
