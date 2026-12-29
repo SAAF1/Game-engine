@@ -1,8 +1,7 @@
-job 101-closed-walls
-commit 8cb6b330a5efcfa217dc3e6a5eaa4e98a17d433c
-note One build, five parts. New: the light of a cannon flash no longer comes through walls (the owner saw that on this very screen), a broad line of light where wall and ceiling meet is gone (a hairline is left, being worked on), spray stops at the hull, lamps take turns to redraw their shadows, soft contact shadows cost less. A window that can't be seen now gives up after 60 s, not 300. Part 1 is the hold with one thing at a time left out, which job 100 couldn't measure. Part 2 the deck at night with lamps. Parts 3 and 4 are windows: the hold, and the ship from outside. Part 5 takes the longest: loose water in a storm, for its whole cost. The pictures "hold-guns" are the hold while the guns fire: please say whether any light gets in other than through the hatch.
+job 102-tight-walls
+commit 99feb8415f99676a78820ef9155262cb951a37bb
+note One build, four parts. New: smoke and fog stop at walls (the owner saw them come through on this very screen), smoke in a room takes the room's light, lamps' shadows are only looked up where their light can arrive, dust isn't searched for behind walls, floors and inner walls cast shadows by lamplight. Part 1 is the hold with one thing at a time left out, part 2 the deck at night with lamps. In both, "without light for rooms" now leaves the eye, the lamps and the dust as they are, and "lamps' shadows half as fine" is new. During the lines that leave something out the picture looks wrong on purpose. Parts 3 and 4 are windows: the hold, and the ship from outside. The pictures "hold-smoke" are the hold while the guns smoke: please say whether any smoke, fog or light gets in other than through the hatch.
 scenarios/air.scenario.ron --camera below --from 8 --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test air
 scenarios/air.scenario.ron --camera deck --light night --from 8 --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test air
 scenarios/air.scenario.ron --camera below --quality medium --mirror --size 2560x1440 --seconds 25 --pace
 scenarios/air.scenario.ron --camera beside --quality medium --mirror --size 2560x1440 --seconds 25 --pace
-scenarios/storm_loose.scenario.ron --from 66 --quality medium --mirror --size 2560x1440 --minutes 9 --mac-test i
