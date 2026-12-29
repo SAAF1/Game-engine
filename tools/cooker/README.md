@@ -113,3 +113,5 @@ cargo run -p cooker-load-check -- draw x.model.ron --eye 1,1.5,-3 --at 0,1,0 --l
 - `make-ship.mjs`: a 30 m brig with gun ports, two decks, a hatch and a ladder.
 
 The cooked results are in `assets/cooked/`. After changing a generator or the cooker, run `npm run commit-assets` here; a test fails if you forget.
+
+**Future cooker QA ideas to check before extending validation/LODs:** [`docs/references/asset-qa-and-weathering.md`](../../docs/references/asset-qa-and-weathering.md) (automated `flipped_faces`/`inward_shell`/`floating_part` checks, screen-space LOD pixel-error budgets, and 4-channel baked weathering masks).

@@ -10,4 +10,4 @@ Scanned materials that vary, wear, gather dirt and get wet. The scans and their 
 - **Marks are placed in metres on the model**, so they don't slide, repeat or follow the scan's edges.
 - **`Wetness`** is one number for the whole scene: 0 dry, 1 streaming. `cargo xtask shot … --wet 0.8`.
 
-Not done: wetness for single places (spray at the bow), and moving water drops.
+Not done: wetness for single places (spray at the bow), and moving water drops. For evolving `uv2.y` grime/wear into a shared-material-safe 4-channel baked weathering mask (`R=contact, G=crevice, B=edge_wear, A=drip`), see [`docs/references/asset-qa-and-weathering.md`](../../../../docs/references/asset-qa-and-weathering.md).

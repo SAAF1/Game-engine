@@ -77,3 +77,4 @@ Each part of a man carries only the shapes that move it, to save memory. Set a s
 - `python -m man.check <built>` measures light left in the skin colour, and how far cloth and skin stretch, and skin comes through cloth, in five plain test poses. With `--clips <file>` it measures a game's movements too.
 - `python -m man.preview <built> <out.png>` is a quick look in Cycles. `--pose arms_up` shows a test pose. Judge him in Bevy, with `portrait`.
 - The same recipe gives the same bytes on the same kind of machine.
+- **Future pre-review geometry QA ideas** (`flipped_faces`, `inward_shell`, exact BVH `floating_part` detection): [`docs/references/asset-qa-and-weathering.md`](../../docs/references/asset-qa-and-weathering.md).
