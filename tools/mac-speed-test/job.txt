@@ -1,9 +1,8 @@
-job 99-air-again
-commit 22922753faf857a1d96129c97855bc90e8a15a40
-note One build, six parts. Please leave the screen on and the test's window in front: part 1 of job 98 ended because its window was never shown. Part 1 is that one again, the hold with one thing at a time left out. Part 2 is the deck again, now that faint lamps cost nothing and each dot asks once for its room and its clouds. Part 3 is the deck at night, where the lamps do count. Parts 4 and 5 are windows with their stutters: the hold and the ship from outside. Part 6 is a whole day in sixteen seconds, to see whether the changing sky stutters.
-scenarios/air.scenario.ron --camera below --from 8 --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test air
-scenarios/air.scenario.ron --camera deck --from 8 --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test air
-scenarios/air.scenario.ron --camera deck --light night --from 8 --quality medium --mirror --size 2560x1440 --minutes 4 --mac-test air
+job 100-quick-rooms
+commit 4d0cf1c5260aada093ff584bd0dfe45c9f780fbe
+note One build, five parts. Job 99 showed that the light for rooms slowed down everything the card does, also what doesn't use it, because it was worked out again all the time on half of the processors. That now takes a small part of the work. Part 1 is the hold with one thing at a time left out, part 2 the same on deck. Parts 3 and 4 are windows with their stutters: the hold, and the ship from outside. Part 5 is the little house whose door opens, to see that its light still follows at once. The log says how long the light takes, every hundred times. Thank you for the notes on job 98: the splashes through the ceiling were fixed in job 99's commit already, and the golden rain in the dark is fixed in this one. The flames at the end of the hold I am looking into.
+scenarios/air.scenario.ron --camera below --from 8 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test air
+scenarios/air.scenario.ron --camera deck --from 8 --quality medium --mirror --size 2560x1440 --minutes 3 --mac-test air
 scenarios/air.scenario.ron --camera below --quality medium --mirror --size 2560x1440 --seconds 25 --pace
 scenarios/air.scenario.ron --camera beside --quality medium --mirror --size 2560x1440 --seconds 25 --pace
-scenarios/sea_day.scenario.ron --camera west --quality medium --mirror --size 2560x1440 --seconds 16 --pace
+scenarios/dark_room.scenario.ron --camera lit --quality medium --mirror --size 2560x1440 --seconds 16 --pace
