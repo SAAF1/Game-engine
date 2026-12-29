@@ -12,3 +12,5 @@ One short spec per milestone, written before its code: scope, gates and open que
 | [`SPEC-M2-one-breathtaking-scene.md`](./SPEC-M2-one-breathtaking-scene.md) | Accepted, part 1 under way |
 | [`SPEC-M3-any-game.md`](./SPEC-M3-any-game.md) | Accepted |
 | [`OUTLINE-M4-M6.md`](./OUTLINE-M4-M6.md) | Proposed outlines |
+
+**Character, hand-grip, motion & organic-asset references:** [`../references/characters-and-motion.md`](../references/characters-and-motion.md) (`Handcraft` MIT rope/climbing/carrying hand clips, `Kimodo`, `Mesh2Motion` CC0, `GNM`/`gnm-v4-lite`, `Nobody` close-up eye/skin WGSL tricks, and Sculpt→Retopo/Bake→Pose-QA workflow).
