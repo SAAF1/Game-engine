@@ -2094,3 +2094,11 @@ Card / frame ms, positive = cheaper without it (job 99):
 | all of these | 22.74 / 21.47 | 17.68 / 14.99 |
 Light for rooms is still nearly half of the hold's picture: "ships, things, sea and sky" 24.00 with, 9.79 without. Lamps: "choosing what to draw, shadows" 6.03 with, 1.67 without (7.17 / 1.53 in job 99).
 The light follows: 0.040 to 0.070 s each of the last 100 times.
+
+hold-guns (19f80822): 120 pictures, exit code 0. Your question: does any light get in other than through the hatch? What the Mac's agent sees in stills and measured on the right wall, not the owner's opinion. Picture: frames 14 and 60, the right half, made brighter (gamma 1.5).
+- No flash: the color of the right wall, taken in every 3rd picture, never jumps. So the guns' flashes don't seem to come through.
+- But the right wall is orange from the first picture on (4.5 s) until about 5.7 s, steady at 25/12/5 of 255, then fades to 8/7/7 by 6.25 s and stays there. By the scenario the first gun fires at 5.0 s, so it is there before. The side of the hatch glows orange too. Where from, I don't know: a lamp, or light the rooms were given at the start?
+- In the same pictures small yellow dots sit along the seam of ceiling and right wall. They look like the rain's splashes from before, only fewer. They are gone when the orange is gone.
+- The hairline of light where wall and ceiling meet is there the whole time, brightest in one piece on the right.
+- The splashes over the whole ceiling and the golden streaks are gone. White streaks of rain below the hatch fly far into the hold, almost level.
+- The wet, hard-edged streaks on the floor are still there.
