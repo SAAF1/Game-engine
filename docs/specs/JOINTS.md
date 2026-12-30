@@ -1,6 +1,6 @@
 # Joints: the design before the code
 
-- **Status:** Third version, 2026-12-30, after a critic tried to break it and [Gemini reviewed it](#what-the-gemini-review-changed). Step 2 of [the build plan](./BREAKING-PLAN.md#2-joints). Building starts once step 1 is in `main`.
+- **Status:** Third version, 2026-12-30, after a critic tried to break it and [Gemini reviewed it](#what-the-gemini-review-changed). Step 2 of [the build plan](./BREAKING-PLAN.md#2-joints). Part 1 is built, see [what building it changed](#what-building-it-changed).
 - **Approved by `@saaf1`, 2026-12-30:** a third change to `vendor/oxijolt`, described in [part 9](#9-the-change-to-oxijolt). [ADR-012](../decisions/ADR-012-carry-a-patched-oxijolt.md) is brought up to date together with it.
 - **What it rests on:** the code of [things come and go](./COME-AND-GO.md) at `c3053600`, the source of `oxijolt` and Jolt 5.7, the joint ideas (M351 and on) on the branch `claude/world-systems-500-review`, and [measurements](#measured) with a throwaway copy of `eng-physics`. **"Tried" means tried there.** Nothing in `eng-sim` was.
 
@@ -250,6 +250,12 @@ Land first, then sea. Each is a pull request of its own.
 - Sliding bolts, wheels with springs, joints that wear out or creak (M357, M376).
 - Ropes that are hauled in, go round corners or lie on the ground.
 - Things joined to land itself: name an object that stands there.
+
+## What building it changed
+**Part 1:**
+- The patch has one thing more: whether a body could take a new shape once its joints are off. `oxijolt` only says "a joint uses it". Taking them off first to ask would break the rule that what is refused changes nothing.
+- `eng-physics` still loads saves of version 2, which only lack the joints. So nobody loses a save.
+- The budget for sleeping joints is what they add. 2,000 crates that sleep on the ground cost about 0.2 ms by themselves, with or without joints.
 
 ## What the Gemini review changed
 [The review](https://github.com/SAAF1/Game-engine/blob/docs/joints-review/docs/research/joints-review-gemini.md) said: build it after changes. Nine findings.

@@ -132,11 +132,20 @@ fn known_parts(
     let (half, middle) = if all.0 < near.0 { all } else { near };
     let half = half.min(oxijolt::limits::MAX_SHAPE_EXTENT.into());
     let near = oxijolt::Shape::new_box(vec_in(DVec3::splat(half))).map_err(invalid)?;
-    let query = CollideShape::new(&near, point_in(middle), oxijolt::Quat::IDENTITY).collide_with_back_faces(true);
     let only = |found: oxijolt::BodyId| found == id;
-    let found = world.collide_shape(&query, &QueryFilter::new().body_filter(&only)).map_err(invalid)?;
-    let found: HashSet<u32> = found.iter().map(|hit| hit.sub_shape_id.to_raw()).collect();
-    Ok(wanted.iter().all(|part| found.contains(part)))
+    let mut missing = wanted.clone();
+    // Jolt overlooks a part whose middle is just that of the box, so look again from a little beside it.
+    for aside in [DVec3::ZERO, DVec3::new(0.1, 0.2, 0.3)] {
+        let query = CollideShape::new(&near, point_in(middle + aside), oxijolt::Quat::IDENTITY);
+        let query = query.collide_with_back_faces(true);
+        let found = world.collide_shape(&query, &QueryFilter::new().body_filter(&only)).map_err(invalid)?;
+        let found: HashSet<u32> = found.iter().map(|hit| hit.sub_shape_id.to_raw()).collect();
+        missing.retain(|part| !found.contains(part));
+        if missing.is_empty() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Two bodies that touched in the last step, and which parts of them.
