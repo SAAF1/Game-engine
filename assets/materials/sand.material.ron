@@ -1,0 +1,9 @@
+// Dry sand, deep inside. It holds nothing at rest.
+(
+    density: 1600,
+    strength: (along: 4.3, across: 4.3),
+    toughness: (along: 0, across: 0),
+    stiffness: 0.05,
+    fails: Tears,
+    inside: (color: (0.76, 0.66, 0.48), roughness: 1.0),
+)

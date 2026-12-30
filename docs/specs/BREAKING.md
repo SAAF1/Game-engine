@@ -17,6 +17,13 @@ A thing is one solid body and a list of which piece holds which. A blow writes d
 - **Slow heavy things, such as a falling mast,** strike through the contacts that physics reports. Those must first say which piece was hit. They come after physics has stopped the mast, so when something broke, both get back the speed they had, less what the breaking cost. Otherwise a mast would halt at every rail.
 - **The order in a step** becomes: orders, balls through breakable things, physics, hits of heavy things, damage, what is loose, new bodies, removals, facts out.
 
+**Built in step a:** [`eng_sim::blows`](../../crates/eng-sim/README.md) and eight [materials](../../assets/materials), against [answers written first by someone else](../research/breaking/expected-blows.md). What that showed:
+- Bare strength can't give all depths: a ball meets about 1 times the strength of oak, half that of stone, 4 times that of steel. So each *kind of failing* has a few numbers, and no material has one.
+- The first design has a ball stuck at 45 to 60 cm of oak also at 380 m/s. The trials of 1834 say 1.1 m, and those count.
+- A blade of 8 cm can't cut a plank of 20 cm in ten blows at one place. Tested on a stick of 8 by 8 cm. Step c has to let blows walk across the width, or say how much more they take.
+- Cloth never stops a ball. What a sack is filled with does, so that is a material of its own.
+- The tables of 1834 couldn't be opened. Their constants are from memory, and so are most values of the materials.
+
 ### 2. A hit that doesn't break it leaves a mark that counts
 Up to four scars a piece, and how much of its thickness is left along its length. The next blow starts at the bottom of the last one. When too little is left for what it carries, it snaps there.
 

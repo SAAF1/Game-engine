@@ -1,0 +1,9 @@
+// Wheat in a sack. Estimated: about half the weight of sand, and it crushes.
+(
+    density: 780,
+    strength: (along: 2, across: 2),
+    toughness: (along: 0, across: 0),
+    stiffness: 0.01,
+    fails: Tears,
+    inside: (color: (0.80, 0.64, 0.36), roughness: 0.9),
+)

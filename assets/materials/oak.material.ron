@@ -1,0 +1,9 @@
+// Seasoned oak. Across the grain: crushed deep, not the first yield of 7.4 MPa.
+(
+    density: 720,
+    strength: (along: 60, across: 18),
+    toughness: (along: 350, across: 12000),
+    stiffness: 11.3,
+    fails: Splits,
+    inside: (color: (0.68, 0.52, 0.34), roughness: 0.78),
+)

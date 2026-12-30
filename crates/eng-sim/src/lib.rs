@@ -1,5 +1,6 @@
 //! Runs a text scenario: ocean, physics and events. No renderer.
 
+pub mod blows;
 mod camera;
 mod facing;
 pub mod fake;

@@ -1,0 +1,9 @@
+// Scots pine. Strength across the grain from the depth of balls: 1.8 times oak. Toughness estimated.
+(
+    density: 510,
+    strength: (along: 45, across: 10),
+    toughness: (along: 250, across: 7000),
+    stiffness: 10,
+    fails: Splits,
+    inside: (color: (0.82, 0.66, 0.43), roughness: 0.75),
+)

@@ -1,0 +1,9 @@
+// Jute or canvas. The values of real cloth differ widely.
+(
+    density: 700,
+    strength: (along: 30, across: 25),
+    toughness: (along: 15000, across: 15000),
+    stiffness: 1,
+    fails: Tears,
+    inside: (color: (0.60, 0.50, 0.36), roughness: 0.95),
+)
