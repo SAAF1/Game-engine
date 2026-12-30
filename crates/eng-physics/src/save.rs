@@ -8,6 +8,7 @@ use crate::character::{Character, Footing};
 use crate::climbing::{Hold, Ladder};
 use crate::contacts::Pair;
 use crate::exact::{self, JoltState};
+use crate::joints::Settling;
 use crate::rest::Rest;
 use crate::units::*;
 use crate::world::{Body, World, merges};
@@ -56,6 +57,9 @@ struct Saved {
     /// For how many more steps they settle.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     settling: BTreeMap<JointId, u8>,
+    /// How many more steps they were over their strength than not.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    over: BTreeMap<JointId, u8>,
     /// Those made since the last step.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     fresh: BTreeSet<JointId>,
@@ -330,7 +334,7 @@ impl Saved {
         let solids = world.characters.values().map(|who| who.solid);
         let everybody: Vec<_> = world.bodies.values().map(|body| body.jolt).chain(solids).collect();
         let joints = world.joints_in_order()?;
-        let (settling, fresh) = world.settling();
+        let Settling { settling, over, fresh } = world.settling();
         Ok(Self {
             next_id: world.next,
             merge_contacts: world.merge_contacts,
@@ -345,6 +349,7 @@ impl Saved {
             joints,
             held: world.held(),
             settling,
+            over,
             fresh,
             characters: characters.collect::<Result<_, PhysicsError>>()?,
             contacts: world.contacts.list.clone(),
@@ -440,7 +445,8 @@ impl Saved {
         if !self.held.iter().all(|(id, held)| strong.contains(id) && fits(held)) {
             return Err(bad("a joint held that couldn't"));
         }
-        world.load_joints(&self.joints, &self.held, (&self.settling, self.fresh)).map_err(bad)?;
+        let settling = Settling { settling: self.settling, over: self.over, fresh: self.fresh };
+        world.load_joints(&self.joints, &self.held, settling).map_err(bad)?;
         // Making a joint wakes both its bodies.
         for body in self.bodies.iter().filter(|body| body.asleep) {
             world.jolt.body_mut(find(body.raw)?).map_err(invalid)?.deactivate().map_err(invalid)?;

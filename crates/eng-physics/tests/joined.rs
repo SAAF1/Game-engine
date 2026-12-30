@@ -423,6 +423,12 @@ fn a_file_with_wrong_joints_is_refused() {
     refused(&entry(high), &entry(high).replace(&high.0.to_string(), &gate.0.to_string()), "the same id");
     refused("grip: 0.0", "grip: -1.0", "a grip of -1");
     refused("limits: None", "limits: Some((1.0, 2.0))", "0 has to be between");
+    let more = |what: &str| format!("{what},\n    characters: [");
+    for what in ["settling: {(77): 3}", "over: {(77): 3}", "fresh: [(77)]"] {
+        refused("characters: [", &more(what), "isn't there");
+    }
+    // It has no strength.
+    refused("characters: [", &more(&format!("over: {{({}): 3}}", low.0)), "settles that doesn't");
 }
 
 #[test]
@@ -644,7 +650,7 @@ fn so_many_hang_together_and_no_more() {
     };
     let descs: Vec<_> = things.iter().map(|thing| desc(*thing)).collect();
     let ids: Vec<_> = descs[..4095].iter().map(|desc| world.add_joint(desc).unwrap()).collect();
-    assert!(world.add_joint(&descs[4095]).is_err());
+    assert!(matches!(world.add_joint(&descs[4095]), Err(PhysicsError::NoRoom)));
     // Ropes whose ends still push each other are in no group.
     world.add_joint(&JointDesc { touch: true, ..descs[4095] }).unwrap();
     world.step().unwrap();
@@ -736,5 +742,50 @@ fn a_new_shape_leaves_a_thing_where_it_is() {
         let before = world.body(hull).unwrap().pose;
         world.change_body(hull, &NewShape { shape: parts(1), mass: 40_000.0, center_of_mass: None }, &[]).unwrap();
         assert_eq!(world.body(hull).unwrap().pose, before, "hull {n}");
+    }
+}
+
+/// A row that sleeps is woken at one plank. Its one joint with a strength must not feel the others wake one by one.
+#[test]
+fn a_joint_feels_no_row_wake() {
+    for strong in 1..=6 {
+        for woken in 1..=6 {
+            let mut world = World::new();
+            let mut row = vec![world.add_body(&fixed(cuboid(0.5, 0.5, 0.5), at(0.0, 5.0, 0.0))).unwrap()];
+            let mut joints = vec![];
+            for i in 1..=6 {
+                let x = i as f64;
+                let plank = world.add_body(&loose(cuboid(0.5, 0.05, 0.1), at(x, 5.0, 0.0), 10.0)).unwrap();
+                let ends = [row[i - 1], plank];
+                let mut desc = joint_at(&world, ends, v(x - 0.5, 5.0, 0.0), DVec3::X, JointKind::Fixed);
+                desc.strength = (i == strong).then_some(Strength { pull: 1e9, bend: Some(1e9) });
+                joints.push(world.add_joint(&desc).unwrap());
+                row.push(plank);
+            }
+            run(&mut world, 600);
+            assert!(row[1..].iter().all(|plank| asleep(&world, *plank)));
+            let beyond = (7 - strong) as f64;
+            let load = beyond * 10.0 * GRAVITY * beyond / 2.0;
+            // Jolt wakes nobody for no motion at all.
+            world.set_motion(row[woken], Motion { linear: DVec3::Y * 1e-3, ..Motion::default() }).unwrap();
+            assert!(!asleep(&world, row[woken]));
+            let most = (0..30).map(|_| {
+                world.step().unwrap();
+                world.joint(joints[strong - 1]).unwrap().held.bend / load
+            });
+            let most = most.fold(0.0, f64::max);
+            println!("{strong} {woken} times {most:.2}");
+            assert!(most < 1.1, "joint {strong}, plank {woken} woken: {most:.2} times its load");
+        }
+    }
+}
+
+#[test]
+fn what_is_not_a_number_holds_nothing() {
+    let strength = Strength { pull: 10.0, bend: Some(5.0) };
+    let held = |pull, bend| Held { pull, bend, ..Held::default() };
+    assert!(strength.bears(&held(10.0, 5.0), 1.0) && strength.bears(&held(20.0, 10.0), 2.0));
+    for (pull, bend) in [(10.1, 0.0), (0.0, 5.1), (f64::NAN, 0.0), (0.0, f64::NAN), (f64::INFINITY, 0.0)] {
+        assert!(!strength.bears(&held(pull, bend), 1.0), "{pull} N, {bend} N m");
     }
 }

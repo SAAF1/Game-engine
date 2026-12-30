@@ -582,10 +582,7 @@ const WHILE_IT_SETTLES: f64 = 2.5;
 
 fn tears(JointState { desc, held, settling, .. }: &JointState) -> bool {
     let times = if *settling { WHILE_IT_SETTLES } else { 1.0 };
-    let holds =
-        |most: Strength| held.pull <= most.pull * times && most.bend.is_none_or(|most| held.bend <= most * times);
-    // What isn't a number doesn't hold.
-    desc.strength.is_some_and(|most| !holds(most))
+    desc.strength.is_some_and(|most| !most.bears(held, times))
 }
 
 /// Why physics can't hold a joint, unless the fault is in here.

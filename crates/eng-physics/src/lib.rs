@@ -265,8 +265,16 @@ pub struct JointState {
     pub open: f64,
     pub held: Held,
     /// It was made a short while ago, or one was that hangs together with it. Until the load is shared out, it may read more
-    /// than twice what it will hold in the end.
+    /// than twice what it will hold in the end. No more once it was over its strength for 90 steps more than not, however
+    /// often it or another is made again.
     pub settling: bool,
+}
+
+impl Strength {
+    /// Whether so many times this strength bears it. What isn't a number doesn't hold.
+    pub fn bears(&self, held: &Held, times: f64) -> bool {
+        held.pull <= self.pull * times && self.bend.is_none_or(|most| held.bend <= most * times)
+    }
 }
 
 /// How hard a joint with a strength held, on average over the last step in which one of its bodies was awake. 0 for a

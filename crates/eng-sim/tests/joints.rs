@@ -169,6 +169,11 @@ fn what_comes_back_out_of_reach_of_its_joint_isnt_put_inside_its_partner() {
 
 /// `count` planks of 10 kg and 1 m in a row that sticks out from a wall. Each joint bears so many times its load.
 fn row(name: &str, count: usize, times: f64) -> Sim {
+    row_with(name, count, count, times)
+}
+
+/// The same, where only the first few joints have a strength.
+fn row_with(name: &str, count: usize, strong: usize, times: f64) -> Sim {
     let mut sim = sim(name, |scene| scene.duration = 100.0);
     let mut wall = block(&sim, "plank 0", DVec3::new(0.0, 5.0, 9.0), Vec3::splat(0.5), 1.0);
     wall.body.kind = BodyKind::Static;
@@ -181,7 +186,7 @@ fn row(name: &str, count: usize, times: f64) -> Sim {
         let joint = Joint {
             at: DVec3::X * 0.5,
             kind: Tie::Fixed,
-            strength: Some(Strength { pull: 1e6, bend: Some(load * times) }),
+            strength: (i <= strong).then_some(Strength { pull: 1e6, bend: Some(load * times) }),
             ..rope(&format!("joint {i}"), &format!("plank {}", i - 1), &format!("plank {i}"))
         };
         orders.push(Event::Join { at: 0.0, joint });
@@ -222,8 +227,13 @@ fn a_row_holds_what_it_can_bear_and_no_more() {
 
 /// Shoots down at a plank, and takes steps up to the one in which it is hit.
 fn shoot(sim: &mut Sim, plank: usize, mass: f64) {
+    shoot_from(sim, plank, mass, 0.0);
+}
+
+/// The same from this much higher.
+fn shoot_from(sim: &mut Sim, plank: usize, mass: f64, higher: f64) {
     let from = "gun".to_owned();
-    let offset = DVec3::new(plank as f64 - 4.0, -0.4, 0.0);
+    let offset = DVec3::new(plank as f64 - 4.0, higher - 0.4, 0.0);
     let (at, direction) = (sim.time(), DVec3::NEG_Y);
     let ball = Event::Launch { at, from, offset, direction, speed: 8.0, radius: 0.1, mass };
     assert!(done(&order(sim, vec![ball])));
@@ -236,17 +246,20 @@ fn shoot(sim: &mut Sim, plank: usize, mass: f64) {
     assert!(hit);
 }
 
+/// A row that bears 1.2 times its load, below a gun, after so many steps.
+fn guarded(count: usize, strong: usize, wait: usize) -> Sim {
+    let mut sim = row_with("hit-row", count, strong, 1.2);
+    let mut gun = block(&sim, "gun", DVec3::new(4.0, 6.2, 9.0), Vec3::splat(0.2), 1.0);
+    gun.body.kind = BodyKind::Static;
+    let orders = vec![add(&sim, gun)];
+    assert!(done(&order(&mut sim, orders)));
+    assert_eq!(broken_in(&mut sim, wait), 0);
+    sim
+}
+
 #[test]
 fn what_lands_on_a_row_breaks_it_at_once_if_it_is_heavy() {
-    let guarded = |wait: usize| {
-        let mut sim = row("hit-row", 4, 1.2);
-        let mut gun = block(&sim, "gun", DVec3::new(4.0, 6.2, 9.0), Vec3::splat(0.2), 1.0);
-        gun.body.kind = BodyKind::Static;
-        let orders = vec![add(&sim, gun)];
-        assert!(done(&order(&mut sim, orders)));
-        assert_eq!(broken_in(&mut sim, wait), 0);
-        sim
-    };
+    let guarded = |wait| guarded(4, 4, wait);
     // Long at rest, or while its joints still settle.
     for wait in [400, 5] {
         let mut sim = guarded(wait);
@@ -259,4 +272,125 @@ fn what_lands_on_a_row_breaks_it_at_once_if_it_is_heavy() {
     let mut sim = guarded(400);
     shoot(&mut sim, 4, 40.0);
     assert_ne!(sim.frame().broken.len() + broken_in(&mut sim, 1), 0);
+}
+
+/// Something light wakes a row in any part of a step. All of it has to wake before the next part, or what is awake would
+/// hang on too few joints.
+#[test]
+fn a_touch_breaks_no_sleeping_row() {
+    // All joints with a strength, or only the first.
+    for (count, strong) in [(4, 4), (6, 6), (4, 1), (6, 1)] {
+        for moment in 0..24 {
+            let mut sim = guarded(count, strong, 400);
+            // The ball flies 13 cm in a step.
+            shoot_from(&mut sim, count, 0.01, f64::from(moment) * 0.0055);
+            let broken = sim.frame().broken.len() + broken_in(&mut sim, 30);
+            assert_eq!(broken, 0, "{count} planks, {strong} strong, touched at moment {moment}");
+        }
+    }
+}
+
+/// Makes a plank anew every so often, as if it had lost a splinter. Returns the step in which the first joint broke.
+fn remade(mut sim: Sim, plank: usize, half: Vec3, every: usize) -> Option<usize> {
+    (1..=1200).find(|step| {
+        if step % every == 0 {
+            let to = NewBody {
+                shape: Shape::Box { half },
+                mass: 10.0,
+                center_of_mass: None,
+                float: None,
+                lost_ladders: vec![],
+                lost_joints: vec![],
+                pieces: vec![],
+            };
+            let object = Whom::from(&*format!("plank {plank}"));
+            let change = vec![Event::Change { at: sim.time(), object, to: Box::new(to) }];
+            assert!(matches!(order(&mut sim, change)[..], [Answer::Changed(_)]));
+        } else {
+            sim.step().unwrap();
+        }
+        !sim.frame().broken.is_empty()
+    })
+}
+
+/// Whoever is remade over and over neither lives for ever nor breaks what is sound.
+#[test]
+fn remaking_a_plank_saves_no_weak_row_and_breaks_no_sound_one() {
+    for (count, plank) in [(4, 1), (4, 4), (6, 1), (6, 3), (6, 6)] {
+        for every in [20, 45, 60, 89] {
+            let after = |times| remade(row("remade-row", count, times), plank, Vec3::new(0.5, 0.05, 0.1), every);
+            let what = format!("{count} planks, number {plank} remade every {every} steps");
+            assert!(after(0.8).is_some_and(|step| step < 180), "{what}: a weak row broke in {:?}", after(0.8));
+            assert_eq!(after(1.2), None, "{what}: a sound row broke");
+        }
+    }
+}
+
+/// Three planks that hang below each other. Each joint bears so many times its load.
+fn hanging(times: f64) -> Sim {
+    let mut sim = sim("hanging", |scene| scene.duration = 100.0);
+    let plank = |sim: &Sim, i: usize| {
+        block(sim, &format!("plank {i}"), DVec3::new(0.0, 9.0 - i as f64, 9.0), Vec3::new(0.05, 0.5, 0.1), 10.0)
+    };
+    let mut beam = plank(&sim, 0);
+    beam.body.kind = BodyKind::Static;
+    let mut orders = vec![add(&sim, beam)];
+    for i in 1..=3 {
+        orders.push(add(&sim, plank(&sim, i)));
+        let load = (4 - i) as f64 * 10.0 * GRAVITY;
+        let joint = Joint {
+            at: DVec3::Y * -0.5,
+            kind: Tie::Fixed,
+            strength: Some(Strength { pull: load * times, bend: None }),
+            ..rope(&format!("joint {i}"), &format!("plank {}", i - 1), &format!("plank {i}"))
+        };
+        orders.push(Event::Join { at: 0.0, joint });
+    }
+    assert!(done(&order(&mut sim, orders)));
+    sim
+}
+
+#[test]
+fn remaking_the_lowest_saves_none_that_hang() {
+    for every in [60, 88] {
+        for (times, breaks) in [(0.42, true), (0.8, true), (1.2, false)] {
+            let after = remade(hanging(times), 3, Vec3::new(0.05, 0.5, 0.1), every);
+            assert_eq!(after.is_some(), breaks, "{times} times, every {every} steps: {after:?}");
+        }
+    }
+}
+
+/// An arm sticks out from a loose hull. Every second a lid is joined anew at the other end, 30 m away.
+#[test]
+fn a_lid_far_away_saves_no_weak_arm() {
+    for (times, breaks) in [(0.67, true), (1.2, false)] {
+        let mut sim = sim("arm", |scene| scene.duration = 100.0);
+        let hull = block(&sim, "hull", DVec3::new(0.0, 0.5, 9.0), Vec3::new(16.0, 0.5, 2.0), 50_000.0);
+        let lid = block(&sim, "lid", DVec3::new(14.0, 1.1, 9.0), Vec3::new(0.5, 0.1, 0.5), 10.0);
+        let orders = vec![add(&sim, hull), add(&sim, lid)];
+        assert!(done(&order(&mut sim, orders)));
+        steps(&mut sim, 60);
+        let joint = |name: &str, to: &str, at: DVec3, bend: f64| Joint {
+            at,
+            kind: Tie::Fixed,
+            strength: Some(Strength { pull: 1e6, bend: Some(bend) }),
+            ..rope(name, "hull", to)
+        };
+        let arm = block(&sim, "arm", DVec3::new(-16.5, 0.8, 9.0), Vec3::new(0.5, 0.05, 0.1), 10.0);
+        let shoulder = joint("shoulder", "arm", DVec3::new(-16.0, 0.3, 0.0), 10.0 * GRAVITY * 0.5 * times);
+        let orders = vec![add(&sim, arm), Event::Join { at: sim.time(), joint: shoulder }];
+        assert!(done(&order(&mut sim, orders)));
+        let broke = (1..1200).any(|step| {
+            if step % 60 == 0 {
+                let off = Event::Vanish { at: sim.time(), object: "hinge".into(), drop: false };
+                let on = Event::Join { at: sim.time(), joint: joint("hinge", "lid", DVec3::new(14.0, 0.5, 0.0), 1e6) };
+                let orders = if step > 60 { vec![off, on] } else { vec![on] };
+                assert!(done(&order(&mut sim, orders)));
+            } else {
+                sim.step().unwrap();
+            }
+            !sim.frame().broken.is_empty()
+        });
+        assert_eq!(broke, breaks, "{times} times: {:?}", sim.frame().broken);
+    }
 }
