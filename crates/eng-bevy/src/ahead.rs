@@ -84,7 +84,8 @@ impl<S: SimApi + Send + 'static> SimApi for Ahead<S> {
         &self.scenario
     }
     fn model(&self, name: &str) -> Option<&AssetManifest> {
-        self.models.get(name)
+        let added = || self.frame.there().iter().find(|born| born.text() == name)?.model.as_deref();
+        self.models.get(name).or_else(added)
     }
     fn sea(&self) -> Option<&SeaState> {
         self.sea.as_ref()

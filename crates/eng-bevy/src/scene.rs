@@ -2,10 +2,11 @@
 
 use crate::{
     character::Person,
-    models::{Model, SceneStatus, Slice},
+    models::{Late, Model, SceneStatus, Slice},
     shapes,
     walls::{self, Hides, Hulls},
 };
+use bevy::ecs::system::SystemParam;
 use bevy::image::{CompressedImageFormatSupport, CompressedImageFormats};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -13,14 +14,19 @@ use eng_assets::AssetManifest;
 use eng_core::{DQuat, DVec3, Pose};
 use eng_ocean::SeaState;
 use eng_physics::{Layer, Shape};
-use eng_sim::{Follow, Frame, Paint, Scenario, SimApi};
+use eng_sim::{Born, Change, Follow, Frame, Name, Object, Paint, Scenario, SimApi, Since};
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 /// What doesn't change while a scenario plays. Insert it before the app starts.
 #[derive(Resource)]
 pub struct SceneData {
     pub scenario: Scenario,
+    /// Its file.
+    path: PathBuf,
     /// `None` for a scene on land.
     pub sea: Option<SeaState>,
     /// Manifests by object name.
@@ -66,7 +72,11 @@ impl SceneData {
                 models.insert(thing.clone(), manifest.clone());
             }
         }
-        Ok(Self { scenario, sea: sim.sea().cloned(), models, files, stand_ins })
+        Ok(Self { scenario, path: path.to_owned(), sea: sim.sea().cloned(), models, files, stand_ins })
+    }
+
+    fn manifest_file(&self, model: &str) -> PathBuf {
+        Scenario::beside(&self.path, format!("{model}.model.ron"))
     }
 
     pub(crate) fn report_stand_ins(&self) {
@@ -147,7 +157,15 @@ impl Plugin for ScenePlugin {
             .init_resource::<Eye>()
             .init_resource::<Balls>()
             .configure_sets(Update, (SceneSet::Camera, SceneSet::Draw).chain())
+            .add_systems(PreStartup, |mut commands: Commands| commands.init_resource::<Plain>())
             .add_systems(Startup, spawn_scene.run_if(resource_exists::<SceneData>))
+            .add_systems(
+                Update,
+                (come_and_go, relieve)
+                    .run_if(resource_exists::<SceneData>)
+                    .after(SceneSet::Camera)
+                    .before(SceneSet::Draw),
+            )
             .add_systems(
                 Update,
                 (
@@ -178,85 +196,225 @@ impl Thing {
     }
 }
 
+/// The balls that are drawn.
 #[derive(Resource, Default)]
-struct Balls {
-    look: Option<(Handle<Mesh>, Handle<StandardMaterial>)>,
-    drawn: HashMap<u64, Entity>,
+struct Balls(HashMap<u64, Entity>);
+
+/// What things without a model are drawn with.
+#[derive(Resource)]
+struct Plain {
+    hull: Handle<StandardMaterial>,
+    prop: Handle<StandardMaterial>,
+    person: Handle<StandardMaterial>,
+    iron: Handle<StandardMaterial>,
+    ball: Handle<Mesh>,
 }
 
-#[allow(clippy::too_many_arguments)]
-fn spawn_scene(
-    mut commands: Commands,
-    data: Res<SceneData>,
-    assets: Res<AssetServer>,
-    textures: Option<Res<CompressedImageFormatSupport>>,
-    mut status: ResMut<SceneStatus>,
-    mut balls: ResMut<Balls>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
-    let mut paint = |r, g, b| {
-        materials.add(StandardMaterial { base_color: Color::srgb(r, g, b), perceptual_roughness: 0.85, ..default() })
-    };
-    let (hull, prop, person) = (paint(0.62, 0.47, 0.32), paint(0.75, 0.6, 0.4), paint(0.8, 0.3, 0.25));
-    let iron = paint(0.08, 0.08, 0.09);
+impl FromWorld for Plain {
+    fn from_world(world: &mut World) -> Self {
+        let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
+        let mut paint = |r, g, b| {
+            materials.add(StandardMaterial {
+                base_color: Color::srgb(r, g, b),
+                perceptual_roughness: 0.85,
+                ..default()
+            })
+        };
+        let (hull, prop, person) = (paint(0.62, 0.47, 0.32), paint(0.75, 0.6, 0.4), paint(0.8, 0.3, 0.25));
+        let iron = paint(0.08, 0.08, 0.09);
+        Self { hull, prop, person, iron, ball: world.resource_mut::<Assets<Mesh>>().add(Sphere::new(1.0)) }
+    }
+}
 
-    // PCs read BC textures and Macs ASTC. Without graphics, as in tests, it doesn't matter.
-    let bc = textures.as_ref().is_none_or(|t| t.0.contains(CompressedImageFormats::BC));
-    for object in &data.scenario.objects {
-        let thing =
-            commands.spawn((Thing::Object(object.name.clone()), Transform::default(), Visibility::default())).id();
-        if let Some(file) = data.files.get(&object.name) {
-            let manifest = &data.models[&object.name];
-            let model = Scenario::beside(file, manifest.gltf_for(bc));
-            commands.spawn((Model::load(&assets, &model, manifest.lods.clone()), ChildOf(thing)));
-            continue;
+/// Drawn until the [`Late`] model beside it can be.
+#[derive(Component)]
+struct StandsIn;
+
+/// Puts things and people into the scene.
+#[derive(SystemParam)]
+struct Painter<'w, 's> {
+    commands: Commands<'w, 's>,
+    assets: Res<'w, AssetServer>,
+    textures: Option<Res<'w, CompressedImageFormatSupport>>,
+    plain: Res<'w, Plain>,
+    meshes: ResMut<'w, Assets<Mesh>>,
+    materials: ResMut<'w, Assets<StandardMaterial>>,
+}
+
+impl Painter<'_, '_> {
+    /// PCs read BC textures and Macs ASTC. Without graphics, as in tests, it doesn't matter.
+    fn gltf(&self, file: &Path, manifest: &AssetManifest) -> PathBuf {
+        let bc = self.textures.as_ref().is_none_or(|t| t.0.contains(CompressedImageFormats::BC));
+        Scenario::beside(file, manifest.gltf_for(bc))
+    }
+
+    /// `model` is its manifest and where that lies, if it can be drawn. Nothing waits for one that is `late`.
+    fn object(&mut self, object: &Object, model: Option<(&AssetManifest, &Path)>, late: bool) -> Entity {
+        let thing = (Thing::Object(object.name.clone()), Transform::default(), Visibility::default());
+        let thing = self.commands.spawn(thing).id();
+        if let Some((manifest, file)) = model {
+            let model = Model::load(&self.assets, &self.gltf(file, manifest), manifest.lods.clone());
+            self.commands.spawn((model, ChildOf(thing))).insert_if(Late, || late);
         }
+        thing
+    }
+
+    /// Draws the collision shape of an object, and returns what of it can't be drawn.
+    fn shape(
+        &mut self,
+        object: &Object,
+        manifest: Option<&AssetManifest>,
+        thing: Entity,
+    ) -> (Vec<Entity>, Vec<String>) {
         let shape = match &object.body.shape {
-            Shape::FromModel => {
-                data.models.get(&object.name).and_then(|m| m.colliders.as_ref()).unwrap_or(&Shape::FromModel)
-            }
+            Shape::FromModel => manifest.and_then(|m| m.colliders.as_ref()).unwrap_or(&Shape::FromModel),
             shape => shape,
         };
         let own = object.paint.map(|Paint { color: [r, g, b], roughness, metallic }| {
             let base_color = Color::srgb(r, g, b);
-            materials.add(StandardMaterial { base_color, perceptual_roughness: roughness, metallic, ..default() })
+            self.materials.add(StandardMaterial { base_color, perceptual_roughness: roughness, metallic, ..default() })
         });
-        let look = own.as_ref().unwrap_or(if object.body.layer == Layer::Hull { &hull } else { &prop });
+        let plain = if object.body.layer == Layer::Hull { &self.plain.hull } else { &self.plain.prop };
+        let look = own.unwrap_or_else(|| plain.clone());
         let (parts, problems) = shapes::meshes(shape);
-        for (mesh, at) in parts {
-            commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(look.clone()), at, ChildOf(thing)));
-        }
-        for problem in problems {
-            *status = SceneStatus::Failed(format!("part of `{}`: {problem}", object.name));
-        }
+        let parts = parts.into_iter().map(|(mesh, at)| {
+            let part = (Mesh3d(self.meshes.add(mesh)), MeshMaterial3d(look.clone()), at, ChildOf(thing));
+            self.commands.spawn(part).id()
+        });
+        let parts = parts.collect();
+        (parts, problems.into_iter().map(|problem| format!("part of `{}`: {problem}", object.name)).collect())
     }
 
-    for character in &data.scenario.characters {
-        if let Some(file) = data.files.get(&character.name) {
-            let thing = commands
-                .spawn((Thing::Character(character.name.clone()), Transform::default(), Visibility::default()))
-                .id();
-            let manifest = &data.models[&character.name];
-            let model = Scenario::beside(file, manifest.gltf_for(bc));
-            commands.spawn((
-                Model::load_person(&assets, &model, manifest.lods.clone()),
-                Person(character.name.clone()),
-                ChildOf(thing),
-            ));
-            continue;
+    fn person(&mut self, person: &eng_sim::Person, model: Option<(&AssetManifest, &Path)>, late: bool) -> Entity {
+        let thing = (Thing::Character(person.name.clone()), Transform::default(), Visibility::default());
+        let thing = self.commands.spawn(thing).id();
+        if let Some((manifest, file)) = model {
+            let model = Model::load_person(&self.assets, &self.gltf(file, manifest), manifest.lods.clone());
+            let person = Person(person.name.clone());
+            self.commands.spawn((model, person, ChildOf(thing))).insert_if(Late, || late);
         }
-        let body = character.value;
+        thing
+    }
+
+    fn capsule(&mut self, person: &eng_sim::Person, thing: Entity) -> Entity {
+        let body = person.value;
         let middle = (body.height - 2.0 * body.radius) as f32;
-        let mesh = meshes.add(Capsule3d::new(body.radius as f32, middle));
+        let mesh = self.meshes.add(Capsule3d::new(body.radius as f32, middle));
         // A character's position is at the feet.
         let up = Transform::from_xyz(0.0, body.height as f32 / 2.0, 0.0);
-        commands
-            .spawn((Thing::Character(character.name.clone()), Transform::default(), Visibility::default()))
-            .with_child((Mesh3d(mesh), MeshMaterial3d(person.clone()), up));
+        self.commands.spawn((Mesh3d(mesh), MeshMaterial3d(self.plain.person.clone()), up, ChildOf(thing))).id()
     }
 
-    balls.look = Some((meshes.add(Sphere::new(1.0)), iron));
+    /// Something that came while the scene ran. Nothing waits for its model.
+    fn born(&mut self, data: &SceneData, born: &Born) -> Option<Entity> {
+        let manifest = born.model.as_deref();
+        let model = |model: &Option<String>| {
+            let file = data.manifest_file(model.as_ref()?);
+            Some((manifest?, file)).filter(|(manifest, file)| Scenario::beside(file, &manifest.gltf_path).is_file())
+        };
+        let (thing, stand_ins, drawn) = match &born.what {
+            eng_sim::Thing::Object(object) => {
+                let model = model(&object.model);
+                let thing = self.object(object, model.as_ref().map(|(manifest, file)| (*manifest, &**file)), true);
+                let (parts, problems) = self.shape(object, manifest, thing);
+                problems.iter().for_each(|problem| warn!("{problem}"));
+                (thing, parts, model.is_some())
+            }
+            eng_sim::Thing::Person(person) => {
+                let model = model(&person.model);
+                let thing = self.person(person, model.as_ref().map(|(manifest, file)| (*manifest, &**file)), true);
+                (thing, vec![self.capsule(person, thing)], model.is_some())
+            }
+            // See `place_balls`.
+            eng_sim::Thing::Ball => return None,
+        };
+        if drawn {
+            for part in stand_ins {
+                self.commands.entity(part).insert(StandsIn);
+            }
+        }
+        Some(thing)
+    }
+}
+
+fn spawn_scene(mut painter: Painter, data: Res<SceneData>, mut status: ResMut<SceneStatus>) {
+    let SceneData { scenario, models, files, .. } = &*data;
+    let model = |name: &String| Some((models.get(name)?, files.get(name)?.as_path()));
+    for object in &scenario.objects {
+        let drawn = model(&object.name);
+        let thing = painter.object(object, drawn, false);
+        if drawn.is_none() {
+            let (_, problems) = painter.shape(object, models.get(&object.name), thing);
+            if let Some(problem) = problems.into_iter().next_back() {
+                *status = SceneStatus::Failed(problem);
+            }
+        }
+    }
+    for person in &scenario.characters {
+        let drawn = model(&person.name);
+        let thing = painter.person(person, drawn, false);
+        if drawn.is_none() {
+            painter.capsule(person, thing);
+        }
+    }
+}
+
+/// Draws what comes while the scene runs, and takes away what goes. What the scenario itself has is only hidden.
+fn come_and_go(
+    mut painter: Painter,
+    (data, frame): (Res<SceneData>, Res<CurrentFrame>),
+    mut read: Local<Option<u64>>,
+    mut drawn: Local<HashMap<Name, (Entity, Arc<Born>)>>,
+) {
+    let come = |painter: &mut Painter, drawn: &mut HashMap<_, _>, born: &Arc<Born>| {
+        if let Some(entity) = painter.born(&data, born) {
+            drawn.insert(born.name, (entity, born.clone()));
+        }
+    };
+    match frame.0.since(*read) {
+        Since::Changes(changes) => {
+            for change in changes {
+                match change {
+                    Change::Came(born) => come(&mut painter, &mut drawn, born),
+                    Change::Went(name) => {
+                        if let Some((entity, _)) = drawn.remove(name) {
+                            painter.commands.entity(entity).despawn();
+                        }
+                    }
+                }
+            }
+        }
+        // Also after starting again, when another thing may have the same name.
+        Since::All { there, .. } => {
+            let there: HashMap<Name, &Arc<Born>> = there.iter().map(|born| (born.name, born)).collect();
+            drawn.retain(|name, (entity, born)| {
+                let same = there.get(name).is_some_and(|there| Arc::ptr_eq(there, born));
+                if !same {
+                    painter.commands.entity(*entity).despawn();
+                }
+                same
+            });
+            let mut new: Vec<_> = there.into_values().filter(|born| !drawn.contains_key(&born.name)).collect();
+            new.sort_unstable_by_key(|born| born.name);
+            new.into_iter().for_each(|born| come(&mut painter, &mut drawn, born));
+        }
+    }
+    *read = Some(frame.0.step);
+}
+
+/// Takes away what stands in for a model once that is drawn.
+fn relieve(
+    mut commands: Commands,
+    stand_ins: Query<(Entity, &ChildOf), With<StandsIn>>,
+    things: Query<&Children>,
+    models: Query<(&Model, Has<Late>)>,
+) {
+    for (stand_in, above) in &stand_ins {
+        let beside = things.get(above.parent()).into_iter().flatten();
+        if beside.filter_map(|child| models.get(*child).ok()).any(|(model, late)| !late && model.level().is_some()) {
+            commands.entity(stand_in).despawn();
+        }
+    }
 }
 
 fn follow(data: Res<SceneData>, frame: Res<CurrentFrame>, active: Option<Res<ActiveCamera>>, mut eye: ResMut<Eye>) {
@@ -406,7 +564,11 @@ pub(crate) fn place_things(
             Thing::Object(name) => (objects.get(name), false),
             Thing::Character(name) => (people.get(name), true),
         };
-        let Some(now) = now else { continue };
+        // Someone who has left. A thing that has gone is still in the list, unless it came while the scene ran.
+        let Some(now) = now else {
+            shown.set_if_neq(Visibility::Hidden);
+            continue;
+        };
         let gone = matches!(thing, Thing::Object(name) if frame.0.gone.contains(name));
         let place = to_render(now.position, &origin);
         let too_far = || *crowd == Crowd::OnlyNear && eye.is_some_and(|eye| far(eye, place));
@@ -420,8 +582,15 @@ pub(crate) fn place_things(
     }
 }
 
-fn place_balls(mut commands: Commands, frame: Res<CurrentFrame>, origin: Res<Origin>, mut balls: ResMut<Balls>) {
-    let Balls { look: Some((mesh, material)), drawn, .. } = &mut *balls else { return };
+fn place_balls(
+    mut commands: Commands,
+    frame: Res<CurrentFrame>,
+    origin: Res<Origin>,
+    mut balls: ResMut<Balls>,
+    plain: Option<Res<Plain>>,
+) {
+    let Some(plain) = plain else { return };
+    let drawn = &mut balls.0;
     drawn.retain(|id, entity| {
         let alive = frame.0.projectiles.iter().any(|p| p.id == *id);
         if !alive {
@@ -437,7 +606,7 @@ fn place_balls(mut commands: Commands, frame: Res<CurrentFrame>, origin: Res<Ori
                 commands.entity(*entity).insert(at);
             }
             None => {
-                let entity = commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), at)).id();
+                let entity = commands.spawn((Mesh3d(plain.ball.clone()), MeshMaterial3d(plain.iron.clone()), at)).id();
                 drawn.insert(ball.id, entity);
             }
         }
@@ -477,6 +646,64 @@ mod tests {
             (eye.position.x, eye.fov_deg)
         };
         assert_eq!((at(0.0), at(1.0), at(9.0)), ((0.0, 40.0), (5.0, 50.0), (10.0, 60.0)));
+    }
+
+    #[test]
+    fn what_comes_is_drawn_and_what_goes_isnt() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/land.scenario.ron");
+        let load = || eng_sim::Sim::load(&file).unwrap();
+        let mut sim = load();
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default())).init_asset::<Mesh>().init_asset::<StandardMaterial>();
+        app.insert_resource(SceneData::new(&sim, &file, true).unwrap());
+        app.init_resource::<SceneStatus>().init_resource::<Crowd>().init_resource::<Origin>().init_resource::<Plain>();
+        app.add_systems(Startup, spawn_scene).add_systems(Update, (come_and_go, relieve, place_things).chain());
+        let mut shown = |sim: &eng_sim::Sim| {
+            app.insert_resource(CurrentFrame(sim.frame().clone()));
+            app.update();
+            // Bevy frees a mesh in the picture after the last one that used it.
+            app.update();
+            let world = app.world_mut();
+            let mut things = world.query::<(&Thing, &Visibility, &Children)>();
+            let shown = things.iter(world).filter(|(_, shown, _)| **shown != Visibility::Hidden);
+            let mut names: Vec<String> = shown.map(|(thing, ..)| thing.name().to_owned()).collect();
+            names.sort();
+            (names.join(" "), world.resource::<Assets<Mesh>>().len(), things.iter(world).count())
+        };
+        let before = shown(&sim);
+        assert_eq!(before.0, "crate dropped field walker");
+        let scene = sim.scenario().clone();
+        let add = |sim: &eng_sim::Sim, name: &str| {
+            let object = Object { name: name.into(), ..scene.objects[1].clone() };
+            eng_sim::Event::Add { at: sim.time(), object: object.into() }
+        };
+        let vanish = |sim: &eng_sim::Sim, name: &str| eng_sim::Event::Vanish { at: sim.time(), object: name.into() };
+        let order = |sim: &mut eng_sim::Sim, events: Vec<eng_sim::Event>| {
+            events.into_iter().for_each(|event| sim.order(event).unwrap());
+            sim.step().unwrap();
+        };
+        let guest = eng_sim::Person { name: "guest".into(), ..scene.characters[0].clone() };
+        let guest = eng_sim::Event::AddPerson { at: sim.time(), person: guest.into() };
+        let events = vec![add(&sim, "barrel"), guest];
+        order(&mut sim, events);
+        assert_eq!(shown(&sim).0, "barrel crate dropped field guest walker");
+        // Another one of the same name, in a step that no picture shows.
+        let events = vec![vanish(&sim, "barrel"), vanish(&sim, "walker"), add(&sim, "barrel"), add(&sim, "box")];
+        order(&mut sim, events);
+        (0..5).for_each(|_| sim.step().unwrap());
+        assert_eq!(shown(&sim).0, "barrel box crate dropped field guest");
+        // Later than the short lists reach.
+        let events = vec![vanish(&sim, "box"), vanish(&sim, "crate"), vanish(&sim, "guest")];
+        order(&mut sim, events);
+        (0..50).for_each(|_| sim.step().unwrap());
+        assert_eq!(shown(&sim).0, "barrel dropped field");
+        let events = vec![vanish(&sim, "barrel")];
+        order(&mut sim, events);
+        // Nothing is left over, but for what the scenario has itself.
+        let after = shown(&sim);
+        assert_eq!((after.0.as_str(), after.1, after.2), ("dropped field", before.1, before.2));
+        // From the beginning.
+        assert_eq!(shown(&load()), before);
     }
 
     #[test]

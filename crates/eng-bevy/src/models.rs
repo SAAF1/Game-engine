@@ -32,6 +32,15 @@ pub enum SceneStatus {
     Failed(String),
 }
 
+/// On a [`Model`] of something that came while the scene ran. Nothing waits for it: something else stands in until it can be
+/// drawn, and only pictures that are kept wait, see [`AnyLate`].
+#[derive(Component)]
+pub(crate) struct Late;
+
+/// Whether anything can't be drawn yet that came while the scene ran.
+#[derive(Resource, Default, PartialEq)]
+pub(crate) struct AnyLate(pub bool);
+
 /// Put this on an entity to draw a glTF file as its child, one detail level at a time.
 #[derive(Component)]
 #[require(Transform, Visibility)]
@@ -253,6 +262,7 @@ impl Plugin for ModelPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((crate::walls::plugin, crate::skins::plugin))
             .init_resource::<SceneStatus>()
+            .init_resource::<AnyLate>()
             .add_observer(find_parts)
             .init_resource::<CameraCut>()
             .init_resource::<WithoutCoarsest>()
@@ -294,10 +304,12 @@ fn add_scenes(
 }
 
 pub(crate) fn check_status(
-    models: Query<&Model>,
+    mut commands: Commands,
+    models: Query<(Entity, &Model, Has<Late>)>,
     assets: Res<AssetServer>,
     mut failures: MessageReader<UntypedAssetLoadFailedEvent>,
     mut status: ResMut<SceneStatus>,
+    mut any_late: Option<ResMut<AnyLate>>,
 ) {
     if matches!(*status, SceneStatus::Failed(_)) {
         return;
@@ -307,8 +319,8 @@ pub(crate) fn check_status(
         *status = SceneStatus::Failed(format!("{}: {}", failure.path, failure.error));
         return;
     }
-    let mut now = SceneStatus::Ready;
-    for model in &models {
+    let (mut now, mut waiting) = (SceneStatus::Ready, false);
+    for (entity, model, late) in &models {
         match assets.get_recursive_dependency_load_state(&model.file) {
             Some(RecursiveDependencyLoadState::Failed(error)) => {
                 now = SceneStatus::Failed(error.to_string());
@@ -321,10 +333,19 @@ pub(crate) fn check_status(
             _ => {}
         }
         if model.parts.is_none() || !assets.is_loaded_with_dependencies(&model.file) {
-            now = SceneStatus::Loading;
+            if late {
+                waiting = true;
+            } else {
+                now = SceneStatus::Loading;
+            }
+        } else if late {
+            commands.entity(entity).remove::<Late>();
         }
     }
     status.set_if_neq(now);
+    if let Some(any_late) = &mut any_late {
+        any_late.set_if_neq(AnyLate(waiting));
+    }
 }
 
 /// Runs once per model, when its entities exist.
@@ -609,6 +630,52 @@ mod tests {
         assert_eq!((choose(&limits, 0.48, Some(0)), choose(&limits, 0.48, Some(1))), (0, 1));
         assert_eq!((choose(&limits, 0.44, Some(0)), choose(&limits, 0.56, Some(1))), (1, 0));
         assert_eq!(choose(&[], 0.3, None), 0);
+    }
+
+    #[test]
+    fn nothing_waits_for_the_model_of_what_came_while_it_runs() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default())).init_asset::<Gltf>();
+        app.init_resource::<SceneStatus>().init_resource::<AnyLate>().add_systems(Update, check_status);
+        let empty = Gltf {
+            scenes: vec![],
+            named_scenes: default(),
+            meshes: vec![],
+            named_meshes: default(),
+            materials: vec![],
+            named_materials: default(),
+            nodes: vec![],
+            named_nodes: default(),
+            skins: vec![],
+            named_skins: default(),
+            default_scene: None,
+            animations: vec![],
+            named_animations: default(),
+            source: None,
+        };
+        let file = app.world().resource::<AssetServer>().add(empty);
+        let came = app.world_mut().spawn((Model { file: file.clone(), lods: vec![], parts: None }, Late)).id();
+        let mut now = |app: &mut App| {
+            app.update();
+            let late = app.world().entity(came).contains::<Late>();
+            (app.world().resource::<SceneStatus>().clone(), app.world().resource::<AnyLate>().0, late)
+        };
+        assert_eq!(now(&mut app), (SceneStatus::Ready, true, true));
+        let own = app.world_mut().spawn(Model { file, lods: vec![], parts: None }).id();
+        assert_eq!(now(&mut app).0, SceneStatus::Loading, "one that was there from the beginning");
+        for model in [own, came] {
+            let parts = Parts {
+                meshes: vec![],
+                center: Vec3::ZERO,
+                radius: 1.0,
+                level: None,
+                ready: None,
+                drawn: 0,
+                height: 0.0,
+            };
+            app.world_mut().get_mut::<Model>(model).unwrap().parts = Some(parts);
+        }
+        assert_eq!(now(&mut app), (SceneStatus::Ready, false, false));
     }
 
     #[test]

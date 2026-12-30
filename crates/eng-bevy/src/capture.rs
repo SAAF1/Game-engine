@@ -6,7 +6,7 @@ use crate::{
     engine_plugins,
     indoors::IndoorLight,
     look::{Look, Quality, Without},
-    models::{CameraCut, SceneStatus},
+    models::{AnyLate, CameraCut, SceneStatus},
     one_sky,
     options::cinema,
     play::{Player, Trails},
@@ -446,11 +446,12 @@ fn direct<S: SimApi + Send + Sync + 'static>(
     (cinema, look, without): (Option<Res<Cinema>>, Res<Look>, Res<Without>),
     trails: Option<Res<Trails>>,
     shaders: Res<ShaderProblems>,
-    status: Res<SceneStatus>,
+    (status, late): (Res<SceneStatus>, Res<AnyLate>),
     stats: Res<LastStats>,
 ) {
     let director = &mut *director;
     let problem = match &*status {
+        SceneStatus::Ready if late.0 => return,
         SceneStatus::Ready => None,
         SceneStatus::Failed(problem) => Some(problem.clone()),
         // Later on, only another sky can still be loading, for as long as its files are being read.

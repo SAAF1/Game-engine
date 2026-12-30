@@ -9,9 +9,9 @@ use crate::{
 use bevy::prelude::*;
 use eng_core::{DT, DVec3, Pose};
 use eng_physics::Stride;
-use eng_sim::{Blown, Frame, Named, Projectile, SimApi, SimError, Splash};
+use eng_sim::{Blown, Change, Frame, Named, Projectile, SimApi, SimError, Since, Splash};
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     path::PathBuf,
     sync::{Arc, Mutex},
 };
@@ -123,6 +123,8 @@ impl Trails {
             faintest.and_then(|i| self.1.remove(i));
         }
         self.4.extend(&frame.blown);
+        // Another thing of the same name wasn't where the last one was.
+        came_between(frame.step.checked_sub(1), frame).for_each(|name| drop(self.0.remove(name)));
         self.4.retain(|old| old.time >= time - Smokes::LASTS);
         // Counted in whole steps, because adding up `DT` isn't exact.
         let every = (TRAIL_STEP / DT).round() as u64;
@@ -130,7 +132,8 @@ impl Trails {
             return;
         }
         // Whoever is gone and comes back later starts afresh.
-        self.0.retain(|name, _| frame.objects.iter().any(|o| o.name == *name));
+        let there: HashSet<&str> = frame.objects.iter().map(|object| &*object.name).collect();
+        self.0.retain(|name, _| there.contains(&**name));
         for object in &frame.objects {
             let trail = self.0.entry(object.name.clone()).or_default();
             // One that was put somewhere else didn't sail there.
@@ -224,22 +227,34 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
     if part >= 1.0 {
         return b.clone();
     }
-    let poses = |a: &[Named<Pose>], b: &[Named<Pose>]| {
-        b.iter()
-            .enumerate()
-            .map(|(i, new)| {
-                // Usually the same order in both, so look there first.
-                let old = a.get(i).filter(|o| o.name == new.name).or_else(|| a.iter().find(|o| o.name == new.name));
-                let value = old.map_or(new.value, |old| Pose {
-                    position: old.value.position.lerp(new.value.position, part),
-                    rotation: old.value.rotation.slerp(new.value.rotation, part),
-                });
-                Named { name: new.name.clone(), value }
-            })
-            .collect()
+    // One that came in between may be called like one that went.
+    let came: HashSet<&str> = came_between(Some(a.step), b).collect();
+    let places = |a: &[Named<Pose>], b: &[Named<Pose>]| -> Vec<Option<usize>> {
+        // Both are in the same order, so the search goes on where the last one was found.
+        let mut next = 0;
+        let place = |new: &Named<Pose>| {
+            if came.contains(&*new.name) {
+                return None;
+            }
+            let ahead = a[next..].iter().position(|old| old.name == new.name)?;
+            next += ahead + 1;
+            Some(next - 1)
+        };
+        b.iter().map(place).collect()
     };
-    let strides = b.strides.iter().enumerate().map(|(i, new)| {
-        let old = a.strides.get(i).unwrap_or(new);
+    let poses = |a: &[Named<Pose>], b: &[Named<Pose>], places: &[Option<usize>]| {
+        let blend = |(new, place): (&Named<Pose>, &Option<usize>)| {
+            let value = place.map_or(new.value, |place| Pose {
+                position: a[place].value.position.lerp(new.value.position, part),
+                rotation: a[place].value.rotation.slerp(new.value.rotation, part),
+            });
+            Named { name: new.name.clone(), value }
+        };
+        b.iter().zip(places).map(blend).collect()
+    };
+    let (objects, people) = (places(&a.objects, &b.objects), places(&a.characters, &b.characters));
+    let strides = b.strides.iter().zip(&people).map(|(new, place)| {
+        let old = place.and_then(|place| a.strides.get(place)).unwrap_or(new);
         Stride { distance: old.distance + (new.distance - old.distance) * part, ..*new }
     });
     let strides = strides.collect();
@@ -253,9 +268,10 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
         .collect();
     Frame {
         time: a.time + (b.time - a.time) * part,
-        objects: poses(&a.objects, &b.objects),
+        step: b.step,
+        objects: poses(&a.objects, &b.objects, &objects),
         names: b.names.clone(),
-        characters: poses(&a.characters, &b.characters),
+        characters: poses(&a.characters, &b.characters, &people),
         strides,
         projectiles,
         // Events, not motion: `Hits` and `Trails` collect them once per step.
@@ -264,20 +280,33 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
         blown: Vec::new(),
         lost: Vec::new(),
         gone: b.gone.clone(),
+        news: b.news.clone(),
     }
+}
+
+/// What the things and people are called that came after the step `read`. Too late to tell, it is nobody.
+fn came_between(read: Option<u64>, frame: &Frame) -> impl Iterator<Item = &str> {
+    let changes = match frame.since(read) {
+        Since::Changes(changes) => changes,
+        Since::All { .. } => Vec::new(),
+    };
+    changes.into_iter().filter_map(|change| match change {
+        Change::Came(born) => Some(born.text()),
+        Change::Went(_) => None,
+    })
 }
 
 /// This frame's impacts, in the space of what was hit, so a mark can stay on a moving ship.
 fn new_hits<'a>(before: &'a Frame, frame: &'a Frame) -> impl Iterator<Item = Hit> + 'a {
-    let pose =
-        |frame: &Frame, name: &str| frame.objects.iter().find(|o| o.name == name).map(|o| o.value).unwrap_or_default();
+    let pose = |frame: &Frame, name: &str| frame.objects.iter().find(|o| o.name == name).map(|o| o.value);
     frame.impacts.iter().map(move |impact| {
-        let object = pose(frame, &impact.object);
+        let object = pose(frame, &impact.object).unwrap_or_default();
         let ball = |frame: &'a Frame| frame.projectiles.iter().find(|p| p.id == impact.projectile);
         let point = object.point_to_local(impact.point);
         let normal = object.rotation.inverse() * impact.normal;
         // As seen from what was hit, which moves too. A ball fired in this very step has no place before it.
-        let from = ball(before).map(|ball| pose(before, &impact.object).point_to_local(ball.position));
+        let from =
+            ball(before).zip(pose(before, &impact.object)).map(|(ball, pose)| pose.point_to_local(ball.position));
         Hit {
             time: frame.time,
             object: impact.object.clone(),
@@ -408,6 +437,35 @@ mod tests {
             projectiles: balls.iter().map(|&(id, z)| Projectile { id, position: DVec3::Z * z, radius: 0.08 }).collect(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn nothing_slides_to_where_another_of_the_same_name_is() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/land.scenario.ron");
+        let mut sim = eng_sim::Sim::load(std::path::Path::new(file)).unwrap();
+        let mut thing = sim.scenario().objects[1].clone();
+        let mut put = |sim: &mut eng_sim::Sim, vanish: &[&str], came: &[(&str, f64)]| {
+            let at = sim.time();
+            for name in vanish {
+                sim.order(eng_sim::Event::Vanish { at, object: (*name).into() }).unwrap();
+            }
+            for (name, x) in came {
+                thing.name = (*name).into();
+                thing.body.pose.position = DVec3::new(*x, 5.0, 9.0);
+                sim.order(eng_sim::Event::Add { at, object: thing.clone().into() }).unwrap();
+            }
+            sim.step().unwrap();
+            sim.frame().clone()
+        };
+        let before = put(&mut sim, &[], &[("a", 10.0), ("b", 20.0), ("c", 30.0)]);
+        let after = put(&mut sim, &["a", "b"], &[("b", 40.0)]);
+        let now = interpolate(&before, &after, 0.5);
+        let at: Vec<_> = now.objects[3..].iter().map(|o| (&*o.name, o.value.position.x.round())).collect();
+        assert_eq!(at, [("c", 30.0), ("b", 40.0)]);
+        // It falls, so this one was found among those before, though it has moved up in the list.
+        let height = |frame: &Frame, name| frame.objects.iter().find(|o| o.name == name).unwrap().value.position.y;
+        let halfway = (height(&before, "c") + height(&after, "c")) / 2.0;
+        assert!((height(&now, "c") - halfway).abs() < 1e-12 && height(&now, "b") == height(&after, "b"));
     }
 
     #[test]
