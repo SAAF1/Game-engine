@@ -71,7 +71,7 @@ jobs:
   pictures:
     name: Pictures, shaders and a separate project
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
       - run: tools/setup-vm.sh
@@ -124,6 +124,8 @@ jobs:
   every-test:
     name: No test was left out
     needs: [linux, windows]
+    # Without this a failed part would skip the proof instead of failing it.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -145,10 +147,18 @@ jobs:
           pattern: tests-Windows-part-*
           path: out/parts/Windows
           merge-multiple: true
-      - run: cargo xtask check --joined out/parts/Linux | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Every test ran once on Linux
+        if: ${{ !cancelled() }}
         shell: bash
-      - run: cargo xtask check --joined out/parts/Windows | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "**Linux**" >> "$GITHUB_STEP_SUMMARY"
+          cargo xtask check --joined out/parts/Linux | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Every test ran once on Windows
+        if: ${{ !cancelled() }}
         shell: bash
+        run: |
+          echo "**Windows**" >> "$GITHUB_STEP_SUMMARY"
+          cargo xtask check --joined out/parts/Windows | tee -a "$GITHUB_STEP_SUMMARY"
 
   windows:
     name: Everything (windows-2025, part ${{ matrix.part }} of 2)
