@@ -165,6 +165,10 @@ mod tests {
             assert!((mean - 0.5).abs() < 0.01, "level {level}: {mean}");
             assert!(now <= spread, "level {level}: {now} after {spread}");
             spread = now;
+            // From `EVEN_GRAIN` on nothing is read any more: 38 lumps to the metre, 10 spots to the lump.
+            let metres = 2.0_f64.powi(level as i32) / 380.0;
+            assert!(metres < 0.16 || now < 0.01, "level {level}: {now}");
         }
+        assert!(include_str!("surface.wesl").contains("const EVEN_GRAIN: f32 = 0.17;"));
     }
 }
