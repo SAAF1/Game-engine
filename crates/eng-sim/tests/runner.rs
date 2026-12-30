@@ -382,6 +382,9 @@ impl PhysicsApi for TestWorld {
     fn joint(&self, id: JointId) -> Result<JointState, PhysicsError> {
         self.inner.joint(id)
     }
+    fn joints_moved(&self) -> &[JointId] {
+        self.inner.joints_moved()
+    }
     fn add_ladder(&mut self, body: BodyId, desc: &LadderDesc) -> Result<LadderId, PhysicsError> {
         self.inner.add_ladder(body, desc)
     }

@@ -111,7 +111,8 @@ struct Drawn {
 #[derive(Resource, Default)]
 pub(crate) struct Ropes {
     drawn: HashMap<Name, Drawn>,
-    look: Handle<StandardMaterial>,
+    /// Made with the first rope.
+    look: Option<Handle<StandardMaterial>>,
 }
 
 /// Every rope of the frame, from where its ends are now. One that broke or was taken off is gone.
@@ -152,12 +153,12 @@ pub(crate) fn place_ropes(
             }
             continue;
         }
-        if materials.get(&ropes.look).is_none() {
-            let base_color = Color::srgb(0.45, 0.36, 0.24);
-            ropes.look = materials.add(StandardMaterial { base_color, perceptual_roughness: 0.95, ..default() });
-        }
+        let look = ropes.look.get_or_insert_with(|| {
+            let base_color = Color::srgb(0.8, 0.71, 0.52);
+            materials.add(StandardMaterial { base_color, perceptual_roughness: 0.95, ..default() })
+        });
         let mesh = meshes.add(tube(&curve(to, length, PIECES)));
-        let entity = commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(ropes.look.clone()), at)).id();
+        let entity = commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(look.clone()), at)).id();
         ropes.drawn.insert(tied.name, Drawn { entity, mesh, to, length });
     }
 }

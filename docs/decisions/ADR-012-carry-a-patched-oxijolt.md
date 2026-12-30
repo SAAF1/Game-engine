@@ -62,7 +62,7 @@ Milliseconds per step with everything awake, release build, on a cloud machine. 
 | Parts 0.25 m wide | 300, stacks of five | 3.7 | 4.4 |
 
 ## What joints need
-Designed in [JOINTS.md](../specs/JOINTS.md#9-the-change-to-oxijolt). None of it changes how anything moves.
+Designed in [JOINTS.md](../specs/JOINTS.md#9-the-change-to-oxijolt). Only the last one changes how anything moves, and only for joints with a strength.
 
 | Added | Without it |
 |---|---|
@@ -70,6 +70,7 @@ Designed in [JOINTS.md](../specs/JOINTS.md#9-the-change-to-oxijolt). None of it 
 | Setting a body's group without waking its surroundings | One door taken off a wall wakes all 300 on it |
 | Asking whether a new shape fits before the joints are taken off | A refused cut would already have changed something. *Added while building, about 25 lines, approved 2026-12-30* |
 | Adding up how hard a joint is pulled in all four rounds of a step | Jolt only knows the last. A rope that stopped 500 kg showed 4,905 N instead of 137,000 N |
+| In the same call: what such joints hold together wakes together. *Added while building, about 50 lines* | Jolt wakes a sleeping row by one joint a round. The rest hangs on nothing meanwhile, and sound joints read up to 2.3 times their load and broke |
 
 **The price of the last one:** a step that adds up holds a lock, so making or dropping a world waits for it, in every thread. The first such step after a world was made runs alone, because joltc's list of worlds may grow in it. It must never happen inside a function that such a step calls, or both wait for ever. `eng-physics` has none that does.
 

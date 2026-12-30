@@ -53,6 +53,12 @@ struct Saved {
     /// How hard those with a strength held in the step before.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     held: BTreeMap<JointId, Held>,
+    /// For how many more steps they settle.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    settling: BTreeMap<JointId, u8>,
+    /// Those made since the last step.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    fresh: BTreeSet<JointId>,
     characters: Vec<SavedCharacter>,
     contacts: Vec<Contact>,
     touching: Vec<([Raw; 2], [u32; 2])>,
@@ -324,6 +330,7 @@ impl Saved {
         let solids = world.characters.values().map(|who| who.solid);
         let everybody: Vec<_> = world.bodies.values().map(|body| body.jolt).chain(solids).collect();
         let joints = world.joints_in_order()?;
+        let (settling, fresh) = world.settling();
         Ok(Self {
             next_id: world.next,
             merge_contacts: world.merge_contacts,
@@ -337,6 +344,8 @@ impl Saved {
             jolt: exact::export(&world.jolt, &everybody, &kinds(&joints), &ids),
             joints,
             held: world.held(),
+            settling,
+            fresh,
             characters: characters.collect::<Result<_, PhysicsError>>()?,
             contacts: world.contacts.list.clone(),
             touching: pairs(&mut world.contacts.touching.iter()),
@@ -431,7 +440,7 @@ impl Saved {
         if !self.held.iter().all(|(id, held)| strong.contains(id) && fits(held)) {
             return Err(bad("a joint held that couldn't"));
         }
-        world.load_joints(&self.joints, &self.held).map_err(bad)?;
+        world.load_joints(&self.joints, &self.held, (&self.settling, self.fresh)).map_err(bad)?;
         // Making a joint wakes both its bodies.
         for body in self.bodies.iter().filter(|body| body.asleep) {
             world.jolt.body_mut(find(body.raw)?).map_err(invalid)?.deactivate().map_err(invalid)?;

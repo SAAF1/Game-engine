@@ -264,6 +264,9 @@ pub struct JointState {
     /// How far a hinge is turned, radians. 0 for all others.
     pub open: f64,
     pub held: Held,
+    /// It was made a short while ago, or one was that hangs together with it. Until the load is shared out, it may read more
+    /// than twice what it will hold in the end.
+    pub settling: bool,
 }
 
 /// How hard a joint with a strength held, on average over the last step in which one of its bodies was awake. 0 for a
@@ -313,7 +316,10 @@ pub enum PhysicsError {
     NotFound,
     #[error("{0}")]
     Invalid(String),
-    /// Something is in the way, or physics has as many bodies as it takes. There may be room later.
+    /// It could be done if things stood otherwise.
+    #[error("{0}")]
+    NotNow(String),
+    /// Something is in the way, or physics has as many bodies as it takes, or as many hang together. There may be room later.
     #[error("there is no room for it")]
     NoRoom,
     /// A save doesn't hold the mesh or height map of this body, and nobody handed it over.
@@ -381,6 +387,8 @@ pub trait PhysicsApi {
     /// Only for hinges.
     fn work_joint(&mut self, id: JointId, work: &JointWork) -> Result<(), PhysicsError>;
     fn joint(&self, id: JointId) -> Result<JointState, PhysicsError>;
+    /// All whose [`joint`](Self::joint) may be another than before the last step.
+    fn joints_moved(&self) -> &[JointId];
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError>;
     /// Refuses them with [`PhysicsError::NoRoom`] if they would stick in something solid or in somebody else.
     /// They start with this velocity, m/s.

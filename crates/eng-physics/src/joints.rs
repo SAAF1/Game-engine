@@ -33,11 +33,15 @@ const PLACE_GIVES: f64 = 0.005;
 pub struct Joints {
     list: BTreeMap<JointId, Joint>,
     /// Those with a strength.
-    strong: BTreeSet<JointId>,
+    strong: BTreeMap<JointId, AnyConstraintId>,
     /// Those of each body that has any.
     of: BTreeMap<BodyId, BTreeSet<JointId>>,
     /// Bodies whose group has to be made again before the next step.
     stale: BTreeSet<BodyId>,
+    /// Those that were made since the last step.
+    fresh: BTreeSet<JointId>,
+    /// Those that could move in it.
+    moved: Vec<JointId>,
     /// How many joints keep their two bodies from touching.
     apart: usize,
 }
@@ -46,7 +50,12 @@ struct Joint {
     jolt: AnyConstraintId,
     desc: JointDesc,
     held: Held,
+    /// For so many more steps with it, what it reads may be far too much.
+    settling: u8,
 }
+
+/// For so many steps after a joint was made. A row of six needs about 80 until its joints read their load within a tenth.
+const SETTLING: u8 = 90;
 
 impl JointKind {
     /// What it is after this order.
@@ -128,7 +137,9 @@ fn check_kind(kind: &JointKind) -> Result<(), PhysicsError> {
                 && !((-PI..=0.0).contains(&least) && (0.0..=PI).contains(&most) && least < most)
             {
                 return wrong(format!(
-                    "it can't turn from {least} to {most}: 0 has to be between, and half a turn is most"
+                    "it can't turn from {:.1} to {:.1} degrees: 0 has to be between, and 180 is most",
+                    least.to_degrees(),
+                    most.to_degrees()
                 ));
             }
             if !some(grip) || !some(effort) {
@@ -289,7 +300,7 @@ impl World {
                 let trace = gives.x_axis.x + gives.y_axis.y + gives.z_axis.z;
                 let ratio = (out.length_squared() * trace - out.dot(gives * out)) * body.desc.mass;
                 if ratio.is_nan() || ratio > FARTHEST_OUT {
-                    return Err(invalid("not a joint: it is too far from its body"));
+                    return Err(PhysicsError::NotNow("it would be too far from its body".into()));
                 }
             }
         }
@@ -310,7 +321,7 @@ impl World {
             self.joints.stale.extend(joint.desc.bodies());
         }
         if joint.desc.strength.is_some() {
-            self.joints.strong.insert(id);
+            self.joints.strong.insert(id, joint.jolt);
         }
         self.joints.list.insert(id, joint);
     }
@@ -318,6 +329,7 @@ impl World {
     fn unlist_joint(&mut self, id: JointId) -> Option<Joint> {
         let joint = self.joints.list.remove(&id)?;
         self.joints.strong.remove(&id);
+        self.joints.fresh.remove(&id);
         for body in joint.desc.bodies() {
             if let Some(ids) = self.joints.of.get_mut(&body) {
                 ids.remove(&id);
@@ -374,7 +386,7 @@ impl World {
             return Ok(());
         }
         if self.group(&desc.bodies(), without).len() > MOST_IN_GROUP {
-            return Err(invalid(format!("more than {MOST_IN_GROUP} bodies would hang together without touching")));
+            return Err(PhysicsError::NoRoom);
         }
         Ok(())
     }
@@ -466,7 +478,14 @@ impl World {
         for id in ids {
             let desc = self.joints.list[&id].desc;
             match self.check_reach(&desc).and_then(|()| self.tie(&desc)) {
-                Ok(jolt) => self.joints.list.get_mut(&id).expect("it was there just now").jolt = jolt,
+                Ok(jolt) => {
+                    let joint = self.joints.list.get_mut(&id).expect("it was there just now");
+                    joint.jolt = jolt;
+                    if let Some(strong) = self.joints.strong.get_mut(&id) {
+                        *strong = jolt;
+                    }
+                    self.joints.fresh.insert(id);
+                }
                 Err(_) => {
                     self.unlist_joint(id);
                     lost.push((id, desc.bodies()));
@@ -504,19 +523,80 @@ impl World {
         held.filter(|(_, held)| *held != Held::default() && finite(held)).collect()
     }
 
+    /// Wakes whatever hangs together with those awake, and returns them all. Jolt would do so too, but only one joint further
+    /// in each collision step. Meanwhile the rest of a row would hang on nothing and swing, and its joints would read
+    /// twice their load.
+    pub(crate) fn wake_together(&mut self, mut awake: Vec<BodyId>) -> Result<Vec<BodyId>, PhysicsError> {
+        if self.joints.list.is_empty() {
+            return Ok(awake);
+        }
+        let mut open: Vec<_> = awake.iter().copied().filter(|id| self.joints.of.contains_key(id)).collect();
+        while let Some(body) = open.pop() {
+            for other in self.joined_to(body).collect::<Vec<_>>() {
+                if self.can_be_pushed(other)? && !self.jolt.body(self.bodies[&other].jolt).map_err(invalid)?.is_active()
+                {
+                    self.get_mut(other)?.activate();
+                    open.push(other);
+                    awake.push(other);
+                }
+            }
+        }
+        awake.sort_unstable();
+        Ok(awake)
+    }
+
+    /// Where a joint was made, all that hangs together with it settles anew: Jolt has to find out again how the load is
+    /// shared, and until then the joints of a long row read up to twice theirs.
+    pub(crate) fn settle_together(&mut self) -> Result<(), PhysicsError> {
+        let fresh = std::mem::take(&mut self.joints.fresh);
+        let mut open: Vec<_> = fresh.iter().flat_map(|id| self.joints.list[id].desc.bodies()).collect();
+        let mut seen = BTreeSet::new();
+        while let Some(body) = open.pop() {
+            if !self.can_be_pushed(body)? || !seen.insert(body) {
+                continue;
+            }
+            for id in self.joints.of.get(&body).into_iter().flatten() {
+                let joint = self.joints.list.get_mut(id).expect("it is listed");
+                if joint.desc.strength.is_some() {
+                    joint.settling = SETTLING;
+                }
+                open.push(joint.desc.other(body));
+            }
+        }
+        Ok(())
+    }
+
+    /// Takes note of the joints of those who could move in the last step.
+    pub(crate) fn note_moved(&mut self, bodies: impl Iterator<Item = BodyId>) {
+        let of = &self.joints.of;
+        let moved: BTreeSet<_> =
+            bodies.filter(|_| !of.is_empty()).filter_map(|id| of.get(&id)).flatten().copied().collect();
+        self.joints.moved = moved.into_iter().collect();
+    }
+
+    pub(crate) fn moved(&self) -> &[JointId] {
+        &self.joints.moved
+    }
+
+    /// Which joints still settle, and which were made since the last step.
+    pub(crate) fn settling(&self) -> (BTreeMap<JointId, u8>, BTreeSet<JointId>) {
+        let settling = self.joints.list.iter().filter(|(_, joint)| joint.settling > 0);
+        (settling.map(|(id, joint)| (*id, joint.settling)).collect(), self.joints.fresh.clone())
+    }
+
     /// Lets Jolt take its step, and takes note of how hard the joints with a strength held.
     pub(crate) fn step_jolt(&mut self) -> Result<StepReport, PhysicsError> {
         // Where all sleep, nobody can wake. Otherwise anybody can in the middle of the step, so all are looked at.
         let still = self.known.awake.is_empty() && self.characters.is_empty();
-        let strong: Vec<_> = self.joints.strong.iter().filter(|_| !still).copied().collect();
-        let ids: Vec<_> = strong.iter().map(|id| self.joints.list[id].jolt).collect();
+        let ids: Vec<_> = self.joints.strong.values().filter(|_| !still).copied().collect();
         let (report, held) = self.jolt.step_adding_up(DT as f32, COLLISION_STEPS, &ids).map_err(invalid)?;
-        for (id, held) in strong.iter().zip(held) {
+        for (id, held) in self.joints.strong.keys().zip(held) {
             if let Some(HeldImpulse { position, rotation, on_second }) = held {
                 let joint = self.joints.list.get_mut(id).expect("it was there just now");
                 let mean = |impulse: f32| f64::from(impulse) * KG_PER_UNIT / DT;
                 joint.held =
                     Held { pull: mean(position), bend: mean(rotation), on_second: DVec3::from(on_second.map(mean)) };
+                joint.settling = joint.settling.saturating_sub(1);
             }
         }
         Ok(report)
@@ -527,13 +607,25 @@ impl World {
         &mut self,
         joints: &[(JointId, JointDesc)],
         held: &BTreeMap<JointId, Held>,
+        (settling, fresh): (&BTreeMap<JointId, u8>, BTreeSet<JointId>),
     ) -> Result<(), PhysicsError> {
         for (id, desc) in joints {
             check(desc, [self.can_be_pushed(desc.ends[0].body)?, self.can_be_pushed(desc.ends[1].body)?])?;
             self.check_group(desc, None)?;
             let jolt = self.tie(desc)?;
-            self.list_joint(*id, Joint { jolt, desc: *desc, held: held.get(id).copied().unwrap_or_default() });
+            let settling = settling.get(id).copied().unwrap_or_default();
+            if settling > SETTLING || (settling > 0 && desc.strength.is_none()) {
+                return Err(invalid("a joint settles that doesn't"));
+            }
+            self.list_joint(
+                *id,
+                Joint { jolt, desc: *desc, held: held.get(id).copied().unwrap_or_default(), settling },
+            );
         }
+        if !fresh.iter().all(|id| self.joints.list.contains_key(id)) {
+            return Err(invalid("a joint is new that isn't there"));
+        }
+        self.joints.fresh = fresh;
         self.renew_groups()?;
         if self.joints_in_order()?.iter().map(|(id, _)| id).ne(joints.iter().map(|(id, _)| id)) {
             return Err(invalid("its joints are out of order"));
@@ -547,12 +639,13 @@ impl World {
         self.check_reach(desc)?;
         let jolt = self.tie(desc)?;
         let id = JointId(self.next_id());
-        self.list_joint(id, Joint { jolt, desc: *desc, held: Held::default() });
+        self.list_joint(id, Joint { jolt, desc: *desc, held: Held::default(), settling: 0 });
+        self.joints.fresh.insert(id);
         Ok(id)
     }
 
     pub(crate) fn hang_on(&mut self, id: JointId, from: BodyId, to: BodyId) -> Result<(), PhysicsError> {
-        let Joint { jolt, mut desc, held } = *self.joints.list.get(&id).ok_or(PhysicsError::NotFound)?;
+        let Joint { jolt, mut desc, held, settling } = *self.joints.list.get(&id).ok_or(PhysicsError::NotFound)?;
         let end = desc.ends.iter_mut().find(|end| end.body == from).ok_or(PhysicsError::NotFound)?;
         let place = seen_from(&self.body(to)?.pose, &self.body(from)?.pose, &end.place);
         *end = JointEnd { body: to, place };
@@ -562,7 +655,8 @@ impl World {
         let new = self.tie(&desc)?;
         self.untie(jolt)?;
         self.unlist_joint(id);
-        self.list_joint(id, Joint { jolt: new, desc, held });
+        self.list_joint(id, Joint { jolt: new, desc, held, settling });
+        self.joints.fresh.insert(id);
         Ok(())
     }
 
@@ -588,12 +682,12 @@ impl World {
     }
 
     pub(crate) fn joint_now(&self, id: JointId) -> Result<JointState, PhysicsError> {
-        let Joint { jolt, desc, held } = self.joints.list.get(&id).ok_or(PhysicsError::NotFound)?;
+        let Joint { jolt, desc, held, settling } = self.joints.list.get(&id).ok_or(PhysicsError::NotFound)?;
         let open = match jolt.downcast::<HingeConstraint>() {
             Some(hinge) => self.jolt.constraint(hinge).map_err(invalid)?.current_angle().into(),
             None => 0.0,
         };
-        Ok(JointState { desc: *desc, open, held: *held })
+        Ok(JointState { desc: *desc, open, held: *held, settling: *settling > 0 || self.joints.fresh.contains(&id) })
     }
 }
 

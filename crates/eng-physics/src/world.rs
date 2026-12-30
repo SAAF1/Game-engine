@@ -297,8 +297,7 @@ impl World {
     }
 
     /// Whoever fell asleep in the last step hasn't moved since, so only they, those awake and those touched are looked at.
-    fn before_step(&mut self) {
-        let awake = self.awake();
+    fn before_step(&mut self, awake: Vec<BodyId>) {
         let look = self.known.awake.iter().chain(&awake).chain(&self.known.touched);
         let found: Vec<_> = look.filter_map(|id| self.approach(self.bodies.get(id)?)).collect();
         self.known.before.extend(found);
@@ -320,7 +319,9 @@ impl World {
     /// Shows people where everything is now, as far as it isn't where it was.
     fn after_step(&mut self) {
         let touched = std::mem::take(&mut self.known.touched);
-        let moved = self.known.awake.iter().copied().chain(self.awake()).chain(touched);
+        let moved: Vec<_> = self.known.awake.iter().copied().chain(self.awake()).chain(touched).collect();
+        self.note_moved(moved.iter().copied());
+        let moved = moved.into_iter();
         let moved = moved.filter_map(|id| self.jolt.body(self.bodies.get(&id)?.jolt).ok());
         self.seen_from.set_bodies(moved);
     }
@@ -663,6 +664,10 @@ impl PhysicsApi for World {
         self.joint_now(id)
     }
 
+    fn joints_moved(&self) -> &[JointId] {
+        self.moved()
+    }
+
     fn add_character_where_free(&mut self, desc: &CharacterDesc, velocity: DVec3) -> Result<CharacterId, PhysicsError> {
         if !self.is_free_for(desc)? {
             return Err(PhysicsError::NoRoom);
@@ -722,7 +727,9 @@ impl PhysicsApi for World {
         }
         self.turn_slowly()?;
         self.renew_groups()?;
-        self.before_step();
+        self.settle_together()?;
+        let awake = self.wake_together(self.awake())?;
+        self.before_step(awake);
         let report = self.step_jolt()?;
         self.arrived = std::mem::take(&mut self.moving);
         self.contacts.update(&mut self.jolt, &self.known.before);
@@ -848,7 +855,8 @@ mod tests {
                 world.set_motion(pushed, Motion { linear: DVec3::X * 3.0, angular: DVec3::ZERO }).unwrap();
                 world.set_pose(moved, Pose { position: DVec3::Y * 9.0, ..Pose::IDENTITY }).unwrap();
             }
-            world.before_step();
+            let awake = world.awake();
+            world.before_step(awake);
             let all: Before = world.bodies.values().filter_map(|body| world.approach(body)).collect();
             assert!(world.known.before == all, "step {tick}");
             world.step().unwrap();
