@@ -265,6 +265,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: Nobody decided what to run
+        if: needs.plan.result != 'success'
+        run: exit 1
       - uses: actions/checkout@v5
       - run: tools/setup-vm.sh
       # Only reads the cache of the fast check, which builds the same command.
