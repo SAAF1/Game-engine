@@ -95,6 +95,14 @@ I ran a throwaway test of limp bodies with our joints: 1 to 200 men on a floor, 
 *Right:* full lungs float and empty lungs mostly sink in fresh water, as [98 measured men did](https://pubmed.ncbi.nlm.nih.gov/617991/). A still man settles within 2 cm of the worked-out depth. Swimming holds his mouth above water in 1 m waves. 10 kg of iron pulls a limp man down. He climbs out by any grip within reach.
 *Clip:* men fall off a quay. One swims to a ladder, one holds a barrel, one sinks.
 
+**Tools and stores to try first,** found by `@saaf1` and Gemini ([notes](../references/characters-and-motion.md), newest in [pull request 163](https://github.com/SAAF1/Game-engine/pull/163)). Nobody here has run them yet. One honest try each, then our own way. Licence and source go into `CREDITS.md` before anything is copied.
+
+| What | Where it helps |
+|---|---|
+| [Neko Animator](https://github.com/neko-legends/neko-animator) (MIT): finds sliding and sinking feet, moves a clip to our skeleton | A1: a second opinion beside our own foot test. Part B: every clip passes it first |
+| [Karada Pose](https://github.com/hanageruge/karada-pose) (CC0): 1,972 poses, how far each joint bends, reaching, grips | A3: joint limits. A4: poses for getting up. A5 and A6: how arm and shoulder follow the hand |
+| [Handcraft](https://github.com/kevintngo/handcraft) (MIT): 64 hand clips | A5: how fingers close on rail, handle and rope |
+
 **Order:** A1, A2, A3, A5, A6, A4, A7. A5 needs only A1, so a second agent can build it meanwhile. The ship then passes the same tests with only new text files.
 
 **Stop** when a step misses its number after two honest tries. Keep the last good version and take the next step that doesn't need it. If A3 is too dear, lower 20 to 12. Never loosen a number.
@@ -120,6 +128,9 @@ I ran a throwaway test of limp bodies with our joints: 1 to 200 men on a floor, 
 **Clips.** Part A needs only our four: stand, walk, rail and rope, made by rule, not recorded. Part B needs about 20 (g). Rules can do grips, leaning and pushing. Running, stopping, stumbling, getting up, heaving and swimming deserve recorded ones. Free sources:
 - [Quaternius](https://opengameart.org/content/universal-animation-library): CC0, 45 clips free. List not checked.
 - [Handcraft](https://github.com/kevintngo/handcraft): MIT, 64 hand clips, such as rail, handle and rope.
+- [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app): CC0, 40 or so walks and runs, plain quality.
+- [Gait Motion](https://github.com/na-bey/gait-motion): MIT, makes walks and runs by rule.
+- [Kimodo](https://github.com/nv-tlabs/kimodo): makes a movement from a sentence. Needs a graphics card we don't have in the cloud.
 
 One smoothing tool joins clips, falls and getting up. PR 100's feet and knees stay, its clip mixer goes.
 

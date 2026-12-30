@@ -22,7 +22,9 @@ The inside isn't in the model, so **we invent it by building rules**. Believable
 | Ribs | About 2 feet apart, 3 inch bottom planks on [a lake steamer of 1859](https://images.maritimehistoryofthegreatlakes.ca/details.asp?ID=29514). Warships were far denser | Spacing easy, bow and stern hard |
 | Brick | [Overlap half a brick, or a quarter in English and Flemish bond](https://www.designingbuildings.co.uk/wiki/Brick_bonding) | Exact |
 
-**Not found:** Victory's rib spacing and thicknesses, Steel's tables of 1805, sizes for timber houses and barrels. The 1866 rules have [a table of timber sizes](https://maritimehistoryofthegreatlakes.ca/Documents/Rules1866/default.asp?ID=s037) that I couldn't open.
+**Real plans come before guesses** (`@saaf1`, 2026-12-30). The timber sizes of British warships were printed in tables, class by class: [Steel, 1805](https://www.rmg.co.uk/collections/library/rmgl-15510), with a later edition said to be on Google Books. The museum in Greenwich lists drawings of [Victory herself](https://www.rmg.co.uk/collections/objects/rmgc-object-79912). Take the numbers, not the pictures: the museum's scans are marked as Crown copyright. Whoever builds step D writes each size with its page.
+
+**Not found yet:** Victory's rib spacing and thicknesses, Steel's tables of 1805, sizes for timber houses and barrels. The 1866 rules have [a table of timber sizes](https://maritimehistoryofthegreatlakes.ca/Documents/Rules1866/default.asp?ID=s037) that I couldn't open.
 
 ## How studios do it
 - **They cut closed solids.** [Blast](https://docs.nvidia.com/gameworks/content/gameworkslibrary/blast/1.1/api_docs/files/pageextauthoring.html) refuses open edges, and [Unreal](https://dev.epicgames.com/documentation/en-us/unreal-engine/geometry-collections-user-guide) asks for closed models.
@@ -91,7 +93,7 @@ Limits are first guesses from the trial.
 | **B. Open boat** | After 7 | Melt that boat into a skin and read it back: **we know the right answer** |
 | **C. House** | After 5 | Same trick with the shed |
 | **D. Our ship** | After 8 | Hull and decks from her detailed skin |
-| **E. Someone else's ship** | Last | `@saaf1` says she still looks like herself |
+| **E. HMS Victory** | Last, the goal of this page | Pieces sized from the real tables. `@saaf1` says she still looks like herself. The game's own model is private, so that part happens in the game's repo |
 
 A to D need neither the Mac nor `@saaf1`. A ship like Victory might need 6,000 to 10,000 pieces (rough sum). That many is unmeasured.
 
