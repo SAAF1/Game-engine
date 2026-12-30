@@ -1,0 +1,53 @@
+diff --git a/crates/eng-physics/src/joints.rs b/crates/eng-physics/src/joints.rs
+index 04045cdc..7094e0d4 100644
+--- a/crates/eng-physics/src/joints.rs
++++ b/crates/eng-physics/src/joints.rs
+@@ -74,6 +74,12 @@ const SETTLING: u8 = 90;
+ /// other side read no more than a twentieth too much.
+ const HEAVY: f64 = 10.0;
+ 
++fn mutant(n: &str) -> bool { std::env::var("REV_MUT").is_ok_and(|m| m == n) }
++fn heavy() -> f64 {
++    static H: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
++    *H.get_or_init(|| std::env::var("REV_HEAVY").ok().and_then(|t| t.parse().ok()).unwrap_or(HEAVY))
++}
++
+ /// A mass that can be put in order.
+ #[derive(PartialEq)]
+ struct Kg(f64);
+@@ -599,10 +605,10 @@ impl World {
+                 }
+             }
+             while let Some((Kg(own), body)) = open.pop_first() {
+-                if !held && mass > 0.0 && open.is_empty() {
++                if (!held || mutant("held")) && mass > 0.0 && (open.is_empty() || mutant("open")) {
+                     let all = hung.entry(body).or_default();
+-                    *all += mass;
+-                    if own >= *all * HEAVY {
++                    if mutant("sum") { *all = mass } else { *all += mass }
++                    if own >= *all * heavy() {
+                         break;
+                     }
+                 }
+diff --git a/crates/eng-sim/tests/joints.rs b/crates/eng-sim/tests/joints.rs
+index aa2b6513..48651f05 100644
+--- a/crates/eng-sim/tests/joints.rs
++++ b/crates/eng-sim/tests/joints.rs
+@@ -292,7 +292,8 @@ fn a_touch_breaks_no_sleeping_row() {
+ 
+ /// Makes a plank anew every so often, as if it had lost a splinter. Returns the step in which the first joint broke.
+ fn remade(mut sim: Sim, plank: usize, half: Vec3, every: usize) -> Option<usize> {
+-    (1..=1200).find(|step| {
++    let last = std::env::var("REV_LAST").ok().and_then(|t| t.parse().ok()).unwrap_or(1200);
++    (1..=last).find(|step| {
+         if step % every == 0 {
+             let to = NewBody {
+                 shape: Shape::Box { half },
+@@ -469,6 +470,7 @@ fn bracketed(times: f64, every: usize) -> Option<usize> {
+ 
+ #[test]
+ fn remaking_one_of_two_brackets_breaks_no_sound_one() {
++    for every in [20, 30, 36, 40, 45, 60, 75, 89, 90, 100] { println!("bracket every {every}: x1.2 {:?} x1.5 {:?} x2 {:?}", bracketed(1.2, every), bracketed(1.5, every), bracketed(2.0, every)); }
+     for every in [45, 60, 89] {
+         assert_eq!(bracketed(1.2, every), None, "every {every}");
+         let broke = bracketed(0.8, every);
