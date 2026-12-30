@@ -250,6 +250,14 @@ An RTX 4090 can use the same system with a finer box and a 2048² dome. Nothing 
 
 After steps 3 and 4 comes a round of tuning on the Mac, before the next step.
 
+**Proposed savings.** Gemini's ideas for this, to weigh when it is built. Options, not decisions, and none is measured unless it says so. What the numbers mean: [SAVINGS.md](../SAVINGS.md).
+- **When beams move into the box of air:** one system for haze, mist, beams and fog instead of three on top of each other (E002). It may be the largest saving here.
+- **The box itself:** ask the sky and the room once (E031, E004), skip boxes behind walls (E016), fill half of them in each picture (E029), shape them like the picture (E011).
+- **Rain and clouds:** rain's veil before enlarging (E001), the clouds' pattern from a stored picture (E003).
+- **If clouds are ever worked out live:** over 90 pictures (E050), with smarter steps (E049), their shadows updated only at the edges (E043).
+- **A running clock:** mix a whole day from a few stored skies (E022).
+- **Lamps in fog:** glowing air around 32 to 64 lanterns (E025).
+
 ## The five best ideas
 1. **One cloud map** that shades everything at once, and later shapes the clouds.
 2. **Clouds in a dome,** by direction and not by screen. Ropes stay sharp, and the sea reflects them for free.

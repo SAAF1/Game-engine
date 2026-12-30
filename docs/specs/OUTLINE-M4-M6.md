@@ -13,6 +13,14 @@
 - **Waits for:** the spectral sea (L7), clouds (L9), wind core (G9), and frame budgets measured on real machines.
 - **First gates to define:** no cloth passes through a mast or a body, a sailed ship reaches the speed theory predicts within 10%, and storm pictures pass the same blind look as Milestone 2.
 
+**Proposed savings.** Gemini's ideas for this, to weigh when it is built. Options, not decisions, and none is measured unless it says so. What the numbers mean: [SAVINGS.md](../SAVINGS.md).
+- **Sails:** each sail moves by mixing 4 to 6 stored shapes (F01, E288), or a coarse cloth is worked out and fine wrinkles are only drawn (F02). Masts count as simple rods for the cloth (F03). A sail that is set and still costs nothing (F07).
+- **Ropes:** hang and sway by a formula (F05). Only ropes that hold, pull or snap need real physics (E447).
+- **Sails that drive the ship:** lift read from tables made beforehand (F06). Wind that swirls behind sails and hulls (E440).
+- **The sea following the weather:** mix a few stored seas, so a storm grows smoothly and stays a pure function of time (F08). One weather for haze, clouds, fog and rain (E024). Rain curtains seen from afar (E040).
+- **The layer for disturbed water:** wakes and splashes kept on a map make any number of them possible (E113, E140).
+- **Rain, wet, burnt and holed** in one map for each ship, read once (F09).
+
 ## 5. Breaking things and crew
 *Systems track. 35 to 50 jobs. After Milestone 3.*
 
@@ -24,6 +32,14 @@
 - **Waits for:** final ship models with separate planks and frames, climbing and animation (G4, G5), `@saaf1`'s yes to the first man, and the cost of one person on an M1.
 - **First gates to define:** a broken ship floods and lists as calculated, nothing falls through anything, and 50 people move at the target frame rate on an M1.
 
+**Proposed savings.** Gemini's ideas for this, to weigh when it is built. Options, not decisions, and none is measured unless it says so. What the numbers mean: [SAVINGS.md](../SAVINGS.md).
+- **Breaking:** first E254, or every hit searches the whole ship. Ships in groups of parts, so that only one group is rebuilt after a hit (E412, F17). Untouched parts stay one piece and cost nothing (F11). A few stored ways that oak or stone splits, turned to fit the blow (F13). Which part holds which, kept as a graph (F12). Holes without cutting the model (E286), light worked out again only near a hole (E074).
+- **Splinters:** two to four real beams, the rest drawn by the graphics card (F16, E233).
+- **Smoke and fire:** smoke lit from within on a grid (E211), swirling around masts (E242), old puffs joined (E221). Fire that spreads over a coarse map of the walls (F18).
+- **People:** a few full ragdolls near you, simpler falls farther off (F19, E431). A fixed budget for people that goes to those who matter most (E311). One mind for a gun crew instead of one for each man (F20, E312). Minds that never hold up the game (F21). The rooms we already find for the light double as a map for walking (F22).
+- **Very large crowds:** far men as moving pictures (E313), with simpler bodies (E401), in the ship's own frame (E417), pushing like a stream (E446). Cheap far men are [measured and parked](../SAVINGS.md#people-as-they-are-drawn), with when to look again.
+- **Sound of a hit** made live from the thing that was hit (E496, F15).
+
 ## 6. A world
 *Both tracks. 40 to 60 jobs. Last on purpose.*
 
@@ -31,6 +47,14 @@
 - **Waits for:** memory and speed numbers from Milestone 2, and what the next game is. A walking game, a flying game and a racing game need different worlds.
 - **Simpler copies for far away** are judged by how many pixels they are off where they appear, not by their number of triangles ([how](../references/asset-qa-and-weathering.md)).
 - **Decide first:** the largest distance and speed we support, and whether worlds are made by hand, by rules or both.
+
+**Proposed savings.** Gemini's ideas for this, to weigh when it is built. Options, not decisions, and none is measured unless it says so. What the numbers mean: [SAVINGS.md](../SAVINGS.md).
+- **Land:** fewer triangles where it is flat or far (E283, F23), drawn and loaded in tiles (E284). Its shape for the physics is built in the background, or loading stops the game (E461, F26).
+- **Plants and stones** scattered by rule on the graphics card (E289, F24). Cliffs from repeated pieces (F30).
+- **Far away:** ships, trees and islands as pictures that update now and then (E281, E282, F25). Far ships move by formula (E426). Towns and fleets out of reach are only a few numbers (F31).
+- **Loading:** detail as you come near (E472), only the parts of pictures you can see (F28), equal parts stored once (E473), ahead of a fast flyer (F29).
+- **Towns:** rooms say what can't be seen (F27), windows that seem to have rooms behind them (E291), hundreds of lamps (E080, E082).
+- **Large new bases,** only if the simpler ways fail: draw only the visible small parts of a model (E296), first find what each dot shows and then light it (E297).
 
 ## Wishes that must stay possible
 Sailors who decide for themselves, people mixed from a library of parts, bodies that are really hurt, and things that break the way they were hit: [LATER.md](../LATER.md). **Read it before writing the full spec of any of these milestones,** and say there how the spec keeps to it.

@@ -1,6 +1,8 @@
 # eng-audio
 Turns what happens in a simulation into sound around a listener. No Bevy, no pictures, no game words. Why it mixes by itself: [ADR-011](../../docs/decisions/ADR-011-sound.md).
 
+**Making this faster, or building on it:** see the proposed savings in [SAVINGS.md](../../docs/SAVINGS.md). Optional.
+
 | Need | Use |
 |---|---|
 | Read and check a sound file | `Bank::load`; [`banks/plain.sounds.ron`](./banks/plain.sounds.ron) is a small set to start from |

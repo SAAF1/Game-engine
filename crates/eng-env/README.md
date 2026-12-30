@@ -1,6 +1,8 @@
 # eng-env
 One field of wind and weather: a pure function of seed, place and time. No pictures, no physics engine, no stored state.
 
+**Making this faster, or building on it:** see the proposed savings in [SAVINGS.md](../../docs/SAVINGS.md). Optional.
+
 | Need | Use |
 |---|---|
 | Read and check a weather file | `Climate::from_ron`, or `Climate::preset` for one in [`presets/`](./presets) |
