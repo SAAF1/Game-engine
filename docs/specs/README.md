@@ -16,6 +16,10 @@ One short spec per milestone, written before its code: scope, gates and open que
 | [`COME-AND-GO.md`](./COME-AND-GO.md): the design of the build plan's first step | Built |
 | [`JOINTS.md`](./JOINTS.md): the design of its second step: gates, wheels, ropes | Approved, not begun |
 | [`BREAKING.md`](./BREAKING.md): the design of its steps 3 to 5: things snap where they are hit and fall under their own weight | Approved, not begun |
+| [`NEXT-ROUND.md`](./NEXT-ROUND.md): what gets built next, in which order, and the rules for building alone | Proposed |
+| [`MODELS.md`](./MODELS.md): how a wall, a cart and a ship are made out of single pieces | Proposed |
+| [`WIND-AND-CLOTH.md`](./WIND-AND-CLOTH.md): wind that pushes, sails that drive, ropes that can be cut | Proposed |
+| [`PEOPLE.md`](./PEOPLE.md): people who stumble, fall, get up, hold, carry and swim | Proposed |
 | [`LIGHT-PLAN.md`](./LIGHT-PLAN.md): light that bounces, for any game, and what it may cost | Proposed |
 | [`SKY-PLAN.md`](./SKY-PLAN.md): one sky, clouds, fog and weather light. Comes after `LIGHT-PLAN.md` | Proposed |
 | [`OUTLINE-M4-M6.md`](./OUTLINE-M4-M6.md) | Proposed outlines |
