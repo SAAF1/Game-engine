@@ -11,7 +11,7 @@ Every verified math and code fix below has been applied to our research files on
 
 | Idea | Verdict & Fix Applied on `docs/next-systems-500` |
 |---|---|
-| **M414** | **Agreed.** Full transverse crushing (`18 MPa × 8 cm`) eats all `50 J` in `~1.2–2.1 cm` (`30°–10°` bevel), leaving `0 J` for splitting. Fixed: along-grain cleavage separates fibers via Mode-I $G_\parallel$ + sliding flank friction $\mu\sigma_{\perp,\text{elastic}} d$, not `18 MPa` crushing. |
+| **M414** | **Agreed.** Full transverse crushing (`18 MPa × 8 cm`) eats all `50 J` in `~1.2–2.1 cm` (`30°–10°` bevel), leaving `0 J` for splitting. Fixed formula itself: weighted transverse flank crushing by $\sin^2\theta$ (`0` along grain, full across grain) + Stage 2 Mode-I cleavage & elastic cheek friction $G_{\text{split}} = G_{\text{eff}} + \mu_f p_{\text{el}} t_{\text{wedge}}$ (verified numerically: `1.46 cm` across grain, `29.5 cm` along grain, `0.20 mm` blunt). |
 | **M415** | **Agreed.** Exact closed-form Poncelet gives `275 m/s` (`10 cm`), `179 m/s` (`30 cm`), stop at `50 cm`. Fixed prose targets from `270`/`192` to `275`/`179`. |
 | **M487** | **Agreed.** `10×10×5 m` (`V = 500 m³`, `S = 400 m²`, `α = 0.02`) gives Eyring `9.96 s` (Sabine `10.06 s`), and `1.60 s` (`1.71 s` Sabine) with `40 m²` roof open. Fixed trial targets from `2.8 s → <0.45 s` to `~10.0 s → ~1.6 s`. |
 | **M209** | **Agreed.** `1 - (1 - raw)(1 - 1/k)` gives `0.25` at `raw = 0, k = 4`. Fixed to Dave Mark's actual formula: `c = raw + (1 - raw) * (1 - 1/k) * raw` (`0.0` when `raw = 0`). |
@@ -24,15 +24,15 @@ Every verified math and code fix below has been applied to our research files on
 | **M231** | **Agreed.** `512 × 0.5 m = 256 m` per side, not `1 km`. Fixed to `256 m`. |
 | **M496** | **Agreed.** `depth_mm: u16` cannot hold `0.3 mm`. Changed to `depth_10um: u16` (`0.01 mm` units, range `0–655 mm`, so `0.3 mm = 30`). |
 | **M484** | **Agreed.** `4 kW/m²` (`5.8 m`) is skin pain; piloted wood ignition needs `~12 kW/m²` (`~3.3 m`). Split `R_pain` (`5.8 m`, people/AI) from `R_ignite` (`3.3 m`, wood). |
-| **M455** | **Agreed.** 4 GS sweeps + varying $C_i(h)$ do not conserve volume automatically. Fixed: update volumes directly from antisymmetric portal fluxes $\Delta V_i = \Delta t \sum_j G_{ij}(h_j^{n+1} - h_i^{n+1})$ (exact flux balance, `< 1e-12 m³`), then invert $h_i = V_i^{-1}(V_i^{n+1})$. |
+| **M455** | **Agreed.** 4 GS sweeps + varying $C_i(h)$ do not conserve volume automatically, and unclamped fluxes can go negative/overfull. Fixed: update volumes from conservatively clamped antisymmetric portal fluxes $\tilde{q}_{ij} = \min(\alpha_i^{\text{out}}, \alpha_j^{\text{in}})\,q_{ij}$ (exact `< 1e-12 m³` conservation and $0 \le V_i \le V_{i,\max}$), then invert $h_i = V_i^{-1}(V_i^{n+1})$. |
 
 ---
 
 ## B. Checking Against the Code
 
-1. **M441, M426, M430, M411 vs `vendor/oxijolt/src/shape/hull.rs`:** **Agreed.** Checked `hull.rs:28,196-219`: for a `1 m × 1 m × 6 mm` pane centered at origin, `MIN_SLAB_THICKNESS * coplanar_distance = 200 * 3 * 1.192e-7 * 1.003 ≈ 0.072 mm` (`~0.1 mm`), so a `6 mm` pane is **not** refused as `Coplanar`. Corrected on `docs/next-systems-500` (noting default `0.05 m` convex radius must still be lowered via `new_convex_hull_with_convex_radius`, and routing small glass shards to GPU still saves Jolt body cost).
-2. **M452 vs `eng-topology` & `eng-light::Rooms`:** **Agreed.** Replaced all remaining `eng-topology` references in Domain 10 (`M455, M458, M459, M462, M466, M470, M474, M479, M480, M492, M500`) with `M452`'s sim walls/openings (deferred compartment graph), and updated `M219`, `M266`, `M313` so none reads `eng-light::Rooms` in simulation.
-3. **M090 vs `crates/eng-physics/src/rest.rs`:** **Agreed** that `rest.rs:205-225,354-356` already accumulates resting weight (`SETTLES = 30` steps) and applies `add_impulse_at_point` in `Grounds::press()`. Updated `M090` to state what is still missing: (a) **awake/moving** `CharacterVirtual` weight (`character.rs`), (b) **carried load mass** (`M075`), (c) **horizontal push/pull reaction** (`M159`), and (d) **only a trial can tell** whether `rest.rs:222`'s every-tick `add_impulse_at_point` prevents a parked dynamic cart with a standing guard from sleeping.
+1. **M441, M426, M430, M411 vs `vendor/oxijolt/src/shape/hull.rs`:** **Agreed.** Checked `hull.rs:28,196-219`: for a `1 m × 1 m × 6 mm` pane centered at origin, `MIN_SLAB_THICKNESS * coplanar_distance = 200 * 3 * 1.192e-7 * 1.003 ≈ 0.072 mm` (`~0.1 mm`), so a `6 mm` pane is **not** refused as `Coplanar`, and Jolt (`ConvexHullShape.cpp:292-368`) automatically shrinks convex radius to fit thin hulls (no manual lowering needed). Corrected on `docs/next-systems-500` (routing `< 3 cm` thin glass shards to Tier-2 GPU still saves Jolt body cost).
+2. **M452 vs `eng-topology` & `eng-light::Rooms`:** **Agreed.** Replaced all remaining `eng-topology` references in Domain 10 (`M455, M458, M459, M462, M466, M470, M474, M479, M480, M492, M500`) with `M452`'s sim walls/openings (deferred compartment graph), and cleanly rewrote `M219`, `M266`, `M313` so none reads `eng-light::Rooms` in simulation.
+3. **M090 vs `crates/eng-physics/src/{character,rest}.rs`:** **Agreed** that both **awake** people (`character.rs:254` `.mass(mass_in(mass))`, verified within `< 1 mm` by `tests/resting.rs:296`) and **resting** people (`rest.rs:205-225,354-356` `Grounds::press()`) already weigh down dynamic carriers. Updated `M090` strictly to what is still missing: (a) **carried load mass** (`M075`), (b) **horizontal push/pull footing reactions** (`M159`), and (c) **sleep-preservation gating** on settled dynamic carriers (checking whether `rest.rs:222`'s every-tick `add_impulse_at_point` keeps parked carts awake).
 
 ---
 
@@ -54,7 +54,7 @@ Every verified math and code fix below has been applied to our research files on
 8. **`M494` (Breach aperture sun-shaft):** In **Siege** (blasting a dark keep roof) or **Road** (smashing a garage wall), a cheap analytic shaft gives instant visual payoff on tick 1 even while background `eng-light` (`indoors/mod.rs:560`) catches up.
 
 ### 3. Order: What Can Run Safely Beside Bricks 1 & 2
-**Agreed** on keeping Bricks 1–4 as the physics spine (cutting our earlier "7–11 weeks" guess). Three clean lanes touch **zero** Brick 1–2 files (`eng-physics/src/{exact,save,contacts,shape}.rs`) and can run in parallel right away:
+**Agreed** on keeping Bricks 1–4 as the physics spine (cutting our earlier "7–11 weeks" guess). Three clean lanes touch **zero** `eng-physics/src/{exact,save,contacts,shape}.rs` files and can run in parallel once `eng-sim/src/sim.rs` wiring order is coordinated (note `M003`, `M251`, and `M153` each wire into `sim.rs`):
 - **People pose & skeleton:** `crates/eng-motion` (`M001–M004, M007`) + `crates/eng-rig` (`M101, M103, M109, M110`) + `eng-bevy/src/character/` (`M102, M113`).
 - **Wind on plain bodies:** `crates/eng-aero` (`M251–M254`) + `crates/eng-env` (`M256`).
 - **Standalone cloth math:** `crates/eng-cloth` (`M301, M304, M318, M323`) on a static pole; wire dynamic body pull (`M306`) after Brick 2.
@@ -72,7 +72,7 @@ Every verified math and code fix below has been applied to our research files on
 
 **Two Missing Connections:**
 1. **One save envelope across all systems (`M007, M107, M214, M305, M351, M408, M456`):** Your row "Saving joints" stops at `M351/M051`, leaving out cloth (`M305`), damage (`M408`), and Brick 5 (`M456`). Settle one versioned save-section registry up front so each milestone plugs in without breaking `30s + save + reload + 30s`.
-2. **One `CarrierFrame` transform + apparent-gravity helper (`M002, M056, M157, M205, M302, M466, M473`):** People, ragdolls, affordances, cloth, and fire all compute `base.rotation.inverse() * (p - base.position)` and `ω × r` (our Critics caught 3 separate sign/CoM bugs across domains!). Put one 30-line `CarrierFrame` helper in `eng-core`.
+2. **One apparent/felt-gravity helper on `eng-core` (`M002, M056, M157, M205, M302, M466, M473`):** `Pose::point_to_world`, `Pose::point_to_local`, and `Motion::at` already exist in `crates/eng-core/src/lib.rs:36-56` — only the **apparent/felt gravity** helper (`g - a_carrier - α × r - ω × (ω × r)`) is missing. Add that one small helper in `eng-core` instead of duplicating carrier-acceleration signs across domains.
 
 **Two Lines That Can Safely Be Apart:**
 1. **`Cloth and rope` (`M301, M359, M306, M360, M319, M369`):** **You're wrong because** 2D bending cloth (`eng-cloth`) and 1D heavy-load ropes (`10,000:1` mass ratios, pulleys `M363`, `DistanceConstraint` bypass) only need to share the **body-pull coupler (`M306`/`M360`) and obstacle-proxy bank (`M319`/`M369`)**, not the same internal solver. Keeping them apart lets Brick 2 ship working ropes without waiting for cloth.
