@@ -1,5 +1,7 @@
 # Brief: how should an AI make things for a game?
 
+> **History.** Written before the scope was settled. What holds now is [Making things](../../specs/MAKING-THINGS.md).
+
 *Written 2026-12-30 for a fresh pair of eyes. It says what we want, what exists, what we tried, which answers fell short and what we don't know. Our own present answer is **not** in here on purpose. It is in [MAKING-THINGS.md](../../specs/MAKING-THINGS.md). Form your own view first.*
 
 **In one line:** an AI has to turn "make me a castle wall / a block and tackle / a truck" into something that looks right, stands up, works, and breaks believably, for sensible effort. We can't yet say which things deserve how much of that.

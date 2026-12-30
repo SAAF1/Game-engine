@@ -1,6 +1,6 @@
 # Build plan: sound and controls in the window
 
-- **Status:** Approved by `@saaf1` on 2026-12-30 **on one condition:** it first survives the same hard review as the other plans, with its riskiest parts tried out. That review is running. Nothing built. From the [breaking plan](./BREAKING-PLAN.md#beside-them-sound-and-controls-in-the-window).
+- **Status:** Approved by `@saaf1` on 2026-12-30 **on one condition:** it first survives the same hard review as the other plans, with its riskiest parts tried out. **First review, 2026-12-30: not passed yet.** [Nine faults block it](../research/sound-and-controls-review/README.md). They get mended here and are checked again before anyone builds. From the [breaking plan](./BREAKING-PLAN.md#beside-them-sound-and-controls-in-the-window).
 - **Built for:** agents without a Mac, a person or ears.
 
 ## The idea
