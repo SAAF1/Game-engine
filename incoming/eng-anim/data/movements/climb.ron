@@ -1,0 +1,17 @@
+(
+    id: Climb,
+    length_s: 1.1,
+    stride_m: 0.60,
+    looping: true,
+    driver: ClimbDistance,
+    left_foot_down: [(start: 0.0, end: 0.60)],
+    right_foot_down: [(start: 0.50, end: 0.10)],
+    pelvis_height_offset_m: -0.06,
+    torso_lean_rad: 0.18,
+    leg_swing_rad: 0.32,
+    arm_swing_rad: 0.52,
+    pelvis_bob_m: 0.012,
+    foot_lift_m: 0.12,
+    knee_bend_rad: 0.62,
+    elbow_bend_rad: 0.90,
+)

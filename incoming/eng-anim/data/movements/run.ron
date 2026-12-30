@@ -1,0 +1,17 @@
+(
+    id: Run,
+    length_s: 0.60,
+    stride_m: 2.2,
+    looping: true,
+    driver: Distance,
+    left_foot_down: [(start: 0.0, end: 0.38)],
+    right_foot_down: [(start: 0.50, end: 0.88)],
+    pelvis_height_offset_m: -0.03,
+    torso_lean_rad: 0.22,
+    leg_swing_rad: 0.58,
+    arm_swing_rad: 0.65,
+    pelvis_bob_m: 0.04,
+    foot_lift_m: 0.18,
+    knee_bend_rad: 0.26,
+    elbow_bend_rad: 0.95,
+)

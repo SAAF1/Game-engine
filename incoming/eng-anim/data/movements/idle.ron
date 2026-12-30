@@ -1,0 +1,17 @@
+(
+    id: Idle,
+    length_s: 2.0,
+    stride_m: 0.0,
+    looping: true,
+    driver: Time,
+    left_foot_down: [(start: 0.0, end: 1.0)],
+    right_foot_down: [(start: 0.0, end: 1.0)],
+    pelvis_height_offset_m: 0.0,
+    torso_lean_rad: 0.02,
+    leg_swing_rad: 0.0,
+    arm_swing_rad: 0.02,
+    pelvis_bob_m: 0.004,
+    foot_lift_m: 0.0,
+    knee_bend_rad: 0.08,
+    elbow_bend_rad: 0.16,
+)
