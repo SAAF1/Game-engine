@@ -48,8 +48,16 @@ fn main() -> ExitCode {
 pub fn cargo(args: &[&str]) -> Command {
     let mut command = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
     command.current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).args(args);
+    if cfg!(windows) {
+        command.envs(FAST_JOLT.into_iter().filter(|(name, _)| std::env::var_os(name).is_none()));
+    }
     command
 }
+
+/// The ready-made Jolt for Windows was built without its speed flags, which makes some of our steps ten times slower.
+/// So we build it here. Naming the build program keeps the `cmake` crate from dropping the same flags. See
+/// `vendor/README.md`.
+const FAST_JOLT: [(&str, &str); 2] = [("JOLTC_PREBUILT", "off"), ("CMAKE_GENERATOR", "Ninja")];
 
 /// Mesa keeps the shaders that it compiled for this processor. A cloud machine can wake up on a host with another one,
 /// where they crash with an illegal instruction. So each kind of processor gets its own folder.

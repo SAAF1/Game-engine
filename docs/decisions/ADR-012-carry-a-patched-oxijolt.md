@@ -25,7 +25,7 @@ With the patch every number that can be read out has the same bits at the end, a
 **Rocking crates.** Single crates rock for ever where a deck's parts meet at an angle. One line cures nearly all of it. Numbers and cost are in [REQ-crates-on-rough-joints](../../collab/requests/REQ-crates-on-rough-joints.md).
 
 ## Decision
-1. Put `oxijolt` 2.0.1 in `vendor/oxijolt` (5.5 MB, Rust only) with [this patch](../../vendor/oxijolt.patch), and use it by path. Cargo ignores `[patch.crates-io]` in anything but the top project, so games would have missed the patch. `oxijolt-sys`, which holds Jolt itself, stays as published, so nobody has to build Jolt.
+1. Put `oxijolt` 2.0.1 in `vendor/oxijolt` (5.5 MB, Rust only) with [this patch](../../vendor/oxijolt.patch), and use it by path. Cargo ignores `[patch.crates-io]` in anything but the top project, so games would have missed the patch. `oxijolt-sys`, which holds Jolt itself, stays as published, so nobody has to build Jolt. Windows is the exception since 2026-12-30: [its ready-made one is slow](../../vendor/README.md#windows-needs-two-settings).
 2. `eng-physics` checks all of Jolt's bytes before Jolt reads them, because Jolt doesn't.
 3. Change nothing else in the copy. `cargo xtask check` compares it with the published crate. Drop it once a release has both changes. Offering them to `oxijolt` is a public post in `@saaf1`'s name and needs its own yes.
 

@@ -16,6 +16,16 @@ The patch does two things:
 
 **Never edit `oxijolt/` alone.** Change it, write the patch again as below, and say why in the ADR.
 
+## Windows needs two settings
+`oxijolt-sys` downloads a ready-made Jolt. The one for Windows was built without its speed flags: even adding two vectors is a function call, and a crowd that looked around took 5.3 ms a step instead of 0.4. A build from source has the same fault, because the `cmake` crate [drops the flags](https://github.com/rust-lang/cmake-rs/issues/240) unless it is told which build program to use. `cargo xtask` sets both by itself. For plain `cargo`, and for a game that builds with this engine on Windows, set them yourself, with CMake and [Ninja](https://ninja-build.org) installed:
+
+```sh
+JOLTC_PREBUILT=off
+CMAKE_GENERATOR=Ninja
+```
+
+Linux and the Mac get a fast one. Look again with each new version.
+
 ## A new version
 With the new crate unpacked in `/tmp/new` (outside any git repository) and still unpatched:
 
