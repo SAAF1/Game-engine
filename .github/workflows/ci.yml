@@ -95,7 +95,8 @@ jobs:
     name: Every scenario ends as on main
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    # The long battles took 67 minutes of four processors, both versions together.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
