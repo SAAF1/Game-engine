@@ -6,7 +6,7 @@ Every ship whose scenario says `loose: ()` has it. Only the nearest ship's is dr
 
 `@saaf1`: "make this real water particles in a single not hodge podge system ... we don't want to end up back where we are with unreal water and hodge podge of systems duct taped together". Also: "looks like a curtain, not like liquid, especially around the hatch".
 
-Two searches that didn't know of each other came to the same answer: [ours](../research/deep-water/DESIGN.md), with a small prototype and [pictures](../pictures/2026-12-28-one-water), and [Gemini's](../research/round24/1-answer.md).
+Two searches that didn't know of each other came to the same answer: [ours](../research/deep-water/DESIGN.md), with a small prototype and [pictures](https://github.com/SAAF1/Game-engine/tree/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-28-one-water), and [Gemini's](../research/round24/1-answer.md).
 
 ## Known faults, for whoever takes it up again
 What `@saaf1` saw: water that clumps and slides about as white puddles, a straight dry edge beside the hatch, water that appears from nowhere on deck, none that spreads, thins out and leaves wet wood behind. The cause is the choice of method, not its tuning:
@@ -68,10 +68,10 @@ Speed was not the reason: moving and drawing it cost 3.5 ms of the card and 1.9 
 **Test 4, as it stands, 10:30 UTC 28 December** (`storm_loose`, 120 s, on the server; the details are in the [task](../../collab/tasks/TASK-night-water.md)): **the handover works, the test is not passed yet.**
 - Works: one truth. The simulation lists what comes in (`Sim::came`: time, place, amount, speed, width), and the spray over the rail is made from that list alone. No burst without water aboard: the four at 26 to 26.8 s are gone. A test checks that the list is all that came in.
 - Works: at 66 to 70 s 14 m³ come over the rail, with 10.7 on deck at once, and run round the mast and down the hatch. In 120 s 43.5 m³ come over the rail and 6.5 through holes. 4.3 ms a step on the server.
-- Mended: clear green rags hung up to a metre over the rail. That was the old drawn sheet, on top of the same water from the tank. Now the list gives only drops: [before above, after below](../pictures/2026-12-28-night/new-water/rail-close-before-above-after-below.jpg).
+- Mended: clear green rags hung up to a metre over the rail. That was the old drawn sheet, on top of the same water from the tank. Now the list gives only drops: [before above, after below](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-28-night/new-water/rail-close-before-above-after-below.jpg).
 - Open: between the sea outside and the water inside there are only drops, no body of water that bends over the rail. In a very high wave that will show.
-- Mended: the spray ended in upright edges and left in blocks, because the list was put together in pieces of 2.5 m and half a second. Now the pieces overlap and thin out toward each other: [before left, after right](../pictures/2026-12-28-night/new-water/rail-edges-before-left-after-right.jpg).
-- Most likely not a fault: square drops close up. The same drops are [square at 5 pictures a second and slanted flecks at 24](../pictures/2026-12-28-night/new-water/rail-drops-5-a-second-left-24-right.jpg): the smoothing over time has too little to go by in slow films from the server. To be looked at on the Mac.
+- Mended: the spray ended in upright edges and left in blocks, because the list was put together in pieces of 2.5 m and half a second. Now the pieces overlap and thin out toward each other: [before left, after right](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-28-night/new-water/rail-edges-before-left-after-right.jpg).
+- Most likely not a fault: square drops close up. The same drops are [square at 5 pictures a second and slanted flecks at 24](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-28-night/new-water/rail-drops-5-a-second-left-24-right.jpg): the smoothing over time has too little to go by in slow films from the server. To be looked at on the Mac.
 - Open: fine drops of the spray outside that the wind carries over the rail are only drawn, not in the tank.
 - Open: the Mac has played it only with the rags still there (job 75). `@saaf1` and the Mac decide whether anybody can point to the joint.
 

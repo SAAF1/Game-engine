@@ -11,7 +11,7 @@ The best games let light travel by itself: in at the window, off the floor, onto
 
 **Darkness comes first, bounce second.** What makes a place look real is mostly that the sky can't get in, that corners are dark and that shiny things indoors don't glow.
 
-![Below deck, now and in the old trial](../pictures/2026-12-28-light/room-now-and-trial.jpg)
+![Below deck, now and in the old trial](https://raw.githubusercontent.com/SAAF1/Game-engine/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-28-light/room-now-and-trial.jpg)
 
 All at noon, below deck. **1:** the engine alone. A closed room is as bright as outdoors, because sky light goes through walls. That is our largest fault in light. **2:** today. The ship's tool [paints the hold dark](../../tools/cooker/make-detailed-ship.mjs), so it works for that room only, stays dark if a wall breaks, and doesn't darken what else is in there. **3:** our own [trial from 25 December](https://github.com/SAAF1/Game-engine/blob/m2/l5-light-trial/collab/tasks/TASK-L5-light-trial.md), where light comes in by the hatch. Its ceiling is still wrong. 1 and 3 show an older ship.
 

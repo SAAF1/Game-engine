@@ -32,7 +32,7 @@ A slice of deck, 7 m wide and 6 m long, rolling 12 degrees each way in 7 s, with
 | 8-litre pieces | 1,794 pieces. Fine in deep water, lumpy in thin water |
 | 10 beads a piece instead of 32 | Nearly the same from 3 m |
 
-**What I saw** ([pictures](../../pictures/2026-12-28-one-water)): the sea folds over the rail, runs white across the deck, splits round the mast and climbs it, wraps the hatch, pours in, piles up on the low side, goes dark and clear, and drains back leaving wet planks. No rule was written for any of those. **Not good enough yet:** water falling through the hatch reads as torn water, but it still has some upright streaks and its top follows the square hatch too neatly. The sheet leaving the rail is too busy. Foam is flat white. These are rough still pictures at 640x360 with crude light.
+**What I saw** ([pictures](https://github.com/SAAF1/Game-engine/tree/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-28-one-water)): the sea folds over the rail, runs white across the deck, splits round the mast and climbs it, wraps the hatch, pours in, piles up on the low side, goes dark and clear, and drains back leaving wet planks. No rule was written for any of those. **Not good enough yet:** water falling through the hatch reads as torn water, but it still has some upright streaks and its top follows the square hatch too neatly. The sheet leaving the rail is too busy. Foam is flat white. These are rough still pictures at 640x360 with crude light.
 
 **Not tested:** anything on the Mac's graphics card, the joint with the real sea, push on hull and men, heel beyond 12 degrees, being upside down, a curved hull, equal answers on two machines.
 

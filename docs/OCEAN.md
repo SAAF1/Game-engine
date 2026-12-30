@@ -18,7 +18,7 @@
 | Shallow and clear | Not there | The bottom, moving light on it | P10 | Not measured |
 | From under water | Not there | Everything | P16 | Not measured |
 
-Our pictures of today, with which Gemini looks for gaps: [`docs/pictures/2026-12-27-photo-gaps`](pictures/2026-12-27-photo-gaps), [task](../collab/gemini/PHOTO-GAPS.md).
+Our pictures of today, with which Gemini looks for gaps: [`docs/pictures/2026-12-27-photo-gaps`](https://github.com/SAAF1/Game-engine/tree/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-photo-gaps), [task](../collab/gemini/PHOTO-GAPS.md).
 
 ## What the photos showed
 

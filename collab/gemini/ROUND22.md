@@ -9,7 +9,7 @@
 Write no engine code. The rules of [PICTURES.md](./PICTURES.md) hold: everything invented, the key never in the repo, at most **$5** for this round, and never past the free monthly amount.
 
 ## 1. The same deck, seven moments (pictures)
-Start from our own picture [`deck-water-frame.jpg`](../../docs/pictures/2026-12-27-night/film/deck-water-frame.jpg). Keep camera, ship, sails, light and lean. Change only the water, as a photograph would show it:
+Start from our own picture [`deck-water-frame.jpg`](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-night/film/deck-water-frame.jpg). Keep camera, ship, sails, light and lean. Change only the water, as a photograph would show it:
 1. a wave has just come over the right rail: knee-deep, running to the left;
 2. it reaches the open hatch and **pours down it**;
 3. most has run off: ankle-deep, breaking up;

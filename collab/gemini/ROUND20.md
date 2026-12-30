@@ -7,7 +7,7 @@
 **Two jobs, each in its own thread, both at once.** Write no engine code. Mark claims as [seen], [read], [remembered] or [guess]. The rules of [PICTURES.md](./PICTURES.md) hold: everything invented, the key never in the repo, at most **$5** for this round, and never past the free monthly amount.
 
 ## 1. Our scene, moment by moment (pictures)
-Start from [`12-deck-after.jpg`](../../docs/pictures/2026-12-27-night/splash/12-deck-after.jpg). Keep camera, ship, sails and evening light exactly. Only the sea at the left of the bow and the water on deck change.
+Start from [`12-deck-after.jpg`](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-night/splash/12-deck-after.jpg). Keep camera, ship, sails and evening light exactly. Only the sea at the left of the bow and the water on deck change.
 - **Eight moments of one wave:** 0.5 s before it reaches the rail, at the rail, 0.2, 0.5, 1, 2, 4 and 8 s after. The ship rolls a little, so the water must go to the low side.
 - **The same wave from outside,** off the bow at the left, at the rail and 0.5 s after: how does the crest join the water that falls on deck?
 - **Two close pictures** from 2 m: the front of the water running over planks, and water piled up against the bulwark.

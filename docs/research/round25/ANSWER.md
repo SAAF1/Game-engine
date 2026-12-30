@@ -69,7 +69,7 @@ Run on one breaking-wave still or five seconds of deck film:
 
 ## 6. Invented reference photo with the 3 places that matter most
 
-![Invented storm deck reference with the 3 key interaction zones marked](reference-marked.jpg)
+![Invented storm deck reference with the 3 key interaction zones marked](https://raw.githubusercontent.com/SAAF1/Game-engine/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/research/round25/reference-marked.jpg)
 
 1. **Solid plunging core & tearing crest:** Dense green-white water hides rail and sea behind its core while the crest tears into clumps—never a curtain.
 2. **Soaked upright bulwark & vertical runs:** Red timber darkens deeply, catches sky sheen, and streams downward in irregular rivulets.

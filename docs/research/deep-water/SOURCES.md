@@ -11,7 +11,7 @@ How far each was read: **full** = the page or file itself; **part** = the part w
 | Earlier research and the critique "still seven systems sharing a receipt book" | `docs/research/round23/`, `docs/research/water-rendering-tricks.md` | part; many of their numbers are guesses |
 
 ## Measured by me, on this server (one core, Intel Xeon 2.6 GHz, not a Mac)
-Code: [`prototype/`](./prototype) (`main.rs`, `draw.rs`, `bench.rs`: quick and plain, to learn from, not to ship). [Pictures](../../pictures/2026-12-28-one-water). Results are in DESIGN.md, section 2.
+Code: [`prototype/`](./prototype) (`main.rs`, `draw.rs`, `bench.rs`: quick and plain, to learn from, not to ship). [Pictures](https://github.com/SAAF1/Game-engine/tree/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-28-one-water). Results are in DESIGN.md, section 2.
 
 ## Moving water
 | Source | Used for | Read | Licence of code |

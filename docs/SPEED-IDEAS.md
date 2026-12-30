@@ -598,7 +598,7 @@ The simulation ran on one core of a slower machine than the Mac, without anythin
 | On deck, a hatch in view | 2,847 | 806 |
 | From a man's eyes, last of six pictures | 1,735 | 438 |
 
-- [The pictures are the same](pictures/2026-12-27-night/speed/men-behind-planks.jpg) (left before, right now) but for a few hundred dots of sea and rain, no more than differ anyway. The men seen down the hatch are there in both.
+- [The pictures are the same](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-night/speed/men-behind-planks.jpg) (left before, right now) but for a few hundred dots of sea and rain, no more than differ anyway. The men seen down the hatch are there in both.
 - **What it can miss:** in 18,000 looks from outside at men below deck, 499 truly showed some part of a man. 4 of those were missed: a sliver of him, through a small opening far from him.
 - Until a man's place is worked out, beside the pictures, he moves. A place lasts, and all ships of one model share it.
 - **It was far too slow at first:** on the Mac 2,527 of 3,200 men still moved at the start and 1,625 after 77 seconds. The larger ships need 2,281 places, because `--stretch` gives each ship files of its own, so nothing is shared. One place took 55 ms, and each batch waited for the next picture. Now it takes 23 ms with the same answers (boxes around the triangles are chosen by how much work they leave a ray), on threads of its own that never wait, half of all cores, and everyone aboard is asked for as soon as a ship is loaded. All 2,281 took 27 seconds here on two threads, with the card's work on the same four cores. **Not timed on the Mac yet.**
@@ -646,7 +646,7 @@ Films from the deck before and after differ less than two films of the same prog
 - **Glow of half the height.** No visible difference under clouds. Glints in the sun could flicker, not tried.
 - **Beads at a third of the size** was there already (`i`).
 
-[Before on the left, now on the right](pictures/2026-12-27-night/speed/batch-28-before-left-after-right.jpg): single dots of sea and froth differ, nothing else.
+[Before on the left, now on the right](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-night/speed/batch-28-before-left-after-right.jpg): single dots of sea and froth differ, nothing else.
 
 **After it** (job 87, milliseconds, frame / main thread / card, 2560×1440, 44% of the dots drawn):
 
@@ -655,7 +655,7 @@ Films from the deck before and after differ less than two films of the same prog
 | Four ordinary ships, 400 men | 19.4 / – / 19.1 | 17.8 / 11.7 / 17.8 |
 | Four 57 m ships, 3,200 men | 35.3 / – / 26.8 | 30.4 / 27.0 / 23.2 |
 
-- **Men's coarser levels from 1.4 times the size** saved another 3.0 / – / 2.3 on the large ships. At 1440 lines nothing can be told apart at real size from `man`, and from `deck` only a small sleeve fold on one man, so it is on now ([before left, after right](pictures/2026-12-27-night/speed/men-coarser-before-left-after-right.jpg)). Way back: `x`.
+- **Men's coarser levels from 1.4 times the size** saved another 3.0 / – / 2.3 on the large ships. At 1440 lines nothing can be told apart at real size from `man`, and from `deck` only a small sleeve fold on one man, so it is on now ([before left, after right](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-night/speed/men-coarser-before-left-after-right.jpg)). Way back: `x`.
 - **Glow of half the height** saves the card 0.9 and the frame nothing, so it stays off. Shadows cost the frame nothing.
 - **The windows of jobs 87 and 88 drew every dot,** because their lines had no `--share`. With 44% a window is as fast as the test: 17.8 (job 89). A window for people and `--pace` now take 44% by themselves, and the line `picture:` in each report says how many dots the cameras really draw.
 - **Full screen, 3456×2168:** 25.4 with 44%, against 17.8 in the window (job 89). So a window for people now draws no more dots than 2560×1440 has, and a Mac's screen stretches the picture (`cinema/most_dots.rs`, in a benchmark `--capped`). **Not run on a Mac yet.** On other systems only the scene gets fewer dots.
@@ -786,7 +786,7 @@ So the shadow maps were the saving. One last step instead of several moves about
 - **What was forgotten:** in [the outline of Milestones 4 to 6](specs/OUTLINE-M4-M6.md#holes-found).
 - **Parts:** smoke in 64 steps lit from six sides, gunfire in 16, foam in four ages that wear into each other, oak dry and wet. Smoke and gunfire are good enough to start the fighting with. All made by its own code, so free of rights.
 
-**Overcast, tried in pictures:** [with the overhead light above, without it below](pictures/2026-12-27-night/lead/overcast-overhead-light-above-without-below.jpg) (`m2_overcast`, `overhead_lux` 3500 and 0). On deck and from outside the two are nearly the same: without it the deck is a little darker and the soft shade under the shrouds and the man is gone. A closed deck below wasn't looked at. So the shadow maps can go in overcast, and little has to be put back.
+**Overcast, tried in pictures:** [with the overhead light above, without it below](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-night/lead/overcast-overhead-light-above-without-below.jpg) (`m2_overcast`, `overhead_lux` 3500 and 0). On deck and from outside the two are nearly the same: without it the deck is a little darker and the soft shade under the shrouds and the man is gone. A closed deck below wasn't looked at. So the shadow maps can go in overcast, and little has to be put back.
 
 **To build in from the start of the fighting:**
 - Everything that flies (spray, splinters, sparks) is one kind of thing: when, where, how fast, how large, what. The card works out its flight.

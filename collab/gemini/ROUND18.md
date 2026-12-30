@@ -8,7 +8,7 @@
 
 ## 1. A shore in photos
 We have no photo to compare our shore with. Make, and look at each one before you keep it:
-- **Ours, with one thing made right.** Take [the wave at the shore](../../docs/pictures/2026-12-27-photo-gaps/07-wave-at-the-shore.jpg), [the shore in rain](../../docs/pictures/2026-12-27-photo-gaps/08-shore-in-rain.jpg), [the curl](../../docs/pictures/2026-12-27-night/shore/2-curl.jpg) and [the landing](../../docs/pictures/2026-12-27-night/shore/6-landing.jpg). Same place, same camera, same light; only the water becomes real.
+- **Ours, with one thing made right.** Take [the wave at the shore](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-photo-gaps/07-wave-at-the-shore.jpg), [the shore in rain](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-photo-gaps/08-shore-in-rain.jpg), [the curl](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-night/shore/2-curl.jpg) and [the landing](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-night/shore/6-landing.jpg). Same place, same camera, same light; only the water becomes real.
 - **One breaking wave, moment by moment,** from the side at eye height: it rises, the lip throws, it lands, it boils, it runs up, it runs back. Six pictures.
 - Then one page: the **eight differences** between those and ours that the eye sees first, in order. For each, where in our code it comes from (`crates/eng-bevy/src/water/shore.rs`, `breaker.*`, `spray.rs`, `water.wesl`) and the smallest change that would close it.
 
@@ -19,7 +19,7 @@ Read "Things that break the way they were hit" in [LATER.md](../../docs/LATER.md
 - Say what we must **not** do now if we want this later. Look at `crates/eng-physics/src/contacts.rs`, `crates/eng-bevy/src/marks.rs` and `tools/cooker/`.
 
 ## 3. Wood that looks orange and clean, clouds that look dirty
-Compare [the deck at sunset](../../docs/pictures/2026-12-27-photo-gaps/03-deck-at-sunset.jpg), [the deck in rain](../../docs/pictures/2026-12-27-photo-gaps/12-deck-in-rain.jpg), [noon](../../docs/pictures/2026-12-27-photo-gaps/01-noon-breeze.jpg) and [our clouds](../../docs/pictures/2026-12-27-night/look/clouds.jpg) with your own photos of the same.
+Compare [the deck at sunset](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-photo-gaps/03-deck-at-sunset.jpg), [the deck in rain](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-photo-gaps/12-deck-in-rain.jpg), [noon](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-photo-gaps/01-noon-breeze.jpg) and [our clouds](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-night/look/clouds.jpg) with your own photos of the same.
 - **Measure, don't only look:** color, brightness and contrast of planks, tar, rope and sail, and of the sunny side and the belly of a cloud, ours against yours.
 - Read the materials in `assets/surfaces/`, and `crates/eng-bevy/src/` for the clouds and the light. Name the cause in the code or in the files, and new numbers to try.
 - What does use leave on a deck: worn lines where men walk, dark seams, salt, rust below iron? Which three of those give the most for the least?

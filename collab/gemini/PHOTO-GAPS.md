@@ -4,7 +4,7 @@
 
 `@saaf1` noticed that made-up photos show our gaps better than thinking does. Rounds 8 and 9 made new scenes, so ship, camera and light all differed from ours at once. This time change **one thing only: how real it looks.** What still differs then is the gap.
 
-**The ocean is the job, all of it**, not only storms: [OCEAN.md](../../docs/OCEAN.md). Our pictures as of today: [`docs/pictures/2026-12-27-photo-gaps/`](../../docs/pictures/2026-12-27-photo-gaps). Ignore the small text in them.
+**The ocean is the job, all of it**, not only storms: [OCEAN.md](../../docs/OCEAN.md). Our pictures as of today: [`docs/pictures/2026-12-27-photo-gaps/`](https://github.com/SAAF1/Game-engine/tree/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-photo-gaps). Ignore the small text in them.
 
 ## Work in five threads at once
 Nobody has to paste or upload anything: all 12 pictures are files in this repo. Start one lead and these five. Each writes only its own files, so nobody waits and nothing clashes.

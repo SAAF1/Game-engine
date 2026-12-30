@@ -47,7 +47,7 @@ The detailed ship over 180 s, before with one linear drag and after with the wat
 | `seas_storm` | before | 3 to 50° | 90° | 14° | 24° | 1.5 to 3.9 m/s |
 | | after | 0 to 14° | 43° | 8.9° | 21° | 2.7 to 4.9 m/s |
 
-A real brig: 5 to 12° aside, see above. The short peaks in the storm are waves carrying her sideways, not the hull slipping. No measured pitch of a brig was found. In `breeze` the sea used to come over the rail at the bow. Now the sea itself stays 1.2 m below the rail and never reaches the edge of the deck. Waves burst against her bow far less since `eng-bevy` counts only the speed square to her planks: 5 times a minute more than a metre over the rail, before 34. The [film](../../docs/pictures/2026-12-28-night/hull/ride-before-after.mp4) shows one at about 111 s and one at 144 s that still throw some water aboard.
+A real brig: 5 to 12° aside, see above. The short peaks in the storm are waves carrying her sideways, not the hull slipping. No measured pitch of a brig was found. In `breeze` the sea used to come over the rail at the bow. Now the sea itself stays 1.2 m below the rail and never reaches the edge of the deck. Waves burst against her bow far less since `eng-bevy` counts only the speed square to her planks: 5 times a minute more than a metre over the rail, before 34. The [film](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-28-night/hull/ride-before-after.mp4) shows one at about 111 s and one at 144 s that still throw some water aboard.
 
 ### How far she can lean
 The detailed ship has the hull of the test ship, but floats up to her deck as it lies, higher at both ends, and has her centre of gravity 0.75 m lower. The plain test ship keeps the old balance.

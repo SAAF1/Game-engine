@@ -7,7 +7,7 @@
 ## 1. Night at sea, in our own scene (pictures)
 `@saaf1`: "The night version of this looked terrible." We have no night light yet and are building it now: moon, stars, lanterns. **Do this job first.**
 
-Start from [`12-deck-after.jpg`](../../docs/pictures/2026-12-27-night/splash/12-deck-after.jpg) and [`15-ship-after.jpg`](../../docs/pictures/2026-12-27-night/splash/15-ship-after.jpg). Keep camera, ship and wave shapes exactly. Change only the light:
+Start from [`12-deck-after.jpg`](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-night/splash/12-deck-after.jpg) and [`15-ship-after.jpg`](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-night/splash/15-ship-after.jpg). Keep camera, ship and wave shapes exactly. Change only the light:
 - full moon, high and clear; full moon low behind the ship; half moon with broken cloud; no moon, only stars and two lanterns; storm at night with lanterns.
 - One close picture of a lantern on deck: what it lights, and how far.
 - For each: how bright are sky, sea, sail in moonlight, sail in shade, and planks beside a lantern, **compared with each other**? What color is each? What can still be made out, and what is lost in black? What must a game cheat so that one can play, and which cheats look false?
