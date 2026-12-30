@@ -22,6 +22,8 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
   - `Sim::loose` shows it, `Runner::pour` puts more in. What leaves is in `Sim::flying`, in the world, until it meets the sea. Then it is there once more with `landed`. It flies through everything else, and nobody draws it yet.
 - A model called `x` is read from `x.model.ron` beside the scenario file.
 
+**Names:** `Sim::register` says what exists and what has gone. Every object and person has a `Name` made from its text, which is never used again, and a sequence number: objects as in the file, then people. The simulation's own lists go by sequence and hold only what they are about. Look a name up where it comes in, never in a loop over a crowd: [`register.rs`](./src/register.rs), [the design](../../docs/specs/COME-AND-GO.md).
+
 **Players:** `Runner::set_players` gives people to players by name, and `Runner::command` takes what they want in the coming step ([`eng-input`](../eng-input/README.md)), live or from a file. `replay` plays a whole recording and compares the fingerprint; so does `cargo xtask sim <scenario> --replay <recording>`. A yaw of 0 is ahead on what a player stands on. It turns along with that, and stepping onto something else doesn't make the view jump: `Runner::ahead` gives it for the camera. A person's `speed` is how fast a player makes them walk, and an object's `ladders` are where people can climb it.
 
 **Cameras** stand still or follow a `path`. Ask `Camera::view` where one is.

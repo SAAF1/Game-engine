@@ -660,6 +660,19 @@ mod tests {
     }
 
     #[test]
+    fn two_names_with_the_same_number_are_refused() {
+        // They were searched for. It hardly ever happens by itself.
+        let (one, other) = ("4U7i08rF-Nb", "9axNL61Lzza");
+        let path = std::env::temp_dir().join(format!("eng-sim-{}-names.scenario.ron", std::process::id()));
+        let text = RAFT.replace("\"raft\"", &format!("\"{one}\"")).replace("\"crate\"", &format!("\"{other}\""));
+        std::fs::write(&path, text).unwrap();
+        let error = Scenario::load(&path).err().map(|error| error.to_string());
+        std::fs::remove_file(&path).unwrap();
+        let error = error.expect("they were accepted");
+        assert!(error.contains(one) && error.contains(other) && error.contains("the same number"), "{error}");
+    }
+
+    #[test]
     fn mistakes_name_the_file_the_line_and_the_fix() {
         let cases = [
             // (what to change, into what, part of the error)
