@@ -249,10 +249,19 @@ impl PhysicsWorld {
         constraints: &[AnyConstraintId],
     ) -> Result<(StepReport, Vec<Option<HeldImpulse>>), StepError> {
         let mut watched = Vec::with_capacity(constraints.len());
+        // Mostly the ids come in the order in which the world keeps them. Then this walks along
+        // instead of searching for each.
+        let mut along = self.constraints.range(0..);
         for id in constraints {
-            let entry = self.constraint_entry(*id).map_err(|_| {
-                StepError::InvalidValue("a constraint to add up isn't in this world")
-            })?;
+            let entry = match along.next() {
+                Some((raw, entry)) if *raw == id.raw && id.world == self.tag => entry,
+                _ => {
+                    along = self.constraints.range(id.raw.saturating_add(1)..);
+                    self.constraint_entry(*id).map_err(|_| {
+                        StepError::InvalidValue("a constraint to add up isn't in this world")
+                    })?
+                }
+            };
             if !matches!(
                 entry.kind,
                 ConstraintType::Fixed

@@ -59,14 +59,14 @@
         Work(at: 28.0, joint: "rudder hinge", drive: Place(0.0)),
     ],
     cameras: [
-        (name: "deck", follow: FollowPose("hull"), position: (-3.6, 3.6, 0.0), look_at: (3.2, 0.7, 0.0), fov_deg: 60.0),
+        (name: "deck", follow: FollowPose("hull"), position: (-0.4, 2.9, -7.4), look_at: (2.5, 0.7, -1.2), fov_deg: 55.0),
         (name: "ports", follow: FollowPose("hull"), position: (13.0, 2.5, -7.0), look_at: (4.8, 1.0, 0.0), fov_deg: 45.0),
         (name: "stern", follow: FollowPose("hull"), position: (3.5, 5.0, 21.0), look_at: (0.0, 0.0, 11.0), fov_deg: 45.0),
     ],
     shots: [
         (at: 0.5, camera: "ports"),
         (at: 3.0, camera: "ports"),
-        (at: 3.9, camera: "deck"),
+        (at: 4.8, camera: "deck"),
         (at: 5.5, camera: "deck"),
         (at: 7.5, camera: "deck"),
         (at: 12.0, camera: "stern"),

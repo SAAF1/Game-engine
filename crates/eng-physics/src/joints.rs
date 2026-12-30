@@ -588,7 +588,7 @@ impl World {
     pub(crate) fn step_jolt(&mut self) -> Result<StepReport, PhysicsError> {
         // Where all sleep, nobody can wake. Otherwise anybody can in the middle of the step, so all are looked at.
         let still = self.known.awake.is_empty() && self.characters.is_empty();
-        let ids: Vec<_> = self.joints.strong.values().filter(|_| !still).copied().collect();
+        let ids: Vec<_> = if still { vec![] } else { self.joints.strong.values().copied().collect() };
         let (report, held) = self.jolt.step_adding_up(DT as f32, COLLISION_STEPS, &ids).map_err(invalid)?;
         for (id, held) in self.joints.strong.keys().zip(held) {
             if let Some(HeldImpulse { position, rotation, on_second }) = held {

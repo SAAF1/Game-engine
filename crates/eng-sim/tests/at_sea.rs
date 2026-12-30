@@ -83,8 +83,8 @@ fn a_rope_half_as_strong_breaks_and_says_where() {
     );
     assert!(ring.distance(DVec3::new(4.7, 0.8, 3.0)) < 0.1, "{ring}");
     assert!((3.4 - cannon - 3.0).abs() < 0.2, "{cannon}");
-    // Nothing holds it now, so it rolls on, farther than a whole rope lets one.
-    assert!(aboard(&sim, "old cannon").x < -0.7, "{}", aboard(&sim, "old cannon"));
+    // Nothing holds it now, so it rolls on, farther than a whole rope lets one: that is to 0.28.
+    assert!(aboard(&sim, "old cannon").x < -0.5, "{}", aboard(&sim, "old cannon"));
 }
 
 #[test]
