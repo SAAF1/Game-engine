@@ -1,54 +1,82 @@
 # Making things: from a wish to a finished thing
 
-- **Status:** Draft, being talked through with `@saaf1`. Nothing is built.
-- **Rests on:** [Models made of pieces](./MODELS.md), [From a finished model](./FROM-A-MODEL.md). How many ways to build there are is being tested separately.
+- **Status:** Draft, being talked through with `@saaf1`.
+- **No new system.** This is a way of working for an agent, on top of [Models made of pieces](./MODELS.md) and [From a finished model](./FROM-A-MODEL.md). It adds no code.
+- **We don't promise to make anything one can name.** We make what a game needs, one thing at a time, and keep what comes out of it.
 
-## Four jobs, kept apart
+## 1. Screen it first
+One minute, no research. Three questions:
 
-| Job | Who | Knows |
+| | Low | High |
 |---|---|---|
-| **Physics** | The engine | Weight, strength, ropes, water. Never what a thing is |
-| **Know-how** | An AI agent, by research | How such things are really built. Kept as text, in the library |
-| **Workshop** | Fixed tools | Turns a recipe into pieces, checks them, takes pictures |
-| **Look** | Image AI and our surfaces | How it looks when it is worn and old |
+| **Worth:** how close does one get, how often is it used, does the game turn on it, will other things use it? | Far-off barrel | The ship one sails, a pulley |
+| **Hard shape** | Straight, flat, round, repeated: planks, stones, wheels, ropes | Smooth curves, castings, carving, anything alive |
+| **Hard to work** | Stands there, or turns on a hinge | Movement the engine doesn't have yet |
 
-Out of scope: an app with menus, "one photo in, working machine out", polished art in bulk.
+| | Easy | Hard |
+|---|---|---|
+| **Worth a lot** | **Just make it,** well, and put it on the shelf | **Ask `@saaf1`:** simple version, full version or not at all, with a guess of the cost |
+| **Worth little** | Make the plainest version | **Don't make it.** Take a free model whole, or leave it out |
 
-## The library: from general to one
-Each level writes down **only what differs** from the one above.
+**The simple version comes first, always.** It must do the job and look right from where one stands. Two honest tries; if it still looks bad, take the outside from elsewhere or go down a version. Never polish on.
 
-> ship → wooden sailing warship → ship of the line → British three-decker of the 1760s → HMS Victory
+## 2. Who makes the shape
 
-A Spanish ship of the line is another branch at the fourth level and gets the first three for nothing.
-
-**Three kinds of text**
-
-| Text | Holds |
+| Shape | Made by |
 |---|---|
-| **Fact sheet** | Each fact with number, source, how sure, and **which level it belongs to** |
-| **Blueprint** (a class) | Parts, order, rules, and knobs with a range. Knobs hang together: a longer ship gets thicker masts, by a rule from the sheet |
-| **Recipe** (one thing) | A blueprint, the values of its knobs, and what is special |
+| Straight, flat, round, repeated | Our recipes, as text |
+| A curved shell over a frame: hull, plane | A finished model as the mould, or a few cross-sections |
+| Castings, car bodies, carving, statues, animals | A finished free model, or an image-to-3D tool. Whole, as one lump or a few |
 
-**Which level does a fact belong to?** Look at three examples or more. What all share belongs to the class. Where they differ, it is a knob, and one writes what it depends on. What only one has stays with that one. **A fact seen in one example only never goes to the class.**
+One thing may mix all three. Image-to-3D gives an outside only: no insides, no hinges, no idea of what holds what.
 
-**The test of a blueprint:** leave one real example out of the research. Build it from the blueprint with only its main sizes. Compare with its real numbers.
+## 3. Example: block and tackle
+- **Worth:** high. Ships, cranes, barns, castle gates, drawbridges. **Shape:** easy: a wooden shell, a wheel, a pin, a hook. **Working:** needs one new thing, a line that is wound in ([Machines](./MACHINES.md) M2 and M3, not approved yet).
+- **Simple version:** two blocks, a hook, a drawn rope that goes to and fro. The rope doesn't rub over the wheels: with four lengths it lifts four times as much, four times as slowly. The wheels turn along for the eye.
+- **Knobs:** size, number of wheels, wood or iron, rope thickness, strength.
+- **Left out:** men who haul hand over hand, rope that jumps off its wheel, a net that sags round the load.
 
-## The process
-No step starts before the one above has what it needs.
+## 4. How far down to go: a piece must earn its place
+Everything starts as **one lump**. A part becomes a piece of its own only if at least one is true:
+1. It **moves** by itself (wheel, door, winch).
+2. It **comes off or breaks** by itself, and one would notice (bumper, plank, mast).
+3. One **sees it, walks in it or uses it** by itself.
 
-| Step | Must be known at the end |
-|---|---|
-| 1. **Brief** | The level (0 to 3), what, when and where, main size, how close one gets, does one go inside, what must work, what may break, how many. The agent fills in what it can and asks at most three questions |
-| 2. **Look on the shelf** | Is there a blueprint, or one a level above? Often steps 3 and 4 are then short or fall away |
-| 3. **Research** | A fact sheet that answers [the questions](#what-must-be-known), or "not found" with a marked guess |
-| 4. **Blueprint** | Parts, rules, knobs. Checked by the left-out example |
-| 5. **Recipe** | Values for this one |
-| 6. **Build and check** | No gaps, nothing hangs in the air, right weight ([checks](./MODELS.md#3-checks-that-refuse-a-bad-model)) |
-| 7. **Try it** | Stands or floats, its moving parts work, it breaks for a reason one can see |
-| 8. **Look** | Beside real photos, judged by an agent that didn't build it |
-| 9. **Back on the shelf** | What was learnt goes to the level where it is true |
+Never pieces: nuts, bolts, nails, pegs. They are a number (how strong the join is) and perhaps a drawn dot.
 
-## What must be known
+| Level | What it is | For example | Research |
+|---|---|---|---|
+| **0. Prop** | One lump with a good outside | Barrel far off, engine under a hood, statue | Photos |
+| **1. Comes apart** | About 5 to 50 big pieces | Truck, cart, shed | Photos and a drawing |
+| **2. Works** | Level 1 and moving parts on real joints | Crane, drawbridge, gun carriage | How it works |
+| **3. Built like the real one** | Hundreds or thousands of pieces | A ship one fights in, a castle wall under fire | The handbook |
+
+**The default is 0 or 1.** Level 3 is for the few things a game is about. One thing can mix: a truck at 1 with its engine at 0. The brief sets the level, and it can be raised later.
+
+**What a piece costs.** At rest nothing in physics; a little memory, and drawing for what is seen. When the thing breaks, the sum grows with the pieces: 0.3 ms at 500, 1.3 at 2,000, 35 at 20,000 (cloud computer). The larger price is research, making and checking.
+
+## 5. When it can't be found, or isn't worth finding
+Infer, in this order: a similar thing on the shelf, the same part in a related class, plain engineering sense. Mark it as a guess and go on. **Would anyone notice if it were wrong? If not, guess at once and don't search.** Look on only for a guess that changes the outline, whether it stands or floats, how it works, or what breaks first.
+
+## 6. When is it enough?
+1. Every piece has a size, a material, a place and something that holds it.
+2. Every weight has a way to the ground, and every movement something that drives it.
+3. What breaks first is believable.
+
+Then an agent that didn't build it looks at a picture beside real photos.
+
+## 7. How it becomes general
+- **What is used again is small:** materials, joins, wheels, ropes, planks, hinges, walls. Most things are those in another order.
+- **No blueprint for a class until the second one is wanted.** The first ship is just a ship. When a second is asked for, what both share moves into a blueprint, and what differs becomes a knob. If it differs in a way we don't understand, look at a third.
+- **Facts note their level:** true of all ships, of this kind, or of this one.
+
+## 8. Filling a place
+A list with counts, 7 of these and 8 of those. Use the shelf, screen what is missing, change copies by their knobs. The list has a budget for triangles before anything is made. Most of it is level 0.
+
+## 9. Research, only for what passed the screen
+A strong model names the sources, the cheapest reads them, blanks are guessed. Trials on 2026-12-30: the cheapest reads clear text well and names its gaps, but is poor at finding sources and at damaged tables, and once said that a book had no size tables when it has. For level 3, look for the handbook of the people who made such things. For the rest, photos are enough.
+
+### The questions
 The same questions fit a castle, a cart, a pulley and an engine. Each is here because something uses the answer.
 
 | Question | Answered by | Used by |
@@ -70,63 +98,6 @@ The same questions fit a castle, a cart, a pulley and an engine. Each is here be
 
 **These are a menu, not a form.** Most things need five: size and shape, how heavy, what moves, what comes off or breaks first, how it looks.
 
-### How far down to go: a piece must earn its place
-Everything starts as **one lump**. A part becomes a piece of its own only if at least one is true:
-1. It **moves** by itself (wheel, door, winch).
-2. It **comes off or breaks** by itself, and one would notice (bumper, plank, mast).
-3. One **sees it, walks in it or uses it** by itself.
-
-Never pieces: nuts, bolts, nails, pegs. They are a number (how strong the join is) and perhaps a drawn dot.
-
-| Level | What it is | For example | Research |
-|---|---|---|---|
-| **0. Prop** | One lump with a good outside | Barrel far off, engine under a hood, statue | Photos |
-| **1. Comes apart** | About 5 to 50 big pieces | Truck, cart, shed | Photos and a drawing |
-| **2. Works** | Level 1 and moving parts on real joints | Crane, drawbridge, gun carriage | How it works |
-| **3. Built like the real one** | Hundreds or thousands of pieces | A ship one fights in, a castle wall under fire | The handbook |
-
-**The default is 0 or 1.** Level 3 is for the few things a game is about. One thing can mix: a truck at 1 with its engine at 0. The brief sets the level, and it can be raised later.
-
-**What a piece costs.** At rest nothing in physics; a little memory, and drawing for what is seen. When the thing breaks, the sum grows with the pieces: 0.3 ms at 500, 1.3 at 2,000, 35 at 20,000 (cloud computer). The larger price is research, making and checking.
-
-### When it can't be found, or isn't worth finding
-Infer, in this order: a similar thing on the shelf, the same part in a related class, plain engineering sense. Mark it as a guess and go on. **Would anyone notice if it were wrong? If not, guess at once and don't search.** Look on only for a guess that changes the outline, whether it stands or floats, how it works, or what breaks first.
-
-### When is it enough?
-1. Every piece has a size, a material, a place and something that holds it.
-2. Every weight has a way to the ground, and every movement something that drives it.
-3. What breaks first is believable.
-
-### Shapes are a trouble of their own
-Knowing how a thing goes together doesn't make it look good. Planks, beams, blocks and turned things come out of simple tools well. Castings, car bodies, carvings and figures don't: take those whole from a finished model or an image-to-3D tool, as one lump each.
-
-### How to look
-- **Find the handbook of the people who made them, first.** Encyclopedias tell size and story, hardly ever how a thing is put together.
-- Then drawings and surveys, repair reports of the ones that are left, and reports of accidents.
-- "Not found" is a good answer. A guess without a mark is not.
-
 ### What the engine can't use yet
 **Metal that bends.** Only "snaps" and "knocked loose" are planned, so two trucks would lose bumpers, doors and wheels but not crumple. That needs a step of its own. Also heat and steam inside an engine (a number can drive its wheel), dents, things that rot or rust while one plays. Write the answers down all the same when they turn up, but don't go looking.
 
-## Filling a place
-"Fill this harbour" is the same process one level up. A harbour has a blueprint too: its parts are things instead of planks.
-1. The agent writes a list: 7 of these, 8 of those, and why.
-2. What is on the shelf is used. Only what is missing goes through the process.
-3. Copies differ by their knobs, from a fixed seed. Many share pieces, so that they stay cheap to draw.
-4. The list has a budget for triangles and memory before anything is made.
-
-## Who does what, to save usage
-
-| Work | Model |
-|---|---|
-| Searching, reading, filling the fact sheet | The cheapest (`@saaf1`, 2026-12-30: fine for plain research), or Gemini |
-| Checking the numbers that carry load, choosing the level, writing the blueprint | A strong one |
-| Building and checking | Fixed tools, no model |
-| Judging the picture | One that didn't build it |
-
-**Guard against confident mistakes:** each number comes with a link and the words of the source. A script opens the link and looks for those words. The strong one checks only what fails and the ten or so numbers that matter most.
-
-## Still open
-- **Is the cheapest model good enough? For clear text yes, for finding sources and damaged tables no** (five tries, 2026-12-30, two to five minutes each). It named its gaps, and we noticed no invented number, but once it said that a book had no size tables when it has. From a mast maker's book it took rules that match our careful table. It missed the one book with rib and plank sizes, and when given that book it couldn't read the damaged tables, which a stronger model had read in part. A farm cart: woods, order and how a tyre is shrunk on, but no sizes of a one-horse cart. So: a strong model names the sources, the cheapest reads them, and blanks are guessed as above. No more trials of this.
-- How many ways to build are there, and how do parts meet? Being tested.
-- Which class first? It should be small, and not a ship.
