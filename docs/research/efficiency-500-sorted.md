@@ -4,14 +4,14 @@ All 500 ideas in [`efficiency-500/`](https://github.com/SAAF1/Game-engine/tree/d
 
 | Group | Ideas | Meaning |
 |---|---|---|
-| Do now | 92 | The waste is real, and the picture stays the same or gets better |
-| Test on the Mac | 145 | May help, but only a measurement or a comparison of pictures can tell |
+| Do now | 85 | The waste is real, and the picture stays the same or gets better |
+| Test on the Mac | 144 | May help, but only a measurement or a comparison of pictures can tell |
 | Later | 169 | Good, but for another kind of game, for much larger worlds, or for something that isn't short today |
 | Duplicate | 61 | The same as another one here, or a rival of a better one |
-| Built or measured | 15 | Already in the engine, or tried and not faster |
+| Built or measured | 23 | Already in the engine, or tried and not faster |
 | No | 18 | Not worth it, with the reason |
 
-**So 238 of the 500 are worth work for this engine now, not ten.** 169 more are worth keeping.
+**So 229 of the 500 are still worth work or a test for this engine, not ten.** What was tried, and how it came out: [Measured since](#measured-since). 169 more are worth keeping.
 
 ## How sure this is
 
@@ -20,12 +20,12 @@ All 500 ideas in [`efficiency-500/`](https://github.com/SAAF1/Game-engine/tree/d
 - **Nothing was timed for the first version of this list.** What was timed since is [below](#measured-since). "Large", "medium" and "small" are guesses: large may save more than a millisecond in some scene, medium some tenths, small less or only at loading or in rare moments. A picture has 16.7 milliseconds at 60 a second.
 - The gains Gemini writes are mostly estimates too, and they can't be added up: many save the same time.
 
-"Do now" has 49 medium and 44 small ones and none that is surely large. The large ones are all tests: E002, E051, E053, E068, E103, E106, E132, E259, E267, E322, E378, E406, E451, E456, E471. So the small repairs won't bring 60 pictures a second by themselves. They need some of the large ones to work.
+"Do now" has 41 medium and 44 small ones and none that is surely large. The large ones are all tests: E002, E051, E053, E103, E106, E132, E259, E267, E322, E378, E406, E451, E456, E471. So the small repairs won't bring 60 pictures a second by themselves. They need some of the large ones to work.
 
 ## Where the first review was wrong
 
 **Too strict:**
-- E054, E068, E103, E353, E354, E355, E404, E451 and E468 were refused or put off. Each deserves a test. E068 and E451 may be large.
+- E054, E068, E103, E353, E354, E355, E404, E451 and E468 were refused or put off. Each deserves a test. E451 may be large. E068 was tried since and is small.
 - E152 (1.3 ms measured) and E470 (0.8 ms measured) are waits of the processor, which is what limits a huge battle. Both were missing.
 - E254 and E205 are likely stutters at a hit and at the first shot. Average times never show those.
 - E481, E485, E487, E488, E493 and E498 are sound and loading. They don't raise the picture rate, but the waste is real.
@@ -55,6 +55,41 @@ From [its answer](https://github.com/SAAF1/Game-engine/blob/docs/efficiency-500/
 
 ## Measured since
 
+**Read this before you propose an idea.** What stands here was built and timed. Don't propose it again, unless you change what is named as open, or have a reason why it would come out differently now.
+
+### The speed round (job 109)
+
+29 December, M1 Pro, on the charger, 2560×1440, `Medium`: [reports](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/109-speed-round), [notes](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/notes.txt), [pictures](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/109-fewer-dots-below.jpg). The code is merge `31fce545`, one commit for each idea.
+
+**In short: drawing fewer dots works. Everything else together brought no gain that can be seen in the picture rate.**
+
+**Three with a switch, all off.** Each was timed against the same picture without it. Saved on the graphics card / of the whole picture, in ms; minus means slower:
+
+| Idea | How it was built | Below deck | Deck at night | Verdict |
+|---|---|---|---|---|
+| Fewer dots (first half of E378) | `--share 0.5625`: 32% of the dots are drawn instead of 44%, then joined over time as before | **5.4 / 4.4** | **5.1 / 6.3** | **Works.** Edges of steps and wet patches a little rougher. Ropes go jagged, so it stays off until `@saaf1` has decided |
+| Room light worked out for fewer dots (no number) | `--saving rooms`: one dot of nine instead of one of four. Neighbours are used only at the same depth and facing the same way, or light leaks round edges | 0.7 / 0.5 | **-2.0** / 0.0 | Not worth it. Room light still costs 6.5 ms below deck and 4.4 at night, so the cost isn't mainly in the number of dots |
+| Lamps' shadows kept longer (E068) | `--saving lamps`: drawn again only when something near moved 4 cm, or `area_changed()` is called | 0.9 / 0.4 | 0.9 / 1.9 | Small. Shadows while something moves nearby were not looked at |
+
+In a window below deck, all three together: 35.9 → 43.0 pictures a second (27.3 → 22.8 ms). By the table, nearly all of it is fewer dots.
+
+**Seven that are always on.** They have no switch, so none was timed alone. The picture looks the same.
+
+| Idea | How it was built | Result |
+|---|---|---|
+| E031, fog | The box of air skips slices above the highest bank | **Its own part got cheaper:** 2.28 → 0.31 ms below deck (job 106), 2.10 → 0.38 at night (job 108). The whole picture didn't |
+| E070, sea's mirror | Ships behind the camera are left out | Battle: 85 → 22 draws, counted in the cloud. No gain in time seen |
+| E007, haze · E261, surfaces · E072, lanterns · E066, room light | See their lines [below](#all-500) | No gain seen |
+| E455, compiler settings | `cargo xtask package --dist`, takes about 24 minutes to build in the cloud | **Not timed.** The Mac's jobs use the ordinary build |
+
+All seven together, in a window: below deck 38.2 (job 106), 36.5 (108, without them, on battery), 35.9 pictures a second (109). From beside the ship 37.1, 34.9, 35.1.
+
+**How sure this is:** other programs kept the Mac busy during job 109, so differences under about 1 ms don't count, and no gain seen doesn't prove that there is none. The battle's numbers are useless: the same picture took 23.3 ms at first and 51.2 at the end. Flicker and ropes weren't judged on the Mac.
+
+**What follows for new ideas:** small repairs of waste don't move the picture rate here. What helped was less work for every dot. Still dear below deck, by leaving it out: room light 6.5 ms, lamps 6.1, all shadows 4.8, the sea 4.4 (these overlap).
+
+### Before that
+
 **Far men (E301, E302, E303): from "test" to "later".** [Mac job 107](https://github.com/SAAF1/Game-engine/blob/mac/speed-results/docs/mac-speed-hour/107-far-men/part-1.txt), huge battle from the deck, middle of 3 rounds:
 
 | | Whole picture | Graphics card | Main thread |
@@ -80,10 +115,10 @@ The guess in brackets is how much it may save.
 - E001: **Test on the Mac** (medium). Work rain's grey veil out in the small picture, before enlarging. Only helps in rain.
 - E002: **Test on the Mac** (large). One system for all air (haze, mist, sun beams, fog) instead of three on top of each other.
 - E003: **Test on the Mac** (medium). Read the clouds' pattern from a stored picture instead of calculating it at every dot.
-- E004: Built or measured. Built: fog asks a room once what light it has. Not timed on the Mac yet.
+- E004: Built or measured. Built: fog asks a room once what light it has. Timed in job 108: fog cost the same as before (2.10 ms, was 2.16).
 - E005: Duplicate or rival of E001, which is better.
 - E006: **Do now** (small). Clear sky works out sunlit mist and then throws it away.
-- E007: **Do now** (medium). See-through things close by work out haze that can't be there yet.
+- E007: Built or measured. Built: no haze is worked out for see-through things too near to have any. No gain seen. [Tried](#the-speed-round-job-109).
 - E008: **Test on the Mac** (small). Leave out rain streaks that don't stand out from what is behind them.
 - E009: **Test on the Mac** (medium). Skip raindrops outside the picture before drawing starts.
 - E010: **Test on the Mac** (small). Fewer, better chosen raindrops; the thinnest join the veil.
@@ -107,7 +142,7 @@ The guess in brackets is how much it may save.
 - E028: Duplicate or rival of E002, which is better.
 - E029: **Test on the Mac** (medium). Fill half of the fog boxes in each picture, in turns.
 - E030: No. Shades less behind fog. It would blur things and saves little.
-- E031: **Do now** (medium). Fog asks the sky the same question for every box. Once per picture is enough.
+- E031: Built or measured. Built: the box of air skips all slices above the highest bank of fog. Fog went from about 2.1 to 0.4 ms. [Tried](#the-speed-round-job-109).
 - E032: **Test on the Mac** (small). Far fog in one sum instead of many steps.
 - E033: Duplicate or rival of E034, which is better.
 - E034: **Test on the Mac** (small). Read the mist's pattern from a stored block instead of calculating it.
@@ -145,13 +180,13 @@ The guess in brackets is how much it may save.
 - E063: **Test on the Mac** (medium). Guess the last bounces of room light by formula. Rooms are ready sooner.
 - E064: Built or measured. The steps for corner darkening that this fixes were already reworked.
 - E065: Duplicate or rival of E017, which is better.
-- E066: **Do now** (medium). Room light sorts all walls of the ship again for each bounce, though none moved.
+- E066: Built or measured. Built: walls are placed once, not for each bounce. No gain seen in the picture; how soon light follows a door wasn't compared. [Tried](#the-speed-round-job-109).
 - E067: **Do now** (small). Finding rooms asks for memory hundreds of thousands of times. A door reacts sooner without it.
-- E068: **Test on the Mac** (large). Remember where the light of a fixed lantern reaches, instead of drawing its shadows again.
+- E068: Built or measured. Built, off (`--saving lamps`): a lamp's shadows are kept until something near it moves 4 cm. Saves under 1 ms. [Tried](#the-speed-round-job-109).
 - E069: **Test on the Mac** (medium). No mirror image of ships in a storm, where the waves break it up anyway.
-- E070: **Do now** (medium). The sea's mirror also draws ships that are behind you.
+- E070: Built or measured. Built: the mirror leaves out ships behind the camera. 85 → 22 draws in the battle, no gain seen in time. [Tried](#the-speed-round-job-109).
 - E071: Built or measured. Far sun shadows in turns: measured, saves next to nothing.
-- E072: **Do now** (medium). Each lantern is built from up to 9 parts of its own. Let all lanterns share one or two.
+- E072: Built or measured. Built: lanterns share shapes and materials. No gain seen. [Tried](#the-speed-round-job-109).
 - E073: Duplicate or rival of E063, which is better.
 - E074: Later. Only redo the light near a fresh hole. For ships that break.
 - E075: Later. A cleverer way to split a building into rooms. Today's works.
@@ -352,7 +387,7 @@ The guess in brackets is how much it may save.
 - E258: Later. Fine detail repeated over coarser pictures. Memory.
 - E259: **Test on the Mac** (large). A leaner version of the surface code for each kind of thing, so stone doesn't carry the work of sails.
 - E260: **Test on the Mac** (medium). Plank edges by shading instead of extra triangles.
-- E261: **Do now** (medium). Far sails and wood read fine patterns that they then multiply by zero.
+- E261: Built or measured. Built: patterns that count for nothing are not read. No gain seen. [Tried](#the-speed-round-job-109).
 - E262: **Test on the Mac** (medium). One stored pattern instead of several looks per dot.
 - E263: **Test on the Mac** (medium). Creases in cloth from a stored picture instead of 12 looks.
 - E264: **Do now** (small). Triangle lists take twice the space they need.
@@ -475,7 +510,7 @@ The guess in brackets is how much it may save.
 - E375: Later. Another smoothing for edges without our build-up.
 - E376: Duplicate or rival of E356, which is better.
 - E377: **Test on the Mac** (medium). Ropes hold still: thin things keep their history longer.
-- E378: **Test on the Mac** (large). Draw fewer dots, then redraw thin ropes sharply at full size. Fewer dots saved 3.5 to 4.3 ms, but ropes went jagged.
+- E378: **Test on the Mac** (large). Fewer dots are built, off (`--share 0.5625`), and are the largest gain so far: 5 ms. **Still open:** redraw thin ropes sharply at full size, as they go jagged. [Tried](#the-speed-round-job-109).
 - E379: Later. Coarser shading where nothing moves. For Nvidia cards.
 - E380: **Do now** (small). A camera that draws nothing still gets its own depth picture.
 - E381: **Test on the Mac** (medium). Start work just in time, so controls feel quicker.
@@ -558,7 +593,7 @@ The guess in brackets is how much it may save.
 - E452: **Do now** (medium). Waves and wetness are handed to the card by a slow road that copies them.
 - E453: **Test on the Mac** (medium). Keep the card's buffers instead of making new ones for each picture.
 - E454: **Do now** (medium). Things are found by name, with thousands of names copied for each picture.
-- E455: **Do now** (medium). The finished game is built without the compiler's strongest settings.
+- E455: Built or measured. Built: `cargo xtask package --dist`. **Not timed:** job 109 didn't use it. [Tried](#the-speed-round-job-109).
 - E456: **Test on the Mac** (large). Preparing the picture on 8 cores in a better order.
 - E457: **Do now** (small). Model files are read and checked twice at the start.
 - E458: **Do now** (medium). Footsteps compare each man with every other. For 3,200 men that is millions.

@@ -93,6 +93,8 @@ Two builders at most, and a reviewer who built neither. More would wait for the 
 - **Stuck** means two honest tries at the same fault. Then write down what was tried, leave it out or behind a switch, and go on with the next step that doesn't need it.
 
 ## The round of speed
+**First half done.** The seven to build, fewer dots, smaller room light and E068 are built and timed: [results](../research/efficiency-500-sorted.md#the-speed-round-job-109). Not tried yet: sharp ropes (rest of E378), E103, E259, E054, E353 with E354.
+
 Then on with the steps, whatever it gives. The base is Gemini's stack for below deck ([second round](https://github.com/SAAF1/Game-engine/blob/docs/efficiency-500/docs/research/efficiency-500-round2.md), part 1A) and [for four ships](https://github.com/SAAF1/Game-engine/blob/docs/efficiency-500/docs/research/efficiency-500/TOP-50-BIG-SWINGS.md) (Roadmap A). **Read an idea's full entry before building it**, not only its line in [the sorted list](../research/efficiency-500-sorted.md).
 
 - **Build, as the picture should stay the same:** E031, E007, E072, E070, E261, E066, E455.

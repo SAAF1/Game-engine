@@ -252,7 +252,7 @@ After steps 3 and 4 comes a round of tuning on the Mac, before the next step.
 
 **Proposed savings.** Gemini's ideas for this, to weigh when it is built. Options, not decisions, and none is measured unless it says so. What the numbers mean: [SAVINGS.md](../SAVINGS.md).
 - **When beams move into the box of air:** one system for haze, mist, beams and fog instead of three on top of each other (E002). It may be the largest saving here.
-- **The box itself:** ask the sky and the room once (E031, E004), skip boxes behind walls (E016), fill half of them in each picture (E029), shape them like the picture (E011).
+- **The box itself:** ask the sky and the room once (E031, E004, both built), skip boxes behind walls (E016), fill half of them in each picture (E029), shape them like the picture (E011).
 - **Rain and clouds:** rain's veil before enlarging (E001), the clouds' pattern from a stored picture (E003).
 - **If clouds are ever worked out live:** over 90 pictures (E050), with smarter steps (E049), their shadows updated only at the edges (E043).
 - **A running clock:** mix a whole day from a few stored skies (E022).
