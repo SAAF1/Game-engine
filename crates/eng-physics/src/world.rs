@@ -438,7 +438,7 @@ impl PhysicsApi for World {
         let built = shape::build(&desc)?;
         // Everything that can be refused is looked at before any joint is taken off.
         let farthest = places.iter().map(|(low, high)| low.abs().max(high.abs()).max_element()).fold(0.0, f64::max);
-        if !(farthest <= oxijolt::limits::MAX_POSITION) {
+        if farthest.is_nan() || farthest > oxijolt::limits::MAX_POSITION {
             return Err(invalid("its new shape reaches out of the world"));
         }
         self.jolt.body_mut(jolt).map_err(invalid)?.check_shape_without_constraints(&built, mass).map_err(invalid)?;
