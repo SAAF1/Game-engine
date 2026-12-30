@@ -84,7 +84,7 @@ Brows, hairline and beard start from landmarks of the average head. A man's own 
 Each part of a man carries only the shapes that move it, to save memory. Set a shape by name on every part that has it, as `sandboxes/portrait` does.
 
 ## Checks
-- `python -m man.check <built>` measures light left in the skin colour, and how far cloth and skin stretch, and skin comes through cloth, in five plain test poses. With `--clips <file>` it measures a game's movements too.
+- `python -m man.check <built>` measures light left in the skin colour, and how far cloth and skin stretch, and skin comes through cloth, in five plain test poses. With `--clips <file>` it measures a game's movements too. For wider multi-pose QA (1,972 CC0 poses + woman/man body reference), see [Karada Pose](../../docs/RESOURCES.md#karada-pose-cc0-biomechanical-pose-solver-and-1972-poses).
 - `python -m man.preview <built> <out.png>` is a quick look in Cycles. `--pose arms_up` shows a test pose. Judge him in Bevy, with `portrait`.
 - The same recipe gives the same bytes on the same kind of machine.
 - Ideas for faster AI loops (numbers before renders, persistent preview, parametric sweep contact sheets — keeping organic faces/hair/cloth here): [fast AI feedback loops](../../docs/references/fast-ai-feedback-loops.md).

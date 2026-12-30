@@ -85,4 +85,14 @@ Written and prescreened by Gemini, read on 2026-12-29 and held against our code.
 - **Best use for us:** [`tools/cooker`](../tools/cooker/README.md) (inline floating/gap checks + persistent preview), [G5 Animation](./specs/SPEC-M3-any-game.md#jobs) (avoid slow Blender → rebuild pose loops; pairs directly with Neko Animator's `check` + `picture`), [`tools/characters`](../tools/characters/README.md) (parametric sweeps + 9-up contact sheets), and headless combat/AI/VFX-timing loops on `eng-sim` / `eng-physics`.
 - **Not for:** organic/hero art authoring itself (faces, hands, hair, cloth, weathered hulls).
 
+## Karada Pose: CC0 biomechanical pose solver and 1,972 poses
+- **Where:** <https://github.com/hanageruge/karada-pose> (`model/`, `docs/how-it-works.md`, `data/poses.json`, `data/hands.json`), read on 2026-12-30 (nothing was run). Detailed notes in [characters-and-motion.md](./references/characters-and-motion.md#1-motion-retargeting-grasping--automated-animation-qa-for-g5-and-m5-crew).
+- **What:** a standalone, UI-free JavaScript biomechanical pose solver with pose-dependent anatomical joint limits (NASA-STD-3000 / CDC), automatic clavicle/scapula/spine/pelvis follow-through, limb/trunk self-collision separation, foot-on-floor balance, hand grip shapes, MakeHuman woman + man body data, and 1,972 size-independent 17-joint quaternion poses.
+- **Best use for us:**
+  - **[G5 Animation](./specs/SPEC-M3-any-game.md#jobs) & [M5 crew](./specs/OUTLINE-M4-M6.md#5-breaking-things-and-crew):** port the `model/` solver to Rust to run on top of locomotion clips (from Neko Animator / Handcraft) for runtime procedural reaching, picking up arbitrary objects (muskets, crates, tools at any height), gripping moving ropes/rails, and balancing on rolling decks ([LATER.md](./LATER.md#sailors-who-decide-for-themselves)).
+  - **[`tools/characters`](../tools/characters/README.md#checks):** sweep `poses.json` through `man.check` to stress-test cloth stretch and skin poke-through across far more than 5 poses; use woman/man body reference when splitting `body.py` ([LATER.md](./LATER.md#people-mixed-from-a-library-of-parts)).
+- **Not for:** locomotion cycles or combat timing on its own — it solves single poses, not rhythm/momentum. Needs a small mapping from its 17-joint core rig to our 60-joint skeleton.
+- **License:** **CC0 1.0** (public domain — code, poses, hand shapes, and MakeHuman bodies; provenance tracked in `data/sources.json`). Safe to port to Rust or reuse data in public `SAAF1/Game-engine` and commercial games.
+
+
 
