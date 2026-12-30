@@ -92,7 +92,7 @@ Limits are first guesses from the trial.
 | **A. Rough cut** | After 3 | A rock breaks in the engine |
 | **B. Open boat** | After 7 | Melt that boat into a skin and read it back: **we know the right answer** |
 | **C. House** | After 5 | Same trick with the shed |
-| **D. Our ship** | After 8 | Hull and decks from her detailed skin |
+| **D. Our ship** | After B and C. It **is** step 8 of [Models](./MODELS.md#the-steps), not a second ship | Hull and decks from her detailed skin, and what step 8 asks for. She is the test that this works for thousands of pieces, not a goal of her own |
 | **E. HMS Victory** | Last, the goal of this page. A frigate first, if Victory is too big a step | Pieces sized from the real tables. `@saaf1` says she still looks like herself. The game's own model is private, so that part happens in the game's repo |
 
 A to D need neither the Mac nor `@saaf1`. Victory comes to [about 7,500 pieces](../research/victory-timbers.md#how-many-pieces), 12,000 with the small timbers hidden under her decks, a frigate to about 4,200 (rough sums). That many is unmeasured.
