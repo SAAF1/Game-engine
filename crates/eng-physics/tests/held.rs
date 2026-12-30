@@ -147,3 +147,75 @@ fn adding_up_moves_nothing_and_worlds_come_and_go_beside_it() {
     println!("{} worlds came and went meanwhile", made.load(Ordering::Relaxed));
     assert!(made.load(Ordering::Relaxed) > 10);
 }
+
+fn momentum(world: &World, id: BodyId, mass: f64) -> DVec3 {
+    world.body(id).unwrap().motion.linear * mass
+}
+
+const WEIGHT: DVec3 = DVec3::new(0.0, -9.81, 0.0);
+
+/// Whatever speed a body on a joint gains came from gravity and from the joint.
+#[test]
+fn what_a_joint_says_it_pushed_is_what_the_body_got() {
+    let free = JointKind::Hinge { limits: None, grip: 0.0, drive: Drive::Off, effort: 0.0 };
+    for (kind, swapped) in [(JointKind::Ball, false), (JointKind::Ball, true), (free, false), (free, true)] {
+        let mut world = World::new();
+        let wall = wall(&mut world);
+        let mut desc = loose(cuboid(0.5, 0.1, 0.2), at(1.2, 0.0, 0.0), 40.0);
+        desc.motion.linear = v(0.0, -3.0, 0.0);
+        let arm = world.add_body(&desc).unwrap();
+        let pair = if swapped { [arm, wall] } else { [wall, arm] };
+        let mut desc = joint_at(&world, pair, v(0.6, 0.0, 0.0), DVec3::Z, kind);
+        desc.strength = STRONG;
+        let id = world.add_joint(&desc).unwrap();
+        let mut most = 0.0_f64;
+        for _ in 0..120 {
+            let before = momentum(&world, arm, 40.0);
+            world.step().unwrap();
+            let gained = (momentum(&world, arm, 40.0) - before) / DT;
+            let push = held(&world, id).on_second * if swapped { -1.0 } else { 1.0 };
+            most = most.max(push.length());
+            let off = (gained - push - WEIGHT * 40.0).length();
+            assert!(
+                off < 1.0 + push.length() * 1e-4,
+                "{kind:?}, swapped {swapped}: {gained} N, but {push} N and gravity"
+            );
+        }
+        assert!(most > 500.0, "it hardly swung");
+    }
+}
+
+/// A ball wakes a block, and with it what hangs from it, in the middle of a step. Gravity then pulls for part of the step
+/// only, and the joint must count the same rounds.
+#[test]
+fn one_woken_in_the_middle_of_a_step_is_counted_from_there() {
+    let mut rounds = Vec::new();
+    for i in 0..8 {
+        let mut world = World::new();
+        wall(&mut world);
+        let block = world.add_body(&loose(cuboid(0.5, 0.2, 0.5), at(0.2, 0.7, 0.0), 100.0)).unwrap();
+        let load = world.add_body(&loose(cuboid(0.1, 0.1, 0.1), at(0.65, 0.2, 0.0), 5.0)).unwrap();
+        let mut desc = joint_at(&world, [block, load], v(0.65, 0.4, 0.0), DVec3::X, JointKind::Ball);
+        desc.strength = STRONG;
+        let id = world.add_joint(&desc).unwrap();
+        while !(asleep(&world, block) && asleep(&world, load)) {
+            world.step().unwrap();
+        }
+        // Each flies a little shorter before it hits.
+        let ball = ball(v(-3.0 + f64::from(i) * 0.1, 0.75, 0.0), v(48.0, 0.0, 0.0));
+        world.add_body(&ball).unwrap();
+        while asleep(&world, load) {
+            world.step().unwrap();
+        }
+        let gained = momentum(&world, load, 5.0) / DT;
+        let push = held(&world, id).on_second;
+        assert!(push.length() > 0.0);
+        let round = (gained - push).y / WEIGHT.y / 5.0 * 4.0;
+        println!("gravity pulled for {round:.4} of 4 rounds, the joint pushed {push:.1} N");
+        assert!((round - round.round()).abs() < 0.02 && (gained - push).x.abs() < 1.0, "{gained} N, but {push} N");
+        rounds.push(round.round() as i32);
+    }
+    rounds.sort_unstable();
+    rounds.dedup();
+    assert!(rounds.len() > 1 && rounds[0] < 4, "always in the same round: {rounds:?}");
+}

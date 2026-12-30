@@ -71,7 +71,7 @@ Designed in [JOINTS.md](../specs/JOINTS.md#9-the-change-to-oxijolt). None of it 
 | Asking whether a new shape fits before the joints are taken off | A refused cut would already have changed something. *Added while building, about 25 lines, approved 2026-12-30* |
 | Adding up how hard a joint is pulled in all four rounds of a step | Jolt only knows the last. A rope that stopped 500 kg showed 4,905 N instead of 137,000 N |
 
-**The price of the last one:** a step that adds up holds a lock, so making or dropping a world waits for it, in every thread. It must never happen inside a function that such a step calls, or both wait for ever. `eng-physics` has none that does.
+**The price of the last one:** a step that adds up holds a lock, so making or dropping a world waits for it, in every thread. The first such step after a world was made runs alone, because joltc's list of worlds may grow in it. It must never happen inside a function that such a step calls, or both wait for ever. `eng-physics` has none that does.
 
 ## Revisit if
 `oxijolt` releases all of them, or a new version of Jolt changes what it saves. Or the next speed test on the M1 shows more than the condition above allows.

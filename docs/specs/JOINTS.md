@@ -152,7 +152,7 @@ Three small things that the published crate can't do, in one patch of about 200 
 - **Set a body's table without waking its surroundings.** About 10 lines.
 - **Add up what a joint held in all four rounds.** Jolt can call us before each round (a "step listener"). The bodies move as without it, bit for bit. Without joints that have a strength, nothing is called. *Mind the order:* at the first call Jolt still holds the last round of the step before. So we only read from the second call on, and read the fourth round after the step.
 
-*What to write down with it:* all worlds share one list, and a step that adds up must keep it from changing. It holds the lock for reading only, so worlds still step side by side. So **making or dropping a world waits until such steps are over, and must never happen inside a function that such a step calls:** that would wait for ever. The comment at the top of `oxijolt/src/world.rs` says this listener isn't used. It changes with the patch.
+*What to write down with it:* all worlds share one list, and a step that adds up must keep it from changing. The listener looks its world up in that list, and Jolt makes room in a full list (14 worlds, then 28, 56) even for a look. So the first such step after a world was made holds the lock alone. All later ones hold it for reading only, and worlds step side by side. So **making or dropping a world waits until such steps are over, and must never happen inside a function that such a step calls:** that would wait for ever. The comment at the top of `oxijolt/src/world.rs` says this listener isn't used. It changes with the patch.
 
 ### 10. The parts of the code
 | Where | What |

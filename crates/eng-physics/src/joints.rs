@@ -465,10 +465,12 @@ impl World {
         Ok(found.into_iter().map(|id| (*id, self.joints.list[id].desc)).collect())
     }
 
-    /// How hard they held, for a save. Those that didn't are left out.
+    /// How hard they held, for a save. Those that didn't are left out, and so are numbers that no
+    /// text can hold, or there would be no save at all.
     pub(crate) fn held(&self) -> BTreeMap<JointId, Held> {
         let held = self.joints.list.iter().map(|(id, joint)| (*id, joint.held));
-        held.filter(|(_, held)| *held != Held::default()).collect()
+        let finite = |held: &Held| held.pull.is_finite() && held.bend.is_finite() && held.on_second.is_finite();
+        held.filter(|(_, held)| *held != Held::default() && finite(held)).collect()
     }
 
     /// Lets Jolt take its step, and takes note of how hard the joints with a strength held.
@@ -555,5 +557,39 @@ impl World {
             None => 0.0,
         };
         Ok(JointState { desc: *desc, open, held: *held })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No text can hold such numbers, and a world without them is better than no save at all.
+    #[test]
+    fn a_save_leaves_out_what_is_not_a_number() {
+        let mut world = World::new();
+        let mut thing = |kind, x| {
+            let desc = BodyDesc {
+                kind,
+                layer: Layer::Prop,
+                shape: Shape::Sphere { radius: 0.2 },
+                pose: Pose { position: DVec3::new(x, 0.0, 0.0), rotation: DQuat::IDENTITY },
+                motion: Motion::default(),
+                mass: 1.0,
+                center_of_mass: None,
+                friction: 0.5,
+                restitution: 0.0,
+                continuous: false,
+            };
+            (world.add_body(&desc).unwrap(), desc.pose)
+        };
+        let ends = JointEnd::both(thing(BodyKind::Static, 0.0), thing(BodyKind::Dynamic, 1.0), DVec3::X, DVec3::X);
+        let strength = Some(Strength { pull: 1.0, bend: None });
+        let id = world.add_joint(&JointDesc { ends, kind: JointKind::Ball, strength, touch: false }).unwrap();
+        for wild in [f64::INFINITY, f64::NAN] {
+            world.joints.list.get_mut(&id).unwrap().held.pull = wild;
+            let loaded = World::load(&world.save().unwrap(), &|_| None).unwrap().world;
+            assert_eq!(loaded.joint(id).unwrap().held, Held::default());
+        }
     }
 }
