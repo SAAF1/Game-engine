@@ -1,5 +1,6 @@
 //! How things come and go. Every way in and out is here, so whatever keeps something about each thing is told in one place.
 
+use super::joints::Hanging;
 use super::*;
 
 /// How much may come and go in one step. Far beyond it physics ends the whole program.
@@ -30,6 +31,8 @@ struct Entering {
     answer: Option<usize>,
     sequence: Sequence,
     ladders: Vec<LadderDesc>,
+    /// What it may be in, because it is joined to it without touching.
+    within: Vec<BodyId>,
     /// `None` for what was away.
     new: Option<New>,
 }
@@ -39,6 +42,7 @@ struct New {
     object: Box<Object>,
     model: Option<Arc<AssetManifest>>,
     plan: Plan,
+    hanging: Vec<Hanging>,
 }
 
 /// It has a body again, but isn't in the lists yet.
@@ -112,7 +116,7 @@ fn carried((pose, motion): &(Pose, Motion), place: &Pose, own: &Motion) -> (Pose
 }
 
 /// The same place as seen from something at `pose`.
-fn seen_from(pose: &Pose, place: &Pose) -> Pose {
+pub(super) fn seen_from(pose: &Pose, place: &Pose) -> Pose {
     let rotation = (pose.rotation.inverse() * place.rotation).normalize();
     Pose { position: pose.point_to_local(place.position), rotation }
 }
@@ -165,7 +169,7 @@ impl<P: PhysicsApi> Runner<P> {
         Ok(())
     }
 
-    fn bad(&self, what: &str, name: &str, message: &str) -> SimError {
+    pub(super) fn bad(&self, what: &str, name: &str, message: &str) -> SimError {
         SimError::Scenario { path: self.path.clone(), message: format!("{what} `{name}`: {message}") }
     }
 
@@ -300,16 +304,26 @@ impl<P: PhysicsApi> Runner<P> {
             if !matches!(event, Event::Vanish { .. } | Event::Away { .. }) {
                 self.remove_waiting()?;
             }
+            let joint = self.joint_as_thing(&event);
             let answer = match event {
-                Event::Add { object, .. } => self.add_object(object, answers.len()),
+                Event::Add { object, joints, .. } => self.add_object(object, joints, &mut answers)?,
                 Event::AddPerson { person, .. } => self.add_person(*person)?,
                 Event::Vanish { object, drop, .. } => self.vanish(&object, drop)?,
                 Event::Away { object, holder, place, .. } => self.put_away(&object, holder.as_ref(), place)?,
                 Event::Back { object, place, motion, .. } => self.back(&object, place, motion, &mut answers)?,
                 Event::Change { object, to, .. } => self.change(&object, *to)?,
+                Event::Join { joint, .. } => self.join(&joint)?,
+                Event::Work { joint, drive, effort, grip, .. } => {
+                    self.work(&joint, &JointWork { drive: drive.map(Drive::from), effort, grip })?
+                }
                 event => self.happen(event, changed)?,
             };
-            answers.push(answer);
+            answers.push(match joint {
+                Some(joint) if answer == Answer::Gone => {
+                    Answer::NotNow(format!("`{joint}` is a joint, and this needs a thing"))
+                }
+                _ => answer,
+            });
         }
         self.enter_waiting(&mut answers)?;
         self.remove_waiting()?;
@@ -334,30 +348,41 @@ impl<P: PhysicsApi> Runner<P> {
     }
 
     /// Its answer can still change when it gets its body.
-    fn add_object(&mut self, object: Box<Object>, answer: usize) -> Answer {
-        if let Err(why) = self.register.free(&object.name) {
-            return Answer::NotNow(why);
+    fn add_object(
+        &mut self,
+        object: Box<Object>,
+        joints: Vec<Joint>,
+        answers: &mut [Answer],
+    ) -> Result<Answer, SimError> {
+        if self.hangs_on_coming(&joints, &self.traffic.coming) {
+            self.enter_waiting(answers)?;
         }
+        if let Err(why) = self.register.free(&object.name) {
+            return Ok(Answer::NotNow(why));
+        }
+        let ends = match self.hanging(&object, &joints) {
+            Ok(ends) => ends,
+            Err(answer) => return Ok(answer),
+        };
         let model = match self.ready(&object.model) {
             Ok(model) => model,
-            Err(answer) => return answer,
+            Err(answer) => return Ok(answer),
         };
         let (body, plan) = match Plan::new(&object, model.as_deref(), self.sea.is_some()) {
             Ok(plan) => plan,
-            Err(why) => return Answer::Refused(why),
+            Err(why) => return Ok(Answer::Refused(why)),
         };
-        if !self.one_more() {
-            return Answer::Full;
+        if !self.more(1 + joints.len()) {
+            return Ok(Answer::Full);
         }
-        match self.register.bear(&object.name, object.body.pose, self.tick) {
-            Ok((name, sequence)) => {
-                let (answer, ladders) = (Some(answer), object.ladders.clone());
-                let new = Some(New { name, object, model, plan });
-                self.enter(Entering { answer, sequence, ladders, new }, body);
-                Answer::Added(name)
-            }
-            Err(why) => Answer::NotNow(why),
-        }
+        let (name, sequence) =
+            self.register.bear(&object.name, object.body.pose, self.tick).map_err(SimError::Input)?;
+        let hanging = self.name_hanging(joints, ends)?;
+        let names: Vec<_> = hanging.iter().map(|one| one.name).collect();
+        let (answer, ladders, within) = (Some(answers.len()), object.ladders.clone(), self.hangs_through(&hanging));
+        let new = Some(New { name, object, model, plan, hanging });
+        self.enter(Entering { answer, sequence, ladders, within, new }, body);
+        Ok(if names.is_empty() { Answer::Added(name) } else { Answer::Joined(name, names) })
     }
 
     fn enter(&mut self, what: Entering, body: BodyDesc) {
@@ -371,39 +396,52 @@ impl<P: PhysicsApi> Runner<P> {
             return Ok(());
         }
         self.traffic.coming.clear();
-        let entering = std::mem::take(&mut self.traffic.entering);
+        let mut entering = std::mem::take(&mut self.traffic.entering);
         let descs = std::mem::take(&mut self.traffic.bodies);
-        let bodies = self.physics.add_where_free(&descs, &[]);
+        let within: Vec<_> = entering.iter_mut().map(|entering| std::mem::take(&mut entering.within)).collect();
+        let bodies = self.physics.add_where_free(&descs, &within);
         let mut returned = Vec::new();
-        for (Entering { answer, sequence, ladders, new }, (body, desc)) in
+        for (Entering { answer, sequence, ladders, within: _, new }, (body, desc)) in
             entering.into_iter().zip(bodies.into_iter().zip(&descs))
         {
-            let entered = body.and_then(|body| Ok((body, self.add_ladders(body, &ladders)?)));
+            let hanging = new.as_ref().map_or(&[][..], |new| &new.hanging);
+            let entered = match body.and_then(|body| Ok((body, self.add_ladders(body, &ladders)?))) {
+                Ok((body, ladders)) => match self.tie_hanging(body, hanging)? {
+                    Ok(joints) => Ok((body, ladders, joints)),
+                    Err(answer) => {
+                        self.physics.remove_body(body)?;
+                        Err(answer)
+                    }
+                },
+                Err(error) => Err(refusal(error)?),
+            };
             match (entered, new) {
-                (Ok((body, ladders)), Some(New { name, object, model, plan })) => {
+                (Ok((body, ladders, joints)), Some(New { name, object, model, plan, hanging })) => {
                     self.list_object(&object, plan, body, ladders, sequence, true);
+                    self.list_hanging(sequence, hanging, joints);
                     self.came(sequence, Born { name, model, what: Thing::Object(object), source: None });
                 }
-                (Ok((body, ladders)), None) => {
+                (Ok((body, ladders, _)), None) => {
                     let place = self.physics.body(body)?.pose;
                     self.reaches_down(lowest(desc));
                     returned.push(Returned { sequence, body, place, ladders });
                     self.note(Change::Back(self.register.at(sequence).name));
                 }
-                (Err(error), new) => {
-                    if let Some(New { object, .. }) = new {
+                (Err(why), new) => {
+                    if let Some(New { object, hanging, .. }) = new {
+                        self.unname_hanging(&hanging);
                         self.register.remove(sequence, None, object.body.pose, self.tick);
                         self.traffic.leaving.push(sequence);
                     }
-                    let why = refusal(error)?;
                     if let Some(answer) = answer {
                         answers[answer] = why;
                     }
                 }
             }
         }
+        let back: Vec<_> = returned.iter().map(|returned| returned.sequence).collect();
         self.list_again(returned);
-        Ok(())
+        back.into_iter().try_for_each(|back| self.tie_again(back))
     }
 
     /// If one can't be, the body goes too: not half of it.
@@ -506,7 +544,7 @@ impl<P: PhysicsApi> Runner<P> {
     }
 
     /// What is known of an object: from the scenario, or from when it was born or got another body.
-    fn object_of(&self, sequence: Sequence) -> Option<(&Object, Option<&Arc<AssetManifest>>)> {
+    pub(super) fn object_of(&self, sequence: Sequence) -> Option<(&Object, Option<&Arc<AssetManifest>>)> {
         match self.about.get(&sequence) {
             Some(born) => match &born.what {
                 Thing::Object(object) => Some((object, born.model.as_ref())),
@@ -553,7 +591,12 @@ impl<P: PhysicsApi> Runner<P> {
     }
 
     fn vanish(&mut self, whom: &Whom, drop: bool) -> Result<Answer, SimError> {
-        let Some(sequence) = self.register.listed(whom) else { return Ok(Answer::Gone) };
+        let Some(sequence) = self.register.listed(whom) else {
+            return match self.joint_called(whom) {
+                Some(joint) => self.take_off(joint),
+                None => Ok(Answer::Gone),
+            };
+        };
         let held = self.register.held(sequence);
         if !self.more(1 + if drop { held.len() } else { 0 }) {
             return Ok(Answer::Full);
@@ -565,7 +608,7 @@ impl<P: PhysicsApi> Runner<P> {
             }
             self.end(sequence)?;
             self.remove_waiting()?;
-            held.into_iter().try_for_each(|held| self.bring_back(held, None, None, None).map(std::mem::drop))?;
+            held.into_iter().try_for_each(|held| self.bring_back(held, None, None, None, &mut []).map(std::mem::drop))?;
             // Whatever comes next may be about one of them.
             self.enter_waiting(&mut [])?;
         } else {
@@ -641,6 +684,7 @@ impl<P: PhysicsApi> Runner<P> {
         if self.register.is_solid(sequence) {
             self.traffic.leaving.push(sequence);
             self.note(Change::Away(self.register.at(sequence).name));
+            self.joints_wait(sequence)?;
         }
         let body = self.take_body(sequence)?;
         self.register.put_away(sequence, body, (place, motion), holder, self.tick);
@@ -672,7 +716,7 @@ impl<P: PhysicsApi> Runner<P> {
         if self.person_of(sequence).is_some() {
             self.enter_waiting(answers)?;
         }
-        self.bring_back(sequence, place, motion, Some(answers.len()))
+        self.bring_back(sequence, place, motion, Some(answers.len()), answers)
     }
 
     /// If there is no room, it stays away.
@@ -682,7 +726,11 @@ impl<P: PhysicsApi> Runner<P> {
         place: Option<Pose>,
         motion: Option<Motion>,
         answer: Option<usize>,
+        answers: &mut [Answer],
     ) -> Result<Answer, SimError> {
+        if self.waits_for_another(sequence, &self.traffic.coming) {
+            self.enter_waiting(answers)?;
+        }
         let entry = self.register.at(sequence);
         let place = place.unwrap_or(entry.place);
         let at = match self.register.holders(sequence).get(1) {
@@ -697,7 +745,10 @@ impl<P: PhysicsApi> Runner<P> {
         let ladders = object.ladders.clone();
         let body = with_model(object, model.map(|model| &**model)).map_err(SimError::Input)?.0;
         match moving(body, at) {
-            Ok(body) => self.enter(Entering { answer, sequence, ladders, new: None }, body),
+            Ok(body) => {
+                let within = self.passes_through(sequence);
+                self.enter(Entering { answer, sequence, ladders, within, new: None }, body);
+            }
             Err(error) => return Ok(refusal(error)?),
         }
         Ok(Answer::Done)
@@ -760,6 +811,11 @@ impl<P: PhysicsApi> Runner<P> {
                 return Ok(Answer::NotNow(format!("ladder {ladder} isn't there (the first is 0)")));
             }
         }
+        let mut moves = match self.joints_to_move(sequence, &to) {
+            Ok(moves) => moves,
+            Err(answer) => return Ok(answer),
+        };
+        let off = moves.pop().unwrap_or_default();
         object.body.pose = state.pose;
         object.body.shape = to.shape;
         object.body.mass = to.mass;
@@ -783,7 +839,8 @@ impl<P: PhysicsApi> Runner<P> {
 
         let mut pieces = Vec::new();
         let (mut bodies, mut names) = (Vec::new(), BTreeSet::new());
-        for Piece { object: mut piece, ladders } in to.pieces {
+        // Its joints are in `moves`.
+        for Piece { object: mut piece, ladders, joints: _ } in to.pieces {
             if !names.insert(piece.name.clone()) {
                 return Ok(Answer::Refused(format!("two pieces are called `{}`", piece.name)));
             }
@@ -818,6 +875,8 @@ impl<P: PhysicsApi> Runner<P> {
             return Ok(Answer::Full);
         }
 
+        let joints = self.joints_before(sequence)?;
+        let mut lost_joints = Vec::new();
         let mut error = None;
         let mut added = Vec::new();
         for (body, (piece, ..)) in self.physics.add_bodies(&bodies).into_iter().zip(&pieces) {
@@ -831,8 +890,12 @@ impl<P: PhysicsApi> Runner<P> {
         if error.is_none() {
             let shape = NewShape { shape: new.shape.clone(), mass: new.mass, center_of_mass: new.center_of_mass };
             match self.physics.change_body(body, &shape, &bodies) {
-                Ok(changed) if new.kind != BodyKind::Static => new.center_of_mass = Some(changed.center_of_mass),
-                Ok(_) => {}
+                Ok(changed) => {
+                    if new.kind != BodyKind::Static {
+                        new.center_of_mass = Some(changed.center_of_mass);
+                    }
+                    lost_joints = changed.lost_joints;
+                }
                 Err(why) => error = Some(why),
             }
         }
@@ -855,6 +918,8 @@ impl<P: PhysicsApi> Runner<P> {
                 piece.ladders.push(LadderDesc { bottom, top, facing, width });
             }
         }
+        let along = moves.iter().flatten().copied().collect();
+        self.joints_after(&off, &along, &joints, &lost_joints)?;
         self.ladders.remove_many(&[sequence]);
         if !object.ladders.is_empty() {
             self.ladders.put_back(vec![(sequence, without(&ids, &taken))]);
@@ -877,13 +942,17 @@ impl<P: PhysicsApi> Runner<P> {
         self.about.insert(sequence, born.clone());
         self.note(Change::Changed(born));
         let mut names = Vec::new();
-        for ((body, ladders), (piece, model, plan, ..)) in added.into_iter().zip(pieces) {
+        let whole = sequence;
+        for (((body, ladders), (piece, model, plan, seen, _)), moves) in added.into_iter().zip(pieces).zip(moves) {
             let place = piece.body.pose;
             let (name, sequence) = self.register.bear(&piece.name, place, self.tick).map_err(SimError::Input)?;
             self.register.came_from(sequence, parent);
             self.list_object(&piece, plan, body, ladders, sequence, true);
             let what = Thing::Object(Box::new(piece));
             self.came(sequence, Born { name, model, what, source: Some(parent) });
+            for joint in moves {
+                self.go_along(joint, (whole, sequence), &seen, joints.get(&joint), &lost_joints)?;
+            }
             names.push(name);
         }
         Ok(Answer::Changed(names))
@@ -905,6 +974,7 @@ impl<P: PhysicsApi> Runner<P> {
     }
 
     fn strike(&mut self, sequence: Sequence, body: Option<BodyId>, place: Pose) {
+        self.forget_joints_of(sequence);
         let name = self.register.at(sequence).name;
         self.register.remove(sequence, body, place, self.tick);
         self.note(Change::Went(name));

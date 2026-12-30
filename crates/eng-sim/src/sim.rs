@@ -1,4 +1,5 @@
 mod coming;
+mod joints;
 mod save;
 
 use crate::facing::Facing;
@@ -9,7 +10,8 @@ use crate::players::{self, Player};
 use crate::register::{close_up, open_up};
 use crate::splash::Meeting;
 use crate::*;
-use coming::{Traffic, refusal};
+use coming::{Traffic, refusal, seen_from};
+use joints::Joints;
 pub use save::Resumed;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -58,6 +60,7 @@ pub struct Runner<P> {
     ladders: Listed<Vec<LadderId>>,
     /// What was born, except balls, and what got another body. Of all others the scenario knows it.
     about: BTreeMap<Sequence, Arc<Born>>,
+    joints: Joints,
     /// Of everything that floats.
     floats: Listed<Floating>,
     /// Of every person, like the next two. All three have the same places.
@@ -101,6 +104,8 @@ pub enum Answer {
     Done,
     /// It is there now, or on its way if it was launched, and this is its name.
     Added(Name),
+    /// The same for something that came with joints, whose names follow in their order.
+    Joined(Name, Vec<Name>),
     /// It has its new body, and these are the names of its pieces, in their order.
     Changed(Vec<Name>),
     /// Something is in the way, physics has no room for more, or too much came and went in this step. It may be asked again.
@@ -243,7 +248,9 @@ impl<P: PhysicsApi> Runner<P> {
     ) -> Result<Self, SimError> {
         let mut runner = Self::empty(path, physics, ocean, buoyancy)?;
         runner.begin()?;
+        runner.begin_joints()?;
         runner.update_frame()?;
+        runner.strain()?;
         // What lies in the water from the start doesn't fall into it.
         runner.find_splashes()?;
         runner.frame.splashes.clear();
@@ -287,6 +294,7 @@ impl<P: PhysicsApi> Runner<P> {
             bodies: Listed::default(),
             ladders: Listed::default(),
             about: BTreeMap::new(),
+            joints: Joints::default(),
             floats: Listed::default(),
             characters: Listed::default(),
             inputs: Listed::default(),
@@ -390,6 +398,7 @@ impl<P: PhysicsApi> Runner<P> {
 
     fn start_events(&mut self) -> Result<(), SimError> {
         self.frame.blown.clear();
+        self.frame.broken.clear();
         // A jump is one push of a button; walking lasts until told otherwise.
         let jumped = self.inputs.iter_mut().filter_map(|(who, input)| std::mem::take(&mut input.jump).then_some(who));
         let mut changed: BTreeSet<Sequence> = jumped.collect();
@@ -563,7 +572,9 @@ impl<P: PhysicsApi> Runner<P> {
             | Event::Vanish { .. }
             | Event::Away { .. }
             | Event::Back { .. }
-            | Event::Change { .. } => {}
+            | Event::Change { .. }
+            | Event::Join { .. }
+            | Event::Work { .. } => {}
         }
         Ok(Answer::Done)
     }
@@ -1021,6 +1032,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         }
         self.update_frame()?;
         self.find_impacts(&balls);
+        self.strain()?;
         self.publish();
         self.find_splashes()
     }

@@ -82,6 +82,8 @@ pub struct Register {
     by_name: HashMap<Name, Sequence>,
     /// Apart from the names, for a born thing's name doesn't follow from its text.
     by_text: HashMap<String, Sequence>,
+    /// What the joints that are there are called. They are no things, so nothing that looks for a thing finds one.
+    joints: HashMap<String, Name>,
     /// Whose body that is, for what physics reports.
     by_body: HashMap<BodyId, (Sequence, Part)>,
     /// What each thing holds, for those that hold any.
@@ -99,7 +101,7 @@ impl Register {
 
     /// What a save has to hold of it. The rest follows from that.
     pub(crate) fn parts(&self) -> (&Listed<Entry>, Sequence, u64) {
-        let Self { entries, by_name: _, by_text: _, by_body: _, holding: _, next, born } = self;
+        let Self { entries, by_name: _, by_text: _, by_body: _, joints: _, holding: _, next, born } = self;
         (entries, *next, *born)
     }
 
@@ -164,7 +166,31 @@ impl Register {
     /// Whether something new may be called this. What was made in the scenario keeps its text for good, for pictures
     /// go on listing it. That of a born thing is free once it has gone.
     pub(crate) fn free(&self, text: &str) -> Result<(), String> {
-        if self.by_text.contains_key(text) { Err(format!("something is already called `{text}`")) } else { Ok(()) }
+        let taken = self.by_text.contains_key(text) || self.joints.contains_key(text);
+        if taken { Err(format!("something is already called `{text}`")) } else { Ok(()) }
+    }
+
+    /// Gives a joint its name, or says why not. `made` is one from the scenario.
+    pub(crate) fn name_joint(&mut self, text: &str, made: bool) -> Result<Name, String> {
+        let name = if made { Name::made(text) } else { Name::born(self.born) };
+        self.know_joint(text, name)?;
+        self.born += u64::from(!made);
+        Ok(name)
+    }
+
+    /// One that has its name already.
+    pub(crate) fn know_joint(&mut self, text: &str, name: Name) -> Result<(), String> {
+        self.free(text)?;
+        self.joints.insert(text.to_owned(), name);
+        Ok(())
+    }
+
+    pub(crate) fn joint(&self, text: &str) -> Option<Name> {
+        self.joints.get(text).copied()
+    }
+
+    pub(crate) fn forget_joint(&mut self, text: &str) {
+        self.joints.remove(text);
     }
 
     pub(crate) fn body(&mut self, body: BodyId, of: Sequence, part: Part) {

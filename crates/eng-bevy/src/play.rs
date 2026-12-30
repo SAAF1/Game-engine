@@ -278,6 +278,7 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
         impacts: Vec::new(),
         splashes: Vec::new(),
         blown: Vec::new(),
+        broken: Vec::new(),
         lost: Vec::new(),
         gone: b.gone.clone(),
         news: b.news.clone(),

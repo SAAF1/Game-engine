@@ -1,12 +1,15 @@
 //! A whole run as text, to go on with later: everything that the scenario and its models don't say. Every field is named in
 //! [`Runner::save`], so a new one doesn't compile until somebody has decided whether it is saved, worked out anew, or refused.
 
+use super::joints::Kept;
 use super::*;
 use eng_physics::Loaded;
 use std::borrow::Cow;
 
 /// Raise this whenever the meaning of anything in [`Saved`] changes.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
+/// Also read. It had no joints, and is this version without any.
+const BEFORE: u32 = 1;
 const NAME: &str = "eng-sim save";
 /// Physics writes a text of its own after ours.
 const PHYSICS: &str = "\neng-physics save ";
@@ -30,6 +33,9 @@ struct Saved<'a> {
     born: u64,
     bodies: Cow<'a, Listed<BodyId>>,
     ladders: Cow<'a, Listed<Vec<LadderId>>>,
+    /// Those that are there and those that wait.
+    #[serde(default)]
+    joints: Cow<'a, BTreeMap<Name, Kept>>,
     characters: Cow<'a, Listed<CharacterId>>,
     inputs: Cow<'a, Listed<CharacterInput>>,
     facings: Cow<'a, Listed<Facing>>,
@@ -76,6 +82,7 @@ impl Sim {
             register,
             bodies,
             ladders,
+            joints,
             // These four follow from what each object is, see `Self::know_again`.
             about: _,
             floats: _,
@@ -115,6 +122,7 @@ impl Sim {
             born,
             bodies: Cow::Borrowed(bodies),
             ladders: Cow::Borrowed(ladders),
+            joints: Cow::Borrowed(joints.list()),
             characters: Cow::Borrowed(characters),
             inputs: Cow::Borrowed(inputs),
             facings: Cow::Borrowed(facings),
@@ -143,7 +151,7 @@ impl Sim {
         let (head, body) = save.split_once('\n').ok_or_else(|| bad("it isn't a save"))?;
         let words = head.strip_prefix(NAME).ok_or_else(|| bad("it isn't a save"))?;
         let (version, sum) = words.trim().split_once(' ').ok_or_else(|| bad("its first line is damaged"))?;
-        if version != VERSION.to_string() {
+        if ![VERSION, BEFORE].iter().any(|known| version == known.to_string()) {
             return Err(bad(format!("it has version {version}, and this is version {VERSION}")));
         }
         if sum != format!("{:016x}", load::checksum(body)) {
@@ -202,9 +210,11 @@ impl Sim {
         sim.answers = saved.answers.into_owned();
         sim.frame = saved.frame.into_owned();
         sim.know_again().map_err(bad)?;
+        sim.know_joints(saved.joints.into_owned()).map_err(bad)?;
         let ground = |body| sim.shape_of(body);
         let Loaded { world, exact } = World::load(physics, &ground)?;
         sim.physics = world;
+        sim.check_joints().map_err(bad)?;
         Ok(Resumed { sim, exact })
     }
 }
