@@ -4,6 +4,8 @@
 - **Built on:** the [surfaces](../../crates/eng-bevy/src/surface/README.md) we have, [Models](./MODELS.md), [Breaking](./BREAKING.md).
 - **Tried:** [one function of 20 lines](../research/making-things/layers/coats.py) made limewash, plaster, moss, ice, peeling paint and rust, [see the picture](../pictures/2026-12-30-coats/one-coat-many-things.jpg). Flat walls, outside the engine. Its speed says nothing about the engine's.
 
+> **Step 3 is on hold** (`@saaf1`, 2026-12-30): cutting plaster as real shape may be the hard way round. First look for a shortcut: photographed plaster, height blending and parallax ([notes](../references/gta6-ground-and-surfaces.md)), a few ready-made broken edges used again and again. Steps 1 and 2 go ahead, and step 1 takes its plaster from a photo scan. Don't build step 3 until a way is chosen here.
+
 ## The idea
 **Paint and plaster are the same thing with another thickness.** So there is one kind of layer, a coat, and no system for each stuff.
 
