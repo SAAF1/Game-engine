@@ -126,6 +126,7 @@ impl Scenario {
         for (i, event) in self.events.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("events", i), field, message);
             self.check_event(event, &mut say);
+            self.check_names(event, &mut say);
         }
 
         for (i, camera) in self.cameras.iter().enumerate() {
@@ -178,10 +179,8 @@ impl Scenario {
         }
     }
 
-    /// What is wrong with an event, also with one that isn't in the scenario.
+    /// What is wrong with an event, also with one that isn't in the scenario, whatever it is about.
     pub(crate) fn check_event(&self, event: &Event, say: &mut dyn FnMut(&'static str, String)) {
-        let objects: Vec<&str> = self.objects.iter().map(|o| o.name.as_str()).collect();
-        let characters: Vec<&str> = self.characters.iter().map(|c| c.name.as_str()).collect();
         // An event happens in the step that starts at its time, and no step starts at the very end.
         let last = (self.duration / DT).round() - 1.0;
         let has_step = |at: f64| {
@@ -191,21 +190,15 @@ impl Scenario {
             })
         };
         match event {
-            Event::Walk { at, character, input } => {
+            Event::Walk { at, input, .. } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
-                if !characters.contains(&character.as_str()) {
-                    say("character", missing("character", character, &characters));
-                }
                 if !input.walk.is_finite() {
                     say("walk", "`walk` must be finite numbers".into());
                 }
             }
-            Event::Launch { at, from, offset, speed, radius, mass, .. }
-            | Event::LaunchAt { at, from, offset, speed, radius, mass, .. } => {
+            Event::Launch { at, offset, speed, radius, mass, .. }
+            | Event::LaunchAt { at, offset, speed, radius, mass, .. } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
-                if !objects.contains(&from.as_str()) {
-                    say("from", missing("object", from, &objects));
-                }
                 if !offset.is_finite() {
                     say("offset", "`offset` must be finite numbers".into());
                 }
@@ -215,11 +208,8 @@ impl Scenario {
                     }
                 }
             }
-            Event::Smoke { at, from, offset, smoke, .. } => {
+            Event::Smoke { at, offset, smoke, .. } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
-                if !objects.contains(&from.as_str()) {
-                    say("from", missing("object", from, &objects));
-                }
                 if !offset.is_finite() {
                     say("offset", "`offset` must be finite numbers".into());
                 }
@@ -237,41 +227,20 @@ impl Scenario {
                     say("color", format!("`color` must be shares from 0 to 1, not {:?}", smoke.color));
                 }
             }
-            Event::Steer { at, object, course } => {
+            Event::Steer { at, course, .. } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
-                let steered = self.objects.iter().find(|o| o.name == *object);
-                if steered.is_none() {
-                    say("object", missing("object", object, &objects));
-                } else if steered.is_some_and(|o| o.push.as_ref().is_none_or(|push| push.helm.is_none())) {
-                    say("object", format!("`{object}` has no `helm` in its `push`, so it can't steer"));
-                }
                 if course.is_empty() || !course.iter().all(|(x, z)| x.is_finite() && z.is_finite()) {
                     say("course", "`course` needs at least one point, in finite numbers".into());
                 }
             }
-            Event::Drive { at, object, share } => {
+            Event::Drive { at, share, .. } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
-                let driven = self.objects.iter().find(|o| o.name == *object);
-                if driven.is_none() {
-                    say("object", missing("object", object, &objects));
-                } else if driven.is_some_and(|o| o.push.is_none()) {
-                    say("object", format!("`{object}` has no `push`"));
-                }
                 if !share.is_finite() {
                     say("share", format!("`share` must be a number, not {share}"));
                 }
             }
-            Event::Turn { at, objects: turned, about, axis, degrees, takes } => {
+            Event::Turn { at, about, axis, degrees, takes, .. } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
-                for name in turned {
-                    match self.objects.iter().find(|o| o.name == *name) {
-                        None => say("objects", missing("object", name, &objects)),
-                        Some(o) if o.body.kind != eng_physics::BodyKind::Kinematic => {
-                            say("objects", format!("`{name}` must be `Kinematic` to be turned"));
-                        }
-                        Some(_) => {}
-                    }
-                }
                 if !about.is_finite() || !degrees.is_finite() {
                     say("about", "`about` and `degrees` must be finite numbers".into());
                 }
@@ -282,19 +251,11 @@ impl Scenario {
                     say("takes", format!("`takes` must be more than 0, not {takes}"));
                 }
             }
-            Event::Vanish { at, object } => {
-                has_step(*at).into_iter().for_each(|m| say("at", m));
-                if !objects.contains(&object.as_str()) {
-                    say("object", missing("object", object, &objects));
-                }
-            }
+            Event::Vanish { at, .. } => has_step(*at).into_iter().for_each(|m| say("at", m)),
         }
         match event {
             Event::Launch { direction, .. } | Event::Smoke { direction, .. } if direction.try_normalize().is_none() => {
                 say("direction", "`direction` needs a length, such as (0.0, 0.0, -1.0)".into());
-            }
-            Event::LaunchAt { target, .. } if !objects.contains(&target.as_str()) => {
-                say("target", missing("object", target, &objects));
             }
             Event::LaunchAt { from, target, .. } if from == target => {
                 say("target", format!("`{from}` can't launch at itself"));
@@ -303,6 +264,54 @@ impl Scenario {
                 say("point", "`point` must be finite numbers".into());
             }
             _ => {}
+        }
+    }
+
+    /// What is wrong with whom an event is about. Only for the scenario's own: an order can come too late.
+    fn check_names(&self, event: &Event, say: &mut dyn FnMut(&'static str, String)) {
+        let objects: Vec<&str> = self.objects.iter().map(|o| o.name.as_str()).collect();
+        let find = |name: &String| self.objects.iter().find(|o| o.name == *name);
+        let mut object = |field, name: &String| {
+            let found = find(name);
+            if found.is_none() {
+                say(field, missing("object", name, &objects));
+            }
+            found
+        };
+        match event {
+            Event::Walk { character, .. } => {
+                let characters: Vec<&str> = self.characters.iter().map(|c| c.name.as_str()).collect();
+                if !characters.contains(&character.as_str()) {
+                    say("character", missing("character", character, &characters));
+                }
+            }
+            Event::Launch { from, .. } | Event::Smoke { from, .. } => drop(object("from", from)),
+            Event::LaunchAt { from, target, .. } => {
+                object("from", from);
+                object("target", target);
+            }
+            Event::Steer { object: name, .. } => {
+                if object("object", name).is_some_and(|o| o.push.as_ref().is_none_or(|push| push.helm.is_none())) {
+                    say("object", no_helm(name));
+                }
+            }
+            Event::Drive { object: name, .. } => {
+                if object("object", name).is_some_and(|o| o.push.is_none()) {
+                    say("object", no_push(name));
+                }
+            }
+            Event::Turn { objects: turned, .. } => {
+                for name in turned {
+                    match find(name) {
+                        None => say("objects", missing("object", name, &objects)),
+                        Some(o) if o.body.kind != BodyKind::Kinematic => {
+                            say("objects", format!("`{name}` must be `Kinematic` to be turned"));
+                        }
+                        Some(_) => {}
+                    }
+                }
+            }
+            Event::Vanish { object: name, .. } => drop(object("object", name)),
         }
     }
 }
@@ -425,12 +434,21 @@ pub(crate) fn check_float(float: &HullFloat) -> Result<(), String> {
 }
 
 /// Why a [`Event::LaunchAt`] has no direction.
-pub(crate) fn no_aim(path: &Path, number: usize, at: f64, target: &str) -> SimError {
-    let message = format!(
-        "event {number} (counting from 0, at {at} s): there is no direction to `{target}`, because its `point` is where \
-         the ball starts, or too far away"
-    );
-    SimError::Scenario { path: path.to_owned(), message }
+pub(crate) fn no_aim(target: &str) -> String {
+    format!("there is no direction to `{target}`, because its `point` is where the ball starts, or too far away")
+}
+
+pub(crate) fn no_helm(object: &str) -> String {
+    format!("`{object}` has no `helm` in its `push`, so it can't steer")
+}
+
+pub(crate) fn no_push(object: &str) -> String {
+    format!("`{object}` has no `push`")
+}
+
+/// One of the scenario's own events that can't happen.
+pub(crate) fn bad_event(path: &Path, number: usize, at: f64, why: &str) -> SimError {
+    SimError::Scenario { path: path.to_owned(), message: format!("event {number} (counting from 0, at {at} s): {why}") }
 }
 
 fn positive(number: f64) -> bool {

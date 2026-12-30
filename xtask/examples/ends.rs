@@ -67,7 +67,6 @@ fn play(path: &Path, kept: &Path, most: f64) -> Result<Facts, Failure> {
         recorder.observe(&sim)?;
         hash_rest(&sim, &mut rest);
     }
-    format!("{:?}", sim.flights()).hash(rest.entry("balls").or_default());
     let report = recorder.report(&sim)?;
     let save = sim.physics().save()?;
     std::fs::write(kept.with_extension("save"), &save)?;
@@ -156,7 +155,13 @@ fn hash_rest(sim: &Sim, to: &mut BTreeMap<&'static str, DefaultHasher>) {
         }
     });
     add("strides", &|to| strides.iter().for_each(|s| (s.walking, s.distance.to_bits()).hash(to)));
-    add("balls", &|to| projectiles.iter().for_each(|ball| (ball.id, ball.radius.to_bits()).hash(to)));
+    add("balls", &|to| {
+        projectiles.iter().for_each(|ball| (ball.id, ball.radius.to_bits()).hash(to));
+        // How each one starts. What it met is in the impacts and, with what it should have met, in the report.
+        for shot in sim.flights().iter().filter(|shot| shot.tick + 1 == sim.tick()) {
+            format!("{} {:?} {:?}", shot.from, shot.start, shot.velocity).hash(to);
+        }
+    });
     add("impacts", &|to| format!("{impacts:?}").hash(to));
     add("splashes", &|to| format!("{splashes:?}").hash(to));
     add("lost and gone", &|to| format!("{lost:?} {gone:?}").hash(to));

@@ -201,7 +201,7 @@ impl SimApi for FakeSim {
                     _ => continue,
                 };
                 let direction = aim.try_normalize().ok_or_else(|| match event {
-                    Event::LaunchAt { target, .. } => load::no_aim(&self.path, number, *at, target),
+                    Event::LaunchAt { target, .. } => load::bad_event(&self.path, number, *at, &load::no_aim(target)),
                     _ => PhysicsError::Invalid("a launch needs a direction".into()).into(),
                 })?;
                 let velocity = direction * *speed;

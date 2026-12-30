@@ -18,6 +18,17 @@ impl Name {
         Self(hash & (u64::MAX >> 2))
     }
 
+    /// Of what is born as number `count` during play.
+    #[cfg_attr(not(test), expect(dead_code, reason = "nothing is born yet"))]
+    fn born(count: u64) -> Self {
+        Self(2 << 62 | count)
+    }
+
+    /// Whether it was born during play. The record keeps nothing of such a thing once it has gone.
+    pub fn is_born(self) -> bool {
+        self.0 >> 62 == 2
+    }
+
     pub fn number(self) -> u64 {
         self.0
     }
@@ -42,7 +53,7 @@ pub enum State {
 #[derive(Clone, Debug)]
 pub struct Entry {
     pub name: Name,
-    /// What the scenario calls it.
+    /// What the scenario, or whoever ordered it, calls it. Two things that are there never share one. Nothing for a ball.
     pub text: String,
     pub state: State,
     /// The step in which it got into this state.
@@ -61,9 +72,13 @@ pub struct Register {
     entries: Listed<Entry>,
     /// Only for what comes in from outside. No loop looks anything up here.
     by_name: HashMap<Name, Sequence>,
+    /// Apart from the names, for a born thing's name doesn't follow from its text.
+    by_text: HashMap<String, Sequence>,
     /// Whose body that is, for what physics reports.
     by_body: HashMap<BodyId, (Sequence, Part)>,
     next: Sequence,
+    /// How many were born.
+    born: u64,
 }
 
 impl Register {
@@ -76,15 +91,41 @@ impl Register {
         self.entries.get(*self.by_name.get(&name)?)
     }
 
-    /// Lists something new after all others. Loading has made sure that no two names are alike.
-    pub(crate) fn add(&mut self, text: &str, place: Pose) -> Sequence {
-        let (name, sequence) = (Name::made(text), self.next);
+    /// Lists something from the scenario after all others, or says why not.
+    pub(crate) fn add(&mut self, text: &str, place: Pose, step: u64) -> Result<Sequence, String> {
+        self.list(Name::made(text), text, place, step)
+    }
+
+    /// Lists something that is born now, and gives it its name.
+    #[cfg_attr(not(test), expect(dead_code, reason = "nothing is born yet"))]
+    pub(crate) fn bear(&mut self, text: &str, place: Pose, step: u64) -> Result<(Name, Sequence), String> {
+        let name = Name::born(self.born);
+        let sequence = self.list(name, text, place, step)?;
+        self.born += 1;
+        Ok((name, sequence))
+    }
+
+    fn list(&mut self, name: Name, text: &str, place: Pose, step: u64) -> Result<Sequence, String> {
+        self.free(text)?;
+        if let Some(other) = self.entry(name) {
+            return Err(format!("`{text}` and `{}` get the same number as a name", other.text));
+        }
+        let sequence = self.next;
         self.next += 1;
-        let text = text.to_owned();
-        let entry = Entry { name, text, state: State::Solid, since: 0, place, holder: None, source: None };
-        self.entries.add(sequence, entry);
         self.by_name.insert(name, sequence);
-        sequence
+        if !text.is_empty() {
+            self.by_text.insert(text.to_owned(), sequence);
+        }
+        let text = text.to_owned();
+        let entry = Entry { name, text, state: State::Solid, since: step, place, holder: None, source: None };
+        self.entries.add(sequence, entry);
+        Ok(sequence)
+    }
+
+    /// Whether something new may be called this. What was made in the scenario keeps its text for good, for pictures
+    /// go on listing it. That of a born thing is free once it has gone.
+    pub(crate) fn free(&self, text: &str) -> Result<(), String> {
+        if self.by_text.contains_key(text) { Err(format!("something is already called `{text}`")) } else { Ok(()) }
     }
 
     pub(crate) fn body(&mut self, body: BodyId, of: Sequence, part: Part) {
@@ -95,25 +136,35 @@ impl Register {
         self.by_body.get(&body).map(|(sequence, _)| *sequence)
     }
 
-    /// The way in for a text from outside.
+    /// The way in for a text from outside. `None` if nothing is called that, or no longer.
     pub(crate) fn find(&self, text: &str) -> Option<Sequence> {
-        let sequence = *self.by_name.get(&Name::made(text))?;
-        self.entries.get(sequence).filter(|entry| entry.text == text).map(|_| sequence)
+        self.by_text.get(text).copied().filter(|sequence| !self.is_gone(*sequence))
     }
 
+    /// Something that a system has in its list.
     pub(crate) fn at(&self, sequence: Sequence) -> &Entry {
-        self.entries.get(sequence).expect("nothing leaves the register yet")
+        self.entries.get(sequence).expect("whatever goes leaves every list")
     }
 
     pub(crate) fn is_gone(&self, sequence: Sequence) -> bool {
-        self.at(sequence).state == State::Gone
+        self.entries.get(sequence).is_none_or(|entry| entry.state == State::Gone)
     }
 
-    /// Takes it away. Its body has to be gone from physics.
+    /// Takes it away. Its body has to be gone from physics. Of a made thing the record keeps the name, of a born one nothing.
     pub(crate) fn remove(&mut self, sequence: Sequence, body: BodyId, place: Pose, step: u64) {
         self.by_body.remove(&body);
-        if let Some(entry) = self.entries.get_mut(sequence) {
-            (entry.state, entry.since, entry.place) = (State::Gone, step, place);
+        let Some(entry) = self.entries.get_mut(sequence) else { return };
+        (entry.state, entry.since, entry.place) = (State::Gone, step, place);
+        if entry.name.is_born() {
+            self.forget(sequence);
+        }
+    }
+
+    /// As if it had never been listed.
+    fn forget(&mut self, sequence: Sequence) {
+        if let Some(entry) = self.entries.remove(sequence) {
+            self.by_name.remove(&entry.name);
+            self.by_text.remove(&entry.text);
         }
     }
 }
@@ -160,6 +211,11 @@ impl<T> Listed<T> {
 
     pub fn iter_mut(&mut self) -> impl Iterator<Item = (Sequence, &mut T)> {
         self.sequence.iter().copied().zip(&mut self.values)
+    }
+
+    /// Which thing has this place.
+    pub fn nth(&self, place: usize) -> Option<Sequence> {
+        self.sequence.get(place).copied()
     }
 
     pub fn get(&self, sequence: Sequence) -> Option<&T> {
@@ -216,10 +272,38 @@ mod tests {
     #[test]
     fn a_text_finds_only_its_own_thing() {
         let mut register = Register::default();
-        assert_eq!([0, 1], ["raft", "4U7i08rF-Nb"].map(|text| register.add(text, Pose::IDENTITY)));
-        assert_eq!(register.find("4U7i08rF-Nb"), Some(1));
-        assert_eq!(register.find("9axNL61Lzza"), None);
+        assert_eq!([0, 1], ["raft", "9axNL61Lzza"].map(|text| register.add(text, Pose::IDENTITY, 0).unwrap()));
+        assert_eq!(register.find("9axNL61Lzza"), Some(1));
+        assert_eq!(register.find("4U7i08rF-Nb"), None);
         assert_eq!(register.entry(Name::made("raft")).map(|entry| entry.text.as_str()), Some("raft"));
+        // That one would take over the other's name.
+        assert!(register.add("4U7i08rF-Nb", Pose::IDENTITY, 0).unwrap_err().contains("9axNL61Lzza"));
+        assert!(register.add("raft", Pose::IDENTITY, 0).is_err() && register.bear("raft", Pose::IDENTITY, 0).is_err());
+        assert_eq!((register.find("raft"), register.entries().len()), (Some(0), 2));
+    }
+
+    #[test]
+    fn what_is_born_gets_a_new_name_each_time_and_leaves_nothing() {
+        let (mut register, body) = (Register::default(), BodyId(0));
+        let raft = register.add("raft", Pose::IDENTITY, 0).unwrap();
+        let mut names = Vec::new();
+        for step in 1..4 {
+            let (name, sequence) = register.bear("crate", Pose::IDENTITY, step).unwrap();
+            assert!(register.bear("crate", Pose::IDENTITY, step).is_err());
+            register.body(body, sequence, 0);
+            assert_eq!((register.find("crate"), register.whose(body)), (Some(sequence), Some(sequence)));
+            assert_eq!(register.entry(name).unwrap().since, step);
+            register.remove(sequence, body, Pose::IDENTITY, step);
+            assert!(register.is_gone(sequence) && register.entry(name).is_none());
+            assert_eq!((register.find("crate"), register.whose(body)), (None, None));
+            names.push(name.number());
+        }
+        assert_eq!(names, [2 << 62, 2 << 62 | 1, 2 << 62 | 2]);
+        assert_eq!([register.by_name.len(), register.by_text.len(), register.entries().len()], [1; 3]);
+        // What was made stays on record, and so does what it was called.
+        register.remove(raft, body, Pose::IDENTITY, 9);
+        assert_eq!((register.find("raft"), register.entry(Name::made("raft")).unwrap().state), (None, State::Gone));
+        assert!(register.bear("raft", Pose::IDENTITY, 9).is_err());
     }
 
     #[test]

@@ -19,7 +19,7 @@ pub use metrics::{
 };
 pub use players::replay;
 pub use register::{Entry, Name, Register, State};
-pub use sim::{Buoyancy, Flight, Runner, Sim, Target};
+pub use sim::{Answer, Buoyancy, Flight, Runner, Sim, Target};
 
 pub use eng_assets::Hole;
 pub use flying::Flying;
