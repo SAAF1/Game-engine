@@ -17,7 +17,7 @@ Two builders side by side. When one is stuck, that builder takes the next approv
 | 4 | Battle speed, steps 2 to 4. Then Breaking f: a mast. *Breaking is approved* | Models, step 7: an open boat, and the check "too weak" with the sum from Breaking e. Reading only: may people walk on several cores (battle speed, step 5)? |
 | 5 | Breaking g and h, on the open boat: holes, and the sea comes in. *Approved* | [People](./PEOPLE.md) A1: feet. *Waits for a yes* |
 | 6 | Wind A1, A2, A5. Then People A2 and A5 | Models, step 8: the whole ship in four pull requests, beside the old one |
-| Spare | Sound and controls in the window. A small place for a game's rules. *No plans yet* | |
+| Spare | A small place for a game's rules. Sound and controls in the window. [Drafts by Gemini](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/3-draft-plans.md), *not checked and not approved* | |
 
 **Why this order** ([review by Gemini](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/1-problems.md), checked against the code):
 - **Only the first builder changes `sim.rs`, `lib.rs` and `save.rs` in `eng-sim`, `eng-physics` and `vendor/oxijolt`.** The second one asks. Otherwise both rewrite the same lines, and each round of checks takes most of an hour.

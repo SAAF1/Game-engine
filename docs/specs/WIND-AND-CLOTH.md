@@ -79,7 +79,7 @@ Picture, shadow and motion use the net, now and one picture ago. Off for ships u
 ### A5. Sails that drive a ship (after A1, A2)
 The stand-in rudder stays. Old scenes keep their fixed push.
 - **Done when:** steady speed is within 5% of a separate sum of drive against drag; lean is within 10% of push x height against the hull's righting; head to wind she goes backwards; she gains nothing upwind when pointing closer than about 65 degrees (real ones managed 67 to 79).
-- **Expect:** at most 11,000 to 14,000 N in a 10 m/s wind (worked out), so about 3 m/s (guess), not today's 3.5 to 4. Don't tune it away.
+- **Expect:** at most 11,000 to 14,000 N in a 10 m/s wind (worked out), so about 3 m/s (guess), not today's 3.5 to 4. Don't tune it away. Real ships with 64 to 104 guns made about 3.6 to 4.1 m/s close to the wind, 5 with it from the side and 4 straight before it, in 8 to 10 m/s ([collected by Gemini](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/2-footage-and-facts.md)). Ours carries less sail.
 - **Clip:** five courses from above, with speeds.
 
 ### A6. Ropes and ties (needs joints)

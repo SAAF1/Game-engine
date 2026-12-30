@@ -102,6 +102,20 @@ No gaps in 1,000 random breaks of each. Side by side, the two look the same on a
 
 **Not tried at all:** the blows themselves. How a ball goes through or sticks, how a plank gets thinner and when it snaps are worked out on paper only. Hence part a begins with one plank, one ball and one axe.
 
+## What to hold it against
+[Films and measured numbers](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/2-footage-and-facts.md), collected by Gemini with sources. Not all checked by us. The ones that decide something:
+
+| In reality | So |
+|---|---|
+| 1834 trials: a 12-pounder ball with a full charge goes 1.1 m into oak at 100 m, 0.45 m into rubble wall. Elm lets it 1.3 times as deep, pine 1.8 | Expected numbers for part a |
+| A 10 kg ball at 350 m/s goes cleanly through 45 cm of oak with small splinters. At 300 m/s it breaks through 90 cm and tears out chunks of over 10 kg | A slower exit does more harm inside |
+| Oak splits along the grain for up to 2 m, splinters fly 13 to 15 m | We leave out long cracks. Splinters may fly that far |
+| Old lime mortar holds 0.08 MPa in pull and 0.11 in shear, stone 80 | Cracks follow the mortar |
+| An undermined wall tips over **in one slab** and only breaks when it lands (film of 1897) | Rules 5.2 and 6 are right. No cloud of single stones in mid-air |
+| A thick post under the axe stays upright until the last blow | Rule 2: no slow leaning |
+
+No free film of a ball hitting oak or of a mast snapping was found.
+
 ## The order, and when each is done
 Each is its own pull request with a clip and its numbers. Old scenes may not get slower.
 
