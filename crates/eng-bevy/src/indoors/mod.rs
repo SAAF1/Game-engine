@@ -33,7 +33,7 @@ use eng_physics::{BodyKind, Shape};
 use eng_sim::{Frame, Light};
 use news::{Dots, News};
 use sky::OpenSky;
-use std::{f32::consts::PI, time::Instant};
+use std::{f32::consts::PI, sync::Arc, time::Instant};
 
 /// Metres around an enclosure in which its light turns into that of the open.
 const MARGIN: f32 = 1.0;
@@ -209,6 +209,8 @@ struct Home {
     high: Vec3,
     settings: Settings,
     solver: Option<Solver>,
+    /// All triangles where they were then.
+    placed: Option<Arc<[Triangle]>>,
     task: Option<Task<Work>>,
     known: Option<Moment>,
     /// Metres to what stands in the world, when the light was worked out.
@@ -277,6 +279,7 @@ fn homes(data: &SceneData) -> Vec<Home> {
             high,
             settings: fitting(high - low),
             solver: None,
+            placed: None,
             task: None,
             known: None,
             away: f64::INFINITY,
@@ -388,6 +391,7 @@ fn hang(mut homes: ResMut<Homes>, found: Query<(&Thing, &Flats), Added<Flats>>) 
             home.parts.push(Part { name: name.clone(), triangles: sheets.collect(), own });
             // What was worked out without them is started over.
             home.known = None;
+            home.placed = None;
         }
     }
 }
@@ -460,21 +464,26 @@ impl Home {
     }
 
     fn work(
-        &self,
+        &mut self,
         mut solver: Solver,
         now: &Moment,
         sky: &OpenSky,
         changed: Changed,
     ) -> impl FnOnce(u32) -> Work + use<> {
-        let mut triangles = Vec::new();
-        for (part, at) in self.parts.iter().zip(&now.parts) {
-            // What is gone keeps its place in the list, as nothing.
-            let place = |c: Vec3| at.map_or(Vec3::ZERO, |(at, turned)| at + turned * c);
-            let placed = |t: &Triangle| Triangle { corners: t.corners.map(place), ..*t };
-            triangles.extend(part.triangles.iter().map(placed));
-        }
+        // While light goes on from wall to wall, all of them stay where they are.
+        let still = changed.as_ref().is_some_and(|(boxes, _)| boxes.is_empty());
+        let triangles = self.placed.take().filter(|_| still).unwrap_or_else(|| {
+            let parts = self.parts.iter().zip(&now.parts);
+            let placed = parts.flat_map(|(part, at)| {
+                // What is gone keeps its place in the list, as nothing.
+                let place = move |c: Vec3| at.map_or(Vec3::ZERO, |(at, turned)| at + turned * c);
+                part.triangles.iter().map(move |t| Triangle { corners: t.corners.map(place), ..*t })
+            });
+            placed.collect()
+        });
+        self.placed = Some(triangles.clone());
         let (low, high, settings) = (self.low, self.high, self.settings);
-        let same_walls = self.shown.is_some() && changed.as_ref().is_some_and(|(boxes, _)| boxes.is_empty());
+        let same_walls = self.shown.is_some() && still;
         let (sky, base, lamps) = (sky.clone(), now.base.rotation.as_quat(), now.lamps.clone());
         move |times| {
             let began = Instant::now();
@@ -725,6 +734,7 @@ impl Homes {
             high: high + fine,
             settings: Settings::default(),
             solver: None,
+            placed: None,
             task: None,
             known: None,
             away: f64::INFINITY,
