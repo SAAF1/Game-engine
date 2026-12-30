@@ -47,7 +47,7 @@ fn fits() -> bool {
     let crates: Vec<_> = (0..THINGS + EACH).map(|i| thing(&sim, &format!("crate {i}"), place(i))).collect();
     for some in crates[..THINGS].chunks(EACH) {
         let at = sim.time();
-        ask(&mut sim, &mut 0.0, some.iter().map(|one| Event::Add { at, object: one.clone().into() }));
+        ask(&mut sim, &mut 0.0, some.iter().map(|one| Event::Add { at, object: one.clone().into(), joints: vec![] }));
     }
     let [mut quiet, mut comes, mut goes, mut away, mut back, mut change] = [f64::INFINITY; 6];
     let mut alone = World::new();
@@ -59,7 +59,11 @@ fn fits() -> bool {
         steps(&mut sim, SETTLE);
         time(&mut quiet, || sim.step().unwrap());
         let at = sim.time();
-        ask(&mut sim, &mut comes, crates[THINGS..].iter().map(|one| Event::Add { at, object: one.clone().into() }));
+        ask(
+            &mut sim,
+            &mut comes,
+            crates[THINGS..].iter().map(|one| Event::Add { at, object: one.clone().into(), joints: vec![] }),
+        );
         let named = |i: usize| Whom::from(&*crates[i].name);
         steps(&mut sim, SETTLE);
         let at = sim.time();
@@ -76,6 +80,7 @@ fn fits() -> bool {
             center_of_mass: None,
             float: None,
             lost_ladders: vec![],
+            lost_joints: vec![],
             pieces: vec![],
         };
         ask(&mut sim, &mut change, (0..EACH).map(|i| Event::Change { at, object: named(i), to: to.clone().into() }));

@@ -269,7 +269,8 @@ impl<P: PhysicsApi> Runner<P> {
 
     /// Whether something that this is joined to is still on its way.
     pub(super) fn waits_for_another(&self, thing: Sequence, coming: &BTreeSet<Sequence>) -> bool {
-        !coming.is_empty() && self.joints.on(thing).iter().any(|name| coming.contains(&self.joints.list[name].other(thing)))
+        !coming.is_empty()
+            && self.joints.on(thing).iter().any(|name| coming.contains(&self.joints.list[name].other(thing)))
     }
 
     /// What may be in the way when this comes back, because it is joined to it without touching.
@@ -292,11 +293,7 @@ impl<P: PhysicsApi> Runner<P> {
             for end in 0..2 {
                 (desc.ends[end].body, stand[end]) = self.stand(self.body_of(ends[end])?)?;
             }
-            let made = if fits(&desc, stand) {
-                self.physics.add_joint(&desc).map(Some)
-            } else {
-                Ok(None)
-            };
+            let made = if fits(&desc, stand) { self.physics.add_joint(&desc).map(Some) } else { Ok(None) };
             match made {
                 Ok(Some(id)) => self.hold(name, Hold::There(id)),
                 Ok(None) => self.report(name, &desc, stand[0], Why::Apart),

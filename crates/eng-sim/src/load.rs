@@ -1,7 +1,7 @@
 //! Reading scenario files. Every error names the file, the line and what was expected.
 
-use crate::*;
 use crate::joints::not_on;
+use crate::*;
 use ron::value::RawValue;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -51,7 +51,8 @@ impl Scenario {
         let joints: Vec<&str> = self.joints.iter().map(|j| j.name.as_str()).collect();
         let mut names = HashMap::new();
         let lists = [("objects", &objects), ("characters", &characters), ("joints", &joints)];
-        let all = lists.into_iter().flat_map(|(list, names)| names.iter().enumerate().map(move |(i, n)| ((list, i), n)));
+        let all =
+            lists.into_iter().flat_map(|(list, names)| names.iter().enumerate().map(move |(i, n)| ((list, i), n)));
         for ((list, i), text) in all {
             let other = *names.entry(Name::made(text)).or_insert(*text);
             if other != *text {

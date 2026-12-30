@@ -317,12 +317,12 @@ fn a_scenario_and_live_orders_give_the_same_run() {
     let at = |step: u64| step as f64 * DT;
     let vanish = |step, name: &str| Event::Vanish { at: at(step), object: name.into(), drop: false };
     let events = vec![
-        Event::Add { at: at(5), object: Box::new(door.clone()) },
-        Event::Add { at: at(5), object: Box::new(thing(&base, "a", DVec3::new(2.0, 5.0, -4.0))) },
+        Event::Add { at: at(5), object: Box::new(door.clone()), joints: vec![] },
+        Event::Add { at: at(5), object: Box::new(thing(&base, "a", DVec3::new(2.0, 5.0, -4.0))), joints: vec![] },
         turn(at(10)),
         // In the middle of its swing.
         vanish(40, "door"),
-        Event::Add { at: at(40), object: Box::new(door) },
+        Event::Add { at: at(40), object: Box::new(door), joints: vec![] },
         turn(at(50)),
         Event::AddPerson { at: at(60), person: Box::new(person(&base, "late", DVec3::new(3.0, 0.05, 3.0))) },
         vanish(70, "a"),

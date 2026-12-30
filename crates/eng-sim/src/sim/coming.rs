@@ -608,7 +608,8 @@ impl<P: PhysicsApi> Runner<P> {
             }
             self.end(sequence)?;
             self.remove_waiting()?;
-            held.into_iter().try_for_each(|held| self.bring_back(held, None, None, None, &mut []).map(std::mem::drop))?;
+            held.into_iter()
+                .try_for_each(|held| self.bring_back(held, None, None, None, &mut []).map(std::mem::drop))?;
             // Whatever comes next may be about one of them.
             self.enter_waiting(&mut [])?;
         } else {

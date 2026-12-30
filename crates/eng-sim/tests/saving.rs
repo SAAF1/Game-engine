@@ -34,15 +34,45 @@ impl Rules {
         DVec3::new(metres(), metres() / 4.0 + 3.0, metres())
     }
 
+    fn joint_name(&mut self) -> String {
+        format!("joint {}", self.below(8))
+    }
+
+    /// Mostly something that is there.
+    fn there(&mut self, sim: &Sim) -> String {
+        let names = names(sim);
+        if self.below(5) == 0 { self.name().into() } else { names[self.below(names.len() as u64) as usize].into() }
+    }
+
+    /// `other` is one of its two.
+    fn joint(&mut self, sim: &Sim, other: &str) -> Joint {
+        let kind = match self.below(5) {
+            0 => Tie::Hinge { axis: DVec3::Y, limits: Some((-100.0, 60.0)) },
+            1 => Tie::Hinge { axis: DVec3::X, limits: None },
+            2 => Tie::Ball,
+            3 => Tie::Fixed,
+            _ => Tie::Rope { to: DVec3::ZERO, longest: 6.0, gives: 0.03 },
+        };
+        let hinge = matches!(kind, Tie::Hinge { .. });
+        let strength = (self.below(2) == 0).then_some(Strength { pull: 400.0, bend: hinge.then_some(300.0) });
+        let (a, b) = (self.there(sim).as_str().into(), other.into());
+        let (a, b) = if self.below(2) == 0 { (a, b) } else { (b, a) };
+        let touch = (self.below(4) == 0).then_some(true);
+        let grip = if hinge { self.below(3) as f64 } else { 0.0 };
+        let (name, at) = (self.joint_name(), DVec3::Y * 0.3);
+        Joint { name, a, b, at, kind, grip, drive: Turns::Off, effort: 0.0, strength, touch }
+    }
+
     fn event(&mut self, sim: &Sim) -> Event {
         let at = sim.time();
         let (name, place) = (self.name(), self.place());
-        match self.below(16) {
+        match self.below(24) {
             0..3 => {
                 let mut object = thing(sim, name, place);
                 object.body.shape = Shape::Box { half: Vec3::new(0.3, 0.5, 0.2) };
                 object.model = self.model.clone().filter(|_| self.below(3) == 0);
-                add(sim, object)
+                let joints = if self.below(3) == 0 { vec![self.joint(sim, name)] } else { vec![] };
+                Event::Add { at, object: object.into(), joints }
             }
             3 => {
                 let mut post = thing(sim, "post", place);
@@ -65,10 +95,18 @@ impl Rules {
             10 => {
                 let mut piece = thing(sim, self.name(), DVec3::new(0.0, 1.0, 0.0));
                 piece.body.shape = Shape::Box { half: Vec3::splat(0.1) };
-                let pieces = vec![Piece { object: piece, ladders: Vec::new() }];
                 let shape = Shape::Box { half: Vec3::new(0.3, 0.2, 0.2) };
                 let lost_ladders = Vec::new();
-                let to = NewBody { shape, mass: 9.0, center_of_mass: None, float: None, lost_ladders, pieces };
+                // Some of its joints go along, and one goes away.
+                let of_it = sim.frame().joints.iter().filter(|joint| {
+                    joint.ends.iter().any(|(end, _)| sim.register().entry(*end).is_some_and(|end| end.text == name))
+                });
+                let mut joints: Vec<Whom> = of_it.map(|joint| Whom::Named(joint.name)).collect();
+                let lost_joints = if self.below(3) == 0 { joints.pop().into_iter().collect() } else { vec![] };
+                joints.truncate(self.below(3) as usize);
+                let pieces = vec![Piece { object: piece, ladders: Vec::new(), joints }];
+                let to =
+                    NewBody { shape, mass: 9.0, center_of_mass: None, float: None, lost_ladders, lost_joints, pieces };
                 Event::Change { at, object: name.into(), to: to.into() }
             }
             11 => {
@@ -80,6 +118,16 @@ impl Rules {
             14 => {
                 let mut point = || (self.below(40) as f64 - 20.0, self.below(40) as f64 - 20.0);
                 Event::Steer { at, object: "raft".into(), course: vec![point(), point(), point()] }
+            }
+            16..21 => {
+                let other = self.there(sim);
+                Event::Join { at, joint: self.joint(sim, &other) }
+            }
+            21 => Event::Vanish { at, object: self.joint_name().as_str().into(), drop: false },
+            22 => {
+                let joint = self.joint_name().as_str().into();
+                let drive = [None, Some(Turns::Off), Some(Turns::Speed(90.0)), Some(Turns::Place(30.0))];
+                Event::Work { at, joint, drive: drive[self.below(4) as usize], effort: Some(20.0), grip: None }
             }
             _ => {
                 let person = (self.below(4) != 0).then(|| name.into());
@@ -143,12 +191,13 @@ fn kept(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/kept").join(name)
 }
 
-/// Gives orders for 400 steps and saves now and then. Every copy has to go on as `live` does. Counts the answers.
-fn save_at_random(mut live: Sim, path: &Path, seed: u64, model: &str) -> [usize; 8] {
-    let mut done = [0; 8];
+/// Gives orders for 600 steps and saves now and then. Every copy has to go on as `live` does. Counts the answers, and at last the
+/// joints that broke.
+fn save_at_random(mut live: Sim, path: &Path, seed: u64, model: &str) -> [usize; 10] {
+    let mut done = [0; 10];
     let mut rules = Rules { state: seed, model: Some(model.into()) };
     let mut copies: Vec<(Sim, Rules)> = Vec::new();
-    for step in 0..400 {
+    for step in 0..600 {
         if step == 60 {
             live.announce(model).unwrap();
             copies.iter_mut().for_each(|(copy, _)| copy.announce(model).unwrap());
@@ -173,8 +222,10 @@ fn save_at_random(mut live: Sim, path: &Path, seed: u64, model: &str) -> [usize;
                 Answer::NotNow(_) => 5,
                 Answer::NotReady(_) => 6,
                 Answer::Refused(_) => 7,
+                Answer::Joined(..) => 8,
             }] += 1;
         }
+        done[9] += live.frame().broken.len();
         for (copy, _) in &mut copies {
             copy.step().unwrap();
             assert_alike(&live, copy);
@@ -188,7 +239,7 @@ fn save_at_random(mut live: Sim, path: &Path, seed: u64, model: &str) -> [usize;
 
 #[test]
 fn a_run_with_orders_of_every_kind_goes_on_the_same_wherever_it_is_saved() {
-    let mut done = [0; 8];
+    let mut done = [0; 10];
     for seed in 0..6 {
         let name = format!("saving-{seed}");
         let (land, path) = sim_at(&name, |_| {});
@@ -205,6 +256,7 @@ fn a_run_with_orders_of_every_kind_goes_on_the_same_wherever_it_is_saved() {
         }
     }
     println!("{done:?}");
+    assert!(done[8] >= 10 && done[9] > 20, "{done:?}");
     assert!(done[0] > 400 && done[1] > 200 && done[2] >= 8 && done[4] > 40 && done[5] > 100 && done[6] > 5, "{done:?}");
 }
 
@@ -218,11 +270,12 @@ fn model(name: &str) -> PathBuf {
 #[test]
 fn a_replay_gives_every_order_again_from_the_start_or_from_the_middle() {
     let (mut live, path) = sim_at("saving-replay", |_| {});
-    let (mut rules, mut saves) = (Rules { state: 77, model: Some("saving-replay".into()) }, Vec::new());
+    let (mut rules, mut saves) = (Rules { state: 78, model: Some("saving-replay".into()) }, Vec::new());
     model("saving-replay");
     live.set_players(&["walker".into()]).unwrap();
     let mut recording = Recording::new(DT, "saving", live.scenario_hash(), vec!["walker".into()]).unwrap();
     let mut recorder = Recorder::new(&live);
+    let mut held = 0;
     for step in 0..500 {
         if step == 40 {
             live.announce("saving-replay").unwrap();
@@ -239,8 +292,9 @@ fn a_replay_gives_every_order_again_from_the_start_or_from_the_middle() {
         live.record(&mut recording).unwrap();
         live.step().unwrap();
         recorder.observe(&live).unwrap();
+        held += usize::from(!live.frame().joints.is_empty());
     }
-    assert!(recording.order_count() > 100 && seats(&live) > 1);
+    assert!(recording.order_count() > 100 && seats(&live) > 1 && held > 100, "{held} steps with joints");
     recording.set_fingerprint(Some(recorder.report(&live).unwrap().fingerprint));
     let read = Recording::from_ron(&recording.to_ron().unwrap()).unwrap();
     replay(&mut Sim::load(&path).unwrap(), &read).unwrap();
@@ -384,10 +438,18 @@ fn a_save_and_a_recording_from_an_earlier_version_still_load() {
                 60 => {
                     let mut piece = thing(&sim, "piece", DVec3::new(0.0, 0.5, 1.5));
                     piece.body.shape = Shape::Box { half: Vec3::splat(0.2) };
-                    let pieces = vec![Piece { object: piece, ladders: Vec::new() }];
+                    let pieces = vec![Piece { object: piece, ladders: Vec::new(), joints: vec![] }];
                     let shape = Shape::Box { half: Vec3::new(1.0, 0.25, 1.6) };
                     let lost_ladders = Vec::new();
-                    let to = NewBody { shape, mass: 1900.0, center_of_mass: None, float: None, lost_ladders, pieces };
+                    let to = NewBody {
+                        shape,
+                        mass: 1900.0,
+                        center_of_mass: None,
+                        float: None,
+                        lost_ladders,
+                        lost_joints: vec![],
+                        pieces,
+                    };
                     let (about, axis) = (DVec3::new(-3.0, 2.0, -3.0), DVec3::Y);
                     vec![
                         Event::Change { at, object: "raft".into(), to: to.into() },
@@ -545,7 +607,7 @@ fn what_cannot_be_saved_or_loaded_is_refused_by_name() {
     assert!(refused(&path, "").contains("isn't a save"));
     assert!(refused(&path, &save[..save.len() - 9]).contains("damaged"));
     assert!(refused(&path, &save.replacen("tick:", "tock:", 1)).contains("damaged"));
-    assert!(refused(&path, &save.replacen("eng-sim save 1", "eng-sim save 9", 1)).contains("version 9"));
+    assert!(refused(&path, &save.replacen("eng-sim save 2", "eng-sim save 9", 1)).contains("version 9"));
     let (_, other) = sim_at("saving-other", |scene| scene.objects[1].body.mass += 1.0);
     assert!(refused(&other, &save).contains("scenario has changed"));
     let text = std::fs::read_to_string(&file).unwrap();
