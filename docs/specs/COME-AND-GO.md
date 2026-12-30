@@ -1,6 +1,6 @@
 # Things come and go: the design before the code
 
-- **Status:** Approved by `@saaf1`, 2026-12-30, and being built on `claude/come-and-go`. Fourth version, after two reviews: by an agent that didn't write it, and by [Gemini](#what-the-gemini-review-changed). Step 1 of [the build plan](./BREAKING-PLAN.md#1-things-come-and-go).
+- **Status:** Approved by `@saaf1`, 2026-12-30, and built. A few checks are still open in [pull request 162](https://github.com/SAAF1/Game-engine/pull/162). Fourth version, after two reviews: by an agent that didn't write it, and by [Gemini](#what-the-gemini-review-changed). Step 1 of [the build plan](./BREAKING-PLAN.md#1-things-come-and-go).
 - **What it rests on:** today's code, Gemini's 1,000 ideas on new systems (searched in full, the roughly 300 that touch this read closely), how other engines do it, and [measurements](#measured). M and W numbers are ideas on the branch `claude/world-systems-500-review`, E numbers are in [the sorted list](../research/efficiency-500-sorted.md).
 - **Reviewer:** start with [the questions for you](#questions-for-a-reviewer).
 
