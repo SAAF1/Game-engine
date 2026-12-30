@@ -129,6 +129,7 @@ Every quantitative value is tagged:
   - Biomechanics / gait reference already cited in `docs/specs/PEOPLE.md`: `https://data.4tu.nl/datasets/16e319e8-808f-4851-8adf-4e104025ed54` (motion-capture on a moving ship-motion simulator) — **Not checked** (dataset files not downloaded in this pass).
   - *Combat Water Testing B-Roll* (`https://commons.wikimedia.org/wiki/File:Combat_Water_Testing_B-Roll_130323-A-AC359-150.webm`, Staff Sgt. Jason Alvarez, Public domain, 262.9 s) — **Not checked** (extra 4-minute clothed-swimming B-roll available if more angles are needed).
   - `https://commons.wikimedia.org/wiki/File:Navy-seal-buds-training-log-pt.ogv` was opened and **rejected as a carry reference** (mostly standing interview; only `~01:15` briefly shows one person bending to grip a log).
+- **Vetted CC0/MIT/Apache-2.0 pose & grip libraries (PR #163 / `docs/r3v-resource`, `docs/references/characters-and-motion.md` — already vetted there; external repos not re-opened in this pass):** `Karada Pose` (`hanageruge/karada-pose`, CC0 1.0: 1,972 size-independent 17-joint poses + NASA/CDC anatomical joint limits + foot-on-floor balance solver), `Handcraft` (MIT: 64 two-hand rope/climb/carry grips), `Mesh2Motion` (CC0 walk/run/crouch starter cycles), `Kimodo` (Apache-2.0 bespoke motion), and `Neko Animator` (`neko-legends/neko-animator`, MIT: headless `check` + `picture` foot-slide/sink validator). Do not re-add skipped tools (`R3V`, `Tambora`, 7-tool GPL Blender listicle, `OpenGame Game Character Database`).
 
 ---
 

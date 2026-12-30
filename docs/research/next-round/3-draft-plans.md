@@ -14,7 +14,7 @@ Add a narrow, Bevy-free `Rules` trait in `eng-sim` that runs **between fixed sim
 2. Emitted `Event`s are queued for step `N + 1` through the **exact same order door** as a player or network peer (`ADR-010`, `LATER.md:17`), and written into the run's `Recording`.
 3. `Rules` provides `save(&self) -> Result<String, SimError>` and `load(&mut self, text: &str) -> Result<(), SimError>`. `Sim::save()` stores that text in a new named field of `Saved` (bumping `save.rs` `VERSION` from `1` to `2`).
 4. **Replay bypass:** When replaying a `Recording`, `Rules::step` is never called; recorded orders execute directly so replays remain bit-exact even if rule code later changes.
-5. **No game words in `crates/`:** Objects carry optional plain string tags (`tags: Vec<String>`) in scenario/appear data so rules look up objects by `ObjectId` or tag instead of hardcoded body indices. Game-specific fields (ammo, laps, score, stamina) live inside the game's `Rules` struct, never inside `eng-sim`.
+5. **No game words in `crates/`:** Objects carry optional plain string tags (`tags: Vec<String>`) in scenario/appear data so rules look up objects by `ObjectId` or tag instead of hardcoded body indices. Game-specific fields (ammo, laps, score, stamina) live inside the game's `Rules` struct, never inside `eng-sim`. Because `Rules` runs headless inside `eng-sim` with zero Bevy dependency, games can also run hundreds of sub-millisecond headless micro-sims for combat/AI tuning before rendering (`docs/references/fast-ai-feedback-loops.md`).
 
 ### Steps in order
 1. Add `tags: Vec<String>` to object descriptions and expose stable `ObjectId -> (Pose, Motion, tags)` lookup on a read-only `Facts` struct in `eng-sim`.

@@ -34,7 +34,10 @@ Reviewed against branch `claude/relaxed-mccarthy-flg182` (`docs/specs/*`, `docs/
 - Yet `PEOPLE.md:5` says *"Starts after joints and 'Feet' in the breaking plan"*, `PEOPLE.md:42` cites PR 100's timing, and `PEOPLE.md:124` says *"PR 100's feet and knees stay, its clip mixer goes."* Meanwhile `NEXT-ROUND.md:19` drops `BREAKING-PLAN.md`'s separate "Feet" round and schedules `People, part A only, A1, A2, A5` in Row 6. A builder hitting A1 will discover PR 100 is not in `main` and has to build foot-sliding tests + stride + 2-bone leg IK from scratch.
 - `NEXT-ROUND.md:19` includes **A2 (Pushes)** while skipping **A3 (Limp)**. Yet A2's spec (`PEOPLE.md:67–75`) specifies *"over 90 N s → falls"*, requires *"Balls hit people. Today they don't"* (`crates/eng-physics/src/layers.rs:51` only collides `person()` with `Layer::Prop`, not `Layer::Projectile`), requires *"A hit is the breaking plan's one blow"* (`PEOPLE.md:24` — an undocumented dependency on Breaking part a), and requires a pre-check (`PEOPLE.md:55`: *"compare the rough pose with the drawn man in every clip. If a part is over 10 cm off... fix it before A2"*) that isn't in `NEXT-ROUND.md`.
 
-**Way out:** Clarify that A1 builds foot-sliding measurement, variable step length, and leg IK from scratch (using PR 100 only as a read-only reference if still on GitHub), and clarify that in A2 without A3, *"falls"* transitions to `State::Fallen` (a stiff capsule/pose state) without spawning ragdoll joints. Add the `PEOPLE.md:55` capsule-vs-mesh check as step A2.0.
+**Way out:** Clarify that A1 builds runtime stride scaling and 2-bone leg IK from scratch (using PR 100 only as a read-only reference if still on GitHub), **paired with the commercial-safe stack already vetted on `docs/r3v-resource` (PR #163; `docs/RESOURCES.md` & `docs/references/characters-and-motion.md`) — no extra tool hunting needed:**
+- Use **Neko Animator** (`neko-legends/neko-animator`, MIT, verified; `bin/neko-animation.mjs --ozone-platform=headless`) for headless clip retargeting onto our 60-joint rig (`Mesh2Motion` CC0 walk/run/crouch cycles, `Handcraft` MIT 64 two-hand rope/climb/carry grips, `Kimodo` Apache-2.0 bespoke clips), pinning feet/hands, prop-in-hand `.glb` export without touching materials, automated numeric foot-slide/sink (`<= 2 cm` Gate 6) + loop checks, and picture contact sheets.
+- Use **Karada Pose** (`hanageruge/karada-pose`, CC0 1.0) as the vetted reference for anatomical joint limits (NASA/CDC), clavicle/scapula/spine/pelvis follow-through, self-collision, foot-on-floor balance, and hand grips: sweep its 1,972 size-independent 17-joint poses (`poses.json`) through `tools/characters` `man.check` for rig/cloth QA, and plan to port its `model/` solver to Rust on top of locomotion clips for procedural reaching, arbitrary-object pickups, and rolling-deck balance (G5 & M5).
+- Clarify that in A2 without A3, *"falls"* transitions to `State::Fallen` (a stiff capsule/pose state) without spawning ragdoll joints. Add the `PEOPLE.md:55` capsule-vs-mesh check as step A2.0.
 
 ### 5. Three unbuilt plumbing layers between `COME-AND-GO` and `BREAKING`
 1. **`eng-physics::Contact` drops sub-shape IDs and pre-step velocity:** Real code check: `crates/eng-physics/src/lib.rs:107–122` defines `Contact { a, b, point, normal, depth, impulse, started }` — `contacts.rs:56` reads `sub_shape1/2` into `Pair`, then drops them. `BREAKING.md:16` requires heavy hits (like a falling mast) to identify which piece was hit and restore post-break speed, but `BREAKING.md` part b never lists changing `Contact` or `eng-physics/src/contacts.rs`.
@@ -238,10 +241,25 @@ Details and exact numeric replacements are in the step-by-step audit below. Wors
   - A2 depends on `BREAKING.md` part a's unified `Blow` (`PEOPLE.md:24`) and modifies ball-vs-person collision (`crates/eng-physics/src/layers.rs:51` + `eng-sim` ray step).
   - A5 ("Gate, crank, rail, rope") depends on `JOINTS.md` (Row 1) for gates/cranks/ropes to hold onto.
 - **Most likely place to get stuck & way out:**
-  - Foot IK in A1 taking too long because PR 100 isn't merged; or A2's rough-pose capsules disagreeing with `eng-bevy` clips by `> 10 cm`. **Way out:** Start with A5 (only needs Joints + basic walk, no IK needed — `PEOPLE.md:98` says A5 is independent!) or run the `PEOPLE.md:55` pose audit first; treat A1's 2-bone IK as its own PR with strict 2-try stop rule.
+  - Foot IK in A1 taking too long because PR 100 isn't merged; or A2's rough-pose capsules disagreeing with `eng-bevy` clips by `> 10 cm`. **Way out:** Do **not** hunt for new animation tools — use the vetted PR #163 stack (`Neko Animator` headless `check` + `picture` for retargeting, prop-in-hand `.glb` export, and Gate 6 `<= 2 cm` foot slide/sink checks; `Handcraft` 64 two-hand rope/climb/carry grips + `Mesh2Motion` CC0 cycles; `Karada Pose` `poses.json` for `man.check` stress tests and its CC0 `model/` solver ported to Rust for procedural reach/balance on top of clips). Start with A5 (only needs Joints + `Handcraft` grips + basic walk) or run the `PEOPLE.md:55` pose audit first; treat A1's runtime 2-bone IK as its own PR with a strict 2-try stop rule.
 
 ### Spare row: Sound & controls in the window; Game rules door — *No plans yet*
 - Draft plans with machine-verifiable "done when" criteria are written in `docs/research/next-round/3-draft-plans.md`. Note that neither can start until approved (`NEXT-ROUND.md:3`).
+
+---
+
+## Fast AI feedback loops & explicit skips (from PR #163 / `docs/r3v-resource`)
+
+Apply the vetted workflow in `docs/references/fast-ai-feedback-loops.md` across `MODELS.md`, `PEOPLE.md`, `WIND-AND-CLOTH.md`, and `BREAKING.md` so autonomous builders iterate in milliseconds instead of cold-start render cycles:
+1. **Numbers and structural checks before pictures:** `tools/cooker` (`MODELS.md` step 2), `Neko Animator` (`check`), and `man.check` return plain-text measurements (floating parts, gaps, bounds, foot slide/sink cm, broken loops, rule failures) *before* rendering contact sheets.
+2. **Keep checking/preview tools open & rebuild incrementally:** Avoid 2–4 s cold starts per edit when sweeping models or poses.
+3. **Co-locate semantic rules inside asset files:** Store invariants beside the geometry in the model's text file (e.g., *"door clears 1.85 m person"*, *"brace touches post and beam"*, *"mast heel seats in step"*) so later edits cannot silently break intent.
+4. **Fix tool docs and worked examples when an agent guesses wrong:** Whenever a builder misreads a sign or axis convention in `tools/cooker` or a scenario format, fix the help text + add one worked example in the same PR.
+5. **Parametric sweeps + 9-up contact sheets, plus headless micro-sims:** Use fast headless `eng-sim` / `eng-physics` micro-sims (no Bevy, sub-ms per run) to sweep breaking thresholds, push/stumble tables, and cloth/sail parameters before rendering pictures; present top surviving variants in 9-up contact sheets for owner review.
+
+**Explicit skips (do not re-evaluate or re-add to this round):**
+- **R3V volumetric fog caustics** (`docs/RESOURCES.md`): skipped for now (too specialized for the 80–90%-for-10%-cost bar; reference only if a future game wants hero underwater volumetric caustic shafts).
+- **Tambora** (Blender-only GPLv3 Vulkan addon), the **7-tool Blender/Claude listicle** (6/7 GPL-3.0, mostly GUI tools; `PyMeshFix`/`DeepBump` niche fallbacks only), **`OpenGame Game Character Database`** (license forbids game-engine redistribution), and **`GameRig`** (GPLv2).
 
 ---
 
