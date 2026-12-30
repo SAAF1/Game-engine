@@ -34,6 +34,12 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 
 **Players:** `Runner::set_players` gives people to players by name, and `Runner::command` takes what they want in the coming step ([`eng-input`](../eng-input/README.md)), live or from a file. `replay` plays a whole recording and compares the fingerprint; so does `cargo xtask sim <scenario> --replay <recording>`. A yaw of 0 is ahead on what a player stands on. It turns along with that, and stepping onto something else doesn't make the view jump: `Runner::ahead` gives it for the camera. A person's `speed` is how fast a player makes them walk, and an object's `ladders` are where people can climb it.
 
+**Joining:** the order `Play` gives a player a person, another person, or none, at any time. Whoever is put away keeps their player.
+
+**Saving:** `Sim::save` gives a text, `Sim::resume` goes on from it with the same scenario and models, bit for bit if `exact` is true. Loose water can't be saved yet: the error names what holds it. What a game's own rules remember, it keeps beside the save. A new field of `Runner` has to be dealt with in [`save.rs`](./src/sim/save.rs).
+
+**Recording:** call `Runner::record` before each step. It writes orders, players and commands. `Replay` gives them again, from the start or from a save.
+
 **Cameras** stand still or follow a `path`. Ask `Camera::view` where one is.
 
 **Each step:** start the events that are due, sample the ocean and push the hulls, step physics, build the `Frame`. An event at time `t` belongs to the step that starts nearest to `t`.

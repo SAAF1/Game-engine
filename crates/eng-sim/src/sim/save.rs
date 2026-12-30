@@ -33,18 +33,18 @@ struct Saved<'a> {
     characters: Cow<'a, Listed<CharacterId>>,
     inputs: Cow<'a, Listed<CharacterInput>>,
     facings: Cow<'a, Listed<Facing>>,
-    players: Cow<'a, Vec<Player>>,
+    players: Cow<'a, [Player]>,
     flights: Cow<'a, Listed<Flight>>,
     lowest: Option<f64>,
     lost: Cow<'a, BTreeSet<Sequence>>,
     meetings: Cow<'a, Listed<Falling>>,
     driven: Cow<'a, Listed<Driven>>,
-    turning: Cow<'a, Vec<Turning>>,
+    turning: Cow<'a, [Turning]>,
     people: u64,
     /// See [`Traffic::between_steps`].
     traffic: (usize, Vec<Sequence>),
-    orders: Cow<'a, Vec<Event>>,
-    answers: Cow<'a, Vec<Answer>>,
+    orders: Cow<'a, [Event]>,
+    answers: Cow<'a, [Answer]>,
     /// With the news, which know all that no scenario does: what was born, and what got another body.
     frame: Cow<'a, Frame>,
 }
