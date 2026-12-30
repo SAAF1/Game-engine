@@ -278,7 +278,9 @@ const SOFT_REACH: f32 = 2.0;
 const SOFT_DEPTH: f32 = 0.5;
 /// How wide a window is as seen from the middle of a room: the tangent of half of it.
 const SOFT_WIDTH: f32 = 0.35;
-const SOFT_STEPS: u32 = 6;
+const SOFT_STEPS: u32 = 4;
+/// Ways that each worked out dot looks. With one alone the back edges of ladder steps flickered.
+const SOFT_RAYS: u32 = 3;
 /// How many dots of the picture lie between two that are worked out. The noise is told, or it would see only every other one
 /// of its own dots and draw lines.
 var<private> apart: f32 = 1.0;
@@ -293,29 +295,36 @@ fn taken_close_by(world_position: vec3<f32>, N: vec3<f32>, way: vec3<f32>) -> f3
         let chance = interleaved_gradient_noise(here / apart, globals.frame_count);
         let other = interleaved_gradient_noise(here / apart + vec2(37.0, 17.0), globals.frame_count);
         let side = normalize(select(cross(way, vec3(0.0, 1.0, 0.0)), cross(way, vec3(1.0, 0.0, 0.0)), abs(way.y) > 0.9));
-        let angle = 6.2831853 * chance;
-        let along = normalize(way + (side * cos(angle) + cross(side, way) * sin(angle)) * (SOFT_WIDTH * sqrt(other)));
-        if (dot(along, N) <= 0.0) {
-            return 0.0;
-        }
+        let size = vec2<i32>(view.viewport.zw);
         // Clear of the surface itself, whose depth is known to a dot. In the camera's space a straight way stays straight.
         let start = view.clip_from_world * vec4(world_position + N * (0.004 + 0.004 * from_camera), 1.0);
-        let ahead = view.clip_from_world * vec4(along * SOFT_REACH, 0.0);
-        let size = vec2<i32>(view.viewport.zw);
-        for (var k = 0u; k < SOFT_STEPS; k += 1u) {
-            let far = (f32(k) + fract(chance + other)) / f32(SOFT_STEPS);
-            let clip = start + ahead * (far * far);
-            let ndc = clip.xyz / clip.w;
-            let dot = vec2<i32>(ndc_to_frag_coord(ndc.xy));
-            if (clip.w <= 0.0 || any(dot < vec2(0)) || any(dot >= size)) {
-                break;
+        var taken = 0.0;
+        // Spread evenly, or an edge flickers where one alone now hits and now doesn't.
+        for (var ray = 0u; ray < SOFT_RAYS; ray += 1u) {
+            let turn = (f32(ray) + chance) / f32(SOFT_RAYS);
+            let angle = 6.2831853 * turn;
+            let wide = fract(other + 0.618034 * f32(ray));
+            let along = normalize(way + (side * cos(angle) + cross(side, way) * sin(angle)) * (SOFT_WIDTH * sqrt(wide)));
+            if (dot(along, N) <= 0.0) {
+                continue;
             }
-            let behind = depth_ndc_to_view_z(textureLoad(depth_prepass_texture, dot + vec2<i32>(view.viewport.xy), 0)) - depth_ndc_to_view_z(ndc.z);
-            if (behind > 0.0 && behind < SOFT_DEPTH) {
-                return 1.0 - far * far * far * far;
+            let ahead = view.clip_from_world * vec4(along * SOFT_REACH, 0.0);
+            var hit = 0.0;
+            for (var k = 0u; k < SOFT_STEPS; k += 1u) {
+                let far = (f32(k) + fract(chance + wide)) / f32(SOFT_STEPS);
+                let clip = start + ahead * (far * far);
+                let ndc = clip.xyz / clip.w;
+                let at = vec2<i32>(ndc_to_frag_coord(ndc.xy));
+                if (hit <= 0.0 && clip.w > 0.0 && all(at >= vec2(0)) && all(at < size)) {
+                    let behind = depth_ndc_to_view_z(textureLoad(depth_prepass_texture, at + vec2<i32>(view.viewport.xy), 0)) - depth_ndc_to_view_z(ndc.z);
+                    if (behind > 0.0 && behind < SOFT_DEPTH) {
+                        hit = 1.0 - far * far * far * far;
+                    }
+                }
             }
+            taken += hit;
         }
-        return 0.0;
+        return taken / f32(SOFT_RAYS);
     }
     @if(!DEPTH_PREPASS)
     return 0.0;
