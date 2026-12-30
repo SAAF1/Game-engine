@@ -418,7 +418,9 @@ impl Saved {
             world.list(*id, body);
         }
         let strong: BTreeSet<_> = self.joints.iter().filter(|(_, j)| j.strength.is_some()).map(|(id, _)| id).collect();
-        let fits = |held: &Held| [held.pull, held.bend].iter().all(|x| x.is_finite() && *x >= 0.0);
+        let fits = |held: &Held| {
+            [held.pull, held.bend].iter().all(|x| x.is_finite() && *x >= 0.0) && held.on_second.is_finite()
+        };
         if !self.held.iter().all(|(id, held)| strong.contains(id) && fits(held)) {
             return Err(bad("a joint held that couldn't"));
         }

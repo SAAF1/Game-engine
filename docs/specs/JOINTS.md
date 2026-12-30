@@ -259,6 +259,7 @@ Land first, then sea. Each is a pull request of its own.
 
 **Part 2:** `JointState::held` says how hard a joint with a strength held in its last step awake, and is saved.
 - Pushes in opposite directions within a step add up instead of cancelling out, so a joint that rattles feels it.
+- It also says in which direction the joint pushed its second thing, for the fact that says a joint broke.
 - `bend` counts what a hinge's limits hold, but not its grip or drive. A door thrown against its limit can so tear off.
 - Jolt doesn't solve a joint in a round that begins with both its things asleep, and still shows the old pull. Such a round isn't counted.
 - This part of the patch has about 230 lines with comments instead of the 180 or so expected.

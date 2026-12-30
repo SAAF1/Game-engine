@@ -435,9 +435,10 @@ impl World {
         let ids: Vec<_> = strong.iter().map(|joint| joint.jolt).collect();
         let (report, held) = self.jolt.step_adding_up(DT as f32, COLLISION_STEPS, &ids).map_err(invalid)?;
         for (joint, held) in strong.iter_mut().zip(held) {
-            if let Some(HeldImpulse { position, rotation }) = held {
+            if let Some(HeldImpulse { position, rotation, on_second }) = held {
                 let mean = |impulse: f32| f64::from(impulse) * KG_PER_UNIT / DT;
-                joint.held = Held { pull: mean(position), bend: mean(rotation) };
+                joint.held =
+                    Held { pull: mean(position), bend: mean(rotation), on_second: DVec3::from(on_second.map(mean)) };
             }
         }
         Ok(report)

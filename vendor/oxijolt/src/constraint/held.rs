@@ -24,6 +24,9 @@ pub struct HeldImpulse {
     /// N·m·s, of what keeps the two bodies turned alike and of a hinge's limits. Motors and
     /// friction don't count. 0 for points and distances.
     pub rotation: f32,
+    /// N·s, the same as `position` but added up as arrows in the world: what pushed the second body.
+    /// Here opposite directions do cancel. 0 for distances, whose direction is that of their line.
+    pub on_second: [f32; 3],
 }
 
 /// One constraint that is added up. It lives as long as the step.
@@ -95,6 +98,9 @@ impl Watched {
         let held = self.held.get_or_insert_default();
         held.position += position;
         held.rotation += rotation;
+        for (sum, more) in held.on_second.iter_mut().zip([a.x, a.y, a.z]) {
+            *sum += more;
+        }
     }
 }
 

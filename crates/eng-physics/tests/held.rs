@@ -68,9 +68,11 @@ fn a_beam_that_sticks_out_bends_what_holds_it() {
     // A hinge that has turned as far as it can holds like a fixed joint.
     let hinge = JointKind::Hinge { limits: Some((-0.01, 0.01)), grip: 0.0, drive: Drive::Off, effort: 0.0 };
     for (what, kind) in [("fixed", JointKind::Fixed), ("hinge at its limit", hinge)] {
-        let Held { pull, bend } = bent(kind);
+        let Held { pull, bend, on_second } = bent(kind);
         close(&format!("{what}, pull"), pull, weight, 0.02);
         close(&format!("{what}, bend"), bend, weight, 0.02);
+        // It keeps the beam up.
+        close(&format!("{what}, upwards"), on_second.y, weight, 0.02);
     }
 }
 

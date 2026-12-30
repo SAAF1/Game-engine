@@ -275,6 +275,9 @@ pub struct Held {
     pub pull: f64,
     /// N m, also of what stops a hinge at its limits. Not what its grip and its drive turn with.
     pub bend: f64,
+    /// N, in the world: what the joint pushed its second body with. Where `pull` counts every push, here opposite ones
+    /// cancel out. 0 for a rope, which pulls along itself.
+    pub on_second: DVec3,
 }
 
 /// What changing a body did.
