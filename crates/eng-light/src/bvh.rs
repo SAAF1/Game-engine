@@ -155,14 +155,18 @@ impl Bvh {
     /// How many surfaces a ray leaves through, less those it enters by.
     fn leaves(&self, from: Vec3, along: Vec3) -> i32 {
         let inverse = along.recip();
-        let (mut count, mut todo) = (0, vec![0u32]);
-        while let Some(node) = todo.pop().map(|node| &self.nodes[node as usize]) {
+        // As in `search`: there are many of these, and each would ask for memory.
+        let (mut count, mut todo, mut left) = (0, [0u32; 64], 1);
+        while left > 0 {
+            left -= 1;
+            let node = &self.nodes[todo[left] as usize];
             let (a, b) = ((node.low - from) * inverse, (node.high - from) * inverse);
             if a.min(b).max_element().max(0.0) > a.max(b).min_element() {
                 continue;
             }
             if node.count == 0 {
-                todo.extend([node.start, node.start + 1]);
+                todo[left..left + 2].copy_from_slice(&[node.start, node.start + 1]);
+                left += 2;
                 continue;
             }
             for i in node.start as usize..(node.start + node.count) as usize {
@@ -183,10 +187,14 @@ impl Bvh {
             return None;
         }
         let u = (from - a).dot(across) / size;
+        // Most triangles in a box are missed here.
+        if !(0.0..=1.0).contains(&u) {
+            return None;
+        }
         let up = (from - a).cross(ab);
         let v = along.dot(up) / size;
         let distance = ac.dot(up) / size;
-        (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && distance > 0.0).then_some(distance)
+        (v >= 0.0 && u + v <= 1.0 && distance > 0.0).then_some(distance)
     }
 
     fn search(&self, from: Vec3, along: Vec3, reach: f32, any: bool) -> Option<Hit> {

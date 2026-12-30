@@ -1,10 +1,12 @@
-//! The light of rooms on what the picture shows, worked out once for each four of its dots before it is drawn. `seen.wesl`
+//! The light of rooms on what the picture shows, worked out once for each four of its dots, or nine
+//! with [`RoomWork::Ninth`], before it is drawn. `seen.wesl`
 //! does that, and whatever is drawn with `SEEN_ROOMS` reads it, see `volume.wesl`. What isn't solid still asks for each dot,
 //! because the picture before the picture knows only what is.
 //!
 //! Every material can read the picture that Bevy makes of what lies behind glass. With [`Shelf`] it makes none, and a
 //! picture of ours stands in for it: the box of air of `cinema/fog.rs`, and below it the four pictures from here.
 
+use crate::surface::RoomWork;
 use bevy::{
     asset::{embedded_asset, load_embedded_asset},
     camera::Hdr,
@@ -72,7 +74,16 @@ fn clear_the_shelf(mut commands: Commands, cameras: Query<Entity, Bare>) {
     }
 }
 
-fn extract(mut commands: Commands, cameras: Extract<Query<RenderEntity, With<Shelf>>>) {
+/// How many dots of the picture there are each way for one that is worked out here. `volume.wesl` has the same.
+#[derive(Resource, Clone, Copy, PartialEq)]
+struct Apart(u32);
+
+fn extract(
+    mut commands: Commands,
+    cameras: Extract<Query<RenderEntity, With<Shelf>>>,
+    work: Extract<Option<Res<RoomWork>>>,
+) {
+    commands.insert_resource(Apart(if work.as_deref() == Some(&RoomWork::Ninth) { 3 } else { 2 }));
     for camera in &cameras {
         commands.entity(camera).insert(Shelf);
     }
@@ -118,7 +129,7 @@ pub struct SeenPictures {
 }
 
 #[derive(Component)]
-pub struct SeenPipeline(CachedRenderPipelineId, MeshPipelineViewLayoutKey);
+pub struct SeenPipeline(CachedRenderPipelineId, MeshPipelineViewLayoutKey, Apart);
 
 type NewView = (
     Entity,
@@ -134,13 +145,13 @@ fn prepare(
     pipelines: Res<PipelineCache>,
     whole_picture: Res<FullscreenShader>,
     assets: Res<AssetServer>,
-    (layouts, keys): (Res<Layouts>, Res<ViewKeyCache>),
+    (layouts, keys, apart): (Res<Layouts>, Res<ViewKeyCache>, Res<Apart>),
     cameras: Query<NewView, With<Shelf>>,
 ) {
     for (camera, view, shelf, pictures, pipeline) in &cameras {
         let key = keys.get(&view.retained_view_entity).copied().filter(|key| worked_out(*key));
-        // Half as many dots each way, and one more where that doesn't come out even.
-        let size = key.map_or(UVec2::ZERO, |_| (view.viewport.zw() + 1) / 2);
+        // One more where that doesn't come out even.
+        let size = key.map_or(UVec2::ZERO, |_| (view.viewport.zw() + apart.0 - 1) / apart.0);
         let needs = AIR.max(UVec2::new(PICTURES as u32 * size.x, AIR.y + size.y));
         let texture = |label, size: UVec2, usage| {
             let texture = device.create_texture(&TextureDescriptor {
@@ -182,7 +193,7 @@ fn prepare(
             commands.entity(camera).insert(SeenPictures { each, size });
         }
         let key = MeshPipelineViewLayoutKey::from(key);
-        if pipeline.is_some_and(|old| old.1 == key) {
+        if pipeline.is_some_and(|old| old.1 == key && old.2 == *apart) {
             continue;
         }
         let mut shader_defs: Vec<bevy::shader::ShaderDefVal> = [
@@ -194,6 +205,9 @@ fn prepare(
         ]
         .map(Into::into)
         .into();
+        if apart.0 == 3 {
+            shader_defs.push("NINTH_OF_ROOMS".into());
+        }
         if layouts.lists {
             shader_defs.push("MULTIPLE_LIGHT_PROBES_IN_ARRAY".into());
         }
@@ -214,7 +228,7 @@ fn prepare(
             }),
             ..default()
         });
-        commands.entity(camera).insert(SeenPipeline(id, key));
+        commands.entity(camera).insert(SeenPipeline(id, key, *apart));
     }
 }
 

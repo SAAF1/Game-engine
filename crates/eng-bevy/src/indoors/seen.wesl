@@ -1,8 +1,8 @@
-// The light of rooms on what the picture shows, once for each four of its dots. `volume.wesl` works it out and says how it is
+// The light of rooms on what the picture shows, once for each four or nine of its dots. `volume.wesl` works it out and says how it is
 // read. Drawn before the picture, when it is known how far away everything is and where it faces.
 
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
-import bevy_pbr::light_probe::irradiance_volume::see;
+import bevy_pbr::light_probe::irradiance_volume::{see, seen_there};
 import bevy_pbr::render::{
     clustered_forward::{unpack_clusterable_object_index_ranges, view_fragment_cluster_index},
     mesh_view_bindings::{depth_prepass_texture, normal_prepass_texture, view},
@@ -19,7 +19,7 @@ struct Found {
 @fragment
 fn seen(in: FullscreenVertexOutput) -> Found {
     var out: Found;
-    let dot_at = 2 * vec2<i32>(in.position.xy);
+    let dot_at = seen_there(vec2<i32>(in.position.xy), vec2<i32>(view.main_pass_viewport.zw));
     let there = dot_at + vec2<i32>(view.main_pass_viewport.xy);
     let code = textureLoad(depth_prepass_texture, there, 0);
     if code <= 0.0 {

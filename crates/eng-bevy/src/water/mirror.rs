@@ -12,9 +12,11 @@ use crate::{
 };
 use bevy::{
     asset::{AssetPath, embedded_asset, embedded_path},
+    camera::{primitives::Aabb, visibility::NoFrustumCulling},
     core_pipeline::{Core3d, Core3dSystems, core_3d::CORE_3D_DEPTH_FORMAT},
     mesh::{MeshVertexBufferLayoutRef, skinning::SkinnedMesh},
     pbr::{MeshPipeline, MeshPipelineKey, MeshPipelineSystems, MeshViewBindGroup, ViewKeyCache},
+    platform::collections::{HashMap, HashSet},
     prelude::*,
     render::{
         Extract, Render, RenderApp, RenderStartup, RenderSystems,
@@ -113,6 +115,7 @@ struct Mirrored;
 
 /// Everything the mirror can draw: Bevy's own material, and the one that [`crate::surface`] builds on it.
 type Drawable = Or<(With<MeshMaterial3d<StandardMaterial>>, With<MeshMaterial3d<SurfaceMaterial>>)>;
+type Around = (Option<&'static Aabb>, Has<NoFrustumCulling>);
 type Look = AnyOf<(&'static MeshMaterial3d<StandardMaterial>, &'static MeshMaterial3d<SurfaceMaterial>)>;
 
 /// Picks a model's coarsest detail level, and everything that has only one.
@@ -152,6 +155,8 @@ struct Caster {
     metallic: f32,
     texture: Option<AssetId<Image>>,
     cutoff: f32,
+    /// The box around it, in its own space. None if it must always be drawn.
+    around: Option<Aabb>,
 }
 
 /// What the main world wants mirrored in this frame.
@@ -170,7 +175,7 @@ fn extract(
     image: Extract<Option<Res<MirrorImage>>>,
     prepared: Extract<Option<Res<Prepared>>>,
     origin: Extract<Res<Origin>>,
-    casters: Extract<Query<(&Mesh3d, Look, &GlobalTransform), With<Mirrored>>>,
+    casters: Extract<Query<(&Mesh3d, Look, &GlobalTransform, Around), With<Mirrored>>>,
     (materials, surfaces): (Extract<Res<Assets<StandardMaterial>>>, Extract<Option<Res<Assets<SurfaceMaterial>>>>),
     camera: Extract<Query<&Transform, With<SceneCamera>>>,
 ) {
@@ -183,9 +188,9 @@ fn extract(
         return;
     }
     seen.image = Some(image.0.id());
-    // Everything below the lowest trough is never seen in the mirror, nor is anything very far away.
-    let near = casters.iter().filter(|(_, _, at)| at.translation().distance(eye.translation) < 3_000.0);
-    let found = near.filter_map(|(mesh, material, at)| {
+    // Nothing very far away is seen in the mirror.
+    let near = casters.iter().filter(|(_, _, at, _)| at.translation().distance(eye.translation) < 3_000.0);
+    let found = near.filter_map(|(mesh, material, at, (around, always))| {
         // Wear and dirt are too fine to see in moving water.
         let material = match material {
             (Some(plain), _) => materials.get(&plain.0)?,
@@ -201,9 +206,28 @@ fn extract(
             metallic: material.metallic,
             texture: material.base_color_texture.as_ref().map(|t| t.id()),
             cutoff: if let AlphaMode::Mask(cutoff) = material.alpha_mode { cutoff } else { 0.0 },
+            around: around.copied().filter(|_| !always),
         })
     });
     seen.casters.extend(found);
+}
+
+/// Whether the mirror's picture can show any of a box. `clip_from_world` is the camera's.
+fn shows(around: &Aabb, world_from_local: &Mat4, clip_from_world: &Mat4, level: f32, lowest: f32) -> bool {
+    let corners = [0, 1, 2, 3, 4, 5, 6, 7].map(|i| {
+        let side = |bit: i32| if i & bit == 0 { -1.0 } else { 1.0 };
+        let corner = Vec3::from(around.center) + Vec3::from(around.half_extents) * Vec3::new(side(1), side(2), side(4));
+        world_from_local.transform_point3(corner)
+    });
+    if corners.iter().all(|corner| corner.y < lowest) {
+        return false;
+    }
+    let seen = corners.map(|at| *clip_from_world * Vec3::new(at.x, 2.0 * level - at.y, at.z).extend(1.0));
+    // The picture goes down one whole screen below the camera's, see `vertex` in `mirror.wesl`. Whatever is before the
+    // nearest plane has more than its w in z, and so has all that lies behind the camera.
+    let outside: [fn(&Vec4) -> bool; 5] =
+        [|c| c.x < -c.w, |c| c.x > c.w, |c| c.y > c.w, |c| c.y < -3.0 * c.w, |c| c.z > c.w];
+    !outside.iter().any(|outside| seen.iter().all(outside))
 }
 
 /// One mesh, as the shader sees it.
@@ -290,6 +314,8 @@ struct DrawCall {
 #[derive(Resource, Default)]
 struct Ready {
     draws: Vec<DrawCall>,
+    /// Of each texture in use, and the view it was made for.
+    textures: HashMap<Option<AssetId<Image>>, (TextureViewId, BindGroup)>,
     bind_group: Option<BindGroup>,
     target: Option<(TextureView, TextureView)>,
     terms: DynamicUniformBuffer<DrawTerm>,
@@ -315,12 +341,20 @@ fn prepare(
     ready.terms.clear();
     (ready.bind_group, ready.target) = (None, None);
     let Some(image) = seen.image.and_then(|image| images.get(image)) else { return };
-    let Some(view_key) = views.iter().next().and_then(|view| keys.get(&view.retained_view_entity)) else { return };
+    let Some(view) = views.iter().next() else { return };
+    let Some(view_key) = keys.get(&view.retained_view_entity) else { return };
+    let clip_from_world = view.clip_from_view * Mat4::from(view.world_from_view.affine().inverse());
+    let lowest = seen.level - seen.wave_height;
+    let mut used: HashSet<Option<AssetId<Image>>> = default();
 
     let size = UVec2::new(image.size_2d().x, image.size_2d().y);
     let mut spent = MirrorCost { size, views: counted.iter().count(), ..default() };
     let texture_layout = cache.get_bind_group_layout(&pipeline.texture_layout);
     for caster in &seen.casters {
+        let hidden = |around| !shows(around, &caster.world_from_local, &clip_from_world, seen.level, lowest);
+        if caster.around.as_ref().is_some_and(hidden) {
+            continue;
+        }
         let Some(mesh) = meshes.get(caster.mesh) else { continue };
         let key = *view_key | MeshPipelineKey::from_bits_retain(mesh.key_bits.bits());
         let id = match pipelines.specialize(&cache, &pipeline, key, &mesh.layout) {
@@ -336,17 +370,25 @@ fn prepare(
             color: caster.color,
             emissive: caster.emissive,
             level: seen.level,
-            lowest: seen.level - seen.wave_height,
+            lowest,
             roughness: caster.roughness,
             metallic: caster.metallic,
             cutoff: caster.cutoff,
         });
-        let picture = caster.texture.and_then(|t| images.get(t)).unwrap_or(&fallback.d2);
-        let texture = device.create_bind_group(
-            "water_mirror_texture",
-            &texture_layout,
-            &BindGroupEntries::sequential((&picture.texture_view, &picture.sampler)),
-        );
+        let (name, picture) = match caster.texture.and_then(|name| Some((name, images.get(name)?))) {
+            Some((name, picture)) => (Some(name), picture),
+            None => (None, &fallback.d2),
+        };
+        used.insert(name);
+        let texture = match ready.textures.get(&name) {
+            Some((of, group)) if *of == picture.texture_view.id() => group.clone(),
+            _ => {
+                let both = BindGroupEntries::sequential((&picture.texture_view, &picture.sampler));
+                let group = device.create_bind_group("water_mirror_texture", &texture_layout, &both);
+                ready.textures.insert(name, (picture.texture_view.id(), group.clone()));
+                group
+            }
+        };
         ready.draws.push(DrawCall { pipeline: id, mesh: caster.mesh, offset, texture });
         spent.draws += 1;
         spent.triangles += match mesh.buffer_info {
@@ -354,6 +396,7 @@ fn prepare(
             RenderMeshBufferInfo::NonIndexed => mesh.vertex_count,
         } / 3;
     }
+    ready.textures.retain(|name, _| used.contains(name));
     let before = std::mem::replace(&mut *cost.0.lock().unwrap(), spent);
     if before != spent {
         info!("water mirror: {spent:?}");
@@ -429,5 +472,34 @@ fn draw(
             }
             RenderMeshBufferInfo::NonIndexed => pass.draw(vertices.range.clone(), 0..1),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_leaves_out_what_is_behind_the_camera_but_no_tall_mast() {
+        // 5 m above the sea, looking level to -z, 90 degrees wide and high.
+        let clip = bevy::math::proj::perspective_infinite_reverse(std::f32::consts::FRAC_PI_2, 1.0, 0.1);
+        let clip_from_world = clip * Mat4::from_translation(Vec3::NEG_Y * 5.0);
+        let seen = |from: Vec3, to: Vec3| {
+            let around = Aabb::from_min_max(from, to);
+            shows(&around, &Mat4::IDENTITY, &clip_from_world, 0.0, -1.0)
+        };
+        let ship = |z: f32| seen(Vec3::new(-5.0, 0.0, z - 5.0), Vec3::new(5.0, 10.0, z + 5.0));
+        assert!(ship(-50.0));
+        assert!(!ship(50.0));
+        // Also around the camera itself.
+        assert!(ship(0.0));
+        // Only the sides of the picture end what is seen there.
+        assert!(!seen(Vec3::new(60.0, 0.0, -50.0), Vec3::new(70.0, 10.0, -40.0)));
+        assert!(seen(Vec3::new(40.0, 0.0, -50.0), Vec3::new(70.0, 10.0, -40.0)));
+        // The image of a masthead 80 m up lies 85 m below the eye. That is below the screen, but on the squeezed picture.
+        assert!(seen(Vec3::new(0.0, 79.0, -50.0), Vec3::new(1.0, 80.0, -49.0)));
+        assert!(!seen(Vec3::new(0.0, 159.0, -50.0), Vec3::new(1.0, 160.0, -49.0)));
+        // Nothing below the lowest trough.
+        assert!(!seen(Vec3::new(-5.0, -9.0, -55.0), Vec3::new(5.0, -2.0, -45.0)));
     }
 }

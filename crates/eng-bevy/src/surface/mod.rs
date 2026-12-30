@@ -71,6 +71,8 @@ pub(crate) enum RoomWork {
     All,
     /// All of it for each dot, instead of looking up what `indoors/seen.rs` found.
     EachDot,
+    /// Looking it up where it was found for one dot of nine, instead of one of four.
+    Ninth,
 }
 
 pub struct SurfacePlugin;
@@ -224,8 +226,11 @@ impl MaterialExtension for Surface {
             }
             let solid =
                 key.mesh_key.intersection(MeshPipelineKey::BLEND_RESERVED_BITS) == MeshPipelineKey::BLEND_OPAQUE;
-            if solid && worked_out(key.mesh_key) && key.bind_group_data.rooms == RoomWork::All {
+            if solid && worked_out(key.mesh_key) && key.bind_group_data.rooms != RoomWork::EachDot {
                 fragment.shader_defs.push("SEEN_ROOMS".into());
+                if key.bind_group_data.rooms == RoomWork::Ninth {
+                    fragment.shader_defs.push("NINTH_OF_ROOMS".into());
+                }
             }
         }
         Ok(())

@@ -10,6 +10,7 @@ use crate::{
     one_sky,
     options::cinema,
     play::{Player, Trails},
+    saving::{Saving, save},
     scene::*,
     shaders::{DumpShaders, ShaderProblems, WatchShaders},
     sort_lamps,
@@ -74,6 +75,7 @@ pub struct CaptureSettings {
     pub overhead: OverheadLight,
     pub indoor_light: IndoorLight,
     pub last_steps: LastSteps,
+    pub saving: Vec<Saving>,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
     pub camera: Option<String>,
     /// Draw a collision shape where a model file is missing, instead of failing.
@@ -109,6 +111,7 @@ impl Default for CaptureSettings {
             overhead: OverheadLight::default(),
             indoor_light: IndoorLight::default(),
             last_steps: LastSteps::default(),
+            saving: Vec::new(),
             camera: None,
             allow_stand_ins: false,
             #[cfg(feature = "dev")]
@@ -360,6 +363,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         };
         app.add_plugins((crate::studio::Studio::<S>::new(path), server));
     }
+    save(&mut app, &settings.saving);
     app.insert_resource(data)
         .insert_resource(look)
         .insert_resource(Wetness(settings.wetness))

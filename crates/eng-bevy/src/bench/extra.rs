@@ -11,6 +11,7 @@ use crate::{
     cinema::{Cinema, DrawnShare, HalfGlow, JoinWork, LastSteps, Occlusion, OverheadLight, SkipEmptyPass},
     draws::Grouping,
     indoors::{IndoorLight, LargerBoxes},
+    lamps::KeepShadowsLonger,
     look::Without,
     models::{CoarserMen, LessInShadows, OtherLimits, WithoutCoarsest, WithoutMaps},
     play::{PlayAgain, Trails},
@@ -109,6 +110,8 @@ struct Change {
     /// Rooms are lit by the whole sky, as if they had no walls.
     without_rooms: bool,
     room_work: RoomWork,
+    /// See [`KeepShadowsLonger`].
+    lamp_shadows_longer: bool,
     /// See [`LargerBoxes`].
     larger_boxes: f32,
     /// Only meshes with this in their name are drawn, and neither sea nor people: the most that leaving out what walls hide
@@ -181,6 +184,7 @@ fn changes(kind: Kind) -> Vec<Change> {
         half_glow: false,
         without_rooms: false,
         room_work: RoomWork::All,
+        lamp_shadows_longer: false,
         larger_boxes: 1.0,
         only_named: None,
     };
@@ -498,6 +502,7 @@ fn switch(
         mut half_glow,
         mut rooms,
         mut room_work,
+        mut lamp_shadows,
         mut boxes,
     ): (
         ResMut<OtherLimits>,
@@ -508,6 +513,7 @@ fn switch(
         ResMut<HalfGlow>,
         ResMut<IndoorLight>,
         ResMut<RoomWork>,
+        ResMut<KeepShadowsLonger>,
         ResMut<LargerBoxes>,
     ),
     (mut less, mut skip, mut crowd, mut bones, mut join): (
@@ -554,6 +560,7 @@ fn switch(
     smoke.set_if_neq(change.smoke);
     rooms.set_if_neq(if change.without_rooms { IndoorLight::Unlit } else { IndoorLight::On });
     room_work.set_if_neq(change.room_work);
+    lamp_shadows.set_if_neq(KeepShadowsLonger(change.lamp_shadows_longer));
     boxes.set_if_neq(LargerBoxes(change.larger_boxes));
     if let Some(on) = change.mirror.map(|on| on && !change.without_sea)
         && mirror.0 != on
@@ -1399,6 +1406,7 @@ mod tests {
                     change.half_glow,
                     change.without_rooms,
                     change.room_work != first.room_work,
+                    change.lamp_shadows_longer,
                     change.larger_boxes != first.larger_boxes,
                     change.only_named.is_some(),
                 ];

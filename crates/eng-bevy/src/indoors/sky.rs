@@ -42,6 +42,12 @@ impl OpenSky {
         Some(Self { dots, turned: now.rotation.inverse(), sun, ruffled })
     }
 
+    /// The same from every side.
+    #[cfg(test)]
+    pub fn plain(light: Vec3) -> Self {
+        Self { dots: vec![light; 6 * SIDE * SIDE], turned: Quat::IDENTITY, sun: None, ruffled: None }
+    }
+
     pub fn toward(&self, way: Vec3) -> Vec3 {
         let glitter = match (self.sun, self.ruffled) {
             (Some((sun, light)), Some(ruffled)) if way.y < 0.0 && sun.y > 0.0 => light * glitter(-way, sun, ruffled),
