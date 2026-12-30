@@ -2,7 +2,7 @@
 
 use crate::*;
 use ron::value::RawValue;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 impl Scenario {
     /// Reads a `*.scenario.ron` and checks that its contents make sense.
@@ -44,6 +44,16 @@ impl Scenario {
         let objects: Vec<&str> = self.objects.iter().map(|o| o.name.as_str()).collect();
         let characters: Vec<&str> = self.characters.iter().map(|c| c.name.as_str()).collect();
         let cameras: Vec<&str> = self.cameras.iter().map(|c| c.name.as_str()).collect();
+
+        let mut names = HashMap::new();
+        let places = (0..objects.len()).map(|i| ("objects", i)).chain((0..characters.len()).map(|i| ("characters", i)));
+        for ((list, i), text) in places.zip(objects.iter().chain(&characters)) {
+            let other = *names.entry(Name::made(text)).or_insert(*text);
+            if other != *text {
+                let message = format!("`{text}` and `{other}` get the same number as a name; call one something else");
+                say(Place::Item(list, i), "name", message);
+            }
+        }
 
         for (i, object) in self.objects.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("objects", i), field, message);

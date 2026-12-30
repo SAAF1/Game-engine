@@ -8,6 +8,7 @@ mod load;
 mod loose;
 mod metrics;
 mod players;
+mod register;
 mod sim;
 mod solid;
 mod splash;
@@ -17,6 +18,7 @@ pub use metrics::{
     ShotsReport, StepTime, play,
 };
 pub use players::replay;
+pub use register::{Entry, Name, Register, State};
 pub use sim::{Buoyancy, Flight, Runner, Sim, Target};
 
 pub use eng_assets::Hole;
@@ -24,6 +26,7 @@ pub use flying::Flying;
 pub use loose::{Came, Loose, Rise};
 
 pub(crate) use load::{load_models, read_ron};
+pub(crate) use register::{Listed, Sequence};
 
 use eng_assets::*;
 use eng_core::*;
