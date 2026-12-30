@@ -110,7 +110,7 @@ Letters are the parts of Breaking. **Steps 1 to 7 need neither the Mac nor `@saa
 | **3. The picture** (c, d) | From pieces and melted: same picture, draws and triangles. Every corner gives back its piece. One stone taken out: all levels show the hole, its edge within one pixel when they change, only its region copied | Hole clean at 10, 80 and 300 m? |
 | **4. A cart and a gate,** about 60 and 20 pieces (d) | Wheels and hinges are joints. A board comes off, the wheels stay. Saved half-way, same end | Axles under the beams, wheels outside, hinges on one upright edge, gate swings 100 degrees? |
 | **5. A shed** with door, window and roof (e) | **Only text, no new cooker code.** Untouched it stands. With one corner gone, what lost its hold is on the ground, nothing floats | Falls for a reason one can see? |
-| **6. The mast and ropes,** on land (f) | Beside the old one: outline within a pixel, ropes end at the same points | Same mast? |
+| **6. A post held by ropes,** on land (f). Then the ship's mast, **only text, no new cooker code** | The mast beside the old one: outline within a pixel, ropes end at the same points | Same mast? |
 | **7. An open boat,** 100 to 200 pieces, first ribs and bent planks (g) | Refused with a rib missing. Floats within 2 cm of the sum. No light through seams. A crate lies still for ten minutes, a person walks end to end | Pointed bow, planks that run its length and meet at the stem, ribs at even gaps? |
 | **8. The whole ship,** beside the old one: ribs and beams; planks and decks; ends, ports and guns; rig (g, h) | Weight, floating and heel as today. No more draws, at most 5% more triangles close by, a step at most 0.1 ms longer. Picture differences listed place by place | Every difference explained? |
 

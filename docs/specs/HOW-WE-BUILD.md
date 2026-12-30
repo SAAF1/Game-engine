@@ -20,7 +20,7 @@ Three builders, each a thread with its own machine and its own files, and one le
 
 | | Works on | Owns | Asks before touching |
 |---|---|---|---|
-| **Builder 1** | Joints, Breaking, then battle speed 2 to 4 | `eng-sim`, `eng-physics`, `vendor/oxijolt` | – |
+| **Builder 1** | Joints, Breaking, battle speed 2 to 4 | `eng-sim`, `eng-physics`, `vendor/oxijolt` | – |
 | **Builder 2** | Models, then From a finished model | `tools/cooker`, model files, the loader and picture of models | `eng-sim`, `eng-physics` |
 | **Builder 3** | Battle speed 1, Wind, People, then the approved spare plans | the new crate for cloth, `eng-env`, `crates/eng-bevy/src/character`, `xtask` for new commands | `eng-sim`, `eng-physics` |
 | **Lead** | Reviews, merges, order, tables in the docs, the list for `@saaf1` | `docs/specs/README.md`, `NEXT-ROUND.md`, CI | – |

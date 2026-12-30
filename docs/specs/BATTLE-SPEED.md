@@ -37,9 +37,9 @@ The server drifts by up to 20%, so let runs take turns.
 
 ## The steps
 
-### 1. A stopwatch and three fixed scenes
+### 1. A stopwatch and four fixed scenes
 - **Build:** `cargo xtask sim --parts`. It prints ms for each part of a step, how many are awake, pieces of water, questions to the sea, and one fingerprint that includes the water. `crates/eng-bevy/src/bench/bigger.rs`, which makes the battle, moves out of Bevy.
-- **Scenes:** the battle, everyone awake, four flooded ships (16,900 pieces each).
+- **Scenes:** the battle, everyone awake, four flooded ships (16,900 pieces each), and one without any sea: 1,000 people walking on land beside a wall that falls.
 - **Gain:** none, but all other steps need it. Results stay the same.
 - **A machine judges:** two runs give the same fingerprint, and the parts add up to the step within 5%.
 
@@ -57,7 +57,7 @@ The server drifts by up to 20%, so let runs take turns.
 - **Build:** one fixed group of helper threads instead of new ones twice a step (E468). While the water moves, others do facings, the list for the picture, who falls in, and what the sea does to the hulls in the *next* step. Use that only if ship and time still match exactly, else work it out again.
 - **Gain, measured on 4 cores with step 2's first part:** 22.6 → 20.9 ms, same results. More on the Mac, which has more cores (guess).
 - **Risk:** medium. Never more threads than cores: in my trial, too many made flooded ships slower, 18.5 → 23 ms. Leave two cores for drawing.
-- **A machine judges:** the fingerprint for each number of threads, saving and loading in the middle, and orders that move a ship between two steps. All three scenes at least as fast as before.
+- **A machine judges:** the fingerprint for each number of threads, saving and loading in the middle, and orders that move a ship between two steps. All four scenes at least as fast as before.
 - **Needs the Mac later:** how many helpers are best there, and whether drawing gets slower.
 - **Stop:** if a scene stays slower after two tries.
 
@@ -86,7 +86,7 @@ Helps the mast, because a hit wakes people.
 - **Needs `@saaf1`:** the yes below.
 
 ### When the Mac is back
-Nothing in steps 1, 2, 4 and 5 waits for it. Run the three scenes before and after, on the charger with nothing else running. **Aim:** at most 8 ms a step, and 99 of 100 steps under 16.7. If it falls short, try water at half pace on far ships (E176). That can look rough, so it needs `@saaf1`'s eyes.
+Nothing in steps 1, 2, 4 and 5 waits for it. Run the four scenes before and after, on the charger with nothing else running. **Aim:** at most 8 ms a step, and 99 of 100 steps under 16.7. If it falls short, try water at half pace on far ships (E176). That can look rough, so it needs `@saaf1`'s eyes.
 
 ## Looked at and left out
 

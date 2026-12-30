@@ -92,8 +92,8 @@ Connect the sound, control and weather crates to the window. They are built and 
 People who take hold of things, carry, use, swim and fall limp (ragdolls are brick 2). Fire and heat that spread by material. Wind that pushes everything, cloth. Larger worlds.
 
 ## Rules for the work
-0. **Free until used, and useful at sea first.** `@saaf1`, 2026-12-30: a gigantic ship may be made by hand from single pieces of wood that can really break, but nobody pays for that until something touches it. And what the sailing game can use comes before what only other games want, built so that any game can have it.
-1. **The proof on land comes first**, in one small scene without water. The ship is the second customer. Both use the same code, or the brick isn't done.
+0. **Free until used, and useful at sea first.** `@saaf1`, 2026-12-30: a gigantic ship may be made by hand from single pieces of wood that can really break, but nobody pays for that until something touches it. And what the sailing game can use comes before what only other games want, built so that any game can have it. What *only* a ship can use, such as building the whole ship from pieces, comes last.
+1. **The proof on land comes first**, in one small scene without water. The ship is the second customer. Both use the same code, or the brick isn't done. **Test for a plan:** walk a castle siege, a modern town, one hero on foot and a flying game through it. Where one needs changed code instead of a new text file, the plan is too narrow.
 2. **A page before code:** the text a person would write, the facts, the orders, what is saved, what it costs, what could go wrong.
 3. **Smallest trial first.** If it doesn't convince after one round, stop and show it. No effect gets days.
 4. **80 to 90% of the value for 10% of the cost.** Believable beats exact.

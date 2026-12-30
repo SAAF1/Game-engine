@@ -250,6 +250,7 @@ Land first, then sea. Each is a pull request of its own.
 - Sliding bolts, wheels with springs, joints that wear out or creak (M357, M376).
 - Ropes that are hauled in, go round corners or lie on the ground.
 - Things joined to land itself: name an object that stands there.
+- **Fast wheels.** Physics stops all spinning at 47 rad/s (`vendor/oxijolt/src/limits.rs`), so a wheel 60 cm across rolls at most 51 km/h. Enough for carts, not for cars. Raising it changes `oxijolt` and needs `@saaf1`'s yes.
 
 ## What the Gemini review changed
 [The review](https://github.com/SAAF1/Game-engine/blob/docs/joints-review/docs/research/joints-review-gemini.md) said: build it after changes. Nine findings.

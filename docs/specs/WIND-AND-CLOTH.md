@@ -16,10 +16,10 @@ Flag, tent, kite and sail differ only in their numbers.
 ## Rules
 
 1. **One wind.** Pushes, cloth, rain, smoke and clouds all ask `eng-env`; today rain, smoke and clouds have their own. A scenario names its weather. If it doesn't, old scenes end exactly as before.
-2. **Wind pushes everything** by its size seen from the wind, never faster than the wind. Resting things, sorted by the wind that could move them, cost one comparison a step.
+2. **Air pushes everything** by its size seen from the wind. What counts is the air **as the thing feels it**, its own motion included: a glider in still air gets lift, a parachute brakes. Wind alone never drives a thing it only pushes on faster than the wind. Resting things, sorted by the wind that could move them, cost one comparison a step.
 3. **A cloth's push** comes from a small table (wind angle in, force out) and reaches its carrier through the ties, once.
 4. **The net is coarse** (19 x 15 for a sail); the fine model rides on it. The important few are solved live, 8 rounds a step. The rest mix six stored shapes made by the same solver: hanging, half full, full, blown back, gathered, shaking.
-5. **A rope is a list entry:** two ends, thickness, strength. It is nearly free while both ends are on one body. If a break puts them on two bodies, it becomes a real joint. Its job says what a cut does:
+5. **A rope is a list entry:** two ends, thickness, strength. It is nearly free while both ends are on one body. If a break puts them on two bodies, it becomes a real joint. A cut rope only stops pulling, and nothing else is written for it. What follows comes from physics and from [rule 5.3 of Breaking](./BREAKING.md#5-what-falls). The table is what one should see, not a list of kinds in the code:
 
 | Job | When cut |
 |---|---|
@@ -56,7 +56,7 @@ The card is already the limit: four ships in a storm ran at 49 FPS on the Mac. S
 
 ### A2. Cloth that pushes (needs nothing)
 A sail on a sledge, a flag, an awning. Fixed ties.
-- **Done when:** force is within 5% of the table at all angles; ties add up to the push; the sledge's top speed matches the sum; no wind, no push. The table starts from published flat-plate numbers (1.17 face on). I found no measured one for square sails.
+- **Done when:** force is within 5% of the table at all angles; ties add up to the push; the sledge's top speed matches the sum; no wind and standing still, no push; in still air a falling awning reaches the speed worked out by hand. The table starts from published flat-plate numbers (1.17 face on). I found no measured one for square sails.
 - **Clip:** the sledge, with force arrows.
 
 ### A3. The net (needs nothing)
@@ -92,6 +92,7 @@ A kite, a tent, a hanging lamp, then the ship's lines from the rig builder.
 - **Clip:** a tent and a flag, shot, cut and burnt.
 
 ### A8. The rig comes down (needs A5 to A7, Breaking part f)
+- **How:** by rule 5.3 of Breaking, with no sum of its own for masts. First on land: a pole with a banner and guy ropes.
 - **Done when:** a mast breaks at the wind where push x height passes its own strength plus its windward lines (within 5%), and holds just below. With half its lines cut it breaks at the lower wind worked out by hand. The ship loses exactly those sails' push.
 - **Clip:** one mast shot away under sail.
 
