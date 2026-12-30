@@ -57,7 +57,7 @@ They count work, never time on a clock.
 The simulation needs only the simple solid, which takes well under a thousandth of a millisecond to cut. The splintered end is made beside it, with wide splinters. Fine ones are an extra for thick timber closer than about 5 m, only if anyone misses them. Dust from the hit covers the wait. **Models for far away must show the same holes,** or a ship heals when you sail off.
 
 ### 9. Saving
-Saved: breaks, scars, lost fastenings, which stretches each loose body holds, and bodies that still wait for their new shape. Never the broken shape itself. Load cuts it again. Physics saves whole shapes today, so that has to change, or four ships fill the file.
+Saved: breaks, scars, lost fastenings, which stretches each loose body holds, and bodies that still wait for their new shape, and which ropes parted and where. Not how their ends lie. Never the broken shape itself. Load cuts it again. Physics saves whole shapes today, so that has to change, or four ships fill the file.
 
 ### 10. When something lets go
 *Proposed on 2026-12-30, after `@saaf1` saw the first film of joints, where a rope and a hinge simply let go: "It should just be generally when things break, like you should be holistically modeling that tension."*
@@ -66,22 +66,22 @@ Saved: breaks, scars, lost fastenings, which stretches each loose body holds, an
 
 | Moment | The general question | Answered by | Today |
 |---|---|---|---|
-| **Before** | How far does it give under its load? | Load, shape and one new number of the material: its stiffness | Nothing shows |
+| **Before** | How far does it give under its load? | Load, shape and the stiffness of the material (rule 1) | Nothing shows |
 | **Which goes** | Who takes over the load? | Physics, patience, rules 5.2 and 5.3 | Works for joints |
 | **The snap** | How much was stored, and where does it go? | The sums below | Missing |
 | **The torn face** | What does its inside look like? | The kind in the material: splinters, strands, crumbs, shards. Also where a fastening pulled out | Planned for wood and stone |
 | **What is left** | Where do the remains go? | Every end stays, and hangs, lies or falls. Nothing vanishes unseen | What held is gone |
 | **What stays whole** | What does a thing do that loses its load? | It springs back too | Missing |
 
-- **Stored:** half the load times how far it gave. **An end springs back at** stress / √(stiffness x density), half of that if it was bent and not pulled. **The load is the one at that moment, never more than the strength:** a jerk can read 28 times too high. What is cut while slack just drops.
-- **The speed is only for what is drawn:** ends of thin things, splinters, bits, dust. **A big piece that comes free gets none of it;** physics moves it, and what hangs on a tight rope is thrown by that rope's own spring already. All that flies never has more energy than was stored plus what the blow brought, less what tearing took (toughness x torn face).
+- **Stored:** half the load times how far it gave. **An end springs back at** stress / √(stiffness x density), half of that if it was bent and not pulled. **The load is the one at that moment, never more than the strength:** the reading in a jerk can be many times the strength. A joint without a strength isn't measured, so it has nothing stored. What is cut while slack just drops.
+- **The speed is only for what is drawn:** ends of thin things, splinters, bits, dust. **A big piece that comes free gets none of it;** physics moves it, and what hangs on a tight rope is thrown by that rope's own spring already. At the moment of the break, all that flies together has no more energy than was stored plus what the blow brought, less what tearing took (toughness x torn face).
 - **What loses its load without breaking springs back too:** a mast when its stay parts, a branch when a climber lets go, a crane, a bow. One damped swing toward load / stiffness, drawn only, as a formula. The same formula draws the bend before. What would swing faster than about 15 times a second simply goes straight. It needs the load as it is *now*; rule 5.3 notices only when a load rises.
-- **One fact says it.** `Frame::broken` has the place, the direction and the load. It also gets the material and what was stored, and every kind of break writes it, a rope cut by an order too, with the place where it parted. Sound, dust, bits and motion only read it. Today `Vanish` writes no fact, and the place is always the end on the first thing.
-- **The remains stay on a list that is saved** (rule 9). The oldest go first.
+- **One fact says it.** `Frame::broken` has the place, the direction and the load. It also gets the material and what was stored, and every kind of break writes it, a rope cut by an order too. That order says where; a plain `Vanish` stays silent. Sound, dust, bits and motion only read it. Today no order cuts a rope, and the place is always the end on the first thing.
+- **The remains stay on a list that is saved** (rule 9). At most 200 (a first guess), the oldest go first.
 - **Thin things that hang or lie** (ropes, cables, chains, vines, a torn strip) move with the one [net of the cloth plan](./WIND-AND-CLOTH.md#a4b-thin-things-that-hang-lie-and-whip-after-a4), one point wide.
 - **Left out:** staying bent (metal that dents needs a kind of its own, rule 1), a whipping end that hurts or hits something, slow slipping of glue or friction, ropes round corners, and pressure as in a tyre or boiler. What was stored is a plain number, so a later cause can fill it.
 
-**Tried outside the engine** ([scripts](../research/letting-go/)): one piece of code, and only text for each. Held against fine springs and masses.
+**Tried outside the engine** ([scripts](../research/letting-go/)): the same sums for all, and only numbers differ. Held against fine springs and masses. For bent things the table shows those; the rule comes within 15%.
 
 | At its breaking point | Springs back at | Stored | Gives before |
 |---|---|---|---|
@@ -163,7 +163,7 @@ Each is its own pull request with a clip and its numbers. Old scenes may not get
 | **a. Materials and blows** | First one plank alone, outside the engine: ball and axe give the depths in the first design. Then the same ball on oak, stone, steel and a sack gives four answers, and no code names any of them. A ball goes through a thin plank slower than it came, and sticks in a thick one |
 | **b. Pieces and what holds them** | A body of 20,000 pieces costs the same as before when untouched. A cut puts it together again in groups of 64 with the kept shapes of its pieces, in under 4 ms. The save grows with what broke, not with the size of the ship, also while a second body still waits for its new shape. **Needs first:** `eng-physics` keeps the shape of each part, and a contact says which part was hit and how fast. A stretch gets a number of its own beside the piece, not inside `Name` |
 | **c. Snapping and marks** | One plank, ten blows of an axe: it gets thinner, then snaps where it was struck. Saved after blow five, it ends the same. |
-| **c2. Letting go,** rule 10: joints and sticks first, thin things once the net of the cloth plan is there | The eight unlike things of rule 10: speed, give and energy within 25% of springs and masses, not of our own formula. Cut while slack: nothing. At half load: half the speed. In a jerk: no more than at its strength. A mast whose stay parts springs back. Nothing vanishes, also after loading a save. A rope with a material takes how far it `gives` from it (strength / stiffness); without one it stays as it is, so old scenes end the same. Costs nothing while nothing changes, and under 0.5 ms (cloud) when 20 things let go at once |
+| **c2. Letting go,** rule 10: joints and sticks first, thin things once the net of the cloth plan is there | The eight unlike things of rule 10: the end's first speed, the give and the energy within 25% of springs and masses, not of our own formula. Cut while slack: nothing. At half load: half the speed. In a jerk: no more than at its strength. A stick held at one end springs back when a rope on it parts. Until part e, the load on a stick comes from its joints or from the test. The thin things are judged once A4b is in. Up to 200 remains nothing vanishes, also after loading a save. A rope with a material and a thickness takes how far it `gives` from them: `pull` / (stiffness x cross-section); without them it stays as it is, so old scenes end the same. Costs nothing while nothing changes, and under 0.5 ms (cloud) when 20 things let go at once |
 | **d. The wall on land** | A ball knocks out stones, and what hung on them falls. Nothing floats, and all lies still after 10 s. A plank flies off a rolling cart and the wheels stay on |
 | **e. Falling by weight**, filmed for `@saaf1` | The twenty cases and the beam that breaks in its middle, in the engine itself. The tower tips. A tower made of two bodies falls like one made of one. A beam loaded more and more snaps within 5% of the load worked out by hand. Under 1.5 ms a step |
 | **f. The mast** | First on land, then on one ship. It snaps within 15 cm of the hit and goes over the side. No rope is dropped silently. It breaks what it lands on and doesn't halt at the first rail |
