@@ -6,8 +6,9 @@ use eng_input::{Command, PlayerId, Recording};
 
 /// A person that a player moves.
 pub(crate) struct Player {
-    /// Index in the scenario's characters.
-    who: usize,
+    who: Sequence,
+    /// How fast they walk, m/s.
+    speed: f64,
     /// Where they look with a yaw of 0: ahead on what they stood on first. It turns along with whatever they stand
     /// on, but stepping from one thing to another doesn't change it, so the view never jumps.
     ahead: Facing,
@@ -26,12 +27,15 @@ impl<P: PhysicsApi> Runner<P> {
         }
         let mut players: Vec<Player> = Vec::new();
         for name in names {
-            let who = self.scenario.characters.iter().position(|c| c.name == *name);
-            let who = who.filter(|who| players.iter().all(|p| p.who != *who));
-            let who = who.ok_or_else(|| SimError::Input(format!("`{name}` isn't here, or has a player already")))?;
+            let who = self.register.find(name).filter(|who| players.iter().all(|p| p.who != *who));
+            let ahead = who.and_then(|who| Some((who, *self.facings.get(who)?)));
+            let (who, ahead) =
+                ahead.ok_or_else(|| SimError::Input(format!("`{name}` isn't here, or has a player already")))?;
+            let person = self.scenario.characters.iter().find(|c| c.name == *name);
             players.push(Player {
                 who,
-                ahead: self.facings[who],
+                speed: person.map_or(0.0, |person| person.speed),
+                ahead,
                 leapt: false,
                 command: Command::idle(0, PlayerId(players.len() as u32)),
             });
@@ -79,31 +83,36 @@ impl<P: PhysicsApi> Runner<P> {
                 player.command = player.command.carried_to(self.tick);
             }
             let command = &player.command;
-            let climbing = self.physics.character(self.characters[player.who])?.ladder.is_some();
+            let id = self.characters.number(&mut 0, player.who)?;
+            let climbing = self.physics.character(id)?.ladder.is_some();
             // Only here is it known who is on a ladder. Holding still is only for them, and a jump lets go.
             let wanted = command.climb.filter(|speed| climbing || *speed != 0.0);
             player.leapt =
                 (player.leapt && command.climb.is_some_and(|speed| speed != 0.0)) || (climbing && command.jump);
             let input = CharacterInput {
-                walk: player.ahead.rotation()
-                    * DVec3::from(command.walk_world(self.scenario.characters[player.who].speed)),
+                walk: player.ahead.rotation() * DVec3::from(command.walk_world(player.speed)),
                 jump: command.jump,
                 height: command.height,
                 climb: wanted.filter(|_| !player.leapt),
             };
-            self.inputs[player.who] = input;
-            self.physics.set_character_input(self.characters[player.who], input)?;
+            *self.inputs.get_mut(player.who).ok_or(PhysicsError::NotFound)? = input;
+            self.physics.set_character_input(id, input)?;
         }
         Ok(())
     }
+}
 
-    /// After a step: `ground` is what each person stands on. In the air they keep turning with what they stood on last,
-    /// or the view would jump when they come down on it again.
-    pub(crate) fn turn_along(&mut self, who: usize, ground: Option<(BodyId, DQuat)>) {
-        for player in self.players.iter_mut().filter(|p| p.who == who) {
-            let last = player.ahead.on().and_then(|id| Some((id, self.physics.body(id).ok()?.pose.rotation)));
-            player.ahead.step(DVec3::ZERO, ground.or(last));
-        }
+/// After a step: `ground` is what each person stands on. In the air they keep turning with what they stood on last,
+/// or the view would jump when they come down on it again.
+pub(crate) fn turn_along(
+    players: &mut [Player],
+    physics: &impl PhysicsApi,
+    who: Sequence,
+    ground: Option<(BodyId, DQuat)>,
+) {
+    for player in players.iter_mut().filter(|p| p.who == who) {
+        let last = player.ahead.on().and_then(|id| Some((id, physics.body(id).ok()?.pose.rotation)));
+        player.ahead.step(DVec3::ZERO, ground.or(last));
     }
 }
 
