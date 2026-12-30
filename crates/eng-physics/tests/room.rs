@@ -58,7 +58,7 @@ fn many_need_room_from_each_other() {
     let descs: Vec<_> = (0..800).map(|_| any()).collect();
     let together = fits(&mut with_floor(), &descs);
     let mut world = with_floor();
-    let one_by_one: Vec<_> = descs.iter().flat_map(|desc| fits(&mut world, &[desc.clone()])).collect();
+    let one_by_one: Vec<_> = descs.iter().flat_map(|desc| fits(&mut world, std::slice::from_ref(desc))).collect();
     assert_eq!(together, one_by_one);
     let count = together.iter().filter(|fits| **fits).count();
     assert!((300..700).contains(&count), "{count}");
