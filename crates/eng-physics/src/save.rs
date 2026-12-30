@@ -8,6 +8,7 @@ use crate::character::{Character, Footing};
 use crate::climbing::{Hold, Ladder};
 use crate::contacts::Pair;
 use crate::exact::{self, JoltState};
+use crate::joints::Settling;
 use crate::rest::Rest;
 use crate::units::*;
 use crate::world::{Body, World, merges};
@@ -16,7 +17,9 @@ use oxijolt::{BodySettings, PhysicsWorld};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Raise this whenever the meaning of anything in [`Saved`] changes.
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
+/// The same without joints. A world that has none is still written like this, so its file is the same as ever.
+const WITHOUT_JOINTS: u32 = 2;
 const NAME: &str = "eng-physics save";
 /// No world gives out so many ids.
 const MOST_IDS: u64 = 1 << 60;
@@ -45,6 +48,21 @@ struct Saved {
     arrived: BTreeSet<BodyId>,
     targets: BTreeMap<BodyId, (Pose, bool)>,
     ladders: Vec<(LadderId, BodyId, LadderDesc)>,
+    /// In the order in which Jolt has them, which its results depend on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    joints: Vec<(JointId, JointDesc)>,
+    /// How hard those with a strength held in the step before.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    held: BTreeMap<JointId, Held>,
+    /// For how many more steps they settle.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    settling: BTreeMap<JointId, u8>,
+    /// How many more steps they were over their strength than not.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    over: BTreeMap<JointId, u8>,
+    /// Those made since the last step.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    fresh: BTreeSet<JointId>,
     characters: Vec<SavedCharacter>,
     contacts: Vec<Contact>,
     touching: Vec<([Raw; 2], [u32; 2])>,
@@ -232,13 +250,17 @@ fn check_place(who: std::fmt::Arguments, place: DVec3) -> Result<(), PhysicsErro
     Err(invalid(format!("{who} is too far away to be saved, at {place}: remove it first")))
 }
 
+fn kinds(joints: &[(JointId, JointDesc)]) -> Vec<JointKind> {
+    joints.iter().map(|(_, desc)| desc.kind).collect()
+}
+
 impl Saved {
     fn of(world: &World) -> Result<Self, PhysicsError> {
         let raw = |id: oxijolt::BodyId| world.jolt.body(id).is_ok().then(|| id.to_raw());
         let ours: BTreeMap<oxijolt::BodyId, BodyId> = world.bodies.iter().map(|(id, body)| (body.jolt, *id)).collect();
         let pair = |pair: &Pair| (pair.bodies.map(oxijolt::BodyId::to_raw), pair.parts);
-        let pairs = |set: &std::collections::HashSet<Pair>| {
-            let there = set.iter().filter(|p| p.bodies.iter().all(|id| raw(*id).is_some()));
+        let pairs = |set: &mut dyn Iterator<Item = &Pair>| {
+            let there = set.filter(|p| p.bodies.iter().all(|id| raw(*id).is_some()));
             let mut list: Vec<_> = there.map(pair).collect();
             list.sort_unstable();
             list
@@ -309,6 +331,10 @@ impl Saved {
         });
         let ladders = world.ladders.iter().filter_map(|(id, l)| Some((*id, *ours.get(&l.body)?, l.desc)));
         let ids: Vec<_> = world.characters.values().map(|who| who.jolt).collect();
+        let solids = world.characters.values().map(|who| who.solid);
+        let everybody: Vec<_> = world.bodies.values().map(|body| body.jolt).chain(solids).collect();
+        let joints = world.joints_in_order()?;
+        let Settling { settling, over, fresh } = world.settling();
         Ok(Self {
             next_id: world.next,
             merge_contacts: world.merge_contacts,
@@ -319,17 +345,22 @@ impl Saved {
             arrived: world.arrived.clone(),
             targets: world.targets.clone(),
             ladders: ladders.collect(),
+            jolt: exact::export(&world.jolt, &everybody, &kinds(&joints), &ids),
+            joints,
+            held: world.held(),
+            settling,
+            over,
+            fresh,
             characters: characters.collect::<Result<_, PhysicsError>>()?,
             contacts: world.contacts.list.clone(),
-            touching: pairs(&world.contacts.touching),
-            sleeping: pairs(&world.contacts.sleeping),
+            touching: pairs(&mut world.contacts.touching.iter()),
+            sleeping: pairs(&mut world.contacts.sleeping.iter()),
             renewed: {
                 let there = world.contacts.renewed.iter().filter_map(|[a, b]| Some([raw(*a)?, raw(*b)?]));
                 let mut list: Vec<_> = there.collect();
                 list.sort_unstable();
                 list
             },
-            jolt: exact::export(&world.jolt, &ids),
         })
     }
 
@@ -364,7 +395,8 @@ impl Saved {
         let bodies: BTreeMap<Raw, &SavedBody> = self.bodies.iter().map(|body| (body.raw, body)).collect();
         let people: BTreeMap<Raw, &SavedCharacter> = self.characters.iter().map(|who| (who.raw, who)).collect();
         let ids = self.bodies.iter().map(|b| b.id.0).chain(self.characters.iter().map(|c| c.id.0));
-        let ids: Vec<_> = ids.chain(self.ladders.iter().map(|(id, ..)| id.0)).collect();
+        let ids = ids.chain(self.ladders.iter().map(|(id, ..)| id.0));
+        let ids: Vec<_> = ids.chain(self.joints.iter().map(|(id, _)| id.0)).collect();
         let distinct = ids.iter().collect::<BTreeSet<_>>().len();
         if distinct != ids.len() || self.next_id > MOST_IDS || ids.iter().any(|id| *id == 0 || *id > self.next_id) {
             return Err(bad("two things have the same id, or one has an id that wasn't given out yet"));
@@ -373,10 +405,13 @@ impl Saved {
             [who.footing.as_ref().map(|f| f.body), who.hold.as_ref().map(|h| h.body)].into_iter().flatten()
         });
         let held: BTreeSet<Raw> = held.collect();
+        let mut built = BTreeMap::new();
         let (places, there, gone) = places.rebuild(&mut world.jolt, &held, |jolt, raw| {
             if let Some(body) = bodies.get(&raw) {
                 let usual = merges(&body.desc.shape, self.merge_contacts);
-                return World::create(jolt, body.id, &body.desc, body.merges.unwrap_or(usual));
+                let (made, shape) = World::create(jolt, body.id, &body.desc, body.merges.unwrap_or(usual))?;
+                built.insert(raw, shape);
+                return Ok(made);
             }
             let who = people.get(&raw).ok_or_else(|| bad("nothing is in a place that is taken"))?;
             Character::check(&who.desc, who.height)?;
@@ -396,15 +431,25 @@ impl Saved {
         let maybe = |raw: Option<Raw>| raw.map(find).transpose();
         world.next = self.next_id;
         world.places = places;
-        for SavedBody { id, raw, asleep, merges: odd, desc, .. } in &self.bodies {
+        for SavedBody { id, raw, merges: odd, desc, .. } in &self.bodies {
             let jolt = find(*raw)?;
-            if *asleep {
-                world.jolt.body_mut(jolt).map_err(invalid)?.deactivate().map_err(invalid)?;
-            }
             let usual = merges(&desc.shape, self.merge_contacts);
-            let mut body = Body::new(jolt, desc, usual);
+            let mut body = Body::new(jolt, desc, &built[raw], usual);
             body.merges = odd.unwrap_or(usual);
             world.list(*id, body);
+        }
+        let strong: BTreeSet<_> = self.joints.iter().filter(|(_, j)| j.strength.is_some()).map(|(id, _)| id).collect();
+        let fits = |held: &Held| {
+            [held.pull, held.bend].iter().all(|x| x.is_finite() && *x >= 0.0) && held.on_second.is_finite()
+        };
+        if !self.held.iter().all(|(id, held)| strong.contains(id) && fits(held)) {
+            return Err(bad("a joint held that couldn't"));
+        }
+        let settling = Settling { settling: self.settling, over: self.over, fresh: self.fresh };
+        world.load_joints(&self.joints, &self.held, settling).map_err(bad)?;
+        // Making a joint wakes both its bodies.
+        for body in self.bodies.iter().filter(|body| body.asleep) {
+            world.jolt.body_mut(find(body.raw)?).map_err(invalid)?.deactivate().map_err(invalid)?;
         }
         let on_their_way = self.moving.iter().chain(&self.arrived).chain(self.targets.keys());
         for id in on_their_way {
@@ -452,14 +497,10 @@ impl Saved {
             }
             world.characters.insert(who.id, new);
         }
-        let pairs = |list: Vec<([Raw; 2], [u32; 2])>| {
-            let pair =
-                |(bodies, parts): ([Raw; 2], _)| Ok(Pair { bodies: [find(bodies[0])?, find(bodies[1])?], parts });
-            list.into_iter().map(pair).collect::<Result<_, PhysicsError>>()
-        };
+        let pair = |(bodies, parts): ([Raw; 2], _)| Ok(Pair { bodies: [find(bodies[0])?, find(bodies[1])?], parts });
         world.contacts.list = self.contacts;
-        world.contacts.touching = pairs(self.touching)?;
-        world.contacts.sleeping = pairs(self.sleeping)?;
+        world.contacts.touching = self.touching.into_iter().map(pair).collect::<Result<_, PhysicsError>>()?;
+        world.contacts.sleeping = self.sleeping.into_iter().map(pair).collect::<Result<_, PhysicsError>>()?;
         let renewed = self.renewed.into_iter().map(|[a, b]| Ok([find(a)?, find(b)?]));
         world.contacts.renewed = renewed.collect::<Result<_, PhysicsError>>()?;
 
@@ -468,9 +509,10 @@ impl Saved {
             Some(state) => {
                 let sizes = world.bodies.values().map(|body| (body.jolt, body.size));
                 let sizes: BTreeMap<_, _> = sizes.collect();
+                let joints = kinds(&self.joints);
                 // People's own bodies aren't in the list.
                 let person = (true, 3.0);
-                exact::import(&mut world.jolt, &|id| sizes.get(&id).copied().unwrap_or(person), &ids, state)?
+                exact::import(&mut world.jolt, &|id| sizes.get(&id).copied().unwrap_or(person), &joints, &ids, state)?
             }
             None => false,
         };
@@ -495,9 +537,11 @@ impl World {
     /// next step are lost unless the save is exact.
     pub fn save(&self) -> Result<String, PhysicsError> {
         let style = ron::ser::PrettyConfig::new().depth_limit(3).new_line("\n");
-        let body = ron::ser::to_string_pretty(&Saved::of(self)?, style).map_err(invalid)?;
+        let saved = Saved::of(self)?;
+        let version = if saved.joints.is_empty() { WITHOUT_JOINTS } else { VERSION };
+        let body = ron::ser::to_string_pretty(&saved, style).map_err(invalid)?;
         check_numbers(&body)?;
-        Ok(format!("{NAME} {VERSION} {:016x}\n{body}", checksum(&body)))
+        Ok(format!("{NAME} {version} {:016x}\n{body}", checksum(&body)))
     }
 
     /// Refuses a file that is damaged, cut off, of another version or makes no sense.
@@ -508,7 +552,7 @@ impl World {
         let (head, body) = text.split_once('\n').ok_or_else(|| bad("it isn't a save"))?;
         let words = head.strip_prefix(NAME).ok_or_else(|| bad("it isn't a save"))?;
         let (version, sum) = words.trim().split_once(' ').ok_or_else(|| bad("its first line is damaged"))?;
-        if version != VERSION.to_string() {
+        if ![VERSION, WITHOUT_JOINTS].iter().any(|known| version == known.to_string()) {
             return Err(bad(format!("it has version {version}, and this is version {VERSION}")));
         }
         if body.len() > LONGEST || sum != format!("{:016x}", checksum(body)) {

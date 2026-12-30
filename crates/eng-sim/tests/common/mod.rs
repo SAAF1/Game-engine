@@ -44,7 +44,7 @@ pub fn person(sim: &Sim, name: &str, position: DVec3) -> Person {
 }
 
 pub fn add(sim: &Sim, object: Object) -> Event {
-    Event::Add { at: sim.time(), object: object.into() }
+    Event::Add { at: sim.time(), object: object.into(), joints: vec![] }
 }
 
 pub fn add_person(sim: &Sim, person: Person) -> Event {

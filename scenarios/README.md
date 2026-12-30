@@ -9,6 +9,8 @@ Text files the simulation plays. The format is in [`eng-sim`](../crates/eng-sim/
 | `splash.scenario.ron` | Crates and cannonballs that fall into a fresh wind's sea, for splashes |
 | `land.scenario.ron` | The smallest scene without a sea: a field, two crates and someone who walks |
 | `come_and_go.scenario.ron` | Crates, a wall, people and balls that come and go while it runs |
+| `yard.scenario.ron` | Joints: a gate, a cart with a weight on a rope, a shelf that tears off, a gate that is cut in half |
+| `joints_at_sea.scenario.ron` | Joints on a floating deck: a cannon that a rope stops, one whose rope breaks, gun ports that open, a rudder that turns with the course. The course and the rudder are both orders in the file. No model needed |
 | `benchmark.scenario.ron` | What the speed benchmark measures: two cooked ships in the gates' sea. Changing it makes older reports useless |
 | `storm.scenario.ron`, `storm.sea.ron` | The live scene's ship on the open sea in a storm, to measure what the worst weather costs. Needs the live scene's models in `out/` |
 | `storm_loose.scenario.ron` | The same storm with a heavier ship, so that water comes over the rail and down the hatch, moved by the simulation. Cameras `hatch`, `below`, `rail`, `port` (much water at 69 s) and `starboard` (at 96 s) |

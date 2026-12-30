@@ -2,7 +2,7 @@
 
 **Verdict: ready after these changes.** Method 1 looks right from 2 m, but only with five rules the text lacks. Without them I got cut-off holes, plaster in the air and a face dearer than bare stone.
 
-**Tried:** wall of 6 + 3 m, 3 m high, 40 cm thick, 227 stones, outer corner, window, four stretches; six blows; a slab breaking away; a round tower. Cutter 73 dense lines of C, own renderer, one cloud core. [The pictures](../../pictures/2026-12-30-plaster/sheet.jpg), [the cutter](./p.c), [the scene](./t.py). **Not tried:** Bevy, a graphics card, films, wooden frames, rough natural stones. (M) measured, (G) guessed.
+**Tried:** wall of 6 + 3 m, 3 m high, 40 cm thick, 227 stones, outer corner, window, four stretches; six blows; a slab breaking away; a round tower. Cutter 73 dense lines of C, own renderer, one cloud core. [The pictures](https://github.com/SAAF1/Game-engine/blob/claude/relaxed-mccarthy-flg182/docs/pictures/2026-12-30-plaster/sheet.jpg), [the cutter](./p.c), [the scene](./t.py). **Not tried:** Bevy, a graphics card, films, wooden frames, rough natural stones. (M) measured, (G) guessed.
 
 **How:** plaster is cut from the unhurt face by one sum in 3D: distance to the hole minus an uneven width. Triangles near the rim are halved until small, clipped, and given a slanted lip down to 12 mm inside the stone. An edge is halved by its own length and place only, so neighbours always agree. The same code did corner, reveal, tower and slab.
 

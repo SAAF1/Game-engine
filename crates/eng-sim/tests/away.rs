@@ -26,7 +26,7 @@ fn cuboid(x: f32, y: f32, z: f32) -> Shape {
 
 fn new_body(shape: Shape, mass: f64) -> NewBody {
     let (lost_ladders, pieces) = (Vec::new(), Vec::new());
-    NewBody { shape, mass, center_of_mass: None, float: None, lost_ladders, pieces }
+    NewBody { shape, mass, center_of_mass: None, float: None, lost_ladders, lost_joints: vec![], pieces }
 }
 
 fn refused(answer: &Answer) -> &str {
@@ -308,7 +308,7 @@ fn a_cut_post_takes_along_the_man_on_its_ladder() {
             parts: vec![(Pose { position: DVec3::Y * -2.5, ..Pose::IDENTITY }, cuboid(0.3, 0.5, 0.1))],
         };
         let mut to = new_body(stump, 40.0);
-        to.pieces = vec![Piece { object: top, ladders: vec![0] }];
+        to.pieces = vec![Piece { object: top, ladders: vec![0], joints: vec![] }];
         let events = vec![change(&sim, "post", to)];
         let answers = order(&mut sim, events);
         let [Answer::Changed(pieces)] = &answers[..] else { panic!("{answers:?}") };
@@ -365,7 +365,8 @@ fn a_change_that_cant_be_changes_nothing() {
     let mut sim = field();
     climbed_post(&mut sim, BodyKind::Static);
     let (room, listed) = (sim.physics().room(), sim.register().entries().len());
-    let piece = |sim: &Sim, name: &str| Piece { object: thing(sim, name, DVec3::ZERO), ladders: vec![] };
+    let piece =
+        |sim: &Sim, name: &str| Piece { object: thing(sim, name, DVec3::ZERO), ladders: vec![], joints: vec![] };
     let with = |pieces| NewBody { pieces, ..new_body(cuboid(0.3, 1.0, 0.1), 1.0) };
     let mut modelled = piece(&sim, "plank");
     modelled.object.model = Some("no-such-plank".into());
@@ -415,7 +416,7 @@ fn a_changed_thing_goes_on_as_it_was_and_keeps_its_body_when_it_comes_back() {
     let mut end = thing(&sim, "end", DVec3::X * 1.5);
     end.body.shape = cuboid(0.5, 0.2, 0.2);
     end.body.mass = 5.0;
-    let to = NewBody { pieces: vec![Piece { object: end, ladders: vec![] }], ..new_body(rest, 15.0) };
+    let to = NewBody { pieces: vec![Piece { object: end, ladders: vec![], joints: vec![] }], ..new_body(rest, 15.0) };
     let events = vec![change(&sim, "log", to)];
     assert!(matches!(order(&mut sim, events)[..], [Answer::Changed(_)]));
     let speed = |sim: &Sim, name: &str| state(sim, name).motion;
@@ -449,7 +450,8 @@ fn a_scenario_can_put_away_bring_back_and_change() {
         let rest = Shape::Compound {
             parts: vec![(Pose { position: DVec3::X * -0.2, ..Pose::IDENTITY }, cuboid(0.2, 0.4, 0.4))],
         };
-        let to = NewBody { pieces: vec![Piece { object: half, ladders: vec![] }], ..new_body(rest, 10.0) };
+        let to =
+            NewBody { pieces: vec![Piece { object: half, ladders: vec![], joints: vec![] }], ..new_body(rest, 10.0) };
         scene.events = vec![
             Event::Away { at: 0.5, object: "dropped".into(), holder: Some("walker".into()), place: None },
             Event::Change { at: 1.0, object: "crate".into(), to: Box::new(to) },
@@ -478,7 +480,7 @@ fn the_same_orders_live_and_told_end_the_same() {
             *place = Some(Pose::IDENTITY);
         }
         let shape = || new_body(cuboid(0.3, 0.3, 0.3), 10.0);
-        let piece = Piece { object: thing(sim, "box", DVec3::Y), ladders: vec![] };
+        let piece = Piece { object: thing(sim, "box", DVec3::Y), ladders: vec![], joints: vec![] };
         vec![
             add(sim, thing(sim, "box", DVec3::new(30.0, 0.4, 0.0))),
             away(sim, "crate", None, None),

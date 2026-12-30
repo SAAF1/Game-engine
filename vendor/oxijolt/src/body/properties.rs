@@ -365,6 +365,23 @@ impl BodyMut<'_> {
         Ok(())
     }
 
+    /// Not in the published crate: [`set_collision_group`](Self::set_collision_group) that wakes
+    /// nobody. Whoever calls it has to wake two bodies that collided and no longer do, or one of
+    /// them stays asleep in the air.
+    pub fn set_collision_group_quietly(
+        &mut self,
+        group: Option<&CollisionGroup>,
+    ) -> Result<(), BodyError> {
+        let id = self.inner.id;
+        if self.world.is_ragdoll_body(id) {
+            return Err(BodyError::OwnedByRagdoll(id));
+        }
+        let value = group.map_or(NO_COLLISION_GROUP, CollisionGroup::to_jph);
+        // SAFETY: as in `set_collision_group`.
+        unsafe { JPH_BodyInterface_SetCollisionGroup(self.interface(), id.raw, &value) };
+        Ok(())
+    }
+
     /// Makes the body a sensor or a solid body again (Jolt `Body::SetIsSensor`). A sensor
     /// detects other bodies without a collision response ([docs/events.md#sensors]).
     ///

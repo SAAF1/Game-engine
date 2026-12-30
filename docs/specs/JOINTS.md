@@ -1,6 +1,6 @@
 # Joints: the design before the code
 
-- **Status:** Third version, 2026-12-30, after a critic tried to break it and [Gemini reviewed it](#what-the-gemini-review-changed). Step 2 of [the build plan](./BREAKING-PLAN.md#2-joints). Parts 1 to 3 are in `main`, parts 4 and 5 in review.
+- **Status:** Third version, 2026-12-30, after a critic tried to break it and [Gemini reviewed it](#what-the-gemini-review-changed). Step 2 of [the build plan](./BREAKING-PLAN.md#2-joints). All five parts are in `main`, see [what building it changed](#what-building-it-changed) and [what is left for Breaking](#left-for-breaking).
 - **Approved by `@saaf1`, 2026-12-30:** a third change to `vendor/oxijolt`, described in [part 9](#9-the-change-to-oxijolt). [ADR-012](../decisions/ADR-012-carry-a-patched-oxijolt.md) is brought up to date together with it.
 - **What it rests on:** the code of [things come and go](./COME-AND-GO.md) at `c3053600`, the source of `oxijolt` and Jolt 5.7, the joint ideas (M351 and on) on the branch `claude/world-systems-500-review`, and [measurements](#measured) with a throwaway copy of `eng-physics`. **"Tried" means tried there.** Nothing in `eng-sim` was.
 
@@ -74,7 +74,7 @@ joints: [
 - Things added in one step get their bodies a little later, all together. `Join` waits for that, as other orders do. An `Add` with a joint to something still on its way calls `enter_waiting` first, as `back` does today.
 
 *What a joint can be asked is kept this small,* without ratchet, winch or gears:
-- **Motor:** `Speed`, or `Place` for a rudder. `Place` hurries there and swings past by up to 0.1 rad (measured). To go slowly, send a near place in each step.
+- **Motor:** `Speed`, or `Place` for a rudder. `Place` hurries there and, with little effort to spare, swings past by up to 0.1 rad (measured). To go slowly, send a near place in each step.
 - **Brake and latch:** `grip`. 200 N m on each axle held a cart still on a slope for ten minutes. A door with a grip of 350 N m stood still against 306, with 250 it gave way.
 
 ### 3. Its name, and what happens to its two things
@@ -150,9 +150,9 @@ Loading goes: bodies, joints, tables, **then** put to sleep what slept (making a
 Three small things that the published crate can't do, in one patch of about 200 lines of Rust and no C++ (tried):
 - **Read Jolt's list of joints,** and match it to our ids. About 12 lines.
 - **Set a body's table without waking its surroundings.** About 10 lines.
-- **Add up what a joint held in all four rounds.** Jolt can call us before each round (a "step listener"). The bodies move as without it, bit for bit. Without joints that have a strength, nothing is called. *Mind the order:* at the first call Jolt still holds the last round of the step before. So we only read from the second call on, and read the fourth round after the step.
+- **Add up what a joint held in all four rounds.** Jolt can call us before each round (a "step listener"). The bodies move as without it, bit for bit, but for [waking together](#what-building-it-changed). Without joints that have a strength, nothing is called. *Mind the order:* at the first call Jolt still holds the last round of the step before. So we only read from the second call on, and read the fourth round after the step.
 
-*What to write down with it:* all worlds share one list, and a step that adds up must keep it from changing. It holds the lock for reading only, so worlds still step side by side. So **making or dropping a world waits until such steps are over, and must never happen inside a function that such a step calls:** that would wait for ever. The comment at the top of `oxijolt/src/world.rs` says this listener isn't used. It changes with the patch.
+*What to write down with it:* all worlds share one list, and a step that adds up must keep it from changing. The listener looks its world up in that list, and Jolt makes room in a full list (14 worlds, then 28, 56) even for a look. So the first such step after a world was made holds the lock alone. All later ones hold it for reading only, and worlds step side by side. So **making or dropping a world waits until such steps are over, and must never happen inside a function that such a step calls:** that would wait for ever. The comment at the top of `oxijolt/src/world.rs` says this listener isn't used. It changes with the patch.
 
 ### 10. The parts of the code
 | Where | What |
@@ -206,7 +206,7 @@ On our 4-core cloud computer, release build, with today's settings. **The Mac's 
 ## Budgets
 On our cloud computer, each checked by a test.
 - A scene without joints: every old scenario ends exactly as before, and no slower than can be measured.
-- 100 working joints with strength: 2 ms a step. 1,000 sleeping ones: 0.2 ms.
+- 100 working joints with strength: 2 ms a step. 1,000 sleeping ones while something else is awake: the whole step of `eng-sim` takes at most 0.2 ms more than for the same things without joints. Working one of them: 0.2 ms at most.
 - **One body with 300 doors:** added one by one with the first step 30 ms, one taken off a fixed one 2 ms, off a moved one 12 ms, loading 50 ms. On a fixed body, one door that goes wakes no other.
 
 ## Parts to build, in order
@@ -218,7 +218,7 @@ Land first, then sea. Each is a pull request of its own.
 | **2. How hard it holds** | The third thing of the patch | 500 kg falling 1 m into a stiff rope reads 137,800 N, 5% either way. With and without adding up, things move the same to the bit. Worlds are made and dropped in other threads meanwhile |
 | **3. In a scenario** | `eng-sim`: `joints`, `Join`, `Work`, names, waiting, breaking, saving | **The yard,** below. Every order that takes a name is given a joint's once, there and waiting, and none ends the run |
 | **4. The picture** | Ropes as curves, the frame's lists | Before and after pictures of the yard. A rope lying flat, at 45 degrees and straight up and down: no point that isn't a number, its middle hangs within 2% of its length of the exact curve, and a tight one is straight to 1 mm |
-| **5. At sea, no new code in `crates/`** | Scenario files only | A cannon rolls back 3 m and is stopped by its rope. With a rope half as strong it breaks, and the fact says where. A gun port opens. A rudder follows the course, by orders written in the scenario. Following a live helm belongs to a game's rules |
+| **5. At sea** | Scenario files only | A cannon rolls back 3 m and is stopped by its rope. With a rope half as strong it breaks, and the fact says where. A gun port opens. A rudder follows the course, by orders written in the scenario. Following a live helm belongs to a game's rules |
 
 **Tests of part 1,** each saved, loaded and *counted*:
 - A mess of things and joints comes, goes, changes and is worked (`Work`) for 900 steps, sleepers, fixed and moved bodies among them. Each save goes on the same for 40 steps.
@@ -252,6 +252,45 @@ Land first, then sea. Each is a pull request of its own.
 - Things joined to land itself: name an object that stands there.
 - **Fast wheels.** Physics stops all spinning at 47 rad/s (`vendor/oxijolt/src/limits.rs`), so a wheel 60 cm across rolls at most 51 km/h. Enough for carts, not for cars. Raising it changes `oxijolt` and needs `@saaf1`'s yes.
 
+## What building it changed
+**Part 1:**
+- The patch has one thing more: whether a body could take a new shape once its joints are off. `oxijolt` only says "a joint uses it". Taking them off first to ask would break the rule that what is refused changes nothing.
+- A world without joints is still written as version 2, to the byte, and version 2 still loads. So nobody loses a save, and `cargo xtask same` compares old saves as before.
+- Whatever sleeps costs a step nothing: with 1,000 sleeping joints or 10,000 sleeping crates it takes as long as an empty one. Before, 1,000 sleeping crates cost 0.12 ms, because the list of who touches whom was copied and walked every step.
+- **Joints that contradict each other,** such as two drives that work against each other or a loop that can't close, pull harder in every step, in the end beyond all sense. A loaded world wouldn't take back what Jolt keeps of them, so a save then leaves out Jolt's part: it loads, but goes on nearly the same instead of exactly. In the worst case a thing's place is no number any more, and `save` says so. **A known limit:** a joint without strength never lets go by itself. Give one of them a strength and it breaks long before that.
+- A joint is refused a thousandth before Jolt's own limit of how far it may sit from a body, or rounding could make a loaded world refuse it.
+
+**Part 2:** `JointState::held` says how hard a joint with a strength held in its last step awake, and is saved.
+- Pushes in opposite directions within a step add up instead of cancelling out, so a joint that rattles feels it.
+- It also says in which direction the joint pushed its second thing, for the fact that says a joint broke.
+- `bend` counts what a hinge's limits hold, but not its grip or drive. A door thrown against its limit can so tear off.
+- Jolt doesn't solve a joint in a round that begins with both its things asleep, and still shows the old pull. Such a round isn't counted.
+- While everything sleeps, joints with a strength cost a step nothing. As soon as one thing anywhere is awake, each joint costs about 0.0001 ms, asleep or not: whatever sleeps could be woken in the middle of the step, and its joints must count from there. Joints without a strength are looked at too if any joint has one, or a touch would tear a sound joint that has them behind it. To wake a sleeping row of 1,000 takes 17 ms, once. All are looked at once per step, and again only if somebody woke or fell asleep in it.
+- **What hangs together wakes together.** Jolt alone wakes a sleeping row by one joint a round, and the rest hangs on nothing meanwhile: its joints then read up to 2.3 times their load. Now all of it wakes before the step, and what is woken in the middle of a step takes all that hangs on it along before the next round. `@saaf1` approved this part of the patch on 2026-12-30. The rows then read 1.00 to 1.02 times their load.
+- A blow in the last round of a step on a row that sleeps is felt in the next step, 1/60 s later: Jolt chooses the joints of a round before it looks for hits. On a row that is awake it is felt in the same step.
+- This part of the patch has about 230 lines with comments instead of the 180 or so expected.
+
+**Part 3:**
+- No rule of our own for joints that contradict each other, see part 1: only joints with a strength are measured, and measuring all to catch a mistake in a scene would cost every scene.
+- An order that names a joint where it needs a thing or a person is answered with `NotNow` and says so, instead of `Gone`.
+- `Frame::joints` is made anew only when a joint comes or goes, and `Work` changes only the one. `Frame::strained` has how each does, in the same order. Only those whose things could move are asked.
+- **A joint settles for 90 steps, 1.5 s.** Jolt begins a new joint without knowing what it has to hold, and in a row it takes a while to find out: 6 planks that stick out from a wall read up to 2.2 times their load, and were 10% off for 84 steps. More rounds of solving hardly helped. So whenever a joint is made, all joints that hang together with it through things that can move bear 2.5 times their strength for the next 90 steps in which they are awake. How many are left is saved. A joint that is far too weak still breaks at once, one that is a little too weak up to 1.5 s later.
+- **Patience is used up only once.** Each joint counts the steps in which it is over its strength, and counts back where it isn't. At 90 it breaks, and making joints anew takes nothing off that count, which is saved. Before, a row far too weak lived for ever if one of its planks was remade every second. Measured with one plank remade every 20 to 89 steps: rows of 4 and 6 that bear 0.8 times their load broke within 3 s, those that bear 1.2 times held for 20 s. **A known limit:** remade every 8 steps or more often, joints never find out what they hold. Then a sound row can break after some seconds, and one that is 10% too weak can last.
+- **How long a row may be.** Hanging rows of 1 to 20 are right. Sticking out from a wall with joints that bear 1.2 times their load, up to 6 planks hold. Rows of 8 or more break though they shouldn't, and so do 6 with 50 or 200 kg at the end.
+- **For the step "Breaking":** a new body for a thing means that its joints are made again, so they settle again, and so does all that hangs together with them. Their patience isn't renewed.
+- Two equal joints that carry one thing don't always share it equally: 560 N and 420 N instead of 490 N each.
+- `Back` lets a thing into its partner only if their joint fits there. Otherwise it answers `Full`, the thing stays away and the joint waits.
+- A torn hinge can take the next one with it a step later, as in the yard. Each is told once.
+
+**Part 4:**
+- The curve is worked out for every rope whose ends moved as seen from each other by more than 0.1 mm. The others are only carried along.
+- All ropes are 3 cm thick and one colour. A scenario can't say otherwise yet.
+- A slack rope hangs through whatever is below it: it is only drawn, so it doesn't lie on a deck.
+
+**Part 5:** one thing did need code after all.
+- A 40 kg lid told to open 100 degrees with `Place` stood at 72: Jolt's own spring only reckons with how a body turns about its middle. Now `eng-physics` works out the spring from both things as they hang on the hinge, stiff enough that their own weights pull it no more than 0.3 degrees aside. What lies on the lid as well pulls it further, in proportion.
+- It is worked out from the shapes and never from how the things stand, so a loaded world has the same spring to the bit.
+
 ## What the Gemini review changed
 [The review](https://github.com/SAAF1/Game-engine/blob/docs/joints-review/docs/research/joints-review-gemini.md) said: build it after changes. Nine findings.
 
@@ -268,3 +307,9 @@ Land first, then sea. Each is a pull request of its own.
 | 7. Name a part of a thing at each end, for a falling man | **Not taken.** His joints are inside one person and need no names. A field with a default can come later without breaking a file |
 
 Its extra idea, a rope whose length can be changed, waits for the sails.
+
+## Left for Breaking
+From the second review of parts 4 and 5, 2026-12-30:
+- **A load over the strength less than half of the time never uses up the patience.** A weight that swings on a rope, up to 2.2 times its strength, didn't break it in a minute while lids were joined elsewhere on the same hull every second. Left alone, the rope breaks at step 89. Mend it in Breaking part a or before.
+- **Something joined again and again** to the same few things breaks a few sound joints: 2 of 30 rows at 20 or more changes a second on the same six planks. Seen at every 8, 11 and 27 steps. At up to 20 changes a second spread over a hull nothing sound broke.
+- **The test "1,000 sleeping joints, 0.2 ms" has little room:** 0.18 in a development build, and on a noisy computer all five tries failed in 4 of 40 runs. Its limit stays. Asking only the joints of things that are awake might help, but changes the library again and so needs `@saaf1`.

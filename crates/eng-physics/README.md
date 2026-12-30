@@ -12,6 +12,12 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - **The same inputs give the same bits** with the same build on the same kind of processor. Not between Intel and AMD, or a PC and a Mac: [why](../../collab/requests/REQ-same-bits-on-other-processors.md).
 - `Contact::impulse` is the blow of a **new** contact. Contacts that last report 0: Jolt doesn't tell us resting weight.
 - `change_body` gives a body another shape in place. Whatever lies on it stays, and only what is near the change wakes. A body that began as a single shape goes on merging its contacts, so give whatever will break parts from the start.
+- **Joints** (`add_joint`): hinge, ball, fixed and rope. [How they work and what they cost](../../docs/specs/JOINTS.md). `JointEnd::both` works out both ends from how the two bodies stand.
+  - Two bodies that are joined with `touch: false` pass through each other. Everything else still meets both. At most 4,096 bodies hang together like that, fixed ones included, so make a town of many fixed bodies.
+  - Joints go with their bodies. `change_body` keeps them where they are and names those it had to give up. What a cut leaves in the air is up to the caller.
+  - `World::joint(id)` says in `held` how hard a joint with a strength held in the last step in which it was awake. Nothing breaks by itself: that is up to the caller.
+  - A light thing that carries a heavy one shakes or stretches. Wheels of 30 kg carried 400 kg here. Beside a chain, put one rope from end to end.
+  - What is joined to a body that `move_kinematic` moves never sleeps.
 - `add_where_free` and `add_character_where_free` refuse what would be more than 3 cm deep in something solid, or more than a third of its thinnest side. Meshes and height maps count as ground: they aren't asked themselves, but other things are checked against them.
 - A sleeping body reports no contacts. Waking up doesn't count as a new contact.
 - Projectiles and debris ignore each other. Sensors notice hulls, props and projectiles, but a fast ball can skip through a thin sensor: Jolt doesn't sweep against them.
@@ -45,11 +51,11 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - Limits: 500 m/s, 47 rad/s, 10,000 t.
 
 ## Saving
-`World::save` gives a whole world as text and `World::load` builds it again, also in another process. The first line has a version and a checksum. After it comes RON with every body, person, ladder and contact. Files that are damaged, cut off, of another version or make no sense are refused with an error.
+`World::save` gives a whole world as text and `World::load` builds it again, also in another process. The first line has a version and a checksum. After it comes RON with every body, joint, person, ladder and contact. Files that are damaged, cut off, of another version or make no sense are refused with an error.
 
-- **A loaded world goes on exactly**, bit for bit, on the same system, a processor of the same kind and maker, and with the same version of Jolt. `oxijolt` as published can't do that: its state only goes back into the world object that made it. Our patched copy gives out Jolt's bytes ([ADR-012](../../docs/decisions/ADR-012-carry-a-patched-oxijolt.md)), and `exact.rs` checks them before Jolt reads them, because Jolt doesn't. 170,000 randomly changed files with the checksum put right either loaded or were refused, and none crashed.
+- **A loaded world goes on exactly**, unless joints in it pulled [beyond all sense](../../docs/specs/JOINTS.md#what-building-it-changed): bit for bit, on the same system, a processor of the same kind and maker, and with the same version of Jolt. `oxijolt` as published can't do that: its state only goes back into the world object that made it. Our patched copy gives out Jolt's bytes ([ADR-012](../../docs/decisions/ADR-012-carry-a-patched-oxijolt.md)), and `exact.rs` checks them before Jolt reads them, because Jolt doesn't. 170,000 randomly changed files with the checksum put right either loaded or were refused, and none crashed.
 - Elsewhere those bytes are left out and the world goes on **nearly** the same: up to 0.7 m apart after 30 s among rolling crates. `Loaded::exact` says which it is.
-- Save between two steps. Every step of 300 wild scenes with glancing shots, slow bending and bodies put elsewhere loads exactly.
+- Save between two steps. Every step of 300 wild scenes with glancing shots, slow bending and bodies put elsewhere loads exactly, and so does every step of a mess of joints (`tests/joined.rs`).
 - 100 crates and 10 people take 191 kB, and about 4 to 5 ms each to save and to load. Loading also takes time for bodies that are long gone: 80 ms after 250,000 cannonballs.
 - **Static meshes and height maps aren't in the save**, only a checksum. `World::load` asks for each by the id of its body, and refuses if it is missing or has changed. A world on a map of 1 km at 1 m makes 45 kB and loads in 55 ms.
 

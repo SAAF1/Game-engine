@@ -189,6 +189,8 @@ impl SimApi for FakeSim {
                 | Event::Away { .. }
                 | Event::Back { .. }
                 | Event::Change { .. }
+                | Event::Join { .. }
+                | Event::Work { .. }
                 | Event::Play { .. }
                 | Event::Add { .. }
                 | Event::AddPerson { .. } => continue,

@@ -52,7 +52,7 @@ Shortened, in the order in which they were said. The thinking moves, and that ma
 ### 4a. One code, many things
 We asked whether one small program can build very different things from text alone. [The full report](./trial/REPORT.md), with code and recipes beside it. Not reviewed yet.
 
-![One program, many recipes](../../pictures/2026-12-30-ways-to-build/one-code-many-things.jpg)
+[One program, many recipes](https://github.com/SAAF1/Game-engine/blob/claude/relaxed-mccarthy-flg182/docs/pictures/2026-12-30-ways-to-build/one-code-many-things.jpg)
 
 - It was written for a boat and a house wall, then frozen and given 12 other recipes. Barrel, arch, truss bridge and chair were right at once. The steel hull, the plane's body, the round tower, the concrete frame, the house and the brick corner were not. After 31 more general lines most were good. None of those lines names a kind of thing.
 - **Planks, ribs, plates, bricks, staves and arch stones are one job:** rows laid on a surface. Three more jobs are needed: sticks between points, one solid, and putting finished things together. One rule does most of the work: what comes later gives way to what is already there.

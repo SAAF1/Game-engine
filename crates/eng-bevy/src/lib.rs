@@ -31,6 +31,7 @@ pub mod play;
 #[cfg(feature = "dev")]
 pub mod remote;
 pub mod reuse;
+mod ropes;
 pub mod saving;
 pub mod scene;
 pub mod shaders;

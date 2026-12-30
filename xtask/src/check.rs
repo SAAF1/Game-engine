@@ -18,9 +18,24 @@ pub struct Args {
     /// One part of the work, such as 2/3, to share it between machines. Only the first part does more than tests.
     #[arg(long)]
     part: Option<parts::Part>,
+    /// Leave out the slow pictures of water. For parts of a change that can't touch water. `--joined` needs it too then.
+    #[arg(long)]
+    few_water: bool,
     /// Only check that the parts, which report in this folder, ran every test once.
     #[arg(long, conflicts_with_all = ["all", "part"])]
     joined: Option<std::path::PathBuf>,
+    /// Run the tests of these crates only, such as `eng-audio,land`.
+    #[arg(long, value_delimiter = ',', conflicts_with_all = ["all", "part", "joined"])]
+    tests_of: Vec<String>,
+    /// Stop early: after the quick rules, or after them and lint.
+    #[arg(long, conflicts_with_all = ["part", "joined", "tests_of"])]
+    only: Option<Only>,
+}
+
+#[derive(Clone, Copy, PartialEq, clap::ValueEnum)]
+enum Only {
+    Rules,
+    Lint,
 }
 
 /// Crates that may use Bevy. Everything else in the workspace may not, directly or indirectly.
@@ -28,7 +43,10 @@ const MAY_USE_BEVY: [&str; 3] = ["eng-bevy", "portrait", "cooker-load-check"];
 
 pub fn run(args: Args) -> Outcome {
     if let Some(folder) = args.joined {
-        return step("every test ran once", || parts::joined(&folder));
+        return step("every test ran once", || parts::joined(&folder, args.few_water));
+    }
+    if args.few_water && args.part.is_none() {
+        return Err("--few-water needs --part or --joined, which say what was left out".into());
     }
     let mut clippy = vec!["clippy", "--locked", "--all-targets", "--quiet"];
     let mut test = vec!["test", "--locked"];
@@ -38,6 +56,7 @@ pub fn run(args: Args) -> Outcome {
         }
     }
     clippy.extend(["--", "-D", "warnings"]);
+    test.extend(args.tests_of.iter().flat_map(|name| ["--package", name.as_str()]));
 
     if args.part.is_none_or(parts::Part::is_first) {
         step("format", || start(&mut cargo(&["fmt", "--all", "--check"])))?;
@@ -47,17 +66,21 @@ pub fn run(args: Args) -> Outcome {
         step("shaders safe for every graphics card", shaders::check)?;
         step("vendored code", vendored::check)?;
         step("wishes for later", later::check)?;
-        step("lint", || start(&mut cargo(&clippy)))?;
+        if args.only != Some(Only::Rules) {
+            step("lint", || start(&mut cargo(&clippy)))?;
+        }
     }
     match args.part {
-        Some(part) => step("tests of this part", || parts::run(&test, part))?,
+        Some(part) => step("tests of this part", || parts::run(&test, part, args.few_water))?,
+        None if args.only.is_some() => println!("NOT RUN: tests, because of --only"),
         None => {
             test.push("--quiet");
             step("tests", || start(&mut cargo(&test)))?;
         }
     }
     later::remind();
-    println!("all checks passed");
+    let chosen = args.few_water || args.only.is_some() || !args.tests_of.is_empty();
+    println!("{}", if chosen { "all chosen checks passed" } else { "all checks passed" });
     Ok(())
 }
 
