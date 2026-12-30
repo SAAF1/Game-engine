@@ -45,6 +45,8 @@ Where each one stands, so that this plan isn't mistaken for all of the work. "Wo
 | **Speed** | Measured on the real Mac. | 60 FPS with thousands of people. |
 
 ## The bricks, in order
+How bricks 1 to 5 get built: [the build plan](./BREAKING-PLAN.md).
+
 `@saaf1` asked why rules came first. They don't have to: nothing in bricks 1 to 5 needs them. Each uses the ones before it. Each is useful alone, so stopping after any of them wastes nothing.
 
 ### 1. Things come and go
@@ -106,7 +108,7 @@ People who take hold of things, carry, use, swim and fall limp (ragdolls are bri
    | 20,000 | 1.2 ms | 0.9 ms | 1.1 ms |
    | 60,000 | 3.8 ms | 2.8 ms | 3.0 ms |
 
-   Without groups, 20,000 parts take 6 ms to rebuild. A resting body costs 0.01 ms, whatever it is made of. **Not in it:** finding what lost its hold, loose pieces, drawing. **Still in the way:** the library refuses bodies above 1,000 tonnes (`MAX_MASS` in `vendor/oxijolt/src/limits.rs`), a new shape makes older saved states of the world useless, and a moving body with a joint can't change shape.
+   Without groups, 20,000 parts take 6 ms to rebuild. A resting body costs 0.01 ms, whatever it is made of. **Not in it:** finding what lost its hold, loose pieces, drawing. **Still in the way:** a new shape makes older saved states of the world useless, and a moving body with a joint can't change shape.
 2. **What stands on what.** A wall must fall when its foot is gone, without working out real forces. Is "connected to the ground, and not carrying too much" enough?
 3. **The detailed ship's collision shape is slabs, not planks.** Which parts should a model keep apart, and who marks them: the model's maker or a tool?
 4. **Exact replays** with things that come, go and break in the same step.

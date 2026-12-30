@@ -12,6 +12,7 @@ One short spec per milestone, written before its code: scope, gates and open que
 | [`SPEC-M2-one-breathtaking-scene.md`](./SPEC-M2-one-breathtaking-scene.md) | Accepted, part 1 under way |
 | [`SPEC-M3-any-game.md`](./SPEC-M3-any-game.md) | Accepted |
 | [`ENGINE-PLAN.md`](./ENGINE-PLAN.md): the engine's next mechanics, for any game | Proposed |
+| [`BREAKING-PLAN.md`](./BREAKING-PLAN.md): how the engine plan's bricks 1 to 5 get built, step by step | Proposed |
 | [`LIGHT-PLAN.md`](./LIGHT-PLAN.md): light that bounces, for any game, and what it may cost | Proposed |
 | [`SKY-PLAN.md`](./SKY-PLAN.md): one sky, clouds, fog and weather light. Comes after `LIGHT-PLAN.md` | Proposed |
 | [`OUTLINE-M4-M6.md`](./OUTLINE-M4-M6.md) | Proposed outlines |
