@@ -71,3 +71,11 @@ Written and prescreened by Gemini, read on 2026-12-29 and held against our code.
 | | Less glare when a cloud covers the sun | Have it: the sun's disk fades with the cloud's shadow |
 | [Physika](https://github.com/voyager-so/physika), pull request 143 | Cuts a model into pieces beforehand and lists which piece touches which | To try in [brick 4](./specs/ENGINE-PLAN.md#4-breaking), for stone and for things without parts of their own. MIT or Apache-2.0, but its Blender part is GPL |
 | | Its recorded smoke and fire | No: our own smoke is accepted |
+
+## R3V: fast real-time volumetric fog caustics
+- **Where:** [post](https://michaelmoroz.github.io/Fast-Real-Time-Volumetric-Fog-Caustics-R3V/) and [live GLSL water-caustics shaders](https://github.com/michaelmoroz/michaelmoroz.github.io/tree/master/r3v/water) (`bufferA`–`bufferD`, `common`, `image`), read on 2026-12-30 (nothing was run).
+- **What:** a P3M-style split for sharp volumetric light beams and caustics in fog or water. A smooth polynomial kernel (radius 3 cells) goes into a world-space 3D voxel grid (which also acts as a bounce radiance cache), and the sharp residual (`1/h - K(h)`) plus the Gaussian beam core are integrated analytically along the camera ray within 3 cells. Deterministic — no Monte Carlo noise and no temporal reprojection.
+- **Best use for us:** only if a game later wants **hero underwater volumetric caustic shafts** (sharp light sheets refracted by waves) where standard froxels blur them out.
+- **Not for now:** too specialized and complex for our current 80–90%-for-10%-cost bar ([LATER](./LATER.md#water-and-smoke-again-with-a-much-better-model)). Needs explicit deterministic beam/prism tracing and 3-cell voxel binning; solid-angle beams for general lights are still unfinished, and world-space grids don't move with pitching ships. For sunbeams through a hatch or window into smoke, shadow-mapped froxels or simple light-shaft cones are far cheaper.
+- **License:** blog repo has an MIT `LICENSE` (from its Jekyll template), but the shader files themselves have no header — treat as a math/algorithm reference and write our own WGSL/WESL if we ever use it.
+
