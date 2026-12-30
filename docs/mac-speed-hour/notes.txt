@@ -2316,3 +2316,16 @@ Job 108-once (Dec 29, 11:06 to 11:17 PM), notes from the Mac
 - Does the hold look clean? Yes in the two pictures I have from part 3 (still pictures, so flicker can't be judged). No blotches on the walls, no orange glow. The wet patches on the floor and the lower steps have hard, streaky edges.
 - The program "grep" (about 100 % of one core) ran during this job too.
 Picture: 108-once-window.jpg (hold, deck at night twice, beside; the upper right one was taken during a line that leaves something out, its tall water is probably that).
+
+Job 109-speed-round (Dec 29, 11:28 to 11:50 PM), notes from the Mac
+- On the charger (30 % at the start, 64 % at the end). All six parts finished; the first window showed its picture this time.
+- Busy Mac: Spotlight (spotlightknowledged), mediaanalysisd and "grep" each used more than 25 % of a core for much of the job, Spotlight mostly from 11:35 PM on. So small differences don't count, and parts 3 to 6 are less sure than parts 1 and 2.
+- Window: below deck 35.9 FPS; the same with 32 % of the dots and --saving rooms,lamps 43.0 FPS (+20 %, middle picture 27.3 -> 22.8 ms). Beside 35.1 FPS (job 108 on battery: 34.9; job 106: 37.1).
+- What gives the gain, graphics card, below deck / deck at night: fewer dots 5.42 / 5.10 ms; light for rooms for one dot of nine 0.72 / -2.03 ms; shadows of lamps kept longer 0.94 / 0.86 ms. So nearly all of it is fewer dots.
+- The smaller savings that are always on: no gain seen in the window (below 38.2 in job 106, 36.5 in 108, 35.9 now). Banks of fog now cost 0.31 / 0.38 ms on the graphics card (2.28 / 2.16 in job 106).
+- Light for rooms is still the dearest single piece below deck: 6.53 ms.
+- Battle, 4 ships with 800 men each: 27.53 ms of the frame, but from 21.80 to 64.36, and "everything" was 23.3 ms first and 51.2 ms last. Not reliable, please don't compare it with job 107 (22.57 ms). "Fewer dots" there saves 2.57 ms of the graphics card (from -8.16 to 2.74); its frame time got worse, probably the busy Mac.
+- Middle of the deck: lit at night in the test, and lit in daylight in the battle (overcast). The daylight deck of the air scene, where job 106 was black, is in no part of this job, so not checked.
+- Hold with nothing left out (part 1): clean, but a faint orange-brown tint on the right wall that my pictures of job 108 don't have.
+- Part 4 (fewer dots and both savings), still pictures: ladder steps have no blotches beyond the wet patches that part 1 has too. Edges of the steps and wet patches are slightly rougher, the lamp's reflection on the far wall is blockier, and the glow on the far wall is a little darker. Hatch edges look the same. Few ropes can be seen from the hold, so ropes are NOT judged. Flicker can't be judged from still pictures.
+Picture: 109-fewer-dots-below.jpg, left part 1, right part 4, below them the ladder closer.
