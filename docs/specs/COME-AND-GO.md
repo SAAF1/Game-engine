@@ -144,6 +144,12 @@ Walked through on paper, by the author and by the reviewer against today's code.
 | **3. Away, back, changed body** | "Is there room", holders, what is attached, contacts that don't count as blows | A crate is put away and back with its mark. A post with a man on its ladder is cut, and he falls with it |
 | **4. Saving a whole run, recorded orders** | Everything built here. A scenario with something that can't be saved yet is refused, and the refusal names it | Save in the middle, load, same end. Also for a replay |
 
+**Found while building part 2, for the parts after it:**
+- *Part 3:* `Listed::add` only appends at the end. What comes back needs its old sequence, so its old place in every list.
+- *Part 4:* "player N now moves this name" has to be a recorded order. Today `set_players` works only before the first step, so somebody who joins gets no player, and a seat whose person has gone is dead.
+- *Part 4, what a save must hold:* what is about to leave the lists (`traffic.leaving`), with the rows of balls that sank or were taken away in that step; the register's next numbers and what was born; the news of the last steps; who fell out of the world (`lost`) and its depth (`lowest`); whether a thing is new to the water (`Falling.new`); the models announced while it ran.
+- *Pictures, later:* identical things without a model each get their own mesh and material. A model's file is loaded again if it comes back after the last thing with it has gone.
+
 That includes which way each person looks, players, steering, swings, balls and splashes, none of which is saved today. Only loose water comes after, as work of its own.
 
 At sea, **with no new code in `crates/`:** a boat goes into the water, a barrel goes overboard and floats. Each part is reviewed by an agent that didn't build it. One agent alone works in `eng-sim`.

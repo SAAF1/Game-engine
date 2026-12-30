@@ -184,7 +184,7 @@ fn balls_come_and_go_like_anything_else() {
     for _ in 0..240 {
         sim.step().unwrap();
         struck.extend(sim.frame().impacts.iter().map(|hit| (hit.projectile, hit.object.clone())));
-        if sim.flights()[0].has_sunk() {
+        if sim.flights()[0].has_gone() {
             let Since::Changes(news) = sim.frame().since(Some(sim.tick() - 1)) else { panic!("too late") };
             assert!(matches!(news[..], [Change::Went(name)] if *name == lost), "{news:?}");
             assert_eq!(sim.frame().lost, [Lost::Projectile(1)]);
@@ -215,6 +215,83 @@ fn a_ball_that_sank_is_still_in_the_report() {
     assert_eq!(sim.flights().len(), 2);
     let shots: Vec<_> = report.shots.shots.iter().map(|shot| (shot.projectile, shot.hit.is_some())).collect();
     assert_eq!(shots, [(0, true), (1, false), (2, true)]);
+}
+
+#[test]
+fn a_spent_ball_can_be_taken_away_and_stays_in_the_report() {
+    let mut sim = field();
+    let things = sim.register().entries().len();
+    let mut recorder = Recorder::new(&sim);
+    let events = vec![launch(&sim, "field", DVec3::new(20.0, 6.0, 20.0), 20.0)];
+    let answers = order(&mut sim, events);
+    let [Answer::Added(ball)] = answers[..] else { panic!("{answers:?}") };
+    recorder.observe(&sim).unwrap();
+    for _ in 0..120 {
+        sim.step().unwrap();
+        recorder.observe(&sim).unwrap();
+    }
+    let room = sim.physics().room();
+    let away = |sim: &Sim| vec![Event::Vanish { at: sim.time(), object: ball.into() }];
+    let events = away(&sim);
+    assert_eq!(order(&mut sim, events), [Answer::Done]);
+    recorder.observe(&sim).unwrap();
+    let Since::Changes(news) = sim.frame().since(Some(sim.tick() - 1)) else { panic!("too late") };
+    assert!(matches!(news[..], [Change::Went(name)] if *name == ball), "{news:?}");
+    // It didn't fall out of the world.
+    assert!(sim.frame().projectiles.is_empty() && sim.frame().lost.is_empty() && sim.frame().gone.is_empty());
+    assert_eq!(sim.physics().room(), room + 1);
+    let events = away(&sim);
+    assert_eq!(order(&mut sim, events), [Answer::Gone]);
+    recorder.observe(&sim).unwrap();
+    assert_eq!((sim.flights().len(), sim.register().entries().len()), (0, things));
+    let shots = recorder.report(&sim).unwrap().shots.shots;
+    assert!(matches!(&shots[..], [shot] if shot.hit.is_some()), "{shots:?}");
+}
+
+#[test]
+fn a_name_never_means_the_next_one_of_that_text() {
+    let mut sim = field();
+    let one = add(&sim, thing(&sim, "barrel", DVec3::new(9.0, 0.4, 0.0)));
+    let events = vec![one.clone(), vanish(&sim, "barrel"), one];
+    let answers = order(&mut sim, events);
+    let [Answer::Added(first), Answer::Done, Answer::Added(second)] = answers[..] else { panic!("{answers:?}") };
+    let named = |sim: &Sim, name: Name| Event::Vanish { at: sim.time(), object: name.into() };
+    // Whoever meant the first comes too late.
+    let events = vec![named(&sim, first)];
+    assert_eq!(order(&mut sim, events), [Answer::Gone]);
+    assert!(names(&sim).contains(&"barrel"));
+    // As it would be written down and read again.
+    let text = ron::to_string(&named(&sim, second)).unwrap();
+    let read: Event = ron::from_str(&text).unwrap();
+    assert_eq!(read, named(&sim, second), "{text}");
+    assert_eq!(order(&mut sim, vec![read]), [Answer::Done]);
+    assert!(!names(&sim).contains(&"barrel"));
+    let read: Event = ron::from_str("Vanish(at: 1.0, object: \"wall\")").unwrap();
+    assert_eq!(read, Event::Vanish { at: 1.0, object: "wall".into() });
+}
+
+#[test]
+fn whoever_climbs_a_post_falls_when_it_goes() {
+    let mut sim = field();
+    let mut post = thing(&sim, "post", DVec3::new(10.0, 3.0, 10.0));
+    (post.body.kind, post.body.layer) = (BodyKind::Static, Layer::World);
+    post.body.shape = Shape::Box { half: Vec3::new(0.3, 3.0, 0.1) };
+    let (bottom, top) = (DVec3::new(0.0, -3.0, 0.1), DVec3::new(0.0, 3.0, 0.1));
+    post.ladders = vec![LadderDesc { bottom, top, facing: DVec3::Z, width: 0.6 }];
+    let events = vec![add(&sim, post), add_person(&sim, person(&sim, "climber", DVec3::new(10.0, 0.05, 10.5)))];
+    order(&mut sim, events);
+    let input = CharacterInput { climb: Some(1.0), ..CharacterInput::default() };
+    let events = vec![Event::Walk { at: sim.time(), character: "climber".into(), input }];
+    order(&mut sim, events);
+    let height =
+        |sim: &Sim| sim.frame().characters.iter().find(|person| person.name == "climber").unwrap().value.position.y;
+    steps(&mut sim, 120);
+    let high = height(&sim);
+    assert!(high > 1.0, "only {high} m up");
+    let events = vec![vanish(&sim, "post")];
+    assert_eq!(order(&mut sim, events), [Answer::Done]);
+    steps(&mut sim, 120);
+    assert!(height(&sim).abs() < 0.05, "{} m up without a post", height(&sim));
 }
 
 #[test]
@@ -314,16 +391,22 @@ fn a_scenario_and_live_orders_give_the_same_run() {
     ];
     let mut told = sim("told", |scene| scene.events.clone_from(&events));
     let mut live = field();
+    // All about `a` comes live, so in one step the scenario adds something and so does an order.
+    let (ordered, written): (Vec<_>, Vec<_>) = (0..events.len()).partition(|i| [1, 7].contains(i));
+    let mut both = sim("both", |scene| scene.events = written.iter().map(|i| events[*i].clone()).collect());
     for step in 0..200 {
-        for event in events.iter().filter(|event| event.step() == step) {
-            live.order(event.clone()).unwrap();
+        let now = |i: &usize| events[*i].step() == step;
+        (0..events.len()).filter(now).for_each(|i| live.order(events[i].clone()).unwrap());
+        ordered.iter().filter(|i| now(i)).for_each(|i| both.order(events[*i].clone()).unwrap());
+        for sim in [&mut live, &mut told, &mut both] {
+            sim.step().unwrap();
+            assert!(sim.answers().iter().all(|answer| matches!(answer, Answer::Done | Answer::Added(_))));
         }
-        live.step().unwrap();
-        told.step().unwrap();
-        assert!(live.answers().iter().all(|answer| matches!(answer, Answer::Done | Answer::Added(_))));
     }
     assert_eq!(names(&live), ["field", "crate", "dropped", "door"]);
-    assert!(live.physics().save().unwrap() == told.physics().save().unwrap());
+    let end = told.physics().save().unwrap();
+    assert!(live.physics().save().unwrap() == end && both.physics().save().unwrap() == end);
+    assert_eq!(names(&both), names(&live));
 }
 
 #[test]

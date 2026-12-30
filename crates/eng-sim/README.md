@@ -28,6 +28,7 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 - `Runner::answers` says what became of each: done, gone, full and so on. Announce a model first with `Runner::announce`, or the answer is `NotReady`.
 - What the scenario itself has keeps its place in `Frame::objects` when it goes, and `Frame::gone` names it. Everything born vanishes without a trace, so its place in a list says nothing.
 - Whoever follows along asks `Frame::since` with the last step it read: the changes in order, or the whole list if that was too long ago. A `Born` brings its model along.
+- `Vanish` takes a text or a `Name`. The name is safer for what is born, as another of the same text may be there by then, and a ball has nothing else. When a spent ball goes is up to the game: physics has room for 10,240 bodies in all.
 
 **Players:** `Runner::set_players` gives people to players by name, and `Runner::command` takes what they want in the coming step ([`eng-input`](../eng-input/README.md)), live or from a file. `replay` plays a whole recording and compares the fingerprint; so does `cargo xtask sim <scenario> --replay <recording>`. A yaw of 0 is ahead on what a player stands on. It turns along with that, and stepping onto something else doesn't make the view jump: `Runner::ahead` gives it for the camera. A person's `speed` is how fast a player makes them walk, and an object's `ladders` are where people can climb it.
 

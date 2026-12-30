@@ -13,6 +13,8 @@ pub(super) struct Traffic {
     removing: Vec<BodyId>,
     /// Gone, but still in every list. In no order, and some twice.
     leaving: Vec<Sequence>,
+    /// Balls that were taken away in this step. Their flights stay until it is over, so that a report can have them.
+    spent: Vec<Sequence>,
     changes: Vec<Change>,
 }
 
@@ -273,16 +275,21 @@ impl<P: PhysicsApi> Runner<P> {
         Ok((name, sequence))
     }
 
-    fn vanish(&mut self, text: &str) -> Result<Answer, SimError> {
-        let Some(sequence) = self.register.find(text) else { return Ok(Answer::Gone) };
+    fn vanish(&mut self, whom: &Whom) -> Result<Answer, SimError> {
+        let sequence = match whom {
+            Whom::Called(text) => self.register.find(text),
+            Whom::Named(name) => self.register.find_name(*name),
+        };
+        let Some(sequence) = sequence else { return Ok(Answer::Gone) };
         if !self.one_more() {
             return Ok(Answer::Full);
         }
         if let Some(body) = self.bodies.get(sequence).copied() {
             let place = self.physics.body(body)?.pose;
             self.traffic.removing.push(body);
-            if !self.register.at(sequence).name.is_born() {
-                self.frame.gone.push(text.to_owned());
+            let entry = self.register.at(sequence);
+            if !entry.name.is_born() {
+                self.frame.gone.push(entry.text.clone());
             }
             self.went(sequence, Some(body), place);
         } else if let Some(id) = self.characters.get(sequence).copied() {
@@ -290,6 +297,11 @@ impl<P: PhysicsApi> Runner<P> {
             self.remove_waiting()?;
             self.physics.remove_character(id)?;
             self.went(sequence, None, place);
+        } else if let Some(body) = self.flights.get_mut(sequence).and_then(|flight| flight.body.take()) {
+            let place = self.physics.body(body)?.pose;
+            self.traffic.removing.push(body);
+            self.strike(sequence, Some(body), place);
+            self.traffic.spent.push(sequence);
         }
         Ok(Answer::Done)
     }
@@ -305,9 +317,13 @@ impl<P: PhysicsApi> Runner<P> {
     /// Strikes out something whose body goes in this step. Nothing finds it any more, and [`Self::close_lists`] does the
     /// rest.
     pub(super) fn went(&mut self, sequence: Sequence, body: Option<BodyId>, place: Pose) {
+        self.strike(sequence, body, place);
+        self.traffic.leaving.push(sequence);
+    }
+
+    fn strike(&mut self, sequence: Sequence, body: Option<BodyId>, place: Pose) {
         let name = self.register.at(sequence).name;
         self.register.remove(sequence, body, place, self.tick);
-        self.traffic.leaving.push(sequence);
         self.note(Change::Went(name));
     }
 
@@ -351,6 +367,7 @@ impl<P: PhysicsApi> Runner<P> {
     /// At the end of a step.
     pub(super) fn publish(&mut self) {
         News::publish(&mut self.frame.news, self.tick, std::mem::take(&mut self.traffic.changes));
+        self.traffic.leaving.append(&mut self.traffic.spent);
     }
 
     fn ready(&self, model: &Option<String>) -> Result<Option<Arc<AssetManifest>>, Answer> {

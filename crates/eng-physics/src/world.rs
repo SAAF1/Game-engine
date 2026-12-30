@@ -648,7 +648,16 @@ mod tests {
             low + (high - low) * (count * count * 0.618_034_f64).fract()
         };
         let mut crates = Vec::new();
+        let slab = Shape::Box { half: Vec3::new(3.0, 0.2, 3.0) };
+        let lift = BodyDesc { kind: BodyKind::Kinematic, shape: slab, ..small(DVec3::Y * 0.3, Layer::World) };
+        let lift = world.add_body(&lift).unwrap();
+        world.add_body(&BodyDesc { mass: 5000.0, ..small(DVec3::new(9.0, 3.0, 9.0), Layer::Hull) }).unwrap();
         for tick in 0..900 {
+            // Up and down for a while, then it stands still for as long.
+            if tick % 300 < 150 {
+                let height = 0.3 + (f64::from(tick % 300) / 150.0 * std::f64::consts::PI).sin();
+                world.move_kinematic(lift, Pose { position: DVec3::Y * height, ..Pose::IDENTITY }).unwrap();
+            }
             // They get time to fall asleep.
             if tick % 150 < 30 {
                 let place = DVec3::new(between(-20.0, 20.0), between(0.5, 2.0), between(-20.0, 20.0));
@@ -715,10 +724,7 @@ mod tests {
             (0..120).for_each(|_| world.step().unwrap());
             ids.into_iter().map(|id| (id, world.body(id).unwrap().pose)).collect::<Vec<_>>()
         });
-        for ((a, one), (b, other)) in ends[0].iter().zip(&ends[1]) {
-            assert_eq!(a, b);
-            assert!(one.position.distance(other.position) < 0.01, "{a:?} is {one:?} or {other:?}");
-        }
+        assert_eq!(ends[0], ends[1]);
     }
 
     /// Whoever rests looks again only for what comes near them.

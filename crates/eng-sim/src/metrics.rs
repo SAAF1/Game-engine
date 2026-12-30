@@ -330,7 +330,7 @@ impl Recorder {
         self.hash_frame(sim.frame());
         self.lost.extend(sim.frame().lost.iter().cloned());
         // They are listed only until the next step.
-        self.sunk.extend(sim.flights().iter().filter(|flight| flight.has_sunk()).map(shot));
+        self.sunk.extend(sim.flights().iter().filter(|flight| flight.has_gone()).map(shot));
 
         for track in &mut self.floats {
             let pose = sim.frame().objects[track.object].value;
@@ -512,7 +512,7 @@ impl Recorder {
             stopping_slide_m: t.slide,
             not_grounded: t.airborne as f64 / self.ticks.max(1) as f64,
         });
-        let flying = sim.flights().iter().filter(|flight| !flight.has_sunk()).map(shot);
+        let flying = sim.flights().iter().filter(|flight| !flight.has_gone()).map(shot);
         Ok(Report {
             seed: sim.scenario().seed,
             seconds: sim.frame().time,

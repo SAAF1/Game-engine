@@ -375,12 +375,40 @@ pub enum Event {
         at: f64,
         person: Box<Person>,
     },
-    /// From now on the object or person isn't there, nor is anything that was on it. Nothing brings it back, and nothing it
-    /// was to launch or be aimed at with happens.
+    /// From now on the object, person or ball isn't there, nor is anything that was on it. Nothing brings it back, and
+    /// nothing it was to launch or be aimed at with happens.
     Vanish {
         at: f64,
-        object: String,
+        object: Whom,
     },
+}
+
+/// Whom an order is about: `"crate"`, or the number of a [`Name`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged, expecting = "expected what it is called, such as \"crate\", or the number of its name")]
+pub enum Whom {
+    /// Whatever is called that by then. For something born, that may be another than the one that was meant.
+    Called(String),
+    /// This one and no other. It is the only way to say which ball.
+    Named(Name),
+}
+
+impl From<&str> for Whom {
+    fn from(text: &str) -> Self {
+        Self::Called(text.into())
+    }
+}
+
+impl From<String> for Whom {
+    fn from(text: String) -> Self {
+        Self::Called(text)
+    }
+}
+
+impl From<Name> for Whom {
+    fn from(name: Name) -> Self {
+        Self::Named(name)
+    }
 }
 
 impl Event {

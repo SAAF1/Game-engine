@@ -92,7 +92,7 @@ fn fits() -> bool {
         let at = sim.time();
         let come = (0..COME)
             .map(|i| Event::Add { at, object: Object { name: format!("crate {round} {i}"), ..crate_.clone() }.into() });
-        let go = (0..COME).map(|i| Event::Vanish { at, object: format!("crate {} {i}", round - 1) });
+        let go = (0..COME).map(|i| Event::Vanish { at, object: format!("crate {} {i}", round - 1).into() });
         let orders: Vec<_> = go.filter(|_| round > 0).chain(come).collect();
         let mut orders = Some(orders);
         let mut both = || {

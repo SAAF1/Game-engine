@@ -363,7 +363,9 @@ impl<'a> Known<'a> {
                     }
                 }
             }
-            Event::Vanish { object: name, .. } => {
+            // Whether the bearer of a number is there is only known by then.
+            Event::Vanish { object: Whom::Named(_), .. } => {}
+            Event::Vanish { object: Whom::Called(name), .. } => {
                 if !self.people.contains(name.as_str()) {
                     need("object", name);
                 }

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 /// What a thing is called for good: the only thing about it that other systems, recordings and saves may keep, for its
 /// place in a list and its number in physics change. The first 2 of its 64 bits say which kind it is: 0 is made in a
 /// scenario, 1 is kept for what is made in a piece of land, and 2 for what is born during play.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct Name(u64);
 
 impl Name {
@@ -142,6 +142,11 @@ impl Register {
     /// The way in for a text from outside. `None` if nothing is called that, or no longer.
     pub(crate) fn find(&self, text: &str) -> Option<Sequence> {
         self.by_text.get(text).copied().filter(|sequence| !self.is_gone(*sequence))
+    }
+
+    /// The same for a name, which never means anything else.
+    pub(crate) fn find_name(&self, name: Name) -> Option<Sequence> {
+        self.by_name.get(&name).copied().filter(|sequence| !self.is_gone(*sequence))
     }
 
     /// Something that a system has in its list.

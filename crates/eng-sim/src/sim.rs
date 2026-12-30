@@ -184,14 +184,14 @@ pub struct Flight {
     /// What the ball itself hit first.
     pub hit: Option<Target>,
     radius: f64,
-    /// `None` once it has sunk.
+    /// `None` once it has gone.
     body: Option<BodyId>,
     meeting: Meeting,
 }
 
 impl Flight {
-    /// The ball has fallen out of the world.
-    pub fn has_sunk(&self) -> bool {
+    /// The ball has fallen out of the world, or was taken away.
+    pub fn has_gone(&self) -> bool {
         self.body.is_none()
     }
 }
@@ -278,7 +278,7 @@ impl<P: PhysicsApi> Runner<P> {
         self.tick
     }
 
-    /// Every shot whose ball is still there or sank in the last step, in the order in which they were launched.
+    /// Every shot whose ball is still there or went in the last step, in the order in which they were launched.
     pub fn flights(&self) -> &[Flight] {
         self.flights.values()
     }
