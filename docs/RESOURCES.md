@@ -64,7 +64,7 @@ Written and prescreened by Gemini, read on 2026-12-29 and held against our code.
 | | Show the judge each pair twice, sides swapped | **From now on,** in every blind comparison |
 | | SuperReal's finely graded marks | Later. It needs paid access to a model |
 | [Checking models, wear](./references/asset-qa-and-weathering.md) | Find faces the wrong way round, shells inside out and parts that hang in the air, before anyone looks at a picture | **Next in the cooker**, before [brick 4, breaking](./specs/ENGINE-PLAN.md#4-breaking). Gaps between parts belong to it: the thin line of light between deck and hull may be one |
-| | Simpler copies judged by how many pixels they are off at the distance where they appear | Take it when we make simpler copies. The cooker makes none today |
+| | Simpler copies judged by how many pixels they are off at the distance where they appear | Take it when we make simpler copies (and weight buried/hidden faces lower in QEM on static rocks and cliffs, not movable/breakable props). The cooker makes none today |
 | | Four maps of wear: near the ground, in corners, on edges, where rain runs | Later, with the final ship models. Today there is one number for it |
 | | Angelo itself, where these ideas come from | No code: GPL-3.0 |
 | [Neural Clouds](./references/neural-clouds.md) | A tiny trained formula for light that bounces around in a cloud | Not for now: our clouds are painted beforehand, where the exact way costs nothing in the game. **First thing to try** if a game needs clouds that change shape or can be flown through |
