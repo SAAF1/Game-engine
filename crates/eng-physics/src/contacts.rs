@@ -128,7 +128,7 @@ impl Contacts {
             let pair = Pair::from(manifold.pair);
             let known = self.touching.contains(&pair) || self.renewed.contains(&sorted(pair.bodies));
             // Jolt also reports bodies that are only near each other, up to 20 mm apart.
-            let gap = -f64::from(manifold.penetration_depth);
+            let gap = -depth(&manifold);
             let (closing, stopped) = meeting(world, &manifold, before);
             // How fast they came together is only known for the start of the step. If another corner hit first, this
             // one may have come faster, but then the step stopped it.
@@ -223,6 +223,19 @@ fn is_asleep(world: &PhysicsWorld, bodies: &[oxijolt::BodyId; 2]) -> bool {
     bodies.iter().all(|id| world.body(*id).is_ok_and(|b| !b.is_active()))
 }
 
+/// How deep the two are in each other, metres. Negative if there is still a gap.
+///
+/// Jolt's number is now and then far too large, up to a whole metre for a crate that lies flat on the floor. Then the
+/// points where it pushes are right, so they count if Jolt claims over three times as much. Only where there are at
+/// least three, as things lie flat then: of a round thing with 16 corners or more, Jolt leaves out every second one, and
+/// what sinks in between two of them shows one or two points that hardly touch.
+fn depth(manifold: &ContactManifold) -> f64 {
+    let normal = vec_out(manifold.normal);
+    let points = manifold.points.iter().map(|p| (point_out(p.point_on1) - point_out(p.point_on2)).dot(normal));
+    let (deepest, claimed) = (points.fold(f64::MIN, f64::max), f64::from(manifold.penetration_depth));
+    if claimed > 3.0 * deepest.max(TOUCH_GAP) && manifold.points.len() > 2 { deepest } else { claimed }
+}
+
 fn middle(manifold: &ContactManifold) -> DVec3 {
     let sum: DVec3 = manifold.points.iter().map(|p| point_out(p.point_on1) + point_out(p.point_on2)).sum();
     sum / (2 * manifold.points.len().max(1)) as f64
@@ -310,7 +323,7 @@ fn blow(world: &PhysicsWorld, manifold: &ContactManifold, settings: &ContactSett
         push = (push - (now.dot(normal) - bounce * closing) / normal.dot(give(normal))).max(0.0);
     }
     // Jolt may leave the rest of it for the next step: as much speed as just closes the gap in one round.
-    let gap = -f64::from(manifold.penetration_depth);
+    let gap = -depth(manifold);
     let rest = gap.max(0.0) / ROUND;
     push.min(most + heaviest * rest * (1.0 + bounce))
 }
