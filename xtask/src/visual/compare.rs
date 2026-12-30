@@ -64,33 +64,40 @@ fn clear(folder: &Path) -> Outcome {
     Ok(())
 }
 
-/// Draws the same scenario with the code, and the scenario file, of an older commit.
-fn draw_older(args: &Args, work: &Path) -> Result<PathBuf, String> {
-    let (code, pictures) = (work.join("code"), work.join("before"));
-    clear(&pictures)?;
+/// Puts the files of an older commit into the folder `code`, which Git keeps as a second copy. Returns its full name.
+pub(crate) fn check_out(before: &str, code: &Path) -> Result<String, String> {
     let git = |args: &[&str], folder: &Path| start(Command::new("git").current_dir(folder).args(args));
     let commit = Command::new("git")
         .current_dir(ROOT)
-        .args(["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", args.before)])
+        .args(["rev-parse", "--verify", "--quiet", &format!("{before}^{{commit}}")])
         .output()
         .map_err(|e| format!("git: {e}"))?;
     if !commit.status.success() {
-        return Err(format!("there is no commit called `{}`. Try `git fetch origin main` first", args.before));
+        return Err(format!("there is no commit called `{before}`. Try `git fetch origin main` first"));
     }
     let commit = String::from_utf8_lossy(&commit.stdout).trim().to_owned();
     let mut line = Command::new("git");
     line.current_dir(ROOT).args(["log", "-1", "--format=%h, %ad: %s", "--date=short", &commit]);
-    println!("before: `{}` is {}", args.before, output(&mut line)?);
+    println!("before: `{before}` is {}", output(&mut line)?);
     if code.join(".git").exists() {
-        git(&["checkout", "--quiet", "--force", "--detach", &commit], &code)?;
+        git(&["checkout", "--quiet", "--force", "--detach", &commit], code)?;
     } else {
         // Forgets a copy that was deleted by hand.
         git(&["worktree", "prune"], Path::new(ROOT))?;
         git(&["worktree", "add", "--quiet", "--force", "--detach", &code.to_string_lossy(), &commit], Path::new(ROOT))?;
     }
-    separate_build(&code, &commit)?;
     // Cargo also reads the settings of the folders above. Having them twice would build Bevy again.
     let _ = std::fs::remove_file(code.join(".cargo/config.toml"));
+    Ok(commit)
+}
+
+/// Draws the same scenario with the code, and the scenario file, of an older commit.
+fn draw_older(args: &Args, work: &Path) -> Result<PathBuf, String> {
+    let (code, pictures) = (work.join("code"), work.join("before"));
+    clear(&pictures)?;
+    let git = |args: &[&str], folder: &Path| start(Command::new("git").current_dir(folder).args(args));
+    let commit = check_out(&args.before, &code)?;
+    separate_build(&code, &commit)?;
     let full = absolute(&args.scene.scenario).map_err(|e| e.to_string())?;
     let root = std::fs::canonicalize(ROOT).map_err(|e| e.to_string())?;
     let old = std::fs::canonicalize(&full).ok().and_then(|f| Some(code.join(f.strip_prefix(root).ok()?)));

@@ -6982,6 +6982,7 @@ dependencies = [
  "clap",
  "eng-core",
  "eng-input",
+ "eng-physics",
  "eng-sim",
  "font8x8",
  "image",
