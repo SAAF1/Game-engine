@@ -671,7 +671,8 @@ impl Frame {
         self.news.there()
     }
 
-    /// What the thing with this name is called in the lists above. `None` if it isn't there.
+    /// What the thing with this name is called in the lists above. `None` if it has no row there. The scenario's own
+    /// objects keep theirs for good, also when they are away or gone: [`Self::gone`] lists those.
     pub fn text(&self, name: Name) -> Option<&str> {
         if let Some(object) = self.object(name) {
             return Some(&object.name);
@@ -683,7 +684,8 @@ impl Frame {
         }
     }
 
-    /// `None` once it is gone without a trace, or while it is away.
+    /// `None` if it has no row. While one of the scenario's own objects is away, and once it is gone, its row says where
+    /// it was last: [`Self::gone`] lists those.
     pub fn object(&self, name: Name) -> Option<&Named<Pose>> {
         self.objects.get(self.names.iter().position(|other| *other == name)?)
     }

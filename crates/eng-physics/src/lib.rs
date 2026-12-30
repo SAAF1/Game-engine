@@ -226,8 +226,8 @@ pub trait PhysicsApi {
     }
     /// Gives a body another shape in place, so whatever hangs on it, stands on it or lies on it stays. Only what is
     /// near a part that came or went wakes. `pieces` came off it and are bodies already: what lay on this body doesn't
-    /// land on them. If it is refused, nothing has changed.
-    fn change_body(&mut self, id: BodyId, new: &NewShape, pieces: &[BodyId]) -> Result<(), PhysicsError>;
+    /// land on them. Returns its new centre of mass, in its own space. If it is refused, nothing has changed.
+    fn change_body(&mut self, id: BodyId, new: &NewShape, pieces: &[BodyId]) -> Result<DVec3, PhysicsError>;
     /// How many more bodies there is room for. A character takes one too.
     fn room(&self) -> usize {
         usize::MAX

@@ -168,7 +168,7 @@ impl<P: PhysicsApi> Runner<P> {
         self.frame.objects.push(Named { name: object.name.clone(), value: object.body.pose });
         self.frame.names.push(self.register.at(sequence).name);
         // The world stays as deep when it goes, or what lies below would fall out of it.
-        self.lowest = [self.lowest, plan.lowest].into_iter().flatten().reduce(f64::min);
+        self.reaches_down(plan.lowest);
         if let Some(meeting) = plan.meeting {
             self.meetings.add(sequence, Falling { meeting, person: None, new });
         }
@@ -188,6 +188,10 @@ impl<P: PhysicsApi> Runner<P> {
             let mass = object.body.mass;
             self.floats.add(sequence, Floating { float, mass, forces: Vec::new(), pushes: Vec::new() });
         }
+    }
+
+    fn reaches_down(&mut self, to: Option<f64>) {
+        self.lowest = [self.lowest, to].into_iter().flatten().reduce(f64::min);
     }
 
     /// All but where they look, see [`Self::face`].
@@ -264,7 +268,7 @@ impl<P: PhysicsApi> Runner<P> {
     /// Its answer can still change when it gets its body.
     fn add_object(&mut self, object: Box<Object>, answer: usize) -> Answer {
         if let Err(why) = self.register.free(&object.name) {
-            return Answer::Refused(why);
+            return Answer::NotNow(why);
         }
         let model = match self.ready(&object.model) {
             Ok(model) => model,
@@ -284,7 +288,7 @@ impl<P: PhysicsApi> Runner<P> {
                 self.enter(Entering { answer, sequence, ladders, new }, body);
                 Answer::Added(name)
             }
-            Err(why) => Answer::Refused(why),
+            Err(why) => Answer::NotNow(why),
         }
     }
 
@@ -300,9 +304,12 @@ impl<P: PhysicsApi> Runner<P> {
         }
         self.traffic.coming.clear();
         let entering = std::mem::take(&mut self.traffic.entering);
-        let bodies = self.physics.add_where_free(&std::mem::take(&mut self.traffic.bodies));
+        let descs = std::mem::take(&mut self.traffic.bodies);
+        let bodies = self.physics.add_where_free(&descs);
         let mut returned = Vec::new();
-        for (Entering { answer, sequence, ladders, new }, body) in entering.into_iter().zip(bodies) {
+        for (Entering { answer, sequence, ladders, new }, (body, desc)) in
+            entering.into_iter().zip(bodies.into_iter().zip(&descs))
+        {
             let entered = body.and_then(|body| Ok((body, self.add_ladders(body, &ladders)?)));
             match (entered, new) {
                 (Ok((body, ladders)), Some(New { name, object, model, plan })) => {
@@ -311,6 +318,7 @@ impl<P: PhysicsApi> Runner<P> {
                 }
                 (Ok((body, ladders)), None) => {
                     let place = self.physics.body(body)?.pose;
+                    self.reaches_down(lowest(desc));
                     returned.push(Returned { sequence, body, place, ladders });
                     self.note(Change::Back(self.register.at(sequence).name));
                 }
@@ -400,7 +408,7 @@ impl<P: PhysicsApi> Runner<P> {
 
     fn add_person(&mut self, person: Person) -> Result<Answer, SimError> {
         if let Err(why) = self.register.free(&person.name) {
-            return Ok(Answer::Refused(why));
+            return Ok(Answer::NotNow(why));
         }
         let model = match self.ready(&person.model) {
             Ok(model) => model,
@@ -546,10 +554,10 @@ impl<P: PhysicsApi> Runner<P> {
             holder => holder.flatten(),
         };
         if holder.into_iter().chain([sequence]).any(|which| self.flights.get(which).is_some()) {
-            return Ok(Answer::Refused("a ball can't be put away, nor hold anything".into()));
+            return Ok(Answer::NotNow("a ball can't be put away, nor hold anything".into()));
         }
         if holder.is_some_and(|holder| self.register.holders(holder).contains(&sequence)) {
-            return Ok(Answer::Refused("nothing can be held by itself, or by what it holds".into()));
+            return Ok(Answer::NotNow("nothing can be held by itself, or by what it holds".into()));
         }
         if !self.one_more() {
             return Ok(Answer::Full);
@@ -588,7 +596,7 @@ impl<P: PhysicsApi> Runner<P> {
             return Ok(Answer::Gone);
         }
         if self.register.is_solid(sequence) {
-            return Ok(Answer::Refused("it isn't away".into()));
+            return Ok(Answer::NotNow("it isn't away".into()));
         }
         if !self.one_more() {
             return Ok(Answer::Full);
@@ -660,12 +668,12 @@ impl<P: PhysicsApi> Runner<P> {
     /// Either all of it happens, or nothing.
     fn change(&mut self, whom: &Whom, to: NewBody) -> Result<Answer, SimError> {
         let Some(sequence) = self.register.listed(whom) else { return Ok(Answer::Gone) };
-        let refused = |why: &str| Ok(Answer::Refused(why.into()));
+        let not_now = |why: &str| Ok(Answer::NotNow(why.into()));
         let Some((before, model)) = self.object_of(sequence) else {
-            return refused("only an object can get another body");
+            return not_now("only an object can get another body");
         };
         if !self.register.is_solid(sequence) {
-            return refused("it is away: bring it back first");
+            return not_now("it is away: bring it back first");
         }
         let (mut object, model) = (before.clone(), model.cloned());
         let body = self.bodies.get(sequence).copied().ok_or(PhysicsError::NotFound)?;
@@ -676,8 +684,12 @@ impl<P: PhysicsApi> Runner<P> {
         let mut taken = BTreeSet::new();
         let leaves = to.lost_ladders.iter().chain(to.pieces.iter().flat_map(|piece| &piece.ladders));
         for ladder in leaves {
-            if *ladder >= object.ladders.len() || !taken.insert(*ladder) {
-                return Ok(Answer::Refused(format!("ladder {ladder} isn't there, or named twice (the first is 0)")));
+            if !taken.insert(*ladder) {
+                return Ok(Answer::Refused(format!("ladder {ladder} is named twice")));
+            }
+            // An earlier change may have taken it.
+            if *ladder >= object.ladders.len() {
+                return Ok(Answer::NotNow(format!("ladder {ladder} isn't there (the first is 0)")));
             }
         }
         object.body.pose = state.pose;
@@ -699,13 +711,6 @@ impl<P: PhysicsApi> Runner<P> {
         };
         if to.center_of_mass.is_none() {
             new.center_of_mass = None;
-            if new.kind != BodyKind::Static {
-                match center_of_mass(&new) {
-                    Ok(center) => new.center_of_mass = Some(center),
-                    Err(error) => return Ok(refusal(error)?),
-                }
-            }
-            object.body.center_of_mass = new.center_of_mass;
         }
 
         let mut pieces = Vec::new();
@@ -715,7 +720,7 @@ impl<P: PhysicsApi> Runner<P> {
                 return Ok(Answer::Refused(format!("two pieces are called `{}`", piece.name)));
             }
             if let Err(why) = self.register.free(&piece.name) {
-                return Ok(Answer::Refused(why));
+                return Ok(Answer::NotNow(why));
             }
             let model = match self.ready(&piece.model) {
                 Ok(model) => model,
@@ -757,7 +762,11 @@ impl<P: PhysicsApi> Runner<P> {
         let bodies: Vec<_> = added.iter().map(|(body, _)| *body).collect();
         if error.is_none() {
             let shape = NewShape { shape: new.shape.clone(), mass: new.mass, center_of_mass: new.center_of_mass };
-            error = self.physics.change_body(body, &shape, &bodies).err();
+            match self.physics.change_body(body, &shape, &bodies) {
+                Ok(center) if new.kind != BodyKind::Static => new.center_of_mass = Some(center),
+                Ok(_) => {}
+                Err(why) => error = Some(why),
+            }
         }
         if let Some(error) = error {
             self.physics.remove_bodies(&bodies)?;
@@ -765,6 +774,7 @@ impl<P: PhysicsApi> Runner<P> {
         }
 
         // Nothing can go wrong from here on.
+        object.body.center_of_mass = new.center_of_mass;
         let ids = self.ladders.get(sequence).cloned().unwrap_or_default();
         to.lost_ladders.iter().try_for_each(|lost| self.physics.remove_ladder(ids[*lost]))?;
         for ((body, own), (piece, _, _, place, ladders)) in added.iter_mut().zip(&mut pieces) {
@@ -792,7 +802,7 @@ impl<P: PhysicsApi> Runner<P> {
         if let Some(falling) = self.meetings.get_mut(sequence) {
             falling.meeting.reshape(&new);
         }
-        self.lowest = [self.lowest, lowest(&new)].into_iter().flatten().reduce(f64::min);
+        self.reaches_down(lowest(&new));
         let entry = self.register.at(sequence);
         let (parent, source) = (entry.name, entry.source);
         let born = Arc::new(Born { name: parent, model, what: Thing::Object(Box::new(object)), source });

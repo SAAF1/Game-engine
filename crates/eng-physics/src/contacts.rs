@@ -2,7 +2,7 @@
 
 use crate::units::*;
 use crate::*;
-use oxijolt::{ContactEvent, ContactManifold, ContactSettings, PhysicsWorld, SubShapeIdPair};
+use oxijolt::{ContactEvent, ContactManifold, ContactPoint, ContactSettings, PhysicsWorld, SubShapeIdPair};
 use std::collections::{HashMap, HashSet};
 
 /// Rounds of collision detection and solving in each `DT`. With one, a crate that falls over at 5 m/s
@@ -24,6 +24,9 @@ const SAME_PLACE: f64 = 0.05;
 const NO_HIT: f64 = 1.05 * GRAVITY * DT;
 /// After this many the number no longer changes much.
 const BLOW_ROUNDS: u32 = 20;
+
+/// If Jolt's depth of a contact is this much more than its points say, it is wrong, metres.
+const SURE: f64 = 0.01;
 
 /// How the moving bodies were about to move before the step.
 pub type Before = HashMap<oxijolt::BodyId, Approach>;
@@ -312,10 +315,20 @@ fn blow(world: &PhysicsWorld, manifold: &ContactManifold, settings: &ContactSett
     push.min(most + heaviest * rest * (1.0 + bounce))
 }
 
+/// How deep they are in each other, metres. Of boxes that just touch, Jolt at times says how far they reach sideways, but
+/// its points are right.
+fn depth(manifold: &ContactManifold) -> f64 {
+    let normal = vec_out(manifold.normal);
+    let between = |p: &ContactPoint| (point_out(p.point_on1) - point_out(p.point_on2)).dot(normal);
+    let (said, seen) =
+        (manifold.penetration_depth.into(), manifold.points.iter().map(between).fold(f64::MIN, f64::max));
+    if said > seen + SURE && !manifold.points.is_empty() { seen } else { said }
+}
+
 fn contact(world: &PhysicsWorld, manifold: &ContactManifold, impulse: f64, started: bool) -> Option<Contact> {
     let id = |body| world.body(body).ok().map(|b| BodyId(b.user_data())).filter(|id| id.0 != 0);
     let (a, b) = (id(manifold.pair.body1)?, id(manifold.pair.body2)?);
     let normal = vec_out(manifold.normal);
     let (a, b, normal) = if a < b { (a, b, normal) } else { (b, a, -normal) };
-    Some(Contact { a, b, point: middle(manifold), normal, depth: manifold.penetration_depth.into(), impulse, started })
+    Some(Contact { a, b, point: middle(manifold), normal, depth: depth(manifold), impulse, started })
 }

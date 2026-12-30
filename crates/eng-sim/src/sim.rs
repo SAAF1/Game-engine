@@ -104,7 +104,9 @@ pub enum Answer {
     NotReady(String),
     /// What it was about isn't there, no longer, or has no body because it is away.
     Gone,
-    /// It can't be done, and why.
+    /// It can't be done as things are, and why: the name is taken, it isn't away, and the like.
+    NotNow(String),
+    /// It can't be done at any time, and why. In a scenario, this is a fault.
     Refused(String),
 }
 
@@ -365,7 +367,8 @@ impl<P: PhysicsApi> Runner<P> {
         let (numbers, events): (Vec<_>, Vec<_>) =
             self.scenario.events.iter().enumerate().filter(due).map(|(n, event)| (n, event.clone())).unzip();
         for (number, answer) in numbers.into_iter().zip(self.carry_out(events, &mut changed)?) {
-            // The file is wrong if it can't be done. That something has gone by then, or finds no room, is as it may be.
+            // The file is wrong if it can't be done. What only depends on how things went, such as
+            // that something has gone by then, is as it may be.
             if let Answer::Refused(why) = answer {
                 return Err(load::bad_event(&self.path, number, self.scenario.events[number].at(), &why));
             }

@@ -125,3 +125,49 @@ fn somebody_can_start_moving() {
     let now = world.character(who).unwrap();
     assert!(now.position.x > 0.7 && now.position.y > 2.6, "{now:?}");
 }
+
+/// Boxes that just touch, all with their sides in line.
+#[test]
+fn whatever_lies_on_flat_ground_has_room() {
+    let mut world = World::new();
+    world.add_body(&body(BodyKind::Static, Layer::World, cuboid(60.0, 1.0, 60.0), at(0.0, -1.0, 0.0), 0.0)).unwrap();
+    let places = (0..40).flat_map(|x| (0..40).map(move |z| (f64::from(x) * 1.25 - 25.0, f64::from(z) * 1.25 - 24.0)));
+    let mut crates = vec![crate_at(53.75, 0.4, 4.75), crate_at(53.75, 0.4, 13.75)];
+    crates.extend(places.map(|(x, z)| crate_at(x, 0.4, z)));
+    assert!(fits(&mut world, &crates).iter().all(|fits| *fits));
+    // Exactly on top of those, and side by side.
+    let mut second: Vec<_> = crates.iter().map(|low| crate_at(low.pose.position.x, 1.2, low.pose.position.z)).collect();
+    second.extend((0..10).map(|n| crate_at(f64::from(n) * 0.8, 0.4, 40.0)));
+    assert!(fits(&mut world, &second).iter().all(|fits| *fits));
+}
+
+#[test]
+fn thin_things_need_places_of_their_own() {
+    let mut world = with_floor();
+    let plank = |y: f64| body(BodyKind::Dynamic, Layer::Prop, cuboid(1.0, 0.0125, 0.1), at(0.0, y, 0.0), 2.0);
+    assert_eq!(fits(&mut world, &[plank(0.0125), plank(0.0125), plank(0.0125)]), [true, false, false]);
+    assert_eq!(fits(&mut world, &[plank(0.0125), plank(0.0375), plank(0.0625)]), [false, true, true]);
+}
+
+/// A box around a ramp also holds the air above it.
+#[test]
+fn things_of_any_shape_leave_room_for_people() {
+    let mut world = with_floor();
+    world.add_character(&person(DVec3::new(0.0, 1.05, 0.0))).unwrap();
+    let corner = |x, y| [Vec3::new(x, y, -1.0), Vec3::new(x, y, 1.0)];
+    let points = [corner(-2.0, 0.0), corner(2.0, 0.0), corner(2.0, 2.0)].concat();
+    let ramp =
+        |x: f64| body(BodyKind::Static, Layer::World, Shape::Hull { points: points.clone() }, at(x, 0.0, 0.0), 0.0);
+    // Someone stands on the first one, with the round end of their body a little above it.
+    assert_eq!(fits(&mut world, &[ramp(-1.0)]), [false]);
+    assert_eq!(fits(&mut world, &[ramp(0.0)]), [true]);
+    let ball = |x: f64| body(BodyKind::Dynamic, Layer::Prop, Shape::Sphere { radius: 0.5 }, at(x, 2.5, 0.0), 5.0);
+    assert_eq!(fits(&mut world, &[ball(-0.6), ball(-0.85)]), [false, true]);
+    let mut pole = ball(0.6);
+    pole.shape = Shape::Capsule { half_height: 1.0, radius: 0.2 };
+    pole.pose.position.y = 3.0;
+    let mut beside = pole.clone();
+    assert_eq!(fits(&mut world, &[pole]), [true]);
+    beside.pose.position = DVec3::new(-0.4, 3.0, 0.0);
+    assert_eq!(fits(&mut world, &[beside]), [false]);
+}

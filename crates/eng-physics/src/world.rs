@@ -398,7 +398,7 @@ impl PhysicsApi for World {
         self.add_free(descs)
     }
 
-    fn change_body(&mut self, id: BodyId, new: &NewShape, pieces: &[BodyId]) -> Result<(), PhysicsError> {
+    fn change_body(&mut self, id: BodyId, new: &NewShape, pieces: &[BodyId]) -> Result<DVec3, PhysicsError> {
         let known = self.get(id)?;
         let (jolt, merges) = (known.jolt, known.merges);
         let pieces = pieces.iter().map(|piece| Ok(self.get(*piece)?.jolt)).collect::<Result<Vec<_>, PhysicsError>>()?;
@@ -418,7 +418,8 @@ impl PhysicsApi for World {
         let wakes = if moves { Activation::Activate } else { Activation::DontActivate };
         let mut body = self.jolt.body_mut(jolt).map_err(invalid)?;
         let mass = moves.then_some(mass_in(desc.mass));
-        body.set_shape_waking_in(&shape::build(&desc)?, mass, wakes, &regions).map_err(invalid)?;
+        let built = shape::build(&desc)?;
+        body.set_shape_waking_in(&built, mass, wakes, &regions).map_err(invalid)?;
         // Jolt counts its speed at the centre of mass, which may now be elsewhere.
         let new_center = point_out(self.jolt.body(jolt).map_err(invalid)?.center_of_mass_position());
         if moves && moving.angular != DVec3::ZERO && new_center != center {
@@ -433,7 +434,7 @@ impl PhysicsApi for World {
             self.look_again(places);
         }
         self.bodies.insert(id, body);
-        Ok(())
+        Ok(vec_out(built.center_of_mass()))
     }
 
     fn remove_body(&mut self, id: BodyId) -> Result<(), PhysicsError> {

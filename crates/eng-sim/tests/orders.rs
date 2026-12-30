@@ -15,7 +15,7 @@ fn a_name_is_free_again_once_its_thing_has_gone() {
     let one = add(&sim, thing(&sim, "barrel", DVec3::new(9.0, 0.4, 0.0)));
     let events = vec![one.clone(), one.clone(), vanish(&sim, "barrel"), one];
     let answers = order(&mut sim, events);
-    let [Answer::Added(first), Answer::Refused(why), Answer::Done, Answer::Added(second)] = &answers[..] else {
+    let [Answer::Added(first), Answer::NotNow(why), Answer::Done, Answer::Added(second)] = &answers[..] else {
         panic!("{answers:?}")
     };
     assert!(why.contains("barrel") && first != second && second.is_born(), "{answers:?}");
@@ -28,7 +28,7 @@ fn a_name_is_free_again_once_its_thing_has_gone() {
     // What the scenario starts with keeps its name for good, and its row.
     let events = vec![vanish(&sim, "crate"), add(&sim, thing(&sim, "crate", DVec3::Y))];
     let answers = order(&mut sim, events);
-    assert!(matches!(&answers[..], [Answer::Done, Answer::Refused(_)]), "{answers:?}");
+    assert!(matches!(&answers[..], [Answer::Done, Answer::NotNow(_)]), "{answers:?}");
     assert_eq!((names(&sim), &sim.frame().gone[..]), (vec!["field", "crate", "dropped"], &["crate".to_string()][..]));
 }
 

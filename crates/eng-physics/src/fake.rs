@@ -37,11 +37,11 @@ impl PhysicsApi for FakeWorld {
         self.ladders.retain(|_, body| *body != id);
         self.bodies.remove(&id).map(|_| ()).ok_or(PhysicsError::NotFound)
     }
-    fn change_body(&mut self, id: BodyId, new: &NewShape, _pieces: &[BodyId]) -> Result<(), PhysicsError> {
+    fn change_body(&mut self, id: BodyId, new: &NewShape, _pieces: &[BodyId]) -> Result<DVec3, PhysicsError> {
         let NewShape { shape, mass, center_of_mass } = new.clone();
         let (desc, _) = self.get(id)?;
         *desc = BodyDesc { shape, mass, center_of_mass, ..desc.clone() };
-        Ok(())
+        Ok(center_of_mass.unwrap_or_default())
     }
     fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError> {
         let (desc, _) = self.bodies.get(&id).ok_or(PhysicsError::NotFound)?;

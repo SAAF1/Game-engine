@@ -762,7 +762,8 @@ mod tests {
         assert_eq!(before.0, "crate dropped field walker");
         let scene = sim.scenario().clone();
         let add = |sim: &eng_sim::Sim, name: &str| {
-            let object = Object { name: name.into(), ..scene.objects[1].clone() };
+            let mut object = Object { name: name.into(), ..scene.objects[1].clone() };
+            object.body.pose.position.x += 5.0 * name.len() as f64;
             eng_sim::Event::Add { at: sim.time(), object: object.into() }
         };
         let vanish = |sim: &eng_sim::Sim, name: &str| eng_sim::Event::Vanish {
@@ -774,7 +775,8 @@ mod tests {
             events.into_iter().for_each(|event| sim.order(event).unwrap());
             sim.step().unwrap();
         };
-        let guest = eng_sim::Person { name: "guest".into(), ..scene.characters[0].clone() };
+        let mut guest = eng_sim::Person { name: "guest".into(), ..scene.characters[0].clone() };
+        guest.value.position.x -= 5.0;
         let guest = eng_sim::Event::AddPerson { at: sim.time(), person: guest.into() };
         let events = vec![add(&sim, "barrel"), guest];
         order(&mut sim, events);
@@ -820,6 +822,8 @@ mod tests {
         barrel.body.pose.position.x += 20.0;
         sim.order(eng_sim::Event::Add { at: sim.time(), object: barrel.into() }).unwrap();
         sim.step().unwrap();
+        app.insert_resource(CurrentFrame(sim.frame().clone()));
+        app.update();
         // One of the scenario's, and one that came.
         let names = ["crate", "barrel"];
         let hit = |name: &str| Hit {

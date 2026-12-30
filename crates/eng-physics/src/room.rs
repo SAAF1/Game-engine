@@ -8,8 +8,8 @@ use oxijolt::{CollideShape, QueryFilter};
 
 /// Things may be this deep in each other when one appears, metres. Whatever lies on something is a little.
 const LENIENT: f64 = 0.03;
-/// How often the nearest place of a box to a line is looked for. Each time gets closer.
-const TRIES: usize = 8;
+/// How often the nearest place in someone is looked for at most. What is still open then is too close to tell.
+const TRIES: usize = 100;
 
 type Corners = (DVec3, DVec3);
 
@@ -30,6 +30,31 @@ fn each_piece<'a>(shape: &'a Shape, pose: Pose, found: &mut Vec<(Pose, &'a Shape
     }
 }
 
+/// What is thin may be less deep in others, or several would lie in the same place.
+fn lenient(piece: &Shape) -> f64 {
+    let (low, high) = shape::bounds(piece);
+    LENIENT.min((high - low).min_element() / 3.0)
+}
+
+/// The corners of a shape in one piece, and how far it reaches around them.
+fn outline(piece: &Shape) -> (Vec<DVec3>, f64) {
+    match piece {
+        Shape::Box { half } => {
+            let side = |i: usize, bit: usize| if i & bit == 0 { -1.0 } else { 1.0 };
+            let corner = |i| DVec3::new(side(i, 1), side(i, 2), side(i, 4)) * half.as_dvec3();
+            ((0..8).map(corner).collect(), 0.0)
+        }
+        Shape::Sphere { radius } => (vec![DVec3::ZERO], (*radius).into()),
+        Shape::Capsule { half_height, radius } => {
+            let end = DVec3::Y * f64::from(*half_height);
+            (vec![-end, end], (*radius).into())
+        }
+        Shape::Hull { points } => (points.iter().map(|point| point.as_dvec3()).collect(), 0.0),
+        // Not in one piece.
+        Shape::Compound { .. } | Shape::Mesh { .. } | Shape::Ground(_) | Shape::FromModel => (Vec::new(), 0.0),
+    }
+}
+
 fn overlap(a: &Corners, b: &Corners) -> bool {
     a.0.cmplt(b.1).all() && b.0.cmplt(a.1).all()
 }
@@ -46,17 +71,31 @@ impl Someone {
         (self.feet - side, self.feet + side + DVec3::Y * self.height)
     }
 
-    /// Whether a thing in one piece is in them, going by a box around it.
-    fn holds(&self, pose: &Pose, (low, high): Corners) -> bool {
+    /// Whether a thing in one piece is in them.
+    fn holds(&self, pose: &Pose, piece: &Shape) -> bool {
         let along = |height: f64| pose.point_to_local(self.feet + DVec3::Y * height);
-        let (from, to) = (along(self.radius), along(self.height - self.radius));
-        let line = to - from;
-        let mut near = (from + to) / 2.0;
+        let ends = [along(self.radius), along(self.height - self.radius)];
+        let (corners, around) = outline(piece);
+        let Some(first) = corners.first() else { return false };
+        let close = self.radius + around - lenient(piece);
+        // `apart` leads from some place on the line in their middle to some place in the thing. All such ways together
+        // are a solid with these corners, so its nearest corner says how much shorter one can get at most.
+        let mut apart = *first - ends[0];
         for _ in 0..TRIES {
-            let part = (near.clamp(low, high) - from).dot(line) / line.length_squared().max(1e-9);
-            near = from + line * part.clamp(0.0, 1.0);
+            let long = apart.length();
+            if long < close {
+                return true;
+            }
+            let ahead = |way: &DVec3| way.dot(apart);
+            let ways = ends.iter().flat_map(|end| corners.iter().map(move |corner| *corner - *end));
+            let Some(nearest) = ways.min_by(|a, b| ahead(a).total_cmp(&ahead(b))) else { return false };
+            if ahead(&nearest) >= close * long {
+                return false;
+            }
+            let step = nearest - apart;
+            apart += step * (-apart.dot(step) / step.length_squared().max(1e-12)).clamp(0.0, 1.0);
         }
-        near.distance(near.clamp(low, high)) < self.radius - LENIENT
+        true
     }
 }
 
@@ -72,10 +111,13 @@ impl World {
     }
 
     pub(crate) fn add_free(&mut self, descs: &[BodyDesc]) -> Vec<Result<BodyId, PhysicsError>> {
+        let mut pieces = Vec::new();
+        descs.iter().for_each(|desc| each_piece(&desc.shape, desc.pose, &mut pieces));
+        let least = pieces.iter().map(|(_, piece)| lenient(piece)).fold(LENIENT, f64::min);
         // A little smaller than they are.
         let corners = |desc: &BodyDesc| {
             let (low, high) = shape::placed(&desc.pose, shape::bounds(&desc.shape));
-            (low + LENIENT / 2.0, high - LENIENT / 2.0)
+            (low + least / 2.0, high - least / 2.0)
         };
         let boxes: Vec<_> = descs.iter().map(corners).collect();
         let mut order: Vec<usize> = (0..descs.len()).collect();
@@ -100,7 +142,7 @@ impl World {
                     let mut pieces = Vec::new();
                     each_piece(&descs[i].shape, descs[i].pose, &mut pieces);
                     taken[i] |= layers::SOLID.contains(&descs[i].layer)
-                        && pieces.iter().any(|(pose, piece)| who.holds(pose, shape::bounds(piece)));
+                        && pieces.iter().any(|(pose, piece)| who.holds(pose, piece));
                 }
             }
         }
@@ -143,7 +185,7 @@ impl World {
             let (Ok(shape), Ok(rotation)) = (shape::convert(piece, desc.kind), rotation_in(pose.rotation)) else {
                 return false;
             };
-            self.is_in_something(&shape, pose.position, rotation, &others)
+            self.is_in_something(&shape, pose.position, rotation, &others, lenient(piece))
         })
     }
 
@@ -153,10 +195,15 @@ impl World {
         position: DVec3,
         rotation: oxijolt::Quat,
         layers: &[oxijolt::ObjectLayer],
+        lenient: f64,
     ) -> bool {
         let query = CollideShape::new(shape, point_in(position), rotation);
         let hits = self.jolt.collide_shape(&query, &QueryFilter::new().object_layers(layers));
-        hits.is_ok_and(|hits| hits.iter().any(|hit| f64::from(hit.penetration_depth) > LENIENT))
+        // Of boxes that just touch, Jolt's own depth is at times how far they reach sideways.
+        let depth = |hit: &oxijolt::CollideShapeHit| {
+            (point_out(hit.point_on_body) - point_out(hit.point_on_shape)).dot(vec_out(hit.normal))
+        };
+        hits.is_ok_and(|hits| hits.iter().any(|hit| depth(hit) > lenient))
     }
 
     pub(crate) fn is_free_for(&self, desc: &CharacterDesc) -> Result<bool, PhysicsError> {
@@ -164,7 +211,7 @@ impl World {
         let CharacterDesc { height, radius, position: feet, .. } = *desc;
         let shape = character::capsule(height, radius)?;
         let middle = feet + DVec3::Y * height / 2.0;
-        if self.is_in_something(&shape, middle, oxijolt::Quat::IDENTITY, &character::solid()) {
+        if self.is_in_something(&shape, middle, oxijolt::Quat::IDENTITY, &character::solid(), LENIENT) {
             return Ok(false);
         }
         let blocks = |who: Someone| {

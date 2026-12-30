@@ -330,7 +330,7 @@ impl PhysicsApi for TestWorld {
         self.bodies.retain(|b| b.0 != id);
         self.inner.remove_body(id)
     }
-    fn change_body(&mut self, id: BodyId, new: &NewShape, pieces: &[BodyId]) -> Result<(), PhysicsError> {
+    fn change_body(&mut self, id: BodyId, new: &NewShape, pieces: &[BodyId]) -> Result<DVec3, PhysicsError> {
         self.inner.change_body(id, new, pieces)
     }
     fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError> {

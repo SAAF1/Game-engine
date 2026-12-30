@@ -30,7 +30,7 @@ fn new_body(shape: Shape, mass: f64) -> NewBody {
 }
 
 fn refused(answer: &Answer) -> &str {
-    if let Answer::Refused(why) = answer { why } else { panic!("{answer:?}") }
+    if let Answer::Refused(why) | Answer::NotNow(why) = answer { why } else { panic!("{answer:?}") }
 }
 
 /// Where an object is, and how it moves.
@@ -98,7 +98,7 @@ fn what_is_put_away_comes_back_as_itself() {
     // Its name isn't free, and it can't do anything.
     let events = vec![add(&sim, thing(&sim, "barrel", DVec3::Y)), launch(&sim, "barrel", DVec3::Y, 5.0)];
     let answers = order(&mut sim, events);
-    assert!(matches!(&answers[..], [Answer::Refused(_), Answer::Gone]), "{answers:?}");
+    assert!(matches!(&answers[..], [Answer::NotNow(_), Answer::Gone]), "{answers:?}");
     let later = thing(&sim, "later", DVec3::new(15.0, 0.4, 0.0));
     let events = vec![add(&sim, later)];
     order(&mut sim, events);
@@ -132,7 +132,7 @@ fn away_and_back_in_one_step_is_the_same_thing_in_another_place() {
     // Twice in one step works only once.
     let events = vec![away(&sim, "crate", None, None), back(&sim, "crate"), back(&sim, "crate")];
     let answers = order(&mut sim, events);
-    assert!(matches!(&answers[..], [Answer::Done, Answer::Done, Answer::Refused(_)]), "{answers:?}");
+    assert!(matches!(&answers[..], [Answer::Done, Answer::Done, Answer::NotNow(_)]), "{answers:?}");
 }
 
 #[test]
@@ -389,7 +389,10 @@ fn a_change_that_cant_be_changes_nothing() {
     let answers = order(&mut sim, events);
     assert_eq!((&answers[2], &answers[8]), (&Answer::NotReady("no-such-plank".into()), &Answer::Done));
     for (n, answer) in answers.iter().enumerate().filter(|(n, _)| ![2, 8].contains(n)) {
-        assert!(matches!(answer, Answer::Refused(_)), "{n}: {answer:?}");
+        // The name is taken, it is a person, and it is away: that may change.
+        let not_now = [0, 6, 9].contains(&n);
+        assert_eq!(matches!(answer, Answer::NotNow(_)), not_now, "{n}: {answer:?}");
+        assert_eq!(matches!(answer, Answer::Refused(_)), !not_now, "{n}: {answer:?}");
     }
     assert_eq!((sim.physics().room(), sim.register().entries().len()), (room + 1, listed));
     assert!(matches!(news(&sim)[..], [Change::Away(_)]));
@@ -464,6 +467,63 @@ fn a_scenario_can_put_away_bring_back_and_change() {
     assert_eq!(names(&told), ["field", "crate", "dropped", "half"]);
     assert!(told.is_there(2) && told.frame().characters.is_empty());
     assert!(told.physics().save().unwrap() == live.physics().save().unwrap());
+}
+
+/// Whatever only depends on how things went is an answer, also in a scenario.
+#[test]
+fn the_same_orders_live_and_told_end_the_same() {
+    let there = |sim: &Sim| {
+        let mut held = away(sim, "crate", Some("dropped"), None);
+        if let Event::Away { place, .. } = &mut held {
+            *place = Some(Pose::IDENTITY);
+        }
+        let shape = || new_body(cuboid(0.3, 0.3, 0.3), 10.0);
+        let piece = Piece { object: thing(sim, "box", DVec3::Y), ladders: vec![] };
+        vec![
+            add(sim, thing(sim, "box", DVec3::new(30.0, 0.4, 0.0))),
+            away(sim, "crate", None, None),
+            back(sim, "crate"),
+            back(sim, "crate"),
+            away(sim, "dropped", Some("dropped"), None),
+            held,
+            change(sim, "crate", shape()),
+            away(sim, "dropped", Some("crate"), None),
+            back(sim, "crate"),
+            change(sim, "crate", NewBody { pieces: vec![piece], ..shape() }),
+            change(sim, "crate", NewBody { lost_ladders: vec![0], ..shape() }),
+            add(sim, thing(sim, "box", DVec3::new(33.0, 0.4, 0.0))),
+            add_person(sim, person(sim, "box", DVec3::new(30.0, 0.1, 0.0))),
+        ]
+    };
+    let mut live = field();
+    let events = there(&live);
+    let mut told = sim("told", |scene| scene.events = events.clone());
+    let answers = order(&mut live, events);
+    let not_now: Vec<_> = answers.iter().map(|answer| matches!(answer, Answer::NotNow(_))).collect();
+    let done = |n: usize| [0, 1, 2, 5, 8].contains(&n);
+    assert_eq!(not_now, (0..13).map(|n| !done(n)).collect::<Vec<_>>(), "{answers:?}");
+    told.step().unwrap();
+    steps(&mut live, 100);
+    steps(&mut told, 100);
+    assert!(told.physics().save().unwrap() == live.physics().save().unwrap());
+    assert_eq!(names(&told), names(&live));
+}
+
+/// Also where nothing was when the scenario began.
+#[test]
+fn what_comes_back_far_below_holds_what_lies_on_it() {
+    let mut sim = field();
+    let mut platform = thing(&sim, "platform", DVec3::new(30.0, 5.0, 0.0));
+    (platform.body.kind, platform.body.layer) = (BodyKind::Static, Layer::World);
+    platform.body.shape = cuboid(3.0, 0.5, 3.0);
+    let events = vec![add(&sim, platform), away(&sim, "platform", None, None)];
+    assert!(matches!(order(&mut sim, events)[..], [Answer::Added(_), Answer::Done]));
+    let place = Some(Pose { position: DVec3::new(30.0, -100.0, 0.0), ..Pose::IDENTITY });
+    let low = Event::Back { at: sim.time(), object: "platform".into(), place, motion: None };
+    let events = vec![low, add(&sim, thing(&sim, "deep", DVec3::new(30.0, -99.1, 0.0)))];
+    assert!(matches!(order(&mut sim, events)[..], [Answer::Done, Answer::Added(_)]));
+    steps(&mut sim, 120);
+    assert!(sim.frame().lost.is_empty(), "{:?}", sim.frame().lost);
 }
 
 #[test]

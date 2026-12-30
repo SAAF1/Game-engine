@@ -43,7 +43,7 @@ Both reviewers looked at the same three and came to the same choice.
 **5. Six things can be done:** add, put away, bring back, change the body under the same name, remove, and forget. Each takes one thing or many. *Change the body* is for a cut mast or a wall with a hole. It happens in place and wakes only what is near the cut, which physics can do (`set_shape_waking_in`). *Forget* sends an untouched thing back to "not listed" and records nothing. Without it, land that unloads would count as destroyed. Only the simulation puts things away, never the picture or its camera.
 
 **6. Orders.** They come through one door, act at the start of a step in the order given, and are recorded.
-- An order about a thing that an earlier one removed gets "gone" as its answer. All others happen in turn. An order that can't be done is a fact, never a stop.
+- An order about a thing that an earlier one removed gets "gone" as its answer. All others happen in turn. An order that can't be done is a fact, never a stop. Only what would be wrong at any time (`Refused`) stops a scenario, as its file is wrong.
 - Adding or bringing back is refused when there is no room. Whoever asked may ask again.
 - One step takes at most 10,000 comings and goings. [Far beyond that physics ends the whole program](#measured).
 - A game's own rules sit between steps, in the simulation's thread. They read the facts and give orders like a player, one step later. What they remember is saved. A replay plays the recorded orders and leaves the rules out.
@@ -79,7 +79,7 @@ On our 4-core cloud computer, 2026-12-30, with today's `eng-physics`. **The Mac'
 | 1,000 crates that move on the ground, each step | 8.1 ms | |
 | Finding one of 1,000 by text, one after another | 0.001 ms | by number 0.00001 ms |
 | 3,200 people and 1,000 things, 6 lists, each step (reviewer's measurement) | 0.07 ms as plain lists | 0.8 to 1.6 ms if every loop looks up names |
-| Cutting one part from a deck of 1,000 parts, 200 crates lying on it | 0.6 ms, then **2 to 4 ms** in each step after, as remove and add | 0.5 ms, then **0.1 to 0.2 ms**, in place and waking only what is near |
+| Cutting one part from a deck of 1,000 parts, 200 crates lying on it | 0.6 ms, then **2 to 4 ms** in each step after, as remove and add | 0.5 ms, then **0.1 to 0.2 ms**, in place and waking only what is near. For boxes: see the limits of part 3 |
 | The same on a deck that is moving, so all are awake anyway | 2 to 3 ms before and after | no gain |
 | Saved and loaded after either, 2 s on | ends exactly the same | the same, except in the step of the change itself |
 | 1,000 places in physics, each used 255 times: loading | 0.1 s, exact | |
@@ -92,7 +92,7 @@ What follows:
 - **What moves is what costs.** The limit for a battle is how many things move at once, so breaking needs a limit on that. It is set there, with a measurement on the Mac.
 - **Physics takes 10,240 bodies at most** unless we ask for more, and then refuses kindly (tried). Whoever adds must cope with a no.
 
-**What it may cost,** checked by a test with 3,200 people and 1,000 things: 0.1 ms a step when nothing comes or goes, 0.5 ms for a step in which 100 come and 100 go, and nothing for things that are away or not listed.
+**What our own lists may cost,** checked by a test with 3,200 people and 1,000 things: 0.1 ms a step when nothing comes or goes, 0.5 ms for a step in which 100 come and 100 go, and nothing for things that are away or not listed. A second test does it with real physics: 100 things that come, go, are put away, come back or get another body take at most 2.5 times as long as physics alone takes to add 100. Measured: 1.1 times at most.
 
 ## What others learned the hard way
 - **Unreal:** in its big worlds, things that were destroyed [come back when the land is loaded again](https://forums.unrealengine.com/t/world-partition-how-to-permanently-destroy-an-actor-at-runtime/2034370), and each game has to keep its own list of what is gone. Here: names that are made, and the record of changes.
@@ -162,6 +162,9 @@ Walked through on paper, by the author and by the reviewer against today's code.
 - Pieces are things of their own. Their names come in the answer, and nothing asks whether there is room for them.
 - A swing ends when its thing is put away. A ball can't be put away and holds nothing.
 - **A limit:** a body that began as a single shape and later gets parts keeps joining its contacts into one, as the physics library decides that once. Whatever is meant to break should have parts from the start.
+- **A limit:** a cut builds every part of the body anew. That is cheap for boxes (about 1 ms for 1,000), but a deck of 1,000 hulls takes about 20 ms, and one that can move took about 45 (measured by the reviewer, before each cut built it only once instead of twice). So the first piece of the step "Breaking" is to keep the physics shape of each part, so that a cut only puts them together again. And all cuts of one body in one step belong in one *change*.
+- **A limit:** people come a few per step. Each looks at everybody else, so 1,000 in one step take 125 to 165 ms.
+- **A limit:** nothing asks whether a body that grows has room.
 - A changed thing without a model is drawn anew, and its marks stay where they were, also where that part is gone. One with a model keeps its picture: cutting that belongs to breaking.
 
 What a save holds includes which way each person looks, players, steering, swings, balls and splashes, none of which is saved today. Only loose water comes after, as work of its own.

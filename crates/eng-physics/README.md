@@ -12,7 +12,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - **The same inputs give the same bits** with the same build on the same kind of processor. Not between Intel and AMD, or a PC and a Mac: [why](../../collab/requests/REQ-same-bits-on-other-processors.md).
 - `Contact::impulse` is the blow of a **new** contact. Contacts that last report 0: Jolt doesn't tell us resting weight.
 - `change_body` gives a body another shape in place. Whatever lies on it stays, and only what is near the change wakes. A body that began as a single shape goes on merging its contacts, so give whatever will break parts from the start.
-- `add_where_free` and `add_character_where_free` refuse what would be more than 3 cm deep in something solid. Meshes and height maps count as ground: they aren't asked themselves, but other things are checked against them.
+- `add_where_free` and `add_character_where_free` refuse what would be more than 3 cm deep in something solid, or more than a third of its thinnest side. Meshes and height maps count as ground: they aren't asked themselves, but other things are checked against them.
 - A sleeping body reports no contacts. Waking up doesn't count as a new contact.
 - Projectiles and debris ignore each other. Sensors notice hulls, props and projectiles, but a fast ball can skip through a thin sensor: Jolt doesn't sweep against them.
 - Forces and impulses on static and kinematic bodies do nothing.
