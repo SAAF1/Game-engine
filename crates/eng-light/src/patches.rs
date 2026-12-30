@@ -4,6 +4,7 @@
 use crate::{
     Asked, FACES, Lit, all,
     bvh::{Bvh, Triangle},
+    cracks::squeezes,
     lit::{FAR, Lamp, Seen, cube},
 };
 use glam::{IVec3, Vec3};
@@ -183,8 +184,15 @@ impl Patches {
         let surfaces = &self.surfaces;
         self.direct = skies(asked.sky);
         self.direct.extend(all(surfaces.len(), |i| {
-            let Patch { color, through, spots, .. } = &surfaces[i];
-            let sum: Vec3 = spots.iter().map(|spot| direct(asked, bvh, *spot, *color, *through)).sum();
+            let Patch { color, through, spots, outdoors } = &surfaces[i];
+            let shaded = Asked { sun: None, ..*asked };
+            let sum: Vec3 = (spots.iter())
+                .map(|spot| {
+                    // The sun is so bright that what comes through a crack would colour a whole room.
+                    let crack = !outdoors && asked.sun.is_some_and(|(way, _)| squeezes(bvh, *spot, way));
+                    direct(if crack { &shaded } else { asked }, bvh, *spot, *color, *through)
+                })
+                .sum();
             sum / spots.len() as f32
         }));
     }

@@ -132,7 +132,8 @@ mod tests {
     /// A ship so low in the water that it comes over her rail at once.
     #[test]
     fn hands_the_loose_water_over() {
-        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        // In a text file, Windows' backslashes would mean something else.
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..").replace('\\', "/");
         let text = format!(
             "#![enable(implicit_some)]
             (seed: 1, duration: 9.0, sea: \"{root}/scenarios/seas_strong.sea.ron\", objects: [(name: \"hull\", body: (

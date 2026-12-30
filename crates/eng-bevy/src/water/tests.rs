@@ -91,6 +91,8 @@ impl Studio {
                 .disable::<WinitPlugin>(),
             ScheduleRunnerPlugin::default(),
             crate::shaders::WatchShaders,
+            // The sun on the water asks for the shade of clouds, which comes with this. There is no look, so nothing else does.
+            crate::cinema::CinemaPlugin,
             WaterPlugin,
         ));
         app.insert_resource(ClearColor(NOTHING.into()));

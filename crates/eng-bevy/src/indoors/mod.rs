@@ -681,7 +681,7 @@ fn open_eyes(
     let bright = |light: Vec3| light.dot(Vec3::new(0.2126, 0.7152, 0.0722));
     let mut wanted: f32 = 0.0;
     dust.much = 0.0;
-    for home in all.iter().filter(|_| *light != IndoorLight::Off) {
+    for (i, home) in all.iter().enumerate().filter(|_| *light != IndoorLight::Off) {
         let Some(base) = frame.0.objects.iter().find(|object| object.name == home.of) else { continue };
         let (Some(lit), base) = (&home.lit, base.value) else { continue };
         let at = (base.rotation.inverse() * (eye.position - base.position)).as_vec3();
@@ -692,7 +692,7 @@ fn open_eyes(
             if much > dust.much {
                 let place = Transform::from_translation(to_render(base.position, &origin));
                 let rides = place.with_rotation(base.rotation.as_quat()).to_matrix().inverse();
-                *dust = Dust { much, rides };
+                *dust = Dust { much, rides, home: i };
             }
         }
     }
@@ -747,7 +747,8 @@ mod tests {
     /// A ship is made of hulls, whose triangles are stored in another way than those of boxes.
     #[test]
     fn a_ship_has_rooms_of_her_own() {
-        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        // In a text file, Windows' backslashes would mean something else.
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..").replace('\\', "/");
         let text = format!(
             "#![enable(implicit_some)]
             (seed: 1, duration: 9.0, sea: \"{root}/scenarios/seas_strong.sea.ron\", enclosures: [(of: \"ship\", with: [])],

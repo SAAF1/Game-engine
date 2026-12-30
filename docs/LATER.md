@@ -70,6 +70,23 @@ Will touch: `crates/eng-destruction/`, `docs/specs/SPEC-M5`
 
 **Settle with:** the breaking part of Milestone 5. The smallest trial first: one plank, one axe, ten blows. A first design with sizes for oak, to be checked: [round 18](./research/round18/2-breaking.md). Proposed ideas: [breaking](./specs/next-systems/09-breaking.md). Background: [encyclopedia, chapter 7](./AAA_ENGINE_ENCYCLOPEDIA.md#7-destruction-fracture-cloth-ropes--soft-bodies).
 
+## Walls and openings that the simulation knows
+Touches: `crates/eng-sim/src/lib.rs`, `crates/eng-physics/src/lib.rs`, `crates/eng-bevy/src/indoors/mod.rs`, `crates/eng-bevy/src/walls.rs`, `crates/eng-light/src/rooms.rs`, `crates/eng-light/src/lit.rs`
+
+**The wish** (2026-12-29): flooding, fire, sound and people who decide for themselves will need to know where walls are and what is open.
+
+**Keep to this** (agreed with `@saaf1`):
+- **No simulation code reads the rooms in `eng-bevy/src/indoors/mod.rs`.** They come from a task in the background that is timed by the real clock, so a replay would differ ([ADR-010](./decisions/ADR-010-keep-multiplayer-possible.md)). Nothing does it today.
+- **Once walls can break, the simulation owns the record:** the walls, and a list of openings with place, direction, size and height, changed in fixed steps. An opening comes from the hit itself and not from searching a grid: a coarse one can miss a hole of 15 cm.
+- **Each system works out its own rooms from that record.** Those of `eng-light` are made for light and stay so. No shared crate for rooms now. We look at it when the first simulation system needs one.
+
+**Known limits** (2026-12-29, for whoever makes the first hole):
+- `walls.rs` keeps one `Hull` for each model file and never clears its `places`. Someone behind a new hole could stay hidden, on whichever ship of that model was hit. Clearing them isn't enough: a hole in one ship must not count for the others.
+- `Solver::solve` needs the same triangles in the same order. `Home::parts` is built from the scene at the start, and only sails and other cloth join later. A hole that adds triangles needs everything done again.
+- Nobody asks for that by himself: `Home::changed` compares where parts are, not their shape. Whoever cuts a hole has to clear `Home::known`. A part of its own that goes away, like a door, is noticed today and needs no full redo.
+- After any change of a wall, `Rooms::find` asks again only near it what is solid, but works out `widths` and `flood` for the whole grid. That runs in the background, so time it before changing it.
+- Room numbers can change whenever rooms are found again. Don't save them. Smoke, flashes and lamps ask anew for every picture.
+
 ## Water and smoke again, with a much better model
 Touches: `crates/eng-bevy/src/water/`, `crates/eng-bevy/src/smoke/`
 
@@ -99,6 +116,7 @@ Touches: `crates/eng-bevy/src/indoors/`, `crates/eng-bevy/src/smoke/`, `crates/e
 - Smoke in a room gets the room's light, but no beam of sun through a window draws a bright stripe in it.
 - The hollow between the test ship's outer and inner planks isn't closed at the edge of the deck. Nobody can see into it, but the crack test names it at every start.
 - Only the walls of the enclosure nearest to the camera hold smoke. With several ships side by side the others leak.
+- Where two boxes meet at a wall, a lit room behind it can show as a line as thin as a hair. So can the outermost edge of a model at its bow.
 - The light and dust around a lamp that throws no shadows go through walls.
 - Shadows of a lamp have edges that are a bit too sharp close to the flame: a real one is as wide as the flame.
 - The crack test finds holes that light gets out through. It doesn't find walls one can see through from inside, because they only have an outside: a slit at the bow of the test ship was one (closed 2026-12-29). Checking models for that belongs with the model checks in the cooker, before things break.

@@ -1,0 +1,79 @@
+# Top 50 Blueprints — World & Pipeline 500 (`W001–W500`)
+
+> Curated shortlist of the **Top 25 Day-1 Architectural Wins** and **Top 25 Cross-Disciplinary & Experimental Big Swings** across all 10 domains, plus the **Four-Customer Proof Matrix**. Every link points directly to its canonical Fresh-Critic-vetted entry.
+
+---
+
+## Part 1 — Top 25 Day-1 Architectural Wins (High-Certainty Spine)
+
+| # | ID | Domain | Blueprint | Verdict | Evidence |
+|---:|---|---|---|---|---|
+| 1 | [`W001`](./domains/01-large-worlds-terrain-cliffs-origin.md#w001--observer-agnostic-cdlod-quadtree-with-continuous-vertex-morphing--f64-node-origins) | D01 | Observer-Agnostic CDLOD Quadtree with Continuous Vertex Morphing & `f64` Node Origins | `SALVAGE` | `derived/guess` |
+| 2 | [`W008`](./domains/01-large-worlds-terrain-cliffs-origin.md#w008--deterministic-256-m-multi-tile-heightground-mosaic-with-halo-border-sharing) | D01 | Deterministic `256 m` Multi-Tile `HeightGround` Mosaic with Halo Border Sharing | `SALVAGE` | `derived/guess` |
+| 3 | [`W011`](./domains/01-large-worlds-terrain-cliffs-origin.md#w011--save-safe-rebase-invariant-snapshot-normalization) | D01 | Save-Safe Rebase-Invariant Snapshot Normalization (`oxijolt::rebase`) | `SALVAGE` | `derived` |
+| 4 | [`W012`](./domains/01-large-worlds-terrain-cliffs-origin.md#w012--multi-observer-sector-anchor-rebase-policy-adr-010-hysteresis) | D01 | Multi-Observer Sector-Anchor Rebase Policy (`ADR-010` Hysteresis) | `SURVIVE` | `derived` |
+| 5 | [`W026`](./domains/01-large-worlds-terrain-cliffs-origin.md#w026--sparse-hermite-dual-contouring-voxel-chunks-16³-bricks-for-arbitrary-overhangs--caves) | D01 | Sparse Hermite Dual-Contouring Voxel Chunks (`16³` Bricks) for Overhangs & Caves | `SURVIVE` | `derived` |
+| 6 | [`W039`](./domains/01-large-worlds-terrain-cliffs-origin.md#w039--runtime-baked-sparse-virtual-texture-svt-terrain-material-cache-128128-physical-pages) | D01 | Runtime-Baked Sparse Virtual Texture (`SVT`) Terrain Material Cache (`128×128`) | `SALVAGE` | `derived` |
+| 7 | [`W073`](./domains/02-coastlines-shoaling-surf-streaming.md#w073--multi-resolution-nested-ring-paged-sector-grid-256-m--1-km--4-km-with-dwell-cooldown) | D02 | Multi-Resolution Nested Ring-Paged Sector Grid (`256 m / 1 km / 4 km`) with Dwell Cooldown | `SALVAGE` | `derived` |
+| 8 | [`W095`](./domains/02-coastlines-shoaling-surf-streaming.md#w095--event-driven-macro-discrete-event-queue-for-unloaded-sectors-zero-per-tick-polling) | D02 | Event-Driven Macro Discrete-Event Queue for Unloaded Sectors (`0.00 ms` Polling) | `SURVIVE` | `derived` |
+| 9 | [`W101`](./domains/03-living-foliage-forests-grass-ground.md#w101--analytic-quadratic-bezier-opaque-grass-ribbons-zero-discard-tbdr-vertex-pull) | D03 | Analytic Quadratic-Bezier Opaque Grass Ribbons (Zero-Discard TBDR Vertex-Pull) | `SALVAGE` | `derived/guess` |
+| 10 | [`W102`](./domains/03-living-foliage-forests-grass-ground.md#w102--area-conserving-blade-widening--sub-pixel-quad-overdraw-prevention) | D03 | Area-Conserving Blade Widening & Sub-Pixel Quad-Overdraw Prevention | `SALVAGE` | `derived` |
+| 11 | [`W108`](./domains/03-living-foliage-forests-grass-ground.md#w108--sparse-chunk-delta-trample-grid-0-b-untouched-adr-010-saveable) | D03 | Sparse Chunk-Delta Trample Grid (`0 B` Untouched, `ADR-010` Saveable) | `SALVAGE` | `derived` |
+| 12 | [`W134`](./domains/03-living-foliage-forests-grass-ground.md#w134--tight-hull-wind-phase-warped-hemi-octahedral-tree-impostors-with-depth-parallax-self-shadowing) | D03 | Tight-Hull Wind-Phase-Warped Hemi-Octahedral Tree Impostors with Parallax Shadows | `SALVAGE` | `guess` |
+| 13 | [`W151`](./domains/04-procedural-physical-audio-synthesis.md#w151--persistent-continuous-synth-voice-pool-synthvoice-alongside-one-shot-strands) | D04 | Persistent Continuous-Synth Voice Pool (`SynthVoice`) Alongside One-Shot `Strand`s | `SURVIVE` | `derived` |
+| 14 | [`W160`](./domains/04-procedural-physical-audio-synthesis.md#w160--soa-4-wide-simd-complex-phasor-modal-bank-64-modesbody-with-continuous-re-excitation) | D04 | SoA 4-Wide SIMD Complex-Phasor Modal Bank (`64` Modes/Body) | `SALVAGE` | `derived` |
+| 15 | [`W201`](./domains/05-spatial-acoustics-voice-budget-underwater.md#w201--listener-relative-geodesic-shell-emitter-aggregation-300048-voices) | D05 | Listener-Relative Geodesic-Shell Emitter Aggregation (`3,000 → 48` Voices) | `SURVIVE` | `derived` |
+| 16 | [`W246`](./domains/05-spatial-acoustics-voice-budget-underwater.md#w246--eng-bevy-audioplugin-bridge-with-f64-floating-origin-compensation) | D05 | `eng-bevy` `AudioPlugin` Bridge with `f64` Floating-Origin Compensation | `SALVAGE` | `derived` |
+| 17 | [`W251`](./domains/06-asset-pipeline-cooker-lods-compression.md#w251--view-sphere-silhouette-weighted-attribute-qem-decimation) | D06 | View-Sphere Silhouette-Weighted Attribute QEM Decimation | `SALVAGE` | `derived` |
+| 18 | [`W281`](./domains/06-asset-pipeline-cooker-lods-compression.md#w281--per-texture-rate-distortion-astc-block-size-auto-selector-astcenc-44556688) | D06 | Per-Texture Rate-Distortion ASTC Block-Size Auto-Selector (`astcenc` `4×4/5×5/6×6/8×8`) | `SALVAGE` | `derived` |
+| 19 | [`W288`](./domains/06-asset-pipeline-cooker-lods-compression.md#w288--fine-grained-per-stage-content-addressed-merkle-dag-blake3-action-graph--hermetic-tool-fingerprinting) | D06 | Fine-Grained Per-Stage Content-Addressed Merkle DAG (`blake3` Action Graph) | `SALVAGE` | `derived` |
+| 20 | [`W301`](./domains/07-procedural-world-assembly-and-qa.md#w301--content-addressed-ron-world-recipe-dag--deterministic-hierarchical-blake3-seeding) | D07 | Content-Addressed `.ron` World Recipe DAG & Hierarchical `blake3` Seeding | `SURVIVE` | `derived` |
+| 21 | [`W330`](./domains/07-procedural-world-assembly-and-qa.md#w330--pure-rust-ldr-flip-nvidia-2020-perceptual-error-map--spatial-clustered-jnd-gate) | D07 | Pure-Rust LDR-FLIP (`NVIDIA 2020`) Perceptual Error Map & JND Gate | `SURVIVE` | `derived` |
+| 22 | [`W351`](./domains/08-ground-vehicles-tires-suspension-traffic.md#w351--save-safe-raycastforce-driven-m355-ground-vehicle-core) | D08 | Save-Safe Raycast/Force-Driven `M355` Ground-Vehicle Core (Wall #7 Zero-UB) | `SALVAGE` | `derived` |
+| 23 | [`W390`](./domains/08-ground-vehicles-tires-suspension-traffic.md#w390--3-tier-deterministic-vehicle-lod-m355-near--kinematic-idm-mid--lwr-ctm-macro-far) | D08 | 3-Tier Deterministic Vehicle LOD (`M355` Near / Kinematic IDM Mid / LWR-CTM Far) | `SURVIVE` | `derived` |
+| 24 | [`W401`](./domains/09-unified-secondary-vfx-decals-trails.md#w401--forward-clustered-obb-decal-evaluation-via-standalone-frustum-grid-compute-pass) | D09 | Forward+ Clustered OBB Decal Evaluation via Standalone Frustum-Grid Compute Pass | `SALVAGE` | `derived/guess` |
+| 25 | [`W451`](./domains/10-cameras-cinematography-input-feel.md#w451--per-cameraid-camerarigstack-owner-optionplayerid--deterministic-rig-blender) | D10 | Per-`CameraId` `CameraRigStack` (`owner: Option<PlayerId>`) & Deterministic Blender | `SALVAGE` | `derived` |
+
+---
+
+## Part 2 — Top 25 Cross-Disciplinary Breakthroughs & Experimental Big Swings
+
+| # | ID | Domain | Blueprint | Confidence | Donor / Origin |
+|---:|---|---|---|---|---|
+| 26 | [`W003`](./domains/01-large-worlds-terrain-cliffs-origin.md#w003--gpu-concurrent-binary-trees-cbt-longest-edge-bisection-leb-terrain) | D01 | GPU Concurrent Binary Trees (CBT) Longest-Edge Bisection (LEB) Terrain | `Big Swing` | SIGGRAPH / Dupuy 2020 |
+| 27 | [`W029`](./domains/01-large-worlds-terrain-cliffs-origin.md#w029--sparse-8³-quantized-sdf-octree-brick-map-with-marching-tetrahedra-extraction) | D01 | Sparse `8³` Quantized SDF Octree Brick-Map with Marching Tetrahedra | `Big Swing` | Geometry Processing |
+| 28 | [`W032`](./domains/01-large-worlds-terrain-cliffs-origin.md#w032--deterministic-append-only-crater--trench-deformation-stamp-ring-32-m-sub-tile-rebuild) | D01 | Deterministic Append-Only Crater & Trench Deformation Stamp Ring (`32 m`) | `Big Swing` | Geomechanics / Ballistics |
+| 29 | [`W041`](./domains/01-large-worlds-terrain-cliffs-origin.md#w041--visibility-buffer-deferred-terrain--cliff-material-resolve-pass) | D01 | Visibility-Buffer Deferred Terrain & Cliff Material Resolve Pass | `Big Swing` | Hardware TBDR |
+| 30 | [`W051`](./domains/02-coastlines-shoaling-surf-streaming.md#w051--fenton-mckee-explicit-finite-depth-dispersion--greens-law-shoaling-bridge-for-eng-ocean) | D02 | Fenton-McKee Explicit Finite-Depth Dispersion & Green's Law Shoaling Bridge | `Proven / Safe` | Coastal Hydrology |
+| 31 | [`W053`](./domains/02-coastlines-shoaling-surf-streaming.md#w053--gpucpu-hybrid-airy-wavelet-phase-field-advection-evolving-e140-to-sim-coupled-coastal-dispersion) | D02 | GPU/CPU Hybrid Airy-Wavelet Phase-Field Advection (Sim-Coupled Dispersion) | `Big Swing` | Physical Oceanography |
+| 32 | [`W056`](./domains/02-coastlines-shoaling-surf-streaming.md#w056--wave-current-doppler-shifting--caustic-steepening-at-tidal-inlets-and-river-mouths) | D02 | Wave-Current Doppler Shifting & Caustic Steepening at Tidal Inlets | `Big Swing` | Coastal Estuarine Hydrodynamics |
+| 33 | [`W082`](./domains/02-coastlines-shoaling-surf-streaming.md#w082--pre-cooked-jolt-binary-shape-sidecars-zero-runtime-bvh-construction-via-existing-oxijolt-api) | D02 | Pre-Cooked Jolt Binary Shape Sidecars (Zero Runtime BVH via `oxijolt`) | `Big Swing` | Zero-Copy Serialization |
+| 34 | [`W107`](./domains/03-living-foliage-forests-grass-ground.md#w107--compute-software-rasterized-sub-pixel-grass-splats-into-u32-visibility-buffer-35150-m) | D03 | Compute Software-Rasterized Sub-Pixel Grass Splats (`u32` Vis-Buffer, `35–150 m`) | `Big Swing` | Software Rasterization |
+| 35 | [`W150`](./domains/03-living-foliage-forests-grass-ground.md#w150--unified-hierarchical-gpu-foliage-scene-graph-grass--brush--trees--impostors-in--8-indirect-calls) | D03 | Unified Hierarchical GPU Foliage Scene-Graph (`<= 8` Indirect Calls) | `Big Swing` | GPU-Driven Rendering |
+| 36 | [`W170`](./domains/04-procedural-physical-audio-synthesis.md#w170--compact-2d-finite-difference-time-domain-fdtd-membrane--drumhead-kernel-1616) | D04 | Compact 2D Bilbao FDTD Membrane & Drumhead Kernel (`16×16`) | `Big Swing` | Musical Acoustics / FDTD |
+| 37 | [`W172`](./domains/04-procedural-physical-audio-synthesis.md#w172--dynamic-lugre-bristle-stick-slip-friction-synthesizer-hinges-brakes-rigging-dragging) | D04 | Dynamic Closed-Loop LuGre Bristle Stick-Slip Friction Synthesizer | `Strong Bet` | Tribology / Contact Mechanics |
+| 38 | [`W181`](./domains/04-procedural-physical-audio-synthesis.md#w181--aeolian-vortex-shedding-cylinder-tone-synthesizer-rigging-cables-struts-antennas-arrows) | D04 | Aeolian Vortex-Shedding Cylinder-Tone Synthesizer (Rigging/Cables/Struts) | `Proven / Safe` | Aeroacoustics (Strouhal) |
+| 39 | [`W200`](./domains/04-procedural-physical-audio-synthesis.md#w200--real-time-frequency-domain-overlap-add-ola-modal-bank-for-ultra-high-density-impacts-256-modes) | D04 | Real-Time Frequency-Domain Overlap-Add (OLA) Modal Bank (`256+` Modes) | `Big Swing` | Spectral Audio DSP |
+| 40 | [`W203`](./domains/05-spatial-acoustics-voice-budget-underwater.md#w203--stochastic-importance-sampled-voice-reservoir-restir-audio) | D05 | Stochastic Importance-Sampled Voice Reservoir (`ReSTIR-Audio`) | `Big Swing` | Resampled Importance Sampling |
+| 41 | [`W241`](./domains/05-spatial-acoustics-voice-budget-underwater.md#w241--underwater-binaural-localization-collapse-023-itd--bone-conduction-narrowing) | D05 | Underwater Binaural Localization Collapse (`0.23×` ITD & Bone Conduction) | `Proven / Safe` | Sonar / Bioacoustics |
+| 42 | [`W266`](./domains/06-asset-pipeline-cooker-lods-compression.md#w266--stress-aligned-laguerrevoronoi-pre-fracture-slicer-with-material-anisotropy) | D06 | Stress-Aligned Laguerre/Voronoi Pre-Fracture Slicer with Anisotropy | `Proven / Safe` | Structural FEA / Materials |
+| 43 | [`W274`](./domains/06-asset-pipeline-cooker-lods-compression.md#w274--robotics-friction-cone--force-closure-climb-hold--handhold-extractor) | D06 | Robotics Friction-Cone & Force-Closure Climb-Hold Extractor | `Proven / Safe` | Robotics Grasp Planning |
+| 44 | [`W318`](./domains/07-procedural-world-assembly-and-qa.md#w318--mixed-integer--sat-floorplan--room-adjacency-graph-solver) | D07 | Mixed-Integer / SAT Floorplan & Room-Adjacency Graph Solver | `Big Swing` | Formal Methods / Architecture |
+| 45 | [`W332`](./domains/07-procedural-world-assembly-and-qa.md#w332--analytical-oriented-gabor--steerable-pyramid-patch-embedding-feature-distance) | D07 | Analytical Oriented Gabor / Steerable-Pyramid Feature Distance | `Big Swing` | Vision Science / Psychophysics |
+| 46 | [`W366`](./domains/08-ground-vehicles-tires-suspension-traffic.md#w366--local-persistent-mudsnow-rut-depth-ring-buffer-feeding-back-to-trailing-axles) | D08 | Local Persistent Mud/Snow Rut-Depth Ring Buffer Feeding Back to Trailing Axles | `Big Swing` | Bekker-Wong Terramechanics |
+| 47 | [`W385`](./domains/08-ground-vehicles-tires-suspension-traffic.md#w385--elasto-plastic-xpbd-space-frame-beam-crumple-sub-solver-for-hero-vehicles) | D08 | Elasto-Plastic XPBD Space-Frame Beam Crumple Sub-Solver | `Big Swing` | Crashworthiness Engineering |
+| 48 | [`W449`](./domains/09-unified-secondary-vfx-decals-trails.md#w449--persistent-world-scar-sidecar-tiles-streamed-alongside-heightground) | D09 | Persistent World-Scar Sidecar Tiles Streamed Alongside `HeightGround` | `Big Swing` | GIS / Sparse Delta Storage |
+| 49 | [`W450`](./domains/09-unified-secondary-vfx-decals-trails.md#w450--friedlander-blast-overpressure-shock-front-dust--snow-re-suspension-wave) | D09 | Friedlander Blast-Overpressure Shock-Front Dust & Snow Re-Suspension Wave | `Big Swing` | Aeolian / Blast Physics |
+| 50 | [`W467`](./domains/10-cameras-cinematography-input-feel.md#w467--complementary-filter-horizon-lock-ahrs-mahonymadgwick-roll-pitch-decoupling) | D10 | Complementary-Filter Horizon Lock (`AHRS` Mahony/Madgwick Roll-Pitch Decoupling) | `Proven / Safe` | Vestibular Physiology / Robotics |
+
+---
+
+## Part 3 — Four-Customer Proof Matrix (`ENGINE-PLAN.md`)
+
+| System Pillar | Siege (Land/Armies/Forts) | Flight (Fast Aerial `50 km`) | Road (Vehicles/Towns/Highways) | Sailing (Islands/Coasts/Ships) |
+|---|---|---|---|---|
+| **Terrain & Streaming (`W001–W100`)** | Hills, ditches, tunnels, craters (`W008`, `W026`, `W032`) | `150 m/s` `50 km` CDLOD + binary sidecars (`W001`, `W082`, `W087`) | Clothoid highways, cuttings, bridges (`W039`, `W073`) | Archipelagos, sea-caves, shoaling beaches (`W026`, `W051`, `W062`) |
+| **Foliage & Ground (`W101–W150`)** | Ambush grass, army trample, burning woods (`W101`, `W108`, `W124`) | Tree-line flyover impostors & downwash (`W134`, `W150`) | Roadside verges, hedgerows, mud ruts (`W108`, `W101`) | Coastal pines, reeds, underwater kelp (`W101`, `W134`) |
+| **Procedural & Spatial Audio (`W151–W250`)** | 3,000-troop geodesic mix, wood/stone breaks (`W160`, `W201`) | `120 m/s` Doppler, Aeolian struts, SH-HRTF (`W181`, `W211`, `W222`) | Tire/brake LuGre stick-slip, engine synths (`W151`, `W172`) | Hull creak, rigging howl, underwater ITD collapse (`W172`, `W181`, `W241`) |
+| **Cooker, ProcGen & QA (`W251–W350`)** | Pre-fractured forts, climb holds, `.ron` castles (`W266`, `W274`, `W301`) | Auto QEM LODs, `astcenc` VRAM fit (`W251`, `W281`) | `.ron` towns, CGA facades, PR #154 interiors (`W301`, `W316`) | Port harbors, ship `HullFloat` + FLIP QA (`W273`, `W330`, `W339`) |
+| **Vehicles, VFX & Cameras (`W351–W500`)** | Carts/siege wagons, dust clouds, wall-breach anti-clip (`W351`, `W413`, `W461`) | Oleo landing gear, rotor dust, high-G camera (`W381`, `W413`, `W451`) | 500-car IDM/LWR traffic, MF-5.2 tires, skidmarks (`W357`, `W390`, `W432`) | Gun carriages, carrier deck grounding, AHRS horizon lock (`W354`, `W467`) |
