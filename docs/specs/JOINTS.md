@@ -264,6 +264,7 @@ Land first, then sea. Each is a pull request of its own.
 - It also says in which direction the joint pushed its second thing, for the fact that says a joint broke.
 - `bend` counts what a hinge's limits hold, but not its grip or drive. A door thrown against its limit can so tear off.
 - Jolt doesn't solve a joint in a round that begins with both its things asleep, and still shows the old pull. Such a round isn't counted.
+- While everything sleeps, joints with a strength cost a step nothing. As soon as one thing anywhere is awake, each of them costs about 0.0001 ms, asleep or not: whatever sleeps could be woken in the middle of the step, and its joints must count from there. Joints without strength never cost that.
 - This part of the patch has about 230 lines with comments instead of the 180 or so expected.
 
 **Part 3:**

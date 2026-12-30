@@ -118,6 +118,10 @@ fn many_joints_stay_cheap() {
         assert!(bodies(&world).iter().skip(1).all(|id| asleep(&world, *id)));
         let step = best(20, 0.2, || millis(|| world.step().unwrap()));
         costs.push((format!("a step with {what}"), step, 0.2));
+        // While a stone falls far away, each could wake in the middle of the step.
+        world.add_body(&loose(cuboid(0.4, 0.4, 0.4), at(-300.0, 1000.0, 0.0), 20.0)).unwrap();
+        let step = best(20, 0.5, || millis(|| world.step().unwrap()));
+        costs.push((format!("a step with {what} and one thing awake"), step, 0.5));
     }
     let turns = JointKind::Hinge { limits: None, grip: 1.0, drive: Drive::Speed(2.0), effort: 50.0 };
     let mut world = World::new();

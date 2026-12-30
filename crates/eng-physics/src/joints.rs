@@ -32,6 +32,8 @@ const PLACE_GIVES: f64 = 0.005;
 #[derive(Default)]
 pub struct Joints {
     list: BTreeMap<JointId, Joint>,
+    /// Those with a strength.
+    strong: BTreeSet<JointId>,
     /// Those of each body that has any.
     of: BTreeMap<BodyId, BTreeSet<JointId>>,
     /// Bodies whose group has to be made again before the next step.
@@ -307,11 +309,15 @@ impl World {
             self.joints.apart += 1;
             self.joints.stale.extend(joint.desc.bodies());
         }
+        if joint.desc.strength.is_some() {
+            self.joints.strong.insert(id);
+        }
         self.joints.list.insert(id, joint);
     }
 
     fn unlist_joint(&mut self, id: JointId) -> Option<Joint> {
         let joint = self.joints.list.remove(&id)?;
+        self.joints.strong.remove(&id);
         for body in joint.desc.bodies() {
             if let Some(ids) = self.joints.of.get_mut(&body) {
                 ids.remove(&id);
@@ -500,11 +506,14 @@ impl World {
 
     /// Lets Jolt take its step, and takes note of how hard the joints with a strength held.
     pub(crate) fn step_jolt(&mut self) -> Result<StepReport, PhysicsError> {
-        let mut strong: Vec<_> = self.joints.list.values_mut().filter(|joint| joint.desc.strength.is_some()).collect();
-        let ids: Vec<_> = strong.iter().map(|joint| joint.jolt).collect();
+        // Where all sleep, nobody can wake. Otherwise anybody can in the middle of the step, so all are looked at.
+        let still = self.known.awake.is_empty() && self.characters.is_empty();
+        let strong: Vec<_> = self.joints.strong.iter().filter(|_| !still).copied().collect();
+        let ids: Vec<_> = strong.iter().map(|id| self.joints.list[id].jolt).collect();
         let (report, held) = self.jolt.step_adding_up(DT as f32, COLLISION_STEPS, &ids).map_err(invalid)?;
-        for (joint, held) in strong.iter_mut().zip(held) {
+        for (id, held) in strong.iter().zip(held) {
             if let Some(HeldImpulse { position, rotation, on_second }) = held {
+                let joint = self.joints.list.get_mut(id).expect("it was there just now");
                 let mean = |impulse: f32| f64::from(impulse) * KG_PER_UNIT / DT;
                 joint.held =
                     Held { pull: mean(position), bend: mean(rotation), on_second: DVec3::from(on_second.map(mean)) };

@@ -35,7 +35,7 @@ pub struct World {
     pub(crate) bodies: BTreeMap<BodyId, Body>,
     /// Those that carry others: ships, and whatever is moved.
     pub(crate) carriers: BTreeSet<BodyId>,
-    known: Known,
+    pub(crate) known: Known,
     pub(crate) characters: BTreeMap<CharacterId, Character>,
     /// A box around everyone who rests, and around where something new matters to them. `None` if nobody has looked.
     resting: Option<(DVec3, DVec3)>,
@@ -53,10 +53,10 @@ pub struct World {
 
 /// What was found out about each body, so that nobody has to ask again about those that lie still.
 #[derive(Default)]
-struct Known {
+pub(crate) struct Known {
     before: Before,
     /// Who was awake before the last step.
-    awake: Vec<BodyId>,
+    pub(crate) awake: Vec<BodyId>,
     /// Who was added, or moved by hand, since.
     touched: BTreeSet<BodyId>,
 }
