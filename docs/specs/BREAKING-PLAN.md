@@ -93,9 +93,13 @@ Two builders at most, and a reviewer who built neither. More would wait for the 
 - **Stuck** means two honest tries at the same fault. Then write down what was tried, leave it out or behind a switch, and go on with the next step that doesn't need it.
 
 ## The round of speed
-One round, one Mac test, then on with the steps, whatever it gives. Ideas from [the sorted 500](../research/efficiency-500-sorted.md).
-- **Build, as the picture stays the same:** E031, E007, E072, E070, E261, E066, E455.
-- **Try behind a switch, as these may be large:** E068 (lantern light is remembered), E103 (a leaner sea), E259 (leaner surface code for each kind of thing). Keep what the Mac shows to be faster with the same picture.
+Then on with the steps, whatever it gives. The base is Gemini's stack for below deck ([second round](https://github.com/SAAF1/Game-engine/blob/docs/efficiency-500/docs/research/efficiency-500-round2.md), part 1A) and [for four ships](https://github.com/SAAF1/Game-engine/blob/docs/efficiency-500/docs/research/efficiency-500/TOP-50-BIG-SWINGS.md) (Roadmap A). **Read an idea's full entry before building it**, not only its line in [the sorted list](../research/efficiency-500-sorted.md).
+
+- **Build, as the picture should stay the same:** E031, E007, E072, E070, E261, E066, E455.
+- **Try, each behind a switch of its own:** fewer dots with sharp ropes (E378, stays off until `@saaf1` has seen it), room light worked out in a smaller picture, shadows of lanterns remembered (E068) against a simple ship that only casts shadows, a leaner sea (E103), leaner surface code (E259), corner shading at half size (E054), less work in the step before the picture (E353 with E354).
+- **After that:** Apple's own enlarging (E355), then sharpness that adjusts itself (E352).
+
+**What to expect below deck.** Mac job 106 measured 26.0 ms on the graphics card. What is left of Gemini's stack adds up to 9.4 to 13.2 ms, all guessed or worked out, none measured. All of it would give 13 to 17 ms, half of it about 20.
 
 ## Known in the way
 - **10,000 tonnes** is the most one body can weigh (`KG_PER_UNIT` in `eng-physics/src/units.rs`). Enough for a first-rate ship of 3,500, not for a steel liner.
