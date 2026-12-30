@@ -14,7 +14,7 @@ Fire is heat that eats thickness. Breaking knows how much of a beam is left and 
 5. **Thick wood goes out alone.** Kindling, cloth, or timbers facing each other burn on.
 6. **Char carries nothing,** nor do the 7 mm behind it. Fire tells Breaking: "so much off this side of this stretch".
 7. **Water** must boil away first. What is under water goes out.
-8. **Facts out:** caught, went out, flames here. Exploding cargo is the game's business.
+8. **Facts out:** caught, went out, flames here. What bursts from it is for [Explosions](./EXPLOSIONS.md) or a game's rules to say.
 
 ## Real fires are slow
 

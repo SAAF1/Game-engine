@@ -78,6 +78,7 @@ No silent repairs. Each message names piece and place. **For every check a small
 | Stuck in each other | They share over a tenth of the smaller one, unless marked as let in |
 | Already too weak | Past half of its strength untouched. **Reckoned by the engine's own code,** never by a copy in the cooker: a small command that the cooker calls, as `tools/cooker/load-check` does today |
 | Wrong size or weight | A cart of 40 t. The file may say what to expect |
+| Fewer or more pieces than expected | The file says how many of each group, such as 16 to 20 ribs. In a trial 81 of 129 beams vanished and every other check passed |
 | Solid isn't where the picture is | Over 2 cm apart, 10 cm for a hull's side |
 | Costs too much | Above its file's limits on pieces, triangles, bytes, draws |
 
@@ -85,7 +86,7 @@ Then it makes **one picture sheet:** whole, pulled apart, by material, what hang
 
 ## 4. Kept apart, drawn as fast
 - **The picture stays melted** by surface and region. Untouched, the number of draws doesn't change.
-- **Each corner already carries a random number for its plank,** for its shade. We make it from the piece's number, shuffled so that it can be turned back: (number + ½) ÷ 65,536. Only with a power of two does every number come back. Dividing by the number of pieces got 176 of 3,000 wrong. A model with more pieces is refused. **No extra byte, no change to the shader.**
+- **Each corner already carries a random number for its plank,** for its shade. We make it from the piece's number, shuffled so that it can be turned back: (number + ½) ÷ 65,536. Only with a power of two does every number come back. Dividing by the number of pieces got 176 of 3,000 wrong. A model with more pieces is refused. **No extra byte.** The shade itself comes from a small table, piece by piece, so that stones of one load can share a color ([Coats](./COATS.md#no-two-pieces-alike)). A shade straight from the number would give every stone its own, the look of dice.
 - **When a piece breaks,** its region gets a copy without that piece. The largest today is about 0.9 MB.
 - **What nobody can see isn't drawn:** ribs between two skins, undersides of planks (17,000 triangles, left out today). They are drawn only where there is a hole.
 - **The plain shell goes.** Each plank gets a dark strip behind it that reaches under its neighbour. Seams stay shut, and a hole is a hole.
@@ -108,7 +109,7 @@ Letters are the parts of Breaking. **Steps 1 to 7 need neither the Mac nor `@saa
 | **1. The list, and a wall** of about 200 stones (b) | Cooked twice, same bytes. Stands still for a minute in the engine | Joints staggered from row to row? No stone in the air or in another? Same gap all over? |
 | **2. Fastenings and checks** (b, e) | Each broken model is refused for its own reason. Fastenings equal a list written down first. "Too weak" joins when part e has its sum | Do the messages lead to the fault? |
 | **3. The picture** (c, d) | From pieces and melted: same picture, draws and triangles. Every corner gives back its piece. One stone taken out: all levels show the hole, its edge within one pixel when they change, only its region copied | Hole clean at 10, 80 and 300 m? |
-| **4. A cart and a gate,** about 60 and 20 pieces (d) | Wheels and hinges are joints. A board comes off, the wheels stay. Saved half-way, same end | Axles under the beams, wheels outside, hinges on one upright edge, gate swings 100 degrees? |
+| **4. A cart and a gate,** about 20 pieces each (d). A wheel is one piece, its spokes are only drawn | Wheels and hinges are joints. A board comes off, the wheels stay. Saved half-way, same end | Axles under the beams, wheels outside, hinges on one upright edge, gate swings 100 degrees? |
 | **5. A shed** with door, window and roof (e) | **Only text, no new cooker code.** Untouched it stands. With one corner gone, what lost its hold is on the ground, nothing floats | Falls for a reason one can see? |
 | **6. A post held by ropes,** on land (f). Then the ship's mast, **only text, no new cooker code** | The mast beside the old one: outline within a pixel, ropes end at the same points | Same mast? |
 | **7. An open boat,** 100 to 200 pieces, first ribs and bent planks (g) | Refused with a rib missing. Floats within 2 cm of the sum. No light through seams. A crate lies still for ten minutes, a person walks end to end | Pointed bow, planks that run its length and meet at the stem, ribs at even gaps? |

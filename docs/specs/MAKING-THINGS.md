@@ -89,12 +89,12 @@ Then an agent that didn't build it looks at a picture beside real photos.
 ## 8. Natural variation, and what lies on top
 Own plan: [Coats](./COATS.md). In short: paint and plaster are one kind of layer with another thickness, never pieces. Variation comes in groups and from causes, set by two dials, craft and age.
 
-**Hidden insides** (rubble in a wall, steel in concrete, sticks in clay) are one line in the text. They are made only inside a hole, when it opens. Not tried.
+**Hidden insides:** rubble in a wall is a few coarse blocks, cooked with it and [not drawn until a hole opens](./MODELS.md#4-kept-apart-drawn-as-fast). Steel in concrete and sticks in clay wait for a game that shows them.
 
 ## 9. Filling a place
 A list with counts, 7 of these and 8 of those. Use the shelf, screen what is missing, change copies by their knobs. The list has a budget for triangles before anything is made. Most of it doesn't break.
 
-**Untouched houses are shells.** Their recipe stays attached, and only the stretch that is hit is made of pieces. So every house in a street can break, and the street costs almost nothing. Not tried.
+**Houses are cooked beforehand, pieces and all.** At rest they cost the physics almost nothing, and plaster hides most of their stones from drawing. If a long street still costs too much, a house starts as a plain shell and is [swapped for the one of pieces](./COME-AND-GO.md) when it is first hit. The running game never makes pieces from a recipe.
 
 ## 10. Research, only for what passed the screen
 A strong model names the sources, the cheapest reads them, blanks are guessed. Trials on 2026-12-30: the cheapest reads clear text well and names its gaps, but is poor at finding sources and at damaged tables, and once said that a book had no size tables when it has. For things that break fully, look for the handbook of the people who made such things. For the rest, photos are enough.

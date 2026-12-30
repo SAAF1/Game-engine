@@ -5,6 +5,8 @@
 - **Sources:** most sites were blocked here. Facts with a link come from search summaries, not from the pages themselves. Open the page before using a number.
 
 ## The idea
+**When this is used:** [Making things](./MAKING-THINGS.md) settled the scope later the same day and goes first where the two differ. Most curved things are taken whole or roughly cut. The mould is for the few that must break fully.
+
 A finished model is nearly always a painted skin with nothing behind it. Cutting it up gives shards of skin.
 
 1. **The mould:** read the shape, then build real parts to it.
@@ -17,7 +19,7 @@ A finished model is nearly always a painted skin with nothing behind it. Cutting
 | **A skin on a frame** | Frames: how far apart, how thick. Skin: strips or plates, how wide, long and thick, how joints are staggered. Material, fastening | Wooden boat, steel ship, timber house, shed, plane's body |
 | **Stacked** | Size of stone or brick, bond, mortar | Walls, towers, chimneys |
 
-A rowing boat and a big ship differ in numbers. A steel ship differs in numbers and material: plates instead of planks. (That steel then dents and tears instead of splintering is a later part of Breaking.) If a new thing needs changed code, that is written down as a gap in one of the two ways.
+A rowing boat and a big ship differ in numbers. A steel ship differs in numbers and material: plates instead of planks. (That steel then dents and tears instead of splintering is a later part of Breaking.) If a new thing needs changed code, that is written down as a gap in one of the two ways. [A trial](../research/making-things/trial/REPORT.md) showed that numbers alone don't make a wooden boat a steel one: spacing and joints change too, so it is another text.
 
 The inside isn't in the model, so **we invent it by building rules**. Believable, not that ship's true inside.
 
@@ -31,7 +33,7 @@ The inside isn't in the model, so **we invent it by building rules**. Believable
 | Ribs | About 2 feet apart, 3 inch bottom planks on [a lake steamer of 1859](https://images.maritimehistoryofthegreatlakes.ca/details.asp?ID=29514). Warships were far denser | Spacing easy, bow and stern hard |
 | Brick | [Overlap half a brick, or a quarter in English and Flemish bond](https://www.designingbuildings.co.uk/wiki/Brick_bonding) | Exact |
 
-**Real plans come before guesses** (`@saaf1`, 2026-12-30). Shipbuilders printed their timber sizes in tables, class by class. [About 60 of them, with source and how sure](../research/victory-timbers.md): ribs, planks, beams, decks, ports and masts of a 98-gun ship, the nearest class to HMS Victory that is printed, and of a 38-gun frigate. Steps D and E take their numbers there. Rows marked C are guesses or damaged text.
+**Real plans come before guesses** (`@saaf1`, 2026-12-30), for things that break fully. For the rest photos and a good guess are enough. Shipbuilders printed their timber sizes in tables, class by class. [About 60 of them, with source and how sure](../research/victory-timbers.md): ribs, planks, beams, decks, ports and masts of a 98-gun ship, the nearest class to HMS Victory that is printed, and of a 38-gun frigate. Steps D and E take their numbers there. Rows marked C are guesses or damaged text.
 
 **Not found yet:** a printed list for Victory herself, sizes for timber houses and barrels. The museum's scans are Crown copyright: numbers only, no pictures.
 
@@ -68,7 +70,7 @@ Input: a loose heap of triangles.
   "skin": { "of": "oak", "wide": 0.25, "thick": 0.08, "long": 7.3, "joints": [1.52, 1.22, "3 between"] } }
 ```
 
-4. **Carry the look over.** Each outside point takes the paint of the nearest old point. Fresh faces get plain wood. Carving, figurehead and windows stay whole, as `trim` on the nearest piece.
+4. **Carry the look over.** Each outside point learns from the nearest old point **which zone** it is in, such as hull black or deck. The old pictures are thrown away, and each zone gets our own surface and [coats](./COATS.md). Only a real picture stays: a sign, a ship's name. Fresh faces get plain wood. Carving, figurehead and windows stay whole, as `trim` on the nearest piece.
 5. **Check,** then the normal cooker.
 
 **From the model:** outside, openings, floors, masts, paint. **From the text:** ribs, beams, thickness, lengths, joints, fastenings.
@@ -101,7 +103,7 @@ Limits are first guesses from the trial.
 | **A. Rough cut** | After 3 | A rock breaks in the engine |
 | **B. Open boat** | After 7 | Melt that boat into a skin and read it back: **we know the right answer** |
 | **C. House** | After 5 | Same trick with the shed |
-| **D. The same code, another thing** | After B and C | A small steel tug, then a plane's body: **only a new text, no changed code.** Made and melted by us, so the right answer is known. Every check above passes |
+| **D. The same code, another thing** | Spare time | A small steel tug, then a plane's body: **only a new text, no changed code.** Made and melted by us, so the right answer is known. Every check above passes |
 | **E. A big one** | Spare time | Our ship, thousands of pieces. It **is** step 8 of [Models](./MODELS.md#the-steps) |
 | **F. HMS Victory** | A wish for later, not what this is built for | Pieces sized from the real tables. `@saaf1` says she still looks like herself. The game's own model is private, so that part happens in the game's repo |
 
