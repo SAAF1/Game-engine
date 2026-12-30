@@ -1,6 +1,6 @@
 # Making things: from a wish to a finished thing
 
-- **Status:** Draft, being talked through with `@saaf1`.
+- **Status:** Scope settled with `@saaf1` on 2026-12-30: we build the few things a game breaks, simplify the rest, and don't try to make everything.
 - **A way of working** for an agent, on top of [Models made of pieces](./MODELS.md) and [From a finished model](./FROM-A-MODEL.md). What needs code has its own plan, such as [Coats](./COATS.md).
 - **Reviewed by Gemini** on 2026-12-30 ([its review](https://github.com/SAAF1/Game-engine/tree/docs/making-things-review/docs/research/making-things/review)). What we took over is worked in here.
 - **We don't promise to make anything one can name.** We make what a game needs, one thing at a time, and keep what comes out of it.
