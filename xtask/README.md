@@ -3,7 +3,7 @@
 
 | Command | Does |
 |---|---|
-| `check` | Format, dependency rules, no game words in the engine's public names, lint and tests for everything without Bevy. `--all` adds Bevy. CI shares the work with `--part 1/3` and checks with `--joined` that every test ran once |
+| `check` | Format, dependency rules, no game words in the engine's public names, lint and tests for everything without Bevy. `--all` adds Bevy. CI shares the work with parts such as `--part 1/5` and checks with `--joined` that every test ran once |
 | `shot <scenario> [--fake] [--large]` | Pictures in `out/shot` |
 | `view <scenario> [--fake]` | The same in a window, with a free camera |
 | `external` | Builds and runs `tools/external-project`, which gets the last commit through git |

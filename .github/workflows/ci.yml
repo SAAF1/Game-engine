@@ -43,15 +43,16 @@ jobs:
 
   # Everything below starts together with the fast check, to save time. Merging needs every job.
   #
-  # Drawing water without a graphics card is slow, so three machines share the tests. The first also does the rest.
+  # Drawing water without a graphics card is slow, so five machines share the tests. The first also does the rest.
+  # A pull request has 12 jobs in all. GitHub runs about 20 at once for us.
   linux:
-    name: Everything (ubuntu-24.04, part ${{ matrix.part }} of 3)
+    name: Everything (ubuntu-24.04, part ${{ matrix.part }} of 5)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v5
       - run: tools/setup-vm.sh
@@ -60,31 +61,35 @@ jobs:
         with:
           shared-key: everything
           save-if: ${{ matrix.part == 1 }}
-      - run: cargo xtask check --all --part ${{ matrix.part }}/3
+      - run: cargo xtask check --all --part ${{ matrix.part }}/5
       - uses: actions/upload-artifact@v4
         with:
-          name: tests-part-${{ matrix.part }}
+          name: tests-Linux-part-${{ matrix.part }}
           path: out/parts/*.json
           if-no-files-found: error
 
+  pictures:
+    name: Pictures, shaders and a separate project
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - run: tools/setup-vm.sh
+      # Its own cache: it also builds Bevy as a game would and without the tools for agents.
+      - uses: Swatinem/rust-cache@v2
       - name: Render the fake scene and collect our shaders
-        if: matrix.part == 1
         run: cargo xtask shaders
       - name: Use the engine from a separate project, through git
-        if: matrix.part == 1
         run: cargo xtask external
       # Every other check here builds it with the tools for agents.
       - name: Check the program people download
-        if: matrix.part == 1
         run: cargo check --locked --release -p eng-bevy --bin eng-view
-      - if: matrix.part == 1
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: shaders
           path: out/shaders/*.wgsl
           if-no-files-found: error
-      - if: matrix.part == 1
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: pictures-Linux
           path: out/shot
@@ -118,7 +123,9 @@ jobs:
 
   every-test:
     name: No test was left out
-    needs: linux
+    needs: [linux, windows]
+    # Without this a failed part would skip the proof instead of failing it.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -129,45 +136,77 @@ jobs:
         with:
           shared-key: simulation
           save-if: false
+      # Each system has its own list of tests, so each is compared by itself.
       - uses: actions/download-artifact@v4
         with:
-          pattern: tests-part-*
-          path: out/parts
+          pattern: tests-Linux-part-*
+          path: out/parts/Linux
           merge-multiple: true
-      - run: cargo xtask check --joined out/parts | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tests-Windows-part-*
+          path: out/parts/Windows
+          merge-multiple: true
+      - name: Every test ran once on Linux
+        if: ${{ !cancelled() }}
         shell: bash
+        run: |
+          echo "**Linux**" >> "$GITHUB_STEP_SUMMARY"
+          cargo xtask check --joined out/parts/Linux | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Every test ran once on Windows
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          echo "**Windows**" >> "$GITHUB_STEP_SUMMARY"
+          cargo xtask check --joined out/parts/Windows | tee -a "$GITHUB_STEP_SUMMARY"
 
-  everything:
-    name: Everything (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+  windows:
+    name: Everything (windows-2025, part ${{ matrix.part }} of 2)
+    runs-on: windows-2025
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'push' && '["macos-15", "windows-2025"]' || '["windows-2025"]') }}
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v5
       # The ready-made Jolt for Windows is slow: `vendor/README.md`. The star marks this machine's Visual Studio.
-      - if: runner.os == 'Windows'
-        shell: bash
+      - shell: bash
         run: |
           generator=$(cmake --help | sed -n 's/^[*] \(.*[^ ]\) *= .*/\1/p')
           test -n "$generator"
           echo "JOLTC_PREBUILT=off" >> "$GITHUB_ENV"
           echo "CMAKE_GENERATOR=$generator" | tee -a "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: everything
+          save-if: ${{ matrix.part == 1 }}
+      - run: cargo xtask check --all --part ${{ matrix.part }}/2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tests-Windows-part-${{ matrix.part }}
+          path: out/parts/*.json
+          if-no-files-found: error
+
+  # `mac-shot.yml` reads this job's cache by its name.
+  everything:
+    name: Everything (macos-15)
+    if: github.event_name == 'push'
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
       - run: cargo xtask check --all
 
       # The answer goes in ADR-004. A Mac runner without a usable GPU isn't a failure.
       - name: Does this Mac runner have a usable GPU?
-        if: runner.os == 'macOS'
         shell: bash
         run: |
           if cargo xtask shot scenarios/fake.scenario.ron --fake --out out/shot 2>&1 | tee probe.txt
           then result="rendered"; else result="did not render"; fi
           echo "Mac runner: $result. $(grep -m1 '^adapter:' probe.txt || echo 'no adapter found')" | tee -a "$GITHUB_STEP_SUMMARY"
-      - if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: pictures-macOS
           path: out/shot
@@ -176,10 +215,8 @@ jobs:
       # What people download. Unsigned: the README.txt inside says how to open it.
       # Only on `main`: it takes long, there are few Macs, and no pull request depends on it.
       - name: Build the Mac player package
-        if: runner.os == 'macOS' && github.event_name == 'push'
         run: cargo xtask package
-      - if: runner.os == 'macOS' && github.event_name == 'push'
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: player-macOS
           path: out/package/*.tar.gz
@@ -187,8 +224,8 @@ jobs:
 
   native-shaders:
     name: Native shader compiler (${{ matrix.os }})
-    # Compiles the shaders that the first Linux part collects.
-    needs: linux
+    # Compiles the shaders that `pictures` collects.
+    needs: pictures
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
