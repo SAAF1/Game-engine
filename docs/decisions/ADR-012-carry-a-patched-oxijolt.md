@@ -1,6 +1,6 @@
 # ADR-012: Carry a patched copy of `oxijolt`
 
-- **Status:** Accepted by `@saaf1` on 2026-12-25. Asked "Do you approve all three: the physics library fix, our own sound mixer, and the one-pixel rule for distant water?", they answered "approved all three". Told afterwards what the cure for rocking really costs, they answered "Will I feel the performance dip otherwise do it". A third change, [for joints](#what-joints-need), approved by `@saaf1` on 2026-12-30
+- **Status:** Accepted by `@saaf1` on 2026-12-25. Asked "Do you approve all three: the physics library fix, our own sound mixer, and the one-pixel rule for distant water?", they answered "approved all three". Told afterwards what the cure for rocking really costs, they answered "Will I feel the performance dip otherwise do it". A third change, [for joints](#what-joints-need), approved by `@saaf1` on 2026-12-30, except for one more piece, `check_shape_without_constraints`, which waits for `@saaf1`'s yes
 - **Date:** 2026-12-25
 - **Deciders:** `@saaf1`
 
@@ -68,7 +68,7 @@ Designed in [JOINTS.md](../specs/JOINTS.md#9-the-change-to-oxijolt). None of it 
 |---|---|
 | Jolt's own list of joints, in its order | Saves can't be exact: Jolt's results depend on that order, and it isn't the order in which they were made |
 | Setting a body's group without waking its surroundings | One door taken off a wall wakes all 300 on it |
-| Asking whether a new shape fits before the joints are taken off | A refused cut would already have changed something. *Added while building, about 25 lines, not in the approved design* |
+| Asking whether a new shape fits before the joints are taken off | A refused cut would already have changed something. *Added while building, about 25 lines, not in the approved design: waits for `@saaf1`'s yes* |
 | Adding up how hard a joint is pulled in all four rounds of a step | Jolt only knows the last. A rope that stopped 500 kg showed 4,905 N instead of 137,000 N |
 
 **The price of the last one:** a step that adds up holds a lock, so making or dropping a world waits for it, in every thread. It must never happen inside a function that such a step calls, or both wait for ever. `eng-physics` has none that does.

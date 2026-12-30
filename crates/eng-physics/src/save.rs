@@ -17,8 +17,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Raise this whenever the meaning of anything in [`Saved`] changes.
 const VERSION: u32 = 3;
-/// Differs only in that it knew no joints.
-const BEFORE_JOINTS: u32 = 2;
+/// The same without joints. A world that has none is still written like this, so its file is the same as ever.
+const WITHOUT_JOINTS: u32 = 2;
 const NAME: &str = "eng-physics save";
 /// No world gives out so many ids.
 const MOST_IDS: u64 = 1 << 60;
@@ -48,7 +48,7 @@ struct Saved {
     targets: BTreeMap<BodyId, (Pose, bool)>,
     ladders: Vec<(LadderId, BodyId, LadderDesc)>,
     /// In the order in which Jolt has them, which its results depend on.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     joints: Vec<(JointId, JointDesc)>,
     /// How hard those with a strength held in the step before.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -240,6 +240,10 @@ fn check_place(who: std::fmt::Arguments, place: DVec3) -> Result<(), PhysicsErro
     Err(invalid(format!("{who} is too far away to be saved, at {place}: remove it first")))
 }
 
+fn kinds(joints: &[(JointId, JointDesc)]) -> Vec<JointKind> {
+    joints.iter().map(|(_, desc)| desc.kind).collect()
+}
+
 impl Saved {
     fn of(world: &World) -> Result<Self, PhysicsError> {
         let raw = |id: oxijolt::BodyId| world.jolt.body(id).is_ok().then(|| id.to_raw());
@@ -317,6 +321,9 @@ impl Saved {
         });
         let ladders = world.ladders.iter().filter_map(|(id, l)| Some((*id, *ours.get(&l.body)?, l.desc)));
         let ids: Vec<_> = world.characters.values().map(|who| who.jolt).collect();
+        let solids = world.characters.values().map(|who| who.solid);
+        let everybody: Vec<_> = world.bodies.values().map(|body| body.jolt).chain(solids).collect();
+        let joints = world.joints_in_order()?;
         Ok(Self {
             next_id: world.next,
             merge_contacts: world.merge_contacts,
@@ -327,7 +334,8 @@ impl Saved {
             arrived: world.arrived.clone(),
             targets: world.targets.clone(),
             ladders: ladders.collect(),
-            joints: world.joints_in_order()?,
+            jolt: exact::export(&world.jolt, &everybody, &kinds(&joints), &ids),
+            joints,
             held: world.held(),
             characters: characters.collect::<Result<_, PhysicsError>>()?,
             contacts: world.contacts.list.clone(),
@@ -339,7 +347,6 @@ impl Saved {
                 list.sort_unstable();
                 list
             },
-            jolt: exact::export(&world.jolt, &ids),
         })
     }
 
@@ -491,7 +498,7 @@ impl Saved {
             Some(state) => {
                 let sizes = world.bodies.values().map(|body| (body.jolt, body.size));
                 let sizes: BTreeMap<_, _> = sizes.collect();
-                let joints: Vec<_> = self.joints.iter().map(|(_, desc)| desc.kind).collect();
+                let joints = kinds(&self.joints);
                 // People's own bodies aren't in the list.
                 let person = (true, 3.0);
                 exact::import(&mut world.jolt, &|id| sizes.get(&id).copied().unwrap_or(person), &joints, &ids, state)?
@@ -519,9 +526,11 @@ impl World {
     /// next step are lost unless the save is exact.
     pub fn save(&self) -> Result<String, PhysicsError> {
         let style = ron::ser::PrettyConfig::new().depth_limit(3).new_line("\n");
-        let body = ron::ser::to_string_pretty(&Saved::of(self)?, style).map_err(invalid)?;
+        let saved = Saved::of(self)?;
+        let version = if saved.joints.is_empty() { WITHOUT_JOINTS } else { VERSION };
+        let body = ron::ser::to_string_pretty(&saved, style).map_err(invalid)?;
         check_numbers(&body)?;
-        Ok(format!("{NAME} {VERSION} {:016x}\n{body}", checksum(&body)))
+        Ok(format!("{NAME} {version} {:016x}\n{body}", checksum(&body)))
     }
 
     /// Refuses a file that is damaged, cut off, of another version or makes no sense.
@@ -532,7 +541,7 @@ impl World {
         let (head, body) = text.split_once('\n').ok_or_else(|| bad("it isn't a save"))?;
         let words = head.strip_prefix(NAME).ok_or_else(|| bad("it isn't a save"))?;
         let (version, sum) = words.trim().split_once(' ').ok_or_else(|| bad("its first line is damaged"))?;
-        if ![VERSION, BEFORE_JOINTS].iter().any(|known| version == known.to_string()) {
+        if ![VERSION, WITHOUT_JOINTS].iter().any(|known| version == known.to_string()) {
             return Err(bad(format!("it has version {version}, and this is version {VERSION}")));
         }
         if body.len() > LONGEST || sum != format!("{:016x}", checksum(body)) {

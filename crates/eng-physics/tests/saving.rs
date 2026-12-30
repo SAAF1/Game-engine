@@ -331,7 +331,7 @@ fn bad_files_are_refused() {
     refused("hello\nworld", "isn't a save");
     refused(&text[..text.len() / 2], "damaged");
     refused(&text.replacen("20.0", "21.0", 1), "damaged");
-    refused(&text.replacen("save 3 ", "save 4 ", 1), "version 4");
+    refused(&text.replacen("save 2 ", "save 4 ", 1), "version 4");
     refused(&mend(&text.replacen("mass: 20.0", "mass: NaN", 1)), "NaN");
     refused(&mend(&text.replacen("mass: 20.0", "mass: -20.0", 1)), "mass");
     refused(&mend(&text.replacen("next_id: ", "next_id: 1, was: ", 1)), "was");
