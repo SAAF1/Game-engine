@@ -1,6 +1,6 @@
 # Build plan: a place for a game's own rules
 
-- **Status:** Approved by `@saaf1` on 2026-12-30 **on one condition:** it first survives the same hard review as the other plans, with its riskiest parts tried out. **First review, 2026-12-30:** [the idea holds, six faults blocked it](../research/game-rules-review/README.md). They are mended below. A second look by another agent is still to come. Nothing built. Brick 6 of the [engine plan](./ENGINE-PLAN.md#the-bricks-in-order).
+- **Status:** Approved by `@saaf1` on 2026-12-30 **on one condition:** it first survives the same hard review as the other plans, with its riskiest parts tried out. **First review, 2026-12-30:** [the idea holds, six faults blocked it](../research/game-rules-review/README.md). **Second,** by another agent: five gaps left. All are mended below and checked once more before anyone builds. Nothing built. Brick 6 of the [engine plan](./ENGINE-PLAN.md#the-bricks-in-order).
 - **Built for:** agents working alone. A machine judges.
 
 ## The idea
@@ -28,18 +28,20 @@ Orders, recording and replay exist. Missing are a common wrapper, a save that al
   - The `Name` of a body, and the body of a `Name`. Without them rules can't say which thing hit which.
 - **Files:** `crates/eng-sim/src/players.rs`, `tests/players.rs`. Ask whoever has the pen for `eng-sim`.
 - **Size:** about 40 lines and 80 of tests.
-- **Done when:** one press is seen in exactly one step, a held key in all, two players never mix, nothing is seen at step 0, also after saving and loading. A ball that hits a wall is found by both names.
+- **Done when:** one press is seen in exactly one step, a held key in all, two players never mix, nothing is seen before the first command, and one given for step 0 is seen in step 0, also after saving and loading. A ball that hits a wall is found by both names.
 
 ### 2. The wrapper
 - **Build:**
-  - The trait `Rules`. `load` only reads files, which lie beside the scenario. It gives back the rules, the players' names and the models as data. `step` reads `&Sim` and the answers to its own last orders, and fills two lists: orders, and `told`. Its state can be written as text.
+  - The trait `Rules`. `load` takes the game's own file and only reads. It gives back the scenario's path, every file it read, the rules, the players' names and the models as data. `step` reads `&Sim` and the answers to its own last orders, and fills two lists: orders, and `told`. Its state can be written as text.
   - `told` is what the game wants to say in this step: a text, for one player or all, perhaps with a place. Score, message, a sound, "game over", "start again". It changes nothing in the world and isn't saved. Showing it comes later.
-  - `Ruled<R>` asks, orders, records, steps and reads the answers. Its functions: `command`, `order`, `record_to`, `step`, `told`, `missed`, `save`, `resume`. **It alone records.** A recording may begin after a load.
+  - `Ruled<R>` asks, orders, records, steps and reads the answers. Its functions: `command`, `order`, `record_to`, `step`, `told`, `missed`, `save`, `resume`, and for reading `sim` and `recording`. **It alone records.** A recording may begin after a load.
+  - `NoRules` comes with the crate, for a plain scenario. [The window](./SOUND-AND-CONTROLS.md) always drives a `Ruled`, so there is one way in for commands.
+  - Rules' orders go before those given through `order`. How many they are is in the save, and so is `missed`. So rules always get their own answers.
   - Players and models go to `Sim` only at a new start. After a load they come from the save.
-  - **Wrong orders:** `Refused`, or an error from `order`, ends the run and names the rules and the order. `Gone` goes into the list `missed`, and a game's tests say what may be in it.
+  - **Wrong orders:** `Refused`, or an error from `order`, ends the run and names the rules and the order. `Gone`, `NotNow`, `NotReady` and `Full` go into the list `missed`, with the order and the reason. A game's tests say what may be in it.
   - `Sim` refuses orders after a scenario's `duration`. So `Ruled` refuses a scenario under one hour, unless the caller says it is a test. A game writes 1e6 s.
   - Finding things by text is slow (1 ms for 1,000). One map from name to place is made once in each step.
-  - The save: a version, a checksum, the name and number of the rules, a hash of the game's own files, the rules' state, and the untouched text of `Sim::save`. If `Sim::resume` says it isn't exact, that is handed on, not refused.
+  - The save: a version, a checksum, the name and number of the rules, a hash of the files that `load` named, the rules' state, and the untouched text of `Sim::save`. If `Sim::resume` says it isn't exact, that is handed on, not refused.
   - It implements `SimApi`. **Our programs don't take it** (`eng-view` and `eng-shot` name `Sim`): they show a game by playing its recording.
 - **Files:** new `crates/eng-rules`; the root `Cargo.toml`, also its `default-members`, or the fast check never runs its tests; `Cargo.lock`. No shared file of the simulation.
 - **Size:** about 150 lines and 250 of tests.
@@ -47,7 +49,8 @@ Orders, recording and replay exist. Missing are a common wrapper, a save that al
   - saved at every 20th step and loaded, the world and the rules end with the same bits
   - the recording ends the same in plain `Sim` without the rules
   - with the same commands and the rules asked anew, the orders are the same bits
-  - rules that do nothing end like plain `Sim`
+  - `NoRules` ends like plain `Sim`
+  - what was told is handed out in exactly that step
   - a misspelt name is in `missed`, and turning a fixed thing ends the run with a message that names both
   - a damaged save, one of other rules and one with a changed game file are each refused with their own message
   - **planted on purpose,** each makes a test fail, shown in the pull request: a timer left out of the save, a press seen twice, a clock read by the rules.
