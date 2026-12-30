@@ -26,7 +26,7 @@ Both reviewers looked at the same three and came to the same choice.
 - *Made, in a piece of land:* 22 bits for the place where that file lies in the world, 40 for the number written in it. That is never "the fifth in the list", or one more tree would rename all others. Nor is the first half the order of loading, or two players coming from different sides would disagree.
 - *Born* during play: the next number of one counter, given out by the simulation alone. Who ordered it gets the name in the answer.
 - **A piece keeps its first name for good:** the thing it was made in, and its number there. Plank 7 of the ship is still that when it lies in the sea as part of the mast. The register says which thing holds it once it has left. Nailing it to a house changes who holds it, not its name. **What comes loose is always a born thing that holds pieces, even a single one.** The thing a piece was made in remembers that it left, also when its new holder is gone.
-- *A piece cut in two* gives two born pieces that remember the old one. Its marks go to the half they are on.
+- *A piece cut in two* gives two stretches, numbered under the old piece and never used again: 812.1 and 812.2 ([Breaking, rule 3](./BREAKING.md#3-a-stick-snaps-where-it-was-hit)). Its marks go to the half they are on.
 - **Only names leave a system.** Nobody else may keep a physics number (`BodyId`), a place in a list or a Bevy entity, as those change.
 
 **3. Sequence is not name.** Each entry has a sequence number, and every loop goes by it: today's order first (objects as in the file, then people), then whatever is born. Today's results hang on that order. A thing keeps its number while it is listed, also when it is put away and back. Lists stay plain, sorted by it and closed up once a step in one go. Whatever is spread over steps goes by it too, not by the place in the list, or one man's death would shift everyone behind him (`sim.rs`, the water checks). For that, people are counted among people, as today. A name is looked up only where something comes in from outside.
@@ -48,7 +48,7 @@ Both reviewers looked at the same three and came to the same choice.
 - One step takes at most 10,000 comings and goings. [Far beyond that physics ends the whole program](#measured).
 - A game's own rules sit between steps, in the simulation's thread. They read the facts and give orders like a player, one step later. What they remember is saved. A replay plays the recorded orders and leaves the rules out.
 
-**7. The rest of the step.** Physics, hits, damage, what is loose, new pieces, removals, facts out (M406). A hit finds what is left. New pieces are born in the order of the parent's sequence, then the lowest piece number in each, so no two are alike. They move from the next step on.
+**7. The rest of the step.** Balls through breakable things, physics, hits of heavy things, damage, what is loose, new pieces, removals, facts out (M406). A hit finds what is left. New pieces are born in the order of the parent's sequence, then the lowest piece number in each, so no two are alike. They move from the next step on.
 
 **8. What is attached hears it twice,** before and after a change of body or a removal.
 - *Before:* joints let go, as physics refuses a new shape for a body with a joint, and are made again after.
@@ -169,7 +169,7 @@ Walked through on paper, by the author and by the reviewer against today's code.
 
 **Settled in part 4:**
 - `Sim::save` gives one text, and `Sim::resume` goes on from it with the same scenario and models. It holds everything the scenario doesn't say, orders and commands for the coming step included. On the same kind of processor the run ends bit for bit the same. `Resumed::exact` says so.
-- A save can be made between any two steps. Nothing has to wait for a cut, as a step finishes what it starts.
+- A save can be made between any two steps. Nothing has to wait for a cut, as a step finishes what it starts. Breaking lets some wait, and saves the queue.
 - A new field in the simulation doesn't compile until `save.rs` says whether it is saved, worked out anew or refused.
 - A recording keeps orders and *player N now moves this name* beside the commands, and old recordings stay valid. A replay can start at a save, too.
 - Someone who joins gets a player at any time (`Event::Play`), and a player can change people. Whoever is put away keeps their player. When a person has gone, the player gets another.

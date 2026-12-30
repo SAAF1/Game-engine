@@ -1,0 +1,28 @@
+{ "name": "three-decked wooden warship, 57 m: hull, decks and beams only, rough lines", "stands": "loose",
+  "expect": { "from": "docs/research/victory-timbers.md, written before this recipe", "planks": 1300, "ribs": 935, "inner planks": 850, "beams": 290, "deck planks": 2450 },
+  "sheets": {
+    "hull": { "mirror": "x", "sections": [
+      { "at": 0,  "points": [[0.25, 2.5, -28], [0.25, 5, -29.5], [0.25, 9, -30.3], [0.25, 12.6, -30.5]] },
+      { "at": 3,  "points": [[0.25, 0.3, -26], [1.2, 2.5, -26], [3.2, 5.5, -26], [5.2, 9, -26], [5.2, 12.6, -26]] },
+      { "at": 8,  "points": [[0.25, 0, -21], [2.8, 1.2, -21], [5.8, 3.6, -21], [7.2, 7, -21], [6.8, 10, -21], [6.4, 12.4, -21]] },
+      { "at": 18, "points": [[0.25, 0, -11], [4.6, 0.7, -11], [7.2, 3.0, -11], [7.9, 6.5, -11], [7.2, 9.5, -11], [6.4, 12.2, -11]] },
+      { "at": 34, "points": [[0.25, 0, 5], [4.6, 0.7, 5], [7.2, 3.0, 5], [7.9, 6.5, 5], [7.2, 9.5, 5], [6.4, 12.3, 5]] },
+      { "at": 46, "points": [[0.25, 0, 17], [2.2, 1.6, 17], [5.6, 4.4, 17], [7.4, 7.5, 17], [6.9, 10, 17], [6.1, 13, 17]] },
+      { "at": 56, "points": [[0.25, 0.2, 27], [0.6, 3.5, 27], [2.4, 6.3, 27], [5.6, 8.0, 27], [5.7, 10.4, 27], [5.2, 14, 27]] } ],
+      "openings": {
+        "lower ports":  { "along": [4.6, 5.6], "up": [7.5, 8.4], "count": 15, "every": 3.404 },
+        "middle ports": { "along": [6.3, 7.3], "up": [9.5, 10.3], "count": 14, "every": 3.404 },
+        "upper ports":  { "along": [4.6, 5.5], "up": [11.35, 12.05], "count": 15, "every": 3.404 } } },
+    "orlop":  { "slice": { "of": "hull", "level": 4.7, "behind": "inner planks", "from": [3, 52] } },
+    "lower":  { "slice": { "of": "hull", "level": 6.8, "behind": "inner planks", "from": [1.5, 55.5] } },
+    "middle": { "slice": { "of": "hull", "level": 8.95, "behind": "inner planks", "from": [1.5, 55.8] } },
+    "upper":  { "slice": { "of": "hull", "level": 10.9, "behind": "inner planks", "from": [1.5, 55.8] } } },
+  "parts": [
+    { "name": "keel", "edge": ["hull", "v0"], "move": [0, -0.25, 0], "wide": 0.5, "thick": 0.55, "of": "elm", "joined": "bolts" },
+    { "name": "stem", "edge": ["hull", "u0"], "move": [0, 0, -0.2], "wide": 0.5, "thick": 0.45, "of": "oak", "joined": "bolts" },
+    { "name": "port frames", "on": "hull", "round": "all", "sides": "short", "wide": 0.3, "depth": 0.11, "thick": 0.3, "of": "oak", "joined": "bolts" },
+    { "name": "ribs", "on": "hull", "along": "v", "every": 0.851, "wide": 0.76, "long": 4.6, "step": 0.8, "depth": 0.11, "thick": 0.3, "of": "oak", "joined": "bolts" },
+    { "name": "planks", "on": "hull", "along": "u", "wide": 0.3, "long": 7.6, "ends_on": "ribs", "apart": [1.52, 1.22, 0.1], "step": 0.8, "depth": 0, "thick": 0.11, "of": "oak", "joined": "treenails", "closed": true },
+    { "name": "inner planks", "on": "hull", "along": "u", "wide": 0.33, "long": 7.6, "ends_on": "ribs", "apart": [1.52, 1.22, 0.1], "step": 0.8, "behind": "ribs", "thick": 0.1, "of": "oak", "joined": "treenails" },
+    { "name": "beams", "on": ["orlop", "lower", "middle", "upper"], "along": "v", "every": 1.7, "wide": 0.38, "thick": 0.36, "of": "oak", "joined": "knees" },
+    { "name": "deck planks", "on": ["orlop", "lower", "middle", "upper"], "along": "u", "wide": 0.28, "long": 7.6, "ends_on": "beams", "apart": [1.6, 1.6], "step": 1.7, "before": "beams", "thick": 0.08, "of": "oak", "joined": "treenails", "closed": true } ] }

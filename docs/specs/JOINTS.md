@@ -1,6 +1,6 @@
 # Joints: the design before the code
 
-- **Status:** Third version, 2026-12-30, after a critic tried to break it and [Gemini reviewed it](#what-the-gemini-review-changed). Step 2 of [the build plan](./BREAKING-PLAN.md#2-joints). Parts 1 to 3 are built, see [what building it changed](#what-building-it-changed).
+- **Status:** Third version, 2026-12-30, after a critic tried to break it and [Gemini reviewed it](#what-the-gemini-review-changed). Step 2 of [the build plan](./BREAKING-PLAN.md#2-joints). All five parts are in `main`, see [what building it changed](#what-building-it-changed) and [what is left for Breaking](#left-for-breaking).
 - **Approved by `@saaf1`, 2026-12-30:** a third change to `vendor/oxijolt`, described in [part 9](#9-the-change-to-oxijolt). [ADR-012](../decisions/ADR-012-carry-a-patched-oxijolt.md) is brought up to date together with it.
 - **What it rests on:** the code of [things come and go](./COME-AND-GO.md) at `c3053600`, the source of `oxijolt` and Jolt 5.7, the joint ideas (M351 and on) on the branch `claude/world-systems-500-review`, and [measurements](#measured) with a throwaway copy of `eng-physics`. **"Tried" means tried there.** Nothing in `eng-sim` was.
 
@@ -250,6 +250,7 @@ Land first, then sea. Each is a pull request of its own.
 - Sliding bolts, wheels with springs, joints that wear out or creak (M357, M376).
 - Ropes that are hauled in, go round corners or lie on the ground.
 - Things joined to land itself: name an object that stands there.
+- **Fast wheels.** Physics stops all spinning at 47 rad/s (`vendor/oxijolt/src/limits.rs`), so a wheel 60 cm across rolls at most 51 km/h. Enough for carts, not for cars. Raising it changes `oxijolt` and needs `@saaf1`'s yes.
 
 ## What building it changed
 **Part 1:**
@@ -306,3 +307,9 @@ Land first, then sea. Each is a pull request of its own.
 | 7. Name a part of a thing at each end, for a falling man | **Not taken.** His joints are inside one person and need no names. A field with a default can come later without breaking a file |
 
 Its extra idea, a rope whose length can be changed, waits for the sails.
+
+## Left for Breaking
+From the second review of parts 4 and 5, 2026-12-30:
+- **A load over the strength less than half of the time never uses up the patience.** A weight that swings on a rope, up to 2.2 times its strength, didn't break it in a minute while lids were joined elsewhere on the same hull every second. Left alone, the rope breaks at step 89. Mend it in Breaking part a or before.
+- **Something joined again and again** to the same few things breaks a few sound joints: 2 of 30 rows at 20 or more changes a second on the same six planks. Seen at every 8, 11 and 27 steps. At up to 20 changes a second spread over a hull nothing sound broke.
+- **The test "1,000 sleeping joints, 0.2 ms" has little room:** 0.18 in a development build, and on a noisy computer all five tries failed in 4 of 40 runs. Its limit stays. Asking only the joints of things that are awake might help, but changes the library again and so needs `@saaf1`.
