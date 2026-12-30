@@ -162,6 +162,7 @@ fn scene(sea: &str, duration: f64, objects: Vec<Object>) -> Scenario {
         duration,
         sea: Some(sea.into()),
         objects,
+        joints: Vec::new(),
         characters: Vec::new(),
         enclosures: Vec::new(),
         day: None,
