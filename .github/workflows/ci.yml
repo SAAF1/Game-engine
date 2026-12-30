@@ -7,6 +7,12 @@
 # - A Mac job that was CANCELLED with no steps never got a machine: run it again, unless a newer run
 #   on `main` replaced it. Then the newer one counts.
 # - A milestone is done only after one full green run, Macs included, on its final commit.
+#
+# On a pull request only what the change can affect is checked. @saaf1 approved this on 2026-12-30, see
+# `tools/checks/README.md`. Windows waits until after merging too, unless what differs there changes.
+# - After merging, `main` runs everything except "Every scenario ends as on main", which compares with `main`. A newer
+#   merge replaces a round that still waits, so one round often covers several merges. Its first job lists them.
+# - A check that fails on `main` goes ahead of all other work.
 name: CI
 on:
   pull_request:
@@ -22,20 +28,86 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
+  # Decides what the other jobs do. Its page in the run lists what was skipped, and why.
+  plan:
+    name: What this change can affect
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      fast: ${{ steps.plan.outputs.fast }}
+      soak: ${{ steps.plan.outputs.soak }}
+      speakers: ${{ steps.plan.outputs.speakers }}
+      long: ${{ steps.plan.outputs.long }}
+      cooker: ${{ steps.plan.outputs.cooker }}
+      linux: ${{ steps.plan.outputs.linux }}
+      windows: ${{ steps.plan.outputs.windows }}
+      few_water: ${{ steps.plan.outputs.few_water }}
+      pictures: ${{ steps.plan.outputs.pictures }}
+      same: ${{ steps.plan.outputs.same }}
+      same_scenes: ${{ steps.plan.outputs.same_scenes }}
+    steps:
+      # GitHub checks out the change merged into its target. The commit before that is the target itself.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - run: python3 -m unittest discover tools/checks
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          TARGET: ${{ github.base_ref }}
+          PR_TEXT: ${{ github.event.pull_request.body }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            python3 tools/checks/affected.py --everything "a merge, after which everything runs"
+          elif [ "$TARGET" = main ]; then
+            python3 tools/checks/affected.py --before HEAD^1
+          else
+            # On top of another change: that one counts too.
+            if git fetch --depth 1 origin main; then
+              python3 tools/checks/affected.py --before FETCH_HEAD
+            else
+              python3 tools/checks/affected.py --everything "a copy of main that couldn't be fetched"
+            fi
+          fi
+      - name: What no green round has covered yet
+        if: github.event_name == 'push'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: repos/${{ github.repository }}
+        run: |
+          green=$(gh api "$REPO/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha')
+          echo "## Commits since the last green round, at ${green:0:8}" >> "$GITHUB_STEP_SUMMARY"
+          gh api "$REPO/compare/$green...$GITHUB_SHA" --jq '"\(.total_commits) in all. The list stops at 250.",
+            "", (.commits[] | "- `\(.sha[:8])` \(.commit.message | split("\n")[0])")' >> "$GITHUB_STEP_SUMMARY"
+
   simulation:
     name: Simulation (fast)
+    needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - run: tools/setup-vm.sh
       - uses: Swatinem/rust-cache@v2
-      - run: cargo xtask check
-      - run: cargo xtask sim --soak
+      # On a pull request the Linux parts below run these tests, if there are any. On `main` they run here too, without
+      # Bevy, as a game without pictures would build them.
+      - run: cargo xtask check ${{ github.event_name == 'pull_request' && needs.plan.outputs.fast || '' }}
+      - name: Lint for playing through speakers, which needs a sound card's library
+        if: needs.plan.outputs.speakers == 'true'
+        run: cargo clippy --locked --all-targets --package eng-audio --features speakers -- -D warnings
+      - if: needs.plan.outputs.soak == 'true'
+        run: cargo xtask sim --soak
 
   # Long tests that `cargo xtask check` skips. "No test was left out" lists them but doesn't count them as run.
   long:
     name: Simulation (long tests) and cooker
+    needs: plan
+    if: needs.plan.outputs.long == 'true' || needs.plan.outputs.cooker == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -45,24 +117,58 @@ jobs:
           node-version: 22
       - run: tools/setup-vm.sh
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --locked -p eng-physics -- --ignored
+      - if: needs.plan.outputs.long == 'true'
+        run: cargo test --locked -p eng-physics -- --ignored
       # Every gate scene with crates 20 times, each a micrometre different: none may pass by luck.
-      - run: cargo test --locked -p naval --test gates -- --ignored
-      - run: npm ci --prefix tools/cooker
-      - run: npm test --prefix tools/cooker
+      - if: needs.plan.outputs.long == 'true'
+        run: cargo test --locked -p naval --test gates -- --ignored
+      - if: needs.plan.outputs.cooker == 'true'
+        run: |
+          npm ci --prefix tools/cooker
+          npm test --prefix tools/cooker
 
-  # Everything below starts together with the fast check, to save time. Merging needs every job.
+  # Pull requests can read what `main` keeps, but not what other pull requests do.
+  models:
+    name: Keep the models that some scenes need
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - id: models
+        uses: actions/cache@v4
+        with:
+          path: |
+            out/surfaces
+            out/detailed_ship
+            out/shore
+            out/rocks
+            out/beach
+            out/boathouse
+          key: models-${{ hashFiles('tools/cooker/**', 'assets/surfaces/**') }}
+      - if: steps.models.outputs.cache-hit != 'true'
+        run: |
+          npm ci --prefix tools/cooker
+          npm run detailed-ship --prefix tools/cooker
+          npm run shore --prefix tools/cooker
+
+  # Everything below starts together with the fast check, to save time. Merging needs every job that isn't skipped.
   #
-  # Drawing water without a graphics card is slow, so five machines share the tests. The first also does the rest.
-  # A pull request has 13 jobs in all. GitHub runs about 20 at once for us.
+  # Drawing water without a graphics card is slow, so up to five machines share the tests. The first also does the rest.
+  # A pull request has 14 jobs at most. GitHub runs about 20 at once for us.
   linux:
-    name: Everything (ubuntu-24.04, part ${{ matrix.part }} of 5)
+    name: Everything (ubuntu-24.04, ${{ matrix.part.name }})
+    needs: plan
+    if: needs.plan.outputs.linux != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5]
+        part: ${{ fromJSON(needs.plan.outputs.linux) }}
     steps:
       - uses: actions/checkout@v5
       - run: tools/setup-vm.sh
@@ -70,16 +176,18 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: everything
-          save-if: ${{ matrix.part == 1 }}
-      - run: cargo xtask check --all --part ${{ matrix.part }}/5
+          save-if: ${{ matrix.part.report == '1' }}
+      - run: cargo xtask check ${{ matrix.part.args }}
       - uses: actions/upload-artifact@v4
         with:
-          name: tests-Linux-part-${{ matrix.part }}
+          name: tests-Linux-part-${{ matrix.part.report }}
           path: out/parts/*.json
           if-no-files-found: error
 
   pictures:
     name: Pictures, shaders and a separate project
+    needs: plan
+    if: needs.plan.outputs.pictures == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -108,7 +216,8 @@ jobs:
   # Both versions are built and played on this one machine, because another processor gives slightly different ends.
   same:
     name: Every scenario ends as on main
-    if: github.event_name == 'pull_request'
+    needs: plan
+    if: github.event_name == 'pull_request' && needs.plan.outputs.same == 'true'
     runs-on: ubuntu-24.04
     # Both versions took 9 minutes of four processors, once built. The whole length takes 67: run that by hand before a
     # change of the simulation is merged.
@@ -120,25 +229,45 @@ jobs:
           node-version: 22
       - run: tools/setup-vm.sh
       - uses: Swatinem/rust-cache@v2
+      - id: models
+        uses: actions/cache@v4
+        with:
+          path: |
+            out/surfaces
+            out/detailed_ship
+            out/shore
+            out/rocks
+            out/beach
+            out/boathouse
+          key: models-${{ hashFiles('tools/cooker/**', 'assets/surfaces/**') }}
       - name: The models that some scenes need
+        if: steps.models.outputs.cache-hit != 'true'
         run: |
           npm ci --prefix tools/cooker
           npm run detailed-ship --prefix tools/cooker
           npm run shore --prefix tools/cooker
+      - run: |
           mkdir -p out/man
           cp assets/cooked/public_man/public_man.{glb,model.ron} out/man/
       - run: git fetch --depth 1 origin main
       # `sea` names a model that moved away, so `main` can't play it either.
-      - run: cargo xtask same --before FETCH_HEAD --seconds 30 --without scenarios/sea.scenario
+      # Without names it plays every scene.
+      - env:
+          SCENES: ${{ needs.plan.outputs.same_scenes }}
+        run: cargo xtask same $SCENES --before FETCH_HEAD --seconds 30 --without scenarios/sea.scenario
 
   every-test:
     name: No test was left out
-    needs: [linux, windows]
-    # Without this a failed part would skip the proof instead of failing it.
-    if: ${{ !cancelled() }}
+    needs: [plan, linux, windows]
+    # Without the first half a failed part would skip the proof instead of failing it. Nothing to prove where the tests
+    # weren't shared.
+    if: ${{ !cancelled() && needs.plan.outputs.linux != '[]' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: Nobody decided what to run
+        if: needs.plan.result != 'success'
+        run: exit 1
       - uses: actions/checkout@v5
       - run: tools/setup-vm.sh
       # Only reads the cache of the fast check, which builds the same command.
@@ -152,32 +281,35 @@ jobs:
           pattern: tests-Linux-part-*
           path: out/parts/Linux
           merge-multiple: true
-      - uses: actions/download-artifact@v4
+      - if: needs.plan.outputs.windows != '[]'
+        uses: actions/download-artifact@v4
         with:
           pattern: tests-Windows-part-*
           path: out/parts/Windows
           merge-multiple: true
-      - name: Every test ran once on Linux
+      - name: No test was lost on Linux
         if: ${{ !cancelled() }}
         shell: bash
         run: |
           echo "**Linux**" >> "$GITHUB_STEP_SUMMARY"
-          cargo xtask check --joined out/parts/Linux | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Every test ran once on Windows
-        if: ${{ !cancelled() }}
+          cargo xtask check ${{ needs.plan.outputs.few_water }} --joined out/parts/Linux | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: No test was lost on Windows
+        if: ${{ !cancelled() && needs.plan.outputs.windows != '[]' }}
         shell: bash
         run: |
           echo "**Windows**" >> "$GITHUB_STEP_SUMMARY"
           cargo xtask check --joined out/parts/Windows | tee -a "$GITHUB_STEP_SUMMARY"
 
   windows:
-    name: Everything (windows-2025, part ${{ matrix.part }} of 2)
+    name: Everything (windows-2025, ${{ matrix.part.name }})
+    needs: plan
+    if: needs.plan.outputs.windows != '[]'
     runs-on: windows-2025
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: ${{ fromJSON(needs.plan.outputs.windows) }}
     steps:
       - uses: actions/checkout@v5
       # The ready-made Jolt for Windows is slow: `vendor/README.md`. The star marks this machine's Visual Studio.
@@ -190,11 +322,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: everything
-          save-if: ${{ matrix.part == 1 }}
-      - run: cargo xtask check --all --part ${{ matrix.part }}/2
+          save-if: ${{ matrix.part.report == '1' }}
+      - run: cargo xtask check ${{ matrix.part.args }}
       - uses: actions/upload-artifact@v4
         with:
-          name: tests-Windows-part-${{ matrix.part }}
+          name: tests-Windows-part-${{ matrix.part.report }}
           path: out/parts/*.json
           if-no-files-found: error
 

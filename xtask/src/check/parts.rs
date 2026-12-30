@@ -122,6 +122,8 @@ const WINDOWS: &[(&str, u32)] = &[
     ("waves_3", 31),
     ("waves_4", 31),
 ];
+/// Pictures of water that take at least this many seconds are left out when a change can't touch water.
+const SLOW_WATER: u32 = 20;
 /// What the first machine does besides the tests that can be given away: lint and all other tests.
 const FIRST_SECONDS: u32 = if cfg!(windows) { 650 } else { 240 };
 
@@ -156,6 +158,8 @@ struct Report {
     listed: Vec<String>,
     /// The ones this machine had to run.
     given: Vec<String>,
+    /// The slow pictures of water that no machine had to run, because the change can't touch water. Sorted.
+    skipped: Vec<String>,
     /// How many the test programs say they ran.
     ran: usize,
     /// How many they skipped because of `#[ignore]`. `--list` names these too.
@@ -167,20 +171,23 @@ fn folder() -> PathBuf {
 }
 
 /// Runs one part of what `cargo <test>` would run.
-pub fn run(test: &[&str], part: Part) -> Outcome {
+pub fn run(test: &[&str], part: Part, few_water: bool) -> Outcome {
     let mut listed = Vec::new();
     let list = [test, &["--", "--list", "--format", "terse"]].concat();
     read_lines(&list, |line| listed.extend(line.strip_suffix(": test").map(str::to_owned)))?;
     listed.sort();
-    let mut shares = split(&listed, part.of);
+    let (mut shares, skipped) = split(&listed, part.of, few_water);
     let given = shares.swap_remove(part.number - 1);
     println!("part {} of {}: {} of {} tests", part.number, part.of, given.len(), listed.len());
+    for name in &skipped {
+        println!("LEFT OUT, no water changed: {name}");
+    }
 
     let mut command = [test, &["--", "--exact"]].concat();
     if part.is_first() {
         // Skips what the others have, so that whatever nobody has is run here.
         // After `swap_remove` the first share is gone and only the others are left.
-        for name in shares.iter().flatten() {
+        for name in shares.iter().flatten().chain(&skipped) {
             command.extend(["--skip", name.as_str()]);
         }
     } else if given.is_empty() {
@@ -195,7 +202,7 @@ pub fn run(test: &[&str], part: Part) -> Outcome {
         ignored += count(line, &["ignored"]);
     })?;
 
-    let report = Report { number: part.number, of: part.of, listed, given, ran, ignored };
+    let report = Report { number: part.number, of: part.of, listed, given, skipped, ran, ignored };
     report.check()?;
     let file = folder().join(format!("{}.json", part.number));
     let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
@@ -204,15 +211,16 @@ pub fn run(test: &[&str], part: Part) -> Outcome {
         .map_err(|e| format!("{}: {e}", file.display()))
 }
 
-/// Compares the reports of all machines, one JSON file each, with the list of tests.
-pub fn joined(folder: &Path) -> Outcome {
+/// Compares the reports of all machines, one JSON file each, with the list of tests. Fails if slow water was left out
+/// and nobody said it may be.
+pub fn joined(folder: &Path, few_water: bool) -> Outcome {
     let problem = |e: std::io::Error| format!("{}: {e}", folder.display());
     let mut reports = Vec::new();
     for entry in std::fs::read_dir(folder).map_err(problem)? {
         let text = std::fs::read_to_string(entry.map_err(problem)?.path()).map_err(problem)?;
         reports.push(serde_json::from_str(&text).map_err(|e| format!("{}: {e}", folder.display()))?);
     }
-    println!("{}", compare(reports)?);
+    println!("{}", compare(reports, few_water)?);
     Ok(())
 }
 
@@ -226,8 +234,8 @@ impl Report {
     }
 }
 
-/// Fails unless every listed test ran on exactly one machine.
-fn compare(mut reports: Vec<Report>) -> Result<String, String> {
+/// Fails unless every listed test ran on exactly one machine, or was left out by all where that is allowed.
+fn compare(mut reports: Vec<Report>, few_water: bool) -> Result<String, String> {
     reports.sort_by_key(|report| report.number);
     let first = reports.first().ok_or("no part has reported")?;
     let numbers: Vec<_> = reports.iter().map(|report| report.number).collect();
@@ -242,13 +250,22 @@ fn compare(mut reports: Vec<Report>) -> Result<String, String> {
         if report.listed != first.listed {
             return Err(format!("parts 1 and {} don't have the same list of tests", report.number));
         }
+        if report.skipped != first.skipped {
+            return Err(format!("parts 1 and {} left out different tests", report.number));
+        }
+    }
+    if !few_water && !first.skipped.is_empty() {
+        return Err(format!("nobody said that these may be left out:\n{}", first.skipped.join("\n")));
+    }
+    if let Some(name) = first.skipped.iter().find(|name| !slow_water(name)) {
+        return Err(format!("{name} was left out, but it isn't a slow picture of water"));
     }
     // Two programs can have a test with the same name, so this counts instead of only looking for names.
     let mut open: HashMap<&str, i64> = HashMap::new();
     for name in &first.listed {
         *open.entry(name).or_default() += 1;
     }
-    for name in reports.iter().flat_map(|report| &report.given) {
+    for name in reports.iter().flat_map(|report| &report.given).chain(&first.skipped) {
         *open.entry(name).or_default() -= 1;
     }
     let mut wrong: Vec<_> = open
@@ -264,18 +281,27 @@ fn compare(mut reports: Vec<Report>) -> Result<String, String> {
     let ran: usize = reports.iter().map(|report| report.ran).sum();
     let ignored: usize = reports.iter().map(|report| report.ignored).sum();
     let (all, shares) = (first.listed.len(), shares.join(" + "));
-    Ok(format!("{ran} ran, {ignored} ignored: {shares} = {all} tests, all that --list names"))
+    let skipped = match first.skipped.len() {
+        0 => String::new(),
+        some => format!(" + {some} slow pictures of water left out"),
+    };
+    Ok(format!("{ran} ran, {ignored} ignored: {shares}{skipped} = {all} tests, all that --list names"))
 }
 
-/// The tests of each part. The slowest are given out first, each to the part with the least to do.
-fn split(listed: &[String], parts: usize) -> Vec<Vec<String>> {
+fn slow_water(name: &str) -> bool {
+    name.starts_with("water::tests::") && seconds(name).is_some_and(|seconds| seconds >= SLOW_WATER)
+}
+
+/// The tests of each part, and those left out. The slowest are given out first, each to the part with the least to do.
+fn split(listed: &[String], parts: usize, few_water: bool) -> (Vec<Vec<String>>, Vec<String>) {
     let mut times: HashMap<&str, usize> = HashMap::new();
     for name in listed {
         *times.entry(name).or_default() += 1;
     }
-    let (mut movable, mut rest) = (Vec::new(), Vec::new());
+    let (mut movable, mut rest, mut skipped) = (Vec::new(), Vec::new(), Vec::new());
     for name in listed {
         match seconds(name) {
+            Some(_) if few_water && slow_water(name) && times[name.as_str()] == 1 => skipped.push(name.clone()),
             // A name that two programs use can't be given away: the filter would pick both.
             Some(seconds) if times[name.as_str()] == 1 => movable.push((seconds, name.clone())),
             _ => rest.push(name.clone()),
@@ -292,7 +318,7 @@ fn split(listed: &[String], parts: usize) -> Vec<Vec<String>> {
         *load += seconds;
         share.push(name);
     }
-    shares.into_iter().map(|(_, share)| share).collect()
+    (shares.into_iter().map(|(_, share)| share).collect(), skipped)
 }
 
 /// How long a test takes on this system, or nothing if it stays on the first machine.
@@ -344,14 +370,21 @@ mod tests {
     }
 
     fn reports(parts: usize) -> Vec<Report> {
-        let shares = split(&listed(), parts).into_iter().enumerate();
+        reports_of(parts, false)
+    }
+
+    fn reports_of(parts: usize, few_water: bool) -> Vec<Report> {
+        let (shares, skipped) = split(&listed(), parts, few_water);
         shares
+            .into_iter()
+            .enumerate()
             .map(|(i, given)| Report {
                 number: i + 1,
                 of: parts,
                 listed: listed(),
                 ran: given.len(),
                 ignored: 0,
+                skipped: skipped.clone(),
                 given,
             })
             .collect()
@@ -360,7 +393,7 @@ mod tests {
     #[test]
     fn every_test_runs_once_however_many_parts() {
         for parts in 1..=5 {
-            compare(reports(parts)).unwrap();
+            compare(reports(parts), false).unwrap();
         }
         assert!(reports(3).iter().all(|report| !report.given.is_empty()));
     }
@@ -376,7 +409,7 @@ mod tests {
         let mut lost = reports(3);
         let name = lost[1].given.pop().unwrap();
         lost[1].ran -= 1;
-        assert_eq!(compare(lost).unwrap_err(), format!("{name}: no part ran it"));
+        assert_eq!(compare(lost, false).unwrap_err(), format!("{name}: no part ran it"));
     }
 
     #[test]
@@ -385,23 +418,23 @@ mod tests {
         let name = twice[1].given[0].clone();
         twice[2].given.push(name.clone());
         twice[2].ran += 1;
-        assert_eq!(compare(twice).unwrap_err(), format!("{name}: ran more than once"));
+        assert_eq!(compare(twice, false).unwrap_err(), format!("{name}: ran more than once"));
     }
 
     #[test]
     fn missing_parts_and_wrong_counts_fail() {
         let mut missing = reports(3);
         missing.pop();
-        assert!(compare(missing).unwrap_err().contains("expected parts 1 to 3"));
+        assert!(compare(missing, false).unwrap_err().contains("expected parts 1 to 3"));
 
         let mut fewer = reports(3);
         fewer[0].ran -= 1;
-        assert!(compare(fewer).unwrap_err().contains("part 1 had to run"));
+        assert!(compare(fewer, false).unwrap_err().contains("part 1 had to run"));
 
         let mut other_list = reports(3);
         other_list[2].listed.push("new".into());
-        assert!(compare(other_list).unwrap_err().contains("same list"));
-        assert!(compare(Vec::new()).is_err());
+        assert!(compare(other_list, false).unwrap_err().contains("same list"));
+        assert!(compare(Vec::new(), false).is_err());
     }
 
     #[test]
@@ -417,7 +450,25 @@ mod tests {
         let mut some = reports(3);
         some[1].ran -= 2;
         some[1].ignored += 2;
-        assert!(compare(some).unwrap().starts_with("23 ran, 2 ignored: "));
+        assert!(compare(some, false).unwrap().starts_with("23 ran, 2 ignored: "));
+    }
+
+    /// Windows draws nothing, so its tests take no time and none is left out.
+    #[test]
+    #[cfg(not(windows))]
+    fn slow_water_is_left_out_only_where_that_is_allowed() {
+        for parts in 1..=3 {
+            let few = reports_of(parts, true);
+            assert_eq!(few[0].skipped.len(), 20);
+            assert!(compare(few.clone(), false).unwrap_err().starts_with("nobody said"));
+            assert!(compare(few, true).unwrap().contains(" + 20 slow pictures of water left out = 25 tests"));
+        }
+        let mut other = reports_of(2, true);
+        other.iter_mut().for_each(|report| report.skipped.push("a".into()));
+        assert!(compare(other, true).unwrap_err().contains("a was left out, but"));
+        let mut differ = reports_of(2, true);
+        differ[1].skipped.pop();
+        assert!(compare(differ, true).unwrap_err().contains("left out different tests"));
     }
 
     #[test]
