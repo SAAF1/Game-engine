@@ -62,11 +62,20 @@ pub fn run(args: Args) -> Outcome {
             write(&facts_file(&kept, path), &text)?;
         }
     }
-    // The newer one also goes on from what the older one wrote: its recordings and saves have to work in it.
-    let after = [play(&newer, "play", &work.join("after"), &scenarios)?, play(&newer, "again", &kept, &scenarios)?];
     let before: Result<Vec<_>, _> = scenarios.iter().map(|path| text(&facts_file(&kept, path))).collect();
+    let before = read(&before?);
+    // The newer one also goes on from what the older one wrote: its recordings and saves have to work in it. Where the
+    // older one wrote nothing, it goes on from its own.
+    let own = work.join("after");
+    let mut after = vec![play(&newer, "play", &own, &scenarios)?];
+    let (from_older, from_own) = go_on_from(&scenarios, &before);
+    for (folder, which) in [(&kept, from_older), (&own, from_own)] {
+        if !which.is_empty() {
+            after.push(play(&newer, "again", folder, &which)?);
+        }
+    }
 
-    let result = compare(&read(&before?), &read(&after), &on_purpose);
+    let result = compare(&before, &read(&after), &on_purpose);
     result.notes.iter().for_each(|note| println!("{note}"));
     left_out.iter().for_each(|path| println!("LEFT OUT: {path}"));
     println!("{} of {} scenarios end the same", result.same, scenarios.len() + left_out.len());
@@ -221,6 +230,14 @@ fn read(texts: &[String]) -> Facts {
     facts
 }
 
+/// The scenes that the newer version goes on with from what the older one left, and those from its own. Only what the
+/// older one couldn't play at all is among the second. If it only couldn't go on itself, the newer one still has to.
+fn go_on_from(scenarios: &[String], before: &Facts) -> (Vec<String>, Vec<String>) {
+    let unplayed = |path: &&String| before.get(*path).is_some_and(|facts| facts.contains_key(FAILED));
+    let (own, older) = scenarios.iter().partition::<Vec<_>, _>(unplayed);
+    (older.into_iter().cloned().collect(), own.into_iter().cloned().collect())
+}
+
 /// Stands in [`CHANGED`] for a scene that the older version can't play.
 const NOT_COMPARED: &str = "not compared";
 
@@ -320,6 +337,26 @@ mod tests {
         assert!(new.problems.is_empty() && new.same == 0 && new.notes.len() == 1);
         // Nor does such a line excuse any other end.
         assert_eq!(compare(&plays, &facts(&["a end 2"]), &reasons).problems.len(), 1);
+    }
+
+    #[test]
+    fn only_a_scene_the_older_version_couldnt_play_goes_on_from_our_own_save() {
+        let before =
+            read(&["a\tend\t1\nb\tfailed\tno\nb\tfailed to go on\tno\nc\tend\t1\nc\tfailed to go on\tno".into()]);
+        let scenes = ["a", "b", "c", "d"].map(str::to_owned);
+        let (older, own) = go_on_from(&scenes, &before);
+        assert_eq!((older.join(" "), own.join(" ")), ("a c d".into(), "b".into()));
+    }
+
+    #[test]
+    fn a_scene_that_went_on_from_our_own_save_still_needs_its_line_and_has_to_go_on() {
+        let reasons = on_purpose("", "a [not compared]: its orders are new").unwrap();
+        let before = read(&["a\tfailed\tno\na\tfailed to go on\tno".into()]);
+        let goes_on = read(&["a\tend\t1".into(), "a\tgoes on\t1".into()]);
+        assert_eq!(compare(&before, &goes_on, &BTreeMap::new()).problems.len(), 1);
+        assert!(compare(&before, &goes_on, &reasons).problems.is_empty());
+        let stops = read(&["a\tend\t1".into(), "a\tfailed to go on\tno".into()]);
+        assert_eq!(compare(&before, &stops, &reasons).problems, ["a failed to go on: no"]);
     }
 
     #[test]
