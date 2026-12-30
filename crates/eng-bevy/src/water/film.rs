@@ -5,13 +5,21 @@
 
 use super::{
     Prepared,
-    hulls::{self, MAX_HULLS},
+    aboard::{self, WetFilm, Wetted},
+    blows::{self, Blow, Blows},
+    held,
+    hulls::MAX_HULLS,
+    splash::NoSplashes,
+    spouts::Spouts,
     spray::{BURSTS, Bow, Burst, FLIGHT},
 };
 use crate::{
+    cinema::{Air, add_air, add_flats},
     play::{FASTEST, TRAIL_POINTS, TRAIL_STEP, TrailPoint, Trails},
     scene::{CurrentFrame, Origin, SceneCamera, SceneSet, Thing, to_render},
+    surface::noise::LUMPS,
 };
+use bevy::math::Vec3Swizzles;
 use bevy::{
     asset::{AssetPath, RenderAssetUsages, embedded_asset, embedded_path},
     camera::primitives::Aabb,
@@ -28,7 +36,7 @@ use eng_ocean::WaterSurface;
 use std::ops::Range;
 
 /// Places along each side of a hull. The same number is in the shader.
-const STATIONS: usize = 32;
+pub const STATIONS: usize = 32;
 /// Further away than this nobody can see it.
 const REACH: f32 = 300.0;
 /// Metres per second by which the wet edge sinks as planks dry.
@@ -44,11 +52,29 @@ pub struct Soak;
 
 impl Plugin for FilmPlugin {
     fn build(&self, app: &mut App) {
+        add_air(app);
+        add_flats(app);
         embedded_asset!(app, "film.wesl");
-        app.add_plugins(MaterialPlugin::<FilmMaterial>::default()).init_resource::<Films>().add_systems(
-            Update,
-            (dress, soak).chain().in_set(Soak).in_set(SceneSet::Draw).run_if(resource_exists::<Prepared>),
-        );
+        aboard::build(app);
+        super::beads::build(app);
+        app.add_plugins(MaterialPlugin::<FilmMaterial>::default())
+            .init_resource::<Films>()
+            .init_resource::<Blows>()
+            .init_resource::<blows::Struck>()
+            .init_resource::<held::Loose>()
+            .init_resource::<held::Below>()
+            .init_resource::<held::Damp>()
+            .init_resource::<super::Poured>()
+            .init_resource::<blows::Moments>()
+            .init_resource::<Spouts>()
+            .add_systems(
+                Update,
+                (dress, blows::feel, soak, held::carry.run_if(not(super::beads::instead)), aboard::wet, aboard::show)
+                    .chain()
+                    .in_set(Soak)
+                    .in_set(SceneSet::Draw)
+                    .run_if(resource_exists::<Prepared>),
+            );
     }
 }
 
@@ -56,6 +82,10 @@ impl Plugin for FilmPlugin {
 struct FilmMaterial {
     #[uniform(0)]
     terms: FilmTerms,
+    /// See `lumps.wesl`.
+    #[texture(101, dimension = "3d")]
+    #[sampler(102)]
+    lumps: Handle<Image>,
 }
 
 #[derive(ShaderType, Clone, Debug)]
@@ -69,9 +99,7 @@ struct FilmTerms {
     high: Vec3,
     /// Metres per second.
     speed: f32,
-
-    /// How far up waves run on the shore. 0 for things that float.
-    run_up: f32,
+    air: Air,
 }
 
 impl Material for FilmMaterial {
@@ -100,17 +128,25 @@ struct Film;
 #[derive(Resource, Default)]
 struct Films(HashMap<String, Handle<FilmMaterial>>);
 
-enum Near {
+pub enum Near {
     Nothing,
     Part(Box<Mesh>),
     /// Its triangles can't be read.
     Unknown,
 }
 
+/// The corners of its triangles, three by three.
+pub fn order(mesh: &Mesh, corners: usize) -> Vec<usize> {
+    match mesh.try_indices() {
+        Ok(indices) => indices.iter().collect(),
+        Err(_) => (0..corners).collect(),
+    }
+}
+
 /// The triangles of a mesh that reach into a range of heights. `place` leads to the space of those heights.
 ///
 /// Planks that face the inside of a ship stay dry. Her `mask` tells which.
-fn near_water(
+pub fn near_water(
     meshes: &Assets<Mesh>,
     shape: &Mesh3d,
     place: &Transform,
@@ -125,10 +161,7 @@ fn near_water(
     if mesh.primitive_topology() != PrimitiveTopology::TriangleList {
         return Near::Unknown;
     }
-    let order: Vec<usize> = match mesh.try_indices() {
-        Ok(indices) => indices.iter().collect(),
-        Err(_) => (0..corners.len()).collect(),
-    };
+    let order = order(mesh, corners.len());
     let wanted: Vec<usize> = (order.chunks_exact(3))
         .filter(|t| {
             let at: Vec<Vec3> = t.iter().map(|i| place.transform_point(corners[*i].into())).collect();
@@ -138,7 +171,7 @@ fn near_water(
             // The mask lies a little inside the outer planks, so this looks a hand's breadth in front of the face.
             let front = (place.rotation * Vec3::from(normals[t[0]])).normalize_or_zero() * 0.12;
             let middle = (at[0] + at[1] + at[2]) / 3.0 + front;
-            !mask.is_some_and(|mask| hulls::is_inside(mask, middle))
+            !mask.is_some_and(|mask| mask.contains(middle))
         })
         .flatten()
         .copied()
@@ -157,11 +190,12 @@ fn near_water(
 fn dress(
     mut commands: Commands,
     prepared: Res<Prepared>,
-    new: Query<(Entity, &Mesh3d), (Added<Mesh3d>, Without<Film>)>,
+    new: Query<(Entity, &Mesh3d), (Added<Mesh3d>, Without<Film>, Without<aboard::OnBoard>)>,
     above: Query<(Option<&Thing>, Option<&ChildOf>, Option<&Transform>)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut films: ResMut<Films>,
     mut materials: ResMut<Assets<FilmMaterial>>,
+    (mut wetted, mut wet_films, mut wet_materials): (ResMut<Wetted>, ResMut<aboard::WetFilms>, ResMut<Assets<WetFilm>>),
 ) {
     for (mesh, shape) in &new {
         let mut entity = mesh;
@@ -179,15 +213,27 @@ fn dress(
         };
         let Some(name) = found else { continue };
         let floating = prepared.floating.iter().find(|(floating, _)| floating == name);
-        let grounded = prepared.ground.contains(name);
-        let Some([low, high]) = floating.map(|(_, corners)| *corners).or(grounded.then_some([Vec3::ZERO, Vec3::ONE]))
-        else {
-            continue;
-        };
+        let Some([low, high]) = floating.map(|(_, corners)| *corners) else { continue };
+        if let (Some(mask), Some(sides)) = (prepared.masks.get(name), prepared.sides.get(name)) {
+            let deck = meshes
+                .get(&shape.0)
+                .and_then(|mesh| wetted.board(name, mesh, &place, mask, sides[0].y as f32, [low, high]));
+            if let Some(part) = deck {
+                let material = wet_films.get_or_add(name, &mut wet_materials, &wetted);
+                commands.spawn((
+                    aboard::OnBoard(name.clone()),
+                    super::Overlay::Aboard,
+                    Mesh3d(meshes.add(part)),
+                    MeshMaterial3d(material),
+                    Visibility::Hidden,
+                    NotShadowCaster,
+                    ChildOf(mesh),
+                ));
+            }
+        }
         // Only what the water can reach is drawn a second time.
         let (from, to) = match prepared.sides.get(name) {
             Some(sides) => (sides[0].y as f32 - 4.0, sides[0].y as f32 + 3.5),
-            // The ground stands on its own height, see `Floor`.
             None => (f32::MIN, f32::MAX),
         };
         let shape = match near_water(&meshes, shape, &place, from..to, prepared.masks.get(name)) {
@@ -204,11 +250,19 @@ fn dress(
                     time: 0.0,
                     high,
                     speed: 0.0,
-                    run_up: if floating.is_some() { 0.0 } else { 0.5 * prepared.swell.significant },
+                    air: Air::default(),
                 },
+                lumps: LUMPS,
             })
         });
-        commands.spawn((Film, shape, MeshMaterial3d(film.clone()), NotShadowCaster, ChildOf(mesh)));
+        commands.spawn((
+            Film,
+            super::Overlay::Film,
+            shape,
+            MeshMaterial3d(film.clone()),
+            NotShadowCaster,
+            ChildOf(mesh),
+        ));
     }
 }
 
@@ -224,13 +278,14 @@ pub struct Bursts {
 fn soak(
     prepared: Res<Prepared>,
     (frame, origin, trails): (Res<CurrentFrame>, Res<Origin>, Res<Trails>),
-    films: Res<Films>,
+    (films, air): (Res<Films>, Res<Air>),
     mut materials: ResMut<Assets<FilmMaterial>>,
     camera: Query<&Transform, With<SceneCamera>>,
     mut meshes: Query<(&GlobalTransform, &Aabb, &mut Visibility), With<Film>>,
     mut pasts: Local<HashMap<String, Past>>,
-    mut bursts: ResMut<Bursts>,
+    (mut bursts, blows, off): (ResMut<Bursts>, Res<Blows>, Res<NoSplashes>),
 ) {
+    let _time = crate::stats::time(6);
     let Ok(eye) = camera.single() else { return };
     let mut thrown: Vec<(f32, Burst)> = Vec::new();
     let mut bows: Vec<(f32, Bow)> = Vec::new();
@@ -240,14 +295,6 @@ fn soak(
         let up = at.affine().matrix3.row(1).abs().dot(bounds.half_extents);
         let shown = center.y - up < highest && center.distance(eye.translation) < REACH;
         visibility.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
-    }
-    for film in prepared.ground.iter().filter_map(|name| films.0.get(name)) {
-        let Some(mut material) = materials.get_mut(film) else { continue };
-        // Marks keep their place when the origin moves.
-        let period = |x: f64| x.rem_euclid(1024.0);
-        let offset = DVec3::new(period(origin.0.x), origin.0.y, period(origin.0.z));
-        material.terms.ship_from_render = Mat4::from_translation(offset.as_vec3());
-        material.terms.time = (frame.0.time % 3600.0) as f32;
     }
     for (name, corners) in &prepared.floating {
         let Some(object) = frame.0.objects.iter().find(|o| o.name == *name) else { continue };
@@ -262,21 +309,24 @@ fn soak(
         let now = last.map_or(TrailPoint { time, pose, sailed: 0.0 }, |last| last.then(time, pose));
         let past = pasts.entry(name.clone()).or_default();
         let sides = &prepared.sides[name];
-        past.learn(&*prepared.ocean, sides, trail.iter().filter(|p| p.time < now.time));
+        past.learn(&*prepared.past, sides, trail.iter().filter(|p| p.time < now.time));
         let far = to_render(object.value.position, &origin).distance(eye.translation);
         // Crates and rafts float too, but only a hull has a bow.
         let hull = prepared.masks.contains_key(name);
         thrown.extend(past.bursts(sides, now.time, &origin).filter(|_| hull).map(|burst| (far + burst.ago, burst)));
         let current = reached(&*prepared.ocean, sides, &now);
-        let speed = speed_ahead(&*prepared.ocean, trail.iter(), &now) as f32;
+        let speed = speed_ahead(trail.iter(), &now) as f32;
         if let Some(mut material) = films.0.get(name).and_then(|film| materials.get_mut(film)) {
             let inverse = object.value.rotation.inverse();
             let offset = inverse * (origin.0 - object.value.position);
             let terms = &mut material.terms;
             terms.ship_from_render = Mat4::from_rotation_translation(inverse.as_quat(), offset.as_vec3());
+            let blows = blows.0.iter().filter(|(ship, _)| ship == name && !off.0).flat_map(|(_, blows)| blows);
             terms.lines = past.lines(now.time, &current);
+            splashed(&mut terms.lines, sides, blows, now.time);
             terms.time = (now.time % 3600.0) as f32;
             terms.speed = speed;
+            terms.air = *air;
         }
         if !hull {
             continue;
@@ -301,24 +351,20 @@ fn soak(
     bursts.bows = std::array::from_fn(|i| bows.get(i).map(|(_, bow)| *bow).unwrap_or_default());
 }
 
-/// Metres per second that she moves ahead through the water, over the last half second or so. Going astern, up and
-/// down, or along with the waves counts for nothing, and neither does a jump.
-fn speed_ahead<'a>(
-    ocean: &dyn WaterSurface,
-    trail: impl DoubleEndedIterator<Item = &'a TrailPoint>,
-    now: &TrailPoint,
-) -> f64 {
-    let Some(before) = trail.rev().find(|p| p.time < now.time - 0.4) else { return 0.0 };
+/// Metres per second that she sails ahead, over about the time of one wave. So waves that carry a moored ship to and
+/// fro count for nothing, nor does going astern, up and down, or a jump.
+fn speed_ahead<'a>(trail: impl DoubleEndedIterator<Item = &'a TrailPoint>, now: &TrailPoint) -> f64 {
+    const ONE_WAVE: f64 = 5.5;
+    let Some(before) =
+        trail.rev().filter(|p| p.time < now.time - 0.4).take_while(|p| p.time > now.time - ONE_WAVE).last()
+    else {
+        return 0.0;
+    };
     let seconds = now.time - before.time;
-    let way = now.pose.position - before.pose.position;
-    if way.length() > FASTEST * seconds {
+    if now.pose.position.distance(before.pose.position) > FASTEST * seconds {
         return 0.0;
     }
-    let ahead = now.pose.rotation * DVec3::NEG_Z;
-    let ahead = DVec3::new(ahead.x, 0.0, ahead.z).normalize_or_zero();
-    let middle = 0.5 * (now.pose.position + before.pose.position);
-    let water = ocean.sample(middle.x, middle.z, 0.5 * (now.time + before.time)).velocity;
-    ((way / seconds - water).dot(ahead)).max(0.0)
+    ((now.sailed - before.sailed) / seconds).max(0.0)
 }
 
 /// Height of the water at each place, in the ship's own space.
@@ -359,6 +405,25 @@ fn reached(ocean: &dyn WaterSurface, sides: &Sides, at: &TrailPoint) -> Heights 
         let world = at.pose.point_to_world(place);
         place.y + (ocean.sample(world.x, world.z, at.time).height - world.y) / upright
     })
+}
+
+/// Raises the edges of what is wet to where thrown water has been.
+fn splashed<'a>(lines: &mut [Vec4; 2 * STATIONS], sides: &Sides, blows: impl Iterator<Item = &'a Blow>, now: f64) {
+    for blow in blows.filter(|blow| blow.over == 0.0 && blow.time <= now) {
+        let ago = now - blow.time;
+        // Only its highest tongues get to the top.
+        let reached = blow.stood + 0.8 * blow.climbed(ago);
+        let fading = ((ago - MEMORY + 8.0) / 8.0).max(0.0);
+        let soaked = (reached - 2.0 * DRYING * ago - 3.0 * fading * fading) as f32;
+        let dripping = (reached - 0.2 * ago) as f32;
+        for (line, side) in lines.iter_mut().zip(sides) {
+            let off = side.xz() - blow.at;
+            if off.length() < 1.2 * blow.half && blow.faces.x * side.x >= 0.0 {
+                line.x = line.x.max(soaked);
+                line.y = line.y.max(dripping);
+            }
+        }
+    }
 }
 
 /// How high the water stood at every recorded moment. Only new moments are worked out.
@@ -426,8 +491,37 @@ impl Past {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eng_ocean::FlatWater;
+    use eng_core::DQuat;
     use eng_ocean::{GerstnerOcean, SeaState};
+
+    /// The bow wave starts at 1.2 m/s, see `curl` in the shader.
+    #[test]
+    fn a_ship_that_goes_nowhere_makes_no_bow_wave() {
+        let sea = SeaState::from_ron(include_str!("../../../../scenarios/m1.sea.ron")).unwrap();
+        let ocean = GerstnerOcean::new(sea).unwrap();
+        for turn in 0..8 {
+            let rotation = DQuat::from_rotation_y(f64::from(turn) * std::f64::consts::FRAC_PI_4);
+            // One is held fast, the other is carried by the waves like a cork.
+            for (carried, limit) in [(0.0, 0.0), (1.0, 1.2)] {
+                let mut pose = Pose { rotation, ..Pose::IDENTITY };
+                let mut trail = vec![TrailPoint { time: 0.0, pose, sailed: 0.0 }];
+                let mut fastest: f64 = 0.0;
+                for step in 1..=600 {
+                    let time = f64::from(step) * 0.1;
+                    let water = ocean.sample(pose.position.x, pose.position.z, time).velocity;
+                    pose.position += carried * water * 0.1;
+                    let now = trail.last().unwrap().then(time, pose);
+                    if step > 50 {
+                        fastest = fastest.max(speed_ahead(trail.iter(), &now));
+                    }
+                    if step % 5 == 0 {
+                        trail.push(now);
+                    }
+                }
+                assert!(fastest <= limit, "{fastest:.2} m/s, carried {carried}, turned {turn}");
+            }
+        }
+    }
 
     #[test]
     fn only_sailing_ahead_makes_a_bow_wave() {
@@ -439,7 +533,7 @@ mod tests {
                 .collect();
             let mut now = trail[8].then(4.25, pose(4.25));
             now.pose.position += jump;
-            (speed_ahead(&FlatWater::default(), trail.iter(), &now), trail[8].sailed)
+            (speed_ahead(trail.iter(), &now), trail[8].sailed)
         };
         let (ahead, sailed) = speed(DVec3::new(0.0, 0.0, -4.0), DVec3::ZERO);
         assert!((ahead - 4.0).abs() < 1e-9 && (sailed - 16.0).abs() < 1e-9, "{ahead} {sailed}");

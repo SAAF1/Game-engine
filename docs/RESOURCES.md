@@ -1,0 +1,73 @@
+# Resources to come back to
+
+Tools and projects from outside that we looked at and don't use yet. Each entry says what for, when and what to check first. Something moves out of here through a decision in [`decisions/`](./decisions/README.md).
+
+## MapSynth
+- **Where:** <https://github.com/xirtus/mapsynth>, looked at on 2026-12-26 (docs, sample pictures, part of the code; nothing was run).
+- **What:** a Rust library that grows surfaces from math instead of photos: rock, bark, soil, snow, cloth, wood, brick. Tiny files, tileable, a new variant for each seed. Shader versions in WGSL for some.
+- **Best use for us:** [Milestone 5](./specs/OUTLINE-M4-M6.md#5-breaking-things-and-crew). Its solid materials are worked out at any point *inside* a piece, so a snapped mast or plank shows real grain and a real break. Photo scans can't do that.
+- **Also:** small downloads for a browser version, footprints and ruts in soft ground, snow, carpets and carved stone for other games.
+- **Not for now:** up close our photo scans look more real, and its README says so too. It does nothing for water, light or faces.
+- **License:** MPL-2.0. Fine in a closed game, but changes to its own files must be published with it. New to us, so it needs a yes from `@saaf1`.
+- **First test:** one broken oak plank beside a photo, at 1 m and at 30 cm.
+- **Risks:** about a week old, nearly all by one author. Pin a commit.
+
+## Afterlight: how a photoreal browser room was built with AI
+- **Where:** [the post](https://developers.openai.com/blog/building-afterlight-with-astra) and [its guide to building games](https://developers.openai.com/blog/how-to-build-games-with-astra), read in full on 2026-12-26. No source code.
+- **What:** an abandoned swimming pool to walk through. Bounced light is worked out beforehand and stored, so the sun can't move. Ours can, so we can't copy that part.
+- **Take for [Milestone 2](./specs/SPEC-M2-one-breathtaking-scene.md):**
+  - Bounced light shows the detail in shaded walls. Our own [trial](https://github.com/SAAF1/Game-engine/blob/m2/l5-light-trial/collab/tasks/TASK-L5-light-trial.md) works on a rolling ship, but is too slow and leaks below deck.
+  - Wear follows a cause: rust under iron, streaks where rain runs down, green at the waterline.
+  - No shine in color textures. The shader decides where the shine goes.
+  - A flicker test: two pictures from nearly the same spot must be nearly the same.
+  - Feedback from walking around finds faults that stills hide.
+
+## Poly Haven's finished models
+- **Where:** <https://polyhaven.com/models>, 522 models on 2026-12-26, all [CC0](https://polyhaven.com/license). We already use its skies and surfaces.
+- **What fits us:** `ship_pinnace`, `dutch_ship_large_01`, `dutch_ship_large_02`, `dutch_ship_medium`, `cannon_01`, `coast_rocks_01` to `05`, `coast_land_rocks_02` to `04`, `coastal_cliff_01` to `04`, `modular_wooden_pier`, barrels, crates, lanterns, buckets, a treasure chest, grass and shrubs.
+- **Tried:** `ship_pinnace` (168,317 faces, 61 MB with 2K textures) in Blender, beside our own ship in the same light. Up close it has far more detail. Not tried in the engine.
+- **Watch out for:** the scanned rocks have 1 to 3 million faces and need simpler copies. The ships need collision shapes and detail levels from the cooker.
+
+## Four tools for moving characters
+Project pages read on 2026-12-27, nothing was run. For [animation (G5)](./specs/SPEC-M3-any-game.md#jobs), when it starts.
+- **[Gait Motion](https://github.com/na-bey/gait-motion): the one to try.** Plain Python that makes walking, running and the change between them as BVH files, without recorded people. MIT. It has a skeleton of its own, so its motion must be fitted to our man. No climbing, fighting or rope work. Very new: 2 commits. First test: its walk on our man, beside the walk we have.
+- **[Conceptual Smooth Rigging](https://github.com/gokayfem/conceptual-smooth-rigging): only for the idea.** A hand stays planted while a body vaults over a wall, and checks find skin that bends badly. We need the same for rails and ropes. **No license is shown, so don't use or copy its files.**
+- **[Scenario's Blender plugin](https://github.com/scenario-labs/blender-plugin): no.** Needs an account and paid credits, and its page doesn't mention motion.
+- **[Motion Lab](https://patch.gg/blendi/motion-lab): not read,** our network blocks it. Said to be a dragon with 17 animations for Three.js.
+
+## Jev and its open copies: models that only choose
+Model pages read on 2026-12-27, nothing was run. For [crews with minds of their own](./LATER.md#sailors-who-decide-for-themselves), Milestone 5.
+- **What:** give it a situation as text and a list of options. It returns how likely each option is, in one go, without writing anything.
+- **The original** isn't open: only through its maker's paid service.
+- **The one to try: [Jev-Style-0.8B-Decision-v3](https://huggingface.co/chaoliangUNSW/Jev-Style-0.8B-Decision-v3).** Apache-2.0, 0.5 to 1.5 GB. Its page gives 1.4 s for ten questions about one long text on an M1 Max, which has a larger graphics chip than the M1 Pro. So a few choices a second at best, on the chip that also draws the picture.
+- **[OpenJev](https://huggingface.co/openjev/openjev): no.** Non-commercial, and at least 15 GB.
+- **[GARP](https://arxiv.org/html/2611.11064v1):** people in a game engine run by a small local model. It cuts more than 50 possible actions to at most 8 before asking, and picks at random when no answer comes. We'd fall back on rules instead.
+- **First test:** 200 written situations round one cannon. Does it choose better than twenty lines of rules, and how long does it take while a battle is drawn?
+
+## Notes by Gemini: skies, ground, people, checking models, breaking
+Written and prescreened by Gemini, read on 2026-12-29 and held against our code. We haven't read the sources themselves, so check each license before anything is used.
+
+| From | What | Verdict |
+|---|---|---|
+| [RaySynapse](./references/raysynapse.md) | Sun, moon and stars by place and hour; the moon takes over the shadows after sunset | **Next**, with the changing hours in [SKY-PLAN](./specs/SKY-PLAN.md). Short math, so we write it ourselves |
+| | Eyes that adapt: when to jump, when to slide | Ours slide below deck. Take the rule for a camera that cuts |
+| | Its clouds, bounced light and fog | No. Gemini agrees that ours fit better |
+| | Dry under a roof, sorted particles, crowds on the graphics chip | Later: weather, breaking, people |
+| [Ground like GTA VI](./references/gta6-ground-and-surfaces.md) | Small shadows where things touch | Tried and dropped, see [LIGHT-PLAN](./specs/LIGHT-PLAN.md): shadow maps and corner shading do it already |
+| | Wet things under a rail don't mirror the sky the rail hides | **Worth a try.** Ours darken by how closed a corner is, not by which side is closed |
+| | Sharp borders between materials by height | Wet planks, chips and patina already work much like this. Take it for shores and soil |
+| | Depth painted on flat stone and planks | Later, for stone walls and pebbles |
+| [People and motion](./references/characters-and-motion.md) | Handcraft: 64 clips of two hands, among them pulling a rope | **First thing to try** when people start |
+| | Mesh2Motion, Kimodo, the tricks for eyes and wet skin | Later, with people |
+| | Neko Animator: finds sliding or sinking feet, puts a movement on another skeleton, holds hands and feet in place | **First tool to try** for [G5 and gate 6](./specs/SPEC-M3-any-game.md#jobs) |
+| | Several photos vote on what is skin and what is hair, and show where they disagree | With the second person made from photos. A few lines of our own |
+| | Show the judge each pair twice, sides swapped | **From now on,** in every blind comparison |
+| | SuperReal's finely graded marks | Later. It needs paid access to a model |
+| [Checking models, wear](./references/asset-qa-and-weathering.md) | Find faces the wrong way round, shells inside out and parts that hang in the air, before anyone looks at a picture | **Next in the cooker**, before [brick 4, breaking](./specs/ENGINE-PLAN.md#4-breaking). Gaps between parts belong to it: the thin line of light between deck and hull may be one |
+| | Simpler copies judged by how many pixels they are off at the distance where they appear | Take it when we make simpler copies. The cooker makes none today |
+| | Four maps of wear: near the ground, in corners, on edges, where rain runs | Later, with the final ship models. Today there is one number for it |
+| | Angelo itself, where these ideas come from | No code: GPL-3.0 |
+| [Neural Clouds](./references/neural-clouds.md) | A tiny trained formula for light that bounces around in a cloud | Not for now: our clouds are painted beforehand, where the exact way costs nothing in the game. **First thing to try** if a game needs clouds that change shape or can be flown through |
+| | Less glare when a cloud covers the sun | Have it: the sun's disk fades with the cloud's shadow |
+| [Physika](https://github.com/voyager-so/physika), pull request 143 | Cuts a model into pieces beforehand and lists which piece touches which | To try in [brick 4](./specs/ENGINE-PLAN.md#4-breaking), for stone and for things without parts of their own. MIT or Apache-2.0, but its Blender part is GPL |
+| | Its recorded smoke and fire | No: our own smoke is accepted |

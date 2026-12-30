@@ -43,6 +43,10 @@ impl PhysicsApi for FakeWorld {
         let mass = (desc.kind == BodyKind::Dynamic).then_some(desc.mass);
         Ok(BodyState { pose: desc.pose, motion: desc.motion, center_of_mass: center, mass, asleep: false })
     }
+    /// Nothing turns here.
+    fn inverse_inertia(&self, id: BodyId) -> Result<DMat3, PhysicsError> {
+        self.bodies.get(&id).map(|_| DMat3::ZERO).ok_or(PhysicsError::NotFound)
+    }
     fn set_pose(&mut self, id: BodyId, pose: Pose) -> Result<(), PhysicsError> {
         self.get(id)?.0.pose = pose;
         Ok(())
@@ -90,6 +94,9 @@ impl PhysicsApi for FakeWorld {
         self.characters.get_mut(&id).ok_or(PhysicsError::NotFound)?.2 = input;
         Ok(())
     }
+    fn wake_character(&mut self, id: CharacterId) -> Result<(), PhysicsError> {
+        self.characters.get(&id).map(|_| ()).ok_or(PhysicsError::NotFound)
+    }
     fn character(&self, id: CharacterId) -> Result<CharacterState, PhysicsError> {
         let (position, height, input) = self.characters.get(&id).ok_or(PhysicsError::NotFound)?;
         let height =
@@ -102,6 +109,7 @@ impl PhysicsApi for FakeWorld {
             ladder: None,
             height,
             stride: Stride::default(),
+            resting: false,
         })
     }
     fn step(&mut self) -> Result<(), PhysicsError> {

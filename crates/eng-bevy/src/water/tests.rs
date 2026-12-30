@@ -1,12 +1,20 @@
 //! Gates 5 and 9: renders the water and measures the pixels. Needs a GPU or Lavapipe.
 
+mod deck_film;
+mod deck_water;
+mod marks;
+mod shore;
+mod wind;
+
 use super::{Prepared, WaterChecks, WaterMirror, WaterPlugin, grid::View, hulls, sea::Swell, sea_terms, water_depth};
+use crate::look::Quality;
 use crate::play::{TRAIL_STEP, TrailPoint, Trails};
 use crate::{
     bevy_plugins,
     models::{ModelPlugin, SceneStatus},
     scene::*,
 };
+use bevy::math::DVec2;
 use bevy::{
     app::ScheduleRunnerPlugin,
     camera::{Hdr, RenderTarget},
@@ -70,6 +78,9 @@ impl Studio {
 
     fn sized(size: UVec2, sim: &FakeSim, with_ships: bool, change: impl FnOnce(&mut SceneData)) -> Self {
         let mut data = SceneData::new(sim, Path::new(SCENARIO), true).unwrap();
+        // With ground anywhere, the whole sea is drawn on the mesh. These tests are about the open sea, which is held
+        // to stricter limits. Those of the shore bring their own ground.
+        data.scenario.objects.retain(|object| object.body.kind != eng_physics::BodyKind::Static);
         change(&mut data);
         let mut app = App::new();
         app.add_plugins((
@@ -80,6 +91,8 @@ impl Studio {
                 .disable::<WinitPlugin>(),
             ScheduleRunnerPlugin::default(),
             crate::shaders::WatchShaders,
+            // The sun on the water asks for the shade of clouds, which comes with this. There is no look, so nothing else does.
+            crate::cinema::CinemaPlugin,
             WaterPlugin,
         ));
         app.insert_resource(ClearColor(NOTHING.into()));
@@ -105,7 +118,9 @@ impl Studio {
         // Until then the water is exact through every lens, and a test of the mesh would prove nothing.
         (0..=super::SPYGLASS_FIRST).for_each(|_| app.update());
         while with_ships && *app.world().resource::<SceneStatus>() != SceneStatus::Ready {
-            assert!(!matches!(app.world().resource(), SceneStatus::Failed(_)), "the ship can't be drawn");
+            if let SceneStatus::Failed(why) = app.world().resource() {
+                panic!("the ship can't be drawn: {why}");
+            }
             app.update();
         }
         Self { app, target, size }
@@ -124,6 +139,16 @@ impl Studio {
     }
 
     /// Reads the target back from the GPU.
+    fn draws(&mut self, on: bool) {
+        let world = self.app.world_mut();
+        world.query_filtered::<&mut Camera, With<SceneCamera>>().single_mut(world).unwrap().is_active = on;
+    }
+
+    /// One picture before the one that counts, because a new lens can need another version of the shader.
+    fn settle(&mut self) {
+        self.app.update();
+    }
+
     fn photograph(&mut self) -> Vec<(u32, u32, [f32; 4])> {
         let picture = Arc::new(Mutex::new(None));
         let into = picture.clone();
@@ -132,20 +157,20 @@ impl Studio {
                 *into.lock().unwrap() = Some(captured.image.clone().try_into_dynamic().unwrap().to_rgba32f());
             },
         );
-        (0..200)
-            .find_map(|_| {
-                self.app.update();
-                picture.lock().unwrap().take()
-            })
-            .expect("no picture arrived")
-            .enumerate_pixels()
-            .map(|(x, y, pixel)| (x, y, pixel.0))
-            .collect()
+        self.app.update();
+        // It is drawn now, but takes a few more updates to arrive. Those shouldn't draw it again.
+        self.draws(false);
+        let picture = (0..200).find_map(|_| {
+            self.app.update();
+            picture.lock().unwrap().take()
+        });
+        self.draws(true);
+        picture.expect("no picture arrived").enumerate_pixels().map(|(x, y, pixel)| (x, y, pixel.0)).collect()
     }
 
     fn shoot(&mut self, checks: WaterChecks) -> Picture {
         self.app.insert_resource(checks);
-        (0..4).for_each(|_| self.app.update());
+        self.settle();
         let picture = self.photograph();
         let problems = self.app.world().resource::<crate::shaders::ShaderProblems>().list();
         assert!(problems.is_empty(), "{problems:?}");
@@ -170,6 +195,13 @@ impl Studio {
             .collect();
         Picture { water, empty }
     }
+}
+
+/// The scene's rock is there for the check of the shaders. With any ground the sea is drawn on its mesh alone, which is
+/// coarser in a wind (see `REQ-gate-5-water.md`), so tests of the open sea do without.
+fn without_ground(data: &mut SceneData) {
+    let ground = super::shore::ground(data);
+    data.scenario.objects.retain(|object| ground.iter().all(|(name, _)| *name != object.name));
 }
 
 fn fake_sim() -> FakeSim {
@@ -202,12 +234,15 @@ fn ships_in_view_come_first() {
     };
     let prepared = Prepared {
         radii: super::grid::radii(&Swell::new(&default())),
+        spacings: super::Spacings::new(&Swell::new(&default())),
+        straight: super::Straight::new(&eng_ocean::FlatWater::default()),
         swell: Swell::new(&default()),
         hulls: ships.iter().map(|(i, _)| (i.to_string(), hull)).collect(),
         floating: Vec::new(),
         sides: default(),
         masks: default(),
         ocean: Box::new(eng_ocean::FlatWater::default()),
+        past: Box::new(eng_ocean::FlatWater::default()),
         floor: None,
         ground: Vec::new(),
     };
@@ -236,12 +271,15 @@ fn a_wake_stays_when_its_ship_is_out_of_view() {
     let corners = [Vec3::new(-3.0, -2.0, -12.0), Vec3::new(3.0, 3.0, 12.0)];
     let prepared = Prepared {
         radii: super::grid::radii(&Swell::new(&default())),
+        spacings: super::Spacings::new(&Swell::new(&default())),
+        straight: super::Straight::new(&eng_ocean::FlatWater::default()),
         swell: Swell::new(&default()),
         hulls: Vec::new(),
         floating: vec![("ship".into(), corners)],
         sides: default(),
         masks: default(),
         ocean: Box::new(eng_ocean::FlatWater::default()),
+        past: Box::new(eng_ocean::FlatWater::default()),
         floor: None,
         ground: Vec::new(),
     };
@@ -252,7 +290,13 @@ fn a_wake_stays_when_its_ship_is_out_of_view() {
         pose: Pose { position: place(time), ..Pose::IDENTITY },
         sailed: 0.0,
     });
-    let trails = Trails([("ship".to_string(), trail.collect())].into_iter().collect());
+    let trails = Trails(
+        [("ship".to_string(), trail.collect())].into_iter().collect(),
+        default(),
+        default(),
+        default(),
+        default(),
+    );
     let mut frame = Frame { time: 34.5, ..default() };
     frame.objects = vec![Named { name: "ship".into(), value: Pose { position: place(34.5), ..Pose::IDENTITY } }];
     let lens = Projection::default();
@@ -320,6 +364,9 @@ struct Errors {
     /// tell where along a triangle a pixel lies, so a single pixel may read metres off, even above every wave.
     most_pixels: f64,
     nearly_all_pixels: f64,
+    /// The largest share of what [`used_up`] allows. Pixels in the small pictures of these tests are larger than
+    /// those of 1080 lines.
+    used_up: f64,
 }
 
 fn errors(
@@ -340,6 +387,9 @@ fn errors(
         pixels: share(&pixels, 1.0),
         most_pixels: share(&pixels, 0.99),
         nearly_all_pixels: share(&pixels, 0.999),
+        used_up: (near.iter())
+            .map(|p| used_up(error(p), p.distance(eye), pixel * HEIGHT as f64 / FULL.y as f64))
+            .fold(0.0, f64::max),
     }
 }
 
@@ -396,6 +446,7 @@ fn seas() -> [(&'static str, SeaState); 3] {
                 phase,
             })
             .collect(),
+        ..default()
     };
     let breeze = sea(&[
         [0.2, 34.0, 120.0, 0.8, 0.0],
@@ -409,10 +460,22 @@ fn seas() -> [(&'static str, SeaState); 3] {
     [("m1", fake_sim().sea().unwrap().clone()), ("breeze", breeze), ("swell", swell)]
 }
 
+/// How much of what gate 5 allows on open water an error uses up, `distance` away. `pixel` is one of 1080 lines.
+fn used_up(error: f64, distance: f64, pixel: f64) -> f64 {
+    let allowed = match distance {
+        ..50.0 => 0.05,
+        ..150.0 => 0.5,
+        _ => 3.0 * pixel * distance,
+    };
+    error / allowed
+}
+
 /// One row of gate 5's measurements.
 struct Row {
     sea: &'static str,
     fov_deg: f64,
+    /// The largest share of what [`used_up`] allows.
+    used_up: f64,
     /// Largest error within 150 m, in metres.
     near: f64,
     /// Largest error beyond, in pixels.
@@ -429,7 +492,7 @@ fn measure_open_water(seas: &[(&'static str, SeaState)], lenses: &[f64], home: D
     let mut rows = Vec::new();
     println!("around {home}");
     println!(
-        "| Sea | Lens | Camera height | Worst within 150 m | Pixels beyond | 99% | 99.9% | Worst | Worst, not edge-on |"
+        "| Sea | Lens | Camera height | Worst within 50 m | 150 m | Pixels beyond | 99% | 99.9% | Worst | Worst, not edge-on | Of the limit |"
     );
     for (name, sea) in seas {
         let ocean = GerstnerOcean::new(sea.clone()).unwrap();
@@ -443,21 +506,18 @@ fn measure_open_water(seas: &[(&'static str, SeaState)], lenses: &[f64], home: D
             for (height, time) in [(3.0, 2.0), (18.0, 47.0), (70.0, 90.0)] {
                 let eye = home + DVec3::Y * height;
                 let (mut near, mut far, mut face_on) = (Vec::new(), Vec::new(), 0f64);
+                let (mut closest, mut used) = (0f64, 0f64);
                 for bearing in [0.3, 1.9, 3.4, 5.0] {
                     // The horizon lies in the upper part of the picture.
                     let look = DQuat::from_rotation_y(bearing) * DQuat::from_rotation_x(-0.3 * fov) * DVec3::NEG_Z;
                     studio.aim(home, eye, look.as_vec3(), fov, time);
                     let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
-                    // For each pixel: whether it is near, the error, and whether the surface is seen edge-on.
+                    // For each pixel: how far away it is, the error, and whether the surface is seen edge-on.
                     let measure = |p: &DVec3| {
                         let (distance, sample) = (p.distance(eye), ocean.sample(p.x, p.z, time));
                         let error = (p.y - sample.height).abs();
                         let edge_on = (eye - *p).normalize().dot(sample.normal).abs() < 0.01;
-                        if distance < 150.0 {
-                            (true, error, edge_on)
-                        } else {
-                            (false, error / (distance * pixel), edge_on)
-                        }
+                        (distance, error, edge_on)
                     };
                     let parts: Vec<Vec<_>> = std::thread::scope(|scope| {
                         let work: Vec<_> = (water.chunks(water.len() / 4))
@@ -465,25 +525,36 @@ fn measure_open_water(seas: &[(&'static str, SeaState)], lenses: &[f64], home: D
                             .collect();
                         work.into_iter().map(|part| part.join().unwrap()).collect()
                     });
-                    for (is_near, error, edge_on) in parts.into_iter().flatten() {
-                        if is_near {
-                            near.push(error)
-                        } else {
-                            far.push(error)
+                    for (distance, error, edge_on) in parts.into_iter().flatten() {
+                        used = used.max(used_up(error, distance, pixel));
+                        if distance < 50.0 {
+                            closest = closest.max(error);
                         }
-                        if !is_near && !edge_on {
+                        if distance < 150.0 {
+                            near.push(error);
+                            continue;
+                        }
+                        let error = error / (distance * pixel);
+                        far.push(error);
+                        if !edge_on {
                             face_on = face_on.max(error);
                         }
                     }
                 }
-                let closest = share(&near, 1.0);
+                let close = share(&near, 1.0);
                 let [most, nearly_all, worst] = [0.99, 0.999, 1.0].map(|part| share(&far, part));
-                let shown = if near.is_empty() { "none in view".into() } else { format!("{:.0} mm", closest * 1000.0) };
+                let shown = |metres: f64| match near.is_empty() {
+                    true => "none in view".into(),
+                    false => format!("{:.0} mm", metres * 1000.0),
+                };
                 println!(
-                    "| {name} | {fov_deg}° | {height} m | {shown} | {} | {most:.2} | {nearly_all:.2} | {worst:.3} | {face_on:.3} |",
-                    far.len()
+                    "| {name} | {fov_deg}° | {height} m | {} | {} | {} | {most:.2} | {nearly_all:.2} | {worst:.3} | {face_on:.3} | {:.0}% |",
+                    shown(closest),
+                    shown(close),
+                    far.len(),
+                    used * 100.0
                 );
-                rows.push(Row { sea: name, fov_deg, near: closest, far: worst });
+                rows.push(Row { sea: name, fov_deg, used_up: used, near: close, far: worst });
             }
         }
     }
@@ -567,12 +638,18 @@ fn open_water_is_right_to_a_pixel_through_every_lens() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn a_spyglass_shows_the_first_water_it_meets() {
+    first_water(&seas(), 601, 100);
+}
+
+/// Looks at every `every`th pixel, which must be water at least `enough` times.
+fn first_water(seas: &[(&'static str, SeaState)], every: usize, enough: usize) {
     let _alone = alone();
     let sim = fake_sim();
-    for (name, sea) in seas() {
+    for (name, sea) in seas {
         let ocean = GerstnerOcean::new(sea.clone()).unwrap();
-        let top: f64 = sea.waves.iter().map(|w| w.amplitude).sum();
-        let shortest = sea.waves.iter().map(|w| w.wavelength).fold(f64::MAX, f64::min);
+        let waves = sea.wind.as_ref().map_or(sea.waves.clone(), |wind| wind.waves());
+        let top: f64 = waves.iter().map(|w| w.amplitude).sum();
+        let shortest = waves.iter().map(|w| w.wavelength).fold(f64::MAX, f64::min);
         let mut studio = Studio::new(&sim, false, |data| {
             data.scenario.objects.clear();
             data.sea = Some(sea.clone());
@@ -595,7 +672,7 @@ fn a_spyglass_shows_the_first_water_it_meets() {
             let picture = studio.shoot(WaterChecks { show_depth: true, ..default() });
             let pixel = 2.0 * (fov / 2.0).tan() / FULL.y as f64;
             let (mut hidden, mut seen) = (0f64, 0);
-            for p in picture.water.iter().step_by(601).flatten() {
+            for p in picture.water.iter().step_by(every).flatten() {
                 let away = *p - eye;
                 let (length, ray) = (away.length(), away.normalize());
                 // Crests can only be in the way where the ray is low enough.
@@ -619,7 +696,7 @@ fn a_spyglass_shows_the_first_water_it_meets() {
             println!(
                 "{name}, {fov_deg}°, {height} m up: of {seen} pixels the worst lies {hidden:.2} pixels behind a crest, {missing} missing"
             );
-            assert!(seen > 100 && hidden <= 1.0 && missing == 0);
+            assert!(seen > enough && hidden <= 1.0 && missing == 0);
         }
     }
 }
@@ -635,7 +712,10 @@ fn measure_beside_a_hull(seas: &[(&'static str, SeaState)], poses: u32, home: DV
     println!("| Sea | Hull away | Lens | Pixels | More than 5 cm off | Worst |");
     for (name, sea) in seas {
         let ocean = GerstnerOcean::new(sea.clone()).unwrap();
-        let mut studio = Studio::sized(FULL, &sim, false, |data| data.sea = Some(sea.clone()));
+        let mut studio = Studio::sized(FULL, &sim, false, |data| {
+            data.sea = Some(sea.clone());
+            without_ground(data);
+        });
         for (away, fov_deg) in [(200.0, 50.0), (1000.0, 5.0), (2000.0, 5.0), (3000.0, 2.5), (6000.0, 2.5)] {
             let fov = f64::to_radians(fov_deg);
             // High enough to look over the swell.
@@ -691,11 +771,18 @@ fn water_beside_a_hull_is_exact_in_every_sea() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn water_holds_still_while_the_camera_moves() {
+    holds_still(fake_sim().sea().unwrap());
+}
+
+fn holds_still(sea: &SeaState) {
     const STEPS: i32 = 14;
     let _alone = alone();
     let sim = fake_sim();
-    let ocean = GerstnerOcean::new(sim.sea().unwrap().clone()).unwrap();
-    let mut studio = Studio::new(&sim, false, |data| data.scenario.objects.clear());
+    let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+    let mut studio = Studio::new(&sim, false, |data| {
+        data.scenario.objects.clear();
+        data.sea = Some(sea.clone());
+    });
     let time = 20.0;
     // Rows down and columns to the right, for each step. A bobbing camera can't be measured this way, because
     // each ray then meets other water. `the_mesh_ignores_height` in `grid.rs` covers it.
@@ -790,7 +877,7 @@ fn patches_leave_no_gaps() {
             let look = (DVec3::new(10.0, 0.0, 5.0) - eye).as_vec3();
             let fov = f64::to_radians(fov_deg);
             studio.aim(DVec3::ZERO, eye, look, fov, time);
-            let picture = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true });
+            let picture = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true, ..default() });
             let turn = Transform::default().looking_to(look, Vec3::Y).rotation.as_dquat();
             let half = (fov / 2.0).tan();
             let gaps = (picture.empty.iter().enumerate())
@@ -886,8 +973,8 @@ fn no_water_inside_a_moving_hull() {
         studio.app.insert_resource(CurrentFrame(sim.frame().clone()));
         for camera in ["outside", "deck", "below"] {
             studio.app.insert_resource(ActiveCamera(camera.into()));
-            let without = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true });
-            let with = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: false });
+            let without = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true, ..default() });
+            let with = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: false, ..default() });
             let Count { wet, missing, hidden, drawn, holes } = count(&mask, ship, &with, &without);
             println!(
                 "{camera} at {time} s: {drawn} water pixels, {hidden} hidden, {wet} inside, {missing} missing, {holes} holes"
@@ -920,8 +1007,8 @@ fn no_water_shows_through_an_open_hatch() {
         studio.app.insert_resource(CurrentFrame(frame));
         let (eye, floor) = (ship.point_to_world(DVec3::new(0.5, 2.0, 2.0)), ship.point_to_world(DVec3::Y * -8.0));
         studio.aim(DVec3::ZERO, eye, (floor - eye).as_vec3(), 0.9, time);
-        let without = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true });
-        let with = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: false });
+        let without = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true, ..default() });
+        let with = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: false, ..default() });
         let Count { wet, missing, hidden, .. } = count(&mask, ship, &with, &without);
         println!("hatch at {time} s: {hidden} water pixels hidden, {wet} inside, {missing} missing");
         assert_eq!((wet, missing), (0, 0));
@@ -955,7 +1042,13 @@ fn a_bow_wave_stays_outside() {
         let start = TrailPoint { time: 0.0, pose: pose(0.0), sailed: 0.0 };
         let points =
             std::iter::successors(Some(start), |p| Some(p.then(p.time + TRAIL_STEP, pose(p.time + TRAIL_STEP))));
-        Trails([("sailing".to_string(), points.take_while(|p| p.time < time).collect())].into_iter().collect())
+        Trails(
+            [("sailing".to_string(), points.take_while(|p| p.time < time).collect())].into_iter().collect(),
+            default(),
+            default(),
+            default(),
+            default(),
+        )
     };
     let ship = Pose { position: DVec3::Y * 4.64, ..Pose::IDENTITY };
     let mut frame = sim.frame().clone();
@@ -969,8 +1062,8 @@ fn a_bow_wave_stays_outside() {
         let mut shoot = |trails: Trails| {
             studio.app.insert_resource(trails);
             studio.aim(DVec3::ZERO, eye, (look - eye).as_vec3(), 0.9, time);
-            studio.app.insert_resource(WaterChecks { show_depth: true, ignore_hulls: false });
-            (0..4).for_each(|_| studio.app.update());
+            studio.app.insert_resource(WaterChecks { show_depth: true, ignore_hulls: false, ..default() });
+            studio.settle();
             studio.photograph()
         };
         let (with, without) = (shoot(trail(jump)), shoot(default()));
@@ -986,13 +1079,13 @@ fn a_bow_wave_stays_outside() {
     let (eye, look) = (DVec3::new(0.0, 2.0, bow + 9.0), DVec3::new(3.6 - beam, 0.0, bow + 6.0));
     let foam = changed(&mut studio, eye, look, 0.0);
     studio.app.insert_resource(Trails::default());
-    let water = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true }).water;
+    let water = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true, ..default() }).water;
     // Drops outside fall on under water, and no planks hide them here. So the line of sight has to be still inside
     // her 1.5 m deeper.
     let inside = |p: &Option<DVec3>| {
         p.is_some_and(|p| {
             let deeper = p + (p - eye) * (1.5 / (eye.y - p.y));
-            [p, deeper].iter().all(|p| super::hulls::is_inside(&mask, ship.point_to_local(*p).as_vec3()))
+            [p, deeper].iter().all(|p| mask.contains(ship.point_to_local(*p).as_vec3()))
         })
     };
     let looked_at = water.iter().filter(|p| inside(p)).count();
@@ -1088,8 +1181,8 @@ fn cut_out_exactly(mask: MaskMesh) {
             world.resource_mut::<CurrentFrame>().0.objects[0].value = ship;
             let mut camera = world.query_filtered::<&mut Transform, With<SceneCamera>>().single_mut(world).unwrap();
             *camera = Transform::from_translation(eye.as_vec3()).looking_to(look.as_vec3(), Vec3::Y);
-            let without = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true });
-            let with = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: false });
+            let without = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: true, ..default() });
+            let with = studio.shoot(WaterChecks { show_depth: true, ignore_hulls: false, ..default() });
             let Count { wet, missing, hidden, .. } = count(&mask, ship, &with, &without);
             println!("roll {roll}, eye {eye:.1}: {hidden} hidden, {wet} inside, {missing} missing");
             assert_eq!((wet, missing), (0, 0));
@@ -1134,6 +1227,7 @@ fn the_mirror_is_no_second_camera() {
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
     let target = studio.app.world_mut().resource_mut::<Assets<Image>>().add(image);
     studio.app.world_mut().spawn((Camera3d::default(), Msaa::Off, RenderTarget::Image(target.into())));
+    // The new camera has to arrive in the renderer, and its count back here.
     (0..4).for_each(|_| studio.app.update());
     assert_eq!(studio.app.world().resource::<LastMirrorCost>().0.lock().unwrap().views, 2);
 }
@@ -1217,7 +1311,7 @@ fn only_water_in_front_of_a_ship_mirrors_her() {
         let mut colors = [false, true].map(|on| {
             studio.app.insert_resource(WaterMirror(on));
             studio.app.insert_resource(WaterChecks::default());
-            (0..4).for_each(|_| studio.app.update());
+            studio.settle();
             studio.photograph()
         });
         let [without, with] = &mut colors;
@@ -1275,7 +1369,7 @@ fn a_ship_behind_another_is_mirrored_whole() {
         studio.app.insert_resource(CurrentFrame(now));
         let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
         studio.app.insert_resource(WaterChecks::default());
-        (0..4).for_each(|_| studio.app.update());
+        studio.settle();
         (water, studio.photograph())
     };
     let x = 20.0;
@@ -1297,4 +1391,160 @@ fn a_ship_behind_another_is_mirrored_whole() {
     println!("{mirrored} pixels between the ships mirror the far one, {lost} lose her beside the near one");
     assert!(mirrored > 300, "{mirrored}");
     assert_eq!(lost, 0);
+}
+
+/// Right at the surface, nearly every length is 0, and dividing by one would spoil the whole picture.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn an_eye_exactly_on_the_water_still_sees() {
+    let _alone = alone();
+    let sim = fake_sim();
+    for (sea, fov) in [(sim.sea().unwrap().clone(), 5f64), (wind::wind_sea(1), 50.0)] {
+        let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+        let mut studio = Studio::new(&sim, false, |data| {
+            data.scenario.objects.clear();
+            data.sea = Some(sea.clone());
+        });
+        for above in [-0.0005, 0.0, 0.0005] {
+            let eye = DVec3::Y * (ocean.sample(0.0, 0.0, 3.0).height + above);
+            studio.aim(DVec3::ZERO, eye, Vec3::new(0.3, -0.02, -1.0), fov.to_radians(), 3.0);
+            studio.settle();
+            let broken = studio.photograph().iter().filter(|(.., pixel)| !pixel.iter().all(|c| c.is_finite())).count();
+            assert!(broken == 0, "{broken} pixels without a color, {above} m above the water at {fov} degrees");
+        }
+    }
+}
+
+/// Or what still drips from a ship after the rain would be drawn there too.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn an_eye_under_water_is_noticed_after_the_rain_too() {
+    let _alone = alone();
+    let mut studio = Studio::new(&fake_sim(), false, |data| data.scenario.objects.clear());
+    studio.app.insert_resource(crate::surface::HowWet::after_rain());
+    for (height, under) in [(-20.0, true), (20.0, false)] {
+        studio.aim(DVec3::ZERO, DVec3::Y * height, Vec3::NEG_Z, 0.9, 3.0);
+        studio.settle();
+        assert_eq!(studio.app.world().resource::<super::EyeInWater>().0, under, "at {height} m");
+    }
+}
+
+#[test]
+fn a_sea_close_to_folding_keeps_the_mesh_through_a_spyglass() {
+    let pixel = |sum: f64| {
+        let wave = Wave {
+            amplitude: 1.0,
+            wavelength: std::f64::consts::TAU / sum,
+            heading_deg: 0.0,
+            steepness: 1.0,
+            phase: 0.0,
+        };
+        let swell = || Swell::new(&SeaState { waves: vec![wave], ..default() });
+        let prepared = Prepared {
+            radii: super::grid::radii(&swell()),
+            spacings: super::Spacings::new(&swell()),
+            straight: super::Straight::new(&eng_ocean::FlatWater::default()),
+            swell: swell(),
+            hulls: Vec::new(),
+            floating: Vec::new(),
+            sides: default(),
+            masks: default(),
+            ocean: Box::new(eng_ocean::FlatWater::default()),
+            past: Box::new(eng_ocean::FlatWater::default()),
+            floor: None,
+            ground: Vec::new(),
+        };
+        let lens = Projection::Perspective(PerspectiveProjection { fov: 5f32.to_radians(), ..default() });
+        let view = View::new(&Transform::from_xyz(0.0, 10.0, 0.0), &lens, 0.0);
+        sea_terms(&prepared, &default(), &default(), 0.0, &Trails::default(), default(), &view, None).pixel
+    };
+    assert!(pixel(0.79) > 0.0 && pixel(0.81) == 0.0);
+}
+
+/// The same water at two moments, as the simulation has it, against the motion vectors that the picture is made with.
+/// The camera stands still, then turns and moves.
+fn motion_is_true(studio: &mut Studio, sea: &SeaState, fov_deg: f64, eye: DVec3, look: Vec3) {
+    const STEP: f64 = 1.0 / 60.0;
+    let ocean = GerstnerOcean::new(sea.clone()).unwrap();
+    let (fov, size) = (fov_deg.to_radians(), studio.size.as_dvec2());
+    let world = studio.app.world_mut();
+    let camera = world.query_filtered::<Entity, With<SceneCamera>>().single(world).unwrap();
+    world.entity_mut(camera).insert(bevy::core_pipeline::prepass::MotionVectorPrepass);
+    for (moved, turned) in [(DVec3::ZERO, 0.0), (DVec3::new(0.1, 0.03, -0.2), 0.004)] {
+        let time = 21.0;
+        let (eye_before, look_before) = (eye - moved, Quat::from_rotation_y(turned) * look);
+        studio.app.insert_resource(WaterChecks { show_motion: true, ..default() });
+        studio.aim(DVec3::ZERO, eye_before, look_before, fov, time - STEP);
+        (0..3).for_each(|_| studio.app.update());
+        studio.aim(DVec3::ZERO, eye, look, fov, time);
+        let motions = studio.photograph();
+        let water = studio.shoot(WaterChecks { show_depth: true, ..default() }).water;
+
+        let on_picture = |eye: DVec3, look: Vec3, p: DVec3| {
+            let turn = Transform::default().looking_to(look, Vec3::Y).rotation.as_dquat();
+            let seen = turn.inverse() * (p - eye);
+            let half = (fov / 2.0).tan();
+            DVec2::new(seen.x / -seen.z / half * size.y / size.x, seen.y / -seen.z / half)
+                * DVec2::new(0.5, -0.5)
+                * size
+        };
+        let mut errors = Vec::new();
+        let mut largest = 0f64;
+        for ((.., pixel), p) in motions.iter().zip(&water) {
+            let (Some(p), true) = (p, pixel[3] == 101.0) else { continue };
+            // In a sixtieth of a second, speeding up shifts water by a tenth of a millimetre.
+            let before = *p - ocean.sample(p.x, p.z, time).velocity * STEP;
+            let expected = on_picture(eye, look, *p) - on_picture(eye_before, look_before, before);
+            errors.push((DVec2::new(pixel[0].into(), pixel[1].into()) * size - expected).length());
+            largest = largest.max(expected.length());
+        }
+        let [most, worst] = [0.99, 0.999].map(|part| share(&errors, part));
+        println!(
+            "{fov_deg} degrees, camera moved {moved}: {} pixels move up to {largest:.2} pixels, 99% right to {most:.3}, 99.9% to {worst:.3}",
+            errors.len()
+        );
+        assert!(errors.len() > 10_000 && largest > 0.3, "the test can't fail: hardly anything moves");
+        assert!(most < 0.05 && worst < 0.1, "wrong motion vectors smear the sea: {most}, {worst}");
+    }
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn motion_vectors_follow_the_water() {
+    let _alone = alone();
+    let sim = fake_sim();
+    let look = Vec3::new(0.3, -0.25, -1.0);
+    // The mesh, then rays through a spyglass, then the patch around a ship, then the grid of a wind's sea.
+    let open = |sea: &SeaState| {
+        let sea = sea.clone();
+        Studio::new(&sim, false, move |data| {
+            data.scenario.objects.clear();
+            data.sea = Some(sea);
+        })
+    };
+    let by_hand = sim.sea().unwrap().clone();
+    motion_is_true(&mut open(&by_hand), &by_hand, 50.0, DVec3::Y * 12.0, look);
+    motion_is_true(&mut open(&by_hand), &by_hand, 5.0, DVec3::Y * 12.0, Vec3::new(0.3, -0.06, -1.0));
+    let mut beside = Studio::new(&sim, false, |_| {});
+    let ship = sim.frame().objects[0].value.position;
+    motion_is_true(&mut beside, &by_hand, 50.0, ship + DVec3::new(14.0, 8.0, 0.0), Vec3::new(-0.5, -0.8, -0.4));
+    let wind = wind::wind_sea(1);
+    motion_is_true(&mut open(&wind), &wind, 50.0, DVec3::Y * 12.0, look);
+}
+
+/// The pattern must fit the noise's period, or foam jumps when a ship crosses into the next one.
+#[test]
+fn foam_streaks_follow_the_wind_and_repeat_with_the_noise() {
+    for degrees in [0.0, 33.0, 145.0, 290.0f64] {
+        let heading = degrees.to_radians();
+        let grid = super::foam_grid(Some(heading));
+        let turns = |x: f64, z: f64| {
+            let grid = grid.to_array().map(f64::from);
+            (grid[0] * x + grid[1] * z).hypot(grid[2] * x + grid[3] * z)
+        };
+        let (sin, cos) = heading.sin_cos();
+        let (along, across) = (turns(sin, -cos), turns(cos, sin));
+        assert!((across / along - 4.0).abs() < 0.2, "{degrees} degrees: {along} along the wind, {across} across it");
+        assert!(grid.to_array().iter().all(|v| (v * super::NOISE_PERIOD as f32).fract() == 0.0), "{grid}");
+    }
 }

@@ -26,6 +26,20 @@ impl Scenario {
         if !(self.duration > 0.0 && self.duration.is_finite()) {
             say(Place::File, "duration", format!("`duration` must be more than 0 seconds, not {}", self.duration));
         }
+        if let Some(day) = self.day {
+            let sensible = (0.0..=24.0).contains(&day.hour)
+                && day.latitude.abs() <= 90.0
+                && (0.0..=366.0).contains(&day.day_of_year)
+                && day.hours_per_minute.is_finite();
+            if !sensible {
+                say(
+                    Place::File,
+                    "day",
+                    "`day` needs an `hour` from 0 to 24, a `latitude` from -90 to 90 and a `day_of_year` up to 366"
+                        .into(),
+                );
+            }
+        }
 
         let objects: Vec<&str> = self.objects.iter().map(|o| o.name.as_str()).collect();
         let characters: Vec<&str> = self.characters.iter().map(|c| c.name.as_str()).collect();
@@ -64,61 +78,44 @@ impl Scenario {
             }
         }
 
+        for (i, lamp) in self.lamps.iter().enumerate() {
+            let mut say =
+                |field, message| say(Place::Item("lamps", i), field, format!("lamp `{}`: {message}", lamp.name));
+            if self.lamps[..i].iter().any(|other| other.name == lamp.name) {
+                say("name", "there is already one with this name".into());
+            }
+            if let Follow::FollowPosition(target) | Follow::FollowPose(target) = &lamp.follow
+                && !objects.contains(&target.as_str())
+            {
+                say("follow", missing("object", target, &objects));
+            }
+            if !lamp.position.is_finite() {
+                say("position", "`position` must be finite numbers".into());
+            }
+            if let Some(hangs) = lamp.hangs
+                && !(hangs.arm.is_finite() && hangs.rope >= lamp.size && hangs.rope <= 10.0)
+            {
+                say("hangs", "`arm` must be finite numbers, and `rope` at least `size` and at most 10".into());
+            }
+            for (field, number, most) in
+                [("lumens", lamp.lumens, 1e6), ("size", lamp.size, 5.0), ("reach", lamp.reach, 200.0)]
+            {
+                if !(number > 0.0 && number <= most) {
+                    say(field, format!("`{field}` must be more than 0 and at most {most}, not {number}"));
+                }
+            }
+            if !lamp.color.iter().all(|part| (0.0..=1.0).contains(part)) || lamp.color == [0.0; 3] {
+                say("color", "`color` must be three numbers from 0 to 1, and not all 0".into());
+            }
+        }
+
         let in_time = |at: f64| {
             let fine = (0.0..=self.duration).contains(&at);
             (!fine).then(|| format!("`at` must be between 0 and `duration` ({}), not {at}", self.duration))
         };
-        // An event happens in the step that starts at its time, and no step starts at the very end.
-        let last = (self.duration / DT).round() - 1.0;
-        let has_step = |at: f64| {
-            let fine = at >= 0.0 && (at / DT).round() <= last;
-            (!fine).then(|| {
-                format!("`at` must be at least 0 and before the end (`duration` is {}), not {at}", self.duration)
-            })
-        };
         for (i, event) in self.events.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("events", i), field, message);
-            match event {
-                Event::Walk { at, character, input } => {
-                    has_step(*at).into_iter().for_each(|m| say("at", m));
-                    if !characters.contains(&character.as_str()) {
-                        say("character", missing("character", character, &characters));
-                    }
-                    if !input.walk.is_finite() {
-                        say("walk", "`walk` must be finite numbers".into());
-                    }
-                }
-                Event::Launch { at, from, offset, speed, radius, mass, .. }
-                | Event::LaunchAt { at, from, offset, speed, radius, mass, .. } => {
-                    has_step(*at).into_iter().for_each(|m| say("at", m));
-                    if !objects.contains(&from.as_str()) {
-                        say("from", missing("object", from, &objects));
-                    }
-                    if !offset.is_finite() {
-                        say("offset", "`offset` must be finite numbers".into());
-                    }
-                    for (field, number) in [("speed", *speed), ("radius", *radius), ("mass", *mass)] {
-                        if !positive(number) {
-                            say(field, format!("`{field}` must be more than 0, not {number}"));
-                        }
-                    }
-                }
-            }
-            match event {
-                Event::Launch { direction, .. } if direction.try_normalize().is_none() => {
-                    say("direction", "`direction` needs a length, such as (0.0, 0.0, -1.0)".into());
-                }
-                Event::LaunchAt { target, .. } if !objects.contains(&target.as_str()) => {
-                    say("target", missing("object", target, &objects));
-                }
-                Event::LaunchAt { from, target, .. } if from == target => {
-                    say("target", format!("`{from}` can't launch at itself"));
-                }
-                Event::LaunchAt { point, .. } if !point.is_finite() => {
-                    say("point", "`point` must be finite numbers".into());
-                }
-                _ => {}
-            }
+            self.check_event(event, &mut say);
         }
 
         for (i, camera) in self.cameras.iter().enumerate() {
@@ -154,12 +151,148 @@ impl Scenario {
                 );
             }
         }
+        for (i, enclosure) in self.enclosures.iter().enumerate() {
+            for name in std::iter::once(&enclosure.of).chain(&enclosure.with) {
+                if !self.objects.iter().any(|o| o.name == *name) {
+                    let all: Vec<&str> = self.objects.iter().map(|o| o.name.as_str()).collect();
+                    say(Place::Item("enclosures", i), "of", missing("object", name, &all));
+                }
+            }
+        }
         for (i, shot) in self.shots.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("shots", i), field, message);
             in_time(shot.at).into_iter().for_each(|m| say("at", m));
             if !cameras.contains(&shot.camera.as_str()) {
                 say("camera", missing("camera", &shot.camera, &cameras));
             }
+        }
+    }
+
+    /// What is wrong with an event, also with one that isn't in the scenario.
+    pub(crate) fn check_event(&self, event: &Event, say: &mut dyn FnMut(&'static str, String)) {
+        let objects: Vec<&str> = self.objects.iter().map(|o| o.name.as_str()).collect();
+        let characters: Vec<&str> = self.characters.iter().map(|c| c.name.as_str()).collect();
+        // An event happens in the step that starts at its time, and no step starts at the very end.
+        let last = (self.duration / DT).round() - 1.0;
+        let has_step = |at: f64| {
+            let fine = at >= 0.0 && (at / DT).round() <= last;
+            (!fine).then(|| {
+                format!("`at` must be at least 0 and before the end (`duration` is {}), not {at}", self.duration)
+            })
+        };
+        match event {
+            Event::Walk { at, character, input } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                if !characters.contains(&character.as_str()) {
+                    say("character", missing("character", character, &characters));
+                }
+                if !input.walk.is_finite() {
+                    say("walk", "`walk` must be finite numbers".into());
+                }
+            }
+            Event::Launch { at, from, offset, speed, radius, mass, .. }
+            | Event::LaunchAt { at, from, offset, speed, radius, mass, .. } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                if !objects.contains(&from.as_str()) {
+                    say("from", missing("object", from, &objects));
+                }
+                if !offset.is_finite() {
+                    say("offset", "`offset` must be finite numbers".into());
+                }
+                for (field, number) in [("speed", *speed), ("radius", *radius), ("mass", *mass)] {
+                    if !positive(number) {
+                        say(field, format!("`{field}` must be more than 0, not {number}"));
+                    }
+                }
+            }
+            Event::Smoke { at, from, offset, smoke, .. } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                if !objects.contains(&from.as_str()) {
+                    say("from", missing("object", from, &objects));
+                }
+                if !offset.is_finite() {
+                    say("offset", "`offset` must be finite numbers".into());
+                }
+                for (field, number) in [("amount", smoke.amount), ("speed", smoke.speed), ("width", smoke.width)] {
+                    if !positive(number) {
+                        say(field, format!("`{field}` must be more than 0, not {number}"));
+                    }
+                }
+                for (field, number) in [("heat", smoke.heat), ("lasts", smoke.lasts)] {
+                    if !(number >= 0.0 && number.is_finite()) {
+                        say(field, format!("`{field}` must be at least 0, not {number}"));
+                    }
+                }
+                if !smoke.color.iter().all(|part| (0.0..=1.0).contains(part)) {
+                    say("color", format!("`color` must be shares from 0 to 1, not {:?}", smoke.color));
+                }
+            }
+            Event::Steer { at, object, course } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                let steered = self.objects.iter().find(|o| o.name == *object);
+                if steered.is_none() {
+                    say("object", missing("object", object, &objects));
+                } else if steered.is_some_and(|o| o.push.as_ref().is_none_or(|push| push.helm.is_none())) {
+                    say("object", format!("`{object}` has no `helm` in its `push`, so it can't steer"));
+                }
+                if course.is_empty() || !course.iter().all(|(x, z)| x.is_finite() && z.is_finite()) {
+                    say("course", "`course` needs at least one point, in finite numbers".into());
+                }
+            }
+            Event::Drive { at, object, share } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                let driven = self.objects.iter().find(|o| o.name == *object);
+                if driven.is_none() {
+                    say("object", missing("object", object, &objects));
+                } else if driven.is_some_and(|o| o.push.is_none()) {
+                    say("object", format!("`{object}` has no `push`"));
+                }
+                if !share.is_finite() {
+                    say("share", format!("`share` must be a number, not {share}"));
+                }
+            }
+            Event::Turn { at, objects: turned, about, axis, degrees, takes } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                for name in turned {
+                    match self.objects.iter().find(|o| o.name == *name) {
+                        None => say("objects", missing("object", name, &objects)),
+                        Some(o) if o.body.kind != eng_physics::BodyKind::Kinematic => {
+                            say("objects", format!("`{name}` must be `Kinematic` to be turned"));
+                        }
+                        Some(_) => {}
+                    }
+                }
+                if !about.is_finite() || !degrees.is_finite() {
+                    say("about", "`about` and `degrees` must be finite numbers".into());
+                }
+                if axis.try_normalize().is_none() {
+                    say("axis", "`axis` needs a length, such as (0.0, 1.0, 0.0)".into());
+                }
+                if !positive(*takes) {
+                    say("takes", format!("`takes` must be more than 0, not {takes}"));
+                }
+            }
+            Event::Vanish { at, object } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                if !objects.contains(&object.as_str()) {
+                    say("object", missing("object", object, &objects));
+                }
+            }
+        }
+        match event {
+            Event::Launch { direction, .. } | Event::Smoke { direction, .. } if direction.try_normalize().is_none() => {
+                say("direction", "`direction` needs a length, such as (0.0, 0.0, -1.0)".into());
+            }
+            Event::LaunchAt { target, .. } if !objects.contains(&target.as_str()) => {
+                say("target", missing("object", target, &objects));
+            }
+            Event::LaunchAt { from, target, .. } if from == target => {
+                say("target", format!("`{from}` can't launch at itself"));
+            }
+            Event::LaunchAt { point, .. } if !point.is_finite() => {
+                say("point", "`point` must be finite numbers".into());
+            }
+            _ => {}
         }
     }
 }
@@ -197,6 +330,49 @@ impl Object {
         if matches!(body.shape, Shape::Mesh { .. }) && body.kind != BodyKind::Static {
             say("shape", "a `Mesh` shape is only for `kind: Static`; use `Hull` or `Compound` parts".into());
         }
+        if let Some(corner) = lost_corner(&body.shape) {
+            say(
+                "shape",
+                format!("a triangle of the `Mesh` asks for vertex {corner}, which isn't there (the first is 0)"),
+            );
+        }
+        if let Some(push) = &self.push {
+            if body.kind != BodyKind::Dynamic {
+                say("push", "only `kind: Dynamic` can be pushed".into());
+            }
+            if !(push.force.is_finite() && push.at.is_finite()) {
+                say("push", "`push` must be finite numbers".into());
+            }
+            if let Some(helm) = &push.helm {
+                let numbers = [helm.force, helm.foresight, helm.most, helm.reach];
+                let points = helm.course.iter().all(|(x, z)| x.is_finite() && z.is_finite());
+                if !(helm.at.is_finite() && points && numbers.iter().all(|n| *n >= 0.0 && n.is_finite())) {
+                    say("helm", "`helm` must be finite numbers, and only `at` and `course` may be negative".into());
+                }
+                if helm.course.is_empty() {
+                    say("helm", "`course` needs at least one point".into());
+                }
+            }
+            if let Some(sails) = &push.sails {
+                let good = |n: f64| n >= 0.0 && n.is_finite();
+                let each = |s: &Sail| s.at.is_finite() && s.area.to_array().into_iter().all(good);
+                if !(good(sails.wind) && good(sails.coefficient) && sails.each.iter().all(each)) {
+                    say("sails", "`sails` must be finite numbers, and only `at` may be negative".into());
+                }
+            }
+        }
+        if let Some(loose) = &self.loose {
+            if let Err(message) = loose.check() {
+                say("loose", format!("`loose`: {message}"));
+            }
+            // It pushes back a step later. With more water than hull the two would throw each other about.
+            let most = loose.settings.most as f64 * f64::from(loose.settings.piece) * 1e-6 * WATER_DENSITY;
+            if body.kind == BodyKind::Dynamic && most > body.mass {
+                let message =
+                    format!("`loose`: all its water could weigh {most:.0} kg, more than itself; take a lower `most`");
+                say("loose", message);
+            }
+        }
         if let Some(float) = &self.float {
             if body.kind != BodyKind::Dynamic {
                 say("float", "only `kind: Dynamic` can float; use `float: None` or change the kind".into());
@@ -205,6 +381,17 @@ impl Object {
                 say("columns", message);
             }
         }
+    }
+}
+
+/// A corner of a triangle without a vertex.
+fn lost_corner(shape: &Shape) -> Option<u32> {
+    match shape {
+        Shape::Mesh { vertices, triangles } => {
+            triangles.iter().flatten().copied().find(|corner| *corner as usize >= vertices.len())
+        }
+        Shape::Compound { parts } => parts.iter().find_map(|(_, part)| lost_corner(part)),
+        _ => None,
     }
 }
 
@@ -218,8 +405,11 @@ pub(crate) fn check_float(float: &HullFloat) -> Result<(), String> {
     {
         return Err(format!("float column {i}: `height` and `area` must be more than 0 and `bottom` finite"));
     }
-    if ![float.drag_vertical, float.drag_horizontal].iter().all(|drag| *drag >= 0.0 && drag.is_finite()) {
-        return Err("float drag must be a number from 0 up".into());
+    if ![float.drag_vertical, float.drag_horizontal].iter().all(|drag| (0.0..DRAG_LIMIT).contains(drag)) {
+        return Err(format!("float drag must be from 0 to less than {DRAG_LIMIT}"));
+    }
+    if let Some(problem) = float.slices.and_then(|slices| slices.problem()) {
+        return Err(format!("float slices: {problem}"));
     }
     Ok(())
 }
@@ -420,6 +610,46 @@ mod tests {
     }
 
     #[test]
+    fn smoke_needs_a_source_a_way_and_sizes() {
+        let with = |from: &str, x: &str, smoke: &str| {
+            format!(
+                "events: [Smoke(at: 1.0, from: \"{from}\", offset: (0.0, 1.5, 0.0), direction: ({x}, 0.0, 0.0), smoke: ({smoke})),"
+            )
+        };
+        let sizes = "amount: 9.0, speed: 9.0, width: 0.1";
+        for (from, x, smoke, expected) in [
+            ("nobody", "1.0", sizes.to_string(), "nobody"),
+            ("raft", "0.0", sizes.to_string(), "`direction` needs a length"),
+            ("raft", "1.0", "amount: 0.0, speed: 9.0, width: 0.1".into(), "`amount` must be more than 0"),
+            ("raft", "1.0", format!("{sizes}, heat: -1.0"), "`heat` must be at least 0"),
+            ("raft", "1.0", format!("{sizes}, color: (2.0, 0.0, 0.0)"), "`color` must be shares from 0 to 1"),
+        ] {
+            let error = broken("events: [", &with(from, x, &smoke));
+            assert!(error.contains(expected), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_lamp_needs_a_place_and_light() {
+        let with = |lamp: &str| format!("lamps: [(name: \"mast\", {lamp})],\n    shots: [");
+        for (lamp, expected) in [
+            ("position: (0.0, 3.0, 0.0), lumens: 0.0", "lamp `mast`: `lumens` must be more than 0"),
+            ("position: (0.0, 3.0, 0.0), lumens: 90.0, reach: 5000.0", "`reach` must be more than 0 and at most 200"),
+            ("position: (0.0, 3.0, 0.0), lumens: 90.0, color: (0.0, 0.0, 0.0)", "`color` must be"),
+            (
+                "position: (0.0, 3.0, 0.0), lumens: 90.0, hangs: (rope: 0.01, arm: (0.0, 3.0, 1.0))",
+                "`rope` at least `size`",
+            ),
+            ("follow: FollowPose(\"boat\"), position: (0.0, 3.0, 0.0), lumens: 90.0", "no object called `boat`"),
+        ] {
+            let error = broken("shots: [", &with(lamp));
+            assert!(error.contains(expected), "{error}");
+        }
+        let lamp: Lamp = ron::from_str("(name: \"mast\", position: (0.0, 3.0, 0.0), lumens: 90.0)").unwrap();
+        assert_eq!(lamp.burns, [Light::Night], "a day must not change");
+    }
+
+    #[test]
     fn mistakes_name_the_file_the_line_and_the_fix() {
         let cases = [
             // (what to change, into what, part of the error)
@@ -436,6 +666,11 @@ mod tests {
             ("camera: \"side\"", "camera: \"top\"", "this scenario has: side, aboard"),
             ("FollowPose(\"raft\")", "FollowPose(\"boat\")", "no object called `boat`"),
             ("kind: Dynamic", "kind: Floating", "Floating"),
+            (
+                "kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4))",
+                "kind: Static, layer: Prop, shape: Mesh(vertices: [(0.0, 0.0, 0.0)], triangles: [(0, 0, 1)])",
+                "asks for vertex 1, which isn't there",
+            ),
         ];
         for (from, to, expected) in cases {
             let error = broken(from, to);

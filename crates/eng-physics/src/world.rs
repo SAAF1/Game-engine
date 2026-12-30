@@ -1,6 +1,7 @@
 use crate::character::{Character, Ground, SeenFrom};
 use crate::climbing::Ladder;
 use crate::contacts::{Approach, Before, COLLISION_STEPS, Contacts};
+use crate::rest::{self, Grounds, Stood};
 use crate::save::Places;
 use crate::units::*;
 use crate::*;
@@ -51,6 +52,8 @@ pub struct Body {
     pub ground: Option<u64>,
     /// Whether it is in one piece, and how far it reaches from its origin, metres.
     pub size: (bool, f64),
+    /// The corners of a box around it, in its own space.
+    pub bounds: (DVec3, DVec3),
     swept: bool,
 }
 
@@ -58,10 +61,10 @@ impl Body {
     pub fn new(jolt: oxijolt::BodyId, desc: &BodyDesc) -> Self {
         let ground = shape::ground_checksum(desc);
         let shape = if ground.is_some() { Shape::FromModel } else { desc.shape.clone() };
-        let size = shape::size(&desc.shape);
+        let (size, bounds) = (shape::size(&desc.shape), shape::bounds(&desc.shape));
         // Not `desc.clone()`, which would copy a whole map.
         let desc = BodyDesc { shape, ..*desc };
-        Self { jolt, swept: is_swept(&desc), desc, ground, size }
+        Self { jolt, swept: is_swept(&desc), desc, ground, size, bounds }
     }
 }
 
@@ -227,6 +230,15 @@ impl World {
     }
 }
 
+impl World {
+    /// Something is suddenly somewhere else. Everybody who rests looks again how close it is.
+    fn look_again(&mut self) {
+        for rest in self.characters.values_mut().filter_map(|who| who.rest.as_mut()) {
+            (rest.free, rest.settled) = (-1.0, false);
+        }
+    }
+}
+
 impl Default for World {
     fn default() -> Self {
         Self::new()
@@ -239,11 +251,17 @@ impl PhysicsApi for World {
         let jolt = Self::create(&mut self.jolt, id, desc, self.merge_contacts)?;
         self.places.taken(jolt);
         self.bodies.insert(id, Body::new(jolt, desc));
+        if matches!(desc.layer, Layer::World | Layer::Hull | Layer::Prop) {
+            self.look_again();
+        }
         Ok(id)
     }
 
     fn remove_body(&mut self, id: BodyId) -> Result<(), PhysicsError> {
         let jolt = self.get(id)?.jolt;
+        for who in self.characters.values_mut().filter(|who| who.rest.as_ref().is_some_and(|rest| rest.ground == id)) {
+            who.wake(&mut self.jolt)?;
+        }
         self.jolt.remove_body(jolt).map_err(invalid)?;
         self.places.left(jolt);
         self.ladders.retain(|_, ladder| ladder.body != jolt);
@@ -266,12 +284,20 @@ impl PhysicsApi for World {
         })
     }
 
+    fn inverse_inertia(&self, id: BodyId) -> Result<DMat3, PhysicsError> {
+        let body = self.jolt.body(self.get(id)?.jolt).map_err(invalid)?;
+        let rows = body.inverse_inertia().unwrap_or_default().map(|row| Vec3::from(row).as_dvec3() / KG_PER_UNIT);
+        // Rows or columns, it is symmetric.
+        Ok(DMat3::from_cols(rows[0], rows[1], rows[2]))
+    }
+
     fn set_pose(&mut self, id: BodyId, pose: Pose) -> Result<(), PhysicsError> {
         let rotation = rotation_in(pose.rotation)?;
         if self.moving.remove(&id) {
             // It was on its way somewhere, at a speed that made sense from its old place.
             self.set_motion(id, Motion::default())?;
         }
+        self.look_again();
         self.get_mut(id)?
             .set_position_and_rotation(point_in(pose.position), rotation, Activation::Activate)
             .map_err(invalid)
@@ -376,6 +402,10 @@ impl PhysicsApi for World {
         Ok(())
     }
 
+    fn wake_character(&mut self, id: CharacterId) -> Result<(), PhysicsError> {
+        self.characters.get_mut(&id).ok_or(PhysicsError::NotFound)?.wake(&mut self.jolt)
+    }
+
     fn character(&self, id: CharacterId) -> Result<CharacterState, PhysicsError> {
         self.characters.get(&id).ok_or(PhysicsError::NotFound)?.state(&self.jolt)
     }
@@ -387,7 +417,8 @@ impl PhysicsApi for World {
                 self.set_motion(id, Motion::default())?;
             }
         }
-        for character in self.characters.values() {
+        rest::look_around(&mut self.jolt, &self.bodies, &mut self.characters)?;
+        for character in self.characters.values_mut() {
             character.brace(&mut self.jolt)?;
         }
         self.turn_slowly()?;
@@ -402,13 +433,20 @@ impl PhysicsApi for World {
         if !self.characters.is_empty() {
             self.seen_from.set_bodies(self.bodies.values().filter_map(|b| self.jolt.body(b.jolt).ok()));
         }
+        let mut grounds = Grounds::default();
         for character in self.characters.values_mut() {
+            if character.stay(&mut self.jolt, &mut grounds)? {
+                continue; // Their feet don't move, so there is no stride to count either.
+            }
+            let before = character.footing.as_ref().map(Stood::on);
             character.step(&mut self.jolt, &self.seen_from, &self.ladders)?;
             let state = character.state(&self.jolt)?;
             let pose = |id| Some(Ground::of(&self.jolt.body(self.bodies.get(&id)?.jolt).ok()?).pose);
             let ground = state.ground.filter(|_| state.grounded);
             character.strides.step(character.input.walk, state.position, ground, pose);
+            character.settle(&self.jolt, before)?;
         }
+        grounds.press(&mut self.jolt);
         Ok(())
     }
 

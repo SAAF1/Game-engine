@@ -1,13 +1,23 @@
 # eng-sim
 Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No renderer.
 
+**Before you change how people move, act, look or get hurt, or how things are hit and break:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
+
 - `Sim` is ocean and physics together: `Runner<World>`. `Runner::with` takes any other physics, ocean and buoyancy.
 - `play` runs a scenario and returns a `Report`: every number gates 4, 6, 7 and 8 need, explained in [`metrics.rs`](./src/metrics.rs). `cargo xtask sim <scenario>` prints it.
 - The limits, scenes and hulls of Milestone 1's gates live in [`sandboxes/naval`](../../sandboxes/naval/README.md). `cargo test -p naval` tests them. Nothing in here knows about ships.
 - `Launch` and `LaunchAt` send off a ball: a shot, a throw, a kick. Old files may still say `Fire` and `FireAt`.
+- `Steer` gives an object with a `helm` a new course, and `Drive` sets the share of its `push` that works, from 0 to 1. `Runner::order` takes any event while the scene runs: a launch, smoke, a course. Whoever decides, a player or a rule, uses the same door. Orders that are written into the scene's `events` give the same run again ([`skirmish`](../../sandboxes/skirmish/README.md) does so).
 - Without a `sea` a scene is on land, and nothing can float.
+- `Frame::splashes` lists what met the water in this step: where, how fast, and how much energy the water took from it. It only looks and pushes nothing. What floats and bobs makes none.
 - `Frame::lost` names what fell out of the world: 50 m below the lowest fixed thing. The game decides what happens then.
 - `fake::FakeSim` plays **any** scenario with scripted motion: the hull rocks, everything rides along stiffly, people walk, balls fly. Nothing collides and `impacts` is always empty.
+- `Object::loose` lets an object hold water ([`eng_ocean::pieces`](../eng-ocean/README.md)). It is off unless a scenario says `loose: ()`.
+  - The collision shape and the interior mask of the model say what is wall, room and sea, to half a 20 cm cell: a floor can be 10 cm off, and a thinner opening may be shut. Openings that the shape doesn't have are the `holes` of the model file, which the [cooker](../../tools/cooker/README.md#ships) finds, and any `holes` that the scenario adds.
+  - The sea comes in where it stands higher than an edge. A side that meets moving water, or comes down on it, piles it up, and what is fast enough leaps over. It leaps over the top of a side only: what shoots up goes past a hole in it, through which water just runs. `Sim::came` lists what came in during the last step: time, place, speed, width, litres, and whether over an edge or through a hole.
+  - The water pushes back on the object one step later, so all of it (`most`) may weigh no more than the object.
+  - `pump` takes so many litres a second out: `loose: (pump: 50)`. It takes the lowest water first, and none above the lowest opening, where it runs out by itself. It is 0 unless you say so. That water is gone; nobody sees it leave.
+  - `Sim::loose` shows it, `Runner::pour` puts more in. What leaves is in `Sim::flying`, in the world, until it meets the sea. Then it is there once more with `landed`. It flies through everything else, and nobody draws it yet.
 - A model called `x` is read from `x.model.ron` beside the scenario file.
 
 **Players:** `Runner::set_players` gives people to players by name, and `Runner::command` takes what they want in the coming step ([`eng-input`](../eng-input/README.md)), live or from a file. `replay` plays a whole recording and compares the fingerprint; so does `cargo xtask sim <scenario> --replay <recording>`. A yaw of 0 is ahead on what a player stands on. It turns along with that, and stepping onto something else doesn't make the view jump: `Runner::ahead` gives it for the camera. A person's `speed` is how fast a player makes them walk, and an object's `ladders` are where people can climb it.

@@ -46,6 +46,10 @@ fn vertex(in: Vertex) -> Varyings {
     out.uv = in.uv;
     // The water looks it up without the jitter that temporal anti-aliasing adds.
     out.position = view.unjittered_clip_from_world * vec4(mirror(out.world), 1.0);
+    // Waves that turn to the eye mirror what is high up, and its mirror image lies far below the screen. So this
+    // picture shows twice the screen's height, squeezed: ripples blur a reflection up and down anyway.
+    // `mirrored_ship` in `water.wesl` undoes it.
+    out.position.y = 0.5 * (out.position.y + out.position.w);
     return out;
 }
 

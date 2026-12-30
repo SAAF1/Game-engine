@@ -1,0 +1,13 @@
+// One against one, in a breeze. They close in side by side.
+(
+    scene: "../../../scenarios/battle_four_ships.scenario.ron",
+    sea: "seas_breeze.sea.ron",
+    light: Some(Morning),
+    look: Some("../assets/looks/golden-left.look.ron"),
+    seed: 1,
+    ships: [
+        (name: "ship", side: 0, place: (0.0, 0.0), heading_deg: 5.0),
+        (name: "other ship", side: 1, place: (150.0, 15.0), heading_deg: 345.0),
+    ],
+    rules: "ordinary.rules.ron",
+)

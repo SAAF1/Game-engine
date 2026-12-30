@@ -26,10 +26,16 @@ async-channel = { version = "2", optional = true }
 bevy = { workspace = true, features = ["jpeg", "sysinfo_plugin"] }
 clap.workspace = true
 eng-core.workspace = true
+eng-env.workspace = true
+eng-light.workspace = true
 eng-ocean.workspace = true
 eng-physics.workspace = true
 eng-assets.workspace = true
 eng-sim.workspace = true
+# Letters for text on the picture, without Bevy's whole user interface.
+font8x8 = "0.3"
+# Half floats, which every GPU can blend between.
+half = "2"
 # Only for `bench_physics`, which drives bodies that `eng-physics` has no interface for yet.
 oxijolt.workspace = true
 ron.workspace = true
@@ -39,3 +45,13 @@ serde.workspace = true
 serde_json.workspace = true
 # The version Bevy uses. Only for timers on the graphics card, which Bevy doesn't pass on.
 wgpu = { version = "=30.0.2", default-features = false }
+
+# How much memory the program itself has, and a way to stop at once if that is far too much.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Which screen is the Mac's own. The version `winit` uses.
+core-graphics = "0.23.2"
+# How much memory the card has in use, which `wgpu` doesn't tell on a Mac. The version `wgpu` uses.
+objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLDevice"] }

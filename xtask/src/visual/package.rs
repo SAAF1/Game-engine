@@ -38,6 +38,40 @@ pub struct Args {
     /// Only the speed test, without the other scenes and without `play`
     #[arg(long)]
     speed_test: bool,
+    /// Only the ship and shore at sunset, to look around in. Needs what `collab/tasks/TASK-live-scene.md` makes in `out/`
+    #[arg(long, conflicts_with = "speed_test")]
+    live: bool,
+}
+
+/// What goes along to look around in, and the folders of `out/` with its models.
+const LIVE_FILES: [&str; 8] = [
+    "scenarios/live_sunset.scenario.ron",
+    "scenarios/live_sunset.tour.ron",
+    "scenarios/m2_fresh_wind.sea.ron",
+    "assets/looks/golden.look.ron",
+    "assets/skies/*",
+    "assets/cooked/public_man/LICENSE*",
+    "assets/CREDITS.md",
+    "docs/LIVE-SCENE.md",
+];
+const LIVE_MODELS: [&str; 7] = ["detailed_ship", "shore", "rocks", "beach", "boathouse", "man", "surfaces"];
+
+/// The models in `out/`, without what no Mac or PC reads.
+fn live_models(root: &Path, folder: &Path) -> Outcome {
+    for model in LIVE_MODELS {
+        let (from, to) = (root.join("out").join(model), folder.join("out").join(model));
+        std::fs::create_dir_all(&to).map_err(|e| e.to_string())?;
+        let files = std::fs::read_dir(&from).map_err(|e| format!("{}: {e}. Make it first", from.display()))?;
+        for file in files {
+            let file = file.map_err(|e| e.to_string())?;
+            let name = file.file_name().to_string_lossy().into_owned();
+            let wanted = [".glb", ".model.ron", ".ground.png", ".bc7.ktx2"].iter().any(|end| name.ends_with(end));
+            if wanted && !name.contains(".astc.") {
+                std::fs::copy(file.path(), to.join(&name)).map_err(|e| format!("{name}: {e}"))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Text that is only in the program if the tools for agents are.
@@ -66,14 +100,18 @@ pub fn run(args: Args) -> Outcome {
         return Err(format!("{} contains tools for agents: {found:?}", built.display()));
     }
 
-    let name = format!("game-engine-{}", std::env::consts::OS);
+    let name = format!("{}-{}", if args.live { "live-scene" } else { "game-engine" }, std::env::consts::OS);
     let folder = root.join("out/package").join(&name);
     if folder.exists() {
         std::fs::remove_dir_all(&folder).map_err(io)?;
     }
     std::fs::create_dir_all(folder.join("scenarios")).map_err(io)?;
     std::fs::copy(&built, folder.join(&program)).map_err(io)?;
-    let files = if args.speed_test { &SPEED_TEST_FILES[..] } else { &FILES[..] };
+    let files = match (args.speed_test, args.live) {
+        (true, _) => &SPEED_TEST_FILES[..],
+        (_, true) => &LIVE_FILES[..],
+        _ => &FILES[..],
+    };
     // Only what is in the repo: a private model may be lying around in the same folder.
     let listed = Command::new("git").current_dir(&root).args(["ls-files", "-z"]).args(files).output();
     let listed = String::from_utf8_lossy(&listed.map_err(io)?.stdout).into_owned();
@@ -109,15 +147,31 @@ pub fn run(args: Args) -> Outcome {
     if commit.ends_with("-dirty") {
         println!("note: there are changes that aren't committed. The package is marked `-dirty`");
     }
-    let more = if args.speed_test { "" } else { PLAY };
-    std::fs::write(folder.join("README.txt"), format!("{README}{more}\nBuilt from commit {commit}\n")).map_err(io)?;
     std::fs::write(folder.join("LICENSES.txt"), licenses).map_err(io)?;
-    let play = format!("{SCENE} --quality low");
-    if !args.speed_test {
-        script(&folder, "play", &program, &play, None, None)?;
+    if args.live {
+        live_models(&root, &folder)?;
+        std::fs::write(folder.join("README.txt"), format!("{LIVE}\nBuilt from commit {commit}\n")).map_err(io)?;
+        for (name, options) in [("sail-beautiful", "--quality medium --mirror"), ("sail-smooth", "--quality low")] {
+            script(
+                &folder,
+                name,
+                &program,
+                &format!("{LIVE_SCENE} --around --tour {LIVE_TOUR} {options}"),
+                None,
+                None,
+            )?;
+        }
+    } else {
+        let more = if args.speed_test { "" } else { PLAY };
+        std::fs::write(folder.join("README.txt"), format!("{README}{more}\nBuilt from commit {commit}\n"))
+            .map_err(io)?;
+        let play = format!("{SCENE} --quality low");
+        if !args.speed_test {
+            script(&folder, "play", &program, &play, None, None)?;
+        }
+        let own = (args.speed_test && cfg!(unix)).then(|| speed_test_script(&program));
+        script(&folder, "benchmark", &program, &format!("{play} --benchmark {REPORT}"), Some(REPORT), own)?;
     }
-    let own = (args.speed_test && cfg!(unix)).then(|| speed_test_script(&program));
-    script(&folder, "benchmark", &program, &format!("{play} --benchmark {REPORT}"), Some(REPORT), own)?;
 
     let mut tar = Command::new("tar");
     // Windows opens a zip by itself. Elsewhere `tar` keeps the files runnable.
@@ -271,6 +325,18 @@ fn script(folder: &Path, name: &str, program: &str, options: &str, show: Option<
 }
 
 const REPORT: &str = "benchmark.txt";
+
+const LIVE_SCENE: &str = "scenarios/live_sunset.scenario.ron";
+const LIVE_TOUR: &str = "scenarios/live_sunset.tour.ron";
+const LIVE: &str = "\
+THE SHIP AT SUNSET
+
+Double-click \"sail-beautiful\". If it stutters, close it and try \"sail-smooth\".
+
+Space goes to the next stop of a tour that shows what the engine can do. B goes back. H shows all the other keys.
+C: stay with the ship, or fly freely while she sails on. L: the light. P: smooth, beautiful or max. X: leave out one
+effect to see what it does. T: wet or dry. Drag, scroll and W A S D move you around. Escape twice: quit.
+";
 
 const PLAY: &str = "\n\
 To just look around, double-click \"play\" instead.

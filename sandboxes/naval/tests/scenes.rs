@@ -56,6 +56,7 @@ fn hull_model(name: &str, extra: Option<(Pose, Shape)>) -> AssetManifest {
             // roll: 0.8 gives the least roll of all in the test sea, 8 degrees against 11.
             drag_vertical: 0.4,
             drag_horizontal: 0.15,
+            slices: None,
         }),
         interior_mask: Some(MaskMesh {
             vertices: (0..8).map(inside).collect(),
@@ -74,6 +75,7 @@ fn hull_model(name: &str, extra: Option<(Pose, Shape)>) -> AssetManifest {
                 [0, 6, 4],
             ],
         }),
+        holes: Vec::new(),
         sockets: vec![Socket {
             name: "cannon_starboard_01".into(),
             // A quarter turn to the right, so that forward (-Z) becomes +X.
@@ -103,7 +105,7 @@ fn object(name: String, layer: Layer, shape: Shape, pose: Pose, mass: f64) -> Ob
         restitution: 0.0,
         continuous: false,
     };
-    Object { name, body, float: None, model: None, ladders: Vec::new() }
+    Object { name, body, float: None, model: None, ladders: Vec::new(), push: None, loose: None, paint: None }
 }
 
 fn hull(name: &str, model: &str, pose: Pose) -> Object {
@@ -161,6 +163,8 @@ fn scene(sea: &str, duration: f64, objects: Vec<Object>) -> Scenario {
         sea: Some(sea.into()),
         objects,
         characters: Vec::new(),
+        enclosures: Vec::new(),
+        day: None,
         events: Vec::new(),
         cameras: vec![
             camera("outside", ship(), [45.0, 18.0, -45.0], [0.0, 0.0, 0.0], 50.0),
@@ -168,6 +172,7 @@ fn scene(sea: &str, duration: f64, objects: Vec<Object>) -> Scenario {
         ],
         shots: ["outside", "deck"].map(|camera| Shot { at: 5.0, camera: camera.into() }).into(),
         light: Light::Noon,
+        lamps: vec![],
         look: None,
     }
 }
@@ -189,7 +194,7 @@ fn fire_at(at: f64, y: f64, z: f64) -> Event {
 /// Someone 1.8 m tall. The position is where they stand on the deck.
 fn person(name: &str, x: f64, z: f64) -> Person {
     let value = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(x, DECK, z) };
-    Person { name: name.into(), value, speed: 1.4, model: None }
+    Person { name: name.into(), value, speed: 1.4, model: None, stands: None }
 }
 
 fn walk(at: f64, x: f64, z: f64) -> Event {
@@ -230,7 +235,13 @@ fn final_scene(sea: &str) -> Scenario {
 
     let man = |name: &str, x, y, z| {
         let value = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::new(x, y, z) };
-        Person { name: name.into(), value, speed: 1.4, model: Some("../assets/cooked/public_man/public_man".into()) }
+        Person {
+            name: name.into(),
+            value,
+            speed: 1.4,
+            stands: None,
+            model: Some("../assets/cooked/public_man/public_man".into()),
+        }
     };
     scene.characters = vec![
         man("walker", 1.0, 1.7, -4.0),

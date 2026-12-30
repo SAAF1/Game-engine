@@ -1,5 +1,5 @@
 # Sky cooker
-Turns scanned skies into what `eng-bevy`'s `cinema` draws, mirrors and lights with.
+Turns skies, scanned or painted by itself, into what `eng-bevy`'s `cinema` draws, mirrors and lights with.
 
 ```sh
 cargo run --release -p sky-cooker                  # every sky in skies.ron. Says what to download first
@@ -23,5 +23,10 @@ For each sky it writes to `assets/skies/`:
 - **Below the horizon** it paints the sea, which lights ships from below. The lowest degrees become haze, because the scans have
   painted-in streaks there.
 - **BC6H** works on Macs, Windows and Linux computers, not on phones.
+- **A night is computed,** not scanned: `night: (..)` in `skies.ron` in place of a `source` gives moon, stars and a thin sheet of clouds (`src/night.rs`).
+- **Clouds can be painted:** `painted: (..)` gives a whole day sky, or beside `night` the clouds before moon and stars (`src/painted.rs`). They are
+  real volumes in real air, so sun, dust, cover and size can be chosen freely. Its weak spot is hard, lumpy edges: compare with a scan.
+- **A whole day** (`day: (..)`, `src/day.rs`) is one set of painted clouds under many heights of the sun, for a look in which time goes by. The game mixes
+  the two nearest and draws sun, moon and stars itself. Cooking it takes about ten minutes and gives 33 MB, so change it rarely.
 - **To add a sky:** choose one from Poly Haven whose name ends in `puresky`, add it to `skies.ron` and to
   [`assets/CREDITS.md`](../../assets/CREDITS.md), and cook it. Keep files under 10 MB.

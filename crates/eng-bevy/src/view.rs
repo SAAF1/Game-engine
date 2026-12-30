@@ -1,24 +1,37 @@
 //! A scenario in a window, for people. `cargo xtask view` runs this.
 
 use crate::{
+    ahead::Ahead,
     bench::Benchmark,
-    bevy_plugins, engine_plugins,
+    bevy_plugins,
+    cinema::{DrawnShare, MostDots, Rain},
+    engine_plugins,
     look::Look,
     models::CameraCut,
+    one_sky,
     options::{SceneOptions, cinema},
-    play::PlayPlugin,
+    orbit::OrbitPlugin,
+    play::{PlayAgain, PlayPlugin},
     scene::*,
+    show::{self, Tour},
+    sort_lamps,
     surface::Wetness,
-    water::WaterMirror,
+    water::{LooseWater, Moments, RaysFirst, SeaWork, WaterMirror},
 };
 use bevy::{
+    ecs::system::NonSendMarker,
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
+    math::DVec2,
     prelude::*,
-    window::{CursorGrabMode, CursorOptions, PresentMode, PrimaryWindow, WindowResolution},
-    winit::WinitSettings,
+    window::{
+        CursorGrabMode, CursorOptions, MonitorSelection, PresentMode, PrimaryWindow, WindowMode, WindowPosition,
+        WindowResolution,
+    },
+    winit::{WINIT_WINDOWS, WinitSettings},
 };
 use eng_core::{DQuat, DVec3};
 use eng_sim::SimApi;
+use std::path::PathBuf;
 
 pub const CONTROLS: &str = "Tab: next camera of the scenario. Or fly: W A S D, Q E for down and up,
 Shift for faster, scroll to change speed, hold the right mouse button to look around. Escape: quit.";
@@ -27,15 +40,96 @@ pub struct ViewSettings {
     pub scene: SceneOptions,
     /// Start at this time and place, instead of at the first camera.
     pub start: Option<(f64, Eye)>,
+    /// Seconds played before anything is shown, if `start` is not given. Playing again begins there too.
+    pub from: f64,
+    /// Begin with this camera of the scenario. A benchmark then measures no other.
+    pub camera: Option<String>,
     pub benchmark: Option<Benchmark>,
+    /// Look around with the mouse, see [`crate::orbit`].
+    pub around: bool,
+    /// A `*.tour.ron` for it, see [`crate::show`].
+    pub tour: Option<PathBuf>,
+    /// Play the simulation before each picture instead of beside it, see [`crate::ahead`]. Only to compare.
+    pub in_line: bool,
+    /// Open on the computer's own screen, even if another one is the main one. A benchmark always does.
+    pub own_screen: bool,
+    /// See [`MostDots`]. Always on in a plain window.
+    pub capped: bool,
+}
+
+/// The middle of the screen that is built into this computer, if it is on and known, and how many pixels one of its
+/// steps has. Windows then open there and not on top of what someone does on a larger one beside it.
+#[cfg(target_os = "macos")]
+fn own_screen() -> Option<(DVec2, f64)> {
+    use core_graphics::display::CGDisplay;
+    let own = CGDisplay::active_displays().ok()?.into_iter().map(CGDisplay::new).find(CGDisplay::is_builtin)?;
+    let place = own.bounds();
+    // `winit` divides by the scale of the main screen, wherever the window goes.
+    let scale = CGDisplay::main().display_mode().map_or(1.0, |mode| mode.pixel_width() as f64 / mode.width() as f64);
+    let middle = DVec2::new(place.origin.x + place.size.width / 2.0, place.origin.y + place.size.height / 2.0);
+    Some((middle, scale))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn own_screen() -> Option<(DVec2, f64)> {
+    None
+}
+
+/// Takes the hidden window to a place and shows it there. macOS pulls every window that is made or shown elsewhere back
+/// to the main screen, but not one that was moved while hidden.
+#[derive(Resource)]
+struct Goes {
+    /// Its upper left corner, in pixels.
+    place: IVec2,
+    fills: bool,
+}
+
+/// The upper left corner for a window round a place.
+fn corner_round(window: &Window, (middle, scale): (DVec2, f64)) -> IVec2 {
+    let size = DVec2::new(window.width().into(), window.height().into());
+    // With a scale of its own the window's size is in pixels already.
+    let size = window.resolution.scale_factor_override().map_or(size, |own| size * f64::from(own) / scale);
+    ((middle - size / 2.0) * scale).round().as_ivec2()
+}
+
+fn go(
+    window: Single<(Entity, &mut Window), With<PrimaryWindow>>,
+    goes: Res<Goes>,
+    mut pictures: Local<u32>,
+    mut exit: MessageWriter<AppExit>,
+    // Only the main thread knows where a window really is.
+    _: NonSendMarker,
+) {
+    let (entity, mut window) = window.into_inner();
+    *pictures += 1;
+    let is_there = || {
+        let place = WINIT_WINDOWS.with_borrow(|all| all.get_window(entity)?.outer_position().ok());
+        place.is_some_and(|place| (IVec2::new(place.x, place.y) - goes.place).abs().max_element() < 200)
+    };
+    match *pictures {
+        2 => window.position = WindowPosition::At(goes.place),
+        5 | 8 if !is_there() => {
+            error!("the window doesn't go to the computer's own screen, so it stays closed");
+            window.visible = false;
+            exit.write(AppExit::error());
+        }
+        5 => window.visible = true,
+        12 if goes.fills => window.mode = WindowMode::BorderlessFullscreen(MonitorSelection::Current),
+        _ => {}
+    }
 }
 
 /// Opens a window and plays `sim`, which was loaded from the scenario in `settings`.
 pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Result<AppExit, String> {
-    let ViewSettings { scene, start, benchmark } = settings;
+    let ViewSettings { scene, start, from, camera, benchmark, around, tour, in_line, own_screen: own, capped } =
+        settings;
     let path = &scene.scenario;
-    let data = SceneData::new(&sim, path, scene.allow_stand_ins())?;
+    let mut data = SceneData::new(&sim, path, scene.allow_stand_ins())?;
+    if let Some(name) = camera {
+        begin_with(&mut data.scenario.cameras, &name, benchmark.is_some())?;
+    }
     data.report_stand_ins();
+    let first = data.scenario.cameras.first().filter(|_| !around).map(|camera| camera.name.clone());
     let look = Look { light: scene.light.unwrap_or(sim.scenario().light), quality: scene.quality };
     let mut window = Window { title: format!("eng-view: {}", path.display()), ..default() };
     if benchmark.is_some() {
@@ -44,40 +138,86 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         window.present_mode = PresentMode::AutoNoVsync;
         window.resizable = false;
     }
+    let screen = if own || benchmark.is_some() { own_screen() } else { None };
+    if let Some(pace) = benchmark.as_ref().and_then(|benchmark| benchmark.pace) {
+        // Not the current screen: a window that isn't there yet has none.
+        pace.set_up(&mut window, MonitorSelection::Primary);
+    }
+    let goes = screen.map(|screen| {
+        window.visible = false;
+        let fills = std::mem::replace(&mut window.mode, WindowMode::Windowed) != WindowMode::Windowed;
+        Goes { place: corner_round(&window, screen), fills }
+    });
+    let plain = benchmark.is_none() && !around;
     let cinema = cinema(scene.look.as_deref(), path, sim.scenario(), look.light)?;
     let mut app = App::new();
     if let Some(cinema) = cinema {
         app.insert_resource(cinema);
     }
     app.add_plugins((
-        bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }),
+        bevy_plugins().set(WindowPlugin { primary_window: Some(window), ..default() }).set(one_sky(!scene.many_skies)),
         engine_plugins(&data),
     ))
+    .add_systems(PreStartup, sort_lamps(!scene.no_card_clusters))
     .insert_resource(look)
     .insert_resource(Wetness(scene.wet))
+    .insert_resource(Rain(scene.rain))
     .insert_resource(WaterMirror(scene.mirror))
-    .insert_resource(data)
-    .add_systems(Startup, |mut commands: Commands| {
-        commands.spawn((SceneCamera, Camera3d::default()));
-    });
-    match (start, sim.scenario().cameras.first()) {
+    .insert_resource(LooseWater {
+        wets_nothing: scene.loose_wets_nothing,
+        ..LooseWater::default().as_before(&scene.loose_without)
+    })
+    .insert_resource(scene.overhead)
+    .insert_resource(scene.indoor_light)
+    .insert_resource(scene.last_steps)
+    .insert_resource(SeaWork { rays: scene.sea_rays, coarse_shore: scene.coarse_shore, ..default() })
+    .insert_resource(RaysFirst(scene.rays_first))
+    .insert_resource(match scene.share {
+        Some(share) => DrawnShare(share),
+        None if benchmark.as_ref().is_none_or(|benchmark| benchmark.pace.is_some()) => DrawnShare::BUILT_UP,
+        None => DrawnShare::default(),
+    })
+    .insert_resource(if plain || capped { MostDots::WINDOW } else { MostDots::default() })
+    .insert_resource(Moments(3))
+    .insert_resource(data);
+    if let Some(goes) = goes {
+        app.insert_resource(goes).add_systems(Update, go);
+    }
+    let time = start.map_or(from, |(time, _)| time);
+    if around {
+        if let Some(tour) = tour {
+            app.insert_resource(Tour::load(&tour, &sim.scenario().cameras)?);
+        }
+        app.insert_resource(PlayAgain { scenario: path.clone(), from, now: false }).add_plugins(OrbitPlugin);
+    } else {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn((SceneCamera, Camera3d::default()));
+        });
+    }
+    match (start, first) {
         (Some((_, eye)), _) => {
             app.insert_resource(eye);
         }
         (None, Some(camera)) => {
-            app.insert_resource(ActiveCamera(camera.name.clone()));
+            app.insert_resource(ActiveCamera(camera));
         }
         (None, None) => {}
     }
-    app.add_plugins(PlayPlugin::new(sim, start.map_or(0.0, |(time, _)| time)).map_err(|e| e.to_string())?);
+    if in_line {
+        app.add_plugins(PlayPlugin::new(sim, time).map_err(|e| e.to_string())?);
+    } else {
+        app.add_plugins(PlayPlugin::of(Ahead::new(sim).player(), time).map_err(|e| e.to_string())?);
+    }
     match benchmark {
         Some(mut benchmark) => {
             let motion = if scene.fake { "made-up motion, NO PHYSICS" } else { "real simulation" };
             // Only the file's name: a whole path can hold the name of whoever ran this.
             let name = path.file_name().unwrap_or_default().display();
             benchmark.scene = format!("{name}, {motion}");
+            app.insert_resource(PlayAgain { scenario: path.clone(), from, now: false });
             app.insert_resource(WinitSettings::continuous()).add_plugins(benchmark);
         }
+        None if around => println!("{}", show::KEYS.join("\n")),
         None => {
             println!("{CONTROLS}");
             app.add_systems(Update, (next_camera, fly).chain().before(SceneSet::Camera));
@@ -96,6 +236,18 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         Err(problem) => eprintln!("no remote access: {problem}"),
     }
     Ok(app.run())
+}
+
+fn begin_with(cameras: &mut Vec<eng_sim::Camera>, name: &str, alone: bool) -> Result<(), String> {
+    let Some(at) = cameras.iter().position(|camera| camera.name == name) else {
+        let names: Vec<_> = cameras.iter().map(|camera| camera.name.as_str()).collect();
+        return Err(format!("the scenario has no camera \"{name}\", only {}", names.join(", ")));
+    };
+    cameras[..=at].rotate_right(1);
+    if alone {
+        cameras.truncate(1);
+    }
+    Ok(())
 }
 
 fn next_camera(
@@ -159,4 +311,19 @@ fn fly(
     let faster = if keys.pressed(KeyCode::ShiftLeft) { 5.0 } else { 1.0 };
     let step = eye.rotation * walk.with_y(0.0) + DVec3::Y * walk.y;
     eye.position += step.normalize_or_zero() * *speed * faster * time.delta_secs_f64();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_opens_round_the_middle_of_a_screen() {
+        // A laptop below a larger screen, both with two pixels to a step.
+        let screen = (DVec2::new(1000.0, 1700.0), 2.0);
+        let mut window = Window { resolution: WindowResolution::new(1280, 720), ..default() };
+        assert_eq!(corner_round(&window, screen), IVec2::new(720, 2680));
+        window.resolution = WindowResolution::new(2560, 1440).with_scale_factor_override(1.0);
+        assert_eq!(corner_round(&window, screen), IVec2::new(720, 2680));
+    }
 }

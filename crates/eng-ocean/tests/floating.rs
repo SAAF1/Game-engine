@@ -22,7 +22,7 @@ impl Boat {
         let columns = HullFloat::box_columns(middle - size / 2.0, middle + size / 2.0, 5, 12);
         let s = size * size;
         Self {
-            hull: HullFloat { columns, drag_vertical: 0.8, drag_horizontal: 0.15 },
+            hull: HullFloat { columns, drag_vertical: 0.8, drag_horizontal: 0.15, slices: None },
             mass,
             center_of_mass,
             inertia: DVec3::new(s.y + s.z, s.x + s.z, s.x + s.y) * mass / 12.0,
@@ -88,8 +88,12 @@ fn the_waterline_of_a_box_is_its_displacement() {
 #[test]
 fn the_waterline_handles_a_stepped_keel() {
     let column = |bottom, area| FloatColumn { bottom: DVec3::Y * bottom, height: 2.0, area };
-    let hull =
-        HullFloat { columns: vec![column(1.0, 3.0), column(0.0, 1.0)], drag_vertical: 0.0, drag_horizontal: 0.0 };
+    let hull = HullFloat {
+        columns: vec![column(1.0, 3.0), column(0.0, 1.0)],
+        drag_vertical: 0.0,
+        drag_horizontal: 0.0,
+        slices: None,
+    };
     let line = |volume: f64| hull.waterline(volume * WATER_DENSITY).unwrap();
     assert!((line(0.5) - 0.5).abs() < 1e-12);
     assert!((line(3.0) - 1.5).abs() < 1e-12);
@@ -138,7 +142,7 @@ fn ten_minutes_of_waves_stay_bounded() {
 fn below(ocean: &GerstnerOcean, at: DVec3, t: f64, from: f64, to: f64) -> (DVec3, DVec3) {
     // Where the water above `at` rests, by trying again and again.
     let mut rest = at;
-    let waves = ocean.sea().waves.clone();
+    let waves = ocean.sea().felt_waves();
     let angle = |w: &Wave, p: DVec3| {
         let [dx, dz] = w.direction();
         w.wavenumber() * (dx * p.x + dz * p.z) - w.angular_frequency() * t + w.phase
@@ -178,6 +182,7 @@ fn below(ocean: &GerstnerOcean, at: DVec3, t: f64, from: f64, to: f64) -> (DVec3
 fn a_long_swell_does_not_roll_a_hull_that_lies_flat_on_it() {
     let sea = SeaState {
         waves: vec![Wave { amplitude: 20.0, wavelength: 4000.0, heading_deg: 90.0, steepness: 0.0, phase: 0.0 }],
+        ..Default::default()
     };
     let ocean = GerstnerOcean::new(sea).unwrap();
     let boat = Boat::test_hull();
@@ -198,8 +203,8 @@ fn a_long_swell_does_not_roll_a_hull_that_lies_flat_on_it() {
 /// Waves only move the water near the surface.
 #[test]
 fn deep_water_is_still() {
-    {
-        let ocean = m1();
+    let wind = GerstnerOcean::new(SeaState::from_ron(include_str!("../../../scenarios/m2.sea.ron")).unwrap()).unwrap();
+    for ocean in [m1(), wind] {
         let near = ocean.below(40.0, -7.0, 3.0, 0.0, 1e-9);
         let surface = ocean.sample(40.0, -7.0, 3.0);
         let slope = DVec3::new(-surface.normal.x, 0.0, -surface.normal.z) / surface.normal.y;
@@ -223,7 +228,7 @@ fn each_force_matches_a_separate_calculation() {
     let motion = Motion { linear: DVec3::new(2.0, -0.7, 1.1), angular: DVec3::new(0.2, -0.35, 0.4) };
     let column = |x: f64, z: f64, area| FloatColumn { bottom: DVec3::new(x, -2.0, z), height: 4.0, area };
     let columns = vec![column(-2.5, 6.0, 7.0), column(3.0, -5.0, 11.0)];
-    let hull = HullFloat { columns, drag_vertical: vertical, drag_horizontal: horizontal };
+    let hull = HullFloat { columns, drag_vertical: vertical, drag_horizontal: horizontal, slices: None };
 
     let mut shares = Vec::new();
     let mut out = Vec::new();
@@ -308,7 +313,11 @@ fn extreme_seas_and_starts_never_give_nans() {
         steepness: fold * 260.0 / TAU / amplitude,
         phase: 0.0,
     };
-    let ocean = GerstnerOcean::new(SeaState { waves: vec![wave(20.0, 10.0, 0.6), wave(10.0, 100.0, 0.39)] }).unwrap();
+    let ocean = GerstnerOcean::new(SeaState {
+        waves: vec![wave(20.0, 10.0, 0.6), wave(10.0, 100.0, 0.39)],
+        ..Default::default()
+    })
+    .unwrap();
     for height in [-500.0, 0.0, 500.0] {
         for heel in [0.0, 90.0, 180.0] {
             let mut boat = Boat::test_hull();

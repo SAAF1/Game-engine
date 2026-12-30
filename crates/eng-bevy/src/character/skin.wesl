@@ -2,15 +2,22 @@
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
     mesh_view_bindings::view,
+    pbr_bindings,
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
     pbr_types::PbrInput,
 };
+import bevy_pbr::render::mesh_functions::get_tag;
+import super::super::smoke::flashes::lit_by_flashes;
+import super::dyes::{Dyes, choice, dyed, is_scalp};
 import super::common::{Lamp, lamp, lamps, slope_of, sun, way};
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> settings: vec4<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(101) var pores: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(102) var pores_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(103) var<uniform> dyes: Dyes;
+// Of the hair that is painted on his scalp, under the real one.
+@group(constants::MATERIAL_BIND_GROUP) @binding(104) var<uniform> painted: Dyes;
 
 const PI: f32 = 3.14159265;
 // How far each colour creeps round a curve into the dark. Red goes farthest.
@@ -35,6 +42,11 @@ fn sunk(p: PbrInput, l: Lamp, plain: f32, thin: f32) -> vec3<f32> {
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var p = pbr_input_from_standard_material(in, is_front);
+    let man = get_tag(in.instance_index);
+    let bare = p.material.base_color.rgb;
+    let skin = dyed(bare, dyes.about, dyes.colors[choice(dyes.about, man)], man);
+    let scalp = dyed(bare, painted.about, painted.colors[choice(painted.about, man)], man);
+    p.material.base_color = vec4(mix(skin, scalp, is_scalp(bare, dyes.about)), 1.0);
     let thin = p.material.metallic;
     p.material.metallic = 0.0;
     let full = settings.z > 0.5;
@@ -53,17 +65,20 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         p.clearcoat_N = p.N;
         p.material.clearcoat_perceptual_roughness = clamp(p.material.perceptual_roughness * 0.56, 0.089, 1.0);
     }
+    // How deep a place lies on him: from his sheet alone. What Bevy found in the picture is in `diffuse_occlusion` too,
+    // already tinted by his skin. It darkens whole feet beside a deck, where nothing of what follows belongs.
+    let deep = textureSampleBias(pbr_bindings::occlusion_texture, pbr_bindings::occlusion_sampler, in.uv, view.mip_bias).r;
     // Deep inside a nostril or an ear no lamp's shadow is fine enough, so the depth itself darkens it.
-    let open = smoothstep(0.12, 0.5, dot(p.diffuse_occlusion, vec3(0.3333)));
+    let open = smoothstep(0.12, 0.5, deep);
     p.material.base_color = vec4(p.material.base_color.rgb * mix(0.12, 1.0, open), 1.0);
     p.material.reflectance *= open;
     p.material.clearcoat *= open;
     // Light from everywhere can't reach far into nostrils and ears, and neither can its reflection.
     p.specular_occlusion *= saturate(dot(p.diffuse_occlusion, vec3(0.3333)) * 1.3);
     // What bounces about in a crease comes out red.
-    p.diffuse_occlusion = pow(p.diffuse_occlusion, vec3(0.75, 1.05, 1.1));
+    p.diffuse_occlusion *= pow(vec3(max(deep, 0.01)), vec3(-0.25, 0.05, 0.1));
 
-    var color = apply_pbr_lighting(p);
+    var color = apply_pbr_lighting(p) + vec4(lit_by_flashes(p), 0.0);
 
     if full && settings.w > 0.0 {
         var more = vec3(0.0);

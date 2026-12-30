@@ -13,6 +13,36 @@ fn scenario(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios").join(name)
 }
 
+/// Whatever falls overboard splashes, at the same moment and place every time. Ships don't.
+#[test]
+fn what_falls_into_the_sea_splashes_the_same_every_time() {
+    let once = || {
+        let mut sim = Sim::load(&scenario("splash.scenario.ron")).unwrap();
+        let mut splashes = Vec::new();
+        for _ in 0..12 * 60 {
+            sim.step().unwrap();
+            splashes.extend(sim.frame().splashes.iter().map(|splash| (sim.frame().time, splash.clone())));
+        }
+        splashes
+    };
+    let splashes = once();
+    assert_eq!(splashes, once());
+    let of = |name: &str| -> Vec<f64> {
+        let what = Lost::Object(name.into());
+        splashes.iter().filter(|(_, s)| s.what == what).map(|(_, s)| s.energy).collect()
+    };
+    for name in ["crate", "chest", "barrel"] {
+        // What floats leaps out again and falls back, but never as hard.
+        let blows = of(name);
+        assert!((1..=3).contains(&blows.len()) && blows.is_sorted_by(|a, b| a > b), "{name}: {blows:?}");
+    }
+    assert!(of("raft").is_empty());
+    let shots: Vec<_> = splashes.iter().filter(|(_, s)| matches!(s.what, Lost::Projectile(_))).collect();
+    assert_eq!(shots.len(), 2, "{splashes:?}");
+    let hardest = splashes.iter().map(|(_, s)| s.energy).fold(0.0, f64::max);
+    assert!(shots.iter().any(|(_, s)| s.energy == hardest));
+}
+
 /// The renderer keeps the simulation in a Bevy resource. Checked here because this crate builds in seconds.
 #[test]
 fn the_renderer_can_hold_the_real_simulation() {
@@ -69,6 +99,101 @@ fn a_ball_gets_the_ships_velocity_and_the_ship_gets_the_recoil() {
     // 14.5 kg at 400 m/s against 65.6 t is 88 mm/s. The waves push her too, about as hard as in the step before.
     let waves = before.z - earlier.z;
     assert!((raft(&sim).z - before.z - waves - 14.5 * 400.0 / 65600.0).abs() < 4e-3);
+}
+
+#[test]
+fn a_helm_steers_from_point_to_point() {
+    let course = [(0.0, -60.0), (-60.0, -60.0), (-60.0, 0.0), (0.0, 0.0)];
+    let push = format!(
+        "push: (force: (0.0, 0.0, -40000.0), at: (0.0, 0.0, 0.0), helm: (at: (0.0, 0.0, 7.0), force: 60000.0, \
+         foresight: 1.0, most: 30000.0, reach: 10.0, course: {course:?})),"
+    );
+    let raft = std::fs::read_to_string(scenario("raft.scenario.ron")).unwrap();
+    let raft = raft
+        .replacen("model: None,", &format!("model: None, {push}"), 1)
+        .replace("m1.sea.ron", &scenario("m1.sea.ron").to_str().unwrap().replace('\\', "/"));
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("helm.scenario.ron");
+    std::fs::write(&path, raft).unwrap();
+    let mut sim = Sim::load(&path).unwrap();
+    let mut reached = 0;
+    // Long enough to go around once, 240 m, and begin again.
+    for _ in 0..200 * 60 {
+        sim.step().unwrap();
+        let place = sim.frame().objects[0].value.position;
+        let (x, z) = course[reached % 4];
+        if (place - DVec3::new(x, place.y, z)).length() < 12.0 {
+            reached += 1;
+        }
+    }
+    assert!(reached >= 5, "it only reached {reached} points");
+}
+
+/// The raft in calm water with a push and a helm, and `events` instead of its own.
+fn steered(events: &[Event]) -> PathBuf {
+    let path = edited(&[(
+        "model: None,",
+        "model: None, push: (force: (0.0, 0.0, -40000.0), at: (0.0, 0.0, 0.0), helm: (at: (0.0, 0.0, 7.0), \
+         force: 60000.0, foresight: 1.0, most: 30000.0, reach: 10.0, course: [(0.0, -1000.0)])),",
+    )]);
+    let mut scene = Sim::load(&path).unwrap().scenario().clone();
+    scene.events = events.to_vec();
+    scene.duration = 60.0;
+    std::fs::write(&path, ron::to_string(&scene).unwrap()).unwrap();
+    path
+}
+
+/// A game that decides as it goes along gives orders. Written down as events, they give the same run again.
+#[test]
+fn orders_steer_stop_and_launch_and_can_be_played_again() {
+    let mut sim = Sim::load(&steered(&[])).unwrap();
+    let mut given = Vec::new();
+    let mut run = Vec::new();
+    for step in 0..40 * 60 {
+        let (at, object) = (sim.time(), "raft".to_string());
+        let orders = match step {
+            60 => vec![Event::Steer { at, object, course: vec![(-1000.0, 0.0)] }],
+            1500 => vec![
+                Event::Launch {
+                    at,
+                    from: object.clone(),
+                    offset: DVec3::Y * 9.0,
+                    direction: DVec3::X,
+                    speed: 100.0,
+                    radius: 0.1,
+                    mass: 5.0,
+                },
+                Event::Drive { at, object, share: 0.0 },
+            ],
+            _ => Vec::new(),
+        };
+        for order in orders {
+            sim.order(order.clone()).unwrap();
+            given.push(order);
+        }
+        sim.step().unwrap();
+        run.push((sim.frame().objects[0].value, sim.frame().projectiles.clone()));
+    }
+    let way = |step: usize| (run[step].0.position - run[step - 60].0.position).with_y(0.0);
+    assert!(way(1500).normalize().dot(DVec3::NEG_X) > 0.95, "{}", way(1500));
+    assert!(way(2399).length() < way(1500).length() * 0.7, "{} {}", way(1500), way(2399));
+    assert!(!run[1510].1.is_empty());
+
+    let mut again = Sim::load(&steered(&given)).unwrap();
+    for (step, (pose, balls)) in run.iter().enumerate() {
+        again.step().unwrap();
+        assert_eq!((&again.frame().objects[0].value, &again.frame().projectiles), (pose, balls), "step {step}");
+    }
+}
+
+#[test]
+fn an_order_that_makes_no_sense_is_refused() {
+    let mut sim = Sim::load(&steered(&[])).unwrap();
+    let steer = |at, object: &str| Event::Steer { at, object: object.into(), course: vec![(0.0, 0.0)] };
+    let late = sim.order(steer(1.0, "raft")).unwrap_err().to_string();
+    assert!(late.contains("step 60 can't be given in step 0"), "{late}");
+    let unknown = sim.order(steer(0.0, "boat")).unwrap_err().to_string();
+    assert!(unknown.contains("boat"), "{unknown}");
+    sim.order(steer(0.0, "raft")).unwrap();
 }
 
 #[test]
@@ -155,6 +280,9 @@ impl PhysicsApi for TestWorld {
     fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError> {
         self.inner.body(id)
     }
+    fn inverse_inertia(&self, id: BodyId) -> Result<DMat3, PhysicsError> {
+        self.inner.inverse_inertia(id)
+    }
     fn set_pose(&mut self, id: BodyId, pose: Pose) -> Result<(), PhysicsError> {
         self.inner.set_pose(id, pose)
     }
@@ -197,6 +325,9 @@ impl PhysicsApi for TestWorld {
     }
     fn set_character_input(&mut self, id: CharacterId, input: CharacterInput) -> Result<(), PhysicsError> {
         self.inner.set_character_input(id, input)
+    }
+    fn wake_character(&mut self, id: CharacterId) -> Result<(), PhysicsError> {
+        self.inner.wake_character(id)
     }
     fn character(&self, id: CharacterId) -> Result<CharacterState, PhysicsError> {
         self.inner.character(id)
@@ -503,6 +634,22 @@ fn old_names_of_events_still_load() {
 }
 
 #[test]
+fn smoke_comes_out_once_and_moves_with_its_source() {
+    let smoke = "events: [Smoke(at: 0.5, from: \"raft\", offset: (0.0, 1.5, -2.0), direction: (0.0, 0.0, -3.0), \
+                 smoke: (amount: 9.0, speed: 20.0, width: 0.2)),";
+    let mut sim = Sim::load(&edited(&[("events: [", smoke)])).unwrap();
+    let mut blown = Vec::new();
+    while sim.frame().time < 1.0 {
+        sim.step().unwrap();
+        blown.extend(sim.frame().blown.iter().copied());
+    }
+    let [one] = blown[..] else { panic!("{blown:?}") };
+    assert!((one.time - 0.5).abs() < 0.02 && (one.direction.length() - 1.0).abs() < 1e-9, "{one:?}");
+    let raft = sim.frame().objects.iter().find(|o| o.name == "raft").unwrap().value;
+    assert!(one.place.distance(raft.point_to_world(DVec3::new(0.0, 1.5, -2.0))) < 2.0, "{one:?}");
+}
+
+#[test]
 fn optional_fields_read_with_and_without_some() {
     for sea in ["\"m1.sea.ron\"", "Some(\"m1.sea.ron\")"] {
         let path = edited(&[("sea: \"m1.sea.ron\"", &format!("sea: {sea}")), ("#![enable(implicit_some)]", "")]);
@@ -537,6 +684,8 @@ fn numbers_that_physics_would_refuse_are_refused_with_their_line() {
     for (from, to, field) in [
         ("friction: 0.8", "friction: inf", "`friction`"),
         ("drag_vertical: 0.8", "drag_vertical: inf", "drag"),
+        ("drag_vertical: 0.8", "drag_vertical: 120.0", "drag"),
+        ("drag_vertical: 0.8", "slices: (bow: 5.0, stern: -5.0, count: 4), drag_vertical: 0.8", "slices"),
         ("restitution: 0.0", "restitution: inf", "restitution"),
         ("restitution: 0.0", "restitution: 5.0", "restitution"),
         ("restitution: 0.0", "restitution: -0.1", "restitution"),
@@ -581,4 +730,64 @@ fn the_latest_walk_counts_wherever_it_stands_in_the_file() {
     }
     let [real, fake] = [real.frame(), fake.frame()].map(|frame| frame.characters[0].value.position.x);
     assert!((real - 0.6).abs() < 0.02 && (fake - 0.6).abs() < 0.02, "{real} and {fake}, not 0.6");
+}
+
+/// Nothing about steering needs water: a sledge on ice does it too.
+#[test]
+fn a_sledge_on_land_steers_and_stops() {
+    let land = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/land.scenario.ron");
+    let mut scene = Scenario::load(&land).unwrap();
+    scene.objects.truncate(2);
+    scene.objects[0].body.shape = Shape::Box { half: Vec3::new(400.0, 1.0, 400.0) };
+    scene.objects[0].body.friction = 0.04;
+    let helm =
+        Helm { at: DVec3::Z, force: 400.0, foresight: 1.0, most: 200.0, reach: 5.0, course: vec![(0.0, -300.0)] };
+    let sledge = &mut scene.objects[1];
+    sledge.body.shape = Shape::Box { half: Vec3::new(0.5, 0.2, 1.5) };
+    sledge.body.pose.position = DVec3::Y * 0.2;
+    sledge.body.mass = 200.0;
+    sledge.body.friction = 0.04;
+    sledge.push = Some(Push { force: DVec3::NEG_Z * 250.0, at: DVec3::ZERO, sails: None, helm: Some(helm) });
+    (scene.characters, scene.events, scene.duration) = (Vec::new(), Vec::new(), 60.0);
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("sledge.scenario.ron");
+    std::fs::write(&path, ron::to_string(&scene).unwrap()).unwrap();
+    let mut sim = Sim::load(&path).unwrap();
+    let object = "crate".to_string();
+    sim.order(Event::Steer { at: 0.0, object: object.clone(), course: vec![(300.0, 0.0)] }).unwrap();
+    for _ in 0..12 * 60 {
+        sim.step().unwrap();
+    }
+    let before = sim.frame().objects[1].value.position;
+    let ahead = sim.frame().objects[1].value.rotation * DVec3::NEG_Z;
+    assert!(ahead.x > 0.9 && before.x > 5.0, "{ahead} {before}");
+    sim.order(Event::Drive { at: sim.time(), object, share: 0.0 }).unwrap();
+    for _ in 0..46 * 60 {
+        sim.step().unwrap();
+    }
+    let after = sim.frame().objects[1].value.position;
+    sim.step().unwrap();
+    let moved = sim.frame().objects[1].value.position.distance(after);
+    assert!(moved < 0.01, "still {moved} m in a step");
+}
+
+/// A door on its hinge ends where it was told to, and what vanishes is gone from the world and says so.
+#[test]
+fn things_turn_and_vanish_when_told_to() {
+    let mut sim = Sim::load(&scenario("doors.scenario.ron")).unwrap();
+    let pose = |sim: &Sim, name: &str| sim.frame().objects.iter().find(|o| o.name == name).unwrap().value;
+    let mut half = None;
+    for _ in 0..4 * 60 {
+        sim.step().unwrap();
+        if half.is_none() && sim.frame().time >= 1.5 {
+            half = Some(pose(&sim, "door"));
+        }
+    }
+    let angle = |pose: Pose| pose.rotation.to_axis_angle().1.to_degrees();
+    assert!((30.0..60.0).contains(&angle(half.unwrap())), "{half:?}");
+    // The hinge is at the door's left edge, half a metre from its middle.
+    let open = pose(&sim, "door");
+    assert!((angle(open) - 90.0).abs() < 0.1 && open.position.distance(DVec3::new(-0.5, 1.0, -0.5)) < 0.01, "{open:?}");
+    assert_eq!(sim.frame().gone, ["shelf"]);
+    // What stood on the shelf fell to the ground.
+    assert!(pose(&sim, "ball").position.y < 0.3, "{:?}", pose(&sim, "ball"));
 }

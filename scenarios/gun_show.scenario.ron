@@ -1,0 +1,41 @@
+#![enable(implicit_some)]
+// Guns of one ship in a breeze: two single ones, a broadside gun after gun, and one all at once.
+// Written by tools/gun_show.py.
+(
+    seed: 1,
+    duration: 75.0,
+    sea: "seas_breeze.sea.ron",
+    objects: [
+        (name: "ship", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (119.225, 0.0, -154.497), rotation: (0.0, 0.9848077530122080, 0.0, 0.1736481776669304)), motion: (linear: (-1.88, 0.0, 5.17), angular: (0.0, 0.0, 0.0)), mass: 344723.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../out/detailed_ship/detailed_ship", push: (force: (0.0, 0.0, -18000.0), at: (-0.7, 0.411813, -0.286077), sails: (wind: 5.1, coefficient: 1.17, each: [(at: (-2.9, 6.8, 7.0), area: (30.9, 4.1, 16.9)), (at: (-1.5, 9.0, -14.2), area: (33.1, 12.5, 6.1)), (at: (-0.5, 6.7, -8.3), area: (6.5, 7.8, 35.0)), (at: (-0.5, 13.2, 2.0), area: (7.5, 7.1, 33.6)), (at: (-1.5, 8.4, -12.6), area: (29.8, 8.8, 7.5)), (at: (-0.5, 12.0, -8.5), area: (6.1, 6.2, 27.9)), (at: (-0.4, 18.1, 2.0), area: (3.7, 3.9, 17.7)), (at: (-0.4, 16.5, -8.4), area: (3.2, 3.0, 15.1))]), helm: (at: (0.0, 0.4, 13.0), force: 160000.0, foresight: 8.0, most: 30000.0, reach: 35.0, course: [(106, -117), (88, -70), (71, -23), (54, 24), (37, 71), (17, 127)])), loose: ()),
+    ],
+    characters: [],
+    events: [
+        Smoke(at: 5.00, from: "ship", offset: (-3.96, 1.91, -5.51), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 7.00, from: "ship", offset: (-3.95, 1.93, 4.51), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 9.00, from: "ship", offset: (-3.55, 1.94, -8.57), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 9.30, from: "ship", offset: (-3.96, 1.91, -5.51), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 9.50, from: "ship", offset: (-3.97, 1.91, -2.5), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 9.95, from: "ship", offset: (-3.97, 1.91, 1.5), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 10.20, from: "ship", offset: (-3.95, 1.93, 4.51), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 10.65, from: "ship", offset: (-3.79, 1.95, 7.53), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 14.02, from: "ship", offset: (-3.55, 1.94, -8.57), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 14.00, from: "ship", offset: (-3.96, 1.91, -5.51), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 14.05, from: "ship", offset: (-3.97, 1.91, -2.5), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 14.03, from: "ship", offset: (-3.97, 1.91, 1.5), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 14.08, from: "ship", offset: (-3.95, 1.93, 4.51), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+        Smoke(at: 14.04, from: "ship", offset: (-3.79, 1.95, 7.53), direction: (-1.0, 0.0, 0.0), smoke: (amount: 60.0, speed: 90.0, width: 0.3, heat: 1.0)),
+    ],
+    cameras: [
+        (name: "side", follow: FollowPosition("ship"), position: (41.52, 4.00, 8.73), look_at: (3.76, 6.00, 1.37), fov_deg: 50.0),
+        (name: "bow", follow: FollowPosition("ship"), position: (3.66, 3.00, 39.64), look_at: (5.64, 4.50, 2.05), fov_deg: 50.0),
+        (name: "quarter", follow: FollowPosition("ship"), position: (16.84, 3.60, -14.09), look_at: (4.74, 3.00, 5.98), fov_deg: 60.0),
+        (name: "above", follow: FollowPosition("ship"), position: (45.11, 38.00, -6.99), look_at: (8.12, 0.00, 4.02), fov_deg: 50.0),
+        (name: "wide", follow: FollowPosition("ship"), position: (108.93, 9.00, 7.72), look_at: (8.89, 10.00, -1.02), fov_deg: 45.0),
+    ],
+    shots: [
+        (at: 5.3, camera: "side"),
+        (at: 15.0, camera: "above"),
+    ],
+    light: Morning,
+    look: "../assets/looks/golden-left.look.ron",
+)

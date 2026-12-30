@@ -1,6 +1,8 @@
 # eng-physics
 Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that may touch `oxijolt`.
 
+**Before you change how people move, act, look or get hurt, or how things are hit and break:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
+
 - `World` is the real one. `fake::FakeWorld` has gravity, forces at the centre and nothing else: no collisions, no rotation.
 - Everything in and out is in real units. Jolt counts mass in 10 kg units (`units.rs`), because it refuses more than 1,000,000 of them.
 
@@ -12,6 +14,8 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - Forces and impulses on static and kinematic bodies do nothing.
 - `move_kinematic` needs a new target every step. A body without one stops.
 - People who stand still are planted: they keep their spot in the space of the body under them, and go back to it after a nudge.
+- **People who stand still rest** (`rest.rs`, `CharacterState::resting`): after half a second of standing firmly on the same body they are carried along with it, unasked and unsolved. Input, a push or hit, lost footing, a heel or jerk nobody can stand, and things that come close wake them, without a jump. Physics doesn't know about water: whoever does calls `PhysicsApi::wake_character`. Nobody rests on loose things, nor near a wall or door that moves differently from their ground.
+- Someone put where there is less room than they need rests after two seconds, as deep in the wall as they are then. Awake they would shake there forever.
 - A person's capsule tilts with the ship they are on, up to 34 degrees. `CharacterState` has no rotation, so drawing people upright is up to the renderer.
 - Feet slip when the ground is suddenly 1.5 m/s faster than the person, such as a crate that is shot away under them.
 - Loose things bump into a body with the person's own mass. Someone who stands still holds against light things, and is shoved along by heavy ones once they are 8 cm deep. Balls, rays and other people pass through them.

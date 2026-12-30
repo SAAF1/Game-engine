@@ -58,7 +58,7 @@ export function ground(x, z) {
   // Level ground for the house, and a bed for its slip.
   const [hx, , hz] = HOUSE, out = Math.max(Math.abs(x - hx) - 6.2, Math.abs(z - hz) - 4.0, 0);
   if (out < 2.5) y = mix(1.55, y, smooth(out / 2.5));
-  if (x > hx + 5 && x < hx + 18 && Math.abs(z - hz) < 3) y = Math.min(y, mix(1.6 - ((x - hx - 5) / 12) * 2.5 - 0.12, y, smooth(clamp((Math.abs(z - hz) - 1.8) / 1.2))));
+  if (x > hx + 5 && x < hx + 18 && Math.abs(z - hz) < 3) y = mix(1.6 - ((x - hx - 5) / 12) * 2.5 + 0.1, y, smooth(clamp((Math.abs(z - hz) - 1.8) / 1.2)));
   return y;
 }
 const normalAt = (x, z, e = 0.2) => unit([ground(x - e, z) - ground(x + e, z), 2 * e, ground(x, z - e) - ground(x, z + e)]);
@@ -222,7 +222,7 @@ const byTheHouse = (x, z) => x > -112 && z > -12 && z < 88;
 export function rockDetail(k) {
   const [x, z, r] = ROCKS[k];
   if (!byTheHouse(x, z)) return r > 1.2 ? 1 : 0;
-  return Math.hypot(x - EYE[0], z - EYE[1]) < 22 ? 3 : r > 0.6 ? 2 : 1;
+  return Math.hypot(x - EYE[0], z - EYE[1]) < 13 ? 3 : r > 0.6 ? 2 : 1;
 }
 function rocks(m, close) {
   ROCKS.forEach(([x, z], k) => {
@@ -264,7 +264,7 @@ function pebbles(m) {
       if (level === 2 && r < 0.09) continue;
       if (Math.abs(x - HOUSE[0]) < 5.6 && Math.abs(z - HOUSE[2]) < 3.6) continue;
       const round = [r * between(0.95, 1.5), r * between(0.5, 0.75), r * between(0.8, 1.15)];
-      stone(m, `surface:stone/${colors[Math.floor(random() * colors.length)]}`, [x, ground(x, z) + round[1] * between(0.15, 0.6), z], round, { turn: random() * TAU, tip: between(-0.3, 0.3), detail: level === 0 && n < 2 && r > 0.052 ? 1 : 0 });
+      stone(m, `surface:stone/${colors[Math.floor(random() * colors.length)]}`, [x, ground(x, z) + round[1] * between(0.15, 0.6), z], round, { turn: random() * TAU, tip: between(-0.3, 0.3), detail: level === 0 && n < 2 && r > 0.07 ? 1 : 0 });
     }
   });
 }
@@ -309,7 +309,10 @@ function tideline(m) {
   const logs = [[-76.4, 27.2, 2.6, 0.1, 0.5], [-74.9, 31.4, 1.5, 0.06, 2.0], [-77.6, 34.6, 3.6, 0.15, 1.25], [-75.6, 24.0, 0.9, 0.035, 2.6], [-76.0, 53.5, 2.4, 0.09, 0.9], [-75.2, 21.6, 0.55, 0.022, 0.3]];
   logs.forEach(([x, z, long, r, turn], k) => {
     restart(`log ${k}`);
-    const way = [Math.sin(turn), 0, Math.cos(turn)], side = cross(way, Y), n = level === 2 ? 4 : 12, bend = between(-0.12, 0.12) * long, points = Array.from({ length: n + 1 }, (_, i) => { const t = i / n, p = add(add([x, 0, z], way, (t - 0.5) * long), side, bend * Math.sin(t * Math.PI)); p[1] = Math.max(ground(p[0], p[2]) + r * 0.65, ground(x, z) + r * 0.6); return p; });
+    const way = [Math.sin(turn), 0, Math.cos(turn)], side = cross(way, Y), n = level === 2 ? 4 : 12, bend = between(-0.12, 0.12) * long, points = Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return add(add([x, 0, z], way, (t - 0.5) * long), side, bend * Math.sin(t * Math.PI)); });
+    // Wood is stiff: it lies along the slope of the ground under it, a little sunk in.
+    const under = points.map((p) => ground(p[0], p[2])), middle = under.reduce((a, b) => a + b) / (n + 1), slope = under.reduce((sum, y, i) => sum + (y - middle) * (i / n - 0.5), 0) / points.reduce((sum, _, i) => sum + (i / n - 0.5) ** 2, 0);
+    points.forEach((p, i) => { p[1] = middle + slope * (i / n - 0.5) + r * 0.45; });
     m.tube('surface:deck', points, (t) => r * (1 - 0.45 * t) * (1 + 0.13 * Math.sin(t * 23 + k)) * (t < 0.001 || t > 0.999 ? 0.5 : 1), { sides: [10, 6, 4][level], look: 0.56 });
     if (level < 2 && r > 0.05) for (let b = 0; b < 3; b++) { const i = 3 + b * 3, a = points[i], up = unit(add(add(Y, side, between(-1.2, 1.2)), way, 0.8)); m.tube('surface:deck', [a, add(a, up, r * 1.8), add(add(a, up, r * 3.2), Y, r * 0.5)], (t) => r * 0.32 * (1 - 0.6 * t), { sides: 5, look: 0.56 }); }
   });
@@ -328,17 +331,17 @@ function gear(m) {
   });
   const sag = (a, b, drop) => Array.from({ length: 9 }, (_, i) => { const t = i / 8, p = add(a, minus(b, a), t); p[1] = Math.max(p[1] - drop * 4 * t * (1 - t), ground(p[0], p[2]) + 0.02); return p; });
   m.rope(sag(on(-73.2, 39.2, 0.62), on(-73.6, 42.3, 0.62), 0.55), 0.017);
-  m.rope([on(-73.2, 39.2, 0.6), on(-73.6, 38.4, 0.03), on(-74.6, 37.7, 0.03), on(-75.6, 37.2, 0.3)], 0.014);
+  m.rope([on(-73.2, 39.2, 0.6), on(-73.6, 38.4, 0.03), on(-74.6, 37.0, 0.03), on(-76.6, 35.4, 0.03), inBoat(0, 0.66, -2.2)], 0.014);
   restart('coil on the beach'); m.at(on(-74.4, 36.0, 0.0), X, 1, () => coil(m, [0, 0.02, 0], 0.3, level ? 3 : 5, 0.024));
 
   for (const [k, x, z, tipped] of [[0, -80.4, 41.0, 0], [1, -81.2, 41.35, 0], [2, -79.5, 40.2, 1]]) {
     restart(`barrel ${k}`);
-    const way = tipped ? unit([0.4, 0, 1]) : Y, foot = tipped ? on(x, z, 0.29) : on(x, z, -0.02), staves = [[0, 0.0001], [0.02, 0.22], [0.0, 0.225], [0.0, 0.24], [0.2, 0.28], [0.42, 0.3], [0.64, 0.28], [0.84, 0.24], [0.84, 0.225], [0.82, 0.22], [0.82, 0.0001]];
+    const way = tipped ? unit(minus(on(x + 0.31, z + 0.78), on(x, z))) : Y, foot = tipped ? add(on(x, z), normalAt(x, z, 0.6), 0.27) : on(x, z, -0.02), staves = [[0, 0.0001], [0.02, 0.22], [0.0, 0.225], [0.0, 0.24], [0.2, 0.28], [0.42, 0.3], [0.64, 0.28], [0.84, 0.24], [0.84, 0.225], [0.82, 0.22], [0.82, 0.0001]];
     m.lathe('surface:deck', foot, way, staves, { sides: 22, wear: 0.8 });
     for (const [h, r] of [[0.06, 0.25], [0.24, 0.287], [0.56, 0.29], [0.75, 0.256]]) m.lathe('surface:iron', add(foot, way, h), way, [[0, r], [0.003, r + 0.006], [0.04, r + 0.006], [0.043, r]], { sides: 22, wear: 0.5 });
   }
 
-  boat(m, on(-76.9, 37.2), -0.55);
+  boat(m);
 
   // A net over a rail between two forked posts.
   const [a, b] = [on(-83.2, 33.4), on(-82.0, 36.6)], top = [a, b].map((p) => add(p, Y, 1.35));
@@ -355,12 +358,20 @@ function gear(m) {
   }
 }
 
+/** How the boat lies: along the slope, her keel a little sunk in. */
+const BOAT = (() => {
+  const [x, z, turn] = [-76.9, 37.2, -0.55], up = normalAt(x, z, 1.5), side = unit(cross(up, cross([Math.cos(turn), 0, Math.sin(turn)], up)));
+  return { origin: add([x, ground(x, z), z], up, -0.07), side, up, ahead: cross(side, up) };
+})();
+/** A place in the boat's own axes, seen from the shore's. Her bow is at z = -2.1. */
+export const inBoat = (x, y, z) => add(add(add(BOAT.origin, BOAT.side, x), BOAT.up, y), BOAT.ahead, z);
+
 /** A clinker-built rowing boat, 4.2 m, sitting on the pebbles with her oars inside. */
-function boat(m, at, turn) {
+function boat(m) {
   const { level } = m, LONG = 4.2, strakes = 6, n = [16, 8, 4][level];
   const half = (t) => 0.74 * Math.sin(Math.PI * clamp(t * 0.8 + 0.2)) ** 0.62 * (t > 0.98 ? 0.97 : 1) * clamp(t / 0.06, 0.03, 1) ** 0.6, sheer = (t) => 0.55 + 0.26 * (1 - t) ** 2.4 + 0.1 * t ** 3, keel = (t) => 0.05 + 0.24 * clamp((0.12 - t) / 0.12) ** 2 + 0.05 * t ** 4;
   const skin = (t, s, side, out = 0) => { const a = (s * Math.PI) / 2, x = half(t) * Math.sin(a) ** 0.8, y = keel(t) + (sheer(t) - keel(t)) * (1 - Math.cos(a)) ** 0.92; return [side * (x + out), y, (t - 0.5) * LONG]; };
-  m.at(at, [Math.cos(turn), 0, Math.sin(turn)], 1, () => {
+  m.at(BOAT.origin, BOAT.side, 1, () => {
     for (const side of [1, -1]) for (let k = 0; k < strakes; k++) {
       restart(`strake ${side} ${k}`);
       const frames = Array.from({ length: n + 1 }, (_, i) => { const t = i / n, a = skin(t, k / strakes, side), b = skin(t, (k + 1.12) / strakes, side), u = unit(minus(b, a)), ahead = unit(minus(skin(Math.min(1, t + 0.02), (k + 0.5) / strakes, side), skin(Math.max(0, t - 0.02), (k + 0.5) / strakes, side))); let o = unit(cross(ahead, u)); if (o[0] * side < 0) o = o.map((c) => -c); return { p: add(add(a, minus(b, a), 0.5), o, 0.004 + 0.004 * (k % 2)), side: u, up: o, width: Math.max(0.01, size(minus(b, a))) }; });
@@ -375,7 +386,7 @@ function boat(m, at, turn) {
     if (level < 2) for (let k = 0; k < 9; k++) { const t = 0.14 + k * 0.09; for (const side of [1, -1]) m.tube('surface:spar', [0.05, 0.35, 0.6, 0.8, 1].map((s) => skin(t, s, side, -0.02)), 0.013, { sides: 4, look: 0.5 }); }
     for (let k = 0; k < 3; k++) m.board('surface:deck', [(k - 1) * 0.19, 0.13, -1.1], [(k - 1) * 0.19, 0.13, 1.5], X, Y, 0.17, 0.02, { round: 0.003 });
     for (const side of [1, -1]) { const from = [side * 0.24, 0.42, -1.3], to = [side * 0.12, 0.55, 1.55]; m.tube('surface:spar', [from, to], (t) => 0.024 - 0.004 * t, { sides: level ? 4 : 8, look: 0.62 }); m.board('surface:spar', add(from, minus(to, from), 0.0), add(from, minus(to, from), 0.24), X, Y, 0.12, 0.016, { round: 0.004, wear: 1 }); }
-  });
+  }, BOAT.up);
 }
 
 // ---- The boathouse, in its own axes: +X to the sea, its floor at y = 0.
@@ -545,13 +556,13 @@ function slip(m) {
   const middle = [6.4, 0.72, -2.35];
   restart('winch');
   for (const z of [-0.55, 0.55]) {
-    m.board('surface:deck', add(middle, [-0.42, -0.95, z]), add(middle, [0.0, 0.12, z]), Z, X, 0.11, 0.14, { round: 0.012, wear: 1 }); m.board('surface:deck', add(middle, [0.42, -0.95, z]), add(middle, [0.0, 0.12, z]), Z, X, 0.11, 0.14, { round: 0.012, wear: 1 });
+    m.board('surface:deck', add(middle, [-0.6, -1.4, z]), add(middle, [0.0, 0.12, z]), Z, X, 0.11, 0.14, { round: 0.012, wear: 1 }); m.board('surface:deck', add(middle, [0.6, -1.4, z]), add(middle, [0.0, 0.12, z]), Z, X, 0.11, 0.14, { round: 0.012, wear: 1 });
     m.board('surface:deck', add(middle, [-0.55, -0.62, z]), add(middle, [0.6, -0.62, z]), Z, Y, 0.12, 0.14, { round: 0.012 });
     const s = Math.sign(z), hub = add(middle, [0, 0, z + s * 0.14]); m.tube('surface:iron', [add(middle, [0, 0, z]), hub, add(hub, [0.24 * s, 0.26, 0]), add(hub, [0.24 * s, 0.26, s * 0.26])], 0.02, { sides: level ? 4 : 8, look: 0.75 });
   }
   m.lathe('surface:spar', add(middle, [0, 0, -0.5]), Z, [[0, 0.0001], [0, 0.22], [0.04, 0.22], [0.05, 0.12], [0.95, 0.12], [0.96, 0.22], [1.0, 0.22], [1.0, 0.0001]], { sides: 22, wear: 0.9 });
   const turns = []; for (let i = 0; i <= 8 * 14; i++) { const a = (i / 14) * TAU; turns.push(add(middle, [Math.cos(a) * 0.14, Math.sin(a) * 0.14, -0.42 + i * 0.0056])); }
-  if (level === 0) m.rope(turns, 0.026); else m.lathe('surface:rope', add(middle, [0, 0, -0.44]), Z, [[0, 0.12], [0, 0.155], [0.6, 0.155], [0.6, 0.12]], { sides: 14 });
+  if (level === 0) m.rope(turns, 0.026, { plain: true }); else m.lathe('surface:rope', add(middle, [0, 0, -0.44]), Z, [[0, 0.12], [0, 0.155], [0.6, 0.155], [0.6, 0.12]], { sides: 14 });
   m.rope([turns.at(-1), add(middle, [0.9, -0.5, 0.5]), [8.0, -0.42, -1.2], [9.4, -0.78, -0.5], [11.0, -1.15, -0.1]], 0.018);
 }
 
@@ -584,12 +595,12 @@ function houseSolids() {
   const [hx, hz] = HALF, d = DOOR.half, w = WALL, roofs = [1, -1].map((s) => ({ hull: [-hx - 0.28, hx + 0.28].flatMap((x) => [[x, RIDGE - 0.1, 0], [x, RIDGE + 0.12, 0], [x, EAVES - 0.35, s * (hz + 0.3)], [x, EAVES - 0.12, s * (hz + 0.3)]]) }));
   return [boxOf([-hx, -1, -hz], [hx, EAVES, -hz + w]), boxOf([-hx, -1, hz - w], [hx, EAVES, hz]), boxOf([-hx, -1, -hz], [-hx + w, EAVES, hz]), boxOf([hx - w, -1, -hz], [hx, EAVES, -d]), boxOf([hx - w, -1, d], [hx, EAVES, hz]), boxOf([hx - w, DOOR.high, -d], [hx, EAVES, d]),
     boxOf([-hx, -1, -hz], [hx + 0.3, 0.02, hz]), ...roofs, ...[-hx + w / 2, hx - w / 2].map((x) => ({ hull: [x - w / 2, x + w / 2].flatMap((q) => [[q, EAVES, -hz], [q, EAVES, hz], [q, RIDGE, 0]]) })),
-    { hull: [[5, 0.1], [17, -2.4]].flatMap(([x, y]) => [-1.6, 1.6].flatMap((z) => [[x, y, z], [x, y - 0.4, z]])) }, boxOf([5.9, -0.4, -3.0], [7.0, 0.9, -1.7])];
+    { hull: [[5, 0.02], [17, -2.44]].flatMap(([x, y]) => [-1.6, 1.6].flatMap((z) => [[x, y, z], [x, y - 0.4, z]])) }, boxOf([5.9, -0.4, -3.0], [7.0, 0.9, -1.7])];
 }
 function beachSolids() {
-  const at = (x, z, r, high) => boxOf([x - r, ground(x, z) - 0.2, z - r], [x + r, ground(x, z) + high, z + r]), turn = -0.55, y = ground(-76.9, 37.2);
+  const at = (x, z, r, high) => boxOf([x - r, ground(x, z) - 0.2, z - r], [x + r, ground(x, z) + high, z + r]);
   return [...rockSolids(true), at(-73.2, 39.2, 0.12, 1.05), at(-73.6, 42.3, 0.12, 1.05), at(-72.6, 50.6, 0.12, 1.05), at(-80.4, 41, 0.27, 0.82), at(-81.2, 41.35, 0.27, 0.82), at(-79.4, 40.6, 0.32, 0.58),
-    { hull: [0, 0.72].flatMap((h) => [[0.72, 0.4], [-0.72, 0.4], [0.6, 2.1], [-0.6, 2.1], [0.55, -1.2], [-0.55, -1.2], [0.05, -2.15], [-0.05, -2.15]].map(([a, b]) => { const k = h ? 1 : 0.55, c = Math.cos(turn), s = Math.sin(turn); return [-76.9 + a * k * c - b * s, y + h, 37.2 + a * k * s + b * c]; })) }];
+    { hull: [0, 0.72].flatMap((h) => [[0.72, 0.4], [-0.72, 0.4], [0.6, 2.1], [-0.6, 2.1], [0.55, -1.2], [-0.55, -1.2], [0.05, -2.15], [-0.05, -2.15]].map(([a, b]) => { return inBoat(a * (h ? 1 : 0.55), h, b); })) }];
 }
 
 /** The height of the ground on a square grid, metres above the sea, for the water's shallows. Same layout as a physics height ground. */
@@ -603,7 +614,8 @@ export async function makeShore(library) {
   const io = await newIO(), models = {}, counts = {};
   const build = async (name, levels, draw) => {
     const document = new Document(); counts[name] = [];
-    for (const level of levels) { const m = new Parts(library, level); draw(m); addParts(document, m, levels.length > 1 ? `_LOD${level}` : ''); counts[name].push([...m.parts.values()].reduce((sum, p) => sum + p.index.length / 3, 0)); }
+    for (const level of levels) { const m = new Parts(library, level); draw(m); // The land is large. In pieces, a shadow map or a picture only gets those it covers.
+      addParts(document, m, levels.length > 1 ? `_LOD${level}` : '', levels.length > 1 ? null : (x, y, z) => (z < -45 ? 'south' : z > 115 ? 'north' : x > -120 ? 'near' : 'inland')); counts[name].push([...m.parts.values()].reduce((sum, p) => sum + p.index.length / 3, 0)); }
     models[name] = await io.writeBinary(document);
   };
   await build('shore', [0], (m) => { land(m); scrub(m, false); });

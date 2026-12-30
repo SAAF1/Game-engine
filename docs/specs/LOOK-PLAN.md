@@ -6,6 +6,8 @@
 ## The goal, in `@saaf1`'s words
 "Flat out gorgeous", photoreal, "not 2010". Able to scale up or down with the machine, from an M1 MacBook Pro to an RTX 4090, and "ideally M1 should still have holy cow level graphics".
 
+**Bar for now** (`@saaf1`, 2026-12-28): 80 to 90% of the value for 10% of the cost, even if it isn't quite a photo. No effect gets days of polish. Fix what is broken, keep the frame rate, move on. What waits for a better model is in [LATER.md](../LATER.md).
+
 ## Is the current plan heading there?
 **No.** Milestone 1 builds the right groundwork, but:
 

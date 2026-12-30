@@ -1,0 +1,132 @@
+# Wishes for later
+
+What `@saaf1` wants one day and nobody builds now. Work done today must not make it impossible, or needlessly hard. **If your work touches one, keep to its "Keep to this" part. Don't build the wish.** If you can't keep to it, ask `@saaf1` first.
+
+**How nobody forgets:** `cargo xtask check` reads this file. It prints each wish whose files your branch changes. It fails when a file named here has moved, when the README of a crate or tool named here doesn't link to this page, or when the spec of Milestone 4 or later doesn't.
+
+**A new wish:** add a section. `Touches:` lists files or folders that exist, `Will touch:` the ones that don't yet. A wish that is built, or dropped by `@saaf1`, leaves this page.
+
+## Sailors who decide for themselves
+Touches: `crates/eng-physics/src/lib.rs`, `crates/eng-physics/src/character.rs`, `crates/eng-sim/src/lib.rs`, `crates/eng-sim/src/players.rs`, `crates/eng-input/src/`
+Will touch: `docs/specs/SPEC-M5`, `crates/eng-mind/`, `crates/eng-ai/`, `crates/eng-crew/`
+
+**The wish** (2026-12-27): instead of a script for each case, a person knows what is around them, picks what to do next and does it with general movements. A sailor loading a gun can put that down, look round, see a sword, walk over, bend, pick it up, choose a target and act. They know this from the code, never from pictures. A small AI model that only chooses could be the mind. `@saaf1` expects such models to get far better, so it must be easy to swap.
+
+**Keep to this:**
+- **A mind picks *what*, ordinary code does *how*** and refuses what can't be done. So the mind can be a few rules at first and any model later.
+- **A mind is a plug.** What the person notices and a short list of possible actions go in, one choice comes out. The choice enters by the same door as a player's input, with its step, and is recorded. A replay uses the record and never asks again ([ADR-010](./decisions/ADR-010-keep-multiplayer-possible.md)).
+- **Things say what can be done with them:** the action, where to stand, where the hands go, how heavy, who has it now. Today only ladders do (`LadderDesc`). Any new thing that people use says it as data, not as code for that one thing.
+- **Nothing waits for a mind.** Without an answer in time a person goes on with what they were doing. Simple rules can always take over.
+- **Nothing assumes that input comes from keys or from one player.** Today `CharacterInput` doesn't, but it knows only walk, jump, stoop and climb.
+
+**Settle with:** Milestone 5, first on one cannon. Models to try: [resources](./RESOURCES.md#jev-and-its-open-copies-models-that-only-choose). Far crews stay a few numbers: [three depths](./SPEED-IDEAS.md).
+
+## People mixed from a library of parts
+Touches: `tools/characters/`, `crates/eng-bevy/src/character/`, `crates/eng-sim/src/lib.rs`
+Will touch: `crates/eng-bevy/src/animation/`, `docs/specs/SPEC-M5`
+
+**The wish** (2026-12-27): a huge library to mix people from, and AI for the last 5%: smoothing, fitting, a little that is their own.
+- **Looks:** shapes of skull, jaw, cheekbones and face, hair, beards. Men, women and androgynous people. Any build, up to a bodybuilder. Elbows, feet, and hands above all.
+- **Moving:** walks, crouching, rolling, grips, and picking things up, heavy or light, from any side.
+- **Sliders on top:** clumsy, stiff, "hands 10% closer to the side".
+- **Alive:** eyes that go where the attention goes. Skin on a skeleton that gives way when a hand holds something heavy.
+
+**Keep to this:**
+- **One set of joint names for everybody.** Today 60, with every finger, both eyes and a place in each hand for a tool. Movements belong to the joints, never to one man's size.
+- **Blend, don't glue.** All faces share one surface, and so do all bodies. No seams, and every blend can move and speak.
+- **Parts are text, in files of their own:** head, body, hair, clothes and way of moving, which a person names. Today it is one recipe a man, and `body.py` knows only men. Split it when the second person is made.
+- **A movement takes numbers:** where to, how heavy, how stiff, how clumsy, how far the arms hang from the body. Hands and feet are put in place last, on what they touch. Today `Moves` plays one stored clip over and over.
+- **Eyes can be sent to any point.** Today `Gaze` has idle glances and a fixed angle.
+- **Room for shapes that follow the load,** such as a tense arm, beside the face's shapes.
+
+**Settle with:** the second person, and [G5 Animation](./specs/SPEC-M3-any-game.md#jobs).
+
+## Bodies that are really hurt
+Touches: `crates/eng-physics/src/lib.rs`, `crates/eng-sim/src/lib.rs`, `crates/eng-sim/src/sim.rs`
+Will touch: `docs/specs/SPEC-M5`
+
+**The wish** (2026-12-27): when someone is hit, and only then, work out what it does: blood, adrenaline, muscle, organs.
+
+**Keep to this:**
+- **A hit on a person is a plain fact:** which part of the body, where, which way, how hard, from what. The simulation gives it out like its other events. What it means is worked out elsewhere, so it can start as "falls down" and grow.
+- **What it does shows up as numbers that movement and minds already read,** such as strength in the left arm, not as a special animation for each wound.
+
+**Settle with:** Milestone 5. Today balls pass through people.
+
+## Things that break the way they were hit
+Touches: `crates/eng-physics/src/lib.rs`, `crates/eng-physics/src/contacts.rs`, `crates/eng-sim/src/lib.rs`, `crates/eng-bevy/src/marks.rs`, `tools/cooker/`
+Will touch: `crates/eng-destruction/`, `docs/specs/SPEC-M5`
+
+**The wish** (2026-12-27): no choice of three ready-made ways to break. A hatchet or sword that chops at a rail, a box, a person or a kraken leaves a cut where it struck, as deep as that blow could go. The right splinter flies off, and the wood looks broken there. The second blow goes deeper. A ball goes through thin planks, slows down, throws splinters inside and may stay stuck in a thick beam. Flesh parts, bleeds and gives way. Any action can change what is around it.
+
+**Keep to this:**
+- **One rule for every blow.** An axe, a ball, a falling mast and a claw all give the same facts: where, which way, how much energy, how sharp and how wide. Never `hit_by_axe`. Today `Contact` has the place, the direction and the push, not the edge.
+- **One rule for every thing that is hit.** What it is made of says how it answers: how tough, which way the grain runs, whether it splits, shatters, dents, tears or bleeds. Today no body says what it is made of. A new material is a text file, not code.
+- **Damage stays and adds up.** It is kept in the thing's own space, saved, and the same in every replay. Pictures are drawn from it, never the other way round.
+- **Real parts, really joined.** Models keep planks, frames and spars apart and know the grain and what holds what, so that what is left hanging falls. Don't melt them into one surface, except for drawing far away.
+- **Surfaces have an inside:** pale fresh wood under grey old wood, flesh under skin.
+- **Work only where something is hit,** and only as finely as anyone can see. Dents and cuts first, pieces that come loose next, a few big ones as real bodies, splinters by formula. Untouched things cost nothing.
+- **What the damage does follows from it:** a hole below the waterline lets water in, a chopped mast falls, a hurt arm is weak.
+
+**Settle with:** the breaking part of Milestone 5. The smallest trial first: one plank, one axe, ten blows. A first design with sizes for oak, to be checked: [round 18](./research/round18/2-breaking.md). Background: [encyclopedia, chapter 7](./AAA_ENGINE_ENCYCLOPEDIA.md#7-destruction-fracture-cloth-ropes--soft-bodies).
+
+## Walls and openings that the simulation knows
+Touches: `crates/eng-sim/src/lib.rs`, `crates/eng-physics/src/lib.rs`, `crates/eng-bevy/src/indoors/mod.rs`, `crates/eng-bevy/src/walls.rs`, `crates/eng-light/src/rooms.rs`, `crates/eng-light/src/lit.rs`
+
+**The wish** (2026-12-29): flooding, fire, sound and people who decide for themselves will need to know where walls are and what is open.
+
+**Keep to this** (agreed with `@saaf1`):
+- **No simulation code reads the rooms in `eng-bevy/src/indoors/mod.rs`.** They come from a task in the background that is timed by the real clock, so a replay would differ ([ADR-010](./decisions/ADR-010-keep-multiplayer-possible.md)). Nothing does it today.
+- **Once walls can break, the simulation owns the record:** the walls, and a list of openings with place, direction, size and height, changed in fixed steps. An opening comes from the hit itself and not from searching a grid: a coarse one can miss a hole of 15 cm.
+- **Each system works out its own rooms from that record.** Those of `eng-light` are made for light and stay so. No shared crate for rooms now. We look at it when the first simulation system needs one.
+
+**Known limits** (2026-12-29, for whoever makes the first hole):
+- `walls.rs` keeps one `Hull` for each model file and never clears its `places`. Someone behind a new hole could stay hidden, on whichever ship of that model was hit. Clearing them isn't enough: a hole in one ship must not count for the others.
+- `Solver::solve` needs the same triangles in the same order. `Home::parts` is built from the scene at the start, and only sails and other cloth join later. A hole that adds triangles needs everything done again.
+- Nobody asks for that by himself: `Home::changed` compares where parts are, not their shape. Whoever cuts a hole has to clear `Home::known`. A part of its own that goes away, like a door, is noticed today and needs no full redo.
+- After any change of a wall, `Rooms::find` asks again only near it what is solid, but works out `widths` and `flood` for the whole grid. That runs in the background, so time it before changing it.
+- Room numbers can change whenever rooms are found again. Don't save them. Smoke, flashes and lamps ask anew for every picture.
+
+## Water and smoke again, with a much better model
+Touches: `crates/eng-bevy/src/water/`, `crates/eng-bevy/src/smoke/`
+
+**The wish** (2026-12-28): `@saaf1` lowered the bar for now. Not "you cannot tell it from a photo", but 80 to 90% of the look for 10% of the cost, and no more two or three days on one effect. Water and smoke stay as they are, apart from what is broken or too slow. When a clearly smarter model is out, it looks at both again.
+
+**Keep to this:** plain inputs and one form of each, so that the drawing can be swapped without touching what uses it.
+
+**Known weak spots to start from:** white clumps and a dry strip beside the hatch in the water aboard, painted foam, too many glints in calm light; smoke lit from the front by a low sun looks like cotton, and it leaves no shadow or reflection on sea and ship.
+
+**Two small things to try first,** from a look at [Intertidal](https://github.com/jeantimex/intertidal) (2026-12-29, not tried yet, and no code of theirs is needed). Darker hollows in all foam, the way breaking crests have them (`heap` in `water.wesl`), against foam that looks painted. A cap on how bright the sun's sparkle gets on the open sea, as the water aboard has. The four tweaks of pull request 144 aren't worth doing: lace, streaks and tilted foam are there already, and surface tension can't be seen.
+- **Huge battle (3,200 men), `@saaf1`'s idea:** not everything about the men has to be worked out at the moment of drawing. First have the test write down per step how long people, hulls, loose water and Jolt take and how many people are awake. Only if people lead: work out those far away or below deck less often, carried along with their deck in between, or spread them over several cores. Runs must stay repeatable.
+
+## Clouds that slowly change shape
+Touches: `crates/eng-bevy/src/cinema/`, [SKY-PLAN](./specs/SKY-PLAN.md) step 4
+
+**The wish** (2026-12-29): clouds blow with the wind today, and so do their shadows, but they keep their shape. Real ones change, slowly. `@saaf1`'s idea: because it is so slow, work out only a small part of them in each picture, and the next part in the next.
+
+**Keep to this:** nothing else needs to know how the clouds are made. Everything asks for the light and the shade of the sky (`Daylight`, `cloud_light`). The computed clouds of step 4 looked worse than the photos in a blind test, so they must win one first.
+
+## Walls, light, smoke and fog
+Touches: `crates/eng-bevy/src/indoors/`, `crates/eng-bevy/src/smoke/`, `crates/eng-bevy/src/lamps.rs`, `crates/eng-bevy/src/cinema/fog.rs`, `crates/eng-light/src/`
+
+**Known limits** (2026-12-29): every dot of smoke and fog is asked which room it is in, not what is in the way. So:
+- A flash in a room doesn't shine out through its door.
+- Smoke that wind would blow through a hull fades there instead of flowing around it or piling up.
+- Smoke in front of an open hatch doesn't drift in, and smoke of a room is only seen in that room.
+- Smoke in a room gets the room's light, but no beam of sun through a window draws a bright stripe in it.
+- The hollow between the test ship's outer and inner planks isn't closed at the edge of the deck. Nobody can see into it, but the crack test names it at every start.
+- Only the walls of the enclosure nearest to the camera hold smoke. With several ships side by side the others leak.
+- Where two boxes meet at a wall, a lit room behind it can show as a line as thin as a hair. So can the outermost edge of a model at its bow.
+- The light and dust around a lamp that throws no shadows go through walls.
+- Shadows of a lamp have edges that are a bit too sharp close to the flame: a real one is as wide as the flame.
+- The crack test finds holes that light gets out through. It doesn't find walls one can see through from inside, because they only have an outside: a slit at the bow of the test ship was one (closed 2026-12-29). Checking models for that belongs with the model checks in the cooker, before things break.
+
+## Small faults the review of pull request 157 found
+Touches: `crates/eng-bevy/src/cinema/join.rs`, `crates/eng-bevy/src/cinema/roofs.rs`, `crates/eng-bevy/src/reuse.rs`, `crates/eng-light/src/bvh.rs`, `crates/eng-light/src/rooms.rs`
+
+None shows in a scene we have. Mend one when you work there anyway.
+- **`join.rs`:** with a `DrawnShare` below 1, a camera in a second window gets the size of the first, and one that draws into a picture stays at 16×16. A `SceneCamera` that is only switched off leaves the second camera on.
+- **`roofs.rs`:** what comes after the 64th roof never becomes one, even when others are gone.
+- **`reuse.rs`:** the second order of each mesh's triangles stays in memory after the mesh is gone.
+- **`bvh.rs`, `rooms.rs`:** a stack of 64 and room numbers up to 65,535 have no check. Far more than any model needs today.
+- **Two cameras with a mirror in the sea** share pipelines made for the first. Different samples per pixel would fail.

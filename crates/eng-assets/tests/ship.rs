@@ -6,7 +6,7 @@
 
 use eng_assets::AssetManifest;
 use eng_core::*;
-use eng_ocean::{FlatWater, buoyancy};
+use eng_ocean::{Afloat, FlatWater, buoyancy, hull_water};
 use eng_physics::*;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -152,6 +152,10 @@ fn float(manifest: &AssetManifest, mass: f64, seconds: f64) {
     for i in 0..steps {
         let state = world.body(ship).unwrap();
         buoyancy(&water, hull, mass, &state.pose, state.center_of_mass, &state.motion, i as f64 * DT, &mut forces);
+        let (pose, center_of_mass, motion) = (state.pose, state.center_of_mass, state.motion);
+        let inverse_inertia = world.inverse_inertia(ship).unwrap();
+        let afloat = Afloat { mass, inverse_inertia, pose, center_of_mass, motion };
+        hull_water(&water, hull, &afloat, i as f64 * DT, &mut forces);
         for force in &forces {
             world.add_force(ship, *force).unwrap();
         }

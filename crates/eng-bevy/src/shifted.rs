@@ -2,8 +2,8 @@
 
 use eng_assets::AssetManifest;
 use eng_core::DVec3;
-use eng_ocean::SeaState;
-use eng_sim::{Follow, Frame, Scenario, SimApi, SimError};
+use eng_ocean::{SeaState, pieces::Tank};
+use eng_sim::{Came, Flying, Follow, Frame, Rise, Scenario, SimApi, SimError};
 use std::path::Path;
 
 pub struct Shifted<S> {
@@ -11,6 +11,7 @@ pub struct Shifted<S> {
     by: DVec3,
     scenario: Scenario,
     frame: Frame,
+    flying: Vec<Flying>,
 }
 
 impl<S: SimApi> Shifted<S> {
@@ -24,17 +25,22 @@ impl<S: SimApi> Shifted<S> {
                 key.look_at += by;
             }
         }
-        let mut shifted = Self { sim, by, scenario, frame: Frame::default() };
+        let mut shifted = Self { sim, by, scenario, frame: Frame::default(), flying: Vec::new() };
         shifted.move_frame();
         shifted
     }
 
     fn move_frame(&mut self) {
         self.frame = self.sim.frame().clone();
-        let Frame { objects, characters, projectiles, impacts, .. } = &mut self.frame;
+        let Frame { objects, characters, projectiles, impacts, splashes, blown, .. } = &mut self.frame;
         objects.iter_mut().chain(characters).for_each(|thing| thing.value.position += self.by);
         projectiles.iter_mut().for_each(|ball| ball.position += self.by);
         impacts.iter_mut().for_each(|impact| impact.point += self.by);
+        splashes.iter_mut().for_each(|splash| splash.point += self.by);
+        blown.iter_mut().for_each(|blown| blown.place += self.by);
+        self.flying.clear();
+        self.flying.extend(self.sim.flying());
+        self.flying.iter_mut().for_each(|piece| piece.place += self.by);
     }
 }
 
@@ -50,6 +56,18 @@ impl<S: SimApi> SimApi for Shifted<S> {
     }
     fn sea(&self) -> Option<&SeaState> {
         self.sim.sea()
+    }
+    fn loose(&self, object: &str) -> Option<&Tank> {
+        self.sim.loose(object)
+    }
+    fn came(&self, object: &str) -> &[Came] {
+        self.sim.came(object)
+    }
+    fn rises(&self, object: &str) -> &[Rise] {
+        self.sim.rises(object)
+    }
+    fn flying(&self) -> &[Flying] {
+        &self.flying
     }
     fn step(&mut self) -> Result<(), SimError> {
         self.sim.step()?;

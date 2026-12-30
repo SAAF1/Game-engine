@@ -16,6 +16,6 @@
 
 ## Open
 - From the deck: 731,000 triangles, and at the boathouse 814,000, for ship, coast and sea, budget 650,000. The crew comes on top.
-- A thin rope is drawn at full strength, where it should fade with its true width. That waits for frame smoothing.
+- A thin rope is drawn at full strength, where it should fade with its true width. Where small pictures are joined, only the width added for them fades (`surface/thin.wesl`).
 - The gully behind the boathouse: collisions up to 1.9 m off. Keep people off the hills until the height map is in.
 - Speed is unmeasured.

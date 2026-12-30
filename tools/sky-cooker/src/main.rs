@@ -1,9 +1,12 @@
-//! Turns scanned skies into what the engine needs: a sharp background, a set of ever blurrier reflections and
+//! Turns scanned skies, and ones made from formulas, into what the engine needs: a sharp background, a set of ever blurrier reflections and
 //! the light for matte surfaces, all without the sun, and the sun's own strength and color as numbers.
 
 mod bc6h;
 mod cube;
+mod day;
 mod ktx2;
+mod night;
+mod painted;
 
 use clap::Parser;
 use cube::{Cube, bearing_and_height, reflections};
@@ -31,14 +34,22 @@ struct Args {
 #[serde(deny_unknown_fields)]
 struct Recipe {
     name: String,
-    /// Where the scan comes from. The file must have the same name.
+    /// Where the scan comes from. The file must have the same name. Left out for one made here.
+    #[serde(default)]
     source: String,
+    /// Makes one instead of reading a scan. Needs `sun_elevation`, for the moon.
+    night: Option<night::Night>,
+    /// The same for a day, or for the clouds before a night.
+    painted: Option<painted::Painted>,
+    /// With `painted`: the same clouds at every hour, for a sun that moves.
+    day: Option<day::Day>,
     /// How high the simulation's sun stands, in degrees. The sky is stretched a little to match.
     sun_elevation: Option<f32>,
     /// Sunlight on a surface facing it, and light from the sky alone on flat ground. Scans don't know either:
     /// cameras clip the sun, and nothing in a picture says how bright a 1 is.
     #[serde(default)]
     sun_lux: f32,
+    #[serde(default)]
     sky_lux: f32,
     /// Instead of the scan's own, when a cloud hides the sun.
     sun_color: Option<[f32; 3]>,
@@ -115,6 +126,35 @@ impl Scan {
     }
 }
 
+/// Asks for each direction of a painted sky, `width` of them around, down to a bit below the horizon for what blends into
+/// it. The second number is random, from 0 to 1.
+fn paint<T: Clone + Default + Send>(width: usize, one: impl Fn(Vec3, f32) -> T + Sync) -> Vec<T> {
+    let height = width / 2;
+    let mut all = vec![T::default(); width * height];
+    painted::fill(&mut all[..height * 9 / 16 * width], width, |i| {
+        let (x, y) = (i % width, i / width);
+        let way = toward((x as f32 + 0.5) / width as f32, (y as f32 + 0.5) / height as f32);
+        one(way, night::random(x as i32, y as i32, 3))
+    });
+    all
+}
+
+/// The direction of a place in a painted sky, counted from its upper left corner, each way from 0 to 1.
+fn toward(x: f32, y: f32) -> Vec3 {
+    let (bearing, height) = ((x - 0.5) * 2.0 * PI, (0.5 - y) * PI);
+    Vec3::new(bearing.sin() * height.cos(), height.sin(), -bearing.cos() * height.cos())
+}
+
+/// Painted skies have their sun or moon there, in their middle.
+fn sun_way(elevation: f32) -> Vec3 {
+    Vec3::new(0.0, elevation.sin(), -elevation.cos())
+}
+
+/// A night is so dark that one digit after the point says nothing.
+fn nits_text(nits: f32) -> String {
+    if nits < 10.0 { format!("{nits:.5}") } else { format!("{nits:.1}") }
+}
+
 fn lum(c: Vec3) -> f32 {
     c.dot(Vec3::new(0.2126, 0.7152, 0.0722))
 }
@@ -137,11 +177,29 @@ const HAZE: f32 = 0.05;
 const MOST_STRETCH: f32 = 16.0;
 
 fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
-    let file = recipe.source.rsplit('/').next().unwrap_or_default();
-    let path = args.from.join(file);
-    let mut scan = Scan::load(&path)
-        .map_err(|e| format!("{e}\ndownload it with: curl --create-dirs -o {} {}", path.display(), recipe.source))?;
-    let (turn, scan_sun) = scan.sun();
+    recipe.painted.as_ref().map_or(Ok(()), |painted| painted.check())?;
+    if let Some(day) = &recipe.day {
+        let clouds = recipe.painted.as_ref().ok_or("a day needs `painted` clouds")?;
+        return day::cook(&recipe.name, clouds, day, recipe.size, &args.to);
+    }
+    let mut scan = match (&recipe.night, &recipe.painted, recipe.sun_elevation) {
+        (Some(night), clouds, Some(elevation)) => night.scan(elevation.to_radians(), clouds.as_ref()),
+        (None, Some(painted), Some(elevation)) => painted.scan(elevation.to_radians()),
+        (Some(_), ..) | (_, Some(_), _) => return Err("it needs a sun_elevation, for its sun or moon".into()),
+        (None, None, _) => {
+            let file = recipe.source.rsplit('/').next().unwrap_or_default();
+            let path = args.from.join(file);
+            Scan::load(&path).map_err(|e| {
+                format!("{e}\ndownload it with: curl --create-dirs -o {} {}", path.display(), recipe.source)
+            })?
+        }
+    };
+    // A moon has dark spots, so its brightest point isn't its middle. Where a night puts it is known.
+    let made_here = recipe.night.is_some() || recipe.painted.is_some();
+    let (turn, scan_sun) = match recipe.sun_elevation {
+        Some(elevation) if made_here => (PI, elevation.to_radians()),
+        _ => scan.sun(),
+    };
     scan.develop(recipe);
     let wanted = recipe.sun_elevation.map(f32::to_radians);
     if let Some(wanted) = wanted
@@ -177,7 +235,7 @@ fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
         clear(d).lerp(haze, (-(d.y.max(0.0) / HAZE).powi(2)).exp())
     };
     let sharp = Cube::from_fn(recipe.size, |d| if d.y > -0.02 { sky(d) } else { Vec3::ZERO });
-    let sun_way = wanted.map(|e| Vec3::new(0.0, e.sin(), -e.cos()));
+    let sun_way = wanted.map(sun_way);
 
     // What is brighter than the glow around the sun is the sun. It becomes a light, which casts shadows.
     let glow = sun_way.map(|sun| {
@@ -201,33 +259,16 @@ fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
     // Files hold brightness compared with the average sky.
     let average = lum(skylight) / PI;
 
-    // Below the horizon is the sea: a dim body, and a mirror that is better the flatter one looks.
-    let mut small = Cube::from_fn(256, |d| without_sun(sharp.sample(Vec3::new(d.x, d.y.max(0.0), d.z).normalize())));
-    let blurred = {
-        let levels = std::mem::replace(&mut small, Cube { size: 0, faces: Default::default() }).levels();
-        let blurred = reflections(&levels);
-        small = levels.into_iter().next().expect("the first level");
-        blurred.into_iter().nth(4).expect("256 has 9 levels")
-    };
-    let deep = Vec3::new(0.006, 0.03, 0.042);
+    let small = Cube::from_fn(256, |d| without_sun(sharp.sample(Vec3::new(d.x, d.y.max(0.0), d.z).normalize())));
     let from_above = skylight + sun_way.map_or(Vec3::ZERO, |sun| sunlight * sun.y);
-    let sea = |d: Vec3| {
-        let facing = (-d.y).max(0.0) * 0.85 + 0.15;
-        let mirror = 0.02 + 0.98 * (1.0 - facing).powi(5);
-        let up = Vec3::new(d.x, -d.y + 0.12, d.z).normalize();
-        blurred.sample(up) * mirror + deep * from_above / PI * (1.0 - mirror)
-    };
-    let whole = |d: Vec3, above: Vec3| {
-        let edge = (d.y / 0.004 + 1.0).clamp(0.0, 1.0);
-        above.lerp(sea(d), 1.0 - edge) / average
-    };
+    let (sea, light) = surround(small, from_above, average);
+    let whole = |d: Vec3, above: Vec3| above.lerp(sea(d) * average, 1.0 - shore(d)) / average;
     // The eye and the lens only need a sun that is far too bright. The real one would drown the picture.
     let most = 400.0 * average;
     let background = Cube::from_fn(recipe.size, |d| {
         let above = if d.y > -0.01 { sky(d) } else { Vec3::ZERO };
         whole(d, above * (most / lum(above).max(1e-9)).min(1.0))
     });
-    let light = Cube::from_fn(256, |d| whole(d, small.sample(d)));
     let levels = light.levels();
     let reflected = reflections(&levels);
     let diffuse = levels[2].diffuse(32);
@@ -235,20 +276,20 @@ fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
     let numbers = |v: Vec3| format!("({:.4}, {:.4}, {:.4})", v.x, v.y, v.z);
     let sun_color = sunlight / lum(sunlight).max(1e-9);
     let sun = recipe.sun_elevation.map_or("None".to_string(), |elevation| {
-        format!("Some((elevation: {elevation:.2}, lux: {:.0}, color: {}))", recipe.sun_lux, numbers(sun_color))
+        format!("Some((elevation: {elevation:.2}, lux: {}, color: {}))", recipe.sun_lux, numbers(sun_color))
     });
     let text = format!(
         "// Written by `cargo run --release -p sky-cooker`. Change tools/sky-cooker/skies.ron instead.\n(\n    \
          source: \"{}\",\n    \
-         // Lux on flat ground from the sky alone: {:.0}. The scan's brightest spot was at {:.1} degrees.\n    \
+         // Lux on flat ground from the sky alone: {}. The scan's brightest spot was at {:.1} degrees.\n    \
          sun: {sun},\n    \
-         // cd/m2 for a 1 in the files.\n    nits: {:.1},\n    \
+         // cd/m2 for a 1 in the files.\n    nits: {},\n    \
          background: \"{name}.background.ktx2\",\n    reflections: \"{name}.reflections.ktx2\",\n    \
          diffuse: \"{name}.diffuse.ktx2\",\n)\n",
-        recipe.source,
+        if made_here { "made by tools/sky-cooker" } else { &recipe.source },
         recipe.sky_lux,
         scan_sun.to_degrees(),
-        average * nits,
+        nits_text(average * nits),
         name = recipe.name,
     );
     let save = |kind: &str, bytes: &[u8]| {
@@ -260,6 +301,27 @@ fn cook(recipe: &Recipe, args: &Args) -> Result<(), String> {
     save("reflections.ktx2", &ktx2::write(&reflected, Format::Rgb9e5))?;
     save("diffuse.ktx2", &ktx2::write(&[diffuse], Format::Rgb9e5))?;
     save("sky.ron", text.as_bytes())
+}
+
+/// How much of the sky, and not of the sea, a direction shows.
+fn shore(d: Vec3) -> f32 {
+    (d.y / 0.004 + 1.0).clamp(0.0, 1.0)
+}
+
+/// The sea below a sky whose lower half was filled from its horizon: a dim body, lit by `from_above`, and a mirror that is
+/// better the flatter one looks. And both together. All of it compared with `average`.
+fn surround(sky: Cube, from_above: Vec3, average: f32) -> (impl Fn(Vec3) -> Vec3 + Sync, Cube) {
+    let levels = sky.levels();
+    let blurred = reflections(&levels).into_iter().nth(4).expect("256 has 9 levels");
+    let deep = Vec3::new(0.006, 0.03, 0.042);
+    let sea = move |d: Vec3| {
+        let facing = (-d.y).max(0.0) * 0.85 + 0.15;
+        let mirror = 0.02 + 0.98 * (1.0 - facing).powi(5);
+        let up = Vec3::new(d.x, -d.y + 0.12, d.z).normalize();
+        (blurred.sample(up) * mirror + deep * from_above / PI * (1.0 - mirror)) / average
+    };
+    let both = Cube::from_fn(levels[0].size, |d| (levels[0].sample(d) / average).lerp(sea(d), 1.0 - shore(d)));
+    (sea, both)
 }
 
 fn run(args: &Args) -> Result<(), String> {

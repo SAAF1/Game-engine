@@ -2,14 +2,19 @@
 //! With an upscaler this must run after it, at the size of the screen: before, grain would be blown up or
 //! mistaken for detail.
 
+use super::{
+    join::Joining,
+    last::{LastSteps, Toned},
+};
 use crate::scene::CurrentFrame;
 use bevy::{
     anti_alias::smaa::smaa,
     asset::{embedded_asset, load_embedded_asset},
     core_pipeline::{
         FullscreenShader,
-        schedule::{Core3d, Core3dSystems},
+        schedule::{Core2d, Core2dSystems, Core3d, Core3dSystems},
         tonemapping::tonemapping,
+        upscaling::ViewUpscalingPipeline,
     },
     prelude::*,
     render::{
@@ -57,8 +62,9 @@ impl Plugin for FinishPlugin {
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
         render
             .add_systems(ExtractSchedule, extract)
-            .add_systems(Render, prepare.in_set(RenderSystems::Prepare))
-            .add_systems(Core3d, draw.after(tonemapping).after(smaa).in_set(Core3dSystems::PostProcess));
+            .add_systems(Render, prepare.in_set(RenderSystems::PrepareResources))
+            .add_systems(Core3d, draw.after(tonemapping).after(smaa).in_set(Core3dSystems::PostProcess))
+            .add_systems(Core2d, draw.after(tonemapping).after(smaa).in_set(Core2dSystems::PostProcess));
     }
 }
 
@@ -78,8 +84,20 @@ fn extract(
 pub struct FinishPipeline {
     id: CachedRenderPipelineId,
     format: TextureFormat,
+    /// See [`LastSteps::ToScreen`].
+    to_screen: bool,
     layout: BindGroupLayoutDescriptor,
 }
+
+impl FinishPipeline {
+    /// Whether it writes to the screen itself, so that nothing has to be copied there.
+    pub(super) fn reaches_screen(&self, pipelines: &PipelineCache) -> bool {
+        self.to_screen && pipelines.get_render_pipeline(self.id).is_some()
+    }
+}
+
+type FinishView =
+    (Entity, &'static ExtractedView, &'static ViewTarget, Option<&'static Joining>, Option<&'static FinishPipeline>);
 
 /// The shader is only loaded once a camera needs it.
 fn prepare(
@@ -87,11 +105,13 @@ fn prepare(
     pipelines: Res<PipelineCache>,
     whole_picture: Res<FullscreenShader>,
     assets: Res<AssetServer>,
-    cameras: Query<(Entity, &ExtractedView, Option<&FinishPipeline>), With<FinishTerms>>,
+    cameras: Query<FinishView, With<FinishTerms>>,
 ) {
-    for (camera, view, old) in &cameras {
-        let format = view.target_format;
-        if old.is_some_and(|old| old.format == format) {
+    for (camera, view, target, joining, old) in &cameras {
+        let last = joining.is_some_and(|joining| joining.steps == LastSteps::ToScreen && joining.toned != Toned::Later);
+        let screen = target.out_texture_view_format().filter(|_| last);
+        let (format, to_screen) = (screen.unwrap_or(view.target_format), screen.is_some());
+        if old.is_some_and(|old| (old.format, old.to_screen) == (format, to_screen)) {
             continue;
         }
         let layout = BindGroupLayoutDescriptor::new(
@@ -112,32 +132,42 @@ fn prepare(
             }),
             ..default()
         });
-        commands.entity(camera).insert(FinishPipeline { id, format, layout });
+        commands.entity(camera).insert(FinishPipeline { id, format, to_screen, layout });
     }
 }
 
 fn draw(
-    view: ViewQuery<(&ViewTarget, &FinishPipeline, &DynamicUniformIndex<FinishTerms>)>,
+    view: ViewQuery<(&ViewTarget, &FinishPipeline, &DynamicUniformIndex<FinishTerms>, Has<ViewUpscalingPipeline>)>,
     pipelines: Res<PipelineCache>,
     terms: Res<ComponentUniforms<FinishTerms>>,
     mut ctx: RenderContext,
 ) {
-    let (target, finish, index) = view.into_inner();
+    let (target, finish, index, copied) = view.into_inner();
     let (Some(pipeline), Some(terms)) = (pipelines.get_render_pipeline(finish.id), terms.binding()) else { return };
-    let picture = target.post_process_write();
+    let (picture, attachment) = if finish.to_screen {
+        // It was only just made, and the copy would write over it.
+        if copied {
+            return;
+        }
+        // A screen that nothing was drawn on shows whatever was in its memory.
+        let Some(screen) = target.out_texture_color_attachment(Some(LinearRgba::BLACK)) else { return };
+        (target.main_texture_view(), screen)
+    } else {
+        let picture = target.post_process_write();
+        let ops = Operations::default();
+        (
+            picture.source,
+            RenderPassColorAttachment { view: picture.destination, depth_slice: None, resolve_target: None, ops },
+        )
+    };
     let bindings = ctx.render_device().create_bind_group(
         "finish",
         &pipelines.get_bind_group_layout(&finish.layout),
-        &BindGroupEntries::sequential((picture.source, terms)),
+        &BindGroupEntries::sequential((picture, terms)),
     );
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
         label: Some("finish"),
-        color_attachments: &[Some(RenderPassColorAttachment {
-            view: picture.destination,
-            depth_slice: None,
-            resolve_target: None,
-            ops: Operations::default(),
-        })],
+        color_attachments: &[Some(attachment)],
         ..default()
     });
     pass.set_pipeline(pipeline);

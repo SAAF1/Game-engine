@@ -1,6 +1,6 @@
 # TASK: the same checks in half the time
 
-- **Status:** Done on `night/faster-ci`, waiting for review in [#141](https://github.com/SAAF1/Game-engine/pull/141)
+- **Status:** Done, merged with [#141](https://github.com/SAAF1/Game-engine/pull/141)
 - **Lane:** Coordinator
 - **May change:** `.github/workflows/ci.yml`, `xtask/`
 

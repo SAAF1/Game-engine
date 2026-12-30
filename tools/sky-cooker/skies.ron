@@ -1,4 +1,4 @@
-// Skies from Poly Haven, CC0. The elevations are those of the lights in `eng-bevy`'s `look.rs`.
+// Skies from Poly Haven, CC0, and painted ones. The elevations are those of the lights in `eng-bevy`'s `look.rs`.
 [
     (
         name: "low_sun",
@@ -19,12 +19,41 @@
         size: 1024,
     ),
     (
+        // The same evening on warmer film: the blue is softer, the haze golden, and shaded sides are less blue.
+        name: "golden_warm",
+        source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/kloppenheim_06_puresky_8k.hdr",
+        sun_elevation: 6.71,
+        sun_lux: 22000,
+        sun_color: (1.65, 0.89, 0.21),
+        sky_lux: 5000,
+        tint: (1.14, 1.0, 0.84),
+        size: 1024,
+    ),
+    (
         name: "morning",
-        source: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/8k/table_mountain_1_puresky_8k.hdr",
+        painted: (
+            cover: 0.33, size: 2100, base: 900, tall: 1400, crowds: 1.7, billows: 0.5, feet: 0.16, wisps: 0.35, dust: 1.2, seed: 3,
+        ),
         sun_elevation: 18.94,
         sun_lux: 60000,
         sky_lux: 11000,
         size: 1024,
+    ),
+    (
+        // Every hour of one day and a night with a full moon.
+        name: "day",
+        painted: (
+            cover: 0.33, size: 2100, base: 900, tall: 1400, crowds: 1.7, billows: 0.5, feet: 0.16, wisps: 0.35, dust: 1.2, seed: 3,
+        ),
+        day: (
+            heights: [-50, -25, -12, -6, -3, 0, 3, 7, 13, 25, 45, 65],
+            // Four times as bright as a real one, see "night".
+            moon_lux: 1.6,
+            moon_color: (0.93, 1.0, 1.1),
+            moonlit_air: 0.35,
+            starlight: (0.0004, 0.0005, 0.0007),
+        ),
+        size: 768,
     ),
     (
         name: "noon",
@@ -43,6 +72,33 @@
         cloud_contrast: 1.35,
         color: 0.35,
         tint: (0.93, 1.0, 1.02),
+        size: 1024,
+    ),
+    (
+        // Four times as bright as a real full moon, for a lens instead of eyes that got used to the dark.
+        name: "night",
+        night: (moon_size: 0.95, clouds: 0.1, stars: 2600, seed: 7),
+        painted: (
+            cover: 0.35, size: 2600, base: 900, tall: 1400, crowds: 1.8, billows: 0.5, feet: 0.16, wisps: 0.25, dust: 1, seed: 11,
+        ),
+        sun_elevation: 19.44,
+        sun_lux: 1.0,
+        // Colder than the disc looks, or moonlit wood looks like a dull day.
+        sun_color: (0.84, 1.0, 1.2),
+        sky_lux: 0.036,
+        size: 1024,
+    ),
+    (
+        // A night of heavy cloud: the moon is behind it and only its brightest edges are left.
+        name: "storm_night",
+        night: (moon_size: 0.95, clouds: 0.1, stars: 1200, seed: 7),
+        painted: (
+            cover: 0.55, size: 4200, base: 800, tall: 2600, crowds: 1.3, billows: 0.6, feet: 0.2, wisps: 0.6, dust: 2, seed: 5, hides_sun: true,
+        ),
+        sun_elevation: 19.44,
+        sun_lux: 0.25,
+        sun_color: (0.84, 1.0, 1.2),
+        sky_lux: 0.036,
         size: 1024,
     ),
 ]

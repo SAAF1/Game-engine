@@ -2,8 +2,9 @@
 
 use crate::{
     character::Person,
-    models::{Model, SceneStatus},
+    models::{Model, SceneStatus, Slice},
     shapes,
+    walls::{self, Hides, Hulls},
 };
 use bevy::image::{CompressedImageFormatSupport, CompressedImageFormats};
 use bevy::platform::collections::HashMap;
@@ -12,7 +13,7 @@ use eng_assets::AssetManifest;
 use eng_core::{DQuat, DVec3, Pose};
 use eng_ocean::SeaState;
 use eng_physics::{Layer, Shape};
-use eng_sim::{Follow, Frame, Scenario, SimApi};
+use eng_sim::{Follow, Frame, Paint, Scenario, SimApi};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -141,6 +142,7 @@ impl Plugin for ScenePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CurrentFrame>()
             .init_resource::<Hits>()
+            .init_resource::<Crowd>()
             .init_resource::<Origin>()
             .init_resource::<Eye>()
             .init_resource::<Balls>()
@@ -216,7 +218,11 @@ fn spawn_scene(
             }
             shape => shape,
         };
-        let look = if object.body.layer == Layer::Hull { &hull } else { &prop };
+        let own = object.paint.map(|Paint { color: [r, g, b], roughness, metallic }| {
+            let base_color = Color::srgb(r, g, b);
+            materials.add(StandardMaterial { base_color, perceptual_roughness: roughness, metallic, ..default() })
+        });
+        let look = own.as_ref().unwrap_or(if object.body.layer == Layer::Hull { &hull } else { &prop });
         let (parts, problems) = shapes::meshes(shape);
         for (mesh, at) in parts {
             commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(look.clone()), at, ChildOf(thing)));
@@ -289,16 +295,128 @@ fn place_camera(
     }
 }
 
-fn place_things(frame: Res<CurrentFrame>, origin: Res<Origin>, mut things: Query<(&Thing, &mut Transform)>) {
-    for (thing, mut transform) in &mut things {
-        let (list, name) = match thing {
-            Thing::Object(name) => (&frame.0.objects, name),
-            Thing::Character(name) => (&frame.0.characters, name),
-        };
-        if let Some(now) = list.iter().find(|n| n.name == *name) {
-            transform.translation = to_render(now.value.position, &origin);
-            transform.rotation = now.value.rotation.as_quat();
+/// Farther than anyone sees.
+const HORIZON: f32 = 100_000.0;
+
+/// Metres. A camera this near to the middle of someone's body or head would cut him open.
+const INSIDE: f32 = 0.5;
+
+/// Whether an eye is so near to someone that he would be drawn from within.
+fn within(eye: Vec3, feet: Vec3, turned: Quat) -> bool {
+    let up = turned * Vec3::Y;
+    let nearest = feet + up * (eye - feet).dot(up).clamp(0.3, 1.65);
+    eye.distance_squared(nearest) < INSIDE * INSIDE
+}
+
+/// Whether people that nobody sees cost anything.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub enum Crowd {
+    #[default]
+    OnlySeen,
+    /// Those below deck on far ships move as well, if only a few dots of them can show through a port, or just their
+    /// shadows. Until 28 December 2026. To measure the difference.
+    ThroughAnyGap,
+    /// Bevy looks at every joint of the others in each picture and leaves it as it is. Until 28 December 2026. To measure
+    /// the difference.
+    JointsInTheWay,
+    /// Only those seen move, but Bevy keeps all meshes of the others up to date. To measure the difference.
+    HiddenUpToDate,
+    /// Those whom a ship's planks hide move as well, see [`crate::walls`]. To measure the difference.
+    BehindPlanksToo,
+    /// Those in view too small to tell move in every picture as well. To measure the difference.
+    SmallToo,
+    /// Every man moves, with all his detail levels, as it was until 27 December 2026. To measure the difference.
+    AllUpToDate,
+    /// Men [`far`] away stand still at their coarsest level, in one pose, without joints. A trial, to measure what cheap
+    /// far men would save.
+    FarStandStill,
+    /// Those men aren't drawn at all. The most that such a trial can save.
+    OnlyNear,
+}
+
+/// Whether someone is more than 15 m from the eye, for the trials [`Crowd::FarStandStill`] and [`Crowd::OnlyNear`].
+pub(crate) fn far(eye: Vec3, feet: Vec3) -> bool {
+    eye.distance_squared(feet + Vec3::Y * 0.9) > 15.0 * 15.0
+}
+
+/// A [`Thing`] that isn't drawn at all, to measure what it costs.
+#[derive(Component)]
+pub(crate) struct LeftOut;
+
+/// Hides people while neither they nor their shadows can be in the picture, and leaves them where they are: everything
+/// that moves with a man, about sixty bones, then costs nothing. The planks of a ship
+/// hide him too, see [`crate::walls`]. The view is taken a little wider, so that he is in place and moving before he
+/// comes into it. Someone whom the camera is inside of is hidden as well, always.
+#[allow(clippy::type_complexity)]
+pub(crate) fn place_things(
+    (frame, origin, status, crowd): (Res<CurrentFrame>, Res<Origin>, Res<SceneStatus>, Res<Crowd>),
+    mut things: Query<(&Thing, &mut Transform, &mut Visibility, Has<LeftOut>)>,
+    cameras: Query<(&Transform, &Projection), (With<SceneCamera>, Without<Thing>)>,
+    suns: Query<&GlobalTransform, With<DirectionalLight>>,
+    lamps: Query<(&PointLight, &GlobalTransform)>,
+    spots: Query<(), With<SpotLight>>,
+    (hiding, mut hulls): (Query<(&Thing, &Hides), Without<LeftOut>>, Option<ResMut<Hulls>>),
+) {
+    let _time = crate::stats::time(0);
+    let objects: HashMap<_, _> = frame.0.objects.iter().map(|now| (&now.name, now.value)).collect();
+    let people: HashMap<_, _> = frame.0.characters.iter().map(|now| (&now.name, now.value)).collect();
+    // Nothing here knows which way such a lamp shines, and a model is only complete once it has loaded.
+    let any_way = !spots.is_empty();
+    let view = match cameras.single() {
+        Ok((eye, Projection::Perspective(lens)))
+            if !any_way && *status == SceneStatus::Ready && *crowd != Crowd::AllUpToDate =>
+        {
+            let looks = walls::Eye::new(eye.translation, lens.fov);
+            let looks = if *crowd == Crowd::ThroughAnyGap { walls::Eye { dots: None, ..looks } } else { looks };
+            Some((looks, Slice::new(&(*eye).into(), lens, 0.0, HORIZON)))
         }
+        _ => None,
+    };
+    let ships = hiding.iter().filter_map(|(thing, hides)| {
+        let Thing::Object(name) = thing else { return None };
+        let now = objects.get(name)?;
+        Some((hides, to_render(now.position, &origin), now.rotation.as_quat()))
+    });
+    let planks = view.is_some() && !matches!(*crowd, Crowd::BehindPlanksToo | Crowd::AllUpToDate);
+    let mut around = hulls.as_mut().filter(|_| planks).map(|hulls| hulls.around(ships)).unwrap_or_default();
+    let everyone = frame.0.characters.iter().map(|now| (to_render(now.value.position, &origin), now.value.rotation));
+    walls::ask_ahead(&mut around, everyone.map(|(at, turned)| (at, turned.as_quat())));
+    let eye = cameras.single().ok().map(|(eye, _)| eye.translation);
+    // Those whose light can be in the picture. Outside of it nobody sees whose shadow is missing.
+    let lamps: Vec<(Vec3, f32)> = lamps
+        .iter()
+        .filter(|(lamp, _)| lamp.shadow_maps_enabled)
+        .map(|(lamp, place)| (place.translation(), lamp.range))
+        .filter(|(at, reach)| view.as_ref().is_some_and(|(_, view)| view.reached(*at, *reach, Vec3::ZERO)))
+        .collect();
+    let mut seen = |feet: Vec3, turned: Quat| {
+        if eye.is_some_and(|eye| within(eye, feet, turned)) {
+            return false;
+        }
+        let Some((eye, view)) = &view else { return true };
+        let (middle, radius) = (feet + Vec3::Y * 0.9, 2.5 + 0.1 * eye.at.distance(feet));
+        let inside = view.reached(middle, radius, Vec3::ZERO);
+        let shadows = suns.iter().map(|sun| *sun.forward()).filter(|light| view.reached(middle, radius, *light));
+        let lamps = lamps.iter().filter(|(at, reach)| at.distance(middle) < reach + radius).map(|(at, _)| *at);
+        let shines = shadows.clone().next().is_some() || lamps.clone().next().is_some();
+        (inside || shines) && !walls::hidden(&mut around, feet, turned, *eye, inside, (shadows, lamps))
+    };
+    for (thing, mut transform, mut shown, left_out) in &mut things {
+        let (now, person) = match thing {
+            Thing::Object(name) => (objects.get(name), false),
+            Thing::Character(name) => (people.get(name), true),
+        };
+        let Some(now) = now else { continue };
+        let gone = matches!(thing, Thing::Object(name) if frame.0.gone.contains(name));
+        let place = to_render(now.position, &origin);
+        let too_far = || *crowd == Crowd::OnlyNear && eye.is_some_and(|eye| far(eye, place));
+        if left_out || gone || person && (!seen(place, now.rotation.as_quat()) || too_far()) {
+            shown.set_if_neq(Visibility::Hidden);
+            continue;
+        }
+        shown.set_if_neq(Visibility::Inherited);
+        transform.translation = place;
+        transform.rotation = now.rotation.as_quat();
     }
 }
 
@@ -330,7 +448,7 @@ fn place_balls(mut commands: Commands, frame: Res<CurrentFrame>, origin: Res<Ori
 mod tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
-    use eng_sim::{CameraKey, SimApi, fake::FakeSim};
+    use eng_sim::{CameraKey, Named, SimApi, fake::FakeSim};
     use std::path::Path;
 
     #[test]
@@ -359,5 +477,51 @@ mod tests {
             (eye.position.x, eye.fov_deg)
         };
         assert_eq!((at(0.0), at(1.0), at(9.0)), ((0.0, 40.0), (5.0, 50.0), (10.0, 60.0)));
+    }
+
+    #[test]
+    fn nobody_is_drawn_from_within() {
+        let eye = Vec3::new(0.0, 1.6, 0.0);
+        let at = |x: f32, y: f32, lean: f32| within(eye, Vec3::new(x, y, 0.0), Quat::from_rotation_z(lean));
+        assert!(at(0.0, 0.0, 0.0) && at(0.4, 0.0, 0.0) && at(0.0, 0.9, 0.0));
+        assert!(!at(0.6, 0.0, 0.0) && !at(0.0, 2.0, 0.0) && !at(0.0, -0.7, 0.0));
+        // His feet are beside the camera, but he leans into it.
+        assert!(!at(0.8, 0.0, 0.0) && at(0.8, 0.0, 0.5));
+    }
+
+    /// Nobody may vanish while his shadow still falls into the picture.
+    #[test]
+    fn only_people_out_of_the_picture_with_their_shadows_are_put_aside() {
+        let mut world = World::new();
+        world.init_resource::<Origin>();
+        world.insert_resource(SceneStatus::Ready);
+        world.init_resource::<Crowd>();
+        let lens = PerspectiveProjection { fov: 1.0, aspect_ratio: 1.6, ..default() };
+        // Looks along -z.
+        world.spawn((SceneCamera, Transform::from_xyz(0.0, 1.7, 0.0), Projection::Perspective(lens)));
+        // Its light goes to the right and down.
+        let sun = Transform::default().looking_to(Vec3::new(1.0, -0.2, 0.0), Vec3::Y);
+        let sun = world.spawn((DirectionalLight::default(), GlobalTransform::from(sun))).id();
+        let places = [("before", 0.0, -20.0), ("behind", 0.0, 20.0), ("left", -40.0, -20.0), ("right", 40.0, -20.0)];
+        let characters = places.map(|(name, x, z)| {
+            world.spawn((Thing::Character(name.into()), Transform::default(), Visibility::default()));
+            let value = Pose { position: DVec3::new(x, 0.0, z), ..Default::default() };
+            Named { name: name.into(), value }
+        });
+        world.insert_resource(CurrentFrame(Frame { characters: characters.into(), ..Default::default() }));
+        let shown = |world: &mut World| {
+            world.run_system_once(place_things).unwrap();
+            let mut things = world.query::<(&Thing, &Visibility)>();
+            let shown = things.iter(world).filter(|(_, visibility)| **visibility != Visibility::Hidden);
+            let mut names: Vec<_> = shown.map(|(thing, _)| thing.name().to_owned()).collect();
+            names.sort();
+            names
+        };
+        assert_eq!(shown(&mut world), ["before", "left"]);
+        world.despawn(sun);
+        assert_eq!(shown(&mut world), ["before"]);
+        // Everybody loads in place.
+        world.insert_resource(SceneStatus::Loading);
+        assert_eq!(shown(&mut world).len(), 4);
     }
 }

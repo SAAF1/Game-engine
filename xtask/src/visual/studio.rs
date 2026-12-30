@@ -37,7 +37,7 @@ pub struct SnapArgs {
     /// Seconds into the scenario
     #[arg(long, value_parser = number)]
     at: Option<f64>,
-    /// noon, morning, sunset or overcast
+    /// noon, morning, sunset, overcast or night
     #[arg(long)]
     light: Option<String>,
     /// low or medium
@@ -52,7 +52,13 @@ pub struct SnapArgs {
     /// Draw nothing but this object or character, and the sky
     #[arg(long)]
     only: Option<String>,
-    /// Leave out effects: shadows, occlusion, smoothing, glow
+    /// How wet everything is, from 0 to 1
+    #[arg(long, value_parser = number)]
+    wet: Option<f64>,
+    /// How hard it rains, from 0 to 1
+    #[arg(long, value_parser = number)]
+    rain: Option<f64>,
+    /// Leave out effects: shadows, occlusion, smoothing, glow, wet_mirror, one_mirror_ray
     #[arg(long, value_delimiter = ',')]
     off: Vec<String>,
     /// Change the plain material of this object or character, with --color, --roughness and --metallic
@@ -145,6 +151,7 @@ fn order(args: &SnapArgs, file: &Path) -> Result<Value, String> {
         "file": file, "camera": args.camera, "view": view, "at": args.at, "size": size,
         "light": args.light.as_ref().and_then(capital), "quality": args.quality.as_ref().and_then(capital),
         "focus": args.focus, "only": args.only, "off": args.off, "paint": paint,
+        "wet": args.wet, "rain": args.rain,
     }))
 }
 

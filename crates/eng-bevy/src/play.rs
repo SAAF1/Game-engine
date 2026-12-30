@@ -3,14 +3,17 @@
 use crate::{
     models::SceneStatus,
     scene::{CurrentFrame, Hit, Hits, SceneSet},
+    smoke::Smokes,
+    water::LooseTrail,
 };
 use bevy::prelude::*;
 use eng_core::{DT, DVec3, Pose};
 use eng_physics::Stride;
-use eng_sim::{Frame, Named, Projectile, SimApi, SimError};
+use eng_sim::{Blown, Frame, Named, Projectile, SimApi, SimError, Splash};
 use std::{
     collections::{HashMap, VecDeque},
-    sync::Mutex,
+    path::PathBuf,
+    sync::{Arc, Mutex},
 };
 
 /// A running simulation and the frame before the newest one.
@@ -21,12 +24,63 @@ pub struct Player<S> {
     past: VecDeque<Frame>,
     remember: usize,
     trails: Trails,
+    note: Note<S>,
 }
+
+/// Adds the loose water of the newest step to the trail: from the simulation, or as a thread that runs it noted it down.
+pub type Note<S> = fn(&S, &Path, &mut LooseTrail);
 
 /// Where every object has been, one point every [`TRAIL_STEP`] seconds, oldest first. Recorded in the fixed
 /// steps, so it is the same however many pictures are drawn.
-#[derive(Resource, Clone, Default)]
-pub struct Trails(pub HashMap<String, VecDeque<TrailPoint>>);
+#[derive(Resource, Clone, Default, PartialEq)]
+pub struct Trails(
+    pub HashMap<String, VecDeque<TrailPoint>>,
+    pub VecDeque<Splashed>,
+    pub Path,
+    pub LooseTrail,
+    pub VecDeque<Blown>,
+);
+
+/// Where everything was at every fixed step of the last [`PATH_STEPS`], oldest first, for what has to be worked out
+/// step by step beside the simulation.
+#[derive(Clone, Debug, Default)]
+pub struct Path(pub VecDeque<Arc<Passed>>);
+
+/// One fixed step.
+#[derive(Debug)]
+pub struct Passed {
+    pub time: f64,
+    pub poses: Vec<Named<Pose>>,
+}
+
+/// 36 s.
+pub const PATH_STEPS: usize = 2160;
+
+/// Steps are only ever added at the end, so the last one tells.
+impl PartialEq for Path {
+    fn eq(&self, other: &Self) -> bool {
+        let last = |path: &Self| path.0.back().map(|step| (step.time, step.poses.first().map(|object| object.value)));
+        self.0.len() == other.0.len() && last(self) == last(other)
+    }
+}
+
+impl Passed {
+    pub fn pose(&self, name: &str) -> Option<Pose> {
+        self.poses.iter().find(|object| object.name == name).map(|object| object.value)
+    }
+}
+
+/// What met the water, and when.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Splashed {
+    pub time: f64,
+    pub splash: Splash,
+}
+
+/// Seconds after which a splash is forgotten. By then its foam is gone and what it wetted is dry.
+pub const SPLASH_MEMORY: f64 = 40.0;
+/// Splashes kept, however many there are.
+const SPLASHES: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TrailPoint {
@@ -55,6 +109,21 @@ pub const TRAIL_POINTS: usize = 72;
 impl Trails {
     /// Call this with every frame of the simulation.
     pub fn record(&mut self, frame: &Frame) {
+        let time = frame.time;
+        self.2.0.push_back(Arc::new(Passed { time, poses: frame.objects.clone() }));
+        if self.2.0.len() > PATH_STEPS {
+            self.2.0.pop_front();
+        }
+        self.1.extend(frame.splashes.iter().map(|splash| Splashed { time, splash: splash.clone() }));
+        self.1.retain(|old| old.time >= time - SPLASH_MEMORY);
+        while self.1.len() > SPLASHES {
+            // The faintest goes, not the oldest: in a battle many small ones follow a large one.
+            let shows = |s: &Splashed| s.splash.energy * (1.0 - (time - s.time) / SPLASH_MEMORY).powi(4);
+            let faintest = (0..self.1.len()).min_by(|a, b| shows(&self.1[*a]).total_cmp(&shows(&self.1[*b])));
+            faintest.and_then(|i| self.1.remove(i));
+        }
+        self.4.extend(&frame.blown);
+        self.4.retain(|old| old.time >= time - Smokes::LASTS);
         // Counted in whole steps, because adding up `DT` isn't exact.
         let every = (TRAIL_STEP / DT).round() as u64;
         if !((frame.time / DT).round() as u64).is_multiple_of(every) {
@@ -83,9 +152,14 @@ impl Trails {
 
 impl<S: SimApi> Player<S> {
     pub fn new(sim: S) -> Self {
+        Self::noting(sim, |sim, path, trail| trail.record(sim, path))
+    }
+
+    pub fn noting(sim: S, note: Note<S>) -> Self {
         let mut trails = Trails::default();
         trails.record(sim.frame());
-        Self { previous: sim.frame().clone(), sim, past: VecDeque::new(), remember: 0, trails }
+        note(&sim, &trails.2, &mut trails.3);
+        Self { previous: sim.frame().clone(), sim, past: VecDeque::new(), remember: 0, trails, note }
     }
 
     /// Keeps this many steps, so that `play_to` can also go back to them. It must be asked for before they are played.
@@ -113,6 +187,7 @@ impl<S: SimApi> Player<S> {
         self.sim.step()?;
         hits.0.extend(new_hits(&self.previous, self.sim.frame()));
         self.trails.record(self.sim.frame());
+        (self.note)(&self.sim, &self.trails.2, &mut self.trails.3);
         Ok(())
     }
 
@@ -182,9 +257,12 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
         characters: poses(&a.characters, &b.characters),
         strides,
         projectiles,
-        // Events, not motion: `Hits` collects them once per step.
+        // Events, not motion: `Hits` and `Trails` collect them once per step.
         impacts: Vec::new(),
+        splashes: Vec::new(),
+        blown: Vec::new(),
         lost: Vec::new(),
+        gone: b.gone.clone(),
     }
 }
 
@@ -216,10 +294,22 @@ pub struct PlayPlugin<S: SimApi>(Mutex<Option<Player<S>>>, Hits);
 impl<S: SimApi> PlayPlugin<S> {
     /// Starts at `time`, after playing everything before it at once.
     pub fn new(sim: S, time: f64) -> Result<Self, SimError> {
-        let (mut player, mut hits) = (Player::new(sim), Hits::default());
+        Self::of(Player::new(sim), time)
+    }
+
+    pub fn of(mut player: Player<S>, time: f64) -> Result<Self, SimError> {
+        let mut hits = Hits::default();
         player.play_to(time, &mut hits)?;
         Ok(Self(Mutex::new(Some(player)), hits))
     }
+}
+
+/// Set `now` to load this scenario again and play it from the beginning, or from this many seconds after it.
+#[derive(Resource)]
+pub struct PlayAgain {
+    pub scenario: PathBuf,
+    pub from: f64,
+    pub now: bool,
 }
 
 #[derive(Resource)]
@@ -237,12 +327,33 @@ impl<S: SimApi + Send + 'static> Plugin for PlayPlugin<S> {
             .insert_resource(player.trails().clone())
             .insert_resource(self.1.clone())
             .insert_resource(Playing { player: Mutex::new(player), waiting: 0.0 })
-            .add_systems(Update, advance::<S>.before(SceneSet::Camera));
+            .add_systems(
+                Update,
+                (play_again::<S>.run_if(resource_exists::<PlayAgain>), advance::<S>).chain().before(SceneSet::Camera),
+            );
     }
 }
 
 /// After a long pause, such as loading, the simulation continues instead of catching up.
 const LONGEST_CATCH_UP: f64 = 0.1;
+
+fn play_again<S: SimApi + Send + 'static>(
+    mut again: ResMut<PlayAgain>,
+    mut playing: ResMut<Playing<S>>,
+    mut hits: ResMut<Hits>,
+) {
+    if !std::mem::take(&mut again.now) {
+        return;
+    }
+    let note = playing.player.get_mut().unwrap().note;
+    match S::load(&again.scenario).and_then(|sim| PlayPlugin::of(Player::noting(sim, note), again.from)) {
+        Ok(PlayPlugin(player, before)) => {
+            *playing = Playing { player: Mutex::new(player.into_inner().unwrap().unwrap()), waiting: 0.0 };
+            *hits = before;
+        }
+        Err(problem) => error!("can't start again: {problem}"),
+    }
+}
 
 fn advance<S: SimApi + Send + 'static>(
     time: Res<Time>,
@@ -275,7 +386,7 @@ fn advance<S: SimApi + Send + 'static>(
         }
     }
     frame.0 = player.between(*waiting / DT);
-    if player.trails().0 != trails.0 {
+    if *player.trails() != *trails {
         *trails = player.trails().clone();
     }
 }
@@ -315,6 +426,29 @@ mod tests {
             let again = load().play_to(now.time, &mut Hits::default()).unwrap();
             assert!(now.objects[0].value.position.distance(again.objects[0].value.position) < 1e-9);
         }
+    }
+
+    #[test]
+    fn many_small_splashes_dont_push_out_a_large_one() {
+        let mut trails = Trails::default();
+        let hit = |energy: f64| Splash {
+            what: eng_sim::Lost::Projectile(0),
+            point: DVec3::ZERO,
+            velocity: DVec3::NEG_Y,
+            water: DVec3::ZERO,
+            radius: 0.1,
+            energy,
+        };
+        let energies = |trails: &Trails| trails.1.iter().map(|s| s.splash.energy).collect::<Vec<_>>();
+        for step in 0..200 {
+            let mut now = frame(step as f64 * 0.05, 0.0, 0.0, &[]);
+            now.splashes.push(hit(if step == 3 { 4e5 } else { 100.0 }));
+            trails.record(&now);
+        }
+        assert_eq!((trails.1.len(), energies(&trails)[0]), (SPLASHES, 4e5));
+        assert!(trails.1.iter().is_sorted_by(|a, b| a.time <= b.time));
+        trails.record(&frame(SPLASH_MEMORY + 1.0, 0.0, 0.0, &[]));
+        assert!(!energies(&trails).contains(&4e5), "it is long gone");
     }
 
     #[test]

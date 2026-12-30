@@ -339,7 +339,7 @@ impl Recorder {
             track.max_heel = track.max_heel.max(heel_deg(&pose));
         }
 
-        for track in self.props.iter_mut().filter(|track| track.fell_off.is_none()) {
+        for track in self.props.iter_mut().filter(|track| track.fell_off.is_none() && !sim.is_gone(track.object)) {
             let prop = sim.physics().body(sim.bodies()[track.object])?;
             let local = on_floor(sim, track.floor, prop.pose.position);
             if let Some((low, high)) = track.outline
@@ -352,7 +352,7 @@ impl Recorder {
                 continue;
             }
             track.lowest = track.lowest.min(local.y);
-            let floor_velocity = match track.floor {
+            let floor_velocity = match track.floor.filter(|floor| !sim.is_gone(*floor)) {
                 Some(floor) => {
                     let floor = sim.physics().body(sim.bodies()[floor])?;
                     floor.motion.at(prop.center_of_mass, floor.center_of_mass)
@@ -483,7 +483,7 @@ impl Recorder {
             props.push(PropReport {
                 name: objects[t.object].name.clone(),
                 floor: floor_name(t.floor),
-                asleep: sim.physics().body(sim.bodies()[t.object])?.asleep,
+                asleep: sim.is_gone(t.object) || sim.physics().body(sim.bodies()[t.object])?.asleep,
                 max_speed: t.settled_at.map(|_| t.max_speed),
                 lowest: t.lowest,
                 fell_off: t.fell_off,
@@ -540,7 +540,7 @@ fn shots(scenario: &Scenario, flights: &[Flight]) -> ShotsReport {
         })
         .collect();
     ShotsReport {
-        planned: scenario.events.iter().filter(|e| !matches!(e, Event::Walk { .. })).count(),
+        planned: scenario.events.iter().filter(|e| matches!(e, Event::Launch { .. } | Event::LaunchAt { .. })).count(),
         launched: shots.len(),
         on_target: shots.iter().filter(|s| s.error_m.is_some_and(|error| error <= ON_TARGET)).count(),
         max_error_m: shots.iter().filter_map(|s| s.error_m).reduce(f64::max),

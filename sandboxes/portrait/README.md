@@ -11,6 +11,7 @@ cargo run -p portrait -- assets/cooked/public_man/public_man.glb --light morning
 - `--views=-46@2` looks at his head from 46 degrees to his right and 2 m away, with the game's opening of 50 degrees; `-46@2@24` with 24.
 - `--look=-20,3` turns his eyes 20 degrees to his right and 3 up; his lids follow.
 - `--quick` makes small pictures. `--views face` keeps to the face. `--off pores,sink` turns effects off by name. `--level 2` shows a lower detail level. `--detail plain` uses Bevy's own material.
+- `--like 7` draws him as one of the men who share his model: other height, build, colours and bearing for every number.
 - `--clip walk --at 0.4` poses him, if his file has clips. `--shape smile=0.6` moves his face.
 - Prints seconds for start-up, loading and drawing. `--time 10` also times 10 frames, which only compares pictures from one machine.
 - A broken shader ends the run with an error. All of them run on the cloud machines' software renderer.

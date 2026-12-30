@@ -1,5 +1,6 @@
 //! The text files a look is made of, and what makes them wrong.
 
+use super::RainDetail;
 use crate::look::Quality;
 use bevy::prelude::*;
 use eng_sim::Light;
@@ -22,23 +23,61 @@ pub struct LookFile {
 #[serde(deny_unknown_fields)]
 pub struct SkyChoice {
     pub light: Light,
-    /// A `*.sky.ron` from `tools/sky-cooker`, relative to the look file.
+    /// A `*.sky.ron` from `tools/sky-cooker`, relative to the look file. Or a `*.day.ron`, which has a sky for every hour:
+    /// it then serves all lights that have none of their own, and a scenario's `day` says what time it is.
     pub sky: PathBuf,
-    /// Camera exposure. Higher is darker, by half for each step.
+    /// Camera exposure. Higher is darker, by half for each step. With a whole day of skies it is added to what suits the hour.
     pub ev100: f32,
     /// Lux of soft light from straight above that casts shadows, for skies without a sun. The sky itself is
     /// stopped by nothing yet, so without this the inside of a ship is as bright as its deck.
     #[serde(default)]
     pub overhead_lux: f32,
-    /// Kilometres after which only 5% of the contrast is left. The rest is the color of the sky at the horizon.
+    /// Kilometres after which only 2% of the contrast is left. The rest is the color of the sky at the horizon.
     pub visibility_km: f32,
     /// Metres that stay free of haze. Real drizzle doesn't spare them, but a ship in the middle of the picture then keeps
     /// her blacks while the land behind her fades.
     #[serde(default)]
     pub clear_m: f32,
-    /// How thick the drizzle falls, from 0 to 1.
+    /// How much of the sunlight the haze sends on, from 0 to 1. It warms the haze before far hills in the evening.
     #[serde(default)]
-    pub drizzle: f32,
+    pub haze_glow: f32,
+    /// What the color of the haze is multiplied by. The sky at the horizon gives it, and a scanned one is often greyer than
+    /// an evening should be.
+    #[serde(default = "plain")]
+    pub haze_tint: Vec3,
+    /// Degrees above the horizon up to which the haze covers the sky too. Land then sinks into air and not into a clean sky.
+    #[serde(default = "thin_band")]
+    pub haze_band: f32,
+    /// How much drifting mist hangs over the land from some metres up, from 0 to 1. The lowest quality leaves it out.
+    #[serde(default)]
+    pub mist: f32,
+    /// Metres of air near the camera after which dust and salt in it have sent on two thirds of the sunlight: it shows
+    /// as beams between sails and through windows then. 0 leaves them out, 300 is a dusty room, 2000 a clear evening.
+    #[serde(default)]
+    pub beams_m: f32,
+    /// How many small clouds hang low over the horizon, in front of the scanned sky, from 0 to 1. The lowest quality leaves
+    /// them out.
+    #[serde(default)]
+    pub low_clouds: f32,
+    /// The share of the sky from which clouds throw drifting shadows, from 0 to 1. Only with a sun.
+    #[serde(default)]
+    pub clouds: f32,
+    /// Metres up to them.
+    #[serde(default = "fair_weather")]
+    pub cloud_height: f32,
+    /// Metres up to the clouds in the scanned sky, which then drift with the wind. Higher ones look slower. With 0 the sky
+    /// stands still, as it has to with stars in it, which would drift too. The lowest quality keeps it still.
+    #[serde(default)]
+    pub sky_height: f32,
+    /// Banks of fog that drift with the wind. The haze above thins out evenly; these have a top, edges and shadows.
+    #[serde(default)]
+    pub fog: Option<super::fog::FogBanks>,
+    /// Lightning around the camera.
+    #[serde(default)]
+    pub lightning: Option<super::lightning::Thunderstorm>,
+    /// How hard it rains at least, see [`super::Rain`]. `--rain` can only add to it.
+    #[serde(default, alias = "drizzle")]
+    pub rain: f32,
     /// How wet everything is at least, from 0 to 1. `--wet` can only add to it.
     #[serde(default)]
     pub wetness: f32,
@@ -48,6 +87,27 @@ pub struct SkyChoice {
     pub turn: f32,
     /// In place of the film's own.
     pub grade: Option<Grade>,
+    /// What that turns into when it gets dark, with a whole day of skies.
+    pub night_grade: Option<Grade>,
+}
+
+impl SkyChoice {
+    pub(super) fn whole_day(&self) -> bool {
+        self.sky.to_str().is_some_and(|name| name.ends_with(super::day::ENDING))
+    }
+}
+
+fn plain() -> Vec3 {
+    Vec3::ONE
+}
+
+fn fair_weather() -> f32 {
+    900.0
+}
+
+/// Just enough to hide the line where the sea ends.
+fn thin_band() -> f32 {
+    1.146
 }
 
 /// What a camera and its film add. 1 or 0 changes nothing, depending on the number.
@@ -79,16 +139,35 @@ pub struct Corners {
 pub struct Grade {
     pub contrast: f32,
     pub saturation: f32,
+    /// What dim parts keep of their color, before `saturation`. Eyes see little color by moonlight, but do near a lamp.
+    #[serde(default = "all")]
+    pub dim_saturation: f32,
     /// Above 0 is warmer.
     pub warmth: f32,
     /// Share of the light that spreads in the lens. A wide bright sky lifts all blacks with it.
     pub glare: f32,
 }
 
+fn all() -> f32 {
+    1.0
+}
+
 impl Grade {
+    pub(super) fn mix(&self, other: &Self, part: f32) -> Self {
+        let mix = |a: f32, b: f32| a + (b - a) * part;
+        Self {
+            contrast: mix(self.contrast, other.contrast),
+            saturation: mix(self.saturation, other.saturation),
+            dim_saturation: mix(self.dim_saturation, other.dim_saturation),
+            warmth: mix(self.warmth, other.warmth),
+            glare: mix(self.glare, other.glare),
+        }
+    }
+
     fn check(&self) -> Result<(), String> {
         within("contrast", self.contrast, 0.5, 2.0)?;
         within("saturation", self.saturation, 0.0, 2.0)?;
+        within("dim_saturation", self.dim_saturation, 0.0, 1.0)?;
         within("warmth", self.warmth, -1.0, 1.0)?;
         within("glare", self.glare, 0.0, 0.5)
     }
@@ -116,11 +195,30 @@ pub struct Step {
     pub occlusion: Occlusion,
     pub shadows: Shadows,
     pub haze: bool,
+    /// Only counts while it rains. `Few` for `low` and `Full` for `medium` if left out.
+    #[serde(default)]
+    pub rain: Option<RainDetail>,
+    /// Whether wet floors mirror what stands on them. Only counts while something is wet. Only `medium` does if left out.
+    #[serde(default)]
+    pub wet_mirror: Option<bool>,
     /// How many samples a texture seen at a flat angle may take: 1, 2, 4, 8 or 16.
     pub texture_samples: u16,
     pub glare: bool,
     /// Grain, dark edges and sharpness. They share one pass.
     pub finish: bool,
+}
+
+impl Step {
+    pub fn rain(&self, quality: Quality) -> RainDetail {
+        self.rain.unwrap_or(match quality {
+            Quality::Low => RainDetail::Few,
+            Quality::Medium => RainDetail::Full,
+        })
+    }
+
+    pub fn wet_mirror(&self, quality: Quality) -> bool {
+        self.wet_mirror.unwrap_or(quality == Quality::Medium)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -137,6 +235,9 @@ pub enum Smoothing {
 pub enum Occlusion {
     Off,
     Low,
+    /// Another direction in each picture. Smoothing over [`Smoothing::Frames`] adds them up to `High`, with a third of
+    /// its work.
+    OverFrames,
     High,
     Ultra,
 }
@@ -198,12 +299,48 @@ impl LookFile {
 
     fn check(&self) -> Result<(), String> {
         for (i, choice) in self.skies.iter().enumerate() {
-            choice.grade.map_or(Ok(()), |grade| grade.check())?;
+            choice.grade.iter().chain(&choice.night_grade).try_for_each(Grade::check)?;
+            if choice.night_grade.is_some() && !choice.whole_day() {
+                return Err("only a whole day of skies has a use for `night_grade`".into());
+            }
             within("turn", choice.turn, -360.0, 360.0)?;
-            within("ev100", choice.ev100, 0.0, 20.0)?;
+            // A moonlit night is below 0.
+            within("ev100", choice.ev100, -4.0, 20.0)?;
             within("visibility_km", choice.visibility_km, 0.1, 500.0)?;
             within("clear_m", choice.clear_m, 0.0, 10_000.0)?;
-            within("drizzle", choice.drizzle, 0.0, 1.0)?;
+            if choice.clear_m >= choice.visibility_km * 1000.0 {
+                return Err(format!(
+                    "clear_m is {}, but must be less than the visibility of {} km, or the haze would start as a wall",
+                    choice.clear_m, choice.visibility_km
+                ));
+            }
+            within("haze_glow", choice.haze_glow, 0.0, 1.0)?;
+            for part in choice.haze_tint.to_array() {
+                within("haze_tint", part, 0.2, 2.0)?;
+            }
+            within("haze_band", choice.haze_band, 0.5, 30.0)?;
+            within("mist", choice.mist, 0.0, 1.0)?;
+            within("clouds", choice.clouds, 0.0, 1.0)?;
+            within("cloud_height", choice.cloud_height, 100.0, 10_000.0)?;
+            if choice.sky_height != 0.0 {
+                within("sky_height", choice.sky_height, 500.0, 20_000.0)?;
+            }
+            if choice.beams_m != 0.0 {
+                within("beams_m", choice.beams_m, 20.0, 100_000.0)?;
+            }
+            if let Some(storm) = choice.lightning {
+                within("lightning: per_minute", storm.per_minute, 0.0, 60.0)?;
+                within("lightning: nearest_m", storm.nearest_m, 100.0, 20_000.0)?;
+                within("lightning: farthest_m", storm.farthest_m, storm.nearest_m, 30_000.0)?;
+                within("lightning: height_m", storm.height_m, 100.0, 5000.0)?;
+            }
+            if let Some(fog) = choice.fog {
+                within("fog: sight_m", fog.sight_m, 5.0, 20_000.0)?;
+                within("fog: height_m", fog.height_m, 1.0, 1000.0)?;
+                within("fog: cover", fog.cover, 0.0, 1.0)?;
+            }
+            within("low_clouds", choice.low_clouds, 0.0, 1.0)?;
+            within("rain", choice.rain, 0.0, 1.0)?;
             within("wetness", choice.wetness, 0.0, 1.0)?;
             within("overhead_lux", choice.overhead_lux, 0.0, 20_000.0)?;
             if self.skies[..i].iter().any(|other| other.light == choice.light) {
@@ -243,7 +380,8 @@ impl SkyFile {
         if let Some(sun) = self.sun {
             let parts = sun.color.to_array();
             let color = parts.iter().all(|part| (0.0..=20.0).contains(part)) && parts.iter().any(|part| *part > 0.1);
-            if !(color && (0.0..=90.0).contains(&sun.elevation) && (1.0..=200_000.0).contains(&sun.lux)) {
+            // A moon behind thick clouds still gives some hundredths of a lux.
+            if !(color && (0.0..=90.0).contains(&sun.elevation) && (0.01..=200_000.0).contains(&sun.lux)) {
                 return Err(format!("this can't be a sun: {sun:?}"));
             }
         }
@@ -320,6 +458,7 @@ mod tests {
             look.map_err(|e| e.to_string()).and_then(|l| l.check()).unwrap_err()
         };
         assert!(problem("light: Noon", "light: Sunset").contains("two skies"));
+        assert!(problem("visibility_km: 3)", "visibility_km: 3, clear_m: 3000)").contains("clear_m"));
         assert!(problem("tone:", "tune:").contains("tune"));
         assert!(problem("sharpness: ", "sharpness: 9").contains("sharpness"));
         assert!(problem("texture_samples: ", "texture_samples: 3").contains("texture_samples"));

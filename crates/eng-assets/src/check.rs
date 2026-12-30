@@ -37,6 +37,7 @@ impl AssetManifest {
         if let Some(mask) = &self.interior_mask {
             check_mask(mask).map_err(|problem| format!("interior_mask: {problem}"))?;
         }
+        self.holes.iter().try_for_each(Hole::check)?;
         let mut names = HashSet::new();
         for Socket { name, pose } in &self.sockets {
             ensure(!name.is_empty(), || "a socket has no name".into())?;
@@ -174,8 +175,12 @@ fn check_float(float: &HullFloat) -> Check {
         )?;
     }
     for (name, drag) in [("drag_vertical", float.drag_vertical), ("drag_horizontal", float.drag_horizontal)] {
-        ensure(drag.is_finite() && drag >= 0.0, || format!("float.{name} is {drag}; it can't be negative"))?;
+        ensure((0.0..DRAG_LIMIT).contains(&drag), || {
+            format!("float.{name} is {drag}; it must be from 0 to less than {DRAG_LIMIT}")
+        })?;
     }
+    let problem = float.slices.and_then(|slices| slices.problem());
+    ensure(problem.is_none(), || format!("float.slices: {}", problem.unwrap_or_default()))?;
     Ok(())
 }
 
@@ -249,6 +254,7 @@ mod tests {
             "enclose",
         );
         refused(|m| m.float.as_mut().unwrap().columns[3].area = 0.0, "float.columns[3]");
+        refused(|m| m.holes = vec![Hole { middle: Vec3::ZERO, half: Vec3::X }], "a size above 0");
         refused(|m| m.sockets.push(m.sockets[0].clone()), "two sockets");
         refused(|m| m.sockets[0].pose.rotation = DQuat::from_xyzw(0.0, 0.0, 0.0, 2.0), "length 1");
     }

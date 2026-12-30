@@ -1,5 +1,5 @@
-// Bevy 0.20.1's own `taa.wesl` (MIT or Apache-2.0), put in its place by `smooth.rs`. Changed: water may ask for
-// less history, see `RESTLESS`. Bevy's pipeline stays as it is.
+// Bevy 0.20.1's own `taa.wesl` (MIT or Apache-2.0), put in its place by `replaced.rs`. Changed: water may ask for
+// less history, see `RESTLESS`, and broken and negative numbers are left out. Bevy's pipeline stays as it is.
 
 // References:
 // https://www.elopezr.com/temporal-aa-and-the-quest-for-the-holy-trail
@@ -14,7 +14,7 @@ const MOVING_CONFIDENCE: f32 = 10.0; // What moves is blended as if it had been 
 const MIN_HISTORY_BLEND_RATE: f32 = 0.015; // Minimum blend rate allowed, to ensure at least some of the current sample is used
 
 /// Surfaces whose shading moves on its own, such as ripples running over the water, can't be followed by motion
-/// vectors. They write this alpha, and nothing else writes more than 1. Hair writes less.
+/// vectors. They write this alpha. Wet floors write a little more than 1, but `gleam.wesl` sets that back before. Hair writes less.
 const RESTLESS: f32 = 2.0;
 /// The least share of the newest frame in a restless pixel.
 const RESTLESS_BLEND_RATE: f32 = 0.35;
@@ -38,10 +38,17 @@ struct Output {
 // Solution: Put TAA before tonemapping, tonemap TAA input, apply TAA, invert-tonemap TAA output
 // https://advances.realtimerendering.com/s2014/index.html#_HIGH-QUALITY_TEMPORAL_SUPERSAMPLING, slide 20
 // https://gpuopen.com/learn/optimized-reversible-tonemapper-for-resolve
+/// Whether a color holds an infinity or no number at all. One such pixel would spread to its neighbors in every picture and
+/// never go away. Looks at the bits, because Metal's fast maths may leave out any other test.
+fn broken(color: vec4<f32>) -> bool {
+    return any((bitcast<vec4<u32>>(color) & vec4(0x7f800000u)) == vec4(0x7f800000u));
+}
+
 fn rcp(x: f32) -> f32 { return 1.0 / x; }
 fn max3(x: vec3<f32>) -> f32 { return max(x.r, max(x.g, x.b)); }
-fn tonemap(color: vec3<f32>) -> vec3<f32> { return color * rcp(max3(color) + 1.0); }
-fn reverse_tonemap(color: vec3<f32>) -> vec3<f32> { return color * rcp(1.0 - max3(color)); }
+// Less than no light, which rounding can give, would come back as a white spark.
+fn tonemap(color: vec3<f32>) -> vec3<f32> { return max(color, vec3(0.0)) * rcp(max(max3(color), 0.0) + 1.0); }
+fn reverse_tonemap(color: vec3<f32>) -> vec3<f32> { return color * rcp(max(1.0 - max3(color), 1e-3)); }
 
 // The following 3 functions are from Playdead (MIT-licensed)
 // https://github.com/playdeadgames/temporal/blob/master/Assets/Shaders/TemporalReprojection.shader
@@ -78,7 +85,8 @@ fn sample_history(u: f32, v: f32) -> vec3<f32> {
 }
 
 fn sample_view_target(uv: vec2<f32>) -> vec3<f32> {
-    var sample = textureSample(view_target, nearest_sampler, uv).rgb;
+    let there = textureSample(view_target, nearest_sampler, uv);
+    var sample = select(there.rgb, vec3(0.0), broken(there));
 @if(TONEMAP)
     sample = tonemap(sample);
     return RGB_to_YCoCg(sample);
@@ -90,7 +98,8 @@ fn taa(@location(0) uv: vec2<f32>) -> Output {
     let texel_size = 1.0 / texture_size;
 
     // Fetch the current sample
-    let original_color = textureSample(view_target, nearest_sampler, uv);
+    let seen = textureSample(view_target, nearest_sampler, uv);
+    let original_color = select(seen, vec4(0.0, 0.0, 0.0, 1.0), broken(seen));
     var current_color = original_color.rgb;
 @if(TONEMAP)
     current_color = tonemap(current_color);
@@ -152,6 +161,8 @@ fn taa(@location(0) uv: vec2<f32>) -> Output {
     history_color += sample_history(texel_position_12.x, texel_position_12.y) * w12.x * w12.y;
     history_color += sample_history(texel_position_3.x, texel_position_12.y) * w3.x * w12.y;
     history_color += sample_history(texel_position_12.x, texel_position_3.y) * w12.x * w3.y;
+
+    history_color = select(history_color, current_color, broken(vec4(history_color, 0.0)));
 
     // Constrain past sample with 3x3 YCoCg variance clipping (reduces ghosting)
     // YCoCg: https://advances.realtimerendering.com/s2014/index.html#_HIGH-QUALITY_TEMPORAL_SUPERSAMPLING, slide 33

@@ -3,7 +3,7 @@
 use crate::bank::{Bank, Steps};
 use crate::*;
 use eng_physics::{BodyState, CharacterId, Contact, PhysicsApi};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A hit changes the speed of a thing by at least this, m/s: a fall of a good centimetre. Less is settling.
 const HIT: f64 = 0.35;
@@ -121,12 +121,13 @@ impl Foley {
         }
         self.now += 1;
         let mut heard = self.impacts(world);
-        self.feet.retain(|id, _| people.contains(id));
-        for (i, person) in people.iter().enumerate() {
-            if people[..i].contains(person) {
-                continue;
+        let mut left: BTreeSet<_> = people.iter().copied().collect();
+        self.feet.retain(|id, _| left.contains(id));
+        // In the order they were given, and who is named twice counts once.
+        for person in people {
+            if left.remove(person) {
+                heard.extend(self.footstep(world, *person));
             }
-            heard.extend(self.footstep(world, *person));
         }
         let event =
             |(place, (position, kind, bodies))| Event { id: Event::id(tick, place as u64), position, kind, bodies };

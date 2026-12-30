@@ -2,17 +2,20 @@
 
 use crate::{
     bevy_plugins,
-    cinema::Cinema,
+    cinema::{Cinema, DrawnShare, LastSteps, OverheadLight, Rain},
     engine_plugins,
+    indoors::IndoorLight,
     look::{Look, Quality, Without},
     models::{CameraCut, SceneStatus},
+    one_sky,
     options::cinema,
     play::{Player, Trails},
     scene::*,
     shaders::{DumpShaders, ShaderProblems, WatchShaders},
+    sort_lamps,
     stats::{LastStats, Stats},
     surface::Wetness,
-    water::WaterMirror,
+    water::{LooseWater, Newer, SeaWork, WaterMirror},
 };
 use bevy::{
     app::ScheduleRunnerPlugin,
@@ -52,8 +55,25 @@ pub struct CaptureSettings {
     pub takes: Option<Vec<Take>>,
     /// 0 is dry, 1 streaming wet, see [`Wetness`].
     pub wetness: f32,
+    /// See [`Rain`].
+    pub rain: f32,
     /// See [`WaterMirror`].
     pub mirror: bool,
+    pub loose_wets_nothing: bool,
+    pub loose_without: Vec<Newer>,
+    /// See [`DrawnShare`].
+    pub share: f32,
+    /// See [`SeaWork::rays`].
+    pub sea_rays: bool,
+    /// See [`SeaWork::coarse_shore`].
+    pub coarse_shore: bool,
+    /// See [`crate::one_sky`].
+    pub many_skies: bool,
+    /// See [`crate::sort_lamps`].
+    pub no_card_clusters: bool,
+    pub overhead: OverheadLight,
+    pub indoor_light: IndoorLight,
+    pub last_steps: LastSteps,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
     pub camera: Option<String>,
     /// Draw a collision shape where a model file is missing, instead of failing.
@@ -77,7 +97,18 @@ impl Default for CaptureSettings {
             look: None,
             takes: None,
             wetness: 0.0,
+            rain: 0.0,
             mirror: false,
+            loose_wets_nothing: false,
+            loose_without: Vec::new(),
+            share: 1.0,
+            sea_rays: false,
+            coarse_shore: false,
+            many_skies: false,
+            no_card_clusters: false,
+            overhead: OverheadLight::default(),
+            indoor_light: IndoorLight::default(),
+            last_steps: LastSteps::default(),
             camera: None,
             allow_stand_ins: false,
             #[cfg(feature = "dev")]
@@ -108,11 +139,11 @@ pub enum From {
     Eye(Eye),
 }
 
-/// Every picture of a film, `file_00000.png` onwards.
-pub fn film(camera: &str, fps: u32, seconds: f64) -> Vec<Take> {
+/// Every picture of a film that starts at `start`, `film_00000.png` onwards.
+pub fn film(camera: &str, fps: u32, start: f64, seconds: f64) -> Vec<Take> {
     (0..(seconds * fps as f64).round() as u32)
         .map(|i| Take {
-            at: i as f64 / fps as f64,
+            at: start + i as f64 / fps as f64,
             from: From::Camera(camera.into()),
             file: format!("film_{i:05}.png"),
         })
@@ -215,12 +246,14 @@ impl<S: SimApi + Send + Sync + 'static> Director<S> {
         self.player = Player::remembering(sim, RUN_UP as usize + 2).into();
     }
 
-    /// The moment `lead` steps before the next picture. `None` if the simulation failed, which has been dealt with.
-    fn play_to(&mut self, lead: u32, hits: &mut Hits, exit: &mut MessageWriter<AppExit>) -> Option<Frame> {
+    /// The moment `lead` steps before the next picture, and where everything has been. `None` if the simulation failed, which
+    /// has been dealt with. The trails reach to the newest step, also when an older moment is drawn. Whoever reads them skips
+    /// what comes later.
+    fn play_to(&mut self, lead: u32, hits: &mut Hits, exit: &mut MessageWriter<AppExit>) -> Option<(Frame, Trails)> {
         let at = self.todo.front()?.at - lead as f64 * DT;
         let player = self.player.get_mut().expect("nothing panics while holding this");
         let error = match player.play_to(at, hits) {
-            Ok(frame) => return Some(frame),
+            Ok(frame) => return Some((frame, player.trails().clone())),
             Err(error) => error,
         };
         let problem = format!("simulation failed at {:.3} s: {error}", player.sim().frame().time);
@@ -233,11 +266,6 @@ impl<S: SimApi + Send + Sync + 'static> Director<S> {
             exit.write(AppExit::error());
         }
         None
-    }
-
-    /// They reach to the newest step, also when an older moment is drawn. Whoever reads them skips what comes later.
-    fn trails(&mut self) -> Trails {
-        self.player.get_mut().expect("nothing panics while holding this").trails().clone()
     }
 
     /// The studio survives a picture that fails.
@@ -292,12 +320,13 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
     app.add_plugins((
         bevy_plugins()
             .set(WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() })
-            .set(RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
+            .set(RenderPlugin { synchronous_pipeline_compilation: true, ..one_sky(!settings.many_skies) })
             .disable::<WinitPlugin>(),
         ScheduleRunnerPlugin::run_loop(std::time::Duration::ZERO),
         engine_plugins(&data),
         WatchShaders,
-    ));
+    ))
+    .add_systems(PreStartup, sort_lamps(!settings.no_card_clusters));
     if let Some(folder) = &settings.dump_shaders {
         app.add_plugins(DumpShaders(folder.clone()));
     }
@@ -334,7 +363,21 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
     app.insert_resource(data)
         .insert_resource(look)
         .insert_resource(Wetness(settings.wetness))
+        .insert_resource(Rain(settings.rain))
         .insert_resource(WaterMirror(settings.mirror))
+        .insert_resource(LooseWater {
+            wets_nothing: settings.loose_wets_nothing,
+            ..LooseWater::default().as_before(&settings.loose_without)
+        })
+        .insert_resource(DrawnShare(settings.share))
+        .insert_resource(settings.overhead)
+        // A picture that is kept waits until the light is right.
+        .insert_resource(match settings.indoor_light {
+            IndoorLight::Off => IndoorLight::Off,
+            _ => IndoorLight::Waiting,
+        })
+        .insert_resource(settings.last_steps)
+        .insert_resource(SeaWork { rays: settings.sea_rays, coarse_shore: settings.coarse_shore, ..default() })
         .insert_resource(CurrentFrame(sim.frame().clone()))
         .insert_resource(Director {
             // The lead-up to a picture may start before the picture before it was taken.
@@ -397,6 +440,7 @@ fn direct<S: SimApi + Send + Sync + 'static>(
     mut cut: ResMut<CameraCut>,
     mut count: ResMut<FrameCount>,
     (cinema, look, without): (Option<Res<Cinema>>, Res<Look>, Res<Without>),
+    trails: Option<Res<Trails>>,
     shaders: Res<ShaderProblems>,
     status: Res<SceneStatus>,
     stats: Res<LastStats>,
@@ -450,9 +494,9 @@ fn direct<S: SimApi + Send + Sync + 'static>(
             let frames = cinema.as_ref().is_some_and(|c| c.collects_frames(&look, &without));
             director.run_up = if frames { RUN_UP } else { 0 };
             let lead = if filming { 0 } else { director.run_up };
-            let Some(now) = director.play_to(lead, &mut hits, &mut exit) else { return };
+            let Some((now, trails)) = director.play_to(lead, &mut hits, &mut exit) else { return };
             frame.0 = now;
-            commands.insert_resource(director.trails());
+            commands.insert_resource(trails);
             let take = director.todo.front().expect("checked above");
             match &take.from {
                 From::Camera(name) => commands.insert_resource(ActiveCamera(name.clone())),
@@ -470,8 +514,9 @@ fn direct<S: SimApi + Send + Sync + 'static>(
             // Only the simulation has moved on, so this very frame can be the next picture.
         }
         Step::WarmUp(left) if left < director.run_up => {
-            let Some(now) = director.play_to(left, &mut hits, &mut exit) else { return };
+            let Some((now, trails)) = director.play_to(left, &mut hits, &mut exit) else { return };
             frame.0 = now;
+            commands.insert_resource(trails);
             if left + 1 == director.run_up {
                 // From here on every picture must get the same frames, whatever was drawn before it. Smoothing,
                 // shadows and occlusion pick their pattern by the count.
@@ -495,6 +540,9 @@ fn direct<S: SimApi + Send + Sync + 'static>(
     let take = director.todo.pop_front().expect("checked in Next");
     let file = director.settings.out.join(&take.file);
     let stats = stats.get();
+    if let Some(pieces) = trails.as_ref().map(|trails| trails.3.pieces()).filter(|pieces| *pieces > 0) {
+        println!("{}: {:.2} s, {pieces} pieces of loose water", take.file, frame.0.time);
+    }
     director.report.shots.push(Picture {
         file: take.file,
         camera: match take.from {

@@ -69,6 +69,35 @@ pub struct Without {
     pub glow: bool,
     /// The light that comes from the whole sky, which is worked out again for every picture. A clear sky stays visible.
     pub sky_light: bool,
+    pub haze: bool,
+    /// All that falls and drips.
+    pub rain: bool,
+    /// The grey of far rain and its folds.
+    pub rain_veil: bool,
+    /// Drops in the air, and where they splash.
+    pub rain_drops: bool,
+    /// Rings on the sea and on wet things.
+    pub rain_rings: bool,
+    /// What wet things mirror of the scene.
+    pub wet_mirror: bool,
+    /// Saving rays in that mirror: without this, each pixel looks three ways in every picture and not only in single ones.
+    pub one_mirror_ray: bool,
+    /// Leaving corner shading out where only sea or sky is, which don't show it.
+    pub dry_corners: bool,
+    /// Leaving haze out where there is too little of it to see.
+    pub sparing_haze: bool,
+    /// Sunbeams in the air near the camera.
+    pub beams: bool,
+    /// Banks of fog.
+    pub fog: bool,
+    /// What clouds take from the sun as they pass.
+    pub cloud_shadows: bool,
+    /// The sky's drift with the wind.
+    pub moving_sky: bool,
+    /// The light of a scene's lamps and their shadows. Rooms keep what bounces.
+    pub lamps: bool,
+    /// Sharpness, dark corners and grain.
+    pub finish: bool,
 }
 
 /// The sun and the air, which are made again when [`Look`] changes.
@@ -115,6 +144,8 @@ fn sun(light: Light) -> Sun {
         Light::Morning => (Vec3::new(-1.0, -0.35, 0.2), lux::RAW_SUNLIGHT, 13.4),
         Light::Sunset => (Vec3::new(1.0, -0.12, 0.2), lux::RAW_SUNLIGHT, 12.0),
         Light::Overcast => (Vec3::new(-0.2, -1.0, 0.1), 2_500.0, 11.2),
+        // The moon. From the side of the sunset, so that views made for one suit the other.
+        Light::Night => (Vec3::new(1.0, -0.36, 0.2), 1.0, -0.3),
     };
     Sun { direction, lux, ev100 }
 }

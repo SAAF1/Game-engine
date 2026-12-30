@@ -1,0 +1,4 @@
+job 107-far-men
+commit 8fda69c8d3128e2bf368423b8023f4de530265fd
+note One build, one part of 5 minutes: the huge battle. It measures how much time a picture would save if men beyond 15 m were cheap (standing still, one shared shape), and if they were not there at all. During the lines that change something the men look wrong on purpose. Please say whether the men far away are still drawn during the line "men beyond 15 m stand still".
+scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --camera deck --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test far

@@ -2740,11 +2740,18 @@ dependencies = [
  "async-channel",
  "bevy",
  "clap",
+ "core-graphics",
  "eng-assets",
  "eng-core",
+ "eng-env",
+ "eng-light",
  "eng-ocean",
  "eng-physics",
  "eng-sim",
+ "font8x8",
+ "half",
+ "libc",
+ "objc2-metal 0.3.2",
  "oxijolt",
  "robust",
  "ron",
@@ -2784,10 +2791,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "eng-light"
+version = "0.1.0"
+dependencies = [
+ "glam",
+]
+
+[[package]]
 name = "eng-ocean"
 version = "0.1.0"
 dependencies = [
  "eng-core",
+ "libm",
  "ron",
  "serde",
  "thiserror 2.0.24",
@@ -2815,6 +2830,7 @@ dependencies = [
  "eng-input",
  "eng-ocean",
  "eng-physics",
+ "libm",
  "ron",
  "serde",
  "serde_ignored",
@@ -5382,6 +5398,18 @@ name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
+
+[[package]]
+name = "skirmish"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "eng-core",
+ "eng-physics",
+ "eng-sim",
+ "ron",
+ "serde",
+]
 
 [[package]]
 name = "skrifa"

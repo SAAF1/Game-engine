@@ -1,34 +1,44 @@
 //! The fixed benchmark: every camera of a scenario for a few seconds, then one of them again with some things
 //! changed, see [`extra`]. Ends with a text report to paste in chat.
 
+pub mod bigger;
 mod extra;
+pub mod loose;
+mod memory;
+pub mod pace;
+mod slow;
 
 use crate::{
-    gputime::{GpuTimePlugin, GpuTimes, PARTS, Times},
+    gputime::{Faults, GpuTimePlugin, GpuTimes, PARTS, Times},
     look::{Look, Quality},
     models::SceneStatus,
-    scene::{ActiveCamera, SceneData, SceneSet},
+    scene::{ActiveCamera, SceneCamera, SceneData, SceneSet},
     shaders::{ShaderProblems, WatchShaders},
-    stats::{LastStats, Stats},
+    stats::{LastStats, MainThread, RenderThread, Stats},
     surface::Made,
+    water::SeaDrawn,
 };
 use bevy::{
-    camera::visibility::{NoFrustumCulling, RenderLayers},
+    camera::{
+        RenderTarget,
+        visibility::{NoFrustumCulling, RenderLayers},
+    },
     diagnostic::{DiagnosticsStore, SystemInfo},
     image::{CompressedImageFormatSupport, CompressedImageFormats},
-    light::NotShadowCaster,
+    light::{DirectionalLightShadowMap, NotShadowCaster},
     platform::time::Instant,
     prelude::*,
     render::{
         RenderApp,
         diagnostic::RenderDiagnosticsPlugin,
-        renderer::{RenderAdapterInfo, RenderGraph, RenderGraphSystems},
+        renderer::{RenderAdapterInfo, RenderDevice, RenderGraph, RenderGraphSystems},
         view::ExtractedWindow,
     },
     time::Real,
     window::{Monitor, OnMonitor, PrimaryWindow, WindowOccluded},
 };
 use clap::ValueEnum;
+use pace::Pace;
 use std::{
     collections::BTreeMap,
     fmt::Write,
@@ -52,7 +62,7 @@ const MOST_RESTARTS: usize = 5;
 /// Seconds the window may be hidden before anyone is told.
 const TELL_HIDDEN: f32 = 3.0;
 /// Give up if nobody brings the window back.
-const LONGEST_HIDDEN: f32 = 300.0;
+const LONGEST_HIDDEN: f32 = 60.0;
 /// Slow machines never get there, so don't wait longer than this.
 const LONGEST_SETTLE: f32 = 20.0;
 /// Bevy leaves things out of the picture until their shaders are prepared. After this long the times are worthless.
@@ -80,11 +90,129 @@ pub enum Upscaler {
     Metalfx,
 }
 
+/// Instead of every camera: one of them with everything on, and then without one thing at a time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Costs {
+    pub size: (u32, u32),
+    /// Rounds go on until this time is over. There is always one.
+    pub minutes: f32,
+    /// Words with commas between them: only the lines that hold one of them. Empty for all.
+    pub only: &'static str,
+    /// Instead of those lines, one part of the test for a real graphics card.
+    pub part: Option<Part>,
+}
+
+/// The test for a real graphics card, so that each part can be stopped without losing the others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Part {
+    /// What each of the newest savings brings.
+    A,
+    /// Where the time goes.
+    B,
+    /// Shadows, split up.
+    C,
+    /// How much fits into the picture.
+    D,
+    /// Cheaper shadows that could become the normal way.
+    E,
+    /// Cheaper work for each pixel that could become the normal way.
+    F,
+    /// The sea near a beach: the open water and what the ground shows through, each by itself.
+    G,
+    /// What keeps the processor busy.
+    H,
+    /// What following a ray to the sea for each pixel costs.
+    J,
+    /// The same, only the most important lines.
+    K,
+    /// The sea as a mesh, without one piece of its light at a time.
+    L,
+    /// The sea as a mesh, taking away one piece after another until nothing is left.
+    M,
+    /// What is done to the finished picture, one thing left out at a time.
+    N,
+    /// The rest of [`Part::N`]: other ways to join the pictures, and all of it left out.
+    S,
+    /// The points and triangles of the sea's mesh.
+    O,
+    /// One ship drawn so small that pixels cost next to nothing. What is left is triangles, draws and passes.
+    P,
+    /// One ship's picture without some of what its pixels cost.
+    Q,
+    /// The newest savings, taken back one at a time.
+    R,
+    /// The savings of 28 December 2026, taken back one at a time, and some that aren't the normal way.
+    X,
+    /// What cheap far men would save at most, in a battle.
+    Far,
+    /// Building the finished picture: what the rain and the joining cost.
+    T,
+    /// What grows while a sea throws itself at a ship: a line at a time, as often as the time allows.
+    U,
+    /// The loose water aboard, in the real scene. Without it, what is guessed to lie aboard comes back.
+    I,
+    /// Draws what [`Part::N`] does once and measures nothing. For many starts in a row, to see whether the card hangs.
+    W,
+    /// The same with shadow maps for the light from above and each last step by itself.
+    V,
+    /// No window and no graphics card: loose water on the processor, by itself and in the scenario, see [`loose`].
+    Y,
+    /// No scene and no window: 10,000 and 15,000 pieces of water drawn as beads joined to one skin, each pass by
+    /// itself. See [`crate::water::beads::timing`].
+    Z,
+    /// What smoke costs, in a scenario that has some.
+    Smoke,
+    /// What light for rooms costs, in a scenario that has some.
+    Rooms,
+    /// Everything that light does in the air and in rooms, one thing left out at a time.
+    Air,
+}
+
+/// Rounds of a [`Part`].
+const ROUNDS: usize = 3;
+
+impl Costs {
+    /// How many lines there are, without the first.
+    pub fn count(self) -> usize {
+        extra::cost_count(self)
+    }
+
+    /// Whether the scene goes back to its beginning before the next line, so that a line is measured at the same moment in
+    /// every round and by every program. Never in the part that looks for what grows.
+    fn begins_a_round<T>(&self, rounds: &[(usize, T)]) -> bool {
+        let changes = rounds.iter().filter(|(change, _)| *change > 0).count();
+        match rounds {
+            [] => true,
+            [.., (1.., _), (0, _)] => self.part != Some(Part::U) && changes % self.count().max(1) == 0,
+            _ => false,
+        }
+    }
+
+    /// `rounds` are the changes measured so far, 0 for none.
+    fn done<T>(&self, rounds: &[(usize, T)], running: f32) -> bool {
+        let most = self.count();
+        let changes = rounds.iter().filter(|(change, _)| *change > 0).count();
+        let whole = changes >= most && rounds.last().is_some_and(|(change, _)| *change == 0);
+        let over = running >= self.minutes * 60.0;
+        match self.part {
+            // Also in the middle of a round: what is missing says so.
+            Some(part) => {
+                let enough = part != Part::U && changes >= most * ROUNDS;
+                rounds.last().is_some_and(|(change, _)| *change == 0) && (over || enough)
+            }
+            None => whole && over,
+        }
+    }
+}
+
 pub struct Benchmark {
     pub report: PathBuf,
     /// How long whole frames are timed, per camera.
     pub seconds: f32,
     pub upscaler: Upscaler,
+    pub costs: Option<Costs>,
+    /// Instead, only how evenly pictures follow each other.
+    pub pace: Option<Pace>,
     /// What is played, for the report.
     pub scene: String,
 }
@@ -112,9 +240,11 @@ struct Measured {
     frames: Vec<f32>,
     parts: Times,
     without_sea: Times,
-    unusable: usize,
+    faults: Faults,
     /// Whether the card says it has a timer.
     timer: bool,
+    /// The same pictures with what they were busy with, only with a [`Pace`].
+    pictures: Vec<slow::Picture>,
     /// Seconds in which this window wasn't the active one.
     unfocused: f32,
     /// Things that make the times less certain.
@@ -130,6 +260,8 @@ struct Bench {
     report: PathBuf,
     seconds: f32,
     upscaler: Upscaler,
+    costs: Option<Costs>,
+    pace: Option<Pace>,
     camera: usize,
     stage: Stage,
     started: bool,
@@ -148,6 +280,8 @@ struct Bench {
     result: Measured,
     /// The report so far.
     text: String,
+    /// What the card or its driver said about our shaders. Nothing measured without them is worth much.
+    refused: Vec<String>,
     /// Pictures the screen shows per second.
     rate: Option<f32>,
     /// Since the first camera.
@@ -168,6 +302,28 @@ struct Shown(Arc<AtomicU64>);
 fn count_shown(shown: Res<Shown>, windows: Query<&ExtractedWindow>) {
     if windows.iter().any(|window| window.swap_chain_texture_view.is_some()) {
         shown.0.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// Without a window to wait for, the program runs through thousands of pictures a second that nobody sees. Bevy
+/// prepares a timer for each, faster than the card gives them back, until a Mac has no more of them and gives up.
+fn wait_for_the_window(
+    shown: Res<Shown>,
+    device: Option<Res<RenderDevice>>,
+    mut last: Local<u64>,
+    mut since: Local<Option<Instant>>,
+) {
+    memory::still_alive();
+    let shown = shown.0.load(Ordering::Relaxed);
+    if shown != std::mem::replace(&mut *last, shown) {
+        *since = None;
+    }
+    if since.get_or_insert_with(Instant::now).elapsed().as_secs_f32() > NO_PICTURES {
+        std::thread::sleep(Duration::from_millis(100));
+        // Whatever the card is done with only comes back when someone asks.
+        if let Some(device) = device {
+            let _ = device.poll(wgpu::PollType::Poll);
+        }
     }
 }
 
@@ -222,19 +378,35 @@ fn why_again(measured: bool, resized: bool) -> Option<String> {
     measured.then(|| format!("measured again, because {why}"))
 }
 
+/// Keeps each problem once, for the top of the report.
+fn refuse(refused: &mut Vec<String>, broken: &[String]) {
+    for problem in broken {
+        if !refused.contains(problem) {
+            refused.push(problem.clone());
+        }
+    }
+}
+
 impl Bench {
+    fn whole(&self) -> String {
+        if self.refused.is_empty() {
+            return self.text.clone();
+        }
+        format!("{REFUSED}\n{}\n\n{}", self.refused.join("\n"), self.text)
+    }
+
     /// Adds to the report. It is saved each time, so that something is left if the benchmark ends too early.
     fn add(&mut self, text: &str) {
         print!("{text}");
         self.text += text;
-        if let Err(error) = std::fs::write(&self.report, format!("{UNFINISHED}\n\n{}", self.text)) {
+        if let Err(error) = std::fs::write(&self.report, format!("{UNFINISHED}\n\n{}", self.whole())) {
             eprintln!("{}: {error}", self.report.display());
         }
     }
 
     /// Saves the report without the line that says it isn't finished.
     fn finish(&self) -> AppExit {
-        match std::fs::write(&self.report, &self.text) {
+        match std::fs::write(&self.report, self.whole()) {
             Ok(()) => {
                 println!("\nsaved in {}", self.report.display());
                 // On GitHub's Windows machine the program was still there minutes later. Nothing is left to do.
@@ -253,6 +425,8 @@ impl Bench {
     }
 }
 
+/// Before the names of shaders that never became ready.
+const REFUSED: &str = "ERROR: A SHADER WAS REFUSED. Whatever it draws was missing from the pictures.";
 /// First line of a report until the benchmark is done.
 const UNFINISHED: &str = "NOT FINISHED. Please run the benchmark again.";
 
@@ -284,11 +458,14 @@ pub fn finished(report: &Path) -> Result<(), String> {
 
 impl Plugin for Benchmark {
     fn build(&self, app: &mut App) {
+        memory::guard();
         app.insert_resource(Bench {
             scene: self.scene.clone(),
             report: self.report.clone(),
             seconds: self.seconds,
             upscaler: self.upscaler,
+            costs: self.costs,
+            pace: self.pace,
             camera: 0,
             stage: Stage::Frames,
             started: false,
@@ -300,6 +477,7 @@ impl Plugin for Benchmark {
             since: Instant::now(),
             result: Measured::default(),
             text: String::new(),
+            refused: Vec::new(),
             rate: None,
             running: 0.0,
             watch: Watch::default(),
@@ -308,7 +486,8 @@ impl Plugin for Benchmark {
             again: Vec::new(),
         })
         .add_plugins((RenderDiagnosticsPlugin, GpuTimePlugin, WatchShaders, extra::ExtraPlugin))
-        .add_systems(Update, measure.before(SceneSet::Camera).run_if(not(resource_exists::<extra::Extra>)));
+        .add_systems(Update, measure.before(SceneSet::Camera).run_if(not(resource_exists::<extra::Extra>)))
+        .add_systems(Last, wait_for_the_window);
         let shown = Shown::default();
         app.insert_resource(shown.clone());
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
@@ -323,6 +502,9 @@ impl Plugin for Benchmark {
 /// Only the sea is drawn everywhere and yet casts no shadow.
 type Sea = (With<Mesh3d>, With<NoFrustumCulling>, With<NotShadowCaster>);
 
+type OnScreen = (&'static Window, Option<&'static OnMonitor>);
+type Drawing = (&'static Camera, &'static RenderTarget, Has<SceneCamera>);
+
 #[allow(clippy::too_many_arguments)]
 fn measure(
     mut bench: ResMut<Bench>,
@@ -334,9 +516,10 @@ fn measure(
     diagnostics: Res<DiagnosticsStore>,
     look: Res<Look>,
     adapter: Res<RenderAdapterInfo>,
-    textures: Option<Res<CompressedImageFormatSupport>>,
-    window: Single<(&Window, Option<&OnMonitor>), With<PrimaryWindow>>,
+    (textures, drawn_sea): (Option<Res<CompressedImageFormatSupport>>, Option<Res<SeaDrawn>>),
+    (window, drawing): (Single<OnScreen, With<PrimaryWindow>>, Query<Drawing>),
     (monitors, shown, mut occluded): (Query<(Entity, &Monitor)>, Res<Shown>, MessageReader<WindowOccluded>),
+    (main, render): (Res<MainThread>, Res<RenderThread>),
     (sea, surfaces, shaders): (Query<Entity, Sea>, Res<Made>, Res<ShaderProblems>),
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
@@ -360,13 +543,20 @@ fn measure(
         for sea in &sea {
             commands.entity(sea).insert(RenderLayers::layer(0));
         }
+        if bench.pace.is_some() {
+            exit.write(bench.finish());
+            return;
+        }
         let kind = match data.scenario.characters.iter().any(|person| person.model.is_some()) {
             true => extra::Kind::People,
             false if surfaces.any() => extra::Kind::Surfaces,
             false => extra::Kind::Plain,
         };
         let cameras: Vec<_> = data.scenario.cameras.iter().map(|camera| camera.name.as_str()).collect();
-        commands.insert_resource(extra::Extra::new(&cameras, kind));
+        commands.insert_resource(match bench.costs {
+            Some(costs) => extra::Extra::costs(&cameras, costs),
+            None => extra::Extra::new(&cameras, kind),
+        });
         return;
     };
     if !bench.started {
@@ -415,10 +605,11 @@ fn measure(
         screens.sort_by_key(|(screen, _)| on.is_none_or(|on| on.0 != *screen));
         bench.rate = screens.first().and_then(|(_, screen)| screen.refresh_rate_millihertz).map(|r| r as f32 / 1000.0);
         let screens = screens.iter().map(|(_, screen)| describe_screen(screen)).collect::<Vec<_>>().join("; ");
-        let mut text = header(bench, &data, &look, &adapter, window, &screens);
+        let mut text = header(bench, &data, &look, &adapter, &picture(window, &drawing), &screens);
         if let Some(textures) = textures {
             text += &format!("small textures: {}\n", texture_formats(textures.0));
         }
+        text += &format!("sea: {}\n", drawn_sea.map_or("none", |sea| sea.0));
         if bench.rate.is_none() {
             text += "The screen's rate is unknown, so nobody can tell whether it holds the machine back.\n";
         }
@@ -426,6 +617,10 @@ fn measure(
             text += "graphics card time: this card or driver has no timer\n";
         }
         bench.add(&text);
+        if bench.costs.is_some() {
+            bench.camera = data.scenario.cameras.len();
+            return;
+        }
     }
     let size = (window.physical_width(), window.physical_height());
     let resized = bench.size.replace(size).is_some_and(|before| before != size);
@@ -451,6 +646,7 @@ fn measure(
     bench.elapsed += frame;
     bench.pictures += 1;
     bench.calm += frame;
+    let (at, paced) = (bench.calm, bench.pace.is_some());
     let result = &mut bench.result;
     if !bench.measuring {
         let ready = match bench.stage {
@@ -465,7 +661,9 @@ fn measure(
             _ => bench.elapsed >= PARTS_SETTLE,
         };
         if ready {
-            bench.incomplete = !shaders.list().is_empty();
+            let broken = shaders.list();
+            bench.incomplete = !broken.is_empty();
+            refuse(&mut bench.refused, &broken);
             if bench.stage == Stage::Frames && bench.calm < SETTLE {
                 result.notes.push(format!("frames never got steady in {LONGEST_SETTLE:.0} s before this"));
             }
@@ -476,6 +674,9 @@ fn measure(
     }
     let done = if bench.stage == Stage::Frames {
         result.frames.push(frame * 1000.0);
+        if paced {
+            result.pictures.push(slow::Picture::new(frame * 1000.0, at, &main, &render));
+        }
         if !window.focused {
             result.unfocused += frame;
         }
@@ -492,14 +693,15 @@ fn measure(
             let broken = shaders.list();
             if bench.incomplete || !broken.is_empty() {
                 eprintln!("{}", broken.join("\n"));
+                refuse(&mut bench.refused, &broken);
                 result.notes.push("NOT VALID, parts of the picture are missing: their shaders weren't ready".into());
             }
             result.stats = stats.get();
             result.passes = passes(&diagnostics, bench.since);
-            if gpu.supported() { Stage::Parts } else { Stage::Frames }
+            if gpu.supported() && bench.pace.is_none() { Stage::Parts } else { Stage::Frames }
         }
         Stage::Parts => {
-            (result.parts, result.unusable) = gpu.take();
+            (result.parts, result.faults) = gpu.take();
             Stage::WithoutSea
         }
         Stage::WithoutSea => {
@@ -515,8 +717,14 @@ fn measure(
     if bench.stage == Stage::Frames {
         bench.camera += 1;
         bench.restarts = 0;
-        let text = describe(&mut bench.result, look.quality, bench.rate);
+        // With a pace the screen is meant to hold the machine back, so that is no warning.
+        let text = describe(&mut bench.result, look.quality, bench.rate.filter(|_| bench.pace.is_none()));
         bench.add(&text);
+        if let Some(pace) = bench.pace {
+            let text = pace.describe(&bench.result.frames, &picture(window, &drawing), bench.rate)
+                + &slow::describe(&bench.result.pictures);
+            bench.add(&text);
+        }
     }
 }
 
@@ -550,13 +758,39 @@ fn describe_screen(screen: &Monitor) -> String {
     format!("{} x {} at {rate}, scale {}", screen.physical_width, screen.physical_height, screen.scale_factor)
 }
 
+/// How large the picture is and how many dots of it are drawn, as the cameras have it and not as anyone asked for.
+fn picture(window: &Window, cameras: &Query<Drawing>) -> String {
+    let full = window.physical_size();
+    let (mut finished, mut drawn) = (full, None);
+    for (camera, target, scene) in cameras {
+        let Some(size) = camera.physical_target_size() else { continue };
+        if scene {
+            drawn = Some(size);
+        }
+        if matches!(target, RenderTarget::Window(_)) {
+            finished = size;
+        }
+    }
+    dots(full, finished, drawn.unwrap_or(finished))
+}
+
+fn dots(full: UVec2, finished: UVec2, drawn: UVec2) -> String {
+    let count = |size: UVec2| size.as_vec2().element_product();
+    let mut text = format!("{} x {}", full.x, full.y);
+    if finished != full {
+        text += &format!(" stretched from {} x {}", finished.x, finished.y);
+    }
+    let share = 100.0 * count(drawn) / count(full);
+    text + &format!(" ({share:.0}% of the dots drawn: {} x {})", drawn.x, drawn.y)
+}
+
 /// About the machine and the scene. Nothing that tells who owns it: this text is pasted in public.
 fn header(
     bench: &Bench,
     data: &SceneData,
     look: &Look,
     adapter: &RenderAdapterInfo,
-    window: &Window,
+    picture: &str,
     screens: &str,
 ) -> String {
     let machine = SystemInfo::default();
@@ -576,12 +810,11 @@ fn header(
     );
     text += &format!("graphics: {} ({}, {:?})\n", adapter.name, adapter.backend, adapter.device_type);
     text += &format!(
-        "power: {}\nscreen: {screens}\npicture: {} x {}, {:?}, {:?}, waiting for the screen: asked not to\nupscaler: {:?}\n",
+        "power: {}\nscreen: {screens}\npicture: {picture}, {:?}, {:?}, waiting for the screen: {}\nupscaler: {:?}\n",
         power(),
-        window.physical_width(),
-        window.physical_height(),
         look.quality,
         look.light,
+        if bench.pace.is_some_and(|pace| pace.waits) { "asked to" } else { "asked not to" },
         bench.upscaler,
     );
     text += "Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.\n";
@@ -675,8 +908,8 @@ fn describe(result: &mut Measured, quality: Quality, rate: Option<f32>) -> Strin
     if result.unfocused > 0.0 {
         writeln!(text, "  note: this window wasn't the active one for {:.0} s", result.unfocused.ceil()).unwrap();
     }
-    if result.unusable > 0 {
-        writeln!(text, "  {} pictures had impossible times and weren't counted", result.unusable).unwrap();
+    if result.faults.pictures() > 0 {
+        writeln!(text, "  not every picture could be timed: {}", result.faults).unwrap();
     }
     let Stats { view, shadows, texture_bytes } = &result.stats;
     let megabytes = *texture_bytes as f64 / (1 << 20) as f64;
@@ -724,6 +957,14 @@ mod tests {
     }
 
     #[test]
+    fn the_report_says_how_many_dots_are_drawn() {
+        let full = UVec2::new(2560, 1440);
+        assert_eq!(dots(full, full, full), "2560 x 1440 (100% of the dots drawn: 2560 x 1440)");
+        let text = dots(2 * full, full, UVec2::new(1708, 960));
+        assert_eq!(text, "5120 x 2880 stretched from 2560 x 1440 (11% of the dots drawn: 1708 x 960)");
+    }
+
+    #[test]
     fn every_second_or_third_picture_is_noticed_too() {
         assert!([16.7, 33.4, 50.0].iter().all(|&frame| held_back(frame, 60.0)));
         assert!([10.0, 20.0, 40.0, 70.0].iter().all(|&frame| !held_back(frame, 60.0)));
@@ -755,6 +996,14 @@ mod tests {
         assert!(!watch.hide(9.0) && watch.hidden == 9.0);
         assert!(watch.show() && !watch.show());
         assert_eq!((0..40).filter(|_| watch.hide(0.1)).count(), 1, "said once");
+    }
+
+    #[test]
+    fn a_missing_shader_is_named_once() {
+        let mut refused = Vec::new();
+        refuse(&mut refused, &["pipeline sea: no".into()]);
+        refuse(&mut refused, &["pipeline sea: no".into(), "pipeline sky: no".into()]);
+        assert_eq!(refused, ["pipeline sea: no", "pipeline sky: no"]);
     }
 
     #[test]

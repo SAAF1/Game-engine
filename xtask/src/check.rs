@@ -1,5 +1,7 @@
+mod later;
 mod men;
 mod parts;
+mod shaders;
 mod vendored;
 mod words;
 
@@ -42,7 +44,9 @@ pub fn run(args: Args) -> Outcome {
         step("no Bevy in simulation crates", no_bevy)?;
         step("no private men", men::check)?;
         step("no game words in the engine", words::check)?;
+        step("shaders safe for every graphics card", shaders::check)?;
         step("vendored code", vendored::check)?;
+        step("wishes for later", later::check)?;
         step("lint", || start(&mut cargo(&clippy)))?;
     }
     match args.part {
@@ -52,6 +56,7 @@ pub fn run(args: Args) -> Outcome {
             step("tests", || start(&mut cargo(&test)))?;
         }
     }
+    later::remind();
     println!("all checks passed");
     Ok(())
 }

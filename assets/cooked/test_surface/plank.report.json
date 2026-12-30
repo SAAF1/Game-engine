@@ -20,11 +20,11 @@
   "cooked": {
     "plank.glb": {
       "bytes": 9628,
-      "sha256": "f277eccf5707ab2efb9f40498497ec7fd0f854ca217d07b78f29e238c6c6030a"
+      "sha256": "cf5d97d01c754de0d221effae1c6756dace6d01a8498295058d7efbcfd7fd3eb"
     },
     "plank.astc.glb": {
       "bytes": 9660,
-      "sha256": "f86ba307e71088f7cb9bb3edd2b19cf9b6ae8b1c0fa45bbfc1c20a9afb9fc2bf"
+      "sha256": "48e108f9f8ca63a4928cfb08641e33e845bc85847a8f068ae8354eca61b8f55d"
     },
     "plank.model.ron": {
       "bytes": 278,

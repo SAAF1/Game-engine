@@ -1,0 +1,15 @@
+// Two against two, in a breeze: two lines close in side by side.
+(
+    scene: "../../../scenarios/battle_four_ships.scenario.ron",
+    sea: "seas_breeze.sea.ron",
+    light: Some(Morning),
+    look: Some("../assets/looks/golden-left.look.ron"),
+    seed: 2,
+    ships: [
+        (name: "ship", side: 0, place: (0.0, 0.0), heading_deg: 5.0),
+        (name: "ship 3", side: 0, place: (-10.0, 80.0), heading_deg: 5.0),
+        (name: "other ship", side: 1, place: (150.0, 15.0), heading_deg: 345.0),
+        (name: "ship 4", side: 1, place: (170.0, 95.0), heading_deg: 345.0),
+    ],
+    rules: "ordinary.rules.ron",
+)

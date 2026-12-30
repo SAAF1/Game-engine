@@ -17,7 +17,7 @@ use bevy::{
 };
 use std::f32::consts::{PI, TAU};
 
-/// The same numbers are in the shader. `RINGS` must be a multiple of 4.
+/// `RINGS` must be a multiple of 8, and the length of the radii in the shader is a quarter of it.
 pub const RINGS: usize = 320;
 pub const SECTORS: u32 = 176;
 /// The share of the sectors that lies inside the view.
@@ -31,6 +31,8 @@ const NEAR: f32 = 160.0;
 
 /// Cells of a patch, along and across the ship.
 pub const PATCH_CELLS: UVec2 = UVec2::new(96, 40);
+/// Cells along one side of a square. The same number is in the shader.
+pub const SQUARE_CELLS: u32 = 44;
 /// How far a patch reaches beyond the hull, in metres. Behind it is the start of the wake.
 pub const PATCH_SIDE: f32 = 10.0;
 pub const PATCH_BEHIND: f32 = 25.0;
@@ -46,6 +48,8 @@ pub struct Rings {
     pub middle: f32,
     /// How far the view reaches to either side of `middle`.
     pub half_width: f32,
+    pub rings: u32,
+    pub sectors: u32,
 }
 
 /// What the camera sees, as far as the water cares.
@@ -60,6 +64,8 @@ pub struct View {
     pub sees_pole: bool,
     /// Angle covered by one pixel in the middle of a picture with 1080 lines.
     pub pixel: f32,
+    /// How high the shore's own waves may stand over the sea's middle level, if there is a shore.
+    pub shore_waves: f32,
 }
 
 impl View {
@@ -82,12 +88,45 @@ impl View {
             let v = place.rotation.inverse() * *pole;
             v.z < 0.0 && v.x.abs() <= -v.z * x && v.y.abs() <= -v.z * y
         });
-        Self { eye: place.translation, sea_level, rays, sees_pole, pixel: 2.0 * y / 1080.0 }
+        Self { eye: place.translation, sea_level, rays, sees_pole, pixel: 2.0 * y / 1080.0, shore_waves: 0.0 }
     }
 
-    /// Whether the lens is so narrow that the mesh can't be right to a pixel. The normal lens has 50 degrees.
+    /// How steeply the steepest and the flattest ray in the picture fall towards the pole on this side: metres down,
+    /// or up if `pole` is 1, for each metre along the water.
+    pub fn falls(&self, pole: f32) -> [f32; 2] {
+        let fall = |ray: Vec3| pole * ray.y / ray.xz().length().max(1e-6);
+        if self.sees_pole && self.rays[0].y * pole > 0.0 {
+            return [f32::INFINITY, self.rays.into_iter().map(fall).fold(f32::MAX, f32::min)];
+        }
+        let corners = [1, 3, 5, 7].map(|i| self.rays[i]);
+        let (mut steepest, mut flattest) = (f32::MIN, f32::MAX);
+        for (i, corner) in corners.into_iter().enumerate() {
+            // Along an edge, rays are `a + s * b`, with `s` from -1 to 1. The one closest to the pole can lie
+            // anywhere between the corners, if the camera is rolled.
+            let next = corners[(i + 1) % 4];
+            let (a, b) = ((corner + next) / 2.0, (next - corner) / 2.0);
+            let (above, below) = (b.y * a.dot(a) - a.y * a.dot(b), a.y * b.dot(b) - b.y * a.dot(b));
+            let closest = if below == 0.0 { 0.0 } else { (above / below).clamp(-1.0, 1.0) };
+            for ray in [corner, a + closest * b] {
+                steepest = steepest.max(fall(ray));
+                flattest = flattest.min(fall(ray));
+            }
+        }
+        [steepest, flattest]
+    }
+
+    /// Whether the lens is so narrow that these rings can't be right to a pixel. The normal lens has 50 degrees.
     pub fn traced(&self) -> bool {
-        self.pixel < 2.0 * (45f32.to_radians() / 2.0).tan() / 1080.0
+        self.narrower_than(45.0)
+    }
+
+    /// Whether the lens is so narrow that a windy sea needs a finer mesh, for limits that count in pixels.
+    pub fn spyglass(&self) -> bool {
+        self.narrower_than(20.0)
+    }
+
+    fn narrower_than(&self, degrees: f32) -> bool {
+        self.pixel < 2.0 * (degrees.to_radians() / 2.0).tan() / 1080.0
     }
 }
 
@@ -105,7 +144,7 @@ impl Rings {
         // A little more than the view, because waves move the water sideways.
         let half_width = (widest * 1.05 + 0.01).min(IN_VIEW * PI);
 
-        Self { radii: *radii, center: view.eye.xz(), middle, half_width }
+        Self { radii: *radii, center: view.eye.xz(), middle, half_width, rings: RINGS as u32, sectors: SECTORS }
     }
 }
 
@@ -145,7 +184,7 @@ pub fn radii(swell: &Swell) -> [Vec4; RINGS / 4] {
     let steps = steps(coarse);
     let mut at = 0;
     let radii: [f32; RINGS] = std::array::from_fn(|ring| {
-        let wanted = steps[SAMPLES] * ring as f32 / (RINGS - 1) as f32;
+        let wanted = steps[SAMPLES] * ring.min(RINGS - 1) as f32 / (RINGS - 1) as f32;
         while at + 1 < SAMPLES && steps[at + 1] < wanted {
             at += 1;
         }
@@ -155,14 +194,37 @@ pub fn radii(swell: &Swell) -> [Vec4; RINGS / 4] {
     std::array::from_fn(|i| Vec4::from_slice(&radii[i * 4..i * 4 + 4]))
 }
 
+/// How many cells wide the strips of [`corner_mesh`] are. A graphics card remembers at least the last 16 points or so.
+/// In whole rings of hundreds it has forgotten each when the next ring asks for it, and works nearly all of them out
+/// twice.
+pub const STRIP: u32 = 8;
+
+/// Vertices are (spoke, 0, ring). For [`super::corners`]. Fewer than two of either have no triangle between them.
+/// The triangles come in strips this many cells wide, which lie beside each other.
+pub fn corner_mesh(rings: u32, spokes: u32, strip: u32) -> Mesh {
+    let places = (0..rings).flat_map(|ring| (0..spokes).map(move |s| [s as f32, 0.0, ring as f32]));
+    let vertex = |ring: u32, spoke: u32| ring * spokes + spoke;
+    // One less than none would be four billion, and more memory than any machine has.
+    let (across, along) = (spokes.saturating_sub(1), rings.saturating_sub(1));
+    let strips = (0..across).step_by(strip.max(1) as usize).map(|from| from..across.min(from.saturating_add(strip)));
+    let cells = strips.flat_map(|strip| (0..along).flat_map(move |ring| strip.clone().map(move |s| (ring, s))));
+    // Each from the eye outwards, so that water behind a crest is hidden before its pixels are worked out.
+    let indices = cells.flat_map(|(ring, s)| {
+        let (a, b) = (vertex(ring, s), vertex(ring, s + 1));
+        let (c, d) = (vertex(ring + 1, s), vertex(ring + 1, s + 1));
+        [a, b, d, a, d, c]
+    });
+    mesh(places.collect(), indices.collect())
+}
+
 /// Vertices are (sector, 0, ring).
 pub fn sea_mesh() -> Mesh {
-    let rings = RINGS as u32;
-    let corners = (0..rings).flat_map(|ring| (0..SECTORS).map(move |s| [s as f32, 0.0, ring as f32]));
-    let vertex = |ring: u32, sector: u32| ring * SECTORS + sector % SECTORS;
+    let (rings, sectors) = (RINGS as u32, SECTORS);
+    let corners = (0..rings).flat_map(|ring| (0..sectors).map(move |s| [s as f32, 0.0, ring as f32]));
+    let vertex = |ring: u32, sector: u32| ring * sectors + sector % sectors;
     let mut indices = Vec::new();
     for ring in 0..rings - 1 {
-        for s in 0..SECTORS {
+        for s in 0..sectors {
             // The shader splits cells the same way in `sea_surface`.
             let (a, b) = (vertex(ring, s), vertex(ring, s + 1));
             let (c, d) = (vertex(ring + 1, s), vertex(ring + 1, s + 1));
@@ -178,7 +240,10 @@ pub fn sea_mesh() -> Mesh {
 
 /// Vertices are (across, 0, along), from 0 to 1.
 pub fn patch_mesh() -> Mesh {
-    let UVec2 { x: along, y: across } = PATCH_CELLS;
+    flat_mesh(PATCH_CELLS.x, PATCH_CELLS.y)
+}
+
+fn flat_mesh(along: u32, across: u32) -> Mesh {
     let corners = (0..=along)
         .flat_map(|z| (0..=across).map(move |x| [x as f32 / across as f32, 0.0, z as f32 / along as f32]))
         .collect();
@@ -193,6 +258,16 @@ pub fn patch_mesh() -> Mesh {
     mesh(corners, indices)
 }
 
+/// For [`super::once`]. The shader stretches it over the whole picture.
+pub fn one_triangle() -> Mesh {
+    mesh(vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], vec![0, 1, 2])
+}
+
+/// A square of [`super::breaker`], from 0 to 1.
+pub fn square_mesh() -> Mesh {
+    flat_mesh(SQUARE_CELLS, SQUARE_CELLS)
+}
+
 fn mesh(corners: Vec<[f32; 3]>, indices: Vec<u32>) -> Mesh {
     let normals = vec![[0.0, 1.0, 0.0]; corners.len()];
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
@@ -205,6 +280,32 @@ fn mesh(corners: Vec<[f32; 3]>, indices: Vec<u32>) -> Mesh {
 mod tests {
     use super::*;
     use eng_ocean::SeaState;
+
+    /// On a Mac this once filled 43 GB before it was stopped.
+    #[test]
+    fn a_mesh_without_corners_is_empty() {
+        for (rings, spokes, triangles) in [(0, 0, 0), (0, 5, 0), (1, 5, 0), (5, 1, 0), (2, 2, 2), (3, 5, 16)] {
+            for strip in [STRIP, u32::MAX] {
+                let mesh = corner_mesh(rings, spokes, strip);
+                assert_eq!(mesh.indices().unwrap().len(), triangles * 3, "{rings} by {spokes}");
+            }
+        }
+    }
+
+    #[test]
+    fn strips_have_the_triangles_of_whole_rings() {
+        let [strips, rings] = [STRIP, u32::MAX].map(|strip| {
+            let mesh = corner_mesh(30, 45, strip);
+            let corners: Vec<usize> = mesh.indices().unwrap().iter().collect();
+            corners.chunks_exact(3).map(<[usize]>::to_vec).collect::<Vec<_>>()
+        });
+        assert_ne!(strips, rings);
+        let sorted = |mut triangles: Vec<Vec<usize>>| {
+            triangles.sort();
+            triangles
+        };
+        assert_eq!(sorted(strips), sorted(rings));
+    }
 
     fn view(fov_deg: f32, look: Vec3) -> View {
         let lens = Projection::Perspective(PerspectiveProjection { fov: fov_deg.to_radians(), ..default() });

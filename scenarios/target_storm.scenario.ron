@@ -1,0 +1,40 @@
+#![enable(implicit_some)]
+// target.scenario.ron in a gale.
+(
+    seed: 1,
+    duration: 60.0,
+    // The wake needs no line: it follows from the ship's speed.
+    sea: "target_storm.sea.ron",
+    objects: [
+        // m2.scenario.ron has the plain ship and a bare shore. m2_detailed.scenario.ron (views A and B) and
+        // m2_detailed_shore.scenario.ron (view C, with the beach) have the detailed models, which have to be made first:
+        // `npm run detailed-ship` and `npm run shore` in tools/cooker. Nothing else differs.
+        // `push` stands in for her sails: it keeps her at about 4.5 m/s.
+        (name: "ship", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (119.225, 0.0, -154.497), rotation: (0.0, 0.9848077530122080, 0.0, 0.1736481776669304)), motion: (linear: (-1.88, 0.0, 5.17), angular: (0.0, 0.0, 0.0)), mass: 344723.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../out/detailed_ship/detailed_ship", push: (force: (0.0, 0.0, -18000.0), at: (-0.7, 0.411813, -0.286077), sails: (wind: 5.1, coefficient: 1.17, each: [(at: (-2.9, 6.8, 7.0), area: (30.9, 4.1, 16.9)), (at: (-1.5, 9.0, -14.2), area: (33.1, 12.5, 6.1)), (at: (-0.5, 6.7, -8.3), area: (6.5, 7.8, 35.0)), (at: (-0.5, 13.2, 2.0), area: (7.5, 7.1, 33.6)), (at: (-1.5, 8.4, -12.6), area: (29.8, 8.8, 7.5)), (at: (-0.5, 12.0, -8.5), area: (6.1, 6.2, 27.9)), (at: (-0.4, 18.1, 2.0), area: (3.7, 3.9, 17.7)), (at: (-0.4, 16.5, -8.4), area: (3.2, 3.0, 15.1))]), helm: (at: (0.0, 0.4, 13.0), force: 160000.0, foresight: 8.0, most: 30000.0, reach: 35.0, course: [(106, -117), (88, -70), (71, -23), (60, 0), (0, 10), (-87, 50), (-130, 75)])), loose: ()),
+        (name: "shore", body: (kind: Static, layer: World, shape: FromModel, pose: (position: (0.0, 0.0, -0.0), rotation: (0.0, 0.8660254037844386, 0.0, 0.5)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../out/shore/shore"),
+        (name: "rocks", body: (kind: Static, layer: World, shape: FromModel, pose: (position: (0.0, 0.0, -0.0), rotation: (0.0, 0.8660254037844386, 0.0, 0.5)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../out/rocks/rocks"),
+        (name: "boathouse", body: (kind: Static, layer: World, shape: FromModel, pose: (position: (81.33716857408417, 1.6, 48.8801085141084), rotation: (0.0, 0.8660254037844386, 0.0, 0.5)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../out/boathouse/boathouse"),
+        (name: "beach", body: (kind: Static, layer: World, shape: FromModel, pose: (position: (0.0, 0.0, -0.0), rotation: (0.0, 0.8660254037844386, 0.0, 0.5)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: "../out/beach/beach"),
+    ],
+    characters: [
+        (name: "man", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (114.365, 1.56, -150.147)), model: "../out/man/public_man", stands: "beside_rail"),
+    ],
+    events: [
+        Walk(at: 0.0, character: "man", input: (walk: (0.070, 0.0, -0.190), jump: false)),
+        Walk(at: 0.25, character: "man", input: (walk: (0.0, 0.0, 0.0), jump: false)),
+    ],
+    cameras: [
+        (name: "behind", follow: FollowPosition("ship"), position: (23.32, 13.0, -15.0), look_at: (3.72, 4.5, 5.36), fov_deg: 60.0),
+        (name: "side", follow: FollowPosition("ship"), position: (25.61, 7.0, -0.6), look_at: (1.53, 1.0, -1.29), fov_deg: 45.0),
+        (name: "sail", follow: FollowPose("ship"), position: (-6.0, 6.0, 12.0), look_at: (0.0, 8.0, -4.0), fov_deg: 40.0),
+        (name: "water", follow: FollowPosition("ship"), position: (23.33, 2.5, 9.14), look_at: (14.19, -0.5, 32.47), fov_deg: 50.0),
+    ],
+    shots: [
+        (at: 30.0, camera: "behind"),
+        (at: 30.0, camera: "side"),
+        (at: 30.0, camera: "sail"),
+        (at: 30.0, camera: "water"),
+    ],
+    light: Sunset,
+    look: "../assets/looks/golden-left.look.ron",
+)

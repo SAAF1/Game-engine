@@ -91,8 +91,10 @@ function planking(m, side) {
   for (const [name, material, width, thick, place, options] of [
     ['rail', 'surface:spar', 0.36, 0.06, (u) => add(add(mirror(at(u, ROWS), side), flat(u), -WALL / 2), Y, 0.03), { round: 0.02, wear: 0.9, handled: 0.35 }],
     ['waterway', 'surface:painted/ochre', 0.13, 0.09, (u) => { const x = deckEdge(MAIN, u) - 0.09; return [side * x, deckHeight(MAIN, u, x) + 0.03, zAt(u)]; }, { round: 0.02, wear: 0.9 }],
+    // The timber along her sides that the deck lies on. Without it, light finds its way between the two.
+    ['shelf', 'surface:spar', 0.16, 0.18, (u) => { const x = Math.max(deckEdge(MAIN, u) - 0.11, 0.02); return [side * x, deckHeight(MAIN, u, x) - 0.13, zAt(u)]; }, { round: 0.02, wear: 0.4 }],
   ]) {
-    const list = level === 2 ? [0.5, STATIONS] : cuts(name === 'rail' ? 0.3 : 2, STATIONS - (name === 'rail' ? 0 : 0.6), 11, 1);
+    const list = level === 2 ? [0.5, STATIONS] : cuts({ rail: 0.3, shelf: 0.5 }[name] ?? 2, STATIONS - (name === 'rail' ? 0 : 0.6), 11, 1);
     for (let k = 0; k + 1 < list.length; k++) {
       restart(`${name} ${side} ${k}`);
       m.sweep(material, between2(list[k] + 0.003, list[k + 1] - 0.003, STEP[level]).map((u) => ({ p: place(u), side: flat(u), up: Y, width })), thick, options);
@@ -106,6 +108,15 @@ function ends(m) {
     restart(`stern ${j}`);
     if (w > 0.1) m.board(MATERIAL[paintOf(a[1], j)], [-w, y, a[2] - 0.002], [w, y, a[2] - 0.002], Y, Z, b[1] - a[1] - 0.004, 0.03, { round: 0.004 });
   }
+  // The deck ends a little before both ends of the ship. Boards close what is left.
+  for (const [from, to] of [[0.1, 2.05], [STATIONS - 1.05, STATIONS - 0.1]]) for (let u = from; u < to - 1e-6; u += (to - from) / 4) {
+    const middle = u + (to - from) / 8, w = deckEdge(MAIN, middle) + 0.03, y = deckHeight(MAIN, middle, 0) - 0.05;
+    restart(`end ${u.toFixed(2)}`);
+    if (w > 0.03) m.board('surface:spar', [-w, y, zAt(middle)], [w, y, zAt(middle)], Z, Y, (zAt(to) - zAt(from)) / 4, 0.06, { round: 0.004 });
+  }
+  // Inside, a post closes her sides at the bow, where they are still a hand apart.
+  restart('inner stem');
+  m.board('surface:painted/below', [0, at(0, 0)[1], zAt(0) + 0.06], [0, deckHeight(MAIN, 0, 0) - 0.05, zAt(0) + 0.06], X, Z, 0.3, 0.05, { round: 0.004 });
   restart('stem');
   m.sweep('surface:tarred', between2(0, ROWS + 0.6, 2).map((j) => ({ p: [0, at(0, j)[1], zAt(0) - 0.05], side: X, up: [0, 0, -1], width: 0.16 })), 0.14, { round: 0.02, wear: 0.8 });
 }
@@ -163,6 +174,15 @@ function ports(m) {
 function rail(z, side) {
   const u = Math.max(0.05, Math.min(STATIONS - 0.05, ((z - zAt(0)) / (zAt(STATIONS) - zAt(0))) * STATIONS)), [a, b] = [at(u - 0.05, ROWS), at(u + 0.05, ROWS)];
   return { p: add(mirror(at(u, ROWS), side), Y, 0.06), out: mirror(unit([b[2] - a[2], 0, a[0] - b[0]]), side) };
+}
+
+/** The planks' outer face at height `y`, and the way outboard there. */
+function skin(z, y, side) {
+  const u = Math.max(0.05, Math.min(STATIONS - 0.05, ((z - zAt(0)) / (zAt(STATIONS) - zAt(0))) * STATIONS));
+  let j = 0;
+  while (j < ROWS - 1 && at(u, j + 1)[1] < y) j++;
+  const [low, high] = [at(u, j), at(u, j + 1)], t = (y - low[1]) / (high[1] - low[1]), { out } = strake(u, j, side);
+  return { p: mirror(add(low, minus(high, low), t), side), out };
 }
 
 /** A line through points, as a bent timber lying flat or on edge. */
@@ -253,6 +273,16 @@ function stern(m) {
   }
 }
 
+/**
+ * The edge round the hatch: the middle of its boards, and their top 23 cm above the deck. Water on deck has to climb it,
+ * people step over it. It is open where the ladder comes up.
+ */
+const COAMING = { x: HATCH.x + 0.05, z: [HATCH.z[0] - 0.05, HATCH.z[1] + 0.05], top: 1.8, high: 0.24, wide: 0.1 };
+/** What stops people, things and water there. */
+const coaming = () => {
+  const { x, z: [z0, z1], top, high, wide } = COAMING, y = top - high / 2, half = high / 2;
+  return [...[1, -1].map((side) => ({ center: [side * x, y, (z0 + z1) / 2], half: [wide / 2, half, (z1 - z0) / 2] })), { center: [0, y, z1], half: [x + wide / 2, half, wide / 2] }];
+};
 const HOUSE = { z: 9, half: [0.8, 0.5, 1.1] };
 /** `total` boards in groups of `most`, as [first, how many]; the last group is cut short. */
 const groups = (total, most) => Array.from({ length: Math.ceil(total / most) }, (_, i) => [i * most, Math.min(most, total - i * most)]);
@@ -270,10 +300,10 @@ function deckhouse(m) {
   for (const [k, n] of groups(8, count)) { const x = -hx - 0.05 + ((k + n / 2) * (hx + 0.05) * 2) / 8; m.board('surface:deck', [x, top + 0.02 + 0.05 * (1 - (x / hx) ** 2), HOUSE.z - hz - 0.05], [x, top + 0.02 + 0.05 * (1 - (x / hx) ** 2), HOUSE.z + hz + 0.05], X, Y, (n * (hx + 0.05)) / 4 - 0.004, 0.04, { round: 0.006 }); }
   m.board('surface:spar', [0, top + 0.12, HOUSE.z + 0.1], [0, top + 0.12, HOUSE.z + hz + 0.06], X, Y, 0.72, 0.05, { round: 0.015, wear: 0.9, handled: 0.3 });
   for (const x of [-0.39, 0.39]) m.board('surface:spar', [x, top + 0.1, HOUSE.z - 0.9], [x, top + 0.1, HOUSE.z + hz + 0.06], X, Y, 0.06, 0.08, { round: 0.01 });
-  // Round the hatch, low enough to step over, open where the ladder comes up, with the grating laid aside.
-  const y = deckHeight(MAIN, ((-1.5 - zAt(0)) / 30) * STATIONS, 0.6) + 0.06, w = HATCH.x + 0.05, [z0, z1] = [HATCH.z[0] - 0.05, HATCH.z[1] + 0.05];
-  for (const side of [1, -1]) m.board('surface:spar', [side * w, y, z0], [side * w, y, z1], X, Y, 0.1, 0.14, { round: 0.015, wear: 1 });
-  m.board('surface:spar', [-w, y, z1], [w, y, z1], Z, Y, 0.1, 0.14, { round: 0.015, wear: 1 });
+  // Round the hatch, with the grating laid aside.
+  const y = deckHeight(MAIN, ((-1.5 - zAt(0)) / 30) * STATIONS, 0.6) + 0.06, w = COAMING.x, [z0, z1] = COAMING.z, rim = COAMING.top - COAMING.high / 2;
+  for (const side of [1, -1]) m.board('surface:spar', [side * w, rim, z0], [side * w, rim, z1], X, Y, COAMING.wide, COAMING.high, { round: 0.015, wear: 1 });
+  m.board('surface:spar', [-w, rim, z1], [w, rim, z1], Z, Y, COAMING.wide, COAMING.high, { round: 0.015, wear: 1 });
   // The deck's own thickness shows all round the opening.
   const [below, thick] = [y - 0.36, 0.045];
   for (const side of [1, -1]) m.board('surface:spar', [side * (HATCH.x - thick / 2), y - 0.21, z0 + 0.05], [side * (HATCH.x - thick / 2), y - 0.21, z1 - 0.05], Y, [-side, 0, 0], 0.3, thick, { round: 0.006, wear: 0.6 });
@@ -282,7 +312,7 @@ function deckhouse(m) {
   const foot2 = [0, deckHeight(LOWER, ((LADDER.foot + 15) / 30) * STATIONS, 0), LADDER.foot + 0.12], head = [0, below + 0.2, 0], rise = (MAIN - LOWER) / (LADDER.foot - LADDER.head), way = unit([0, rise, -1]), long = (head[1] - foot2[1]) / way[1], end = add(foot2, way, long);
   for (const side of [1, -1]) m.board('surface:spar', add(foot2, X, side * 0.475), add(end, X, side * 0.475), [0, -way[2], way[1]], [side, 0, 0], 0.24, 0.05, { round: 0.008, wear: 0.9, handled: 0.3 });
   // The grating has been lifted off. One edge rests on the coaming, the other on the deck.
-  const across = 1.3, near2 = [-(w + 0.03), y + 0.07, -1.75], low = -2.0, far = [low, deckHeight(MAIN, ((-1.75 + 15) / 30) * STATIONS, -low), -1.75], lean = unit(add(far, near2, -1)), flat = cross(Z, lean).map((c, _, n) => c * Math.sign(n[1])), on = (a, b, up = 0) => add(add(add(near2, lean, a), Z, b), flat, up + 0.035);
+  const across = 1.3, near2 = [-(w + 0.03), COAMING.top, -1.75], low = -2.0, far = [low, deckHeight(MAIN, ((-1.75 + 15) / 30) * STATIONS, -low), -1.75], lean = unit(add(far, near2, -1)), flat = cross(Z, lean).map((c, _, n) => c * Math.sign(n[1])), on = (a, b, up = 0) => add(add(add(near2, lean, a), Z, b), flat, up + 0.035);
   const half = across / 2, bar = 0.09;
   for (const b of [-half, half]) m.board('surface:spar', on(0, b), on(across, b), Z, flat, bar, 0.07, { round: 0.008, wear: 1 });
   for (const a of [bar / 2, across - bar / 2]) m.board('surface:spar', on(a, -half), on(a, half), lean, flat, bar, 0.07, { round: 0.008, wear: 1 });
@@ -307,7 +337,9 @@ function plainParts(m, plain) {
       const use = below || dark ? 'surface:spar/below' : material, part = m.part(use), s = m.surface(use), main = [0, 1, 2].sort((a, b) => Math.abs(n[0][b]) - Math.abs(n[0][a]))[0];
       // Pictures are laid on from the side a face looks to most, boards along the ship or up a mast.
       const uv = ([x, y, z]) => { const [across, along] = main === 1 ? [x, z] : main === 0 ? [y, z] : [y, x]; return s.grain === 'u' ? [along / s.size, across / s.size] : [across / s.size, along / s.size]; };
-      part.index.push(...three.map((k, q) => { const p = add(P.getElement(k, []), n[q], below ? 0 : -sink); return m.vertex(part, p, n[q], uv(p), [0.5, use.endsWith('/below') ? 0.1 : 0.5]); }));
+      // The two sides of her inside leave a slit at the bow, through which one could look out. Here they meet.
+      const meet = (p) => (node.getName() === 'hull_inner' && Math.abs(p[0]) < 0.021 ? [0, p[1], p[2]] : p);
+      part.index.push(...three.map((k, q) => { const p = add(meet(P.getElement(k, [])), n[q], below ? 0 : -sink); return m.vertex(part, p, n[q], uv(p), [0.5, use.endsWith('/below') ? 0.4 : 0.5]); }));
     }
   }
 }
@@ -319,18 +351,18 @@ const SECTIONS = { starboard: (m) => planking(m, 1), port: (m) => planking(m, -1
 export function extents(library) {
   const settled = new Map();
   return [0, 1, 2].map((level) => Object.fromEntries(Object.entries(SECTIONS).map(([name, build]) => {
-    const m = Object.assign(new Parts(library, level), { far: level > 0, ship: { rail }, settled: (key, make) => { if (!settled.has(key)) settled.set(key, make()); return settled.get(key); } }), low = [Infinity, Infinity, Infinity], high = low.map((v) => -v);
+    const m = Object.assign(new Parts(library, level), { far: level > 0, ship: { rail, skin }, settled: (key, make) => { if (!settled.has(key)) settled.set(key, make()); return settled.get(key); } }), low = [Infinity, Infinity, Infinity], high = low.map((v) => -v);
     build(m);
     for (const { p } of m.parts.values()) p.forEach((v, i) => { low[i % 3] = Math.min(low[i % 3], v); high[i % 3] = Math.max(high[i % 3], v); });
     return [name, [low, high]];
   })));
 }
 
-/** Every line and sail of the finest level, as points. */
+/** Every line and sail of the finest level, as points, with the corners of the rig's iron and where the gun ports begin and end. */
 export function rigging(library) {
-  const m = Object.assign(new Parts(library, 0), { ship: { rail }, settled: (_, make) => make(), drawn: { lines: [], sails: [] } });
+  const m = Object.assign(new Parts(library, 0), { ship: { rail, skin }, settled: (_, make) => make(), drawn: { lines: [], sails: [] } });
   buildRig(m);
-  return m.drawn;
+  return { ...m.drawn, iron: m.parts.get('surface:iron').p, ports: PORTS.map((i) => OPENING.map((v) => zAt(i + v))) };
 }
 
 export async function makeDetailedShip(library, plainBytes) {
@@ -341,7 +373,7 @@ export async function makeDetailedShip(library, plainBytes) {
   for (const level of [0, 1, 2]) {
     const m = Object.assign(new Parts(library, level), {
       far: level > 0,
-      ship: { rail },
+      ship: { rail, skin },
       // Every level draws the same settled sail.
       settled: (name, make) => { if (!settled.has(name)) settled.set(name, make()); return settled.get(name); },
     });
@@ -368,7 +400,13 @@ export async function makePlank(library) {
   return (await newIO()).writeBinary(document);
 }
 
-export const detailedRecipe = (recipe) => ({ ...recipe, source: 'detailed_ship.glb', shapesFrom: 'test_ship.glb', ends: ['*'], lodScreenHeights: [1.8, 0.5, 0] });
+/**
+ * Her own balance. She is closed up to the deck, which rises towards both ends. The metacentric height puts her centre
+ * of gravity 2.7 m over the keel instead of the plain ship's 3.4 m: as if about 90 t of her 345 t were ballast at the
+ * bottom. The README of the naval sandbox has the comparison with real ships.
+ */
+const BALANCE = { floatTop: 'deck_main', metacentricHeight: 1.65 };
+export const detailedRecipe = ({ ship: { slices, dragVertical, dragHorizontal, ...ship }, ...recipe }) => ({ ...recipe, ship: { ...ship, ...BALANCE, blocks: [...ship.blocks, ...coaming()] }, source: 'detailed_ship.glb', shapesFrom: 'test_ship.glb', ends: ['*'], lodScreenHeights: [1.8, 0.5, 0] });
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const here = fileURLToPath(new URL('../../', import.meta.url)), out = process.argv[2] ?? join(here, 'out/made'), library = join(here, 'assets/surfaces');

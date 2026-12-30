@@ -3,10 +3,11 @@
 use bevy::app::AppExit;
 use clap::Parser;
 use eng_bevy::{
-    bench::{Benchmark, Upscaler, begin, finished},
+    bench::{Benchmark, Costs, Part, Upscaler, begin, bigger::Bigger, finished, loose, pace::Pace},
     bench_physics,
     options::SceneOptions,
     view::{CONTROLS, ViewSettings, view},
+    water::beads,
 };
 use eng_sim::{Sim, SimApi, fake::FakeSim};
 use std::{
@@ -33,24 +34,136 @@ struct Args {
     /// What enlarges the picture in the benchmark. Only `off` works so far.
     #[arg(long, value_enum, default_value_t, requires = "benchmark")]
     upscaler: Upscaler,
+    /// Instead of every camera, list what each part of the picture costs: the sea, the mirror, haze and so on.
+    #[arg(long, requires = "benchmark", conflicts_with = "processor")]
+    costs: bool,
+    /// The size for `--costs`, and for `--pace` in a window.
+    #[arg(long, value_parser = size, default_value = "2560x1440")]
+    size: (u32, u32),
+    /// How long `--costs` measures. It always finishes one round, which takes about three.
+    #[arg(long, default_value_t = 5.0)]
+    minutes: f32,
+    /// Only these lines of `--costs`, such as `mirror,glow`: more rounds in the same time.
+    #[arg(long, default_value = "", hide_default_value = true)]
+    only: String,
+    /// Instead, one part of the test for a real graphics card, at `--size` and at most `--minutes` long: `a` what the
+    /// newest savings bring, `b` where the time goes, `c` shadows, `d` how much fits. Always at the highest quality. `x`, `y` and `z` need no window.
+    #[arg(long, value_enum, requires = "benchmark", conflicts_with_all = ["costs", "processor", "only"])]
+    mac_test: Option<Part>,
+    /// Instead, only how evenly pictures follow each other, for `--seconds` with each camera: how many of them took 1, 2, 3
+    /// or 4 steps of the screen.
+    #[arg(long, requires = "benchmark", conflicts_with_all = ["costs", "processor", "mac_test"])]
+    pace: bool,
+    /// Let `--pace` wait for the screen, as the game does.
+    #[arg(long, requires = "pace")]
+    wait_for_screen: bool,
+    /// Let `--pace` fill the screen, whatever its size.
+    #[arg(long, requires = "pace")]
+    full_screen: bool,
+    /// Draw no more dots than a window of 2560 x 1440 has, also in a benchmark. Otherwise it always does.
+    #[arg(long, conflicts_with = "around")]
+    capped: bool,
+    #[command(flatten)]
+    bigger: Bigger,
+    /// Look around with the mouse: drag to turn, scroll to zoom. Draws fewer pixels if the computer is slow.
+    #[arg(long, conflicts_with = "benchmark")]
+    around: bool,
+    /// Play the simulation before each picture instead of beside it, to compare
+    #[arg(long)]
+    in_line: bool,
+    /// Play this many seconds before anything is shown or measured. Every round of `--mac-test` begins there too.
+    #[arg(long, default_value_t = 0.0)]
+    from: f64,
+    /// Begin with this camera of the scenario instead of the first. `--benchmark` then measures no other.
+    #[arg(long, conflicts_with = "around")]
+    camera: Option<String>,
+    /// Stops to step through with the space bar while looking around: a `*.tour.ron`.
+    #[arg(long, requires = "around")]
+    tour: Option<PathBuf>,
+    /// Open on a Mac's built-in screen, even if another one is the main one. `--benchmark` always does.
+    #[arg(long)]
+    own_screen: bool,
+}
+
+fn size(text: &str) -> Result<(u32, u32), String> {
+    let side = |text: &str| text.parse().ok().filter(|side| (64..=8192).contains(side));
+    let sides = text.split_once('x').and_then(|(wide, high)| side(wide).zip(side(high)));
+    sides.ok_or("expected a width and a height such as 2560x1440".into())
 }
 
 fn main() -> AppExit {
-    let Args { scene, benchmark, seconds, processor, upscaler } = Args::parse();
+    let Args {
+        mut scene,
+        benchmark,
+        seconds,
+        processor,
+        upscaler,
+        costs,
+        size,
+        minutes,
+        only,
+        mac_test,
+        pace,
+        wait_for_screen,
+        full_screen,
+        capped,
+        bigger,
+        around,
+        tour,
+        in_line,
+        from,
+        camera,
+        own_screen,
+    } = Args::parse();
     if upscaler == Upscaler::Metalfx {
         eprintln!("MetalFX isn't built in yet, so nothing was measured. Leave out --upscaler to measure without it");
         return AppExit::error();
     }
+    match bigger.write(&scene.scenario) {
+        Ok(scenario) => scene.scenario = scenario,
+        Err(problem) => {
+            eprintln!("{problem}");
+            return AppExit::error();
+        }
+    }
     if let Some(report) = benchmark.as_deref().filter(|_| processor) {
         return measure_processor(&scene.scenario, report);
     }
-    let benchmark = benchmark.map(|report| Benchmark { report, seconds, upscaler, scene: String::new() });
+    if let Some(report) = benchmark.as_deref().filter(|_| mac_test == Some(Part::Y)) {
+        return without_window(report, |line| {
+            loose::measure(minutes, &scene.scenario, line);
+            Ok(())
+        });
+    }
+    if let Some(report) = benchmark.as_deref().filter(|_| mac_test == Some(Part::Z)) {
+        return without_window(report, |line| beads::timing::measure(size, minutes, line));
+    }
+    // It lives as long as the program anyway.
+    let part = mac_test;
+    let costs = (costs || part.is_some()).then_some(Costs { size, minutes, only: only.leak(), part });
+    if costs.is_some_and(|costs| costs.count() == 0) {
+        eprintln!("no line of the list of costs holds one of the words of --only");
+        return AppExit::error();
+    }
+    let pace = pace.then_some(Pace { waits: wait_for_screen, full: full_screen, size });
+    let benchmark = benchmark.map(|report| Benchmark { report, seconds, upscaler, costs, pace, scene: String::new() });
     #[cfg(feature = "dev")]
     if let Some(snapshot) = eng_bevy::snapshot::Snapshot::load(&scene.scenario) {
         return match snapshot {
             Ok(snapshot) => {
                 let start = Some((snapshot.time, snapshot.eye));
-                open(ViewSettings { scene: snapshot.options(), start, benchmark })
+                open(ViewSettings {
+                    scene: snapshot.options(),
+                    start,
+                    from,
+                    camera,
+                    benchmark,
+                    around,
+                    tour,
+                    in_line,
+                    own_screen,
+                    capped,
+                })
             }
             Err(error) => {
                 eprintln!("{error}");
@@ -58,20 +171,28 @@ fn main() -> AppExit {
             }
         };
     }
-    open(ViewSettings { scene, start: None, benchmark })
+    open(ViewSettings { scene, start: None, from, camera, benchmark, around, tour, in_line, own_screen, capped })
 }
 
 fn measure_processor(scenario: &Path, report: &Path) -> AppExit {
     println!("First the processor. This takes about 45 seconds, without a window.");
+    without_window(report, |line| {
+        bench_physics::measure(scenario, Duration::from_secs(5), line);
+        Ok(())
+    })
+}
+
+/// Saves every line that `measure` hands over.
+fn without_window(report: &Path, measure: impl FnOnce(&mut dyn FnMut(String)) -> Result<(), String>) -> AppExit {
     let save = |text: &str| std::fs::write(report, text).map_err(|e| format!("{}: {e}", report.display()));
     let done = begin(report).and_then(|_alone| {
         let mut text = String::new();
-        bench_physics::measure(scenario, Duration::from_secs(5), |line| {
+        measure(&mut |line| {
             println!("{line}");
             text += &(line + "\n");
             // Something is left if this ends too early. The last time tells whether it can be saved at all.
             let _ = save(&format!("NOT FINISHED\n{text}"));
-        });
+        })?;
         save(&text)
     });
     match done {

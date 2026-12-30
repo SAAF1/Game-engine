@@ -5,10 +5,13 @@ import bevy_pbr::render::{
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 };
+import bevy_pbr::render::mesh_functions::get_tag;
+import super::dyes::{Dyes, choice, dyed};
 import super::shine::shine;
 import super::strands::{card_of, samples};
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> settings: vec4<f32>;  // full, white shine, coloured shine, from behind
+@group(constants::MATERIAL_BIND_GROUP) @binding(103) var<uniform> dyes: Dyes;
 
 struct Drawn {
     @location(0) color: vec4<f32>,
@@ -26,7 +29,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Drawn {
     if mask == 0u {
         discard;
     }
-    p.material.base_color.a = 1.0;
+    var tone = 0.5;
+    @if(VERTEX_COLORS)
+    tone = p.material.base_color.g / max(in.color.g, 1e-3);
+    let man = get_tag(in.instance_index);
+    p.material.base_color = vec4(dyed(p.material.base_color.rgb, dyes.about, dyes.colors[choice(dyes.about, man)], man), 1.0);
     let full = settings.x > 0.5;
     // Seen from behind, a card still belongs to the same round tuft.
     p.N = normalize(in.world_normal);
@@ -39,7 +46,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Drawn {
     if full {
         let strand = normalize(cross(in.world_normal, in.world_tangent.xyz) * in.world_tangent.w);
         // Every tuft shines at a slightly different place.
-        let tone = p.material.base_color.g / max(in.color.g, 1e-3);
         let own = (card - 0.5) * 0.14 + (tone - 0.5) * 0.12;
         let more = shine(p, strand, own, tone, settings);
         color = vec4(color.rgb + more * view.exposure, color.a);

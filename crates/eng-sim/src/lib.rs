@@ -3,10 +3,14 @@
 mod camera;
 mod facing;
 pub mod fake;
+mod flying;
 mod load;
+mod loose;
 mod metrics;
 mod players;
 mod sim;
+mod solid;
+mod splash;
 
 pub use metrics::{
     CharacterReport, ContactReport, Depths, FellOff, FloatReport, PropReport, Recorder, Report, ShotReport,
@@ -14,6 +18,10 @@ pub use metrics::{
 };
 pub use players::replay;
 pub use sim::{Buoyancy, Flight, Runner, Sim, Target};
+
+pub use eng_assets::Hole;
+pub use flying::Flying;
+pub use loose::{Came, Loose, Rise};
 
 pub(crate) use load::{load_models, read_ron};
 
@@ -40,9 +48,44 @@ pub struct Scenario {
     /// Only changes the pictures, never the simulation.
     #[serde(default)]
     pub light: Light,
+    /// What time it is, for a look with a sky for every hour. Without it that of the light. Only changes the pictures, never
+    /// the simulation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day: Option<Day>,
+    /// What shines besides the sky. Only changes the pictures, never the simulation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lamps: Vec<Lamp>,
     /// A `*.look.ron`: how it is filmed. None keeps the plain look.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<PathBuf>,
+    /// Where it can be dark by day. Only changes the pictures, never the simulation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub enclosures: Vec<Enclosure>,
+}
+
+/// A time and a place on a planet like ours. -Z is north.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Day {
+    /// When the run starts, by the sun: it stands highest at 12.
+    pub hour: f64,
+    /// Degrees north of the equator.
+    #[serde(default = "temperate")]
+    pub latitude: f64,
+    /// Of the year, from 1. Midsummer in the north is day 172.
+    #[serde(default = "midsummer")]
+    pub day_of_year: f64,
+    /// How fast the day goes by. A real one takes 1/60, and 0 stops it.
+    #[serde(default)]
+    pub hours_per_minute: f64,
+}
+
+fn temperate() -> f64 {
+    43.0
+}
+
+fn midsummer() -> f64 {
+    172.0
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,6 +95,67 @@ pub enum Light {
     Morning,
     Sunset,
     Overcast,
+    /// Under the moon.
+    Night,
+}
+
+/// A flame or another small thing that shines all around.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Lamp {
+    pub name: String,
+    #[serde(default)]
+    pub follow: Follow,
+    /// The middle of the glass. For one that hangs: where that is while what carries it stands upright.
+    pub position: DVec3,
+    /// Without this it is fixed to what carries it, and leans with it.
+    #[serde(default)]
+    pub hangs: Option<Hanging>,
+    /// An oil lantern gives about 100. A lens needs more of it than an eye that got used to the dark, as of the moon.
+    pub lumens: f32,
+    /// Red, green and blue parts of the light itself, not of paint. Oil burns orange.
+    #[serde(default = "flame")]
+    pub color: [f32; 3],
+    /// Metres across of what glows.
+    #[serde(default = "lamp_glass")]
+    pub size: f32,
+    /// Metres after which it is taken to light nothing. Everything nearer pays for it.
+    #[serde(default = "lamp_reach")]
+    pub reach: f32,
+    /// Whether things stop its light. The coarsest detail of all that is near is then drawn up to six more times, so this is
+    /// for one or two.
+    /// The lowest quality leaves it out.
+    #[serde(default)]
+    pub shadows: bool,
+    /// In which lights it burns. In the others it isn't there at all.
+    #[serde(default = "at_night")]
+    pub burns: Vec<Light>,
+}
+
+/// A lamp on a short rope or ring. It stays upright while what carries it rolls.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hanging {
+    /// Metres from the middle of the glass up to what it hangs on.
+    pub rope: f32,
+    /// The other end of the arm it hangs on, on the mast or wall that holds it, in the same space as the lamp's `position`.
+    pub arm: DVec3,
+}
+
+fn flame() -> [f32; 3] {
+    [1.0, 0.4, 0.07]
+}
+
+fn lamp_glass() -> f32 {
+    0.16
+}
+
+fn lamp_reach() -> f32 {
+    40.0
+}
+
+fn at_night() -> Vec<Light> {
+    vec![Light::Night]
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -79,6 +183,9 @@ pub struct Person {
     /// a capsule. Only changes the pictures, never the simulation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The model's clip for standing still, such as leaning on a rail. `None` is `stand`. Only for pictures.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stands: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -92,6 +199,96 @@ pub struct Object {
     /// Where people can climb it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ladders: Vec<LadderDesc>,
+    /// What keeps it moving, such as sails, an engine or a tow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push: Option<Push>,
+    /// Water that runs about in it and weighs on it. `None`, as usual, leaves it dry; `()` takes the usual settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loose: Option<Loose>,
+    /// What its collision shape is painted with when that is drawn. A model brings its own materials.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paint: Option<Paint>,
+}
+
+/// One plain material. Only changes the pictures, never the simulation.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Paint {
+    /// sRGB, 0 to 1, as in a painting program.
+    pub color: [f32; 3],
+    #[serde(default = "matt")]
+    pub roughness: f32,
+    /// 1 for bare metal.
+    #[serde(default)]
+    pub metallic: f32,
+}
+
+fn matt() -> f32 {
+    0.85
+}
+
+/// Things that shut light out together, such as the walls and doors of a house. The picture finds the rooms between
+/// them by itself, and each room then has its own light.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Enclosure {
+    /// The object that the rooms move with.
+    pub of: String,
+    /// What else shuts light out: doors, shutters, pieces that can go.
+    #[serde(default)]
+    pub with: Vec<String>,
+}
+
+/// Air that resists turning. A sail that moves with speed `v` across a wind of speed `wind` meets a wind that is `v`
+/// stronger or weaker, so by the usual `air density / 2 * coefficient * area * speed squared` its force changes by
+/// `air density * coefficient * area * wind * v`, against the movement. Only movement from turning counts, because
+/// [`Push::force`] already holds the steady part.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Sails {
+    /// Speed of the air past the moving object, m/s.
+    pub wind: f64,
+    /// 1.17 for a flat plate square to the wind (Hoerner, Fluid-Dynamic Drag).
+    pub coefficient: f64,
+    pub each: Vec<Sail>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Sail {
+    pub at: DVec3,
+    /// Square metres of it that face along each of the object's own axes.
+    pub area: DVec3,
+}
+
+/// A force that never changes, in the object's own space, so it turns with the object.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Push {
+    /// Newtons.
+    pub force: DVec3,
+    /// Where it acts. At the centre of mass it doesn't tilt or turn the object.
+    pub at: DVec3,
+    /// Sails, wings or walls that the air holds back when the object rolls, pitches or turns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sails: Option<Sails>,
+    /// Without one, waves soon turn a ship off her course.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub helm: Option<Helm>,
+}
+
+/// Steers towards the points of a course, again and again. Its force stands in for a rudder and for trimming the sails.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Helm {
+    /// Where the force acts, in the object's own space. Behind the centre of mass.
+    pub at: DVec3,
+    /// Newtons to the side for each radian off the course.
+    pub force: f64,
+    /// Seconds that it looks ahead, which keeps it from swinging about.
+    pub foresight: f64,
+    /// The largest force, newtons.
+    pub most: f64,
+    /// It steers for the next point this many metres before it reaches one.
+    pub reach: f64,
+    /// World x and z of each point.
+    pub course: Vec<(f64, f64)>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -127,11 +324,114 @@ pub enum Event {
         radius: f64,
         mass: f64,
     },
+    /// Blows smoke out of object `from`, and fire with it if it is hot. `offset` and `direction` are in the space of
+    /// `from`, whose motion the smoke has at first. It pushes nothing.
+    Smoke {
+        at: f64,
+        from: String,
+        offset: DVec3,
+        direction: DVec3,
+        smoke: Smoke,
+    },
+    /// Gives an object with a [`Helm`] a new course, world x and z of each point.
+    Steer {
+        at: f64,
+        object: String,
+        course: Vec<(f64, f64)>,
+    },
+    /// From now on [`Push::force`] is this many times what the scenario says: 0 lets it drift, 1 is as before. The helm
+    /// keeps its strength.
+    Drive {
+        at: f64,
+        object: String,
+        share: f64,
+    },
+    /// Swings kinematic objects together round a line through `about` along `axis`, in world space: a door, a lid, a
+    /// bridge, a whole house. It starts and ends gently, and takes the place of a swing they are still in.
+    Turn {
+        at: f64,
+        objects: Vec<String>,
+        about: DVec3,
+        axis: DVec3,
+        degrees: f64,
+        /// Seconds.
+        takes: f64,
+    },
+    /// From now on the object isn't there. Nothing brings it back, and nothing it was to launch or be aimed at with happens.
+    Vanish {
+        at: f64,
+        object: String,
+    },
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+impl Event {
+    /// Seconds from the start.
+    pub fn at(&self) -> f64 {
+        match self {
+            Event::Walk { at, .. }
+            | Event::Launch { at, .. }
+            | Event::LaunchAt { at, .. }
+            | Event::Smoke { at, .. }
+            | Event::Steer { at, .. }
+            | Event::Drive { at, .. }
+            | Event::Turn { at, .. }
+            | Event::Vanish { at, .. } => *at,
+        }
+    }
+
+    /// The step in which it happens.
+    pub fn step(&self) -> u64 {
+        (self.at() / DT).round() as u64
+    }
+}
+
+/// How smoke comes out of something, whatever that is.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Smoke {
+    /// Cubic metres that it fills thickly once it has slowed down. It goes on growing and gets thinner.
+    pub amount: f64,
+    /// Metres per second at which it comes out.
+    pub speed: f64,
+    /// Metres across of what it comes out of.
+    pub width: f64,
+    /// 0 is as cool as the air. Hotter smoke rises faster, and from about 0.3 it glows. 1 is burning powder.
+    #[serde(default)]
+    pub heat: f64,
+    /// Seconds for which it comes out.
+    #[serde(default = "a_moment")]
+    pub lasts: f64,
+    /// The share of red, green and blue light that it sends on.
+    #[serde(default = "white_smoke")]
+    pub color: [f32; 3],
+}
+
+fn a_moment() -> f64 {
+    0.05
+}
+
+fn white_smoke() -> [f32; 3] {
+    [0.93, 0.92, 0.9]
+}
+
+/// Smoke that something blew out, in the world. All that becomes of it follows from this, the wind and the time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Blown {
+    pub time: f64,
+    pub place: DVec3,
+    /// With length 1.
+    pub direction: DVec3,
+    /// Of what it came out of, m/s.
+    pub velocity: DVec3,
+    /// What it came out of, by its number in [`Frame::objects`], and where on it.
+    pub from: (usize, DVec3),
+    pub smoke: Smoke,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum Follow {
     /// `position` and `look_at` are world coordinates.
+    #[default]
     World,
     /// Offsets from the object's position in world axes. The horizon stays level.
     FollowPosition(String),
@@ -175,7 +475,7 @@ pub struct Projectile {
     pub radius: f64,
 }
 
-/// See [`Frame::lost`].
+/// Which of the things that move. See [`Frame::lost`] and [`Splash::what`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Lost {
     Object(String),
@@ -194,6 +494,23 @@ pub struct Impact {
     pub impulse: f64,
 }
 
+/// Something met the water during this step: it fell in, was fired in or was dropped. Things that float in it or bob about
+/// make none, nor do things that come up through it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Splash {
+    pub what: Lost,
+    /// On the water's surface.
+    pub point: DVec3,
+    /// Relative to the water, just before.
+    pub velocity: DVec3,
+    /// Of the water there.
+    pub water: DVec3,
+    /// Of a disc as large as what it looks like from ahead, metres.
+    pub radius: f64,
+    /// Joules that the water takes from it near the surface. A ball from a cannon keeps most of its own.
+    pub energy: f64,
+}
+
 /// Everything the renderer needs. It never touches physics directly.
 #[derive(Clone, Debug, Default)]
 pub struct Frame {
@@ -205,9 +522,14 @@ pub struct Frame {
     pub strides: Vec<Stride>,
     pub projectiles: Vec<Projectile>,
     pub impacts: Vec<Impact>,
+    pub splashes: Vec<Splash>,
+    /// What was blown out in this step.
+    pub blown: Vec<Blown>,
     /// What fell out of the world in this step, once each: 50 m below the lowest thing that can't move and, at sea,
     /// below calm water. Balls are gone then. Objects and people go on falling, and a game decides what to do.
     pub lost: Vec<Lost>,
+    /// Objects that [`Event::Vanish`] took away, so far. They keep their place in `objects`, and stand still there.
+    pub gone: Vec<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -233,4 +555,14 @@ pub trait SimApi: Sized {
     fn sea(&self) -> Option<&SeaState>;
     fn step(&mut self) -> Result<(), SimError>;
     fn frame(&self) -> &Frame;
+    /// The loose water in an object that has [`Object::loose`]. The box's space is the object's own.
+    ///
+    /// None of these four has an answer of its own, so that nothing that wraps a simulation can forget to pass them on.
+    fn loose(&self, object: &str) -> Option<&eng_ocean::pieces::Tank>;
+    /// The sea that came into such an object in the last step.
+    fn came(&self, object: &str) -> &[Came];
+    /// How far the sea has climbed up the sides of such an object.
+    fn rises(&self, object: &str) -> &[Rise];
+    /// The water that left such an object and hasn't met the sea yet, in the world.
+    fn flying(&self) -> &[Flying];
 }

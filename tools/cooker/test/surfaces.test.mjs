@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import sharp from 'sharp';
 import { detailedRecipe, makeDetailedShip } from '../make-detailed-ship.mjs';
+import { rightingArm } from '../src/ship.mjs';
 import { makeShip } from '../make-ship.mjs';
 import { cook } from '../src/cook.mjs';
 import { newIO } from '../src/read.mjs';
@@ -35,7 +36,7 @@ test('mistakes in a surface are named', async () => {
   const { folder, write } = await small(), { look, color } = readSurface(library, 'deck');
   const wrong = [
     [{ colour: {} }, /unknown setting `colour`/], [{ color: { ...color, tnit: [1, 1, 1] } }, /unknown setting `color.tnit`/], [{ look: { ...look, wear: 5 } }, /`look.wear` is 5; it must be a number from 0 to 1/],
-    [{ look: { ...look, wear: 'a lot' } }, /look.wear/], [{ look: { ...look, grime: -3 } }, /look.grime/], [{ look: { ...look, soak: null } }, /look.soak/], [{ look: { ...look, wearColor: [0.5] } }, /look.wearColor/],
+    [{ look: { ...look, wear: 'a lot' } }, /look.wear/], [{ variants: { side: { wear: 5 } } }, /`variants.side.wear` is 5/], [{ variants: { side: { shine: 1 } } }, /unknown setting `variants.side.shine`/], [{ look: { ...look, grime: -3 } }, /look.grime/], [{ look: { ...look, soak: null } }, /look.soak/], [{ look: { ...look, wearColor: [0.5] } }, /look.wearColor/],
     [{ look: { ...look, patina: undefined } }, /`look.patina` is missing/], [{ look: 3 }, /look must hold settings/], [{ metal: 7 }, /metal/], [{ boards: [[0.9, 0.1]] }, /boards/], [{ boards: [] }, /boards/],
     [{ textureSize: 33 }, /textureSize/], [{ textureSize: -4 }, /textureSize/], [{ roughness: 0.5 }, /roughness/], [{ size: '1' }, /size/], [{ scan: undefined }, /`scan` is missing/], [{ grain: 'x' }, /grain/],
   ];
@@ -69,8 +70,28 @@ test('the detailed ship is sound, floats like the plain one, and links to the sh
   writeFileSync(join(at, 'test_ship.glb'), plain.bytes);
   writeFileSync(join(at, 'detailed_ship.glb'), bytes);
   const { outputs } = await cook({ ...detailedRecipe(plain.recipe), source: join(at, 'detailed_ship.glb'), folder: at, surfaces: { from: relative(at, library), link: '../surfaces' } }, join(at, 'out'));
+  // The water and the balance differ: it works on the shape of this one, and she is closed up to her deck, with more ballast.
+  const committed = readFileSync(new URL('../../../assets/cooked/test_ship/test_ship.model.ron', import.meta.url), 'utf8');
+  const drag = 'drag_vertical: 0.8, drag_horizontal: 0.15,\n', shape = 'drag_vertical: 0.0, drag_horizontal: 0.0,\n        slices: (bow: -14.999, stern: 14.999, count: 24),\n';
+  assert.equal(committed.split(drag).length, 2);
   const physics = (text) => text.slice(text.indexOf('colliders:'));
-  assert.equal(physics(new TextDecoder().decode(outputs.get('detailed_ship.model.ron'))), physics(readFileSync(new URL('../../../assets/cooked/test_ship/test_ship.model.ron', import.meta.url), 'utf8')));
+  const own = new TextDecoder().decode(outputs.get('detailed_ship.model.ron')), center = /center_of_mass: \(([^)]*)\)/, high = / height: [\d.]+, area: [\d.]+/g;
+  const holes = (text) => [...text.matchAll(/\(middle: \(([^)]*)\)/g)].map(([, at]) => at.split(',').map(Number)), plainHoles = holes(committed);
+  // Her gun ports are narrower and her planks thicker, but every hole is where the plain ship has one.
+  assert.equal(holes(own).length, plainHoles.length);
+  holes(own).forEach((at, n) => at.forEach((x, axis) => assert.ok(Math.abs(x - plainHoles[n][axis]) < 0.06, `hole ${n} is at ${at}`)));
+  const lines = (text) => physics(text).replace(center, '').replace(high, '').split('\n').filter((line) => !line.includes('(middle: ')), plainLines = lines(committed.replace(drag, shape)), ownLines = lines(own);
+  // And the edge round her hatch is solid: two sides and the after end.
+  const edge = ownLines.filter((line) => !plainLines.includes(line));
+  assert.deepEqual(edge.map((line) => line.match(/position: \(([^)]*)\)/)[1]), ['0.75, 1.68, -1.5', '-0.75, 1.68, -1.5', '0.0, 1.68, 0.05']);
+  assert.deepEqual(ownLines.filter((line) => !edge.includes(line)), plainLines);
+  // Real sailing ships right themselves from 90 to 120 degrees. Past that she has to stay over.
+  const columns = [...own.matchAll(/bottom: \(([^)]*)\), height: ([\d.]+), area: ([\d.]+)/g)].map(([, at, height, area]) => { const [x, bottom, z] = at.split(',').map(Number); return { x, z, bottom, top: bottom + Number(height), area: Number(area) }; });
+  const arm = (degrees) => rightingArm(columns, 344_723 / 1025, own.match(center)[1].split(',').map(Number), degrees);
+  assert.equal(columns.length, 136);
+  // Not at 90 exactly, where whole rows of columns lie level with the water.
+  for (let heel = 5; heel <= 95; heel += 6) assert.ok(arm(heel) > 0, `no way back from ${heel} degrees`);
+  for (let heel = 110; heel < 180; heel += 10) assert.ok(arm(heel) < 0, `she can't stay over at ${heel} degrees`);
   // Every plank and cloth has a tone of its own, from a number on its corners. The far level keeps them, or the ship changes color as it comes closer.
   const tones = (node) => new Set(document.getRoot().listNodes().find((n) => n.getName() === node).getMesh().listPrimitives()[0].getAttribute('TEXCOORD_1').getArray().filter((_, i) => i % 2 === 0));
   for (const part of ['canvas', 'spar_side', 'deck']) {

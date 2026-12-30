@@ -1,6 +1,8 @@
 # Cooker
 Turns source models into files Bevy 0.20.1 loads, and checks that nothing was lost. Needs Node 22.15 or newer.
 
+**Before you change how models are split into parts:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
+
 ```sh
 npm ci --prefix tools/cooker                                    # once
 node tools/cooker/cook.mjs ship.glb.gz sailor.cook.json --out out/cooked
@@ -27,7 +29,8 @@ A bare model needs none. Otherwise a `<name>.cook.json`, with paths from its own
 - `private: false` in a topmost node's notes marks a file as public. With `include`, the result keeps that mark only if every file has it on all its topmost nodes; the report names the files that don't.
 - `mipLevels`, beside the slots: at most this many levels for that material's textures, for example 4 for hair sheets. A texture shared by several materials gets the smallest limit any of them sets.
 - `ends`: parts that stop being drawn after their last level, for example `["pebbles_*"]`. Any other part with fewer levels keeps its last one.
-- `lodScreenHeights`: one number for each `_LOD0`, `_LOD1`… in the node names. Has a default. Counts in heights of the picture, so a big model may use more than 1.
+- `between`: the parts that a level in between borrows from other levels, for example `{ "2B": ["shirt_LOD2", "buttons_LOD3"] }`. Without it, parts that weren't made for that level look as in the level before.
+- `lodScreenHeights`: one number for each `_LOD0`, `_LOD1`… in the node names. A letter puts a level in between: `_LOD2B` comes after `_LOD2` and before `_LOD3`. Has a default. Counts in heights of the picture, so a big model may use more than 1.
 - `textureQuality`: 0 to 3, default 2. `zstd`: false makes bigger files that don't depend on the Node version. `name`: name of the result.
 
 ## Ships
@@ -49,13 +52,15 @@ Add a `ship` section and the manifest gets collision shapes, float columns, bala
 
 - `hull`: the outer planking down to the keel, as `node` or `node:material`. Both sides are taken to be alike.
 - `decks`: walking surfaces. Holes in the model stay open; `hatches` cuts more.
-- `floatTop`: height up to which she is watertight. `mass`, in kg: leave it out to float at `waterline` (0). Use the same mass in the scenario.
+- `floatTop`: height up to which she is watertight, or the name of a deck, which then closes her as it lies, with raised ends and all. `mass`, in kg: leave it out to float at `waterline` (0). Use the same mass in the scenario.
 - `metacentricHeight`: higher is stiffer. Cooking fails if she wouldn't come back from a 20 degree heel.
 - `solids`: ready-made shapes instead of the ones the cooker works out: a list, or a JSON file with one, of `{ "box": { "at", "half", "turn" } }` and `{ "hull": [corners] }`. `centerOfMass`: a known point instead of the calculated one. Still list `hull` and `decks`, for floating and the dry volume. `smoothDecks: true` adds the cooker's own deck slabs to them: leave the floors and ceilings out of the list then.
 - Tuning: `wall` 0.3 and `deck` 0.12 thickness, `wallTolerance` 0.1, `deckTolerance` 0.02, `columns` [6, 24], `maskMargin` 0.1, all in metres except `columns`.
+- `slices`: true unless you say otherwise, and then the [water works on her shape](../../crates/eng-ocean/README.md#the-water-around-a-hull). With false she needs `dragVertical` and `dragHorizontal`, per second. The test ship does that, because scenes and limits were made with her.
 - Every deck shape is flat on top and shares whole edges with its neighbours, because a twisted top makes a crate rock for ever. **Known failure:** crates over a joint between two flat shapes can still rock, which has to be cured in physics.
 - The tests compare decks, walls, dry volume and displacement with the drawn model, not with the cooker's own idea of it.
 - CoACD was tried first. On the test ship (threshold 0.05) it took 85 s, made 33 parts and put floors 19 cm off (median). This takes 0.2 s and stays within 2 cm.
+- `holes` in the manifest are where loose water runs through a side that is closed for collisions. [`holes.mjs`](./src/holes.mjs) finds them: every gap in the drawn planks between the deck's edge and the rail, and scuppers of 40 by 20 cm every 2.4 m along that edge, which nobody draws. Hatches are open in the shapes already.
 - Gun ports, windows and doors in the side are closed for collisions. Rooms inside a deck, furniture and guns aren't included.
 
 See the shapes: add `--colliders over` or `--colliders only` to `draw`. Walk and float in her: `crates/eng-assets/tests/ship.rs`, also for private ships.

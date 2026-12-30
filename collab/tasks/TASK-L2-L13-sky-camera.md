@@ -58,19 +58,33 @@ From `m2/l2b-golden-sky`.
   below. On land that is wrong: it needs ground there instead. Haze takes its color from the sky above the horizon, so it is fine.
 
 ## Restart note, 2026-12-26
-1. PR #69 (sky and camera) is merged. PR #120 (`m2/l2c-overcast`) holds rounds two to four and the golden sun behind the ship. Its first review is
-   answered: haze goes under see-through things, drizzle stands still with the time, and four new tests.
-2. In it: `turn` now also turns a sky with a sun and its light. In `golden-behind.look.ron` the sun
+1. PRs #69 and #120 are done (#120 approved, the coordinator merges it).
+2. In #120: `turn` now also turns a sky with a sun and its light. In `golden-behind.look.ron` the sun
    stands behind her on the left. `golden.look.ron` stays as it was, with the sunset seen from the deck. `@saaf1` chooses.
    Pictures: `render/sky-for-owner` on `m1/evidence`. Left: her shaded side is gray, not warm.
    `warmth` doesn't cure it: from 0.02 on it turns the sky lilac. It needs light bounced off sea and clouds. 
-3. The overcast sails' streaks are in their texture: with wetness 0 they look the same. The coordinator tells Assets.
+3. `m2/l5-bounced-light`, next PR: `golden_warm`, a test that the turned sky follows the turned sun, drizzle that doesn't pop at the edges of ropes.
+4. Overcast, 2026-12-26: her wood is nearly black where the plate's is orange-brown. **Not the wetness:** the hull band is 52 of 255 with wetness 0.4 and
+   with 0 (plate 66), the bowsprit 66 and 73 (plate 135). It's the dry colors, for Assets. The drizzle is finer now and starts 4 m from the eye.
+5. The overcast sails' streaks are in their texture: with wetness 0 they look the same. The coordinator tells Assets.
+
+## Warmer shade on the ship: the cheapest honest first step (2026-12-26)
+Asked as a start on L5. L5 itself waits for `@saaf1` at the decision point, and it isn't what is missing here.
+- **The sea can't warm her shaded side.** Worked out for the golden sky, on an upright wall: the sun's glitter gives a wall that faces the sun about
+  8,000 lux of warm light, and one turned 120 degrees or more away nothing. The sea there mirrors the blue half of the sky.
+- **What is missing is lit clouds opposite the sun.** The shade gets 73% as much red as green and 142% as much blue. On the plate big lit clouds stand there.
+- **Step 1, no new pass and no cost, done:** first a sky with lit clouds all round. Of 51 sky-only scans at Poly Haven, `table_mountain_2` fits best
+  (sun at 7 degrees, 88% red, 119% blue in the shade). It lights her well but looks milky and plain, so it isn't used. Better: the same golden scan on
+  warmer film, `golden_warm`, only in `golden-behind.look.ron`. Shaded band, red to green: 1.27 before, 1.48 now, 2.01 on the plate. Still half as
+  bright as the plate's (67 against 136 of 255). The rest is her dark paint, and light a real evening wouldn't give.
+- **Step 2, if wanted:** the glitter's light on the sunny side. It is missing today, because the sun is left out of the sky that lights things.
+- **L5, later:** light from the sunlit deck and sails onto rails and people.
 
 ## Fourth round: `m2/l2c-overcast`, beside plate 9
 From `m2/water-taa`. Colder, deeper clouds from the same scan, real blacks, corners that ground things. Each light may have its own `grade`.
 - Pictures, numbers and the faults that remain, worst first: `render/l2c/` on `m1/evidence`.
 - Round two: drizzle, wet surfaces, air that stays clear near the camera, a sky as gray and as deep as the plate's on both sides.
-  Wetness makes grass shine like a mirror (`surface.wesl`), so it stays at 0.4. Also left: the lowest sky is 20 levels too bright, drizzle falls through roofs.
+  Wetness makes grass shine like a mirror (`surface.wesl`), so it stays low (0.2). Also left: the lowest sky is 20 levels too bright, drizzle falls through roofs.
 - Still pictures average their frames evenly after a cut. Render's `m2/l2-fewer-pixels` builds on the smoothing with its own pass.
 - Corner darkening is stronger in every light now. Noon and golden were looked at too, and gain from it.
 - Order of the branches: `m2/l2-l13-sky-camera` (PR #69), `m2/l2b-golden-sky`, `m2/water-taa`, `m2/l2c-overcast`. Each contains the one before.

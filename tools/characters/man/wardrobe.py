@@ -72,7 +72,8 @@ def dress(body, body_tri, torso, joints, cut, log=print):
     _, pt, nn = col.query(goal, 30)
     goal = pt + nn * 0.95
     goal[:, 1] = waist + 0.3
-    r = D.drape(q, e, l, s, col2, pins=(ids, hem, goal), steps=cs.get("steps", 140), gap=0.35, thick=0.5)
+    r = D.drape(q, e, l, s, col2, pins=(ids, hem, goal), steps=cs.get("steps", 260), gap=0.35, thick=min(0.5, 0.45 * cs["pitch"]),
+                passes=int(np.ceil(3 * max(1.65 / cs["pitch"], 1) ** 2)), layers=D.Sides(sh.quads, len(q), cs["pitch"]))
     r = sew.relax(r, sh.quads, col2, 0.3, keep=ids)
     stretch = np.linalg.norm(r[e[:, 0]] - r[e[:, 1]], axis=1) / l
     log(f"shirt: worst stretch {stretch[s < 1e-3].max():.2f}")

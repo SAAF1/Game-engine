@@ -17,13 +17,13 @@ tone = [150, 104, 78]            # sRGB, like every colour here
 red = 0.9
 freckles = 0
 beard_shade = 0.12
-scalp_shade = 0.7
+scalp_shade = 0.92
 tan = [-0.2, -0.25, -0.3]          # how much darker the forearms are, as log of red, green, blue
 dirty_feet = 0.3
 photos = { folder = "../../../assets/references/public_man_photos", views = ["front", "left45", "right45", "chinup", "left90", "right90", "back", "forehead", "left_cheek", "right_cheek", "mouth"], hem = { below_eyes = 11.4, tilt = 2.4 } }
 
 [clips]
-made = ["stand", "walk"]          # movements made by rule, from man/moves.py
+made = ["stand", "walk", "rail", "rope"]          # movements made by rule, from man/moves.py
 
 [eyes]
 photo = "../../../assets/references/public_man_photos/irises.jpg"
@@ -59,7 +59,7 @@ tip = 1.05
 loose = 200                      # single hairs that break the outline
 undercoat = 2600                 # short hair close to the skin
 undercoat_length = 1.5
-strands = { per_card = 3, radius = 0.0085, loose = 0.06, spread = 1.25, steps = 3, under = 3.2 }
+strands = { per_card = 3, radius = 0.0085, loose = 0.06, spread = 1.25, steps = 3, under = 3.4 }
 
 
 [beard]
@@ -78,7 +78,7 @@ colors = [[30, 23, 19], [88, 68, 54]]
 cards = 300
 thick = 0.42
 length = 0.95
-strands = { count = 640, radius = 0.0036, loose = 0.09, steps = 3, tone = 0.5, vary = 0.5 }
+strands = { count = 640, radius = 0.0046, loose = 0.09, steps = 3, tone = 0.5, vary = 0.5 }
 
 [lashes]
 colors = [[14, 11, 9], [30, 24, 20]]
@@ -96,7 +96,7 @@ fabric = { color = [70, 74, 86], size = 1024, dirt = 0.4, dirt_color = [96, 80, 
 buttons = { color = [150, 124, 70], size = 128, rough = 0.4, crumple = 0.1, stitch = [], slub = 0.3 }
 
 [clothes.shirt]
-pitch = 1.65
+pitch = 0.95
 width = 74
 length = 66
 sleeve_width = 27
@@ -110,6 +110,32 @@ fabric = { color = [190, 178, 158], size = 1024, dirt = 0.3, dirt_color = [110, 
 drop = 9
 ends = 15
 fabric = { color = [120, 30, 26], size = 1024, rough = 0.7, crumple = 1.2, wear = 0.2, stitch = [0.3], sheen = 0.6, photo = "../../../assets/references/public_man_photos/cotton.jpg", photo_depth = 1.2 }
+
+[many]                           # what men who share this model may look like, besides as he is here
+men = [                          # which skin goes with which hair
+    { skin = [180, 130, 104], hair = [122, 98, 70] },
+    { skin = [174, 120, 96], hair = [90, 56, 38] },
+    { skin = [164, 116, 90], hair = [104, 100, 95] },
+    { skin = [134, 90, 64], hair = [24, 19, 17] },
+    { skin = [106, 69, 49], hair = [22, 18, 16] },
+    { skin = [76, 49, 37], hair = [18, 15, 14] },
+    { skin = [158, 110, 84], hair = [70, 47, 31] },
+]
+clothes = [                      # pale over dark or dark over pale, which is what tells men apart from afar
+    { shirt = [50, 57, 72], trousers = [186, 175, 152] },
+    { shirt = [206, 198, 180], trousers = [62, 48, 38] },
+    { shirt = [84, 46, 38], trousers = [170, 158, 134] },
+    { shirt = [176, 152, 114], trousers = [40, 43, 52] },
+    { shirt = [48, 45, 42], trousers = [140, 118, 88] },
+    { shirt = [142, 156, 168], trousers = [54, 50, 47] },
+    { shirt = [76, 84, 64], trousers = [192, 184, 166] },
+]
+kerchief = [[46, 56, 78], [32, 31, 32], [146, 114, 62], [62, 76, 58], [174, 165, 146]]
+hat = [[172, 146, 98], [34, 32, 31], [104, 86, 66], [146, 136, 116]]     # straw, tarred, felt, bare canvas
+cap = [[112, 40, 32], [42, 56, 80], [92, 76, 58], [120, 116, 106]]
+share = { hat = 0.3, cap = 0.25 }     # of the men; the others go bareheaded
+# How much lighter or darker one may be than another of the same colour.
+shade = { man = 0.08, clothes = 0.15, kerchief = 0.12, hat = 0.15, cap = 0.15 }
 
 [shapes]
 blink_l = { eyeBlink_L = 1 }

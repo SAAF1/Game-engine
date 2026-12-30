@@ -5,13 +5,13 @@ AI agents do nearly all the work here. `@saaf1` gives feedback in chat, usually 
 ## Start of session
 1. Fetch, then read the newest files in [`collab/messages/`](./collab/messages/) and your task in [`collab/tasks/`](./collab/tasks/README.md).
 2. Read the [build plan](./docs/specs/M1-BUILD-PLAN.md) and the current milestone spec in [`docs/specs/`](./docs/specs/README.md) and the README of each crate you will touch. You should not need the whole repo.
-3. Check [`docs/decisions/`](./docs/decisions/README.md) before proposing a different approach.
+3. Check [`docs/decisions/`](./docs/decisions/README.md) before proposing a different approach, and [`docs/LATER.md`](./docs/LATER.md) for wishes your work must leave possible.
 4. Follow the rules for [saving usage](./collab/PROTOCOL.md#saving-usage).
 
 ## Rules
 1. **Bevy is pinned to exactly 0.20.1.** Bevy changes often, so read the pinned source, not your memory.
 2. **Simulation crates never depend on Bevy.** Only `eng-bevy`, sandboxes and dev tools may.
-3. **No game-specific code in `crates/`.** It belongs in the game repo or in `sandboxes/`.
+3. **No game-specific code in `crates/`.** It belongs in the game repo or in `sandboxes/`. Build so that other things can hook in later: take plain inputs (place, amount, speed, time) rather than one named cause. Don't build the later uses early.
 4. **All state is text.** Scenes, materials, tuning and scenarios are validated text files.
 5. **Show evidence.** Visual changes need before/after images from `cargo xtask compare`. Never claim a check passed without running it.
 6. **Never weaken a check to pass it.** Loosening a gate, CI check or budget is its own PR, approved by `@saaf1`. Golden images follow [ADR-006](./docs/decisions/ADR-006-agent-native-design.md).

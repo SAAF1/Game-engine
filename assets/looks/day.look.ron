@@ -1,0 +1,35 @@
+// The look of the sea scenes at any hour: the light changes with the time of a scenario's `day`. The rest is the same as in sea.look.ron. Checked by `crates/eng-bevy/src/cinema/file.rs`, which says what each number means.
+(
+    skies: [
+        (
+            light: Noon, sky: "../skies/day.day.ron", ev100: 0, beams_m: 900, visibility_km: 5, clouds: 0.35, sky_height: 2500,
+            night_grade: Some((contrast: 1.3, saturation: 0.95, dim_saturation: 0.65, warmth: 0.0, glare: 0.04)),
+        ),
+    ],
+    film: (
+        tone: Neutral,
+        grade: (contrast: 1.25, saturation: 1.08, warmth: 0.0, glare: 0.05),
+        grain: 0.004,
+        dark_edges: 0.12,
+        sharpness: 0.35,
+    ),
+    corners: (reach: 3.0, thickness: 3.0),
+    low: (
+        smoothing: Edges,
+        occlusion: Low,
+        shadows: (size: 1024, maps: 2, first: 15, reach: 120),
+        haze: true,
+        texture_samples: 4,
+        glare: false,
+        finish: false,
+    ),
+    medium: (
+        smoothing: Frames,
+        occlusion: OverFrames,
+        shadows: (size: 2048, maps: 3, first: 14, reach: 200),
+        haze: true,
+        texture_samples: 8,
+        glare: true,
+        finish: true,
+    ),
+)

@@ -137,7 +137,7 @@ fn judge_model(file: &Value) -> Outcome {
 /// The cooker writes its own name over the workshop's, so marks and what the materials say count too.
 fn from_workshop(file: &Value) -> bool {
     let list = |key: &str| file[key].as_array().into_iter().flatten();
-    let kinds = ["skin", "eye", "hair", "cloth", "tears", "mouth"];
+    let kinds = ["skin", "eye", "hair", "cloth", "tears", "mouth", "small"];
     file["asset"]["generator"].as_str().unwrap_or_default().contains("character workshop")
         || list("nodes").any(|node| node["extras"].get("private").is_some())
         || list("materials").any(|m| m["extras"]["kind"].as_str().is_some_and(|kind| kinds.contains(&kind)))

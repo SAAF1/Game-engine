@@ -69,9 +69,12 @@ test('a rock is as solid as it is drawn', () => {
 
 /** The triangles of one material at the finest level. */
 async function triangles(model, material) {
-  const node = (await (await newIO()).readBinary(made.models[model])).getRoot().listNodes().find((n) => n.getName().replace('_LOD0', '') === material), [part] = node.getMesh().listPrimitives();
-  const p = part.getAttribute('POSITION').getArray(), index = part.getIndices().getArray();
-  return Array.from({ length: index.length / 3 }, (_, t) => [0, 1, 2].map((k) => { const i = index[t * 3 + k] * 3; return [p[i], p[i + 1], p[i + 2]]; }));
+  const nodes = (await (await newIO()).readBinary(made.models[model])).getRoot().listNodes().filter((n) => n.getName().replace(/_(LOD0|south|north|near|inland)$/, '') === material);
+  assert.ok(nodes.length, `${model} has no ${material}`);
+  return nodes.flatMap((node) => {
+    const [part] = node.getMesh().listPrimitives(), p = part.getAttribute('POSITION').getArray(), index = part.getIndices().getArray();
+    return Array.from({ length: index.length / 3 }, (_, t) => [0, 1, 2].map((k) => { const i = index[t * 3 + k] * 3; return [p[i], p[i + 1], p[i + 2]]; }));
+  });
 }
 
 test('the drawn ground has no slits, and rocks and bushes stand on it', async () => {

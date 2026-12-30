@@ -1,7 +1,7 @@
 //! Writes the engine's own shaders as plain WGSL, with every import and switch filled in exactly as
 //! the running pipelines used them. `cargo xtask shaders` feeds the result to `metal` and `dxc`.
 
-use crate::cinema::smooth::REPLACED;
+use crate::cinema::replaced::REPLACED;
 use bevy::{
     platform::collections::{HashMap, HashSet},
     prelude::*,
@@ -62,6 +62,8 @@ fn watch_pipelines(pipelines: Res<PipelineCache>, problems: Res<ShaderProblems>)
 /// Writes into this folder while the app runs.
 pub struct DumpShaders(pub PathBuf);
 
+/// The file for the shaders that a scene has loaded and not used, so that it can't check them. Another scene has to.
+const UNUSED: &str = "unused.txt";
 const OURS: &str = "embedded://eng_bevy/";
 
 #[derive(Resource)]
@@ -104,10 +106,11 @@ fn collect(mut dump: ResMut<Dump>, shaders: bevy::render::Extract<Res<Assets<Sha
         }
         dump.cache.set_shader(id, shader.clone());
         dump.names.insert(id, shader.path.clone());
-        if shader.path.starts_with(OURS) || shader.path.ends_with(REPLACED) {
+        let replaced = REPLACED.iter().any(|path| shader.path.ends_with(path));
+        if shader.path.starts_with(OURS) || replaced {
             dump.ours.insert(id);
-            // Only for pipelines that use it: Bevy loads this one even when nothing smooths over frames.
-            if shader.path.ends_with(REPLACED) {
+            // Only for pipelines that use it: Bevy loads these even when nothing glows or is smoothed over frames.
+            if replaced {
                 continue;
             }
             if let Source::Wesl(text) | Source::Wgsl(text) = &shader.source
@@ -117,6 +120,11 @@ fn collect(mut dump: ResMut<Dump>, shaders: bevy::render::Extract<Res<Assets<Sha
             }
         }
     }
+}
+
+/// Without the number and the ending.
+fn file_name(shader: &str) -> String {
+    shader.trim_start_matches(OURS).replace(['/', '.', ':'], "_")
 }
 
 fn write(
@@ -149,7 +157,7 @@ fn write(
                 continue;
             }
             let all: Vec<_> = everywhere.iter().chain(defs).cloned().collect();
-            let name = dump.names[&key.0].trim_start_matches(OURS).replace(['/', '.', ':'], "_");
+            let name = file_name(&dump.names[&key.0]);
             match dump.cache.get(0, key.0, &all) {
                 Ok(text) => {
                     let file = dump.folder.join(format!("{name}-{}.wgsl", dump.seen.len()));
@@ -163,8 +171,8 @@ fn write(
         }
     }
     let used: HashSet<_> = dump.seen.iter().map(|(id, _)| *id).collect();
-    for id in dump.entry_points.difference(&used) {
-        missing.push(format!("{} is never used by this scene, so it can't be checked", dump.names[id]));
-    }
+    let mut unused: Vec<_> = dump.entry_points.difference(&used).map(|id| file_name(&dump.names[id])).collect();
+    unused.sort_unstable();
+    std::fs::write(dump.folder.join(UNUSED), unused.join("\n")).expect("can't write a list of shaders");
     *problems.dump.lock().unwrap() = missing;
 }

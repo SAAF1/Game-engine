@@ -1,6 +1,7 @@
 //! F9 silently saves the view: a picture and a text file that says how to get back to it. Dev builds only.
 
 use crate::{
+    cinema::OverheadLight,
     look::{Look, Quality},
     options::SceneOptions,
     scene::{CurrentFrame, Eye, SceneData, SceneSet},
@@ -36,6 +37,8 @@ pub struct Snapshot {
     #[serde(default)]
     pub wet: f32,
     #[serde(default)]
+    pub rain: f32,
+    #[serde(default)]
     pub mirror: bool,
     pub width: u32,
     pub height: u32,
@@ -68,7 +71,19 @@ impl Snapshot {
             light: Some(self.light),
             look: self.look.clone(),
             wet: self.wet,
+            rain: self.rain,
             mirror: self.mirror,
+            loose_wets_nothing: false,
+            loose_without: Vec::new(),
+            share: None,
+            sea_rays: false,
+            coarse_shore: false,
+            rays_first: false,
+            many_skies: false,
+            no_card_clusters: false,
+            overhead: OverheadLight::default(),
+            indoor_light: default(),
+            last_steps: default(),
         }
     }
 }
@@ -125,6 +140,7 @@ fn save(
         quality: look.quality,
         look: source.0.look.clone(),
         wet: source.0.wet,
+        rain: source.0.rain,
         mirror: source.0.mirror,
         width: window.physical_width(),
         height: window.physical_height(),
