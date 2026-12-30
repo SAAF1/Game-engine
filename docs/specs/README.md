@@ -27,6 +27,7 @@ One short spec per milestone, written before its code: scope, gates and open que
 | [`MACHINES.md`](./MACHINES.md): winches, cranes, gears, lifts and carts with springs, all from text | Proposed |
 | [`EXPLOSIONS.md`](./EXPLOSIONS.md): a blast pushes, breaks, is shielded by walls and sets off others | Proposed |
 | [`MAKING-THINGS.md`](./MAKING-THINGS.md): from a wish to a finished thing, with blueprints that can be used again | Draft |
+| [`COATS.md`](./COATS.md): paint, plaster, moss, ice and rust as one kind of layer, and why no two stones look alike | Draft |
 | [`GAME-RULES.md`](./GAME-RULES.md): a place where a game says what things mean, saved with the world | On hold |
 | [`SOUND-AND-CONTROLS.md`](./SOUND-AND-CONTROLS.md): walk through a scenario, and hear it | On hold |
 | [`LIGHT-PLAN.md`](./LIGHT-PLAN.md): light that bounces, for any game, and what it may cost | Proposed |
