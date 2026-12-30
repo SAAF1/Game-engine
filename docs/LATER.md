@@ -122,7 +122,7 @@ Touches: `crates/eng-bevy/src/indoors/`, `crates/eng-bevy/src/smoke/`, `crates/e
 - The crack test finds holes that light gets out through. It doesn't find walls one can see through from inside, because they only have an outside: a slit at the bow of the test ship was one (closed 2026-12-29). Checking models for that belongs with the model checks in the cooker, before things break.
 
 ## Small faults the review of pull request 157 found
-Touches: `crates/eng-bevy/src/cinema/join.rs`, `crates/eng-bevy/src/cinema/roofs.rs`, `crates/eng-bevy/src/reuse.rs`, `crates/eng-light/src/bvh.rs`, `crates/eng-light/src/rooms.rs`
+Touches: `crates/eng-bevy/src/cinema/join.rs`, `crates/eng-bevy/src/cinema/roofs.rs`, `crates/eng-bevy/src/reuse.rs`, `crates/eng-bevy/src/water/beads/engine.rs`, `crates/eng-light/src/bvh.rs`, `crates/eng-light/src/rooms.rs`
 
 None shows in a scene we have. Mend one when you work there anyway.
 - **`join.rs`:** with a `DrawnShare` below 1, a camera in a second window gets the size of the first, and one that draws into a picture stays at 16×16. A `SceneCamera` that is only switched off leaves the second camera on.
@@ -130,3 +130,4 @@ None shows in a scene we have. Mend one when you work there anyway.
 - **`reuse.rs`:** the second order of each mesh's triangles stays in memory after the mesh is gone.
 - **`bvh.rs`, `rooms.rs`:** a stack of 64 and room numbers up to 65,535 have no check. Far more than any model needs today.
 - **Two cameras with a mirror in the sea** share pipelines made for the first. Different samples per pixel would fail.
+- **Wet wood while a camera is off** (`water/beads/engine.rs`, `show`): the wet marks stay where the ship was when the camera went off, so another camera would see her slide out of them. After a longer pause all wood is dry at once.

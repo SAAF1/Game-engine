@@ -1,6 +1,6 @@
 # One hour of speed tests on the owner's Mac: instructions for an AI there
 
-You are an AI with a terminal on `@saaf1`'s Mac. The owner lends the Mac for about an hour. Everything is built already: you only download, start and report. The owner isn't technical, so do the work yourself and explain in plain short sentences.
+You are an AI with a terminal on `@saaf1`'s Mac. The owner lends the Mac for about an hour. Everything is built already: you only download, start and report. Do the work yourself and explain in plain short sentences.
 
 ## Rules
 - Work only in `~/ship-speed-hour`. Leave `~/ship-at-sunset` and `~/ship-at-sunset-2` as they are.
