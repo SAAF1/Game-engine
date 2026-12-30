@@ -1,6 +1,6 @@
 # Build plan: a world that can break
 
-- **Status:** `@saaf1` approved building steps 1 and 2 (2026-12-30). **Steps 3 and on are not approved:** they need more brainstorming and planning together with `@saaf1` before anyone builds them. It says how to build [the engine plan's](./ENGINE-PLAN.md#the-bricks-in-order) bricks 1 to 5. That plan says why.
+- **Status:** `@saaf1` approved steps 1 and 2, and then steps 3 to 5 as designed in [Breaking](./BREAKING.md) (2026-12-30). It says how to build [the engine plan's](./ENGINE-PLAN.md#the-bricks-in-order) bricks 1 to 5. That plan says why.
 - **Asked for by `@saaf1`:** a build plan that agents can work through without anyone at hand, useful at sea first but for any game, and "a gigantic ship handmade all with individual joints out of individual pieces of wood that have real breakability, but you don't pay for any of that until you actually use it".
 - **M and W numbers** are ideas sorted in `docs/specs/next-systems/` and `docs/specs/world-systems/`. Those pages are still on the branch `claude/world-systems-500-review`. Read only the ideas a step names.
 
@@ -16,7 +16,7 @@ One owner and one form each. A step may not make a second one.
 | # | Shared thing | The rule | From |
 |---|---|---|---|
 | 1 | **Names** | Every object and every piece has a name that is never used again, also after it is gone. [Two kinds](./COME-AND-GO.md#the-design): made with the world, or born later. Nothing outside physics uses a place in a list | M153, M202, M401 |
-| 2 | **Order in a step** | Orders, physics, hits, damage, what is loose, new pieces, removals, facts out. Loops go by [sequence number](./COME-AND-GO.md#the-design), new pieces are born by the parent's sequence, then their lowest piece number. A new piece can't break before the next step | M406 |
+| 2 | **Order in a step** | Orders, balls through breakable things, physics, hits of heavy things, damage, what is loose, new pieces, removals, facts out. Loops go by [sequence number](./COME-AND-GO.md#the-design), new pieces are born by the parent's sequence, then their lowest piece number. A new piece can't break before the next step | M406 |
 | 3 | **What changed** | One [record](./COME-AND-GO.md#the-design) per world of everything that differs from how it was made: gone, moved, damaged, open. Whatever writes it also puts it among the step's facts (8). It begins as the list of what is gone. Later uses, such as craters and felled trees, join it | W091, M408, M456 |
 | 4 | **Saving** | The scenario, the time, the list of changes and the physics state. Each system adds a named part to one file. Load rebuilds in a fixed order | M351, M408 |
 | 5 | **A blow** | Which piece, where, which way, energy, width, sharpness, both materials. No weapon names. Resting weight is not a blow | M402, M403, M055 |
@@ -41,23 +41,8 @@ Every step has its proof on land first, then on the ship **with no new code in `
 - **At sea:** a cannon on a carriage rolls back when fired and is stopped by its rope. A gun port and a rudder swing.
 - **Stop if:** a world with joints can't be saved exactly after an honest try. Then joints get a save of their own that is only close, and `@saaf1` hears it, because replays and playing over a network need exactness.
 
-### 3. Materials and one blow
-- **Write:** `oak.material.ron` and three more: stone, steel, cloth or sack.
-- **Build:** lasting names for pieces inside a body (M401: they are all zero in `eng-physics/src/shape.rs`), hits that say which piece and how fast (M402: `contacts.rs` throws the piece away), one form for ball and body hits (M403), and what is left of a piece's thickness as 32 numbers, only for pieces that were hit (M413).
-- **Proof:** the same ball on oak, stone, steel and a sack: four answers, and no code that names any of them. One plank, ten blows from an axe: it gets thinner and then snaps.
-- **At sea:** a ball sticks in thick oak, goes through thin (M415) and bounces off iron.
-
-### 4. Breaking
-- **Before it:** the cooker refuses a model with a piece that is inside out, hangs in the air or touches nothing it claims to hold (M410, M411, W293). Each piece is named where the model is made, with a simple solid of its own.
-- **Build:** the list of what holds what, made from pieces that touch (M353, M410 are one list). Pieces in groups of 64. After a hit: weaken, cut, search for what is loose, give each loose lump its own body with the motion it had. Then the load rule: what still stands carries what is above it, and a last pillar gives way (M418, a trial). At most about 200 loose bodies. Beyond that the smallest settle first.
-- **Drawing:** each corner of the model knows its piece. A small table says which pieces are gone, so nothing is rebuilt. A loose lump draws the same triangles in its new place.
-- **Proof:** a wall loses the stones that were hit, then those they carried. A plank is knocked off a rolling cart and the wheels stay on. A tower on four pillars loses three. A tree tips on its last strip of wood (M440). **Then** a mast goes the same way and takes its ropes with it.
-- **Cost:** untouched, no more than the same model unbroken, in time per step and per picture. A hit: under 4 ms here, spread over steps if need be.
-- **Stop if:** walls fall for no reason anyone can see. Then "hangs together with the ground" alone is the rule, and the load rule goes to [LATER.md](../LATER.md).
-
-### 5. What follows
-- **Build:** a lost piece in a wall writes an opening (M451, M452). Light and people read it first, then water: one level for each room, water runs through holes by height difference (M455), and is counted once (M453). Lost and gained weight moves the balance (M460).
-- **Proof:** walk through the hole in the wall, and daylight falls in. The same hole under the waterline: she fills, leans and goes down, or doesn't if the hole is small.
+### 3 to 5. Materials and blows, breaking, what follows
+**Designed on [its own page](./BREAKING.md),** with the rules, the limits, what a model has to bring, eight parts in order and when to stop. In short: things snap where they are hit, marks add up, what lost its hold falls, and what has its weight beside its support tips. First a wall on land, then a mast, then holes in the hull, then the sea comes in.
 
 ### Beside them: sound and controls in the window
 `eng-input` and `eng-audio` are built, but the window (`eng-view`) uses neither. Sound reads the step's list of facts (W245) from where the camera is (W246), with a limit for many equal hits (W207). Keys and sticks become the same recorded orders that a script gives (W482). The camera stops at walls (W461), but not at rubble (W464).
@@ -110,4 +95,4 @@ Then on with the steps, whatever it gives. The base is Gemini's stack for below 
 - **The current ship is not made of pieces.** She keeps working as she is, and only the new one breaks.
 
 ## Not in this plan
-Cuts at any angle through one piece, splinter wounds, fire, cloth that tears, people falling limp, land that loads as you move, traffic. Nothing here may shut them out: [LATER.md](../LATER.md).
+Holes in the middle of one wide sheet, splinter wounds, fire, cloth that tears, people falling limp, land that loads as you move, traffic. Nothing here may shut them out: [LATER.md](../LATER.md).
