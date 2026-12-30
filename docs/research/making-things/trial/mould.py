@@ -1,6 +1,6 @@
 """Reads a heap of triangles by slices into the very same `sections` a person would type. 25 lines; no names used."""
-import json, numpy as np
-S = json.load(open('/tmp/claude-0/s/367913761463/scratchpad/mouldtrial/skin.json')); T = np.array(S['hull'], float).reshape(-1, 3, 3)
+import json, sys, numpy as np
+S = json.load(open(sys.argv[1])); T = np.array(S['hull'], float).reshape(-1, 3, 3)
 def slice_at(z):
     d = T[:, :, 2] - z; m = (d > 0).any(1) & ~(d > 0).all(1); seg = []
     for t, e in zip(T[m], d[m]):

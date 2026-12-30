@@ -1,7 +1,7 @@
 # Machines: build plan
 
 - **Status:** **Steps M2 and M3 approved** by `@saaf1` on 2026-12-30, only as *a rope that winds in and out with limited strength*, last on the list. Crane, lift and drawbridge in M3 are plain test pieces, not assets. M1 and M4 to M6 (springs, gears, engines, proof yard) wait until a game needs them. Nothing is built.
-- **Rests on:** [Joints](./JOINTS.md) 1 to 3, today only on the branch `joints-3`, and a throwaway trial with our built Jolt. It needs neither Breaking nor Wind.
+- **Rests on:** [Joints](./JOINTS.md) 1 to 3, which are in `main`, and a throwaway trial with our built Jolt. It needs neither Breaking nor Wind.
 - **Labels:** (m) measured in the trial, (w) worked out, (g) guess.
 
 ## The idea
@@ -106,5 +106,5 @@ Rope that lies round corners by itself; rope running out on the ground; belts an
 2. **Over 47 rad/s** needs a changed limit in `vendor/oxijolt/src/limits.rs`. Without: see above. **We do without,** until a driving game comes.
 
 ## Sources
-- Our code: `joints-3`, and `pulley.rs`, `slider.rs`, `coupling.rs` in `vendor/oxijolt/src/constraint/`.
+- Our code: `crates/eng-physics/src/joints.rs`, and `pulley.rs`, `slider.rs`, `coupling.rs` in `vendor/oxijolt/src/constraint/`.
 - A worker keeps up about 75 W for eight hours: [Human power](https://en.wikipedia.org/wiki/Human_power), read. All other sums are school mechanics.

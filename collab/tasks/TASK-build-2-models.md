@@ -1,0 +1,45 @@
+# TASK: Builder 2, models made of pieces, and what lies on them
+
+- **Status:** OPEN
+- **Owner:** one builder thread
+- **Reviewer:** a fresh agent for each part. Pictures are judged by an agent that didn't build them
+- **Files that are yours:** `tools/cooker`, model files, the loader and picture of models, `crates/eng-bevy/src/surface`
+- **Ask the lead before touching:** `crates/eng-sim`, `crates/eng-physics`
+- **Depends on:** nothing for the first two rows
+
+## Goal
+A wall, a cart, a shed and a boat are made of single pieces that know what holds them, out of text and not by hand. Then a coat of paint or rust lies on any of them. The plans: [Models](../../docs/specs/MODELS.md), [Coats](../../docs/specs/COATS.md), [From a finished model](../../docs/specs/FROM-A-MODEL.md).
+
+## In this order
+- [ ] **0. The seam, on the first day of work:** the types of a piece and of a fastening, and one small example file, agreed with builder 1. Merged alone, because Breaking b builds against it
+- [ ] **Models 1 to 3:** a wall, fastenings and checks, the picture
+- [ ] **Models 4 to 6:** a cart and a gate, a shed (only text, no new cooker code), a post held by ropes and the mast on land
+- [ ] **Coats 1 and 2,** on the wall, on planks and on a steel plate
+- [ ] **The rough cut**
+- [ ] **Models 7:** an open boat, and the check "too weak" with the sum from Breaking e
+- [ ] **From a finished model:** the open boat, then the house. Each is melted into a skin and read back, so the right answer is known
+- [ ] Spare time: the mould on another thing, then the big test
+
+**Coats step 3, plaster, is on hold.** Look at the note at the top of [Coats](../../docs/specs/COATS.md) when you get there. If it still says so, go on.
+
+## Known facts
+- **These are test pieces.** The wall, cart, shed and boat prove that one way of building works for very different things. Plain is right. If a piece takes longer than the part it proves, take a simpler piece.
+- `tools/cooker/make-detailed-ship.mjs` lays each plank by itself and then melts them together. Keeping them apart is the way in.
+- The trial that made ships, houses, a crane and a plane from one program: [report](../../docs/research/making-things/trial/REPORT.md). It is a throwaway: read it, don't build on it.
+- Thirteen shared surfaces are in `assets/surfaces/`. `uv2.x` is a random number for each piece, `uv2.y` how dirty or worn.
+- **Before you compute a look, look for a free photo scan and the usual trick.** Plaster went wrong there.
+- A new asset needs its source and rights in [CREDITS.md](../../assets/CREDITS.md) first.
+- Avoid `break` in new shader loops that read textures: the software renderer here draws them wrong. `from` is a reserved word in WGSL.
+- Cooked twice must give the same bytes.
+
+## For all three builders
+- Read first: [how we build](../../docs/specs/HOW-WE-BUILD.md), [the order and the rules for a round alone](../../docs/specs/NEXT-ROUND.md), then only the plan of the row you are on, to the end, and the README of each crate you touch.
+- Branches from `main`, named `build/models-<part>`. One pull request a part. At most two open, the second standing on the first.
+- **Test here before you push, and push once.** Every push throws away a round that is running. All fixes after a review go in one push. The first check says what your change will run; `Check everything` on its own line in the pull request's text runs it all.
+- Tell the lead in one message when a pull request is ready, with its number, what it does, its measured cost, and its clip or picture. The lead sends a reviewer and merges. Go on at once with the next part.
+- **The expected answers come first,** from an agent that isn't you. You may not change them. If you think one is wrong, say why and let the lead decide.
+- Two honest tries, then park it with a clip and what went wrong, and take the next row.
+- What we make to test with is a plain test piece: quick, small, never dressed up. No stock of assets.
+- Never loosen a test, a limit or a check, and never change one of these to pass. What needs `@saaf1`'s yes goes to the lead as one plain question, and you go on with something else.
+- Helpers work and clean up only in folders of their own.
+- Below, tick each part with its pull request number, and push at least every hour. If your thread is lost, the next one starts from this file.

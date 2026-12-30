@@ -1,6 +1,6 @@
 # Breaking: the design before the code
 
-- **Status:** Approved by `@saaf1`, 2026-12-30, with the simple sweep of [rule 5.2](#5-what-falls) and not the exact sum. Steps 3 to 5 of [the build plan](./BREAKING-PLAN.md). Building starts when joints are in `main`.
+- **Status:** Approved by `@saaf1`, 2026-12-30, with the simple sweep of [rule 5.2](#5-what-falls) and not the exact sum. Steps 3 to 5 of [the build plan](./BREAKING-PLAN.md). Joints are in `main`, so it can begin.
 - **Asked for by `@saaf1`:** things break as easily as in real life, sticks snap **anywhere** and not at ready-made places, things fall under their own weight, and it looks right for a tenth of the cost of doing it exactly. First a wall on land, then a mast, then holes in the hull.
 - **What it rests on:** [the first design](../research/round18/2-breaking.md) with its sizes for oak, Gemini's plan (branch `docs/breaking-anywhere`), and [two throwaway tests](#what-the-two-tests-showed) on 2026-12-30. A critic then tried to break it.
 

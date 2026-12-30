@@ -98,7 +98,7 @@ def cuttris(o): return o[:,:9].reshape(-1,3,3),o[:,9:18].reshape(-1,3,3),np.wher
 def ground(y=0): 
     p=np.array([[-30,y,30],[30,y,30],[30,y,-30],[-30,y,-30]],float); t=p[[[0,1,2],[0,2,3]]]; n=np.zeros((2,3,3)); n[...,1]=1; return t,n,np.full(2,4),np.full(2,-1)
 def join(parts): parts=[p for p in parts if p is not None]; return [np.concatenate([p[i] for p in parts]) for i in range(4)]
-SCAN=np.asarray(Image.open('/home/user/Game-engine/assets/surfaces/scans/seaside_rock_diff.webp').convert('RGB').resize((1024,1024)),float)/255; SCAN=SCAN**2.2
+SCAN=np.asarray(Image.open('assets/surfaces/scans/seaside_rock_diff.webp').convert('RGB').resize((1024,1024)),float)/255; SCAN=SCAN**2.2
 SUN=np.array([-.62,.62,.62]); SUN/=np.linalg.norm(SUN)
 def unit(a): return a/np.maximum(np.linalg.norm(a,axis=-1,keepdims=True),1e-12)
 def basis(fwd): r=unit(np.cross(fwd,[0,1,0])); return np.array([r,np.cross(r,fwd),fwd])

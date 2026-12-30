@@ -60,4 +60,4 @@ class G:
     def deform(sk,W):
         P,Q,w,J,ib=sk; M=W[J]@ib; H=np.c_[P,np.ones(len(P))]
         return np.einsum('vk,vkij,vj->vi',w,M[Q],H)[:,:3]
-MAN='/home/user/Game-engine/assets/cooked/public_man/public_man.glb'
+MAN='assets/cooked/public_man/public_man.glb'

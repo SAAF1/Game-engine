@@ -1,6 +1,6 @@
 # Coats: whatever lies on top of something else
 
-- **Status:** Approved by `@saaf1` on 2026-12-30: steps 1 to 3. Step 4 waits for a game that needs it. [Reviewed by Gemini](https://github.com/SAAF1/Game-engine/blob/docs/build-plan-review/docs/research/build-plan-review/1-making-objects.md) the same day. **Step 3, plaster, was then [tried by an agent who didn't write it](../research/plaster-review/README.md):** it holds, with the rules now written here.
+- **Status:** Approved by `@saaf1` on 2026-12-30: steps 1 and 2. Step 3 was too, and is on hold since. Step 4 waits for a game that needs it. [Reviewed by Gemini](https://github.com/SAAF1/Game-engine/blob/docs/build-plan-review/docs/research/build-plan-review/1-making-objects.md) the same day. **Step 3, plaster, was then [tried by an agent who didn't write it](../research/plaster-review/README.md):** as built there it holds.
 - **Built on:** the [surfaces](../../crates/eng-bevy/src/surface/README.md) we have, [Models](./MODELS.md), [Breaking](./BREAKING.md).
 - **Tried:** [one function of 20 lines](../research/making-things/layers/coats.py) made limewash, plaster, moss, ice, peeling paint and rust, [see the picture](https://github.com/SAAF1/Game-engine/blob/claude/relaxed-mccarthy-flg182/docs/pictures/2026-12-30-coats/one-coat-many-things.jpg). Flat walls, outside the engine. Its speed says nothing about the engine's.
 
