@@ -10,7 +10,7 @@ Measured on the last steps:
 |---|---|
 | Joints, parts 1 and 2 and the code of part 3 | 75 minutes |
 | Things come and go, four parts, 11,000 lines | about 8 hours, reviews included |
-| Checks of one pull request on GitHub | 45 to 85 minutes |
+| Checks of one pull request on GitHub | 54 to 84 minutes, 34 since they are spread over more machines |
 | Merging "things come and go" after it was finished | 4½ hours: four rounds of checks and fixes |
 
 **Writing the code isn't the slow part. Waiting for checks and starting them again is.** So nobody waits, and nothing starts them again without need.
