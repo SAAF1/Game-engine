@@ -22,6 +22,14 @@ Tools and projects from outside that we looked at and don't use yet. Each entry 
   - A flicker test: two pictures from nearly the same spot must be nearly the same.
   - Feedback from walking around finds faults that stills hide.
 
+## 3D soundscapes & closed-loop audio QA (OpenAI audio blog)
+- **Where:** [How to make your 3D worlds sound better](https://developers.openai.com/blog/how-to-make-your-3d-worlds-sound-better), read in full on 2026-12-30. No source code.
+- **Take for [G6 Sound](./specs/SPEC-M3-any-game.md#jobs) (`crates/eng-audio`) and game audio authoring:**
+  - **Dry, isolated mono source clips:** prompt/author foley with no room reverb or background noise so `eng-audio` owns room convolution, hatch/wall occlusion, and HRTF binaural placement.
+  - **Closed-loop listen-and-retry QA:** let an audio-understanding model listen to generated clips (and to G6's rendered-to-file audio checks) to catch silent takes, loop seams, or wrong mood.
+  - **Separate layers + dynamic ducking:** keep rain, wind, thunder and impacts on separate layers, and dip ambient wind/rain slightly before a thunderclap or blast so transients punch through.
+  - **Waterline transition (~8 cm):** crossfade surface vs. underwater ambience + low-pass muffle over a narrow band around ear height, with dedicated dive-under and surface-break clips.
+
 ## Poly Haven's finished models
 - **Where:** <https://polyhaven.com/models>, 522 models on 2026-12-26, all [CC0](https://polyhaven.com/license). We already use its skies and surfaces.
 - **What fits us:** `ship_pinnace`, `dutch_ship_large_01`, `dutch_ship_large_02`, `dutch_ship_medium`, `cannon_01`, `coast_rocks_01` to `05`, `coast_land_rocks_02` to `04`, `coastal_cliff_01` to `04`, `modular_wooden_pier`, barrels, crates, lanterns, buckets, a treasure chest, grass and shrubs.
