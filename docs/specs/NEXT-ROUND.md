@@ -11,18 +11,23 @@ Two builders side by side. When one is stuck, that builder takes the next approv
 
 | | First builder: things that break | Second builder: what the first one needs next |
 |---|---|---|
-| 1 | [Joints](./JOINTS.md), five parts. *Approved* | [Models made of pieces](./MODELS.md), steps 1 and 2: a wall, fastenings, checks. *Waits for a yes* |
-| 2 | [Breaking](./BREAKING.md) a to c: one plank, pieces, the torn cut. *Approved* | [Faster big battles](./BATTLE-SPEED.md), steps 1 to 5. *Waits for a yes* |
-| 3 | Breaking d and e: a wall on land, then its weight. *Approved* | Models, steps 3 to 5: the picture, a cart and a gate, a shed |
-| 4 | Breaking f: a mast. *Approved.* After the battle is faster | Models, steps 6 and 7: the mast, an open boat |
-| 5 | Breaking g and h: holes, and the sea comes in. *Approved* | [Wind](./WIND-AND-CLOTH.md), part A only, A1 to A5. *Waits for a yes* |
-| 6 | Models, step 8: the whole ship, beside the old one | [People](./PEOPLE.md), part A only, A1, A2, A5. *Waits for a yes* |
+| 1 | [Joints](./JOINTS.md), five parts. *Approved* | [Models made of pieces](./MODELS.md), steps 1 to 3: a wall, fastenings and checks, the picture. *Waits for a yes* |
+| 2 | [Breaking](./BREAKING.md) a to c: one plank, pieces, the torn cut. *Approved* | Models, steps 4 to 6: a cart and a gate, a shed, the mast on land |
+| 3 | Breaking d and e: a wall on land, then its weight. *Approved* | [Faster big battles](./BATTLE-SPEED.md), step 1. [Wind](./WIND-AND-CLOTH.md) A3 and A4: the net, in a crate of its own. *Both wait for a yes* |
+| 4 | Battle speed, steps 2 to 4. Then Breaking f: a mast. *Breaking is approved* | Models, step 7: an open boat, and the check "too weak" with the sum from Breaking e. Reading only: may people walk on several cores (battle speed, step 5)? |
+| 5 | Breaking g and h, on the open boat: holes, and the sea comes in. *Approved* | [People](./PEOPLE.md) A1: feet. *Waits for a yes* |
+| 6 | Wind A1, A2, A5. Then People A2 and A5 | Models, step 8: the whole ship in four pull requests, beside the old one |
 | Spare | Sound and controls in the window. A small place for a game's rules. *No plans yet* | |
 
-**Not in it:** fire, how cloth looks, how natural people look, more work on water or smoke, minds, large worlds.
+**Why this order** ([review by Gemini](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/1-problems.md), checked against the code):
+- **Only the first builder changes `sim.rs`, `lib.rs` and `save.rs` in `eng-sim`, `eng-physics` and `vendor/oxijolt`.** The second one asks. Otherwise both rewrite the same lines, and each round of checks takes most of an hour.
+- **A model is ready one row before Breaking needs it.** If it is late or not approved, Breaking a to f go on with a wall, a cart, a tower and a mast built in test code. Breaking never waits for the cooker.
+- This table counts where older plans name another order.
+
+**Not in it:** chips and marks, battle speed step 5 beyond reading, limp people, fire, how cloth looks, how natural people look, more work on water or smoke, minds, large worlds.
 
 ## Rules for a round alone
-1. **Write down first what must come out:** a number, a list, or what must be true in the picture. Somebody other than the builder writes it, and the builder may not change it.
+1. **Write down first what must come out:** a number, a list, or what must be true in the picture. Somebody other than the builder writes it, and the builder may not change it. A question of taste, such as "looks like a boat?", is first turned into things one can count or answer with yes or no.
 2. **An agent that didn't build it judges,** also against real photos where something is seen.
 3. **Two honest tries, then park it** with a clip and what went wrong. No third try, no polishing, nothing built on top of it.
 4. **Never loosen a check.** What needs `@saaf1`'s yes goes on a list, and work goes on elsewhere.

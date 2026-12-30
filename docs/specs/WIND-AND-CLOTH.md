@@ -51,7 +51,7 @@ The card is already the limit: four ships in a storm ran at 49 FPS on the Mac. S
 **Judging.** Before any code, a second agent writes the expected numbers in a separate file, without seeing the builder's work. The builder may not edit it. Never widen the gap to pass. Every step also needs the same replay twice, the same end after a save halfway, and old scenes ending the same.
 
 ### A1. One wind that pushes (needs nothing)
-- **Done when:** a crate slides, and a cart tips, at the wind worked out by hand (within 5%). A light ball never passes wind speed. 10,000 resting crates cost the same as 10, within noise.
+- **Done when:** a crate slides, and a cart tips, at the wind worked out by hand (within 5%). A light ball never passes wind speed. 10,000 resting crates cost the same as 10, within noise. Rain, smoke and clouds ask the same wind, and a scene without weather gives the same pictures as before.
 - **Clip:** a yard as the wind rises.
 
 ### A2. Cloth that pushes (needs nothing)

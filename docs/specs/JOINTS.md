@@ -217,8 +217,8 @@ Land first, then sea. Each is a pull request of its own.
 | **1. The door and the save** | `eng-physics`: four kinds, groups, change and move, `exact.rs`, `save.rs`, and the first two things of the patch, in `vendor/oxijolt.patch` and [ADR-012](../decisions/ADR-012-carry-a-patched-oxijolt.md) | The list below. All old scenarios end the same |
 | **2. How hard it holds** | The third thing of the patch | 500 kg falling 1 m into a stiff rope reads 137,800 N, 5% either way. With and without adding up, things move the same to the bit. Worlds are made and dropped in other threads meanwhile |
 | **3. In a scenario** | `eng-sim`: `joints`, `Join`, `Work`, names, waiting, breaking, saving | **The yard,** below. Every order that takes a name is given a joint's once, there and waiting, and none ends the run |
-| **4. The picture** | Ropes as curves, the frame's lists | Before and after pictures of the yard. A rope straight up and down draws no nonsense |
-| **5. At sea, no new code in `crates/`** | Scenario files only | A cannon rolls back 3 m and is stopped by its rope. With a rope half as strong it breaks, and the fact says where. A gun port opens. A rudder follows the course |
+| **4. The picture** | Ropes as curves, the frame's lists | Before and after pictures of the yard. A rope lying flat, at 45 degrees and straight up and down: no point that isn't a number, its middle hangs within 2% of its length of the exact curve, and a tight one is straight to 1 mm |
+| **5. At sea, no new code in `crates/`** | Scenario files only | A cannon rolls back 3 m and is stopped by its rope. With a rope half as strong it breaks, and the fact says where. A gun port opens. A rudder follows the course, by orders written in the scenario. Following a live helm belongs to a game's rules |
 
 **Tests of part 1,** each saved, loaded and *counted*:
 - A mess of things and joints comes, goes, changes and is worked (`Work`) for 900 steps, sleepers, fixed and moved bodies among them. Each save goes on the same for 40 steps.

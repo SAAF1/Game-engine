@@ -76,7 +76,7 @@ No silent repairs. Each message names piece and place. **For every check a small
 | Hangs in the air | No way through fastenings to the ground, or to the heaviest group if it is loose |
 | Gap | Pieces 5 to 20 mm apart. If the file says "closed", no line from inside may get out except through a named opening |
 | Stuck in each other | They share over a tenth of the smaller one, unless marked as let in |
-| Already too weak | Past half of its strength untouched. **Reckoned by the engine's own code,** never by a copy in the cooker |
+| Already too weak | Past half of its strength untouched. **Reckoned by the engine's own code,** never by a copy in the cooker: a small command that the cooker calls, as `tools/cooker/load-check` does today |
 | Wrong size or weight | A cart of 40 t. The file may say what to expect |
 | Solid isn't where the picture is | Over 2 cm apart, 10 cm for a hull's side |
 | Costs too much | Above its file's limits on pieces, triangles, bytes, draws |
@@ -85,7 +85,7 @@ Then it makes **one picture sheet:** whole, pulled apart, by material, what hang
 
 ## 4. Kept apart, drawn as fast
 - **The picture stays melted** by surface and region. Untouched, the number of draws doesn't change.
-- **Each corner already carries a random number for its plank,** for its shade. We make it from the piece's number, shuffled so that it can be turned back. **No extra byte, no change to the shader.**
+- **Each corner already carries a random number for its plank,** for its shade. We make it from the piece's number, shuffled so that it can be turned back: (number + ½) ÷ 65,536. Only with a power of two does every number come back. Dividing by the number of pieces got 176 of 3,000 wrong. A model with more pieces is refused. **No extra byte, no change to the shader.**
 - **When a piece breaks,** its region gets a copy without that piece. The largest today is about 0.9 MB.
 - **What nobody can see isn't drawn:** ribs between two skins, undersides of planks (17,000 triangles, left out today). They are drawn only where there is a hole.
 - **The plain shell goes.** Each plank gets a dark strip behind it that reaches under its neighbour. Seams stay shut, and a hole is a hole.
@@ -98,20 +98,20 @@ Then it makes **one picture sheet:** whole, pulled apart, by material, what hang
 All ships of a model share it.
 
 ## 5. Far away
-**Every level keeps the pieces apart.** Two triangles for each of 3,000 pieces are 6,000, and the coarsest level has 36,000 today. Where one far strip stands for several small pieces, it names them. A break is applied to all levels at once, with a flat cut and no splinters far off.
+**Every level keeps the pieces apart.** Two triangles for each of 3,000 pieces are 6,000, and the coarsest level has 36,000 today. Where one far strip stands for several small pieces, it has a number of its own, and a table in the model says which pieces those are. It goes when half of them are gone. A break is applied to all levels at once, with a flat cut and no splinters far off.
 
 ## The steps
 Letters are the parts of Breaking. **Steps 1 to 7 need neither the Mac nor `@saaf1`.** "Agent" is one that didn't build it. It gets the sheet and answers yes or no.
 
 | Step | Done when, by machine | By agent |
 |---|---|---|
-| **1. The list, and a wall** of about 200 stones (b) | Cooked twice, same bytes. Stands still for a minute in the engine | Looks like a laid wall? |
+| **1. The list, and a wall** of about 200 stones (b) | Cooked twice, same bytes. Stands still for a minute in the engine | Joints staggered from row to row? No stone in the air or in another? Same gap all over? |
 | **2. Fastenings and checks** (b, e) | Each broken model is refused for its own reason. Fastenings equal a list written down first. "Too weak" joins when part e has its sum | Do the messages lead to the fault? |
 | **3. The picture** (c, d) | From pieces and melted: same picture, draws and triangles. Every corner gives back its piece. One stone taken out: all levels show the hole, its edge within one pixel when they change, only its region copied | Hole clean at 10, 80 and 300 m? |
-| **4. A cart and a gate,** about 60 and 20 pieces (d) | Wheels and hinges are joints. A board comes off, the wheels stay. Saved half-way, same end | Built as a real one would be? |
+| **4. A cart and a gate,** about 60 and 20 pieces (d) | Wheels and hinges are joints. A board comes off, the wheels stay. Saved half-way, same end | Axles under the beams, wheels outside, hinges on one upright edge, gate swings 100 degrees? |
 | **5. A shed** with door, window and roof (e) | **Only text, no new cooker code.** Untouched it stands. With one corner gone, what lost its hold is on the ground, nothing floats | Falls for a reason one can see? |
 | **6. The mast and ropes,** on land (f) | Beside the old one: outline within a pixel, ropes end at the same points | Same mast? |
-| **7. An open boat,** 100 to 200 pieces, first ribs and bent planks (g) | Refused with a rib missing. Floats within 2 cm of the sum. No light through seams. A crate lies still for ten minutes, a person walks end to end | Looks like a boat? |
+| **7. An open boat,** 100 to 200 pieces, first ribs and bent planks (g) | Refused with a rib missing. Floats within 2 cm of the sum. No light through seams. A crate lies still for ten minutes, a person walks end to end | Pointed bow, planks that run its length and meet at the stem, ribs at even gaps? |
 | **8. The whole ship,** beside the old one: ribs and beams; planks and decks; ends, ports and guns; rig (g, h) | Weight, floating and heel as today. No more draws, at most 5% more triangles close by, a step at most 0.1 ms longer. Picture differences listed place by place | Every difference explained? |
 
 **What truly needs someone**

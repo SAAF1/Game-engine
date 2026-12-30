@@ -69,11 +69,11 @@ The server drifts by up to 20%, so let runs take turns.
 - **Stop:** when the battle's step is under 14 ms on this server (about 8 on the Mac, a guess), or a try gains less than 1 ms.
 
 ### 5. A crowd that wakes
-Before the mast, because a hit wakes people.
+Helps the mast, because a hit wakes people.
 - **Build:** people on different ships walk on different cores. Those of one ship keep their order. Anyone who touches something shared between ships goes last, alone and in order.
 - **Gain:** 65 → about 30 ms with everyone awake, nothing in the calm battle (guess).
 - **Risk:** high. Our copy of `oxijolt` lets only one thread change the physics world. Changing that falls under [ADR-012](../decisions/ADR-012-carry-a-patched-oxijolt.md), and needs unsafe code.
-- **First, only reading:** can Jolt do this safely at all? If not, stop there and report.
+- **First, only reading:** can Jolt do this safely at all? If not, stop there and report. One reason against it is known: all people share one piece of working memory (`temp_allocator` in `vendor/oxijolt/src/world.rs`) that two threads may not use at once. **Building it needs `@saaf1`'s yes,** as it would be a fourth change to `vendor/oxijolt`. The mast doesn't wait for it.
 - **A machine judges:** the fingerprint with everyone awake, balls flying and crates pushed, 20 times over, and a tool that finds threads touching the same memory.
 - **An independent agent judges:** the unsafe code, line by line, before merging.
 - **Stop:** at the first difference in results that nobody can explain.

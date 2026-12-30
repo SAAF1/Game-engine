@@ -60,6 +60,8 @@ A gate, a rudder and a gun port need someone to move them. A text file says how 
 A hit asks for chips and dust with one plain record (W418), and leaves a mark on the list of what changed (W404).
 
 ## Who does what, in what order
+**For the coming round [NEXT-ROUND.md](./NEXT-ROUND.md) counts instead of the table below.**
+
 Two builders at most, and a reviewer who built neither. More would wait for the same files and the same computer.
 
 | Round | First builder | Second builder |

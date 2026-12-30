@@ -108,17 +108,17 @@ Each is its own pull request with a clip and its numbers. Old scenes may not get
 | Part | Done when |
 |---|---|
 | **a. Materials and blows** | First one plank alone, outside the engine: ball and axe give the depths in the first design. Then the same ball on oak, stone, steel and a sack gives four answers, and no code names any of them. A ball goes through a thin plank slower than it came, and sticks in a thick one |
-| **b. Pieces and what holds them** | A body of 20,000 pieces costs the same as before when untouched. A cut puts it together again in groups of 64 with the kept shapes of its pieces, in under 4 ms. The save grows with what broke, not with the size of the ship. The cooker refuses a piece that hangs in the air |
+| **b. Pieces and what holds them** | A body of 20,000 pieces costs the same as before when untouched. A cut puts it together again in groups of 64 with the kept shapes of its pieces, in under 4 ms. The save grows with what broke, not with the size of the ship, also while a second body still waits for its new shape. **Needs first:** `eng-physics` keeps the shape of each part, and a contact says which part was hit and how fast. A stretch gets a number of its own beside the piece, not inside `Name` |
 | **c. Snapping and marks** | One plank, ten blows of an axe: it gets thinner, then snaps where it was struck. Saved after blow five, it ends the same |
-| **d. The wall on land** | A ball knocks out stones, and what hung on them falls. A plank flies off a rolling cart and the wheels stay on |
+| **d. The wall on land** | A ball knocks out stones, and what hung on them falls. Nothing floats, and all lies still after 10 s. A plank flies off a rolling cart and the wheels stay on |
 | **e. Falling by weight**, filmed for `@saaf1` | The twenty cases and the beam that breaks in its middle, in the engine itself. The tower tips. Under 1.5 ms a step |
-| **f. The mast** | It snaps where it was hit, goes over the side, takes its ropes along and breaks what it lands on |
-| **g. Holes in the hull** | A ragged hole that is there from far away too. Daylight falls in, someone walks round it |
-| **h. The sea comes in** | Water runs through the hole by height difference. She fills and leans, or doesn't if the hole is small |
+| **f. The mast** | First on land, then on one ship. It snaps within 15 cm of the hit and goes over the side. No rope is dropped silently. It breaks what it lands on and doesn't halt at the first rail |
+| **g. Holes in the hull** | A ragged hole, seen at 10, 80 and 300 m. Daylight falls in, and the same ship beside her stays dark inside: today all ships of a model share one hull there. Someone sent straight ahead walks through a hole that is big enough, and not through the wall beside it |
+| **h. The sea comes in** | On an open boat first. Water runs through the hole by height difference, within 30% of the textbook sum for a sharp-edged hole. She fills and leans, and with a tiny hole and a pump she doesn't. **Needs first:** a tank whose wall can open while water is in it; today walls are fixed at the start. No water is lost or made. Proven by replaying, as loose water [can't be saved yet](../LATER.md#saving-during-a-big-battle-and-with-water-aboard) |
 
 **d** leaves cracked stones (rule 4) for last, and they may wait: most hits only knock stones loose.
 
-**Before f:** [the battle's simulation gets lighter](./BATTLE-SPEED.md). It takes about 17 ms a picture on the Mac, on a thread of its own. A mast that falls wakes people, and with everyone awake a step takes three times as long. So the check before f is the battle with everyone awake.
+**Before f:** [the battle's simulation gets lighter](./BATTLE-SPEED.md). It takes about 17 ms a picture on the Mac, on a thread of its own. A mast that falls wakes people, and with everyone awake a step takes three times as long. So before f goes on a ship, steps 1 to 4 there are done and the battle with everyone awake is measured. If that is still too slow, f stays on land and on one ship, and the numbers go to `@saaf1`.
 
 ## When to stop
 - **If falls still look too clean on film,** the exact way can take the place of the sweep: same question, same answer, nothing else changes. It costs more building than it seems: it runs over many steps, has to be saved half-way, and close calls hang on small settings.

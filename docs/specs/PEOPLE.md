@@ -52,7 +52,7 @@ I ran a throwaway test of limp bodies with our joints: 1 to 200 men on a floor, 
 - Shoulders, hips and neck need one new joint, a ball with limits. Jolt has it.
 - A pile of 50 took 16 s to lie still. Hence the limit.
 
-**One more to run first:** compare the rough pose with the drawn man in every clip. If a part is over 10 cm off, shots will miss arms: fix it before A2.
+**One more to run first:** compare the rough pose with the drawn man in every clip. If a part is over 10 cm off, shots will miss arms: fix it before A2. That is the first thing A2 does.
 
 ---
 
@@ -60,7 +60,7 @@ I ran a throwaway test of limp bodies with our joints: 1 to 200 men on a floor, 
 
 **How it is judged.** Numbers come before code. Each test must first be seen to fail. Places: a street with stairs and a cart, a siege ladder, a floor rolling 15 degrees. Saving, loading and replaying may differ by 0 bits. A second agent, who didn't build it, writes three new cases. Clips show plain bodies with pushes and grips drawn in.
 
-**A1. Feet.** The breaking plan's round, plus stairs and body sizes.
+**A1. Feet.** The breaking plan's round, plus stairs and body sizes. Pull request 100 is not in `main`: take from it what passes these tests, and write the rest.
 *Right:* in the pose as drawn, a planted foot slides at most 1 cm and sinks or floats at most 1 cm. Knees never bend backwards. Step length grows with speed as in studies (6.5 mm for each step a minute): 0.68 m at 1.2 m/s (w), within 5%. Today it is always 0.63 m.
 *Clip:* five sizes of people cross stairs, a moving cart and the rolling floor.
 
@@ -72,7 +72,7 @@ I ran a throwaway test of limp bodies with our joints: 1 to 200 men on a floor, 
 | 30 to 90 N s | steps |
 | over 90 N s (a 20 kg crate at 4.5 m/s) | falls |
 
-*Right:* 200 mixed pushes match the formula, worked out separately. Leaning and let go, he saves himself with one step up to 22 degrees (w). Real young adults managed about 20 in one small study and [30 in another](https://media.isbweb.org/images/conf/2005/abstracts/0401.pdf). Balls hit people. Today they don't.
+*Right:* 200 mixed pushes match the formula, worked out separately. Leaning and let go, he saves himself with one step up to 22 degrees (w). Real young adults managed about 20 in one small study and [30 in another](https://media.isbweb.org/images/conf/2005/abstracts/0401.pdf). Balls hit people. Today they don't. As long as there is no A3, "falls" is the stiff topple by formula of number 21 above.
 *Clip:* a row of men, each pushed harder than the last.
 
 **A3. Limp.** He takes over the pose and speed he had.

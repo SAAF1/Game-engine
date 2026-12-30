@@ -169,7 +169,7 @@ Walked through on paper, by the author and by the reviewer against today's code.
 
 **Settled in part 4:**
 - `Sim::save` gives one text, and `Sim::resume` goes on from it with the same scenario and models. It holds everything the scenario doesn't say, orders and commands for the coming step included. On the same kind of processor the run ends bit for bit the same. `Resumed::exact` says so.
-- A save can be made between any two steps. Nothing has to wait for a cut, as a step finishes what it starts.
+- A save can be made between any two steps. Nothing has to wait for a cut, as a step finishes what it starts. Breaking lets some wait, and saves the queue.
 - A new field in the simulation doesn't compile until `save.rs` says whether it is saved, worked out anew or refused.
 - A recording keeps orders and *player N now moves this name* beside the commands, and old recordings stay valid. A replay can start at a save, too.
 - Someone who joins gets a player at any time (`Event::Play`), and a player can change people. Whoever is put away keeps their player. When a person has gone, the player gets another.
