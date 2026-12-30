@@ -249,8 +249,8 @@ impl Saved {
         let raw = |id: oxijolt::BodyId| world.jolt.body(id).is_ok().then(|| id.to_raw());
         let ours: BTreeMap<oxijolt::BodyId, BodyId> = world.bodies.iter().map(|(id, body)| (body.jolt, *id)).collect();
         let pair = |pair: &Pair| (pair.bodies.map(oxijolt::BodyId::to_raw), pair.parts);
-        let pairs = |set: &std::collections::HashSet<Pair>| {
-            let there = set.iter().filter(|p| p.bodies.iter().all(|id| raw(*id).is_some()));
+        let pairs = |set: &mut dyn Iterator<Item = &Pair>| {
+            let there = set.filter(|p| p.bodies.iter().all(|id| raw(*id).is_some()));
             let mut list: Vec<_> = there.map(pair).collect();
             list.sort_unstable();
             list
@@ -339,8 +339,8 @@ impl Saved {
             held: world.held(),
             characters: characters.collect::<Result<_, PhysicsError>>()?,
             contacts: world.contacts.list.clone(),
-            touching: pairs(&world.contacts.touching),
-            sleeping: pairs(&world.contacts.sleeping),
+            touching: pairs(&mut world.contacts.touching.iter()),
+            sleeping: pairs(&mut world.contacts.sleeping.iter()),
             renewed: {
                 let there = world.contacts.renewed.iter().filter_map(|[a, b]| Some([raw(*a)?, raw(*b)?]));
                 let mut list: Vec<_> = there.collect();
@@ -482,14 +482,10 @@ impl Saved {
             }
             world.characters.insert(who.id, new);
         }
-        let pairs = |list: Vec<([Raw; 2], [u32; 2])>| {
-            let pair =
-                |(bodies, parts): ([Raw; 2], _)| Ok(Pair { bodies: [find(bodies[0])?, find(bodies[1])?], parts });
-            list.into_iter().map(pair).collect::<Result<_, PhysicsError>>()
-        };
+        let pair = |(bodies, parts): ([Raw; 2], _)| Ok(Pair { bodies: [find(bodies[0])?, find(bodies[1])?], parts });
         world.contacts.list = self.contacts;
-        world.contacts.touching = pairs(self.touching)?;
-        world.contacts.sleeping = pairs(self.sleeping)?;
+        world.contacts.touching = self.touching.into_iter().map(pair).collect::<Result<_, PhysicsError>>()?;
+        world.contacts.sleeping = self.sleeping.into_iter().map(pair).collect::<Result<_, PhysicsError>>()?;
         let renewed = self.renewed.into_iter().map(|[a, b]| Ok([find(a)?, find(b)?]));
         world.contacts.renewed = renewed.collect::<Result<_, PhysicsError>>()?;
 
