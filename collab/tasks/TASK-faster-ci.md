@@ -1,6 +1,6 @@
 # TASK: the same checks in half the time
 
-- **Status:** First split merged with [#141](https://github.com/SAAF1/Game-engine/pull/141). Evened out again on 2026-12-30, waiting for review
+- **Status:** First split merged with [#141](https://github.com/SAAF1/Game-engine/pull/141). Evened out again with [#166](https://github.com/SAAF1/Game-engine/pull/166). The split of `Simulation (fast)` waits for review
 - **Lane:** Coordinator
 - **May change:** `.github/workflows/ci.yml`, `xtask/`
 
@@ -42,3 +42,5 @@ Measured on six full rounds of 2026-12-26:
 - **After a change of `Cargo.lock`** the first round builds Bevy again. On Windows that took 39 minutes instead of 12, and no split helps.
 - **Two systems, two tables:** Windows skips the drawn tests, and spends its time on physics (`wind_sea`: 373 s against 139 s on Linux).
 - **Times, first round:** Linux parts 22 to 27 minutes, Windows 25 and 29, `Every scenario ends as on main` 28, `Simulation (fast)` 23. `pictures` took 40 with an empty cache, and the native shader compiler 8 after it. Later rounds are in [#166](https://github.com/SAAF1/Game-engine/pull/166).
+- **With full caches** a round took 34 minutes.
+- **`Simulation (fast)`** came to its limit of 30 minutes, so the long tests of `eng-physics` and `naval` and the tests of the cooker are a job of their own: 13 jobs for each pull request.

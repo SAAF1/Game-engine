@@ -28,23 +28,33 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+      - run: tools/setup-vm.sh
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask check
+      - run: cargo xtask sim --soak
+
+  # Long tests that `cargo xtask check` skips. "No test was left out" lists them but doesn't count them as run.
+  long:
+    name: Simulation (long tests) and cooker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: tools/setup-vm.sh
       - uses: Swatinem/rust-cache@v2
-      - run: cargo xtask check
       - run: cargo test --locked -p eng-physics -- --ignored
       # Every gate scene with crates 20 times, each a micrometre different: none may pass by luck.
       - run: cargo test --locked -p naval --test gates -- --ignored
-      - run: cargo xtask sim --soak
       - run: npm ci --prefix tools/cooker
       - run: npm test --prefix tools/cooker
 
   # Everything below starts together with the fast check, to save time. Merging needs every job.
   #
   # Drawing water without a graphics card is slow, so five machines share the tests. The first also does the rest.
-  # A pull request has 12 jobs in all. GitHub runs about 20 at once for us.
+  # A pull request has 13 jobs in all. GitHub runs about 20 at once for us.
   linux:
     name: Everything (ubuntu-24.04, part ${{ matrix.part }} of 5)
     runs-on: ubuntu-24.04
