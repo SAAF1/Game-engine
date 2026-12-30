@@ -2,6 +2,7 @@
 
 use crate::units::*;
 use crate::*;
+use std::collections::HashMap;
 
 /// Compounds in compounds in compounds. More couldn't be read back from a file.
 const DEEPEST: usize = 8;
@@ -26,7 +27,16 @@ pub fn build(desc: &BodyDesc) -> Result<oxijolt::Shape, PhysicsError> {
     oxijolt::Shape::new_offset_center_of_mass(&shape, vec_in(offset)).map_err(invalid)
 }
 
-fn convert(shape: &Shape, kind: BodyKind) -> Result<oxijolt::Shape, PhysicsError> {
+/// Where a body's centre of mass will be, in its own space: what [`BodyDesc::center_of_mass`] says, or in the middle of its
+/// shape.
+pub fn center_of_mass(desc: &BodyDesc) -> Result<DVec3, PhysicsError> {
+    match desc.center_of_mass {
+        Some(center) => Ok(center),
+        None => Ok(vec_out(build(desc)?.center_of_mass())),
+    }
+}
+
+pub fn convert(shape: &Shape, kind: BodyKind) -> Result<oxijolt::Shape, PhysicsError> {
     match shape {
         Shape::Box { half } => oxijolt::Shape::new_box((*half).into()).map_err(invalid),
         Shape::Sphere { radius } => oxijolt::Shape::new_sphere(*radius).map_err(invalid),
@@ -106,18 +116,54 @@ pub fn bounds(shape: &Shape) -> (DVec3, DVec3) {
         Shape::Hull { points } => return around(points),
         Shape::Mesh { vertices, .. } => return around(vertices),
         Shape::Compound { parts } => {
-            let corners = parts.iter().map(|(pose, part)| {
-                let (low, high) = bounds(part);
-                let (middle, half) = (pose.point_to_world((low + high) / 2.0), (high - low) / 2.0);
-                let turned = DMat3::from_quat(pose.rotation);
-                let half = turned.x_axis.abs() * half.x + turned.y_axis.abs() * half.y + turned.z_axis.abs() * half.z;
-                (middle - half, middle + half)
-            });
+            let corners = parts.iter().map(|(pose, part)| placed(pose, bounds(part)));
             return corners.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))).unwrap_or_default();
         }
         Shape::Ground(_) | Shape::FromModel => DVec3::splat(size(shape).1),
     };
     (-half, half)
+}
+
+/// The corners of a box in the world around one that is given in the space of a body.
+pub fn placed(pose: &Pose, (low, high): (DVec3, DVec3)) -> (DVec3, DVec3) {
+    let turned = DMat3::from_quat(pose.rotation);
+    let (middle, half) = (pose.point_to_world((low + high) / 2.0), (high - low) / 2.0);
+    let half = turned.x_axis.abs() * half.x + turned.y_axis.abs() * half.y + turned.z_axis.abs() * half.z;
+    (middle - half, middle + half)
+}
+
+/// Boxes around every part that only one of two shapes has, in their own space.
+pub fn changed(old: &Shape, new: &Shape) -> Vec<(DVec3, DVec3)> {
+    let (Shape::Compound { parts: old }, Shape::Compound { parts: new }) = (old, new) else {
+        return if old == new { Vec::new() } else { vec![bounds(old), bounds(new)] };
+    };
+    let place = |pose: &Pose| (pose.position.to_array().map(f64::to_bits), pose.rotation.to_array().map(f64::to_bits));
+    let mut left: HashMap<_, Vec<&Shape>> = HashMap::new();
+    for (pose, part) in old {
+        left.entry(place(pose)).or_default().push(part);
+    }
+    let around = |pose: &Pose, part| placed(pose, bounds(part));
+    let mut changed = Vec::new();
+    for (pose, part) in new {
+        let stays = left.get_mut(&place(pose)).and_then(|parts| {
+            let i = parts.iter().position(|old| *old == part)?;
+            Some(parts.swap_remove(i))
+        });
+        if stays.is_none() {
+            changed.push(around(pose, part));
+        }
+    }
+    // Again through the list, as a map has no order.
+    for (pose, part) in old {
+        let gone = left.get_mut(&place(pose)).and_then(|parts| {
+            let i = parts.iter().position(|old| *old == part)?;
+            Some(parts.swap_remove(i))
+        });
+        if gone.is_some() {
+            changed.push(around(pose, part));
+        }
+    }
+    changed
 }
 
 /// A checksum of the shape, for static meshes and height maps. They can be too big to be in every save, and the game

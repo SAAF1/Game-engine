@@ -158,7 +158,7 @@ fn solid_shape(height: f64, radius: f64) -> Result<oxijolt::Shape, PhysicsError>
 }
 
 /// What finds walls and floors. Jolt keeps the padding free around it.
-fn capsule(height: f64, radius: f64) -> Result<oxijolt::Shape, PhysicsError> {
+pub fn capsule(height: f64, radius: f64) -> Result<oxijolt::Shape, PhysicsError> {
     let (height, radius) = ((height - 2.0 * PADDING) as f32, (radius - PADDING) as f32);
     oxijolt::Shape::new_capsule(height / 2.0 - radius, radius).map_err(invalid)
 }

@@ -77,6 +77,18 @@ impl Meeting {
         Self::new(low, high, false, person.mass)
     }
 
+    /// The same thing somewhere else, where it hasn't been looked at yet.
+    pub fn restart(&mut self) {
+        (self.wet, self.clear, self.asked, self.flooded) = (false, 0.0, 0.0, false);
+    }
+
+    /// It has another body from now on, in the same place.
+    pub fn reshape(&mut self, body: &BodyDesc) {
+        if let Some(new) = Self::of(body) {
+            *self = Self { wet: self.wet, flooded: self.flooded, ..new };
+        }
+    }
+
     fn new(low: DVec3, high: DVec3, round: bool, mass: f64) -> Self {
         Self { low, high, round, mass, wet: false, clear: 0.0, asked: 0.0, flooded: false }
     }

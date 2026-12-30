@@ -2,7 +2,7 @@
 //! known only to the systems that do it, each in a [`Listed`] of its own.
 
 use crate::*;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// What a thing is called for good: the only thing about it that other systems, recordings and saves may keep, for its
 /// place in a list and its number in physics change. The first 2 of its 64 bits say which kind it is: 0 is made in a
@@ -50,6 +50,8 @@ pub(crate) type Part = u32;
 pub enum State {
     /// It has a body in physics.
     Solid,
+    /// It has none, but keeps its place, its name and all that others remember about it. It costs nothing but memory.
+    Away,
     /// It was taken away, and nothing brings it back.
     Gone,
 }
@@ -63,9 +65,11 @@ pub struct Entry {
     pub state: State,
     /// The step in which it got into this state.
     pub since: u64,
-    /// Where it was then. Where a solid thing is now is in the [`Frame`].
+    /// Where it was then. Where a solid thing is now is in the [`Frame`]. While something holds it, it is as seen from there.
     pub place: Pose,
-    /// What holds it.
+    /// How it moved then, if nothing holds it. `linear` is that of `place`, not of its centre of mass.
+    pub motion: Motion,
+    /// What holds it while it is away.
     pub holder: Option<Name>,
     /// What it came from.
     pub source: Option<Name>,
@@ -81,6 +85,8 @@ pub struct Register {
     by_text: HashMap<String, Sequence>,
     /// Whose body that is, for what physics reports.
     by_body: HashMap<BodyId, (Sequence, Part)>,
+    /// What each thing holds, for those that hold any.
+    holding: BTreeMap<Sequence, BTreeSet<Sequence>>,
     next: Sequence,
     /// How many were born.
     born: u64,
@@ -121,7 +127,8 @@ impl Register {
             self.by_text.insert(text.to_owned(), sequence);
         }
         let text = text.to_owned();
-        let entry = Entry { name, text, state: State::Solid, since: step, place, holder: None, source: None };
+        let (state, motion) = (State::Solid, Motion::default());
+        let entry = Entry { name, text, state, since: step, place, motion, holder: None, source: None };
         self.entries.add(sequence, entry);
         Ok(sequence)
     }
@@ -140,14 +147,18 @@ impl Register {
         self.by_body.get(&body).map(|(sequence, _)| *sequence)
     }
 
-    /// The way in for a text from outside. `None` if nothing is called that, or no longer.
+    /// The way in for a text from outside. `None` if nothing is called that, no longer, or while it is away.
     pub(crate) fn find(&self, text: &str) -> Option<Sequence> {
-        self.by_text.get(text).copied().filter(|sequence| !self.is_gone(*sequence))
+        self.by_text.get(text).copied().filter(|sequence| self.is_solid(*sequence))
     }
 
-    /// The same for a name, which never means anything else.
-    pub(crate) fn find_name(&self, name: Name) -> Option<Sequence> {
-        self.by_name.get(&name).copied().filter(|sequence| !self.is_gone(*sequence))
+    /// The same for orders that can also be about what is away.
+    pub(crate) fn listed(&self, whom: &Whom) -> Option<Sequence> {
+        let found = match whom {
+            Whom::Called(text) => self.by_text.get(text),
+            Whom::Named(name) => self.by_name.get(name),
+        };
+        found.copied().filter(|sequence| !self.is_gone(*sequence))
     }
 
     /// Something that a system has in its list.
@@ -159,10 +170,73 @@ impl Register {
         self.entries.get(sequence).is_none_or(|entry| entry.state == State::Gone)
     }
 
-    /// Takes it away. Its body has to be gone from physics. Of a made thing the record keeps the name. A born one can't be
-    /// found any more, and [`Self::close_up`] takes its entry out.
+    pub(crate) fn is_solid(&self, sequence: Sequence) -> bool {
+        self.entries.get(sequence).is_some_and(|entry| entry.state == State::Solid)
+    }
+
+    pub(crate) fn came_from(&mut self, sequence: Sequence, source: Name) {
+        if let Some(entry) = self.entries.get_mut(sequence) {
+            entry.source = Some(source);
+        }
+    }
+
+    /// Puts it away, or what is away somewhere else. Its body has to be gone from physics, and `holder` must not be held
+    /// by it, see [`Self::holders`]. The place is as seen from the holder.
+    pub(crate) fn put_away(
+        &mut self,
+        sequence: Sequence,
+        body: Option<BodyId>,
+        (place, motion): (Pose, Motion),
+        holder: Option<Sequence>,
+        step: u64,
+    ) {
+        body.and_then(|body| self.by_body.remove(&body));
+        self.let_go(sequence);
+        if let Some(holder) = holder {
+            self.holding.entry(holder).or_default().insert(sequence);
+        }
+        let holder = holder.map(|holder| self.at(holder).name);
+        let Some(entry) = self.entries.get_mut(sequence) else { return };
+        if entry.state != State::Away {
+            (entry.state, entry.since) = (State::Away, step);
+        }
+        (entry.place, entry.motion, entry.holder) = (place, motion, holder);
+    }
+
+    /// It has a body again. That of an object has to be told with [`Self::body`].
+    pub(crate) fn bring_back(&mut self, sequence: Sequence, place: Pose, step: u64) {
+        self.let_go(sequence);
+        let Some(entry) = self.entries.get_mut(sequence) else { return };
+        (entry.state, entry.since, entry.place, entry.motion) = (State::Solid, step, place, Motion::default());
+    }
+
+    fn let_go(&mut self, sequence: Sequence) {
+        let holder = self.entries.get_mut(sequence).and_then(|entry| entry.holder.take());
+        let Some(holder) = holder.and_then(|holder| self.by_name.get(&holder)) else { return };
+        if let Some(held) = self.holding.get_mut(holder) {
+            held.remove(&sequence);
+            if held.is_empty() {
+                self.holding.remove(holder);
+            }
+        }
+    }
+
+    /// It, what holds it, what holds that, and so on. It ends, for nothing ever holds its own holder.
+    pub(crate) fn holders(&self, sequence: Sequence) -> Vec<Sequence> {
+        let above = |of: &Sequence| self.by_name.get(&self.entries.get(*of)?.holder?).copied();
+        std::iter::successors(Some(sequence), above).collect()
+    }
+
+    /// What it holds, in sequence.
+    pub(crate) fn held(&self, sequence: Sequence) -> Vec<Sequence> {
+        self.holding.get(&sequence).into_iter().flatten().copied().collect()
+    }
+
+    /// Takes it away for good, once it holds nothing. Its body has to be gone from physics. Of a made thing the record
+    /// keeps the name. A born one can't be found any more, and [`Self::close_up`] takes its entry out.
     pub(crate) fn remove(&mut self, sequence: Sequence, body: Option<BodyId>, place: Pose, step: u64) {
         body.and_then(|body| self.by_body.remove(&body));
+        self.let_go(sequence);
         let Some(entry) = self.entries.get_mut(sequence) else { return };
         (entry.state, entry.since, entry.place) = (State::Gone, step, place);
         if entry.name.is_born() {
@@ -174,11 +248,11 @@ impl Register {
         }
     }
 
-    /// Once a step, for all that were removed since, in sequence. Born ones leave nothing. Returns which those were.
-    pub(crate) fn close_up(&mut self, gone: &[Sequence]) -> Vec<Sequence> {
-        let born: Vec<_> = gone.iter().copied().filter(|gone| self.at(*gone).name.is_born()).collect();
+    /// Once a step, for all that were removed since, in sequence. Born ones leave nothing.
+    pub(crate) fn close_up(&mut self, gone: &[Sequence]) {
+        let born = |gone: &Sequence| self.at(*gone).name.is_born() && self.is_gone(*gone);
+        let born: Vec<_> = gone.iter().copied().filter(born).collect();
         self.entries.remove_many(&born);
-        born
     }
 }
 
@@ -187,11 +261,13 @@ impl Register {
 pub(crate) struct Listed<T> {
     sequence: Vec<Sequence>,
     values: Vec<T>,
+    /// Of what is away. No loop sees it.
+    away: BTreeMap<Sequence, T>,
 }
 
 impl<T> Default for Listed<T> {
     fn default() -> Self {
-        Self { sequence: Vec::new(), values: Vec::new() }
+        Self { sequence: Vec::new(), values: Vec::new(), away: BTreeMap::new() }
     }
 }
 
@@ -206,10 +282,49 @@ impl<T> Listed<T> {
 
     /// Closes the list up once for all of these, which have to be in sequence. Returns the places that they had.
     pub fn remove_many(&mut self, gone: &[Sequence]) -> Vec<usize> {
+        if !self.away.is_empty() {
+            gone.iter().for_each(|gone| drop(self.away.remove(gone)));
+        }
+        self.take_out(gone).0
+    }
+
+    fn take_out(&mut self, gone: &[Sequence]) -> (Vec<usize>, Vec<(Sequence, T)>) {
         let mut last = 0;
         let places: Vec<_> = gone.iter().filter_map(|gone| self.place(&mut last, *gone)).collect();
-        close_up(&mut self.sequence, &places);
-        close_up(&mut self.values, &places);
+        let sequence = close_up(&mut self.sequence, &places);
+        let values = close_up(&mut self.values, &places);
+        (places, sequence.into_iter().zip(values).collect())
+    }
+
+    /// The same, but keeps what it knows of them for [`Self::bring_back`].
+    pub fn put_away(&mut self, away: &[Sequence]) {
+        let (_, taken) = self.take_out(away);
+        self.away.extend(taken);
+    }
+
+    /// Both at once, for what has gone and for what is away.
+    pub fn leave(&mut self, gone: &[Sequence], away: &[Sequence]) {
+        self.remove_many(gone);
+        self.put_away(away);
+    }
+
+    /// Of these, which have to be in sequence, those that it has put away get their old places again.
+    pub fn bring_back(&mut self, back: &[Sequence]) {
+        let back = back.iter().filter_map(|back| Some((*back, self.away.remove(back)?))).collect();
+        self.put_back(back);
+    }
+
+    /// Adds these, which have to be in sequence, wherever they belong. Returns the places that they get, for
+    /// [`open_up`].
+    pub fn put_back(&mut self, back: Vec<(Sequence, T)>) -> Vec<usize> {
+        // Each of them moves up by one for each that comes before it.
+        let before = |sequence: &Sequence| self.sequence.partition_point(|other| other < sequence);
+        let places: Vec<_> = back.iter().enumerate().map(|(n, (sequence, _))| before(sequence) + n).collect();
+        let (sequence, values) = back.into_iter().unzip();
+        open_up(&mut self.sequence, &places, sequence);
+        open_up(&mut self.values, &places, values);
+        let rises = self.sequence.is_sorted_by(|a, b| a < b);
+        assert!(rises, "something came back that is there");
         places
     }
 
@@ -278,16 +393,28 @@ impl<T> Listed<T> {
     }
 }
 
-/// Takes out what has these places, which have to rise.
-pub(crate) fn close_up<T>(values: &mut Vec<T>, places: &[usize]) {
+/// Takes out what has these places, which have to rise, and returns it.
+pub(crate) fn close_up<T>(values: &mut Vec<T>, places: &[usize]) -> Vec<T> {
     if places.is_empty() {
-        return;
+        return Vec::new();
     }
     let (mut place, mut gone) = (0, places.iter().peekable());
-    values.retain(|_| {
+    let goes = |_: &mut T| {
         place += 1;
-        gone.next_if_eq(&&(place - 1)).is_none()
-    });
+        gone.next_if_eq(&&(place - 1)).is_some()
+    };
+    values.extract_if(.., goes).collect()
+}
+
+/// Puts these in, so that each then has its place. The places have to rise.
+pub(crate) fn open_up<T>(values: &mut Vec<T>, places: &[usize], new: Vec<T>) {
+    let Some(first) = places.first() else { return };
+    let mut after = values.split_off(*first).into_iter();
+    for (place, new) in places.iter().zip(new) {
+        values.extend(after.by_ref().take(place - values.len()));
+        values.push(new);
+    }
+    values.extend(after);
 }
 
 #[cfg(test)]
@@ -362,6 +489,51 @@ mod tests {
                 assert_eq!(list.follow(&mut last, n).copied(), there.contains(&n).then_some(n), "{n} by {step}");
             }
         }
+    }
+
+    #[test]
+    fn what_comes_back_gets_its_old_place() {
+        let mut list = Listed::default();
+        (0..10).for_each(|n| list.add(n, n));
+        list.put_away(&[0, 4, 5, 9, 20]);
+        assert_eq!(list.values(), [1, 2, 3, 6, 7, 8]);
+        // One goes for good while it is away, and others come and go meanwhile.
+        assert_eq!(list.remove_many(&[2, 5]), [1]);
+        list.add(12, 12);
+        assert_eq!(list.put_back(vec![(10, 10), (13, 13)]), [5, 7]);
+        list.bring_back(&[0, 4, 5, 9]);
+        assert_eq!(list.values(), [0, 1, 3, 4, 6, 7, 8, 9, 10, 12, 13]);
+        assert!(list.iter().all(|(sequence, n)| sequence == *n) && list.away.is_empty());
+        let mut beside = vec![1, 3];
+        open_up(&mut beside, &[0, 2, 4], vec![0, 2, 4]);
+        assert_eq!(beside, [0, 1, 2, 3, 4]);
+    }
+
+    #[test]
+    #[should_panic(expected = "is there")]
+    fn nothing_comes_back_twice() {
+        let mut list = Listed::default();
+        list.add(4, ());
+        list.put_back(vec![(4, ())]);
+    }
+
+    #[test]
+    fn what_holds_something_is_known_from_both_sides() {
+        let mut register = Register::default();
+        let [man, chest, cup] = ["man", "chest", "cup"].map(|text| register.add(text, Pose::IDENTITY, 0).unwrap());
+        let still = (Pose::IDENTITY, Motion::default());
+        register.put_away(chest, None, still, Some(man), 1);
+        register.put_away(cup, None, still, Some(chest), 1);
+        assert_eq!((register.holders(cup), register.held(chest)), (vec![cup, chest, man], vec![cup]));
+        assert!(register.find("cup").is_none() && register.listed(&"cup".into()) == Some(cup));
+        // From the chest into the hand, and then onto the table.
+        register.put_away(cup, None, still, Some(man), 2);
+        assert_eq!((register.held(man), register.held(chest)), (vec![chest, cup], vec![]));
+        assert_eq!(register.at(cup).since, 1);
+        register.bring_back(cup, Pose::IDENTITY, 3);
+        assert_eq!((register.held(man), register.find("cup"), register.at(cup).holder), (vec![chest], Some(cup), None));
+        register.remove(chest, None, Pose::IDENTITY, 4);
+        assert!(register.holding.is_empty() && register.listed(&"chest".into()).is_none());
     }
 
     #[test]

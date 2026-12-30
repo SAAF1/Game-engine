@@ -10,6 +10,7 @@ mod ground;
 mod ladder;
 mod layers;
 mod rest;
+mod room;
 mod save;
 mod shape;
 mod stride;
@@ -18,6 +19,7 @@ mod world;
 
 pub use ground::HeightGround;
 pub use save::Loaded;
+pub use shape::center_of_mass;
 pub use stride::{STEP_LENGTH, Stride, StrideCounter};
 pub use world::World;
 
@@ -31,7 +33,7 @@ pub struct CharacterId(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct LadderId(pub u64);
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Shape {
     Box {
         half: Vec3,
@@ -91,6 +93,14 @@ pub struct BodyDesc {
     pub restitution: f32,
     /// Sweep the body so it can't tunnel. Use for projectiles.
     pub continuous: bool,
+}
+
+/// What a body is made of from now on. Like in [`BodyDesc`].
+#[derive(Clone, Debug)]
+pub struct NewShape {
+    pub shape: Shape,
+    pub mass: f64,
+    pub center_of_mass: Option<DVec3>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -193,8 +203,8 @@ pub enum PhysicsError {
     NotFound,
     #[error("{0}")]
     Invalid(String),
-    /// Physics takes only so many bodies. There may be room again once others have gone.
-    #[error("there is no room for another body")]
+    /// Something is in the way, or physics has as many bodies as it takes. There may be room later.
+    #[error("there is no room for it")]
     NoRoom,
     /// A save doesn't hold the mesh or height map of this body, and nobody handed it over.
     #[error("can't load this save: it needs the ground of body {}", .0.0)]
@@ -209,6 +219,15 @@ pub trait PhysicsApi {
     fn add_bodies(&mut self, descs: &[BodyDesc]) -> Vec<Result<BodyId, PhysicsError>> {
         descs.iter().map(|desc| self.add_body(desc)).collect()
     }
+    /// Like [`add_bodies`](Self::add_bodies), but whatever would stick in something solid, in a person or in one of those
+    /// before it is refused with [`PhysicsError::NoRoom`]. The ground of a map is never refused.
+    fn add_where_free(&mut self, descs: &[BodyDesc]) -> Vec<Result<BodyId, PhysicsError>> {
+        self.add_bodies(descs)
+    }
+    /// Gives a body another shape in place, so whatever hangs on it, stands on it or lies on it stays. Only what is
+    /// near a part that came or went wakes. `pieces` came off it and are bodies already: what lay on this body doesn't
+    /// land on them. If it is refused, nothing has changed.
+    fn change_body(&mut self, id: BodyId, new: &NewShape, pieces: &[BodyId]) -> Result<(), PhysicsError>;
     /// How many more bodies there is room for. A character takes one too.
     fn room(&self) -> usize {
         usize::MAX
@@ -234,7 +253,12 @@ pub trait PhysicsApi {
     /// Goes away with its body.
     fn add_ladder(&mut self, body: BodyId, desc: &LadderDesc) -> Result<LadderId, PhysicsError>;
     fn remove_ladder(&mut self, id: LadderId) -> Result<(), PhysicsError>;
+    /// Makes it part of another body, in the same place in the world. Whoever is on it stays on it.
+    fn move_ladder(&mut self, id: LadderId, to: BodyId) -> Result<(), PhysicsError>;
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError>;
+    /// Refuses them with [`PhysicsError::NoRoom`] if they would stick in something solid or in somebody else.
+    /// They start with this velocity, m/s.
+    fn add_character_where_free(&mut self, desc: &CharacterDesc, velocity: DVec3) -> Result<CharacterId, PhysicsError>;
     fn remove_character(&mut self, id: CharacterId) -> Result<(), PhysicsError>;
     fn set_character_input(&mut self, id: CharacterId, input: CharacterInput) -> Result<(), PhysicsError>;
     /// Someone who rests finds out again what is around them. Call it for causes that physics doesn't know, such as water.

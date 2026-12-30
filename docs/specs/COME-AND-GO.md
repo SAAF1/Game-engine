@@ -62,7 +62,7 @@ Both reviewers looked at the same three and came to the same choice.
 - *The lasting record.* In this step only the names of made things that are gone. Damage joins it with breaking, places with large land. Gemini's ideas describe this record about eight times under other names. It is built once.
 - **Land that loads again skips every name that is listed or gone.** So a cart that is rolling into the next valley isn't there twice.
 
-**10. Saving.** One file with named parts: the register with its sequence, the record, orders not yet carried out, physics, and one part from each system. A system that can't save can't be added. Physics is rebuilt in its own old order, never by our names. A save waits for the first step in which no body changed shape, as only then it is exact. Part 3 tries whether `exact.rs` can skip the changed bodies instead, so nothing waits.
+**10. Saving.** One file with named parts: the register with its sequence, the record, orders not yet carried out, physics, and one part from each system. A system that can't save can't be added. Physics is rebuilt in its own old order, never by our names. A save waits for the first step in which no body changed shape, as only then it is exact. *Tried in part 3: physics can also be saved exactly in the step of a change, so nothing has to wait.*
 
 **11. Models are announced before they are needed.** Shape and water data must be ready before a thing is added, and the order to add says so if they aren't. The simulation runs in a thread of its own, up to six steps ahead (`ahead.rs`), so if only the picture is late it shows a stand-in and holds nothing up.
 
@@ -148,9 +148,23 @@ Walked through on paper, by the author and by the reviewer against today's code.
 - *Part 3:* `Listed::add` only appends at the end. What comes back needs its old sequence, so its old place in every list.
 - *Part 4:* "player N now moves this name" has to be a recorded order. Today `set_players` works only before the first step, so somebody who joins gets no player, and a seat whose person has gone is dead.
 - *Part 4, what a save must hold:* what is about to leave the lists (`traffic.leaving`), with the rows of balls that sank or were taken away in that step; the register's next numbers and what was born; the news of the last steps; who fell out of the world (`lost`) and its depth (`lowest`); whether a thing is new to the water (`Falling.new`); the models announced while it ran.
+- *Part 4, from part 3:* what is away, with its holder, place and motion; who holds what; the new body of whatever was changed (`about` in `sim.rs`), since no scenario has it; its ladders.
 - *Pictures, later:* identical things without a model each get their own mesh and material. A model's file is loaded again if it comes back after the last thing with it has gone.
 
-That includes which way each person looks, players, steering, swings, balls and splashes, none of which is saved today. Only loose water comes after, as work of its own.
+**Settled in part 3,** also for question 2 below:
+
+| When a thing's body changes | |
+|---|---|
+| Worked out again | its mass, middle and floating (as before with the new mass, unless the order says how), the box that meets the water, and how deep the world goes |
+| Stays as it is | its name, its motion, how sails and the like push it, where it is dry inside, its loose water with its walls, and what it holds. Ship damage has to say more about these |
+| Named in the order | each ladder that is lost or goes along with a piece. Whoever is on one that goes along goes too |
+
+- Pieces are things of their own. Their names come in the answer, and nothing asks whether there is room for them.
+- A swing ends when its thing is put away. A ball can't be put away and holds nothing.
+- **A limit:** a body that began as a single shape and later gets parts keeps joining its contacts into one, as the physics library decides that once. Whatever is meant to break should have parts from the start.
+- A changed thing without a model is drawn anew, and its marks stay where they were, also where that part is gone. One with a model keeps its picture: cutting that belongs to breaking.
+
+What a save holds includes which way each person looks, players, steering, swings, balls and splashes, none of which is saved today. Only loose water comes after, as work of its own.
 
 At sea, **with no new code in `crates/`:** a boat goes into the water, a barrel goes overboard and floats. Each part is reviewed by an agent that didn't build it. One agent alone works in `eng-sim`.
 

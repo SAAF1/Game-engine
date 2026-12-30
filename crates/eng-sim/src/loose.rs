@@ -316,6 +316,13 @@ impl Holder {
         Ok(Self { patches, spots, steps: 0, tank, before, way, leapt, bottom, pump, sucks, pumped, came, rises })
     }
 
+    /// It is somewhere else now, so nothing it knew of its motion or of the sea outside is right any more. Its water stays.
+    pub fn restart(&mut self) {
+        (self.before, self.way) = (None, None);
+        self.spots.fill_with(Spot::default);
+        self.patches.iter_mut().for_each(|patch| (patch.climb.height, patch.climb.speed) = (0.0, 0.0));
+    }
+
     /// Moves the water on by a step in which the object came to where it is now. No wave reaches above `highest`.
     pub fn step(&mut self, body: &BodyState, sea: Option<&dyn WaterSurface>, highest: f64, time: f64) {
         let BodyState { pose, motion, center_of_mass, .. } = body;

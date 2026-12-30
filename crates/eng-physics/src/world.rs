@@ -59,7 +59,7 @@ struct Known {
 
 pub struct Body {
     pub jolt: oxijolt::BodyId,
-    /// As it was added. Only its pose and motion have changed since. Without the shape if that is big ground.
+    /// As it was added or last changed. Only its pose and motion are others by now. Without the shape if that is big ground.
     pub desc: BodyDesc,
     /// The checksum of big ground.
     pub ground: Option<u64>,
@@ -67,18 +67,28 @@ pub struct Body {
     pub size: (bool, f64),
     /// The corners of a box around it, in its own space.
     pub bounds: (DVec3, DVec3),
+    /// Whether Jolt may merge its contacts with neighbouring parts. It can't be changed later.
+    pub merges: bool,
+    /// Whether it would for a new body of this shape.
+    pub usual: bool,
     swept: bool,
 }
 
 impl Body {
-    pub fn new(jolt: oxijolt::BodyId, desc: &BodyDesc) -> Self {
+    pub fn new(jolt: oxijolt::BodyId, desc: &BodyDesc, merges: bool) -> Self {
         let ground = shape::ground_checksum(desc);
         let shape = if ground.is_some() { Shape::FromModel } else { desc.shape.clone() };
         let (size, bounds) = (shape::size(&desc.shape), shape::bounds(&desc.shape));
         // Not `desc.clone()`, which would copy a whole map.
         let desc = BodyDesc { shape, ..*desc };
-        Self { jolt, swept: is_swept(&desc), desc, ground, size, bounds }
+        Self { jolt, swept: is_swept(&desc), desc, ground, size, bounds, merges, usual: merges }
     }
+}
+
+/// Merged, things rock for ever where parts meet at an angle. The ground of a map does without the cure, also with other
+/// parts beside it: it would cost several times as much there.
+pub(crate) fn merges(shape: &Shape, merge_contacts: bool) -> bool {
+    merge_contacts || !matches!(shape, Shape::Compound { .. }) || shape.has_ground()
 }
 
 fn is_swept(desc: &BodyDesc) -> bool {
@@ -145,17 +155,13 @@ impl World {
         jolt: &mut PhysicsWorld,
         id: BodyId,
         desc: &BodyDesc,
-        merge_contacts: bool,
+        merges: bool,
     ) -> Result<oxijolt::BodyId, PhysicsError> {
-        let (shape, settings) = Self::settings(id, desc, merge_contacts)?;
+        let (shape, settings) = Self::settings(id, desc, merges)?;
         jolt.create_body(&shape, &settings).map_err(refused)
     }
 
-    fn settings(
-        id: BodyId,
-        desc: &BodyDesc,
-        merge_contacts: bool,
-    ) -> Result<(oxijolt::Shape, BodySettings), PhysicsError> {
+    fn settings(id: BodyId, desc: &BodyDesc, merges: bool) -> Result<(oxijolt::Shape, BodySettings), PhysicsError> {
         let shape = shape::build(desc)?;
         let mut settings = match desc.kind {
             BodyKind::Static => BodySettings::new_static(),
@@ -178,11 +184,7 @@ impl World {
             .sensor(desc.layer == Layer::Sensor)
             .friction(desc.friction)
             .restitution(desc.restitution)
-            // Merged, things rock for ever where parts meet at an angle. The ground of a map does without the cure,
-            // also with other parts beside it: it would cost several times as much there.
-            .manifold_reduction(
-                merge_contacts || !matches!(desc.shape, Shape::Compound { .. }) || desc.shape.has_ground(),
-            )
+            .manifold_reduction(merges)
             .linear_damping(0.0)
             .angular_damping(if desc.layer == Layer::Hull { 0.0 } else { LOOSE_SPIN_DAMPING })
             .user_data(id.0);
@@ -317,14 +319,19 @@ impl World {
 
     /// Where people have to look again for a body in this place, if they notice it at all.
     fn noticed(body: &Body, pose: &Pose) -> Option<(DVec3, DVec3)> {
-        if !matches!(body.desc.layer, Layer::World | Layer::Hull | Layer::Prop) {
-            return None;
+        layers::SOLID.contains(&body.desc.layer).then(|| shape::placed(pose, body.bounds))
+    }
+
+    /// Whoever rests on this body near one of these places finds out what they stand on now.
+    fn wake_those_near(&mut self, id: BodyId, places: &[(DVec3, DVec3)]) -> Result<(), PhysicsError> {
+        for who in self.characters.values_mut() {
+            let Some(rest) = who.rest.as_ref().filter(|rest| rest.ground == id) else { continue };
+            let (low, high) = rest::surroundings(rest.position, who.height);
+            if places.iter().any(|(from, to)| from.cmple(high).all() && to.cmpge(low).all()) {
+                who.wake(&mut self.jolt)?;
+            }
         }
-        let (low, high) = body.bounds;
-        let turned = DMat3::from_quat(pose.rotation);
-        let (middle, half) = (pose.point_to_world((low + high) / 2.0), (high - low) / 2.0);
-        let half = turned.x_axis.abs() * half.x + turned.y_axis.abs() * half.y + turned.z_axis.abs() * half.z;
-        Some((middle - half, middle + half))
+        Ok(())
     }
 
     fn wake_those_on(&mut self, going: &BTreeSet<BodyId>) -> Result<(), PhysicsError> {
@@ -334,6 +341,29 @@ impl World {
             }
         }
         Ok(())
+    }
+}
+
+impl World {
+    /// Jolt sorts them into its trees together, which makes the next step several times as fast.
+    pub(crate) fn add_all(&mut self, descs: &[&BodyDesc]) -> Vec<Result<BodyId, PhysicsError>> {
+        let (mut new, mut places) = (Vec::new(), Vec::new());
+        let mut create = |desc: &BodyDesc| {
+            let id = BodyId(self.next_id());
+            let merges = merges(&desc.shape, self.merge_contacts);
+            let (shape, settings) = Self::settings(id, desc, merges)?;
+            let jolt = self.jolt.create_body_detached(&shape, &settings).map_err(refused)?;
+            self.places.taken(jolt);
+            let body = Body::new(jolt, desc, merges);
+            places.extend(Self::noticed(&body, &desc.pose));
+            self.list(id, body);
+            new.push(jolt);
+            Ok(id)
+        };
+        let ids = descs.iter().map(|desc| create(desc)).collect();
+        self.jolt.add_bodies(&new, Activation::Activate).expect("they were made just now and are in no world yet");
+        self.look_again(places);
+        ids
     }
 }
 
@@ -351,32 +381,59 @@ impl Default for World {
 impl PhysicsApi for World {
     fn add_body(&mut self, desc: &BodyDesc) -> Result<BodyId, PhysicsError> {
         let id = BodyId(self.next_id());
-        let jolt = Self::create(&mut self.jolt, id, desc, self.merge_contacts)?;
+        let merges = merges(&desc.shape, self.merge_contacts);
+        let jolt = Self::create(&mut self.jolt, id, desc, merges)?;
         self.places.taken(jolt);
-        let body = Body::new(jolt, desc);
+        let body = Body::new(jolt, desc, merges);
         self.look_again(Self::noticed(&body, &desc.pose).into_iter().collect());
         self.list(id, body);
         Ok(id)
     }
 
-    /// Jolt sorts them into its trees together, which makes the next step several times as fast.
     fn add_bodies(&mut self, descs: &[BodyDesc]) -> Vec<Result<BodyId, PhysicsError>> {
-        let (mut new, mut places) = (Vec::new(), Vec::new());
-        let mut create = |desc: &BodyDesc| {
-            let id = BodyId(self.next_id());
-            let (shape, settings) = Self::settings(id, desc, self.merge_contacts)?;
-            let jolt = self.jolt.create_body_detached(&shape, &settings).map_err(refused)?;
-            self.places.taken(jolt);
-            let body = Body::new(jolt, desc);
-            places.extend(Self::noticed(&body, &desc.pose));
-            self.list(id, body);
-            new.push(jolt);
-            Ok(id)
+        self.add_all(&descs.iter().collect::<Vec<_>>())
+    }
+
+    fn add_where_free(&mut self, descs: &[BodyDesc]) -> Vec<Result<BodyId, PhysicsError>> {
+        self.add_free(descs)
+    }
+
+    fn change_body(&mut self, id: BodyId, new: &NewShape, pieces: &[BodyId]) -> Result<(), PhysicsError> {
+        let known = self.get(id)?;
+        let (jolt, merges) = (known.jolt, known.merges);
+        let pieces = pieces.iter().map(|piece| Ok(self.get(*piece)?.jolt)).collect::<Result<Vec<_>, PhysicsError>>()?;
+        let NewShape { shape, mass, center_of_mass } = new.clone();
+        let desc = BodyDesc { shape, mass, center_of_mass, ..known.desc };
+        let now = self.jolt.body(jolt).map_err(invalid)?;
+        let (place, moving, center) = (pose(&now), motion(&now), point_out(now.center_of_mass_position()));
+        // The shape of big ground isn't kept, so all of it counts as new.
+        let parts = if known.ground.is_some() {
+            vec![known.bounds, shape::bounds(&desc.shape)]
+        } else {
+            shape::changed(&known.desc.shape, &desc.shape)
         };
-        let ids = descs.iter().map(&mut create).collect();
-        self.jolt.add_bodies(&new, Activation::Activate).expect("they were made just now and are in no world yet");
-        self.look_again(places);
-        ids
+        let places: Vec<_> = parts.into_iter().map(|part| shape::placed(&place, part)).collect();
+        let regions: Vec<_> = places.iter().map(|(low, high)| (point_in(*low), point_in(*high))).collect();
+        let moves = desc.kind != BodyKind::Static;
+        let wakes = if moves { Activation::Activate } else { Activation::DontActivate };
+        let mut body = self.jolt.body_mut(jolt).map_err(invalid)?;
+        let mass = moves.then_some(mass_in(desc.mass));
+        body.set_shape_waking_in(&shape::build(&desc)?, mass, wakes, &regions).map_err(invalid)?;
+        // Jolt counts its speed at the centre of mass, which may now be elsewhere.
+        let new_center = point_out(self.jolt.body(jolt).map_err(invalid)?.center_of_mass_position());
+        if moves && moving.angular != DVec3::ZERO && new_center != center {
+            let speed = vec_in(moving.at(new_center, center).clamp_length_max(499.0));
+            self.jolt.body_mut(jolt).map_err(invalid)?.set_linear_velocity(speed).map_err(invalid)?;
+        }
+        self.contacts.renew(jolt, &pieces);
+        let body = Body { merges, ..Body::new(jolt, &desc, self::merges(&desc.shape, self.merge_contacts)) };
+        self.known.touched.insert(id);
+        if Self::noticed(&body, &place).is_some() {
+            self.wake_those_near(id, &places)?;
+            self.look_again(places);
+        }
+        self.bodies.insert(id, body);
+        Ok(())
     }
 
     fn remove_body(&mut self, id: BodyId) -> Result<(), PhysicsError> {
@@ -510,6 +567,34 @@ impl PhysicsApi for World {
 
     fn remove_ladder(&mut self, id: LadderId) -> Result<(), PhysicsError> {
         self.ladders.remove(&id).map(|_| ()).ok_or(PhysicsError::NotFound)
+    }
+
+    fn move_ladder(&mut self, id: LadderId, to: BodyId) -> Result<(), PhysicsError> {
+        let to = self.get(to)?.jolt;
+        let ladder = self.ladders.get_mut(&id).ok_or(PhysicsError::NotFound)?;
+        let [from, there] = [ladder.body, to].map(|body| self.jolt.body(body).map(|body| pose(&body)));
+        let (from, there) = (from.map_err(invalid)?, there.map_err(invalid)?);
+        let place = |point: DVec3| there.point_to_local(from.point_to_world(point));
+        let LadderDesc { bottom, top, facing, width } = ladder.desc;
+        let facing = there.rotation.inverse() * (from.rotation * facing);
+        ladder.body = to;
+        ladder.desc = LadderDesc { bottom: place(bottom), top: place(top), facing, width };
+        for hold in self.characters.values_mut().filter_map(|who| who.hold.as_mut()).filter(|hold| hold.ladder == id) {
+            (hold.body, hold.point) = (to, place(hold.point));
+        }
+        Ok(())
+    }
+
+    fn add_character_where_free(&mut self, desc: &CharacterDesc, velocity: DVec3) -> Result<CharacterId, PhysicsError> {
+        if !self.is_free_for(desc)? {
+            return Err(PhysicsError::NoRoom);
+        }
+        let id = self.add_character(desc)?;
+        if velocity.is_finite() && velocity != DVec3::ZERO {
+            let who = self.characters.get_mut(&id).expect("they were added just now");
+            (who.velocity, who.carried) = (velocity, Some(velocity));
+        }
+        Ok(id)
     }
 
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {

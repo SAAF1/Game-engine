@@ -25,6 +25,11 @@ impl Facing {
         Self { way, wanted: None, on: ground.map(|(id, _)| (id, DVec3::NEG_Z)) }
     }
 
+    /// Towards -Z as seen from `turned`.
+    pub fn towards(turned: DQuat) -> Self {
+        Self { way: level(turned * DVec3::NEG_Z).unwrap_or(DVec3::NEG_Z), wanted: None, on: None }
+    }
+
     /// Call this after every step. `ground` is what they stand on, `None` in the air.
     pub fn step(&mut self, walk: DVec3, ground: Option<(BodyId, DQuat)>) {
         if let Some(way) = level(walk).filter(|_| walk.with_y(0.0).length() > STANDING) {

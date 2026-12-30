@@ -168,6 +168,16 @@ impl Scenario {
         }
     }
 
+    fn check_new(&self, object: &Object, say: &mut dyn FnMut(&'static str, String)) {
+        if object.name.is_empty() {
+            say("name", "what is added needs a `name`".into());
+        }
+        object.check(&mut |field, message| say(field, format!("object `{}`: {message}", object.name)));
+        if object.float.is_some() && self.sea.is_none() {
+            say("float", format!("object `{}`: {NO_SEA}", object.name));
+        }
+    }
+
     /// What is wrong with an event, also with one that isn't in the scenario, whatever it is about.
     pub(crate) fn check_event(&self, event: &Event, say: &mut dyn FnMut(&'static str, String)) {
         // An event happens in the step that starts at its time, and no step starts at the very end.
@@ -241,15 +251,31 @@ impl Scenario {
                 }
             }
             Event::Vanish { at, .. } => has_step(*at).into_iter().for_each(|m| say("at", m)),
+            Event::Away { at, place, .. } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                place.iter().for_each(|place| check_place(place, say));
+            }
+            Event::Back { at, place, motion, .. } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                place.iter().for_each(|place| check_place(place, say));
+                if motion.is_some_and(|motion| !(motion.linear.is_finite() && motion.angular.is_finite())) {
+                    say("motion", "`motion` must be finite numbers".into());
+                }
+            }
+            // Whether the shape suits what it is for is only known by then.
+            Event::Change { at, to, .. } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                if let Some(float) = &to.float {
+                    check_float(float).unwrap_or_else(|message| say("columns", message));
+                    if self.sea.is_none() {
+                        say("float", NO_SEA.into());
+                    }
+                }
+                to.pieces.iter().for_each(|piece| self.check_new(&piece.object, say));
+            }
             Event::Add { at, object } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
-                if object.name.is_empty() {
-                    say("name", "what is added needs a `name`".into());
-                }
-                object.check(&mut |field, message| say(field, format!("object `{}`: {message}", object.name)));
-                if object.float.is_some() && self.sea.is_none() {
-                    say("float", format!("object `{}`: {NO_SEA}", object.name));
-                }
+                self.check_new(object, say);
             }
             Event::AddPerson { at, person } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
@@ -287,10 +313,7 @@ struct Known<'a> {
 
 impl<'a> Known<'a> {
     fn of(scenario: &'a Scenario) -> Self {
-        let added = scenario
-            .events
-            .iter()
-            .filter_map(|e| if let Event::Add { object, .. } = e { Some(&**object) } else { None });
+        let added = scenario.events.iter().flat_map(new_objects);
         let came = scenario
             .events
             .iter()
@@ -363,15 +386,27 @@ impl<'a> Known<'a> {
                     }
                 }
             }
-            // Whether the bearer of a number is there is only known by then.
-            Event::Vanish { object: Whom::Named(_), .. } => {}
-            Event::Vanish { object: Whom::Called(name), .. } => {
-                if !self.people.contains(name.as_str()) {
+            Event::Vanish { object, .. } | Event::Back { object, .. } => self.check_whom("object", object, say),
+            Event::Away { object, holder, .. } => {
+                self.check_whom("object", object, say);
+                holder.iter().for_each(|holder| self.check_whom("holder", holder, say));
+            }
+            Event::Change { object, to, .. } => {
+                if let Whom::Called(name) = object {
                     need("object", name);
                 }
+                to.pieces.iter().for_each(|piece| self.is_free(&piece.object.name, say));
             }
             Event::Add { object, .. } => self.is_free(&object.name, say),
             Event::AddPerson { person, .. } => self.is_free(&person.name, say),
+        }
+    }
+
+    /// Whether the bearer of a number is there is only known by then.
+    fn check_whom(&self, field: &'static str, whom: &Whom, say: &mut dyn FnMut(&'static str, String)) {
+        let Whom::Called(name) = whom else { return };
+        if !self.people.contains(name.as_str()) && !self.objects.contains_key(name.as_str()) {
+            say(field, missing("object", name, &self.object_names));
         }
     }
 
@@ -402,18 +437,32 @@ impl Person {
     }
 }
 
+fn check_place(pose: &Pose, say: &mut dyn FnMut(&'static str, String)) {
+    if !pose.position.is_finite() {
+        say("position", "`position` must be finite numbers".into());
+    }
+    if !(0.999..1.001).contains(&pose.rotation.length()) {
+        say(
+            "rotation",
+            "`rotation` must be a quaternion (x, y, z, w) of length 1; (0.0, 0.0, 0.0, 1.0) is upright".into(),
+        );
+    }
+}
+
+/// Objects that an event brings into the world.
+fn new_objects(event: &Event) -> impl Iterator<Item = &Object> {
+    let (added, pieces) = match event {
+        Event::Add { object, .. } => (Some(&**object), &[][..]),
+        Event::Change { to, .. } => (None, &to.pieces[..]),
+        _ => (None, &[][..]),
+    };
+    added.into_iter().chain(pieces.iter().map(|piece| &piece.object))
+}
+
 impl Object {
-    fn check(&self, say: &mut dyn FnMut(&'static str, String)) {
+    pub(crate) fn check(&self, say: &mut dyn FnMut(&'static str, String)) {
         let body = &self.body;
-        if !body.pose.position.is_finite() {
-            say("position", "`position` must be finite numbers".into());
-        }
-        if !(0.999..1.001).contains(&body.pose.rotation.length()) {
-            say(
-                "rotation",
-                "`rotation` must be a quaternion (x, y, z, w) of length 1; (0.0, 0.0, 0.0, 1.0) is upright".into(),
-            );
-        }
+        check_place(&body.pose, say);
         if !(body.motion.linear.is_finite() && body.motion.angular.is_finite()) {
             say("motion", "`motion` must be finite numbers".into());
         }
@@ -730,7 +779,11 @@ impl Models {
     }
 
     pub fn of(&self, name: &str) -> Option<&AssetManifest> {
-        self.of.get(name).map(|manifest| &**manifest)
+        self.shared(name).map(|manifest| &**manifest)
+    }
+
+    pub fn shared(&self, name: &str) -> Option<&Arc<AssetManifest>> {
+        self.of.get(name)
     }
 
     /// All that changes how a scenario plays, each under a name of its own.
@@ -743,10 +796,9 @@ impl Models {
 
 /// The models of what a scenario adds later.
 fn added(scenario: &Scenario) -> impl Iterator<Item = &String> {
-    scenario.events.iter().filter_map(|event| match event {
-        Event::Add { object, .. } => object.model.as_ref(),
-        Event::AddPerson { person, .. } => person.model.as_ref(),
-        _ => None,
+    scenario.events.iter().flat_map(|event| {
+        let person = if let Event::AddPerson { person, .. } = event { person.model.as_ref() } else { None };
+        new_objects(event).filter_map(|object| object.model.as_ref()).chain(person)
     })
 }
 

@@ -1,74 +1,13 @@
 //! What can be asked for while a scene runs, and what is answered: things, people and balls that come and go.
 
+mod common;
+
+use common::*;
 use eng_core::*;
 use eng_input::{Command, PlayerId};
 use eng_physics::*;
 use eng_sim::*;
-use std::path::{Path, PathBuf};
-
-fn scenario(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios").join(name)
-}
-
-/// The field of `land.scenario.ron`, 120 m wide with its top at 0. Its walker has nothing to do.
-fn field() -> Sim {
-    sim("field", |_| {})
-}
-
-fn sim(name: &str, change: impl Fn(&mut Scenario)) -> Sim {
-    let mut scene = Scenario::load(&scenario("land.scenario.ron")).unwrap();
-    scene.events.clear();
-    change(&mut scene);
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("orders-{name}.scenario.ron"));
-    // Tests run side by side, so each needs a name of its own, but any may write the field.
-    let own = path.with_extension(format!("{:?}", std::thread::current().id()));
-    std::fs::write(&own, ron::to_string(&scene).unwrap()).unwrap();
-    std::fs::rename(&own, &path).unwrap();
-    Sim::load(&path).unwrap()
-}
-
-fn thing(sim: &Sim, name: &str, position: DVec3) -> Object {
-    let mut object = Object { name: name.into(), ..sim.scenario().objects[1].clone() };
-    object.body.pose.position = position;
-    object
-}
-
-fn person(sim: &Sim, name: &str, position: DVec3) -> Person {
-    let person = sim.scenario().characters[0].clone();
-    Person { name: name.into(), value: CharacterDesc { position, ..person.value }, ..person }
-}
-
-fn add(sim: &Sim, object: Object) -> Event {
-    Event::Add { at: sim.time(), object: object.into() }
-}
-
-fn add_person(sim: &Sim, person: Person) -> Event {
-    Event::AddPerson { at: sim.time(), person: person.into() }
-}
-
-fn vanish(sim: &Sim, name: &str) -> Event {
-    Event::Vanish { at: sim.time(), object: name.into() }
-}
-
-fn launch(sim: &Sim, from: &str, offset: DVec3, speed: f64) -> Event {
-    let (at, from, direction) = (sim.time(), from.into(), DVec3::NEG_Y);
-    Event::Launch { at, from, offset, direction, speed, radius: 0.1, mass: 5.0 }
-}
-
-/// Orders all of it for the coming step, takes it, and returns the answers.
-fn order(sim: &mut Sim, events: Vec<Event>) -> Vec<Answer> {
-    events.into_iter().for_each(|event| sim.order(event).unwrap());
-    sim.step().unwrap();
-    sim.answers().to_vec()
-}
-
-fn steps(sim: &mut Sim, count: usize) {
-    (0..count).for_each(|_| sim.step().unwrap());
-}
-
-fn names(sim: &Sim) -> Vec<&str> {
-    sim.frame().objects.iter().map(|object| &*object.name).collect()
-}
+use std::path::Path;
 
 #[test]
 fn a_name_is_free_again_once_its_thing_has_gone() {
@@ -231,7 +170,7 @@ fn a_spent_ball_can_be_taken_away_and_stays_in_the_report() {
         recorder.observe(&sim).unwrap();
     }
     let room = sim.physics().room();
-    let away = |sim: &Sim| vec![Event::Vanish { at: sim.time(), object: ball.into() }];
+    let away = |sim: &Sim| vec![Event::Vanish { at: sim.time(), object: ball.into(), drop: false }];
     let events = away(&sim);
     assert_eq!(order(&mut sim, events), [Answer::Done]);
     recorder.observe(&sim).unwrap();
@@ -255,7 +194,7 @@ fn a_name_never_means_the_next_one_of_that_text() {
     let events = vec![one.clone(), vanish(&sim, "barrel"), one];
     let answers = order(&mut sim, events);
     let [Answer::Added(first), Answer::Done, Answer::Added(second)] = answers[..] else { panic!("{answers:?}") };
-    let named = |sim: &Sim, name: Name| Event::Vanish { at: sim.time(), object: name.into() };
+    let named = |sim: &Sim, name: Name| Event::Vanish { at: sim.time(), object: name.into(), drop: false };
     // Whoever meant the first comes too late.
     let events = vec![named(&sim, first)];
     assert_eq!(order(&mut sim, events), [Answer::Gone]);
@@ -333,7 +272,7 @@ fn people_come_and_go_and_fall_from_what_goes() {
 #[test]
 fn a_run_goes_on_and_is_measured_without_its_player() {
     let mut sim = sim("player", |scene| {
-        scene.events = vec![Event::Vanish { at: 1.0, object: "walker".into() }];
+        scene.events = vec![Event::Vanish { at: 1.0, object: "walker".into(), drop: false }];
     });
     sim.set_players(&["walker".into()]).unwrap();
     let mut recorder = Recorder::new(&sim);
@@ -376,7 +315,7 @@ fn a_scenario_and_live_orders_give_the_same_run() {
         takes: 1.0,
     };
     let at = |step: u64| step as f64 * DT;
-    let vanish = |step, name: &str| Event::Vanish { at: at(step), object: name.into() };
+    let vanish = |step, name: &str| Event::Vanish { at: at(step), object: name.into(), drop: false };
     let events = vec![
         Event::Add { at: at(5), object: Box::new(door.clone()) },
         Event::Add { at: at(5), object: Box::new(thing(&base, "a", DVec3::new(2.0, 5.0, -4.0))) },

@@ -1,7 +1,7 @@
 //! What came and went. For whoever keeps something of its own about each thing, such as a picture, a sound or a path.
 
 use crate::*;
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
 
 /// The changes of this many steps are kept, so whoever looks in more seldom gets a full list.
@@ -14,13 +14,15 @@ pub enum Thing {
     Ball,
 }
 
-/// Something that began during play. This is all that is known of it: no scenario lists it.
+/// Something that began during play, or got another body then. This is all that is known of it: no scenario lists it so.
 #[derive(Clone, Debug)]
 pub struct Born {
     pub name: Name,
     pub what: Thing,
     /// What its model's file says, if it has a model.
     pub model: Option<Arc<AssetManifest>>,
+    /// What it came off.
+    pub source: Option<Name>,
 }
 
 impl Born {
@@ -37,7 +39,14 @@ impl Born {
 #[derive(Clone, Debug)]
 pub enum Change {
     Came(Arc<Born>),
+    /// For good.
     Went(Name),
+    /// It was put away. Whatever one keeps about it can be needed again, and if it goes for good, that is told too.
+    Away(Name),
+    /// It is there again, wherever the frame says.
+    Back(Name),
+    /// It has another body from now on, also if the scenario made it. What came off it follows as things of their own.
+    Changed(Arc<Born>),
 }
 
 /// See [`Frame::since`].
@@ -45,19 +54,23 @@ pub enum Change {
 pub struct News {
     /// By step, the oldest first. A step in which nothing changed isn't here.
     recent: VecDeque<(u64, Arc<[Change]>)>,
-    /// Everything born that is there now, in the order in which it came.
+    /// Everything born that hasn't gone, and everything made in the scenario that got another body. By name, so what came
+    /// later comes later.
     there: Vec<Arc<Born>>,
     /// Everything made in the scenario that has gone.
     gone: Vec<Name>,
+    /// Everything that was put away.
+    away: BTreeSet<Name>,
 }
 
 /// What a reader has missed.
 pub enum Since<'a> {
     /// All of it, in order.
     Changes(Vec<&'a Change>),
-    /// Too much, or this is the first look. Then this is how things stand: what was born and is there, and what the scenario
-    /// has but is gone. Whatever else the reader knows of has gone too.
-    All { there: &'a [Arc<Born>], gone: &'a [Name] },
+    /// Too much, or this is the first look. Then this is how things stand: what was born and hasn't gone, with what the
+    /// scenario has but with another body, and what the scenario has but is gone. Whatever else the reader knows of has gone
+    /// too. Of all that is there, `away` was put away.
+    All { there: &'a [Arc<Born>], gone: &'a [Name], away: &'a BTreeSet<Name> },
 }
 
 impl News {
@@ -75,8 +88,19 @@ impl News {
         for change in &changes {
             match change {
                 Change::Came(born) => news.there.push(born.clone()),
-                Change::Went(name) if name.is_born() => went.push(*name),
-                Change::Went(name) => news.gone.push(*name),
+                Change::Went(name) => {
+                    went.push(*name);
+                    news.away.remove(name);
+                    if !name.is_born() {
+                        news.gone.push(*name);
+                    }
+                }
+                Change::Away(name) => drop(news.away.insert(*name)),
+                Change::Back(name) => drop(news.away.remove(name)),
+                Change::Changed(born) => match news.there.binary_search_by_key(&born.name, |other| other.name) {
+                    Ok(place) => news.there[place] = born.clone(),
+                    Err(place) => news.there.insert(place, born.clone()),
+                },
             }
         }
         if !went.is_empty() {
@@ -92,18 +116,13 @@ impl News {
         &self.there
     }
 
-    pub(crate) fn born(&self, name: Name) -> Option<&Born> {
-        // Later ones have higher names.
-        self.there.binary_search_by_key(&name, |born| born.name).ok().map(|place| &*self.there[place])
-    }
-
     pub(crate) fn since(&self, now: u64, read: Option<u64>) -> Since<'_> {
         match read.filter(|read| *read <= now && now - *read <= KEPT) {
             Some(read) => {
                 let missed = self.recent.iter().filter(|(step, _)| *step > read);
                 Since::Changes(missed.flat_map(|(_, changes)| changes.iter()).collect())
             }
-            None => Since::All { there: &self.there, gone: &self.gone },
+            None => Since::All { there: &self.there, gone: &self.gone, away: &self.away },
         }
     }
 }
@@ -120,7 +139,7 @@ mod tests {
         for step in 1..=40 {
             let (name, _) = register.bear("", Pose::IDENTITY, step).unwrap();
             names.push(name);
-            let mut changes = vec![Change::Came(Arc::new(Born { name, what: Thing::Ball, model: None }))];
+            let mut changes = vec![Change::Came(Arc::new(Born { name, what: Thing::Ball, model: None, source: None }))];
             // Each goes 3 steps after it came.
             changes.extend(step.checked_sub(4).map(|before| Change::Went(names[before as usize])));
             changes.extend((step == 5).then(|| Change::Went(Name::made("wall"))));
@@ -128,7 +147,7 @@ mod tests {
         }
         let count = |read| match news.since(40, read) {
             Since::Changes(changes) => Some(changes.len()),
-            Since::All { there, gone } => {
+            Since::All { there, gone, .. } => {
                 assert_eq!((there.len(), gone), (3, &[Name::made("wall")][..]));
                 None
             }
@@ -136,7 +155,6 @@ mod tests {
         assert_eq!([Some(40), Some(39), Some(24)].map(count), [Some(0), Some(2), Some(32)]);
         // Too late, from a run that was further on, and new.
         assert_eq!([Some(23), Some(41), None].map(count), [None; 3]);
-        assert!(news.born(names[39]).is_some() && news.born(names[36]).is_none());
         // With nothing new it is left alone, until the last change is too old.
         let before = Arc::as_ptr(&news);
         let held = news.clone();
@@ -146,5 +164,21 @@ mod tests {
             News::publish(&mut news, step, Vec::new());
         }
         assert!(news.recent.is_empty() && news.there.len() == 3 && held.recent.len() == 16);
+    }
+
+    #[test]
+    fn the_late_also_hear_what_is_away_and_what_has_another_body() {
+        let mut news = Arc::new(News::default());
+        let (mast, crate_) = (Name::made("mast"), Name::made("crate"));
+        let other = |name| Change::Changed(Arc::new(Born { name, what: Thing::Ball, model: None, source: None }));
+        let count = |news: &News| {
+            let Since::All { there, gone, away } = news.since(9, None) else { panic!("nothing was read") };
+            [there.len(), gone.len(), away.len()]
+        };
+        News::publish(&mut news, 1, vec![Change::Away(crate_), other(mast), other(crate_), other(mast)]);
+        assert_eq!(count(&news), [2, 0, 1]);
+        assert!(news.there.is_sorted_by_key(|born| born.name));
+        News::publish(&mut news, 2, vec![Change::Back(crate_), Change::Away(mast), Change::Went(mast)]);
+        assert_eq!(count(&news), [1, 1, 0]);
     }
 }

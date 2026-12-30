@@ -217,7 +217,7 @@ fn an_order_that_cant_be_done_is_answered_and_the_run_goes_on() {
             let (about, axis, degrees, takes) = (DVec3::ZERO, DVec3::Y, 9.0, 1.0);
             Event::Turn { at, objects: vec![object.into()], about, axis, degrees, takes }
         };
-        let (clear, vanish) = (DVec3::Y * 3.0, Event::Vanish { at, object: "shelf".into() });
+        let (clear, vanish) = (DVec3::Y * 3.0, Event::Vanish { at, object: "shelf".into(), drop: false });
         let orders = [
             steer("nobody"),
             Event::Walk { at, character: "nobody".into(), input: CharacterInput::default() },
@@ -330,6 +330,9 @@ impl PhysicsApi for TestWorld {
         self.bodies.retain(|b| b.0 != id);
         self.inner.remove_body(id)
     }
+    fn change_body(&mut self, id: BodyId, new: &NewShape, pieces: &[BodyId]) -> Result<(), PhysicsError> {
+        self.inner.change_body(id, new, pieces)
+    }
     fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError> {
         self.inner.body(id)
     }
@@ -370,8 +373,14 @@ impl PhysicsApi for TestWorld {
     fn remove_ladder(&mut self, id: LadderId) -> Result<(), PhysicsError> {
         self.inner.remove_ladder(id)
     }
+    fn move_ladder(&mut self, id: LadderId, to: BodyId) -> Result<(), PhysicsError> {
+        self.inner.move_ladder(id, to)
+    }
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
         self.inner.add_character(desc)
+    }
+    fn add_character_where_free(&mut self, desc: &CharacterDesc, velocity: DVec3) -> Result<CharacterId, PhysicsError> {
+        self.inner.add_character_where_free(desc, velocity)
     }
     fn remove_character(&mut self, id: CharacterId) -> Result<(), PhysicsError> {
         self.inner.remove_character(id)

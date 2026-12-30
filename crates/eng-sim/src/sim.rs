@@ -5,11 +5,11 @@ use crate::flying;
 use crate::loose::Holder;
 use crate::metrics::outline;
 use crate::players::{self, Player};
-use crate::register::close_up;
+use crate::register::{close_up, open_up};
 use crate::splash::Meeting;
 use crate::*;
 use coming::{Traffic, refusal};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The signature of [`eng_ocean::buoyancy`], so that tests can use a simpler one.
 pub type Buoyancy = fn(&dyn WaterSurface, &HullFloat, f64, &Pose, DVec3, &Motion, f64, &mut Vec<ForceAt>);
@@ -49,8 +49,12 @@ pub struct Runner<P> {
     /// Steps taken. Events are compared with this, never with the time, which is rounded.
     pub(crate) tick: u64,
     pub(crate) register: Register,
-    /// Of every object. One of the scenario's keeps its row when it has gone, as it does in [`Frame::objects`].
+    /// Of every object. One of the scenario's keeps its row when it has gone or is away, as it does in [`Frame::objects`].
     bodies: Listed<BodyId>,
+    /// Of every object that has any, in the order of [`Object::ladders`].
+    ladders: Listed<Vec<LadderId>>,
+    /// What was born, except balls, and what got another body. Of all others the scenario knows it.
+    about: BTreeMap<Sequence, Arc<Born>>,
     /// Of everything that floats.
     floats: Listed<Floating>,
     /// Of every person, like the next two. All three have the same places.
@@ -92,11 +96,13 @@ pub enum Answer {
     Done,
     /// It is there now, or on its way if it was launched, and this is its name.
     Added(Name),
-    /// There is no room for more, or too much came and went in this step. It may be asked again.
+    /// It has its new body, and these are the names of its pieces, in their order.
+    Changed(Vec<Name>),
+    /// Something is in the way, physics has no room for more, or too much came and went in this step. It may be asked again.
     Full,
     /// This model wasn't announced, see [`Runner::announce`].
     NotReady(String),
-    /// What it was about isn't there, or no longer.
+    /// What it was about isn't there, no longer, or has no body because it is away.
     Gone,
     /// It can't be done, and why.
     Refused(String),
@@ -242,6 +248,8 @@ impl<P: PhysicsApi> Runner<P> {
             tick: 0,
             register: Register::default(),
             bodies: Listed::default(),
+            ladders: Listed::default(),
+            about: BTreeMap::new(),
             floats: Listed::default(),
             characters: Listed::default(),
             inputs: Listed::default(),
@@ -288,10 +296,10 @@ impl<P: PhysicsApi> Runner<P> {
         &self.register
     }
 
-    /// Whether the scenario's object with this number has gone. Physics knows nothing of it then. They come first in
-    /// [`Self::bodies`] and keep their places for good, while those of what was added change.
-    pub fn is_gone(&self, object: usize) -> bool {
-        self.bodies.nth(object).is_none_or(|object| self.register.is_gone(object))
+    /// Whether the scenario's object with this number is there. If it has gone or is away, physics knows nothing of it. They
+    /// come first in [`Self::bodies`] and keep their places for good, while those of what was added change.
+    pub fn is_there(&self, object: usize) -> bool {
+        self.bodies.nth(object).is_some_and(|object| self.register.is_solid(object))
     }
 
     /// Physics ids, in the order of [`Frame::objects`].
@@ -365,6 +373,8 @@ impl<P: PhysicsApi> Runner<P> {
         let orders = std::mem::take(&mut self.orders);
         self.answers = self.carry_out(orders, &mut changed)?;
         self.close_lists();
+        // Physics has forgotten what people who were away were to do.
+        changed.append(&mut self.traffic.risen);
         let (mut person, mut input) = (0, 0);
         for who in changed {
             // Some have gone since.
@@ -506,7 +516,12 @@ impl<P: PhysicsApi> Runner<P> {
                 }
             }
             // See `carry_out`.
-            Event::Add { .. } | Event::AddPerson { .. } | Event::Vanish { .. } => {}
+            Event::Add { .. }
+            | Event::AddPerson { .. }
+            | Event::Vanish { .. }
+            | Event::Away { .. }
+            | Event::Back { .. }
+            | Event::Change { .. } => {}
         }
         Ok(Answer::Done)
     }
@@ -718,8 +733,8 @@ impl<P: PhysicsApi> Runner<P> {
         self.lowest.map_or(NO_GROUND, |lowest| lowest - DEPTH)
     }
 
-    /// The door for what the scenario, a player or a game calls an object. `None` if it isn't there, or no longer. Loops
-    /// never come here.
+    /// The door for what the scenario, a player or a game calls an object. `None` if it isn't there, no longer, or away.
+    /// Loops never come here.
     fn object(&self, text: &str) -> Option<(Sequence, BodyId)> {
         let sequence = self.register.find(text)?;
         self.bodies.get(sequence).map(|body| (sequence, *body))
@@ -739,7 +754,7 @@ impl<P: PhysicsApi> Runner<P> {
         };
         self.frame.lost.clear();
         for (slot, (object, id)) in self.frame.objects.iter_mut().zip(self.bodies.iter()) {
-            if self.register.is_gone(object) {
+            if !self.register.is_solid(object) {
                 continue;
             }
             slot.value = self.physics.body(*id)?.pose;

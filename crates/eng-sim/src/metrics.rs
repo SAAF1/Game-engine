@@ -344,7 +344,7 @@ impl Recorder {
             track.max_heel = track.max_heel.max(heel_deg(&pose));
         }
 
-        for track in self.props.iter_mut().filter(|track| track.fell_off.is_none() && !sim.is_gone(track.object)) {
+        for track in self.props.iter_mut().filter(|track| track.fell_off.is_none() && sim.is_there(track.object)) {
             let prop = sim.physics().body(sim.bodies()[track.object])?;
             let local = on_floor(sim, track.floor, prop.pose.position);
             if let Some((low, high)) = track.outline
@@ -357,7 +357,7 @@ impl Recorder {
                 continue;
             }
             track.lowest = track.lowest.min(local.y);
-            let floor_velocity = match track.floor.filter(|floor| !sim.is_gone(*floor)) {
+            let floor_velocity = match track.floor.filter(|floor| sim.is_there(*floor)) {
                 Some(floor) => {
                     let floor = sim.physics().body(sim.bodies()[floor])?;
                     floor.motion.at(prop.center_of_mass, floor.center_of_mass)
@@ -491,7 +491,7 @@ impl Recorder {
             props.push(PropReport {
                 name: objects[t.object].name.clone(),
                 floor: floor_name(t.floor),
-                asleep: sim.is_gone(t.object) || sim.physics().body(sim.bodies()[t.object])?.asleep,
+                asleep: !sim.is_there(t.object) || sim.physics().body(sim.bodies()[t.object])?.asleep,
                 max_speed: t.settled_at.map(|_| t.max_speed),
                 lowest: t.lowest,
                 fell_off: t.fell_off,

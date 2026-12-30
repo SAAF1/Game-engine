@@ -230,6 +230,10 @@ impl FromWorld for Plain {
 #[derive(Component)]
 struct StandsIn;
 
+/// A part of a collision shape that is drawn.
+#[derive(Component)]
+struct Part;
+
 /// Puts things and people into the scene.
 #[derive(SystemParam)]
 struct Painter<'w, 's> {
@@ -278,7 +282,7 @@ impl Painter<'_, '_> {
         let look = own.unwrap_or_else(|| plain.clone());
         let (parts, problems) = shapes::meshes(shape);
         let parts = parts.into_iter().map(|(mesh, at)| {
-            let part = (Mesh3d(self.meshes.add(mesh)), MeshMaterial3d(look.clone()), at, ChildOf(thing));
+            let part = (Mesh3d(self.meshes.add(mesh)), MeshMaterial3d(look.clone()), at, Part, ChildOf(thing));
             self.commands.spawn(part).id()
         });
         let parts = parts.collect();
@@ -359,13 +363,45 @@ fn spawn_scene(mut painter: Painter, data: Res<SceneData>, mut status: ResMut<Sc
     }
 }
 
-/// Draws what comes while the scene runs, and takes away what goes. What the scenario itself has is only hidden.
+/// The pictures that [`come_and_go`] made or changed, and after what.
+#[derive(Default)]
+struct Drawn {
+    born: HashMap<Name, (Entity, Arc<Born>)>,
+    /// Of the scenario's things, those with another body.
+    changed: HashMap<Name, Arc<Born>>,
+}
+
+type Pictures<'w, 's> = (
+    Query<'w, 's, (Entity, &'static Thing, Option<&'static Children>)>,
+    Query<'w, 's, (), With<Model>>,
+    Query<'w, 's, (), With<Part>>,
+);
+
+/// Draws an object's new shape in place of the old one. Marks on it stay. One with a model keeps that.
+fn redraw(painter: &mut Painter, data: &SceneData, (things, models, parts): &Pictures, born: &Born) {
+    let eng_sim::Thing::Object(object) = &born.what else { return };
+    let one = things.iter().find(|(_, thing, _)| matches!(thing, Thing::Object(name) if *name == object.name));
+    let Some((thing, _, children)) = one else { return };
+    let children = || children.into_iter().flatten().copied();
+    if children().any(|child| models.contains(child)) {
+        return;
+    }
+    children().filter(|child| parts.contains(*child)).for_each(|part| painter.commands.entity(part).despawn());
+    let manifest = born.model.as_deref().or_else(|| data.models.get(&object.name));
+    let (_, problems) = painter.shape(object, manifest, thing);
+    problems.iter().for_each(|problem| warn!("{problem}"));
+}
+
+/// Draws what comes while the scene runs, takes away what goes, and draws anew what has another body. What the scenario
+/// itself has is only hidden when it goes, and so is all that is put away: it may come back, with the marks on it.
 fn come_and_go(
     mut painter: Painter,
     (data, frame): (Res<SceneData>, Res<CurrentFrame>),
+    pictures: Pictures,
     mut read: Local<Option<u64>>,
-    mut drawn: Local<HashMap<Name, (Entity, Arc<Born>)>>,
+    mut drawn: Local<Drawn>,
 ) {
+    let Drawn { born: drawn, changed: others } = &mut *drawn;
     let come = |painter: &mut Painter, drawn: &mut HashMap<_, _>, born: &Arc<Born>| {
         if let Some(entity) = painter.born(&data, born) {
             drawn.insert(born.name, (entity, born.clone()));
@@ -373,30 +409,75 @@ fn come_and_go(
     };
     match frame.0.since(*read) {
         Since::Changes(changes) => {
+            // Only the last body of each is drawn, and at once if it came just now.
+            let last: HashMap<Name, &Arc<Born>> = changes
+                .iter()
+                .filter_map(|change| if let Change::Changed(born) = change { Some((born.name, born)) } else { None })
+                .collect();
+            let mut new = HashSet::new();
             for change in changes {
                 match change {
-                    Change::Came(born) => come(&mut painter, &mut drawn, born),
+                    Change::Came(born) => {
+                        new.insert(born.name);
+                        come(&mut painter, drawn, last.get(&born.name).copied().unwrap_or(born));
+                    }
                     Change::Went(name) => {
                         if let Some((entity, _)) = drawn.remove(name) {
                             painter.commands.entity(entity).despawn();
                         }
                     }
+                    Change::Changed(born) if Arc::ptr_eq(born, last[&born.name]) && !new.contains(&born.name) => {
+                        redraw(&mut painter, &data, &pictures, born);
+                        match drawn.get_mut(&born.name) {
+                            Some((_, before)) => *before = born.clone(),
+                            None => drop(others.insert(born.name, born.clone())),
+                        }
+                    }
+                    // Hidden while the frame doesn't have it, see `place_things`.
+                    Change::Changed(_) | Change::Away(_) | Change::Back(_) => {}
                 }
             }
         }
         // Also after starting again, when another thing may have the same name.
         Since::All { there, .. } => {
             let there: HashMap<Name, &Arc<Born>> = there.iter().map(|born| (born.name, born)).collect();
-            drawn.retain(|name, (entity, born)| {
-                let same = there.get(name).is_some_and(|there| Arc::ptr_eq(there, born));
-                if !same {
+            drawn.retain(|name, (entity, before)| {
+                let now = there.get(name).copied();
+                if now.is_some_and(|now| Arc::ptr_eq(now, before)) {
+                    return true;
+                }
+                let alike = now.filter(|now| match (&now.what, &before.what) {
+                    (eng_sim::Thing::Object(a), eng_sim::Thing::Object(b)) => {
+                        (&a.name, &a.model) == (&b.name, &b.model)
+                    }
+                    _ => false,
+                });
+                if let Some(now) = alike {
+                    redraw(&mut painter, &data, &pictures, now);
+                    *before = now.clone();
+                } else {
                     painter.commands.entity(*entity).despawn();
                 }
-                same
+                alike.is_some()
             });
-            let mut new: Vec<_> = there.into_values().filter(|born| !drawn.contains_key(&born.name)).collect();
+            others.retain(|name, _| {
+                let changed = there.contains_key(name);
+                if !changed && let Some(object) = data.scenario.objects.iter().find(|o| Name::made(&o.name) == *name) {
+                    let what = eng_sim::Thing::Object(Box::new(object.clone()));
+                    redraw(&mut painter, &data, &pictures, &Born { name: *name, what, model: None, source: None });
+                }
+                changed
+            });
+            let (mut new, made): (Vec<_>, Vec<_>) = there.into_values().partition(|born| born.name.is_born());
+            for born in made {
+                if others.get(&born.name).is_none_or(|before| !Arc::ptr_eq(before, born)) {
+                    redraw(&mut painter, &data, &pictures, born);
+                    others.insert(born.name, born.clone());
+                }
+            }
+            new.retain(|born| !drawn.contains_key(&born.name));
             new.sort_unstable_by_key(|born| born.name);
-            new.into_iter().for_each(|born| come(&mut painter, &mut drawn, born));
+            new.into_iter().for_each(|born| come(&mut painter, drawn, born));
         }
     }
     *read = Some(frame.0.step);
@@ -649,16 +730,22 @@ mod tests {
         assert_eq!((at(0.0), at(1.0), at(9.0)), ((0.0, 40.0), (5.0, 50.0), (10.0, 60.0)));
     }
 
+    /// Draws what comes and goes in this run, but nothing else.
+    fn painted(sim: &eng_sim::Sim, file: &Path) -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default())).init_asset::<Mesh>().init_asset::<StandardMaterial>();
+        app.insert_resource(SceneData::new(sim, file, true).unwrap());
+        app.init_resource::<SceneStatus>().init_resource::<Crowd>().init_resource::<Origin>().init_resource::<Plain>();
+        app.add_systems(Startup, spawn_scene).add_systems(Update, (come_and_go, relieve, place_things).chain());
+        app
+    }
+
     #[test]
     fn what_comes_is_drawn_and_what_goes_isnt() {
         let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/land.scenario.ron");
         let load = || eng_sim::Sim::load(&file).unwrap();
         let mut sim = load();
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, AssetPlugin::default())).init_asset::<Mesh>().init_asset::<StandardMaterial>();
-        app.insert_resource(SceneData::new(&sim, &file, true).unwrap());
-        app.init_resource::<SceneStatus>().init_resource::<Crowd>().init_resource::<Origin>().init_resource::<Plain>();
-        app.add_systems(Startup, spawn_scene).add_systems(Update, (come_and_go, relieve, place_things).chain());
+        let mut app = painted(&sim, &file);
         let mut shown = |sim: &eng_sim::Sim| {
             app.insert_resource(CurrentFrame(sim.frame().clone()));
             app.update();
@@ -678,7 +765,11 @@ mod tests {
             let object = Object { name: name.into(), ..scene.objects[1].clone() };
             eng_sim::Event::Add { at: sim.time(), object: object.into() }
         };
-        let vanish = |sim: &eng_sim::Sim, name: &str| eng_sim::Event::Vanish { at: sim.time(), object: name.into() };
+        let vanish = |sim: &eng_sim::Sim, name: &str| eng_sim::Event::Vanish {
+            at: sim.time(),
+            object: name.into(),
+            drop: false,
+        };
         let order = |sim: &mut eng_sim::Sim, events: Vec<eng_sim::Event>| {
             events.into_iter().for_each(|event| sim.order(event).unwrap());
             sim.step().unwrap();
@@ -705,6 +796,79 @@ mod tests {
         assert_eq!((after.0.as_str(), after.1, after.2), ("dropped field", before.1, before.2));
         // From the beginning.
         assert_eq!(shown(&load()), before);
+    }
+
+    /// The children of a thing that aren't parts of its shape, those that are, and whether it is shown.
+    fn picture(app: &mut App, sim: &eng_sim::Sim, name: &str) -> (usize, Vec<Entity>, bool) {
+        app.insert_resource(CurrentFrame(sim.frame().clone()));
+        app.update();
+        let world = app.world_mut();
+        let mut things = world.query::<(&Thing, &Visibility, &Children)>();
+        let (_, shown, children) = things.iter(world).find(|(thing, ..)| thing.name() == name).unwrap();
+        let (parts, others): (Vec<_>, Vec<_>) = children.iter().partition(|child| world.get::<Part>(*child).is_some());
+        (others.len(), parts, *shown != Visibility::Hidden)
+    }
+
+    #[test]
+    fn a_mark_stays_on_what_is_put_away_or_gets_another_body() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/land.scenario.ron");
+        let load = || eng_sim::Sim::load(&file).unwrap();
+        let mut sim = load();
+        let mut app = painted(&sim, &file);
+        app.add_plugins(crate::marks::MarkPlugin);
+        let mut barrel = Object { name: "barrel".into(), ..sim.scenario().objects[1].clone() };
+        barrel.body.pose.position.x += 20.0;
+        sim.order(eng_sim::Event::Add { at: sim.time(), object: barrel.into() }).unwrap();
+        sim.step().unwrap();
+        // One of the scenario's, and one that came.
+        let names = ["crate", "barrel"];
+        let hit = |name: &str| Hit {
+            time: 0.0,
+            object: name.into(),
+            point: DVec3::Z * 0.5,
+            normal: DVec3::Z,
+            path: DVec3::NEG_Z,
+            radius: 0.1,
+        };
+        app.insert_resource(Hits(names.map(hit).into()));
+        let steps =
+            |sim: &mut eng_sim::Sim, late: bool| (0..if late { 40 } else { 1 }).for_each(|_| sim.step().unwrap());
+        // A picture may also come later than the short lists reach.
+        for late in [false, true] {
+            for name in names {
+                let (marks, before, shown) = picture(&mut app, &sim, name);
+                assert_eq!((marks, before.len(), shown), (1, before.len().max(1), true), "{name}");
+                sim.order(eng_sim::Event::Away { at: sim.time(), object: name.into(), holder: None, place: None })
+                    .unwrap();
+                steps(&mut sim, late);
+                assert_eq!(picture(&mut app, &sim, name), (1, before.clone(), false), "{name}");
+                let place = Pose { position: DVec3::new(0.0, 9.0, 30.0), ..Default::default() };
+                let (at, object) = (sim.time(), name.into());
+                sim.order(eng_sim::Event::Back { at, object, place: Some(place), motion: None }).unwrap();
+                steps(&mut sim, late);
+                assert_eq!(picture(&mut app, &sim, name), (1, before.clone(), true), "{name}");
+
+                let half = |x| (Pose { position: DVec3::X * x, ..Default::default() }, Shape::Sphere { radius: 0.3 });
+                let shape = Shape::Compound { parts: vec![half(-0.5), half(0.0), half(0.5)] };
+                let (float, lost_ladders, pieces) = (None, Vec::new(), Vec::new());
+                let to = eng_sim::NewBody { shape, mass: 20.0, center_of_mass: None, float, lost_ladders, pieces };
+                sim.order(eng_sim::Event::Change { at: sim.time(), object: name.into(), to: to.into() }).unwrap();
+                steps(&mut sim, late);
+                let (marks, parts, shown) = picture(&mut app, &sim, name);
+                assert_eq!((marks, parts.len(), shown), (1, 3, true), "{name}");
+                assert!(before.iter().all(|part| !parts.contains(part)));
+                sim.order(eng_sim::Event::Away { at: sim.time(), object: name.into(), holder: None, place: None })
+                    .unwrap();
+                steps(&mut sim, late);
+                let place = Pose { position: DVec3::new(40.0, 1.0, name.len() as f64 * 5.0), ..Default::default() };
+                let (at, object) = (sim.time(), name.into());
+                sim.order(eng_sim::Event::Back { at, object, place: Some(place), motion: None }).unwrap();
+                steps(&mut sim, late);
+            }
+        }
+        // From the beginning everything has its first body again.
+        let (_, parts, _) = picture(&mut app, &load(), "crate");
+        assert_eq!(parts.len(), 1);
     }
 
     #[test]

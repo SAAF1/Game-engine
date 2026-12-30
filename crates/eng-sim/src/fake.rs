@@ -184,7 +184,13 @@ impl SimApi for FakeSim {
             let (at, from, offset, speed, radius, mass) = match event {
                 Event::Walk { .. } | Event::Smoke { .. } | Event::Steer { .. } | Event::Drive { .. } => continue,
                 // Nothing swings, comes or goes in made-up motion.
-                Event::Turn { .. } | Event::Vanish { .. } | Event::Add { .. } | Event::AddPerson { .. } => continue,
+                Event::Turn { .. }
+                | Event::Vanish { .. }
+                | Event::Away { .. }
+                | Event::Back { .. }
+                | Event::Change { .. }
+                | Event::Add { .. }
+                | Event::AddPerson { .. } => continue,
                 Event::Launch { at, from, offset, speed, radius, mass, .. }
                 | Event::LaunchAt { at, from, offset, speed, radius, mass, .. } => {
                     (at, from, offset, speed, radius, mass)

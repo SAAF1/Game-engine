@@ -63,7 +63,13 @@ fn a_thousand_crates_come_and_go_in_a_minute_and_leave_nothing() {
     // The first comes after 5 s. Each stays for 2 s.
     let path = land("thousand", 20, 75.0, |thing| {
         let all = (0..1000).map(|i| (300 + i * 3600 / 1000, i));
-        all.map(|(step, i)| add(thing, i, step) + &vanish(i, step + 120)).collect()
+        let one = |(step, i)| {
+            // Forty places, so that each is free again: nothing comes where there is no room.
+            let mut thing = thing.clone();
+            thing.body.pose.position.z += (i / 10 % 4) as f64;
+            add(&thing, i, step) + &vanish(i, step + 120)
+        };
+        all.map(one).collect()
     });
     let once = || {
         let mut sim = Sim::load(&path).unwrap();
@@ -76,7 +82,7 @@ fn a_thousand_crates_come_and_go_in_a_minute_and_leave_nothing() {
         let after = step_time(&mut sim, 290);
         assert_eq!(sim.register().entries().len(), things, "what was born and has gone leaves nothing");
         assert_eq!((sim.frame().objects.len(), sim.frame().gone.len()), (1, 0));
-        let Since::All { there: [], gone: [] } = sim.frame().since(None) else { panic!("news of what has gone") };
+        let Since::All { there: [], gone: [], .. } = sim.frame().since(None) else { panic!("news of what has gone") };
         assert!(after < 1.5 * before + 0.05, "{before:.3} ms a step before, {after:.3} ms after");
         sim.physics().save().unwrap()
     };

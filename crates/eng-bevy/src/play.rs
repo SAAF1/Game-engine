@@ -227,7 +227,7 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
     if part >= 1.0 {
         return b.clone();
     }
-    // One that came in between may be called like one that went.
+    // One that came in between may be called like one that went, and one that came back is somewhere else.
     let came: HashSet<&str> = came_between(Some(a.step), b).collect();
     let places = |a: &[Named<Pose>], b: &[Named<Pose>]| -> Vec<Option<usize>> {
         // Both are in the same order, so the search goes on where the last one was found.
@@ -284,7 +284,7 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
     }
 }
 
-/// What the things and people are called that came after the step `read`. Too late to tell, it is nobody.
+/// What the things and people are called that came or came back after the step `read`. Too late to tell, it is nobody.
 fn came_between(read: Option<u64>, frame: &Frame) -> impl Iterator<Item = &str> {
     let changes = match frame.since(read) {
         Since::Changes(changes) => changes,
@@ -292,7 +292,8 @@ fn came_between(read: Option<u64>, frame: &Frame) -> impl Iterator<Item = &str> 
     };
     changes.into_iter().filter_map(|change| match change {
         Change::Came(born) => Some(born.text()),
-        Change::Went(_) => None,
+        Change::Back(name) => frame.text(*name),
+        Change::Went(_) | Change::Away(_) | Change::Changed(_) => None,
     })
 }
 
@@ -447,7 +448,7 @@ mod tests {
         let mut put = |sim: &mut eng_sim::Sim, vanish: &[&str], came: &[(&str, f64)]| {
             let at = sim.time();
             for name in vanish {
-                sim.order(eng_sim::Event::Vanish { at, object: (*name).into() }).unwrap();
+                sim.order(eng_sim::Event::Vanish { at, object: (*name).into(), drop: false }).unwrap();
             }
             for (name, x) in came {
                 thing.name = (*name).into();
@@ -466,6 +467,22 @@ mod tests {
         let height = |frame: &Frame, name| frame.objects.iter().find(|o| o.name == name).unwrap().value.position.y;
         let halfway = (height(&before, "c") + height(&after, "c")) / 2.0;
         assert!((height(&now, "c") - halfway).abs() < 1e-12 && height(&now, "b") == height(&after, "b"));
+
+        // Put away and brought back elsewhere, one of the scenario's and one that came.
+        let walker = sim.scenario().characters[0].name.clone();
+        let names = [sim.scenario().objects[1].name.clone(), "c".into(), walker];
+        for (i, name) in names.iter().enumerate() {
+            let (at, object) = (sim.time(), eng_sim::Whom::from(name.clone()));
+            let place = Pose { position: DVec3::new(50.0 + 5.0 * i as f64, 5.0, 9.0), ..Default::default() };
+            sim.order(eng_sim::Event::Away { at, object: object.clone(), holder: None, place: None }).unwrap();
+            sim.order(eng_sim::Event::Back { at, object, place: Some(place), motion: None }).unwrap();
+        }
+        sim.step().unwrap();
+        let now = interpolate(&after, sim.frame(), 0.5);
+        for (i, name) in names.iter().enumerate() {
+            let there = now.objects.iter().chain(&now.characters).find(|there| there.name == *name).unwrap();
+            assert!((there.value.position.x - 50.0 - 5.0 * i as f64).abs() < 0.1, "{name}: {:?}", there.value);
+        }
     }
 
     #[test]
