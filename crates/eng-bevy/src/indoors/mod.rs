@@ -799,7 +799,7 @@ mod tests {
         let home = &mut homes.all.as_mut().unwrap()[0];
         let wall = |side: usize| {
             let at = |a: f32, b: f32| {
-                let mut corner = [if side % 2 == 0 { -2.0 } else { 2.0 }, a, b];
+                let mut corner = [if side.is_multiple_of(2) { -2.0 } else { 2.0 }, a, b];
                 corner.rotate_right(side / 2);
                 Vec3::from(corner)
             };

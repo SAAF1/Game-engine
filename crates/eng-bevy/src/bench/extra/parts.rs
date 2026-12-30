@@ -249,6 +249,7 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
             ("men beyond 15 m stand still, coarsest level", |change| change.crowd = Crowd::FarStandStill),
             ("without men beyond 15 m", |change| change.crowd = Crowd::OnlyNear),
             ("without the people", |change| change.people = Some(0)),
+            ("fewer dots", |change| change.share = 0.5625),
         ],
         Part::O => vec![
             ("a color for every triangle of the sea", |change| change.sea.color_on_mesh = true),

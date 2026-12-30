@@ -12,6 +12,7 @@ import package::render::shadows::shade_around;
 import package::render::mesh_view_bindings::{globals, lights, view};
 import package::render::view_transformations::{depth_ndc_to_view_z, ndc_to_frag_coord, position_world_to_ndc, position_world_to_view};
 @if(DEPTH_PREPASS) import package::render::mesh_view_bindings::depth_prepass_texture;
+@if(SEEN_ROOMS && NINTH_OF_ROOMS) import package::render::mesh_view_bindings::normal_prepass_texture;
 @if(SEEN_ROOMS) import package::render::mesh_view_bindings::{view_transmission_sampler, view_transmission_texture};
 @if(SEEN_ROOMS) import eng_bevy::cinema::fog::SEEN_BELOW;
 import package::render::utils::interleaved_gradient_noise;
@@ -537,6 +538,8 @@ struct Seen {
 
 /// How far from the plane of the surface, as a share of the distance, something still counts as the same surface.
 const SAME: f32 = 0.02;
+/// One that faces another way counts as this much further off.
+@if(NINTH_OF_ROOMS) const ROUND_AN_EDGE: f32 = 0.1;
 
 fn seen_at(at: vec2<f32>, size: vec2<f32>, which: f32) -> vec4<f32> {
     let place = vec2(which * size.x, f32(SEEN_BELOW)) + clamp(at, vec2(0.5), size - 0.5);
@@ -577,7 +580,12 @@ fn spot_at(
         let there = seen_there(small_at, whole);
         let code = textureLoad(depth_prepass_texture, to_dots + there, 0);
         let plane = ndc.z * (1.0 + dot(slope, vec2<f32>(there - dot_at)) / select(here_faces, 1e-4, abs(here_faces) < 1e-4));
-        let off = abs(code - plane) / ndc.z;
+        var off = abs(code - plane) / ndc.z;
+        // The dots lie so far apart that one round an edge may be close to the plane, and yet be lit from another side.
+        @if(NINTH_OF_ROOMS) {
+            let faces_there = textureLoad(normal_prepass_texture, to_dots + there, 0).xyz * 2.0 - 1.0;
+            off += select(ROUND_AN_EDGE, 0.0, dot(faces_there, N) > 0.7);
+        }
         // One that this dot doesn't need doesn't matter.
         let share = mix(1.0 - between, between, vec2<f32>(one));
         all_same = all_same && (off < SAME || share.x * share.y <= 0.0);
