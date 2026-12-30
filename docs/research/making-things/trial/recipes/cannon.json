@@ -1,0 +1,8 @@
+{ "name": "cannon on its carriage", "stands": "loose", "sheets": {},
+  "parts": [
+    { "name": "barrel", "turned": [[-0.2, 0.05], [-0.05, 0.07], [0, 0.24], [0.6, 0.21, 0.08], [1.5, 0.17, 0.08], [2.4, 0.13, 0.08], [2.55, 0.17, 0.08]], "at": [0, 0.75, 0.95], "along": [0, 0, -1], "of": "iron", "joined": "cast" },
+    { "name": "trunnion", "turned": [[0, 0.07], [0.66, 0.07]], "at": [-0.33, 0.706, -0.1], "along": [1, 0, 0], "let_in": ["barrel"], "of": "iron", "joined": "cast" },
+    { "name": "cheeks", "sticks": [[[0.28, 0.42, -0.35], [0.28, 0.42, 0.9]]], "mirror": true, "wide": 0.12, "thick": 0.44, "of": "elm", "joined": "bolts" },
+    { "name": "axles", "sticks": [[[-0.5, 0.2, -0.15], [0.5, 0.2, -0.15]], [[-0.5, 0.2, 0.75], [0.5, 0.2, 0.75]]], "wide": 0.14, "thick": 0.1, "let_in": ["cheeks", "wheels", "wheels left"], "of": "oak", "joined": "bolts" },
+    { "name": "wheels", "turned": [[0, 0.2, 0.05], [0.12, 0.2, 0.05]], "at": [0.36, 0.2, -0.15], "along": [1, 0, 0], "row": { "count": 2, "step": [0, 0, 0.9] }, "of": "elm", "joined": "turns" },
+    { "name": "wheels left", "turned": [[0, 0.2, 0.05], [0.12, 0.2, 0.05]], "at": [-0.48, 0.2, -0.15], "along": [1, 0, 0], "row": { "count": 2, "step": [0, 0, 0.9] }, "of": "elm", "joined": "turns" } ] }

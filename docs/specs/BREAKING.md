@@ -1,0 +1,143 @@
+# Breaking: the design before the code
+
+- **Status:** Approved by `@saaf1`, 2026-12-30, with the simple sweep of [rule 5.2](#5-what-falls) and not the exact sum. Steps 3 to 5 of [the build plan](./BREAKING-PLAN.md). Joints are in `main`, so it can begin.
+- **Asked for by `@saaf1`:** things break as easily as in real life, sticks snap **anywhere** and not at ready-made places, things fall under their own weight, and it looks right for a tenth of the cost of doing it exactly. First a wall on land, then a mast, then holes in the hull.
+- **What it rests on:** [the first design](../research/round18/2-breaking.md) with its sizes for oak, Gemini's plan (branch `docs/breaking-anywhere`), and [two throwaway tests](#what-the-two-tests-showed) on 2026-12-30. A critic then tried to break it.
+
+## The idea
+A thing is one solid body and a list of which piece holds which. A blow writes down **where and how** each piece broke, about 32 bytes. Everything else follows from that note: the shape to bump into, the splintered picture, the hole that water runs through, the save file. Untouched things cost nothing.
+
+## The rules
+
+### 1. One blow, one answer for each material
+- A blow says which piece, where, which way, how much energy, how wide and how sharp. It never names a weapon.
+- A material is a text file of about eight numbers: weight, strength along and across the grain, toughness along and across, whether it splits, shatters, dents or tears, and what its inside looks like. Real values.
+- **The saved break says of which kind it is.** Only "snap" (rule 3) and "knocked loose" (rule 4) are built now. Glass, sheet metal and slabs get a kind of their own later, and old saves stay valid.
+- **Fast small things, such as a ball, don't fly in physics while something breakable is in their way.** At 400 m/s a ball goes 6.7 m in one step, through several planks, and physics would only see the old, whole wall. So `eng-sim` moves it for that step, piece by piece: it loses what each plank takes, and goes on slower, sticks or bounces. The ship gets the push that the ball lost.
+- **Slow heavy things, such as a falling mast,** strike through the contacts that physics reports. Those must first say which piece was hit. They come after physics has stopped the mast, so when something broke, both get back the speed they had, less what the breaking cost. Otherwise a mast would halt at every rail.
+- **The order in a step** becomes: orders, balls through breakable things, physics, hits of heavy things, damage, what is loose, new bodies, removals, facts out.
+
+### 2. A hit that doesn't break it leaves a mark that counts
+Up to four scars a piece, and how much of its thickness is left along its length. The next blow starts at the bottom of the last one. When too little is left for what it carries, it snaps there.
+
+### 3. A stick snaps where it was hit
+- Planks, beams, masts and trees are sticks with a long direction. A break is a place along the stick, a slant, a side that was pulled, a length of splinters and a seed.
+- **What is left of a stick is the stretches between its breaks.** Each stretch keeps the fastenings that lie on it. So a plank between two ribs that is hit in the middle leaves two stubs that stay, and a middle that flies off.
+- **A stretch gets a number that is never used again.** Plank 812 breaks into 812.1 and 812.2. When 812.1 breaks again, that gives 812.3 and 812.4. A rope or a ladder remembers the plank and the place on it, and finds its stretch by that. [Things come and go](./COME-AND-GO.md) says "two born pieces" and is brought in line.
+- **Whoever breaks a wall also writes the opening:** where, which way, how big. Light, people and water read only that.
+- **The picture is the torn cut.** Each half gets a flat cut where the torn part begins, and the outline of that cut is filled with splinters that carry the old outside on to their tips. Both halves read the same heights from the seed, so they match.
+- A hole in a hull is several planks, each broken at two places. There is no separate way to make holes.
+
+### 4. Stone lets go at the mortar, then cracks
+Mortar is weaker than stone, so most hits knock out whole stones. A hard hit cuts the stone itself through the place that was struck, with the same cut and a rough face instead of splinters. *Not tried yet.*
+
+### 5. What falls
+1. **Always:** whatever no longer hangs on to the ground comes loose as one body with the motion it had. On a thing that isn't fixed, such as a ship or a cart, the heaviest part stays the ship. If two weigh the same, it is the one with the lowest piece number.
+2. **After a break only, does the weight still sit over what holds it?** One sweep from the top down adds up the weight above each level and where its middle is, and compares pull and push there with what the fastenings bear. The same sweep from the four sides judges what sticks out, such as a balcony. Where it fails, that level lets go and **physics does the tipping**. A cracked joint still stands while the weight is over it. What lies on a floor counts as weight. A new hit simply means a new sweep.
+3. **A beam, mast, crane arm or wing on its own** is judged by its own thickness, also in the middle between two supports, which the sweep can't see. **All loads on it count, each as a place and a force:** weight, ropes, wind, people. It costs nothing while nothing changes: a stick remembers the most it has passed under and is judged again only when a load goes above that, or when it lost thickness.
+4. **It must not look clean.** The time saved by the simple sweep goes into what people see: cracks, dust and creaking just before it goes, a few loose stones first, a jagged line that follows the mortar, and big pieces that break again when they land. The warning is a fixed number of steps, so replays agree.
+5. A model that is already past half of its strength when untouched is refused when it is cooked. Stones always get at least a little mortar: without any, an untouched wall crumbles in this sum.
+6. **Which things:** those at rest and held from below, of up to about 2,000 pieces, which takes 1.3 ms. **What holds a piece may be a piece of another body,** so a castle made of many bodies comes down as one, and no upper half hangs in the air. Things on wheels come later. A ship has rules 1 and 3. At 20,000 pieces a sweep takes 35 ms and would have to be spread over steps: later, if it is missed.
+
+### 6. Landing
+A big loose piece that lands hard breaks once more, along its weakest joints, into a few lumps. No sum there: a simple cut looked right.
+
+### 7. Limits that every replay shares
+They count work, never time on a clock.
+
+| What | Limit |
+|---|---|
+| Hits on one body in one step | All taken together, one rebuild |
+| Bodies rebuilt in one step | One big one. Others wait their turn, a few steps at most |
+| Real chunks knocked out of what was hit | 2 to 4. The rest are drawn splinters and dust. What falls because it lost its hold comes on top, as one body |
+| Loose pieces in the world | About 200. The smallest that lie still go first |
+| Sweeps in one step | One thing. Others wait their turn |
+
+### 8. The picture never holds up the simulation
+The simulation needs only the simple solid, which takes well under a thousandth of a millisecond to cut. The splintered end is made beside it, with wide splinters. Fine ones are an extra for thick timber closer than about 5 m, only if anyone misses them. Dust from the hit covers the wait. **Models for far away must show the same holes,** or a ship heals when you sail off.
+
+### 9. Saving
+Saved: breaks, scars, lost fastenings, which stretches each loose body holds, and bodies that still wait for their new shape. Never the broken shape itself. Load cuts it again. Physics saves whole shapes today, so that has to change, or four ships fill the file.
+
+## What a model has to bring
+Breaking is only the plumbing. How such models are made is a plan of its own, written while this is built.
+
+| For each piece | Why |
+|---|---|
+| A name, and a simple solid of its own | To know what was hit |
+| Material, and which way the grain runs | To know how it answers |
+| What it is fastened to, where, and how strongly | To know what falls. Pieces that touch are found by themselves; ropes and hinges are written down |
+| Whether it moves | Then it is an object with a [real joint](./JOINTS.md) |
+| Corners that know their piece | So a broken piece can be hidden without touching the rest |
+
+`tools/cooker/make-detailed-ship.mjs` already lays each plank by itself and then melts them together. Keeping them apart is the way in.
+
+## What the two tests showed
+Measured on the cloud computer, one core. Throwaway code, nothing of it is in the repo.
+
+**Snapping a plank, a curved plank and a mast.** Pulling the far corners back squashed curves and iron hoops. A ready-made broken end showed a seam on a curved plank, and all neighbours look alike. The torn cut showed neither.
+
+| Both halves together | Wide splinters | Fine splinters |
+|---|---|---|
+| Plank | 0.16 ms, 1,700 triangles | 0.39 ms, 3,500 |
+| Curved plank | 0.17 ms, 2,000 | 0.51 ms, 4,100 |
+| Mast | 0.48 ms, 4,700 | 1.36 ms, 9,400 |
+
+No gaps in 1,000 random breaks of each. Side by side, the two look the same on a plank from about 3 m and on a mast from about 6 m. Still fake: blunt tips, no long cracks back into the wood, axe cuts too clean. What was modelled inside the torn part, such as a bolt, is lost.
+
+**What falls.** Twenty cases, with the right answers written down first: walls, a tower on four pillars, a balcony, beams, a floor.
+
+| Rule | Right of 20 | Cost after a hit, 2,000 pieces |
+|---|---|---|
+| Hangs on to the ground | 15 | 0.07 ms |
+| Weight handed down from piece to piece (Gemini's) | 15, always the same as above | |
+| Every joint worked out exactly | 20, with a limit chosen after seeing the results | 8 ms a pass, 7 to 19 passes, up to 2 s for a big wall |
+| **The sweep of rule 5.2** | 20, with nothing tuned | 1.3 ms, once |
+
+- Weight alone hardly ever crushes stone: a tower of 58 tonnes on one pillar uses 3% of its strength. Things fall because they **tip**.
+- 900 stones shot one by one out of a wall: nothing fell that shouldn't, also with half as much mortar.
+- With half as much mortar the plain sweep got 19. It gets 20 when a cracked joint may stand while the weight is over it.
+- The sweep misses a beam that breaks in its middle. Hence rule 5.3, which is **not tried**.
+- 181 random holes: the sweep and the exact way agreed on 154. Nobody knows which was right in the others. The side sweeps were improved once after that.
+- The tower's top tipped the right way by itself in physics and lay flat after 2 s. A long wall that broke in two stayed up, because its teeth hook together.
+
+**Not tried at all:** the blows themselves. How a ball goes through or sticks, how a plank gets thinner and when it snaps are worked out on paper only. Hence part a begins with one plank, one ball and one axe.
+
+## What to hold it against
+[Films and measured numbers](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/2-footage-and-facts.md), collected by Gemini with sources. Not all checked by us. The ones that decide something:
+
+| In reality | So |
+|---|---|
+| 1834 trials: a 12-pounder ball with a full charge goes 1.1 m into oak at 100 m, 0.45 m into rubble wall. Elm lets it 1.3 times as deep, pine 1.8 | Expected numbers for part a |
+| A 10 kg ball at 350 m/s goes cleanly through 45 cm of oak with small splinters. At 300 m/s it breaks through 90 cm and tears out chunks of over 10 kg | A slower exit does more harm inside |
+| Oak splits along the grain for up to 2 m, splinters fly 13 to 15 m | We leave out long cracks. Splinters may fly that far |
+| Old lime mortar holds 0.08 MPa in pull and 0.11 in shear, stone 80 | Cracks follow the mortar |
+| An undermined wall tips over **in one slab** and only breaks when it lands (film of 1897) | Rules 5.2 and 6 are right. No cloud of single stones in mid-air |
+| A thick post under the axe stays upright until the last blow | Rule 2: no slow leaning |
+
+No free film of a ball hitting oak or of a mast snapping was found.
+
+## The order, and when each is done
+Each is its own pull request with a clip and its numbers. Old scenes may not get slower.
+
+| Part | Done when |
+|---|---|
+| **a. Materials and blows** | First one plank alone, outside the engine: ball and axe give the depths in the first design. Then the same ball on oak, stone, steel and a sack gives four answers, and no code names any of them. A ball goes through a thin plank slower than it came, and sticks in a thick one |
+| **b. Pieces and what holds them** | A body of 20,000 pieces costs the same as before when untouched. A cut puts it together again in groups of 64 with the kept shapes of its pieces, in under 4 ms. The save grows with what broke, not with the size of the ship, also while a second body still waits for its new shape. **Needs first:** `eng-physics` keeps the shape of each part, and a contact says which part was hit and how fast. A stretch gets a number of its own beside the piece, not inside `Name` |
+| **c. Snapping and marks** | One plank, ten blows of an axe: it gets thinner, then snaps where it was struck. Saved after blow five, it ends the same |
+| **d. The wall on land** | A ball knocks out stones, and what hung on them falls. Nothing floats, and all lies still after 10 s. A plank flies off a rolling cart and the wheels stay on |
+| **e. Falling by weight**, filmed for `@saaf1` | The twenty cases and the beam that breaks in its middle, in the engine itself. The tower tips. A tower made of two bodies falls like one made of one. A beam loaded more and more snaps within 5% of the load worked out by hand. Under 1.5 ms a step |
+| **f. The mast** | First on land, then on one ship. It snaps within 15 cm of the hit and goes over the side. No rope is dropped silently. It breaks what it lands on and doesn't halt at the first rail |
+| **g. Holes one can use** | First in the wall of the [shed](./MODELS.md#the-steps), then in the open boat, then in a ship, with the same code. A ragged hole, seen at 10, 80 and 300 m. Daylight falls in, and the same ship beside her stays dark inside: today all ships of a model share one hull there. Someone sent straight ahead walks through a hole that is big enough, and not through the wall beside it |
+| **h. The sea comes in** | On an open boat first. Water runs through the hole by height difference, within 30% of the textbook sum for a sharp-edged hole. She fills and leans, and with a tiny hole and a pump she doesn't. **Needs first:** a tank whose wall can open while water is in it; today walls are fixed at the start. No water is lost or made. Proven by replaying, as loose water [can't be saved yet](../LATER.md#saving-during-a-big-battle-and-with-water-aboard) |
+
+**d** leaves cracked stones (rule 4) for last, and they may wait: most hits only knock stones loose.
+
+**Before f:** [the battle's simulation gets lighter](./BATTLE-SPEED.md). It takes about 17 ms a picture on the Mac, on a thread of its own. A mast that falls wakes people, and with everyone awake a step takes three times as long. So before f goes on a ship, steps 1 to 4 there are done and the battle with everyone awake is measured. If that is still too slow, f stays on land and on one ship, and the numbers go to `@saaf1`.
+
+## When to stop
+- **If falls still look too clean on film,** the exact way can take the place of the sweep: same question, same answer, nothing else changes. It costs more building than it seems: it runs over many steps, has to be saved half-way, and close calls hang on small settings.
+- **Rule 5.2 goes** if after two honest tries a wall falls for no reason anyone can see, or a hit can't stay under 1.5 ms at 2,000 pieces. Rules 5.1 and 5.3 stay.
+
+## Left out for now
+Holes in the middle of one wide sheet (such walls are built from planks), dents in metal, long cracks along the grain, walls without any mortar, whole ships that break up by their own weight, cloth that tears, wounds from splinters, fire. [LATER.md](../LATER.md) keeps the way open.

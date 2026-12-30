@@ -1,0 +1,12 @@
+{ "name": "airliner body, 12 m of it", "stands": "loose",
+  "sheets": {
+    "body": { "sections": [ { "at": 0, "circle": 1.1 }, { "at": 1.5, "circle": 1.6 }, { "at": 4, "circle": 1.9 }, { "at": 12, "circle": 1.9 } ],
+      "openings": { "windows left": { "along": [4.65, 4.89], "across": [0.7, 1.05], "count": 13, "every": 0.533 },
+                    "windows right": { "along": [4.65, 4.89], "across": [4.92, 5.27], "count": 13, "every": 0.533 } } },
+    "floor": { "slice": { "of": "body", "level": -0.4, "behind": "frames" } } },
+  "parts": [
+    { "name": "skin", "on": "body", "along": "u", "wide": 1.9, "long": 6, "thick": 0.002, "of": "aluminium", "joined": "rivets", "closed": true },
+    { "name": "stringers", "on": "body", "along": "u", "every": 0.24, "wide": 0.02, "thick": 0.03, "behind": "skin", "of": "aluminium", "joined": "rivets" },
+    { "name": "frames", "on": "body", "along": "v", "every": 0.533, "wide": 0.025, "thick": 0.1, "behind": "skin", "of": "aluminium", "joined": "rivets" },
+    { "name": "floor beams", "on": "floor", "along": "v", "every": 0.533, "wide": 0.03, "thick": 0.12, "of": "aluminium", "joined": "rivets" },
+    { "name": "floor boards", "on": "floor", "along": "u", "wide": 0.6, "long": 2.13, "thick": 0.012, "before": "floor beams", "of": "aluminium", "joined": "screws" } ] }

@@ -1,0 +1,6 @@
+{ "name": "corner of a brick house with a window", "stands": "fixed",
+  "sheets": { "front": { "flat": [[0, 0, 0], [4.05, 0, 0], 2.4], "in": [0, 0, 1], "openings": { "window": { "along": [1.35, 2.7], "up": [0.825, 1.95] } } },
+              "side":  { "flat": [[0, 0, 0], [0, 0, 2.7], 2.4], "in": [1, 0, 0] } },
+  "parts": [
+    { "name": "lintel", "on": "front", "round": "window", "sides": "short", "wide": 0.1125, "head": 1.333, "thick": 0.1025, "of": "stone", "joined": "mortar" },
+    { "name": "bricks", "on": ["front", "side"], "along": "u", "wide": 0.075, "long": 0.225, "shift": 0.5, "tooth": { "front": [[0, 0.1025], [0, 0]], "side": [[0.1025, 0], [0, 0]] }, "thick": 0.1025, "of": "brick", "joined": "mortar", "apart": [0.05], "closed": "lintel" } ] }

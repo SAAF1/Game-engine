@@ -1,0 +1,8 @@
+{ "name": "chair", "stands": "loose",
+  "sheets": { "seat": { "flat": [[-0.22, 0.45, -0.2], [0.22, 0.45, -0.2], 0.42], "up": [0, 0, 1], "in": [0, -1, 0] } },
+  "parts": [
+    { "name": "front legs", "sticks": [[[-0.19, 0, -0.17], [-0.19, 0.43, -0.17]]], "mirror": true, "wide": 0.04, "thick": 0.04, "of": "oak", "joined": "tenon" },
+    { "name": "back legs", "sticks": [[[-0.19, 0, 0.24], [-0.19, 0.45, 0.24], [-0.19, 0.95, 0.32]]], "mirror": true, "wide": 0.04, "thick": 0.04, "of": "oak", "joined": "tenon" },
+    { "name": "rails", "sticks": [[[-0.19, 0.4, -0.17], [-0.19, 0.4, 0.24]], [[-0.19, 0.15, -0.17], [-0.19, 0.15, 0.24]]], "mirror": true, "fit": true, "wide": 0.025, "thick": 0.06, "of": "oak", "joined": "tenon" },
+    { "name": "cross rails", "sticks": [[[-0.19, 0.4, -0.17], [0.19, 0.4, -0.17]], [[-0.19, 0.4, 0.24], [0.19, 0.4, 0.24]], [[-0.19, 0.88, 0.309], [0.19, 0.88, 0.309]], [[-0.19, 0.65, 0.272], [0.19, 0.65, 0.272]]], "fit": true, "wide": 0.025, "thick": 0.06, "of": "oak", "joined": "tenon" },
+    { "name": "seat", "on": "seat", "along": "u", "wide": 0.1, "thick": 0.02, "of": "oak", "joined": "glue" } ] }

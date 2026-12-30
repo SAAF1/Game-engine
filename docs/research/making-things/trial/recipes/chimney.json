@@ -1,0 +1,3 @@
+{ "name": "round stone tower, tapering", "stands": "fixed",
+  "sheets": { "wall": { "axis": "y", "sections": [ { "at": 0, "circle": 2.2 }, { "at": 6, "circle": 1.7 } ], "openings": { "door": { "along": [0, 2.0], "across": [2, 3] } } } },
+  "parts": [ { "name": "stones", "on": "wall", "along": "v", "wide": 0.3, "long": 0.6, "shift": 0.5, "thick": 0.4, "of": "stone", "joined": "mortar", "closed": true, "step": 0.31 } ] }

@@ -1,0 +1,7 @@
+{ "name": "concrete frame, two floors", "stands": "fixed",
+  "sheets": { "floor 1": { "flat": [[-0.2, 3.2, -0.2], [10.2, 3.2, -0.2], 5.4], "up": [0, 0, 1], "in": [0, -1, 0], "openings": { "stairs": { "along": [6, 8.5], "across": [1.2, 2.4] } } },
+              "floor 2": { "flat": [[-0.2, 6.4, -0.2], [10.2, 6.4, -0.2], 5.4], "up": [0, 0, 1], "in": [0, -1, 0] } },
+  "parts": [
+    { "name": "columns", "sticks": [[[0, 0, 0], [0, 3.0, 0]], [[0, 0, 5], [0, 3.0, 5]], [[0, 3.2, 0], [0, 6.2, 0]], [[0, 3.2, 5], [0, 6.2, 5]]], "row": { "count": 3, "step": [5, 0, 0] }, "wide": 0.4, "thick": 0.4, "of": "concrete", "joined": "one pour, steel through" },
+    { "name": "beams", "sticks": [[[0, 2.8, 0], [10, 2.8, 0]], [[0, 2.8, 5], [10, 2.8, 5]], [[0, 6.0, 0], [10, 6.0, 0]], [[0, 6.0, 5], [10, 6.0, 5]]], "fit": true, "wide": 0.3, "thick": 0.4, "of": "concrete", "joined": "one pour, steel through" },
+    { "name": "slabs", "on": ["floor 1", "floor 2"], "along": "u", "wide": 1.35, "long": 1.3, "shift": 1, "thick": 0.2, "of": "concrete", "joined": "one pour, steel through", "closed": true } ] }

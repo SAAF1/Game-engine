@@ -1,6 +1,6 @@
 # Joints: the design before the code
 
-- **Status:** Third version, 2026-12-30, after a critic tried to break it and [Gemini reviewed it](#what-the-gemini-review-changed). Step 2 of [the build plan](./BREAKING-PLAN.md#2-joints). Parts 1 to 3 are built, see [what building it changed](#what-building-it-changed).
+- **Status:** Third version, 2026-12-30, after a critic tried to break it and [Gemini reviewed it](#what-the-gemini-review-changed). Step 2 of [the build plan](./BREAKING-PLAN.md#2-joints). All five parts are in `main`, see [what building it changed](#what-building-it-changed) and [what is left for Breaking](#left-for-breaking).
 - **Approved by `@saaf1`, 2026-12-30:** a third change to `vendor/oxijolt`, described in [part 9](#9-the-change-to-oxijolt). [ADR-012](../decisions/ADR-012-carry-a-patched-oxijolt.md) is brought up to date together with it.
 - **What it rests on:** the code of [things come and go](./COME-AND-GO.md) at `c3053600`, the source of `oxijolt` and Jolt 5.7, the joint ideas (M351 and on) on the branch `claude/world-systems-500-review`, and [measurements](#measured) with a throwaway copy of `eng-physics`. **"Tried" means tried there.** Nothing in `eng-sim` was.
 
@@ -250,6 +250,7 @@ Land first, then sea. Each is a pull request of its own.
 - Sliding bolts, wheels with springs, joints that wear out or creak (M357, M376).
 - Ropes that are hauled in, go round corners or lie on the ground.
 - Things joined to land itself: name an object that stands there.
+- **Fast wheels.** Physics stops all spinning at 47 rad/s (`vendor/oxijolt/src/limits.rs`), so a wheel 60 cm across rolls at most 51 km/h. Enough for carts, not for cars. Raising it changes `oxijolt` and needs `@saaf1`'s yes.
 
 ## What building it changed
 **Part 1:**
@@ -274,7 +275,7 @@ Land first, then sea. Each is a pull request of its own.
 - An order that names a joint where it needs a thing or a person is answered with `NotNow` and says so, instead of `Gone`.
 - `Frame::joints` is made anew only when a joint comes or goes, and `Work` changes only the one. `Frame::strained` has how each does, in the same order. Only those whose things could move are asked.
 - **A joint settles for 90 steps, 1.5 s.** Jolt begins a new joint without knowing what it has to hold, and in a row it takes a while to find out: 6 planks that stick out from a wall read up to 2.2 times their load, and were 10% off for 84 steps. More rounds of solving hardly helped. So whenever a joint is made, all joints that hang together with it through things that can move bear 2.5 times their strength for the next 90 steps in which they are awake. How many are left is saved. A joint that is far too weak still breaks at once, one that is a little too weak up to 1.5 s later.
-- **Patience is used up only once.** Each joint counts the steps in which it is over its strength, and counts back where it isn't. At 90 it breaks, and making joints anew takes nothing off that count, which is saved. Before, a row far too weak lived for ever if one of its planks was remade every second. Measured with one plank remade every 20 to 89 steps: rows of 4 and 6 that bear 0.8 times their load broke within 3 s, those that bear 1.2 times held for 20 s. **A known limit:** remade every 8 steps or more often, joints never find out what they hold. Then a sound row can break after some seconds, and one that is 10% too weak can last.
+- **Patience is used up only once.** Each joint counts the steps in which it is over its strength, and counts back where it isn't. At 90 it breaks, and making joints anew takes nothing off that count, which is saved. Before, a row far too weak lived for ever if one of its planks was remade every second. Measured with one plank remade every 20 to 89 steps: rows of 4 and 6 that bear 0.8 times their load broke within 3 s, those that bear 1.2 times held for 20 s. **A known limit:** remade very often, joints never find out what they hold. Wrong results were seen with changes every 8 steps or more often, and also every 11 and every 27. Then a sound row can break after some seconds, and one that is 10% too weak can last.
 - **How long a row may be.** Hanging rows of 1 to 20 are right. Sticking out from a wall with joints that bear 1.2 times their load, up to 6 planks hold. Rows of 8 or more break though they shouldn't, and so do 6 with 50 or 200 kg at the end.
 - **For the step "Breaking":** a new body for a thing means that its joints are made again, so they settle again, and so does all that hangs together with them. Their patience isn't renewed.
 - Two equal joints that carry one thing don't always share it equally: 560 N and 420 N instead of 490 N each.
@@ -306,3 +307,9 @@ Land first, then sea. Each is a pull request of its own.
 | 7. Name a part of a thing at each end, for a falling man | **Not taken.** His joints are inside one person and need no names. A field with a default can come later without breaking a file |
 
 Its extra idea, a rope whose length can be changed, waits for the sails.
+
+## Left for Breaking
+From the second review of parts 4 and 5, 2026-12-30:
+- **A load over the strength less than half of the time never uses up the patience.** A weight that swings on a rope, up to 2.2 times its strength, didn't break it in a minute while lids were joined elsewhere on the same hull every second. Left alone, the rope breaks at step 89. Mend it in Breaking part a or before.
+- **Something joined again and again** to the same few things breaks a few sound joints: 2 of 30 rows at 20 or more changes a second on the same six planks. Seen at every 8, 11 and 27 steps. At up to 20 changes a second spread over a hull nothing sound broke.
+- **The test "1,000 sleeping joints, 0.2 ms" has little room:** 0.18 in a development build, and on a noisy computer all five tries failed in 4 of 40 runs. Its limit stays. Asking only the joints of things that are awake might help, but changes the library again and so needs `@saaf1`.
