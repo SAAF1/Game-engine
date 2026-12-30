@@ -326,11 +326,11 @@ impl PhysicsApi for TestWorld {
         self.added.push(desc.clone());
         Ok(id)
     }
-    fn remove_body(&mut self, id: BodyId) -> Result<(), PhysicsError> {
+    fn remove_body(&mut self, id: BodyId) -> Result<Vec<JointId>, PhysicsError> {
         self.bodies.retain(|b| b.0 != id);
         self.inner.remove_body(id)
     }
-    fn change_body(&mut self, id: BodyId, new: &NewShape, pieces: &[BodyId]) -> Result<DVec3, PhysicsError> {
+    fn change_body(&mut self, id: BodyId, new: &NewShape, pieces: &[BodyId]) -> Result<Changed, PhysicsError> {
         self.inner.change_body(id, new, pieces)
     }
     fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError> {
@@ -366,6 +366,21 @@ impl PhysicsApi for TestWorld {
         let point = from.lerp(to, share);
         let hit = (0.0..=1.0).contains(&share) && !ignore.contains(&body);
         hit.then_some(RayHit { body, point, normal: DVec3::Z, distance: from.distance(point) })
+    }
+    fn add_joint(&mut self, desc: &JointDesc) -> Result<JointId, PhysicsError> {
+        self.inner.add_joint(desc)
+    }
+    fn remove_joint(&mut self, id: JointId) -> Result<(), PhysicsError> {
+        self.inner.remove_joint(id)
+    }
+    fn move_joint(&mut self, id: JointId, from: BodyId, to: BodyId) -> Result<(), PhysicsError> {
+        self.inner.move_joint(id, from, to)
+    }
+    fn work_joint(&mut self, id: JointId, work: &JointWork) -> Result<(), PhysicsError> {
+        self.inner.work_joint(id, work)
+    }
+    fn joint(&self, id: JointId) -> Result<JointState, PhysicsError> {
+        self.inner.joint(id)
     }
     fn add_ladder(&mut self, body: BodyId, desc: &LadderDesc) -> Result<LadderId, PhysicsError> {
         self.inner.add_ladder(body, desc)

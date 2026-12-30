@@ -14,7 +14,7 @@ fn person(position: DVec3) -> CharacterDesc {
 }
 
 fn fits(world: &mut World, descs: &[BodyDesc]) -> Vec<bool> {
-    let answers = world.add_where_free(descs);
+    let answers = world.add_where_free(descs, &[]);
     let fits = |answer: &Result<BodyId, PhysicsError>| match answer {
         Ok(_) => true,
         Err(PhysicsError::NoRoom) => false,
@@ -43,7 +43,7 @@ fn a_thing_needs_room() {
     assert_eq!(fits(&mut world, &[turned]), [false]);
     // Whatever makes no sense is refused for that, not for lack of room.
     let bad = BodyDesc { mass: -1.0, ..crate_at(20.0, 0.4, 0.0) };
-    assert!(matches!(world.add_where_free(&[bad])[0], Err(PhysicsError::Invalid(_))));
+    assert!(matches!(world.add_where_free(&[bad], &[])[0], Err(PhysicsError::Invalid(_))));
 }
 
 /// Each is checked against those before it that found room, and only those.

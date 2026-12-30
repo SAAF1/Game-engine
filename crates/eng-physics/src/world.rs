@@ -1,6 +1,7 @@
 use crate::character::{Character, Ground, SeenFrom};
 use crate::climbing::Ladder;
 use crate::contacts::{Approach, Before, COLLISION_STEPS, Contacts};
+use crate::joints::Joints;
 use crate::rest::{self, Grounds, Stood};
 use crate::save::Places;
 use crate::units::*;
@@ -47,6 +48,7 @@ pub struct World {
     pub(crate) arrived: BTreeSet<BodyId>,
     /// The last target of each kinematic body that is being moved, and whether it still had to go there.
     pub(crate) targets: BTreeMap<BodyId, (Pose, bool)>,
+    pub(crate) joints: Joints,
 }
 
 /// What was found out about each body, so that nobody has to ask again about those that lie still.
@@ -69,6 +71,8 @@ pub struct Body {
     pub size: (bool, f64),
     /// The corners of a box around it, in its own space.
     pub bounds: (DVec3, DVec3),
+    /// Its centre of mass as Jolt has it, in its own space.
+    pub center: DVec3,
     /// Whether Jolt may merge its contacts with neighbouring parts. It can't be changed later.
     pub merges: bool,
     /// Whether it would for a new body of this shape.
@@ -77,13 +81,13 @@ pub struct Body {
 }
 
 impl Body {
-    pub fn new(jolt: oxijolt::BodyId, desc: &BodyDesc, merges: bool) -> Self {
+    pub fn new(jolt: oxijolt::BodyId, desc: &BodyDesc, center: DVec3, merges: bool) -> Self {
         let ground = shape::ground_checksum(desc);
         let shape = if ground.is_some() { Shape::FromModel } else { desc.shape.clone() };
         let (size, bounds) = (shape::size(&desc.shape), shape::bounds(&desc.shape));
         // Not `desc.clone()`, which would copy a whole map.
         let desc = BodyDesc { shape, ..*desc };
-        Self { jolt, swept: is_swept(&desc), desc, ground, size, bounds, merges, usual: merges }
+        Self { jolt, swept: is_swept(&desc), desc, ground, size, bounds, center, merges, usual: merges }
     }
 }
 
@@ -127,6 +131,7 @@ impl World {
             moving: BTreeSet::new(),
             arrived: BTreeSet::new(),
             targets: BTreeMap::new(),
+            joints: Joints::default(),
         }
     }
 
@@ -140,7 +145,7 @@ impl World {
     }
 
     /// Never 0, which is what Jolt reports for bodies that aren't ours.
-    fn next_id(&mut self) -> u64 {
+    pub(crate) fn next_id(&mut self) -> u64 {
         self.next += 1;
         self.next
     }
@@ -149,19 +154,21 @@ impl World {
         self.bodies.get(&id).ok_or(PhysicsError::NotFound)
     }
 
-    fn get_mut(&mut self, id: BodyId) -> Result<oxijolt::BodyMut<'_>, PhysicsError> {
+    pub(crate) fn get_mut(&mut self, id: BodyId) -> Result<oxijolt::BodyMut<'_>, PhysicsError> {
         let jolt = self.get(id)?.jolt;
         self.jolt.body_mut(jolt).map_err(invalid)
     }
 
+    /// Also returns its centre of mass, in its own space.
     pub(crate) fn create(
         jolt: &mut PhysicsWorld,
         id: BodyId,
         desc: &BodyDesc,
         merges: bool,
-    ) -> Result<oxijolt::BodyId, PhysicsError> {
+    ) -> Result<(oxijolt::BodyId, DVec3), PhysicsError> {
         let (shape, settings) = Self::settings(id, desc, merges)?;
-        jolt.create_body(&shape, &settings).map_err(refused)
+        let body = jolt.create_body(&shape, &settings).map_err(refused)?;
+        Ok((body, vec_out(shape.center_of_mass())))
     }
 
     fn settings(id: BodyId, desc: &BodyDesc, merges: bool) -> Result<(oxijolt::Shape, BodySettings), PhysicsError> {
@@ -234,6 +241,8 @@ impl World {
                 }
             }
         }
+        // The same goes for whatever hangs on one.
+        passengers.extend(carriers.iter().flat_map(|carrier| self.joined_to(*carrier)));
         for id in passengers {
             self.get_mut(id)?.activate();
         }
@@ -363,7 +372,7 @@ impl World {
             let (shape, settings) = Self::settings(id, desc, merges)?;
             let jolt = self.jolt.create_body_detached(&shape, &settings).map_err(refused)?;
             self.places.taken(jolt);
-            let body = Body::new(jolt, desc, merges);
+            let body = Body::new(jolt, desc, vec_out(shape.center_of_mass()), merges);
             places.extend(Self::noticed(&body, &desc.pose));
             self.list(id, body);
             new.push(jolt);
@@ -391,9 +400,9 @@ impl PhysicsApi for World {
     fn add_body(&mut self, desc: &BodyDesc) -> Result<BodyId, PhysicsError> {
         let id = BodyId(self.next_id());
         let merges = merges(&desc.shape, self.merge_contacts);
-        let jolt = Self::create(&mut self.jolt, id, desc, merges)?;
+        let (jolt, center) = Self::create(&mut self.jolt, id, desc, merges)?;
         self.places.taken(jolt);
-        let body = Body::new(jolt, desc, merges);
+        let body = Body::new(jolt, desc, center, merges);
         self.look_again(Self::noticed(&body, &desc.pose).into_iter().collect());
         self.list(id, body);
         Ok(id)
@@ -403,11 +412,11 @@ impl PhysicsApi for World {
         self.add_all(&descs.iter().collect::<Vec<_>>())
     }
 
-    fn add_where_free(&mut self, descs: &[BodyDesc]) -> Vec<Result<BodyId, PhysicsError>> {
-        self.add_free(descs)
+    fn add_where_free(&mut self, descs: &[BodyDesc], within: &[Vec<BodyId>]) -> Vec<Result<BodyId, PhysicsError>> {
+        self.add_free(descs, within)
     }
 
-    fn change_body(&mut self, id: BodyId, new: &NewShape, pieces: &[BodyId]) -> Result<DVec3, PhysicsError> {
+    fn change_body(&mut self, id: BodyId, new: &NewShape, pieces: &[BodyId]) -> Result<Changed, PhysicsError> {
         let known = self.get(id)?;
         let (jolt, merges) = (known.jolt, known.merges);
         let pieces = pieces.iter().map(|piece| Ok(self.get(*piece)?.jolt)).collect::<Result<Vec<_>, PhysicsError>>()?;
@@ -425,47 +434,64 @@ impl PhysicsApi for World {
         let regions: Vec<_> = places.iter().map(|(low, high)| (point_in(*low), point_in(*high))).collect();
         let moves = desc.kind != BodyKind::Static;
         let wakes = if moves { Activation::Activate } else { Activation::DontActivate };
-        let mut body = self.jolt.body_mut(jolt).map_err(invalid)?;
         let mass = moves.then_some(mass_in(desc.mass));
         let built = shape::build(&desc)?;
-        body.set_shape_waking_in(&built, mass, wakes, &regions).map_err(invalid)?;
-        // Jolt counts its speed at the centre of mass, which may now be elsewhere.
-        let new_center = point_out(self.jolt.body(jolt).map_err(invalid)?.center_of_mass_position());
-        if moves && moving.angular != DVec3::ZERO && new_center != center {
-            let speed = vec_in(moving.at(new_center, center).clamp_length_max(499.0));
-            self.jolt.body_mut(jolt).map_err(invalid)?.set_linear_velocity(speed).map_err(invalid)?;
+        // Everything that can be refused is looked at before any joint is taken off.
+        let farthest = places.iter().map(|(low, high)| low.abs().max(high.abs()).max_element()).fold(0.0, f64::max);
+        if !(farthest <= oxijolt::limits::MAX_POSITION) {
+            return Err(invalid("its new shape reaches out of the world"));
         }
+        self.jolt.body_mut(jolt).map_err(invalid)?.check_shape_without_constraints(&built, mass).map_err(invalid)?;
+        let built_center = vec_out(built.center_of_mass());
+        let lost_joints = self.without_joints(id, |world| {
+            let mut body = world.jolt.body_mut(jolt).map_err(invalid)?;
+            body.set_shape_waking_in(&built, mass, wakes, &regions).map_err(invalid)?;
+            // Jolt counts its speed at the centre of mass, which may now be elsewhere.
+            let new_center = point_out(world.jolt.body(jolt).map_err(invalid)?.center_of_mass_position());
+            if moves && moving.angular != DVec3::ZERO && new_center != center {
+                let speed = vec_in(moving.at(new_center, center).clamp_length_max(499.0));
+                world.jolt.body_mut(jolt).map_err(invalid)?.set_linear_velocity(speed).map_err(invalid)?;
+            }
+            world.bodies.get_mut(&id).ok_or(PhysicsError::NotFound)?.center = built_center;
+            Ok(())
+        })?;
         self.contacts.renew(jolt, &pieces);
-        let body = Body { merges, ..Body::new(jolt, &desc, self::merges(&desc.shape, self.merge_contacts)) };
+        let usual = self::merges(&desc.shape, self.merge_contacts);
+        let body = Body { merges, ..Body::new(jolt, &desc, built_center, usual) };
         self.known.touched.insert(id);
         if Self::noticed(&body, &place).is_some() {
             self.wake_those_near(id, &places)?;
             self.look_again(places);
         }
         self.bodies.insert(id, body);
-        Ok(vec_out(built.center_of_mass()))
+        Ok(Changed { center_of_mass: built_center, lost_joints })
     }
 
-    fn remove_body(&mut self, id: BodyId) -> Result<(), PhysicsError> {
+    fn remove_body(&mut self, id: BodyId) -> Result<Vec<JointId>, PhysicsError> {
         let jolt = self.get(id)?.jolt;
         self.wake_those_on(&BTreeSet::from([id]))?;
+        let lost = self.let_go(&[id])?;
         self.jolt.remove_body(jolt).map_err(invalid)?;
         self.ladders.retain(|_, ladder| ladder.body != jolt);
         self.unlist(id, jolt);
-        Ok(())
+        Ok(lost)
     }
 
-    fn remove_bodies(&mut self, ids: &[BodyId]) -> Result<(), PhysicsError> {
+    fn remove_bodies(&mut self, ids: &[BodyId]) -> Result<Vec<JointId>, PhysicsError> {
         if let [id] = ids {
             return self.remove_body(*id);
         }
         let jolt = ids.iter().map(|id| Ok(self.get(*id)?.jolt)).collect::<Result<Vec<_>, PhysicsError>>()?;
-        self.wake_those_on(&ids.iter().copied().collect())?;
-        self.jolt.remove_bodies(&jolt).map_err(invalid)?;
         let gone: BTreeSet<_> = jolt.iter().copied().collect();
+        if gone.len() != ids.len() {
+            return Err(invalid("a body can only be removed once"));
+        }
+        self.wake_those_on(&ids.iter().copied().collect())?;
+        let lost = self.let_go(ids)?;
+        self.jolt.remove_bodies(&jolt).map_err(invalid)?;
         self.ladders.retain(|_, ladder| !gone.contains(&ladder.body));
         ids.iter().zip(jolt).for_each(|(id, jolt)| self.unlist(*id, jolt));
-        Ok(())
+        Ok(lost)
     }
 
     fn room(&self) -> usize {
@@ -595,6 +621,26 @@ impl PhysicsApi for World {
         Ok(())
     }
 
+    fn add_joint(&mut self, desc: &JointDesc) -> Result<JointId, PhysicsError> {
+        self.join(desc)
+    }
+
+    fn remove_joint(&mut self, id: JointId) -> Result<(), PhysicsError> {
+        self.drop_joint(id)
+    }
+
+    fn move_joint(&mut self, id: JointId, from: BodyId, to: BodyId) -> Result<(), PhysicsError> {
+        self.hang_on(id, from, to)
+    }
+
+    fn work_joint(&mut self, id: JointId, work: &JointWork) -> Result<(), PhysicsError> {
+        self.work(id, work)
+    }
+
+    fn joint(&self, id: JointId) -> Result<JointState, PhysicsError> {
+        self.joint_now(id)
+    }
+
     fn add_character_where_free(&mut self, desc: &CharacterDesc, velocity: DVec3) -> Result<CharacterId, PhysicsError> {
         if !self.is_free_for(desc)? {
             return Err(PhysicsError::NoRoom);
@@ -652,6 +698,7 @@ impl PhysicsApi for World {
             character.brace(&mut self.jolt)?;
         }
         self.turn_slowly()?;
+        self.renew_groups()?;
         self.before_step();
         let report = self.jolt.step_with_collision_steps(DT as f32, COLLISION_STEPS).map_err(invalid)?;
         self.arrived = std::mem::take(&mut self.moving);

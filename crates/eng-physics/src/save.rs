@@ -16,7 +16,9 @@ use oxijolt::{BodySettings, PhysicsWorld};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Raise this whenever the meaning of anything in [`Saved`] changes.
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
+/// Differs only in that it knew no joints.
+const BEFORE_JOINTS: u32 = 2;
 const NAME: &str = "eng-physics save";
 /// No world gives out so many ids.
 const MOST_IDS: u64 = 1 << 60;
@@ -45,6 +47,9 @@ struct Saved {
     arrived: BTreeSet<BodyId>,
     targets: BTreeMap<BodyId, (Pose, bool)>,
     ladders: Vec<(LadderId, BodyId, LadderDesc)>,
+    /// In the order in which Jolt has them, which its results depend on.
+    #[serde(default)]
+    joints: Vec<(JointId, JointDesc)>,
     characters: Vec<SavedCharacter>,
     contacts: Vec<Contact>,
     touching: Vec<([Raw; 2], [u32; 2])>,
@@ -319,6 +324,7 @@ impl Saved {
             arrived: world.arrived.clone(),
             targets: world.targets.clone(),
             ladders: ladders.collect(),
+            joints: world.joints_in_order()?,
             characters: characters.collect::<Result<_, PhysicsError>>()?,
             contacts: world.contacts.list.clone(),
             touching: pairs(&world.contacts.touching),
@@ -364,7 +370,8 @@ impl Saved {
         let bodies: BTreeMap<Raw, &SavedBody> = self.bodies.iter().map(|body| (body.raw, body)).collect();
         let people: BTreeMap<Raw, &SavedCharacter> = self.characters.iter().map(|who| (who.raw, who)).collect();
         let ids = self.bodies.iter().map(|b| b.id.0).chain(self.characters.iter().map(|c| c.id.0));
-        let ids: Vec<_> = ids.chain(self.ladders.iter().map(|(id, ..)| id.0)).collect();
+        let ids = ids.chain(self.ladders.iter().map(|(id, ..)| id.0));
+        let ids: Vec<_> = ids.chain(self.joints.iter().map(|(id, _)| id.0)).collect();
         let distinct = ids.iter().collect::<BTreeSet<_>>().len();
         if distinct != ids.len() || self.next_id > MOST_IDS || ids.iter().any(|id| *id == 0 || *id > self.next_id) {
             return Err(bad("two things have the same id, or one has an id that wasn't given out yet"));
@@ -373,10 +380,13 @@ impl Saved {
             [who.footing.as_ref().map(|f| f.body), who.hold.as_ref().map(|h| h.body)].into_iter().flatten()
         });
         let held: BTreeSet<Raw> = held.collect();
+        let mut centers = BTreeMap::new();
         let (places, there, gone) = places.rebuild(&mut world.jolt, &held, |jolt, raw| {
             if let Some(body) = bodies.get(&raw) {
                 let usual = merges(&body.desc.shape, self.merge_contacts);
-                return World::create(jolt, body.id, &body.desc, body.merges.unwrap_or(usual));
+                let (made, center) = World::create(jolt, body.id, &body.desc, body.merges.unwrap_or(usual))?;
+                centers.insert(raw, center);
+                return Ok(made);
             }
             let who = people.get(&raw).ok_or_else(|| bad("nothing is in a place that is taken"))?;
             Character::check(&who.desc, who.height)?;
@@ -396,15 +406,17 @@ impl Saved {
         let maybe = |raw: Option<Raw>| raw.map(find).transpose();
         world.next = self.next_id;
         world.places = places;
-        for SavedBody { id, raw, asleep, merges: odd, desc, .. } in &self.bodies {
+        for SavedBody { id, raw, merges: odd, desc, .. } in &self.bodies {
             let jolt = find(*raw)?;
-            if *asleep {
-                world.jolt.body_mut(jolt).map_err(invalid)?.deactivate().map_err(invalid)?;
-            }
             let usual = merges(&desc.shape, self.merge_contacts);
-            let mut body = Body::new(jolt, desc, usual);
+            let mut body = Body::new(jolt, desc, centers[raw], usual);
             body.merges = odd.unwrap_or(usual);
             world.list(*id, body);
+        }
+        world.load_joints(&self.joints).map_err(bad)?;
+        // Making a joint wakes both its bodies.
+        for body in self.bodies.iter().filter(|body| body.asleep) {
+            world.jolt.body_mut(find(body.raw)?).map_err(invalid)?.deactivate().map_err(invalid)?;
         }
         let on_their_way = self.moving.iter().chain(&self.arrived).chain(self.targets.keys());
         for id in on_their_way {
@@ -468,9 +480,10 @@ impl Saved {
             Some(state) => {
                 let sizes = world.bodies.values().map(|body| (body.jolt, body.size));
                 let sizes: BTreeMap<_, _> = sizes.collect();
+                let joints: Vec<_> = self.joints.iter().map(|(_, desc)| desc.kind).collect();
                 // People's own bodies aren't in the list.
                 let person = (true, 3.0);
-                exact::import(&mut world.jolt, &|id| sizes.get(&id).copied().unwrap_or(person), &ids, state)?
+                exact::import(&mut world.jolt, &|id| sizes.get(&id).copied().unwrap_or(person), &joints, &ids, state)?
             }
             None => false,
         };
@@ -508,7 +521,7 @@ impl World {
         let (head, body) = text.split_once('\n').ok_or_else(|| bad("it isn't a save"))?;
         let words = head.strip_prefix(NAME).ok_or_else(|| bad("it isn't a save"))?;
         let (version, sum) = words.trim().split_once(' ').ok_or_else(|| bad("its first line is damaged"))?;
-        if version != VERSION.to_string() {
+        if ![VERSION, BEFORE_JOINTS].iter().any(|known| version == known.to_string()) {
             return Err(bad(format!("it has version {version}, and this is version {VERSION}")));
         }
         if body.len() > LONGEST || sum != format!("{:016x}", checksum(body)) {

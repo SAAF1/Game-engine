@@ -331,7 +331,7 @@ fn bad_files_are_refused() {
     refused("hello\nworld", "isn't a save");
     refused(&text[..text.len() / 2], "damaged");
     refused(&text.replacen("20.0", "21.0", 1), "damaged");
-    refused(&text.replacen("save 2 ", "save 3 ", 1), "version 3");
+    refused(&text.replacen("save 3 ", "save 4 ", 1), "version 4");
     refused(&mend(&text.replacen("mass: 20.0", "mass: NaN", 1)), "NaN");
     refused(&mend(&text.replacen("mass: 20.0", "mass: -20.0", 1)), "mass");
     refused(&mend(&text.replacen("next_id: ", "next_id: 1, was: ", 1)), "was");
@@ -611,7 +611,7 @@ fn loading_after_many_volleys() {
         let shot = |i: i32| ball(DVec3::new(f64::from(i), 50.0, 0.0), DVec3::ZERO);
         let balls: Vec<_> = (0..1000).map(|i| world.add_body(&shot(i)).unwrap()).collect();
         world.step().unwrap();
-        balls.into_iter().for_each(|id| world.remove_body(id).unwrap());
+        balls.into_iter().for_each(|id| drop(world.remove_body(id).unwrap()));
     }
     let text = world.save().unwrap();
     let start = std::time::Instant::now();

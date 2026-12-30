@@ -4,7 +4,7 @@ use crate::*;
 use std::collections::BTreeMap;
 
 /// Bodies fall, take forces and impulses, and pass through each other. Characters walk on air
-/// and can't climb.
+/// and can't climb. Joints hold nothing.
 /// Torques, collisions and ray casts are left out on purpose.
 #[derive(Default)]
 pub struct FakeWorld {
@@ -12,11 +12,16 @@ pub struct FakeWorld {
     bodies: BTreeMap<BodyId, (BodyDesc, DVec3)>,
     characters: BTreeMap<CharacterId, (DVec3, f64, CharacterInput)>,
     ladders: BTreeMap<LadderId, BodyId>,
+    joints: BTreeMap<JointId, JointDesc>,
 }
 
 impl FakeWorld {
     fn get(&mut self, id: BodyId) -> Result<&mut (BodyDesc, DVec3), PhysicsError> {
         self.bodies.get_mut(&id).ok_or(PhysicsError::NotFound)
+    }
+    fn check_joint(&mut self, desc: &JointDesc) -> Result<(), PhysicsError> {
+        let [a, b] = desc.ends.map(|end| Ok(self.get(end.body)?.0.kind == BodyKind::Dynamic));
+        joints::check(desc, [a?, b?])
     }
     fn next(&mut self) -> u64 {
         self.next += 1;
@@ -33,15 +38,20 @@ impl PhysicsApi for FakeWorld {
         self.bodies.insert(id, (desc.clone(), DVec3::ZERO));
         Ok(id)
     }
-    fn remove_body(&mut self, id: BodyId) -> Result<(), PhysicsError> {
+    fn remove_body(&mut self, id: BodyId) -> Result<Vec<JointId>, PhysicsError> {
+        self.bodies.remove(&id).ok_or(PhysicsError::NotFound)?;
         self.ladders.retain(|_, body| *body != id);
-        self.bodies.remove(&id).map(|_| ()).ok_or(PhysicsError::NotFound)
+        Ok(self
+            .joints
+            .extract_if(.., |_, joint| joint.ends.iter().any(|end| end.body == id))
+            .map(|(id, _)| id)
+            .collect())
     }
-    fn change_body(&mut self, id: BodyId, new: &NewShape, _pieces: &[BodyId]) -> Result<DVec3, PhysicsError> {
+    fn change_body(&mut self, id: BodyId, new: &NewShape, _pieces: &[BodyId]) -> Result<Changed, PhysicsError> {
         let NewShape { shape, mass, center_of_mass } = new.clone();
         let (desc, _) = self.get(id)?;
         *desc = BodyDesc { shape, mass, center_of_mass, ..desc.clone() };
-        Ok(center_of_mass.unwrap_or_default())
+        Ok(Changed { center_of_mass: center_of_mass.unwrap_or_default(), lost_joints: Vec::new() })
     }
     fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError> {
         let (desc, _) = self.bodies.get(&id).ok_or(PhysicsError::NotFound)?;
@@ -92,6 +102,32 @@ impl PhysicsApi for FakeWorld {
         self.get(to)?;
         *self.ladders.get_mut(&id).ok_or(PhysicsError::NotFound)? = to;
         Ok(())
+    }
+    fn add_joint(&mut self, desc: &JointDesc) -> Result<JointId, PhysicsError> {
+        self.check_joint(desc)?;
+        let id = JointId(self.next());
+        self.joints.insert(id, *desc);
+        Ok(id)
+    }
+    fn remove_joint(&mut self, id: JointId) -> Result<(), PhysicsError> {
+        self.joints.remove(&id).map(|_| ()).ok_or(PhysicsError::NotFound)
+    }
+    fn move_joint(&mut self, id: JointId, from: BodyId, to: BodyId) -> Result<(), PhysicsError> {
+        let mut desc = *self.joints.get(&id).ok_or(PhysicsError::NotFound)?;
+        let end = desc.ends.iter_mut().find(|end| end.body == from).ok_or(PhysicsError::NotFound)?;
+        let place = joints::seen_from(&self.body(to)?.pose, &self.body(from)?.pose, &end.place);
+        *end = JointEnd { body: to, place };
+        self.check_joint(&desc)?;
+        self.joints.insert(id, desc);
+        Ok(())
+    }
+    fn work_joint(&mut self, id: JointId, work: &JointWork) -> Result<(), PhysicsError> {
+        let desc = self.joints.get_mut(&id).ok_or(PhysicsError::NotFound)?;
+        desc.kind = joints::worked(&desc.kind, work)?;
+        Ok(())
+    }
+    fn joint(&self, id: JointId) -> Result<JointState, PhysicsError> {
+        self.joints.get(&id).map(|desc| JointState { desc: *desc, open: 0.0 }).ok_or(PhysicsError::NotFound)
     }
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
         let id = CharacterId(self.next());

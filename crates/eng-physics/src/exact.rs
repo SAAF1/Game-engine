@@ -55,10 +55,11 @@ pub fn export(world: &PhysicsWorld, characters: &[oxijolt::CharacterId]) -> Opti
 }
 
 /// Whether the world took it. If not, nothing has changed. `sizes` tells about each body whether it is in one
-/// piece, and how far it reaches from its origin, metres.
+/// piece, and how far it reaches from its origin, metres. `joints` are in the order of Jolt's own list.
 pub fn import(
     world: &mut PhysicsWorld,
     sizes: &dyn Fn(oxijolt::BodyId) -> (bool, f64),
+    joints: &[JointKind],
     characters: &[oxijolt::CharacterId],
     state: &JoltState,
 ) -> Result<bool, PhysicsError> {
@@ -75,7 +76,7 @@ pub fn import(
             .insert(id.to_raw(), (body.motion_type() != MotionType::Static, point_out(body.center_of_mass_position())));
     }
     let gravity = vec_out(world.gravity());
-    let touches = Reader(&bytes).world(gravity, known).ok_or_else(bad)?;
+    let touches = Reader(&bytes).world(gravity, known, joints).ok_or_else(bad)?;
     let there: BTreeMap<u32, oxijolt::BodyId> = ids.into_iter().map(|id| (id.to_raw(), id)).collect();
     if !state.renewed.iter().all(|id| there.contains_key(id)) {
         return Err(bad());
@@ -199,7 +200,12 @@ impl Reader<'_> {
     }
 
     /// `bodies` are the numbers of all bodies, whether they can move, and where their centres are.
-    fn world(mut self, gravity: DVec3, mut bodies: BTreeMap<u32, (bool, DVec3)>) -> Option<Vec<Touch>> {
+    fn world(
+        mut self,
+        gravity: DVec3,
+        mut bodies: BTreeMap<u32, (bool, DVec3)>,
+        joints: &[JointKind],
+    ) -> Option<Vec<Touch>> {
         (self.take()? == [15u8]).then_some(())?;
         self.floats(1)?;
         (self.vector()? == gravity).then_some(())?;
@@ -240,7 +246,23 @@ impl Reader<'_> {
         for _ in 0..self.word()? {
             keys.insert(self.words()?).then_some(())?;
         }
-        (self.word()? == 0 && self.0.is_empty()).then_some(touches)
+        (self.word()? as usize == joints.len()).then_some(())?;
+        for (place, kind) in (0u32..).zip(joints) {
+            // Jolt doesn't write which kind it is.
+            (self.word()? == place).then_some(())?;
+            self.at_most(1)?;
+            match kind {
+                JointKind::Hinge { .. } => {
+                    self.floats(7)?;
+                    (self.word()? <= 2).then_some(())?;
+                    self.floats(2)?;
+                }
+                JointKind::Ball => self.floats(3)?,
+                JointKind::Fixed => self.floats(6)?,
+                JointKind::Rope { .. } => self.floats(4)?,
+            }
+        }
+        self.0.is_empty().then_some(touches)
     }
 
     /// `feet` is where they are.
