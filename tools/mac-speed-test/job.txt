@@ -1,9 +1,9 @@
 job 109-speed-round
 commit 31fce5452e00557cb0c872e15f3e449067dd63b2
-note One build, six parts. Parts 1, 2, 4 and 5 are those of job 108, which never ran. New lines: "light for rooms worked out for one dot of nine", "shadows of lamps kept longer", "fewer dots". During lines that begin with "without" the picture looks wrong on purpose. Please say whether the middle of the deck is lit, whether the hold looks clean while nothing is left out, and whether ropes and hatch edges look right in part 3.
+note One build, six parts. The short one is first on purpose: twice the first window of a job never showed a picture. New lines: "light for rooms worked out for one dot of nine", "shadows of lamps kept longer", "fewer dots". During lines that begin with "without" the picture looks wrong on purpose. Please say whether the middle of the deck is lit, whether the hold looks clean while nothing is left out, and whether ropes, hatch edges and the steps of the ladder look right in part 4 (blotches on the steps?).
+scenarios/air.scenario.ron --camera below --quality medium --mirror --size 2560x1440 --seconds 25 --pace
 scenarios/air.scenario.ron --camera below --from 8 --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test air
 scenarios/air.scenario.ron --camera deck --light night --from 8 --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test air
 scenarios/air.scenario.ron --camera below --quality medium --mirror --size 2560x1440 --seconds 25 --pace --share 0.5625 --saving rooms,lamps
-scenarios/air.scenario.ron --camera below --quality medium --mirror --size 2560x1440 --seconds 25 --pace
 scenarios/air.scenario.ron --camera beside --quality medium --mirror --size 2560x1440 --seconds 25 --pace
 scenarios/battle_four_ships.scenario.ron --stretch 1.78 --people-each 800 --camera deck --quality medium --mirror --size 2560x1440 --minutes 5 --mac-test far
