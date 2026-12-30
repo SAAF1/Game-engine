@@ -2,7 +2,7 @@
 // Bevy's lights and shadows.
 
 import super::air::{Air, sunlit};
-import super::fog::{Box, CELLS, TILES, UNKNOWN, ahead_at, chance, fog_at, in_box, through_fog};
+import super::fog::{Box, CELLS, TILES, UNKNOWN, ahead_at, chance, fog_at, in_box, over_fog, through_fog};
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
 import bevy_pbr::{
     render::mesh_view_bindings::{clustered_lights, lights, view},
@@ -81,11 +81,15 @@ fn fill(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     }
     let start = ahead_at(f32(slice) / f32(CELLS.z));
     let end = ahead_at(f32(slice + 1u) / f32(CELLS.z));
+    let ray = box.ahead + box.right * (2.0 * uv.x - 1.0) + box.up * (1.0 - 2.0 * uv.y);
+    // Above all fog there is nothing to look up.
+    if over_fog(box.fog, box.eye.y + ray.y * start, box.eye.y + ray.y * end) {
+        return vec4(0.0);
+    }
     // Behind a wall in the middle of the cell there may be other light.
     let code = textureLoad(depth, vec2<i32>(uv * view.main_pass_viewport.zw + view.main_pass_viewport.xy), 0);
     let solid = view.clip_from_view[3][2] / max(code, 1e-9);
     var far = mix(start, select(end, solid, solid > start && solid < end), part.z);
-    let ray = box.ahead + box.right * (2.0 * uv.x - 1.0) + box.up * (1.0 - 2.0 * uv.y);
     var at = box.eye + ray * far;
     var fog = fog_at(box.fog, at) * vec2(in_box(far), 1.0);
     if fog.x <= 0.0 {

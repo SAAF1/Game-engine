@@ -37,6 +37,11 @@ fn fog_at(fog: Fog, world: vec3<f32>) -> vec2<f32> {
     return vec2(fog.thickest * middle * (1.0 - smoothstep(0.4 * top, top, high)), max(top - high, 0.0));
 }
 
+/// Whether all between two heights lies above the highest bank, where `fog_at` finds nothing.
+fn over_fog(fog: Fog, one: f32, other: f32) -> bool {
+    return min(one, other) + fog.level >= fog.height;
+}
+
 /// How much light gets down through it.
 fn through_fog(fog: vec2<f32>, towards: vec3<f32>) -> f32 {
     return exp(-LOST * fog.x * fog.y / max(towards.y, 0.05));
