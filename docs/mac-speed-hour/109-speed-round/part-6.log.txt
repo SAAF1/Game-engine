@@ -1,0 +1,216 @@
+[2m2026-12-30T04:46:12.050564Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-30T04:46:12.050865Z[0m [32m INFO[0m [2mbevy_app::terminal_ctrl_c_handler[0m[2m:[0m Skipping installing `Ctrl+C` handler as one was already installed. Please call `TerminalCtrlCHandlerPlugin::gracefully_exit` in your own `Ctrl+C` handler if you want Bevy to gracefully exit on `Ctrl+C`.
+[2m2026-12-30T04:46:12.076799Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "Apple M1 Pro", vendor: 0, device: 0, device_type: IntegratedGpu, device_pci_bus_id: "", driver: "", driver_info: "", backend: Metal, subgroup_min_size: 4, subgroup_max_size: 64, transient_saves_memory: Some(true), limit_bucket: None }
+[2m2026-12-30T04:46:12.178500Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-30T04:46:12.178574Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-30T04:46:12.214766Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window eng-view: scenarios/battle_four_ships.bigger.scenario.ron (67v0)
+[2m2026-12-30T04:46:12.398981Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+[2m2026-12-30T04:46:12.483291Z[0m [32m INFO[0m [2meng_bevy::water[0m[2m:[0m the sea is drawn as: a mesh of points worked out for each picture, colored once for each pixel
+[2m2026-12-30T04:46:12.870997Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 0, draws: 0, size: UVec2(960, 540), views: 0 }
+camera 1 of 1: deck
+[2m2026-12-30T04:46:46.934788Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 112352, draws: 63, size: UVec2(960, 540), views: 1 }
+[2m2026-12-30T04:46:47.040650Z[0m [32m INFO[0m [2mbevy_diagnostic::system_information_diagnostics_plugin::internal[0m[2m:[0m SystemInfo { os: "macOS 27.2.1", kernel: "27.2.0", cpu: "Apple M1 Pro", core_count: "10", memory: "16.0 GiB" }
+[2m2026-12-30T04:46:47.082833Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 118160, draws: 64, size: UVec2(960, 540), views: 1 }
+Benchmark 3
+scene: battle_four_ships.bigger.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 1920 x 1080 (100% of the dots drawn: 1920 x 1080), Medium, Overcast, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+drawn once: everything
+[2m2026-12-30T04:46:47.952194Z[0m [33m WARN[0m [2meng_bevy::water::beads::engine[0m[2m:[0m loose water needs a scene with a sea and a look
+[2m2026-12-30T04:46:48.146350Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 118160, draws: 64, size: UVec2(853, 480), views: 1 }
+drawn once: men beyond 15 m stand still, coarsest level
+drawn once: without men beyond 15 m
+drawn once: without the people
+drawn once: fewer dots
+[2m2026-12-30T04:46:53.098960Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 118160, draws: 64, size: UVec2(720, 405), views: 1 }
+
+everything was drawn once before measuring: 36 s
+
+camera deck, everything on, 2560 x 1440. What each part costs:
+[2m2026-12-30T04:46:57.540078Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 118160, draws: 64, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 636, 125 seen; farther: 2564, 366 seen, 0 stand still
+  everything: frame 23.3 ms, graphics card 21.75 ms
+  men within 15 m: 639, 118 seen; farther: 2561, 358 seen, 358 stand still
+[2m2026-12-30T04:47:05.570895Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 119790, draws: 65, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:06.109521Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 120060, draws: 66, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:06.864810Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 121566, draws: 67, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:07.062748Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 139414, draws: 72, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:07.322761Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 142260, draws: 74, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:07.455576Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 143462, draws: 75, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:07.605553Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 149710, draws: 76, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:07.806304Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 149766, draws: 77, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:07.831033Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 149768, draws: 78, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:09.362117Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 151448, draws: 79, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 636, 115 seen; farther: 2564, 289 seen, 0 stand still
+  men beyond 15 m stand still, coarsest level: -0.54 ms of the graphics card, 0.6 ms of the frame
+[2m2026-12-30T04:47:14.619738Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 149768, draws: 78, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 636, 119 seen; farther: 2564, 0 seen, 0 stand still
+[2m2026-12-30T04:47:16.810541Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 151448, draws: 79, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:19.871019Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 151472, draws: 80, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 642, 131 seen; farther: 2558, 342 seen, 0 stand still
+  without men beyond 15 m: 3.59 ms of the graphics card, 5.6 ms of the frame
+[2m2026-12-30T04:47:22.661944Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 151448, draws: 79, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 637, 0 seen; farther: 2563, 0 seen, 0 stand still
+  men within 15 m: 639, 124 seen; farther: 2561, 375 seen, 0 stand still
+  without the people: 4.46 ms of the graphics card, 13.1 ms of the frame
+[2m2026-12-30T04:47:31.695745Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 151448, draws: 79, size: UVec2(720, 405), views: 1 }
+  men within 15 m: 636, 115 seen; farther: 2564, 402 seen, 0 stand still
+[2m2026-12-30T04:47:36.711254Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 151448, draws: 79, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 644, 135 seen; farther: 2556, 455 seen, 0 stand still
+  fewer dots: 2.57 ms of the graphics card, -7.0 ms of the frame
+[2m2026-12-30T04:47:44.111492Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 118160, draws: 64, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 635, 125 seen; farther: 2565, 366 seen, 0 stand still
+  fewer dots: 2.57 ms of the graphics card, -7.0 ms of the frame
+[2m2026-12-30T04:47:52.217749Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 119790, draws: 65, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 640, 119 seen; farther: 2560, 357 seen, 357 stand still
+[2m2026-12-30T04:47:52.718097Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 120060, draws: 66, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:53.467405Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 121566, draws: 67, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:53.538545Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 122146, draws: 68, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:53.562736Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 129524, draws: 70, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:53.590887Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 139414, draws: 72, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:53.884081Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 142260, draws: 74, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:54.049032Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 143462, draws: 75, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:54.180815Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 149710, draws: 76, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:54.408700Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 149766, draws: 77, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:54.431471Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 149768, draws: 78, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:47:55.968389Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 151448, draws: 79, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 636, 115 seen; farther: 2564, 300 seen, 0 stand still
+  men beyond 15 m stand still, coarsest level: -0.45 ms of the graphics card, -0.2 ms of the frame
+[2m2026-12-30T04:48:01.212620Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 149768, draws: 78, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 636, 115 seen; farther: 2564, 0 seen, 0 stand still
+[2m2026-12-30T04:48:03.410954Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 151448, draws: 79, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:48:06.410070Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 151472, draws: 80, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 642, 131 seen; farther: 2558, 348 seen, 0 stand still
+  without men beyond 15 m: 0.87 ms of the graphics card, 3.5 ms of the frame
+[2m2026-12-30T04:48:09.161170Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 151448, draws: 79, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 637, 0 seen; farther: 2563, 0 seen, 0 stand still
+  men within 15 m: 639, 124 seen; farther: 2561, 377 seen, 0 stand still
+  without the people: 2.83 ms of the graphics card, 4.9 ms of the frame
+[2m2026-12-30T04:48:18.143874Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 151448, draws: 79, size: UVec2(720, 405), views: 1 }
+[2m2026-12-30T04:48:22.148429Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Monitor removed 501v0
+  men within 15 m: 636, 115 seen; farther: 2564, 399 seen, 0 stand still
+[2m2026-12-30T04:48:24.412974Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 151448, draws: 79, size: UVec2(853, 480), views: 1 }
+The window can't be seen. Bring it to the front: this line will be measured again.
+  men within 15 m: 644, 129 seen; farther: 2556, 453 seen, 0 stand still
+  fewer dots: -8.16 ms of the graphics card, -3.5 ms of the frame
+[2m2026-12-30T04:48:35.464665Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 118160, draws: 64, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 635, 125 seen; farther: 2565, 366 seen, 0 stand still
+  fewer dots: -8.16 ms of the graphics card, -3.5 ms of the frame
+[2m2026-12-30T04:48:43.600817Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 119790, draws: 65, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 640, 119 seen; farther: 2560, 357 seen, 357 stand still
+[2m2026-12-30T04:48:44.118700Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 120060, draws: 66, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:48:44.878682Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 121566, draws: 67, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:48:44.976915Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 129524, draws: 70, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:48:44.997582Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 139414, draws: 72, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:48:45.314307Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 142260, draws: 74, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:48:45.471257Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 143462, draws: 75, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:48:45.605366Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 149710, draws: 76, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:48:45.825217Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 149766, draws: 77, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:48:45.866353Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 149768, draws: 78, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:48:47.375499Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 151448, draws: 79, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 636, 115 seen; farther: 2564, 296 seen, 0 stand still
+  men beyond 15 m stand still, coarsest level: -0.54 ms of the graphics card, -0.9 ms of the frame
+[2m2026-12-30T04:48:52.613568Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 149768, draws: 78, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 636, 115 seen; farther: 2564, 0 seen, 0 stand still
+[2m2026-12-30T04:48:54.835788Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 151448, draws: 79, size: UVec2(853, 480), views: 1 }
+[2m2026-12-30T04:48:57.824399Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 151472, draws: 80, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 642, 131 seen; farther: 2558, 348 seen, 0 stand still
+  without men beyond 15 m: 1.14 ms of the graphics card, 4.6 ms of the frame
+[2m2026-12-30T04:49:00.557262Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 151448, draws: 79, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 637, 0 seen; farther: 2563, 0 seen, 0 stand still
+  men within 15 m: 639, 124 seen; farther: 2561, 378 seen, 0 stand still
+  without the people: 2.97 ms of the graphics card, 8.6 ms of the frame
+[2m2026-12-30T04:49:09.556221Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 151448, draws: 79, size: UVec2(720, 405), views: 1 }
+  men within 15 m: 636, 115 seen; farther: 2564, 399 seen, 0 stand still
+[2m2026-12-30T04:49:14.954178Z[0m [32m INFO[0m [2meng_bevy::water::mirror[0m[2m:[0m water mirror: MirrorCost { triangles: 151448, draws: 79, size: UVec2(853, 480), views: 1 }
+  men within 15 m: 641, 132 seen; farther: 2559, 458 seen, 0 stand still
+  fewer dots: 2.74 ms of the graphics card, -6.5 ms of the frame
+
+In the middle of 3 rounds (lowest to highest):
+  everything: graphics card 24.28 ms (21.75 to 28.75)  frame 27.53 ms (21.80 to 64.36)
+  men beyond 15 m stand still, coarsest level: graphics card -0.54 ms (-0.54 to -0.45)  frame -0.16 ms (-0.93 to 0.59)
+  without men beyond 15 m: graphics card 1.14 ms (0.87 to 3.59)  frame 4.55 ms (3.50 to 5.64)
+  without the people: graphics card 2.97 ms (2.83 to 4.46)  frame 8.58 ms (4.86 to 13.08)
+  fewer dots: graphics card 2.57 ms (-8.16 to 2.74)  frame -6.49 ms (-7.02 to -3.49)
+
+Everything, first: 21.75 ms of the graphics card, 23.3 ms of the frame. Last: 25.95 ms of the graphics card, 51.2 ms of the frame. If they differ, it got warm.
+
+The times themselves, in ms: frame | main thread | render thread, with waiting for the card | graphics card | choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges | real size
+  everything: 27.53 | 23.42 | 22.10 | 24.28 | 3.75 | 4.30 | 1.32 | 11.55 | 4.12 | 2560 x 1440 | 590 men move
+  men beyond 15 m stand still, coarsest level: 23.07 | 18.11 | 21.74 | 23.29 | 2.22 | 4.43 | 1.21 | 11.08 | 4.07 | 2560 x 1440 | 476 men move
+  without men beyond 15 m: 21.97 | 16.86 | 19.98 | 22.89 | 2.29 | 4.38 | 1.29 | 10.54 | 4.07 | 2560 x 1440 | 119 men move
+  without the people: 22.37 | 14.23 | 21.38 | 21.85 | 2.64 | 3.38 | 1.33 | 10.54 | 4.12 | 2560 x 1440 | 0 men move
+  fewer dots: 49.43 | 25.15 | 47.68 | 22.85 | 3.90 | 3.67 | 1.07 | 9.74 | 4.23 | 2560 x 1440 | 517 men move
+
+What the main thread did, in ms, for each line above in its order:
+  before the simulation: 0.60 | 0.53 | 0.62 | 0.56 | 0.60
+  handing over the simulation's steps, and what runs once a step: 0.13 | 0.12 | 0.11 | 0.12 | 0.20
+  scene, people and water: 9.40 | 7.18 | 7.48 | 7.35 | 9.62
+  joints of people: 4.93 | 3.27 | 3.24 | 2.13 | 6.61
+  where everything is: 2.53 | 2.21 | 1.02 | 0.25 | 3.27
+  what is seen, and the rest: 3.93 | 3.87 | 3.72 | 3.16 | 4.26
+  within these, partly side by side in several threads:
+  placing things: 0.79 | 0.74 | 0.78 | 0.22 | 0.89
+  people's levels of detail: 0.09 | 0.09 | 0.05 | 0.04 | 0.11
+  wakes and the sea's numbers: 1.40 | 1.28 | 1.32 | 1.35 | 1.38
+  waiting for the smallest waves: 0.01 | 0.01 | 0.01 | 0.01 | 0.01
+  throwing drops: 0.35 | 0.32 | 0.34 | 0.35 | 0.36
+  blows of the sea on hulls: 0.11 | 0.05 | 0.07 | 0.11 | 0.87
+  how wet hulls are: 1.31 | 1.20 | 1.26 | 1.32 | 1.41
+  loose water aboard, moving: 0.00 | 0.00 | 0.00 | 0.00 | 0.00
+  loose water aboard, its surface: 0.00 | 0.00 | 0.00 | 0.00 | 0.00
+  what is wet aboard: 0.05 | 0.04 | 0.05 | 0.03 | 0.06
+  waiting for the simulation's thread: 0.05 | 0.03 | 0.03 | 0.05 | 0.08
+  steps in the simulation's thread: 30.88 | 16.22 | 18.28 | 18.29 | 47.01
+
+What the render thread did, in ms, in the same order:
+  taking over from the main thread, which waits: 1.23 | 0.79 | 0.85 | 0.66 | 1.73
+  before asking for the window's next picture: 2.66 | 2.28 | 2.20 | 1.93 | 2.89
+  waiting for the window's next picture: 0.09 | 13.69 | 10.40 | 8.96 | 0.09
+  preparing: 3.87 | 2.95 | 3.23 | 7.65 | 41.65
+  writing down the card's work and handing it over: 3.01 | 2.73 | 2.91 | 2.48 | 2.57
+  cleaning up: 0.21 | 0.16 | 0.15 | 0.08 | 0.26
+  the card between two pictures (copying one to the window, or waiting for work): 0.75 | 0.41 | 0.45 | 0.86 | 26.92
+
+Each line in the order measured, with the card's times (choosing what to draw, shadows | depth and normals | sky light, reflections, corner shading | ships, things, sea and sky | glow, tones, smooth edges), how far the scene was, and whether the card did its work:
+  everything: 2.28 | 4.24 | 1.32 | 9.65 | 4.03; 4 s, 32 wet places, 0.00 m³ on deck; 16034 loose pieces of water; 65 pictures timed (67 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1527 MB of 12124 recommended, swap total = 1024.00M  used = 1.56M  free = 1022.44M  (encrypted), system-wide memory free percentage: 31%
+  men beyond 15 m stand still, coarsest level: 2.22 | 4.47 | 1.21 | 11.13 | 4.07; 9 s, 32 wet places, 0.00 m³ on deck; 17014 loose pieces of water; 59 pictures timed (60 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1582 MB of 12124 recommended, swap total = 1024.00M  used = 1.56M  free = 1022.44M  (encrypted), system-wide memory free percentage: 31%
+  everything: 2.15 | 4.89 | 1.29 | 10.88 | 4.07; 14 s, 32 wet places, 0.00 m³ on deck; 17914 loose pieces of water; 59 pictures timed (61 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1587 MB of 12124 recommended, swap total = 1024.00M  used = 1.56M  free = 1022.44M  (encrypted), system-wide memory free percentage: 30%
+  without men beyond 15 m: 3.18 | 4.21 | 1.29 | 10.54 | 4.07; 19 s, 32 wet places, 0.00 m³ on deck; 17438 loose pieces of water; 61 pictures timed (62 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1585 MB of 12124 recommended, swap total = 1024.00M  used = 1.56M  free = 1022.44M  (encrypted), system-wide memory free percentage: 29%
+  everything: 5.12 | 5.70 | 1.54 | 12.10 | 4.20; 23 s, 32 wet places, 0.00 m³ on deck; 17308 loose pieces of water; 18 pictures timed (19 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1586 MB of 12124 recommended, swap total = 1024.00M  used = 1.56M  free = 1022.44M  (encrypted), system-wide memory free percentage: 29%
+  without the people: 2.63 | 3.32 | 1.33 | 10.54 | 4.12; 29 s, 32 wet places, 0.00 m³ on deck; 16301 loose pieces of water; 62 pictures timed (64 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1600 MB of 12124 recommended, swap total = 1024.00M  used = 1.56M  free = 1022.44M  (encrypted), system-wide memory free percentage: 30%
+  everything: 3.78 | 4.20 | 1.39 | 11.55 | 4.12; 34 s, 32 wet places, 0.00 m³ on deck; 15696 loose pieces of water; 37 pictures timed (38 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1674 MB of 12124 recommended, swap total = 1024.00M  used = 6.81M  free = 1017.19M  (encrypted), system-wide memory free percentage: 30%
+  fewer dots: 3.90 | 3.66 | 1.07 | 9.74 | 4.11; 39 s, 32 wet places, 0.00 m³ on deck; 14910 loose pieces of water; 30 pictures timed (31 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1647 MB of 12124 recommended, swap total = 1024.00M  used = 6.81M  free = 1017.19M  (encrypted), system-wide memory free percentage: 31%
+  everything: 4.02 | 4.31 | 1.29 | 12.01 | 4.16; 44 s, 32 wet places, 0.00 m³ on deck; 14448 loose pieces of water; 25 pictures timed (26 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1671 MB of 12124 recommended, swap total = 1024.00M  used = 6.81M  free = 1017.19M  (encrypted), system-wide memory free percentage: 31%
+  everything: 2.36 | 4.20 | 1.31 | 9.67 | 4.05; 5 s, 32 wet places, 0.00 m³ on deck; 16075 loose pieces of water; 65 pictures timed (67 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1680 MB of 12124 recommended, swap total = 1024.00M  used = 223.38M  free = 800.62M  (encrypted), system-wide memory free percentage: 31%
+  men beyond 15 m stand still, coarsest level: 2.30 | 4.36 | 1.20 | 11.08 | 4.04; 10 s, 32 wet places, 0.00 m³ on deck; 16362 loose pieces of water; 61 pictures timed (63 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1680 MB of 12124 recommended, swap total = 1024.00M  used = 223.38M  free = 800.62M  (encrypted), system-wide memory free percentage: 32%
+  everything: 1.85 | 5.08 | 1.32 | 10.78 | 4.08; 14 s, 32 wet places, 0.00 m³ on deck; 17873 loose pieces of water; 61 pictures timed (63 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1680 MB of 12124 recommended, swap total = 1024.00M  used = 223.38M  free = 800.62M  (encrypted), system-wide memory free percentage: 32%
+  without men beyond 15 m: 2.29 | 4.38 | 1.28 | 10.86 | 4.10; 19 s, 32 wet places, 0.00 m³ on deck; 17415 loose pieces of water; 62 pictures timed (64 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1680 MB of 12124 recommended, swap total = 1024.00M  used = 215.38M  free = 808.62M  (encrypted), system-wide memory free percentage: 32%
+  everything: 3.83 | 4.46 | 1.26 | 11.34 | 4.15; 24 s, 32 wet places, 0.00 m³ on deck; 17152 loose pieces of water; 52 pictures timed (53 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1668 MB of 12124 recommended, swap total = 1024.00M  used = 215.38M  free = 808.62M  (encrypted), system-wide memory free percentage: 32%
+  without the people: 2.64 | 3.39 | 1.31 | 10.47 | 4.12; 29 s, 32 wet places, 0.00 m³ on deck; 16287 loose pieces of water; 62 pictures timed (64 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1684 MB of 12124 recommended, swap total = 1024.00M  used = 215.38M  free = 808.62M  (encrypted), system-wide memory free percentage: 32%
+  everything: 3.90 | 4.06 | 1.38 | 11.80 | 4.16; 34 s, 32 wet places, 0.00 m³ on deck; 15697 loose pieces of water; 41 pictures timed (43 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1696 MB of 12124 recommended, swap total = 1024.00M  used = 207.38M  free = 816.62M  (encrypted), system-wide memory free percentage: 32%
+  fewer dots: 6.36 | 5.83 | 1.52 | 12.27 | 5.38; 39 s, 32 wet places, 0.00 m³ on deck; 14910 loose pieces of water; 13 pictures timed (14 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1681 MB of 12124 recommended, swap total = 1024.00M  used = 127.38M  free = 896.62M  (encrypted), system-wide memory free percentage: 32%
+  everything: 4.06 | 4.14 | 1.49 | 11.68 | 4.14; 47 s, 32 wet places, 0.00 m³ on deck; 14308 loose pieces of water; 25 pictures timed (26 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1678 MB of 12124 recommended, swap total = 1024.00M  used = 221.69M  free = 802.31M  (encrypted), system-wide memory free percentage: 32%
+  everything: 2.20 | 4.30 | 1.31 | 9.79 | 4.04; 5 s, 32 wet places, 0.00 m³ on deck; 16092 loose pieces of water; 65 pictures timed (67 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1678 MB of 12124 recommended, swap total = 1024.00M  used = 290.94M  free = 733.06M  (encrypted), system-wide memory free percentage: 31%
+  men beyond 15 m stand still, coarsest level: 2.15 | 4.43 | 1.21 | 11.06 | 4.14; 9 s, 32 wet places, 0.00 m³ on deck; 16504 loose pieces of water; 61 pictures timed (63 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1680 MB of 12124 recommended, swap total = 1024.00M  used = 290.94M  free = 733.06M  (encrypted), system-wide memory free percentage: 32%
+  everything: 2.27 | 4.90 | 1.35 | 10.82 | 4.10; 14 s, 32 wet places, 0.00 m³ on deck; 17880 loose pieces of water; 60 pictures timed (62 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1680 MB of 12124 recommended, swap total = 1024.00M  used = 290.94M  free = 733.06M  (encrypted), system-wide memory free percentage: 33%
+  without men beyond 15 m: 1.68 | 4.49 | 1.34 | 10.52 | 4.06; 19 s, 32 wet places, 0.00 m³ on deck; 17421 loose pieces of water; 62 pictures timed (64 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1680 MB of 12124 recommended, swap total = 1024.00M  used = 290.94M  free = 733.06M  (encrypted), system-wide memory free percentage: 34%
+  everything: 2.95 | 4.53 | 1.21 | 11.64 | 4.11; 24 s, 32 wet places, 0.00 m³ on deck; 17173 loose pieces of water; 51 pictures timed (52 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1679 MB of 12124 recommended, swap total = 1024.00M  used = 282.94M  free = 741.06M  (encrypted), system-wide memory free percentage: 33%
+  without the people: 3.83 | 3.38 | 1.34 | 10.58 | 4.15; 29 s, 32 wet places, 0.00 m³ on deck; 16291 loose pieces of water; 62 pictures timed (64 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1684 MB of 12124 recommended, swap total = 1024.00M  used = 282.94M  free = 741.06M  (encrypted), system-wide memory free percentage: 34%
+  everything: 3.75 | 4.15 | 1.32 | 11.94 | 4.13; 33 s, 32 wet places, 0.00 m³ on deck; 15700 loose pieces of water; 38 pictures timed (39 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1681 MB of 12124 recommended, swap total = 1024.00M  used = 282.94M  free = 741.06M  (encrypted), system-wide memory free percentage: 33%
+  fewer dots: 3.76 | 3.67 | 1.03 | 9.57 | 4.23; 39 s, 32 wet places, 0.00 m³ on deck; 14902 loose pieces of water; 32 pictures timed (33 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1653 MB of 12124 recommended, swap total = 1024.00M  used = 282.94M  free = 741.06M  (encrypted), system-wide memory free percentage: 34%
+  everything: 3.76 | 4.30 | 1.34 | 11.93 | 4.21; 44 s, 32 wet places, 0.00 m³ on deck; 14395 loose pieces of water; 29 pictures timed (30 pictures asked for, marks missing 0/0/0/0/0/0, impossible 0, not read back 0), card memory 1677 MB of 12124 recommended, swap total = 1024.00M  used = 282.94M  free = 741.06M  (encrypted), system-wide memory free percentage: 33%
+
+saved in results/part-6.txt
+[2m2026-12-30T04:49:20.049177Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(525635668480)
