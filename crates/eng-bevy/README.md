@@ -47,6 +47,9 @@ With `hangs` a lamp stays upright on a rope of so many metres while the ship hee
 draw the coarsest detail only, and nothing for parts with more than 5,000 triangles or parts that every detail level shares (`lamplit` in `models.rs`). Quality `low` has no lamp shadows.
 Shadows of lamps and the light in rooms are remembered. Whatever breaks a wall, adds a thing or takes one away calls [`area_changed`](./src/changed.rs).
 
+## Ropes
+Every rope among a scenario's `joints` is drawn in the curve it hangs in (`ropes.rs`), straight when it is tight, and gone in the step it breaks.
+
 ## The new look
 A scenario asks for it with `look: "../assets/looks/sea.look.ron"`, or you with `--look <file>`. Without either, `cinema` does
 nothing and pictures stay as they were. `scenarios/look.scenario.ron` shows it.
