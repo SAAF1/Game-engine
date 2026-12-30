@@ -1,6 +1,6 @@
 # What bodies can do
 
-- **Status:** Part A approved by `@saaf1`, 2026-12-30. Part B waits for their eye. Nothing is built.
+- **Status:** Part A approved by `@saaf1`, 2026-12-30. Part B waits for their eye. Nothing is built. Checked the same day by really running the tools and measuring our man; the numbers below follow from that.
 
 *Plan, no code. (m) measured, (w) worked out, (g) guess. I read the linked studies only as search summaries. Starts after joints and "Feet" in the [breaking plan](./BREAKING-PLAN.md).*
 
@@ -39,7 +39,9 @@ A step may take 16.7 ms. 3,200 men already use 17 to 21 ms with a tenth walking,
 | 100 men falling limp | 21 ms, worst 29 (m): too many |
 | Until a limp man lies still | about 4 s on a floor, 5 to 7 on stairs (m) |
 | Saving a man in mid-fall | 18 kB (m); at rest under 1 kB (g) |
-| Feet and knees for 100 men in view | 0.28 ms (m, PR 100); nearest 300: 0.9 (w) |
+| Feet and knees for 100 men in view | 0.28 ms (m, PR 100, stick figures only). Ours 0.3 to 0.6, nearest 300: 0.9 to 1.8 (g) |
+| Pushing (A2), 50 pushed at once | 0.6 to 1.8 ms a step (g). Hardly the formula, mostly the waking up |
+| Holding (A5), 50 on moving things | 0.6 to 1.8 ms a step (g), and in the picture as much as feet |
 
 **At most 20 are limp at once, first come first served.** That is about five a second (w). Number 21 topples as one stiff body, by formula, into a stored pose. Once a man lies still on his floor for a second, his parts go away and only the pose stays, even on a rolling deck (not tried yet). A blow, or losing his floor, brings them back.
 
@@ -52,7 +54,9 @@ I ran a throwaway test of limp bodies with our joints: 1 to 200 men on a floor, 
 - Shoulders, hips and neck need one new joint, a ball with limits. Jolt has it.
 - A pile of 50 took 16 s to lie still. Hence the limit.
 
-**One more to run first:** compare the rough pose with the drawn man in every clip. If a part is over 10 cm off, shots will miss arms: fix it before A2. That is the first thing A2 does.
+**Our man today** (m). On flat ground a foot slides 1.8 cm between heel touch and toe lift. Starting or stopping makes the feet jump 21 cm in one picture. On stairs the whole man jumps 11 cm up at every stair, and his foot is right within 1 cm only 23% of the time going up, never going down.
+
+**The rough pose is a stored table, not a rule.** By rule, parts were up to 87 cm off. Stored from the clips, 8 moments of the walk and 1 of each other clip, 14 parts, the worst was 4.8 cm (m). It stands upright like the picture, with A1's feet and hips. It doesn't lean like the solid body, which on a 15 degree floor puts the head 42 cm off (w). The simulation must know which clip he is in. A test compares the pose with the drawn man in every clip, on stairs and on the rolling floor: at most 10 cm. A2 starts with that.
 
 ---
 
@@ -61,7 +65,8 @@ I ran a throwaway test of limp bodies with our joints: 1 to 200 men on a floor, 
 **How it is judged.** Numbers come before code. Each test must first be seen to fail. Places: a street with stairs and a cart, a siege ladder, a floor rolling 15 degrees. Saving, loading and replaying may differ by 0 bits. A second agent, who didn't build it, writes three new cases. Clips show plain bodies with pushes and grips drawn in.
 
 **A1. Feet.** The breaking plan's round, plus stairs and body sizes. Pull request 100 is not in `main`: take from it what passes these tests, and write the rest.
-*Right:* in the pose as drawn, a planted foot slides at most 1 cm and sinks or floats at most 1 cm. Knees never bend backwards. Step length grows with speed as in studies (6.5 mm for each step a minute): 0.68 m at 1.2 m/s (w), within 5%. Today it is always 0.63 m.
+*First,* as a small pull request of its own: the simulation keeps, for each walking person, a step counter and his last two footprints: on which body, where and turned how. They are saved. The picture works out legs and hip height from these alone, and the sound of footsteps uses the same counter. It touches `eng-physics` and `eng-sim`, so the builder who owns them agrees first.
+*Right:* **planted** means from heel touch to toe lift, measured at the lowest point of the drawn sole. A planted foot slides at most 1 cm and sinks or floats at most 1 cm: on flat ground, on stairs 17 cm high and 29 deep, on a moving cart and on a floor rolling 15 degrees, also while he starts, stops and turns. Drawn hips never rise or sink faster than 1.5 m/s (g). On stairs he keeps the speed he was told, within 5%. Knees never bend backwards. A man of 1.75 m takes steps of 0.68 m at 1.2 m/s (w), growing with the square root of speed and with height to the power 0.75, within 5%. Today it is always 0.63 m. Sizes: 1.20, 1.50, 1.65, 1.75 and 1.95 m.
 *Clip:* five sizes of people cross stairs, a moving cart and the rolling floor.
 
 **A2. Pushes.** Who sways, steps or falls follows from one [published formula](https://pmc.ncbi.nlm.nih.gov/articles/PMC7952635): place of his weight + speed ÷ 3.1. If that point is over his feet, he sways. If a quick step (0.35 s, up to 1 m) can still reach it, he steps. If not, he falls. For a standing 75 kg man pushed forward (w):
@@ -72,7 +77,9 @@ I ran a throwaway test of limp bodies with our joints: 1 to 200 men on a floor, 
 | 30 to 90 N s | steps |
 | over 90 N s (a 20 kg crate at 4.5 m/s) | falls |
 
-*Right:* 200 mixed pushes match the formula, worked out separately. Leaning and let go, he saves himself with one step up to 22 degrees (w). Real young adults managed about 20 in one small study and [30 in another](https://media.isbweb.org/images/conf/2005/abstracts/0401.pdf). Balls hit people. Today they don't. As long as there is no A3, "falls" is the stiff topple by formula of number 21 above.
+*Needs* the one blow, [Breaking](./BREAKING.md) part a.
+*Right:* 200 mixed pushes, forwards, backwards and sideways, at knee, hip and shoulder, on men standing and walking. The right answers come from a separate small simulation of a pole falling over a foot, written by the second agent, **not from the formula**. At least 95% agree (g), and no miss is further than 10% from a border. Leaning and let go, he saves himself with one step up to 22 degrees (w). Real young adults managed about 20 in one small study and [30 in another](https://media.isbweb.org/images/conf/2005/abstracts/0401.pdf). Balls hit people, which they don't today: look for hits in a box 1 m around him, then test the rough pose. Say how much of the ball's push he takes. Men who are not pushed stay asleep, also on a rolling deck. As long as there is no A3, "falls" is the stiff topple by formula of number 21 above.
+*Watch:* `crates/eng-physics/tests/character.rs` throws a 20 kg crate at 8 m/s and wants the man close by and with ground under him. He may topple and still pass. The test stays as it is. If it can't pass, that is a question for `@saaf1`.
 *Clip:* a row of men, each pushed harder than the last.
 
 **A3. Limp.** He takes over the pose and speed he had.
@@ -84,7 +91,8 @@ I ran a throwaway test of limp bodies with our joints: 1 to 200 men on a floor, 
 *Clip:* ten men get up. One, under a low beam, can't.
 
 **A5. Holding.** Gate, crank, rail, rope.
-*Right:* the palm stays within 1 cm of its grip while either moves. On a floor tilting to 40 degrees the holder stays and the others slide. Above 400 N a hand (g) he loses his grip, within 5%. Two men can't take one grip. **The real test:** the second agent adds a fifth object with a text file alone.
+*Needs* A1 and joints, for gate, crank and rope. A person is never part of a joint: the pull on each hand is worked out from his weight, the slope, his foot grip and how fast the grip speeds up.
+*Right:* the palm stays within 1 cm of its grip while either moves. A floor can say how well feet grip on it. A deck says 0.6, so without a hold he slides from 31 degrees (w). A floor that says nothing stays as today: people stand up to 50 degrees. On a deck tilting to 40 degrees the holder stays and the others slide. Above 400 N a hand (g) he loses his grip, within 5%: he hangs still from two hands, not from one. Two men can't take one grip. A grip's text says how thick it is. **The real test:** the second agent adds a fifth object with a text file alone.
 *Clip:* one man uses all four.
 
 **A6. Carrying and pushing.** Small carried things stop being bodies and add their weight. Large ones stay real.
@@ -95,15 +103,16 @@ I ran a throwaway test of limp bodies with our joints: 1 to 200 men on a floor, 
 *Right:* full lungs float and empty lungs mostly sink in fresh water, as [98 measured men did](https://pubmed.ncbi.nlm.nih.gov/617991/). A still man settles within 2 cm of the worked-out depth. Swimming holds his mouth above water in 1 m waves. 10 kg of iron pulls a limp man down. He climbs out by any grip within reach.
 *Clip:* men fall off a quay. One swims to a ladder, one holds a barrel, one sinks.
 
-**Tools and stores to try first,** found by `@saaf1` and Gemini ([notes](../references/characters-and-motion.md), newest in [pull request 163](https://github.com/SAAF1/Game-engine/pull/163)). Nobody here has run them yet. One honest try each, then our own way. Licence and source go into `CREDITS.md` before anything is copied.
+**Tools and stores to try first,** found by `@saaf1` and Gemini ([notes](../references/characters-and-motion.md), newest in [pull request 163](https://github.com/SAAF1/Game-engine/pull/163)). Tried on 2026-12-30, except Karada. Licence and source go into `CREDITS.md` before anything is copied.
 
-| What | Where it helps |
+| What | What the try showed |
 |---|---|
-| [Neko Animator](https://github.com/neko-legends/neko-animator) (MIT): finds sliding and sinking feet, moves a clip to our skeleton | A1: a second opinion beside our own foot test. Part B: every clip passes it first |
-| [Karada Pose](https://github.com/hanageruge/karada-pose) (CC0): 1,972 poses, how far each joint bends, reaching, grips | A3: joint limits. A4: poses for getting up. A5 and A6: how arm and shoulder follow the hand |
-| [Handcraft](https://github.com/kevintngo/handcraft) (MIT): 64 hand clips | A5: how fingers close on rail, handle and rope |
+| [Neko Animator](https://github.com/neko-legends/neko-animator) (MIT): finds sliding and sinking feet, moves a clip to our skeleton | **Use for clips we take in, part B.** Runs without a screen in 1.6 s and finds a foot broken on purpose. Not the judge of A1: it only knows flat, still floors |
+| [Karada Pose](https://github.com/hanageruge/karada-pose) (CC0): 1,972 poses, how far each joint bends, reaching, grips | **Not run, not proven.** From reading: still poses only, and half its joint limits are marked as estimates. Perhaps A4: 50 of its poses through our `man.check` first, to find torn skin and cloth |
+| [Handcraft](https://github.com/kevintngo/handcraft) (MIT): 64 hand clips | **Use for A5.** Same finger joints as ours. With the axes turned to ours, fingers land within 0.8 cm and the thumb within 1.6. Copied raw, thumbs are 6 to 8 cm wrong |
+| Pull request 100 | **Take the leg formula and its test ideas.** It moves a stick figure of its own, never our man, our clips or stairs |
 
-**Order:** A1, A2, A3, A5, A6, A4, A7. A5 needs only A1, so a second agent can build it meanwhile. The ship then passes the same tests with only new text files.
+**Order:** A1, A2, A3, A5, A6, A4, A7. A5 needs only A1 and joints, so a second agent can build it meanwhile. The ship then passes the same tests with only new text files.
 
 **Stop** when a step misses its number after two honest tries. Keep the last good version and take the next step that doesn't need it. If A3 is too dear, lower 20 to 12. Never loosen a number.
 

@@ -15,7 +15,7 @@ Two builders side by side. When one is stuck, that builder takes the next approv
 | 2 | [Breaking](./BREAKING.md) a to c: one plank, pieces, the torn cut. *Approved* | Models, steps 4 to 6: a cart and a gate, a shed, the mast on land |
 | 3 | Breaking d and e: a wall on land, then its weight. *Approved* | [Faster big battles](./BATTLE-SPEED.md), step 1. [Wind](./WIND-AND-CLOTH.md) A3 and A4: the net, in a crate of its own. *Both approved* |
 | 4 | Battle speed, steps 2 to 4. Then Breaking f: a mast. *Breaking is approved* | Models, step 7: an open boat, and the check "too weak" with the sum from Breaking e. Reading only: may people walk on several cores (battle speed, step 5)? |
-| 5 | Breaking g and h, on the open boat: holes, and the sea comes in. *Approved* | [People](./PEOPLE.md) A1: feet. *Approved* |
+| 5 | Breaking g and h, on the open boat: holes, and the sea comes in. *Approved* | [People](./PEOPLE.md) A1: feet. Its small first pull request, the footprints, goes into the simulation: agree it with the first builder. *Approved* |
 | 6 | Wind A1, A2, A5. Then People A2 and A5 | Models, step 8: the whole ship in four pull requests, beside the old one |
 | 7 | | [From a finished model](./FROM-A-MODEL.md): rough cut, boat, house, our ship. The rough cut and the house may come earlier, as spare work. *Approved* |
 | Spare | A small place for a game's rules. Sound and controls in the window. [Drafts by Gemini](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/3-draft-plans.md), *not checked and not approved* | |
