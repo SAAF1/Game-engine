@@ -5,10 +5,12 @@
 //! joltc keeps a global map of physics systems that creating and destroying a system writes
 //! without synchronisation, so both run under one process-wide lock here. Stepping uses the
 //! world's own temp allocator and job system and needs no global lock, so independent worlds
-//! step in parallel. The joltc functions that read that global map (joltc's own step listener,
-//! `JPH_PhysicsStepListener_Create`) or use joltc's shared temp allocator
-//! (`JPH_PhysicsSystem_Update` and joltc's own character updates) are not used here; wrapping
-//! them requires revisiting this lock. Vehicles are Jolt's own step listeners: they get the
+//! step in parallel. Only joltc's own step listener (`JPH_PhysicsStepListener_Create`) reads that
+//! map during a step: [`PhysicsWorld::step_adding_up`] uses it and holds the lock for reading, so
+//! such steps still run in parallel, but creating and destroying a world waits for them and must
+//! never happen inside a callback of one. The joltc functions that use joltc's shared temp
+//! allocator (`JPH_PhysicsSystem_Update` and joltc's own character updates) are not used here;
+//! wrapping them requires revisiting this lock. Vehicles are Jolt's own step listeners: they get the
 //! system from the step context and touch no joltc global, so worlds with vehicles still step
 //! in parallel. Characters are updated with
 //! the world's own temp allocator through the `oxijolt-sys` extension
@@ -25,7 +27,7 @@ use std::fmt;
 use std::num::NonZeroU64;
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use oxijolt_sys::*;
 
@@ -63,10 +65,16 @@ pub(crate) fn ensure_initialized() -> bool {
 
 /// Serialises `JPH_PhysicsSystem_Create` and `JPH_PhysicsSystem_Destroy`, which write joltc's
 /// unsynchronised global map of physics systems.
-fn lock_joltc_globals() -> MutexGuard<'static, ()> {
-    static GLOBALS: Mutex<()> = Mutex::new(());
-    GLOBALS.lock().unwrap_or_else(PoisonError::into_inner)
+fn lock_joltc_globals() -> RwLockWriteGuard<'static, ()> {
+    GLOBALS.write().unwrap_or_else(PoisonError::into_inner)
 }
+
+/// Keeps that map as it is, for a step in which joltc's step listener looks something up in it.
+pub(crate) fn read_joltc_globals() -> RwLockReadGuard<'static, ()> {
+    GLOBALS.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+static GLOBALS: RwLock<()> = RwLock::new(());
 
 /// A world's temp allocator, owned by the world.
 impl JoltObject for JPH_TempAllocator {
@@ -777,9 +785,10 @@ impl PhysicsWorld {
 impl PhysicsWorld {
     /// Whether the next update runs Jolt's simulation pass, which consumes contact-cache
     /// invalidations; otherwise it returns early (`PhysicsSystem.cpp:188-207`). It mirrors Jolt's
-    /// check: some rigid or soft body awake, or a step listener registered, and the vehicles are
-    /// the only step listeners this crate registers.
-    fn simulates(&self) -> bool {
+    /// check: some rigid or soft body awake, or a step listener registered. The vehicles are the
+    /// only step listeners this crate registers for good; `step_adding_up` registers its own only
+    /// when this is true already.
+    pub(crate) fn simulates(&self) -> bool {
         // SAFETY: the system is live and borrowed mutably; the getters count under Jolt's own
         // lock.
         let active = unsafe {

@@ -432,7 +432,7 @@ fn hinges_stay_where_they_are() {
     assert!(doors.iter().all(|id| gap(&world, *id) < 1e-3));
 
     // The open one goes away and comes back.
-    let JointState { desc, open } = world.joint(doors[0]).unwrap();
+    let JointState { desc, open, .. } = world.joint(doors[0]).unwrap();
     let door = desc.ends[1].body;
     let BodyState { pose, motion, .. } = world.body(door).unwrap();
     assert_eq!(world.remove_body(door).unwrap(), [doors[0]]);

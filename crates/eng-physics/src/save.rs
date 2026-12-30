@@ -50,6 +50,9 @@ struct Saved {
     /// In the order in which Jolt has them, which its results depend on.
     #[serde(default)]
     joints: Vec<(JointId, JointDesc)>,
+    /// How hard those with a strength held in the step before.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    held: BTreeMap<JointId, Held>,
     characters: Vec<SavedCharacter>,
     contacts: Vec<Contact>,
     touching: Vec<([Raw; 2], [u32; 2])>,
@@ -325,6 +328,7 @@ impl Saved {
             targets: world.targets.clone(),
             ladders: ladders.collect(),
             joints: world.joints_in_order()?,
+            held: world.held(),
             characters: characters.collect::<Result<_, PhysicsError>>()?,
             contacts: world.contacts.list.clone(),
             touching: pairs(&world.contacts.touching),
@@ -413,7 +417,12 @@ impl Saved {
             body.merges = odd.unwrap_or(usual);
             world.list(*id, body);
         }
-        world.load_joints(&self.joints).map_err(bad)?;
+        let strong: BTreeSet<_> = self.joints.iter().filter(|(_, j)| j.strength.is_some()).map(|(id, _)| id).collect();
+        let fits = |held: &Held| [held.pull, held.bend].iter().all(|x| x.is_finite() && *x >= 0.0);
+        if !self.held.iter().all(|(id, held)| strong.contains(id) && fits(held)) {
+            return Err(bad("a joint held that couldn't"));
+        }
+        world.load_joints(&self.joints, &self.held).map_err(bad)?;
         // Making a joint wakes both its bodies.
         for body in self.bodies.iter().filter(|body| body.asleep) {
             world.jolt.body_mut(find(body.raw)?).map_err(invalid)?.deactivate().map_err(invalid)?;

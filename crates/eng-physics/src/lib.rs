@@ -263,6 +263,18 @@ pub struct JointState {
     pub desc: JointDesc,
     /// How far a hinge is turned, radians. 0 for all others.
     pub open: f64,
+    pub held: Held,
+}
+
+/// How hard a joint with a strength held, on average over the last step in which one of its bodies was awake. 0 for a
+/// joint without one, and before its first step.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Held {
+    /// N.
+    pub pull: f64,
+    /// N m, also of what stops a hinge at its limits. Not what its grip and its drive turn with.
+    pub bend: f64,
 }
 
 /// What changing a body did.
