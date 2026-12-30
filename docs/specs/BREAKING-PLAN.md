@@ -17,7 +17,7 @@ One owner and one form each. A step may not make a second one.
 |---|---|---|---|
 | 1 | **Names** | Every object and every piece has a name that is never used again, also after it is gone. [Two kinds](./COME-AND-GO.md#settled-here): made with the world, or born later. Nothing outside physics uses a place in a list | M153, M202, M401 |
 | 2 | **Order in a step** | Orders, physics, hits, damage, what is loose, new pieces, removals, facts out. Sorted by our names. A new piece can't break before the next step | M406 |
-| 3 | **What changed** | One list per world of everything that differs from how it was made: gone, moved, damaged, open. Saving writes this list, not the whole. Later uses, such as craters and felled trees, join it | W091, M408, M456 |
+| 3 | **What changed** | One [record](./COME-AND-GO.md#the-design) per world of everything that differs from how it was made: gone, moved, damaged, open. Whatever writes it also puts it among the step's facts (8). Saving writes this record, not the whole. Later uses, such as craters and felled trees, join it | W091, M408, M456 |
 | 4 | **Saving** | The scenario, the time, the list of changes and the physics state. Each system adds a named part to one file. Load rebuilds in a fixed order | M351, M408 |
 | 5 | **A blow** | Which piece, where, which way, energy, width, sharpness, both materials. No weapon names. Resting weight is not a blow | M402, M403, M055 |
 | 6 | **Materials** | One text file each, read by breaking, weight, sound, marks and later fire. Eight numbers to begin with. Add one only when a rule reads it | M404 |
@@ -29,8 +29,7 @@ Every step has its proof on land first, then on the ship **with no new code in `
 
 ### 1. Things come and go
 **Design first:** [its own page](./COME-AND-GO.md) settles names, states and order, and what the speed work must leave open.
-- **Write:** an event that adds an object (its description, place, motion, name), and one that removes it. `Vanish` becomes the second.
-- **Build:** `Runner` in `eng-sim/src/sim.rs` finds things by their number in the scenario today, and so do pictures, floats, tanks and lamps. Change that to lasting names first, as a change of its own that alters no result. Then add and remove. Then the list of changes and saving a whole run, not only its physics.
+- **Build, in five parts:** guards, names and the register, add and remove, away and back, the record and saving. [What each is, and when it is done](./COME-AND-GO.md#how-hard-it-is).
 - **Proof:** a thousand crates come and go in a minute. Memory and step time end where they began. Save in the middle, load, same ending, twice over.
 - **At sea:** a boat is put into the water, cargo goes overboard and floats.
 - **Stop if:** renaming changes any old scenario's result. Find out why before going on.
