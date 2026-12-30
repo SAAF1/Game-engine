@@ -694,7 +694,7 @@ mod tests {
         let now = |app: &mut App| {
             app.update();
             let late = app.world().entity(came).contains::<Late>();
-            (app.world().resource::<SceneStatus>().clone(), app.world().resource::<AnyLate>().0, late)
+            (app.world().resource::<SceneStatus>().clone(), app.world().resource::<Arrivals>().waiting, late)
         };
         assert_eq!(now(&mut app), (SceneStatus::Ready, true, true));
         let own = app.world_mut().spawn(Model { file, lods: vec![], parts: None }).id();
