@@ -112,7 +112,7 @@ Letters are the parts of Breaking. **Steps 1 to 7 need neither the Mac nor `@saa
 | **5. A shed** with door, window and roof (e) | **Only text, no new cooker code.** Untouched it stands. With one corner gone, what lost its hold is on the ground, nothing floats | Falls for a reason one can see? |
 | **6. A post held by ropes,** on land (f). Then the ship's mast, **only text, no new cooker code** | The mast beside the old one: outline within a pixel, ropes end at the same points | Same mast? |
 | **7. An open boat,** 100 to 200 pieces, first ribs and bent planks (g) | Refused with a rib missing. Floats within 2 cm of the sum. No light through seams. A crate lies still for ten minutes, a person walks end to end | Pointed bow, planks that run its length and meet at the stem, ribs at even gaps? |
-| **8. A big model, thousands of pieces:** our ship, beside the old one (g, h). **Not laid by hand:** her hull and decks come out of [the mould](./FROM-A-MODEL.md), step D. Only what a mould can't read, rig and guns, is text. One or two pull requests | Weight, floating and heel as today. No more draws, at most 5% more triangles close by, a step at most 0.1 ms longer. Picture differences listed place by place | Every difference explained? |
+| **8. A big model, thousands of pieces:** our ship, beside the old one (g, h). **Not laid by hand:** her hull and decks come out of [the mould](./FROM-A-MODEL.md), step E, in spare time. Only what a mould can't read, rig and guns, is text. One or two pull requests | Weight, floating and heel as today. No more draws, at most 5% more triangles close by, a step at most 0.1 ms longer. Picture differences listed place by place | Every difference explained? |
 
 **What truly needs someone**
 
@@ -121,7 +121,7 @@ Letters are the parts of Breaking. **Steps 1 to 7 need neither the Mac nor `@saa
 | The Mac | Real drawing time and memory. The cloud only counts draws, triangles and bytes | Work goes on |
 | `@saaf1` | Whether the new ship replaces the old one, and whether falls look right | **The old ship stays the default,** the new one is a second model |
 
-**If a step gets stuck:** two honest tries, write down why, go on. 4, 5 and 6 don't need each other. 7 needs 1 to 3, 8 needs 6, 7 and the mould's steps B and C. If a part of Breaking isn't built yet, take the piece out by an order instead of a hit.
+**If a step gets stuck:** two honest tries, write down why, go on. 4, 5 and 6 don't need each other. 7 needs 1 to 3, 8 needs 6, 7 and the mould's steps B to D. If a part of Breaking isn't built yet, take the piece out by an order instead of a hit.
 
 ## Risks, tried early
 - **Crates may rock and feet catch** on thousands of deck planks. So a plank's solid follows the smooth deck, not its small random offset. Tried in step 7. If it fails, today's smooth slabs stay for walking.

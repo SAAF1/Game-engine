@@ -7,8 +7,17 @@
 ## The idea
 A finished model is nearly always a painted skin with nothing behind it. Cutting it up gives shards of skin.
 
-1. **The mould:** read the shape, then build real ribs, planks or stones to it. For ships, houses, carts.
+1. **The mould:** read the shape, then build real parts to it.
 2. **The rough cut:** slice a solid lump into chunks. For rocks, stumps, statues.
+
+**The mould knows two general ways to build, and no kind of thing** (`@saaf1`, 2026-12-30: general ways to build, not one ship):
+
+| Way | What the text gives | Builds |
+|---|---|---|
+| **A skin on a frame** | Frames: how far apart, how thick. Skin: strips or plates, how wide, long and thick, how joints are staggered. Material, fastening | Wooden boat, steel ship, timber house, shed, plane's body |
+| **Stacked** | Size of stone or brick, bond, mortar | Walls, towers, chimneys |
+
+A rowing boat and a big ship differ in numbers. A steel ship differs in numbers and material: plates instead of planks. (That steel then dents and tears instead of splintering is a later part of Breaking.) If a new thing needs changed code, that is written down as a gap in one of the two ways.
 
 The inside isn't in the model, so **we invent it by building rules**. Believable, not that ship's true inside.
 
@@ -55,8 +64,8 @@ Input: a loose heap of triangles.
 3. **Lay** pieces by a small text:
 
 ```json
-{ "mould": "boat.glb", "kind": "planked hull", "ribs": { "every": 0.61, "wide": 0.28, "deep": 0.22 },
-  "planks": { "wide": 0.25, "thick": 0.08, "long": 7.3, "joints": [1.52, 1.22, "3 between"] } }
+{ "mould": "boat.glb", "way": "skin on frame", "frames": { "every": 0.61, "wide": 0.28, "deep": 0.22 },
+  "skin": { "of": "oak", "wide": 0.25, "thick": 0.08, "long": 7.3, "joints": [1.52, 1.22, "3 between"] } }
 ```
 
 4. **Carry the look over.** Each outside point takes the paint of the nearest old point. Fresh faces get plain wood. Carving, figurehead and windows stay whole, as `trim` on the nearest piece.
@@ -64,7 +73,7 @@ Input: a loose heap of triangles.
 
 **From the model:** outside, openings, floors, masts, paint. **From the text:** ribs, beams, thickness, lengths, joints, fastenings.
 
-**Refused, with the reason:** no size, no rights, no known kind, or slices that can't be read in over 5% of the length (a guess).
+**Refused, with the reason:** no size, no rights, no known way to build it, or slices that can't be read in over 5% of the length (a guess).
 
 **MODELS.md needs two additions:** a `stick` whose width and tilt change along its path (one plank changed by 15 cm), and a `lump` for rough chunks.
 
@@ -92,10 +101,11 @@ Limits are first guesses from the trial.
 | **A. Rough cut** | After 3 | A rock breaks in the engine |
 | **B. Open boat** | After 7 | Melt that boat into a skin and read it back: **we know the right answer** |
 | **C. House** | After 5 | Same trick with the shed |
-| **D. Our ship** | After B and C. It **is** step 8 of [Models](./MODELS.md#the-steps), not a second ship | Hull and decks from her detailed skin, and what step 8 asks for. She is the test that this works for thousands of pieces, not a goal of her own |
-| **E. HMS Victory** | Last, the goal of this page. A frigate first, if Victory is too big a step | Pieces sized from the real tables. `@saaf1` says she still looks like herself. The game's own model is private, so that part happens in the game's repo |
+| **D. The same code, another thing** | After B and C | A small steel tug, then a plane's body: **only a new text, no changed code.** Made and melted by us, so the right answer is known. Every check above passes |
+| **E. A big one** | Spare time | Our ship, thousands of pieces. It **is** step 8 of [Models](./MODELS.md#the-steps) |
+| **F. HMS Victory** | A wish for later, not what this is built for | Pieces sized from the real tables. `@saaf1` says she still looks like herself. The game's own model is private, so that part happens in the game's repo |
 
-A to D need neither the Mac nor `@saaf1`. Victory comes to [about 7,500 pieces](../research/victory-timbers.md#how-many-pieces), 12,000 with the small timbers hidden under her decks, a frigate to about 4,200 (rough sums). That many is unmeasured.
+A to E need neither the Mac nor `@saaf1`. Victory comes to [about 7,500 pieces](../research/victory-timbers.md#how-many-pieces), 12,000 with the small timbers hidden under her decks, a frigate to about 4,200 (rough sums). That many is unmeasured.
 
 ## When to stop
 - **Bow or stern fails twice:** keep that end as a few big blocks.

@@ -16,7 +16,7 @@ Three builders side by side: [how we build](./HOW-WE-BUILD.md). When one is stuc
 | 3 | Breaking d and e: a wall on land, then its weight | [From a finished model](./FROM-A-MODEL.md): the rough cut, then the house | [People](./PEOPLE.md) A1: feet. Its small first pull request, the footprints, needs the pen |
 | 4 | Breaking f and g on land: a mast, and holes in the shed | Models, step 7: an open boat, and the check "too weak" with the sum from Breaking e | Wind A1, A2, A5. They need the pen |
 | 5 | Breaking g and h on the open boat: holes, and the sea comes in. Battle speed, steps 2 to 4. Then a mast on a ship | From a finished model: the open boat | People A2 and A5: pushes, holding |
-| 6 | Wind A7 and A8: sails are cut, torn and burnt, the rig comes down | The big test, Models step 8: our ship out of the mould, one or two pull requests. If the mould fails twice on her, park it: no laying her by hand | Wind A6: ropes and ties. Then people A3, A6, A4, A7: limp, carrying, getting up, water |
+| 6 | Wind A7 and A8: sails are cut, torn and burnt, the rig comes down | The mould's step D: a steel tug and a plane's body with the same code. In spare time the big test, our ship. If the mould fails twice on her, park it: no laying her by hand | Wind A6: ropes and ties. Then people A3, A6, A4, A7: limp, carrying, getting up, water |
 | 7 | Reading only: may people walk on several cores (battle speed, step 5)? | Spare plans, once approved | Spare plans, once approved |
 
 All of it is *approved*, except the spare plans. Which ones those are is being chosen with `@saaf1`. [A place for a game's rules](./GAME-RULES.md) and [sound and controls](./SOUND-AND-CONTROLS.md) are written, but on hold.
