@@ -364,7 +364,7 @@
 - **Target Crates:** `crates/eng-world`
 - **Competing Group:** `None`
 - **Four-Customer Fit:** Prevents floating balconies, impossible overhangs, and instant physics collapse when destructible buildings (`M401–M408`) wake up in Siege, Road, or Sailing scenes.
-- **Mechanism:** Model every assembled building's modular blocks as a directed gravity load graph (`module -> supporting modules below`). Run a bottom-up support check verifying every module's center of mass lies within the convex hull of its support polygon (or within its `.ron` material's cantilever allowance); if violated, automatically insert corbel/column/buttress modules downward to ground or prune the unsupported overhang before baking.
+- **Mechanism:** Model every assembled building's modular blocks as a directed gravity load graph (`module -> supporting modules below`). Run a bottom-up **cumulative** support check propagating `(M_cum, CoM_cum)` upward-to-downward so every sub-stack's *combined* center of mass lies within the convex hull of its supporting base polygon (preventing stepped cantilever stacks from passing per-block checks and tipping) (or within its `.ron` material's cantilever allowance); if violated, automatically insert corbel/column/buttress modules downward to ground or prune the unsupported overhang before baking.
 - **Cost & Evidence:** `derived` — topological bottom-up sweep over `80` modules per building takes `~0.03 ms` (`~30 ms` for `1,000` buildings); `0.00 ms` runtime.
 - **ADR-010 & Guardrails:** Pure static geometry validation at assembly time; prevents post-spawn physics instability and non-deterministic collapse cascades.
 
