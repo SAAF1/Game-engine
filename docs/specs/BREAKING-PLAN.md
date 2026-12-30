@@ -15,7 +15,7 @@ One owner and one form each. A step may not make a second one.
 
 | # | Shared thing | The rule | From |
 |---|---|---|---|
-| 1 | **Names** | Every object and every piece has a name that is never used again, also after it is gone. Nothing outside physics uses a place in a list | M153, M202, M401 |
+| 1 | **Names** | Every object and every piece has a name that is never used again, also after it is gone. [Two kinds](./COME-AND-GO.md#settled-here): made with the world, or born later. Nothing outside physics uses a place in a list | M153, M202, M401 |
 | 2 | **Order in a step** | Orders, physics, hits, damage, what is loose, new pieces, removals, facts out. Sorted by our names. A new piece can't break before the next step | M406 |
 | 3 | **What changed** | One list per world of everything that differs from how it was made: gone, moved, damaged, open. Saving writes this list, not the whole. Later uses, such as craters and felled trees, join it | W091, M408, M456 |
 | 4 | **Saving** | The scenario, the time, the list of changes and the physics state. Each system adds a named part to one file. Load rebuilds in a fixed order | M351, M408 |
@@ -28,6 +28,7 @@ One owner and one form each. A step may not make a second one.
 Every step has its proof on land first, then on the ship **with no new code in `crates/`**.
 
 ### 1. Things come and go
+**Design first:** [its own page](./COME-AND-GO.md) settles names, states and order, and what the speed work must leave open.
 - **Write:** an event that adds an object (its description, place, motion, name), and one that removes it. `Vanish` becomes the second.
 - **Build:** `Runner` in `eng-sim/src/sim.rs` finds things by their number in the scenario today, and so do pictures, floats, tanks and lamps. Change that to lasting names first, as a change of its own that alters no result. Then add and remove. Then the list of changes and saving a whole run, not only its physics.
 - **Proof:** a thousand crates come and go in a minute. Memory and step time end where they began. Save in the middle, load, same ending, twice over.
@@ -97,6 +98,7 @@ Then on with the steps, whatever it gives. The base is Gemini's stack for below 
 
 - **Build, as the picture should stay the same:** E031, E007, E072, E070, E261, E066, E455.
 - **Try, each behind a switch of its own:** fewer dots with sharp ropes (E378, stays off until `@saaf1` has seen it), room light worked out in a smaller picture, shadows of lanterns remembered (E068) against a simple ship that only casts shadows, a leaner sea (E103), leaner surface code (E259), corner shading at half size (E054), less work in the step before the picture (E353 with E354).
+- **Leave open:** whatever remembers light or shadows needs a way to hear "this area changed" ([why](./COME-AND-GO.md#how-the-speed-work-touches-it)).
 - **After that:** Apple's own enlarging (E355), then sharpness that adjusts itself (E352).
 
 **What to expect below deck.** Mac job 106 measured 26.0 ms on the graphics card. What is left of Gemini's stack adds up to 9.4 to 13.2 ms, all guessed or worked out, none measured. All of it would give 13 to 17 ms, half of it about 20.
