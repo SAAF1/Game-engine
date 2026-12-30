@@ -789,3 +789,50 @@ fn what_is_not_a_number_holds_nothing() {
         assert!(!strength.bears(&held(pull, bend), 1.0), "{pull} N, {bend} N m");
     }
 }
+
+/// A post stands on a raft, its foot joined with this strength. Four metres from it lids of these masses are joined in one
+/// step, and so much lies or stands on the first. Whether the foot settles anew.
+fn shaken(strength: Strength, lids: &[f64], lies: f64, stands: f64) -> bool {
+    let mut world = World::new();
+    world.add_body(&floor()).unwrap();
+    let raft = world.add_body(&loose(cuboid(5.0, 0.5, 5.0), at(0.0, 0.5, 0.0), 5_000.0)).unwrap();
+    let post = world.add_body(&loose(cuboid(0.1, 0.5, 0.1), at(0.0, 1.5, 0.0), 1.0)).unwrap();
+    let foot = joint_at(&world, [raft, post], v(0.0, 1.0, 0.0), DVec3::Y, JointKind::Fixed);
+    let foot = world.add_joint(&JointDesc { strength: Some(strength), ..foot }).unwrap();
+    let place = |i: usize| at(i as f64, 1.05, 4.0);
+    let lids: Vec<_> =
+        lids.iter().enumerate().map(|(i, mass)| (i, loose(cuboid(0.4, 0.05, 0.4), place(i), *mass))).collect();
+    let lids: Vec<_> = lids.iter().map(|(i, lid)| (*i, world.add_body(lid).unwrap())).collect();
+    if lies > 0.0 {
+        world.add_body(&loose(cuboid(0.2, 0.2, 0.2), at(0.0, 1.3, 4.0), lies)).unwrap();
+    }
+    if stands > 0.0 {
+        world
+            .add_character(&CharacterDesc { height: 1.8, radius: 0.3, mass: stands, position: v(0.0, 1.1, 4.0) })
+            .unwrap();
+    }
+    run(&mut world, 100);
+    assert!(!world.joint(foot).unwrap().settling, "it is still new");
+    for (i, lid) in lids {
+        let joint = joint_at(&world, [raft, lid], place(i).position - DVec3::Y * 0.05, DVec3::Y, JointKind::Fixed);
+        world.add_joint(&joint).unwrap();
+    }
+    world.step().unwrap();
+    world.joint(foot).unwrap().settling
+}
+
+/// What is joined anew shakes a joint only if ten times its weight, or that times how far it is away, is over the strength.
+#[test]
+fn only_what_is_heavy_enough_for_a_joint_makes_it_settle() {
+    let weight = 10.0 * 10.0 * GRAVITY;
+    let (strong, far) = (1e9, 4.0);
+    for (times, settles) in [(0.97, true), (1.03, false)] {
+        let pull = Strength { pull: weight * times, bend: Some(strong) };
+        assert_eq!(shaken(pull, &[10.0], 0.0, 0.0), settles, "one lid, pull {times}");
+        assert_eq!(shaken(pull, &[4.0, 3.0, 3.0], 0.0, 0.0), settles, "three lids in one step, pull {times}");
+        assert_eq!(shaken(pull, &[5.0], 5.0, 0.0), settles, "a crate on the lid, pull {times}");
+        assert_eq!(shaken(pull, &[5.0], 0.0, 5.0), settles, "somebody on the lid, pull {times}");
+        let bend = Strength { pull: strong, bend: Some(weight * far * times) };
+        assert_eq!(shaken(bend, &[10.0], 0.0, 0.0), settles, "one lid, bend {times}");
+    }
+}

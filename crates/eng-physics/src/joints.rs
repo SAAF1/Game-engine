@@ -9,9 +9,10 @@ use crate::units::*;
 use crate::world::World;
 use crate::*;
 use oxijolt::{
-    AnyConstraintId, CollisionGroup, ConstraintError, ConstraintSpace, DistanceConstraintSettings, DistanceRange,
-    FixedConstraintSettings, GroupFilterTable, GroupFilterTableBuilder, HeldImpulse, HingeConstraint,
-    HingeConstraintSettings, MotorSettings, MotorState, PointConstraintSettings, SpringSettings, StepReport,
+    AnyConstraintId, CollideShape, CollisionGroup, ConstraintError, ConstraintSpace, DistanceConstraintSettings,
+    DistanceRange, FixedConstraintSettings, GroupFilterTable, GroupFilterTableBuilder, HeldImpulse, HingeConstraint,
+    HingeConstraintSettings, MotorSettings, MotorState, PointConstraintSettings, QueryFilter, SpringSettings,
+    StepReport,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
@@ -70,26 +71,28 @@ struct Joint {
 /// For so many steps after a joint was made, and it may be over its strength for no more than this many. A row of six needs about 80 until its joints read their load within a tenth.
 const SETTLING: u8 = 90;
 
-/// A body so many times as heavy as what hangs on it isn't shaken when that is joined anew. From 5 times on, joints on its
-/// other side read no more than a twentieth too much.
-const HEAVY: f64 = 10.0;
+/// What is joined anew can't break a joint that bears so many times its weight, and its weight times how far it is away.
+const SMALL: f64 = 10.0;
 
-/// A mass that can be put in order.
-#[derive(PartialEq)]
-struct Kg(f64);
+/// What lies on something is no farther from the box around it, metres. What people bump with hovers 20 mm over their feet.
+const NEAR: f64 = 0.05;
 
-impl Eq for Kg {}
-
-impl Ord for Kg {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.0.total_cmp(&other.0)
-    }
+/// What still hangs together without the joints that were just made.
+#[derive(Default)]
+struct Part {
+    mass: f64,
+    /// Whether it hangs on something that nothing can push.
+    held: bool,
+    joints: BTreeSet<JointId>,
 }
 
-impl PartialOrd for Kg {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
+/// The first of all that hang together with this one.
+fn first_of(before: &mut [usize], mut at: usize) -> usize {
+    while before[at] != at {
+        before[at] = before[before[at]];
+        at = before[at];
     }
+    at
 }
 
 impl JointKind {
@@ -578,53 +581,178 @@ impl World {
     /// Where a joint was made, what hangs together with it settles anew: Jolt has to find out again how the load is
     /// shared, and until then the joints of a long row read up to twice theirs.
     ///
-    /// What hangs on one body [`HEAVY`] times its mass, and on nothing else, can't shake that body, so the other joints there
-    /// get no patience. A light bracket between two heavy ones may carry them, so then all settle.
+    /// But all that can shift is the weight of what hangs loose there. The biggest part, or the one that is held from
+    /// outside, stays as it is. Its joints for which that weight is [`SMALL`] get no patience, unless they share a load with
+    /// others: two close together turn a little weight far out into a strong pull.
     pub(crate) fn settle_together(&mut self) -> Result<(), PhysicsError> {
-        let mut seen = BTreeSet::new();
-        // What hangs on a heavy body and settles, kg.
-        let mut hung: BTreeMap<BodyId, f64> = BTreeMap::new();
-        for id in std::mem::take(&mut self.joints.fresh) {
-            let ends = self.joints.list[&id].desc.bodies();
-            if ends.iter().any(|end| seen.contains(end)) {
-                continue;
-            }
-            // The lightest comes first.
-            let mut open = BTreeSet::new();
-            let (mut mass, mut held) = (0.0, false);
-            for end in ends {
-                match self.can_be_pushed(end)? {
-                    true => _ = open.insert((Kg(self.bodies[&end].desc.mass), end)),
-                    false => held = true,
+        let fresh = std::mem::take(&mut self.joints.fresh);
+        let mut part_of = BTreeMap::new();
+        let mut parts: Vec<Part> = vec![];
+        for id in &fresh {
+            for end in self.joints.list[id].desc.bodies() {
+                if !part_of.contains_key(&end) && self.can_be_pushed(end)? {
+                    parts.push(self.part(end, parts.len(), &fresh, &mut part_of)?);
                 }
             }
-            while let Some((Kg(own), body)) = open.pop_first() {
-                if !held && mass > 0.0 && open.is_empty() {
-                    let all = hung.entry(body).or_default();
-                    *all += mass;
-                    if own >= *all * HEAVY {
-                        break;
-                    }
+        }
+        // Which parts the new joints bring together. Each points at one before it, or at itself.
+        let mut before: Vec<usize> = (0..parts.len()).collect();
+        // Those that a new joint holds from outside, or joins to themselves. There nobody can say what is loose.
+        let mut unclear = BTreeSet::new();
+        for id in &fresh {
+            match self.joints.list[id].desc.bodies().map(|end| part_of.get(&end).copied()) {
+                [Some(a), Some(b)] if a == b => _ = unclear.insert(a),
+                [Some(a), Some(b)] => {
+                    let [a, b] = [a, b].map(|part| first_of(&mut before, part));
+                    before[a.max(b)] = a.min(b);
                 }
-                seen.insert(body);
-                mass += own;
-                for id in self.joints.of.get(&body).into_iter().flatten() {
-                    let joint = self.joints.list.get_mut(id).expect("it is listed");
-                    if joint.desc.strength.is_some() {
-                        joint.settling = SETTLING;
-                    }
-                    let other = joint.desc.other(body);
-                    match self.bodies.get(&other).ok_or(PhysicsError::NotFound)?.desc {
-                        BodyDesc { kind: BodyKind::Dynamic, mass, .. } if !seen.contains(&other) => {
-                            open.insert((Kg(mass), other));
+                [Some(a), None] | [None, Some(a)] => _ = unclear.insert(a),
+                [None, None] => {}
+            }
+        }
+        let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for part in 0..parts.len() {
+            groups.entry(first_of(&mut before, part)).or_default().push(part);
+        }
+        for here in groups.into_values() {
+            let held: Vec<usize> = here.iter().copied().filter(|part| parts[*part].held).collect();
+            // The one that stays as it is, if anybody can say.
+            let stays = match held[..] {
+                _ if here.iter().any(|part| unclear.contains(part)) => None,
+                [] => here.iter().copied().reduce(|a, b| if parts[b].mass > parts[a].mass { b } else { a }),
+                [one] => Some(one),
+                _ => None,
+            };
+            let alone = stays.map_or_else(Default::default, |part| self.alone(&parts[part], &fresh));
+            let asked = alone.iter().any(|id| self.joints.list[id].desc.strength.is_some());
+            let load = match stays {
+                Some(stays) if asked => {
+                    let loose = |part: &usize| *part != stays && here.binary_search(part).is_ok();
+                    let loose = part_of.iter().filter(|(_, part)| loose(part)).map(|(body, _)| *body);
+                    Some(self.weight_on(loose.collect(), |body| part_of.get(&body) == Some(&stays))?)
+                }
+                _ => None,
+            };
+            for part in here {
+                for id in &parts[part].joints {
+                    let desc = self.joints.list[id].desc;
+                    let Some(Strength { pull, bend }) = desc.strength else { continue };
+                    if Some(part) == stays
+                        && alone.contains(id)
+                        && let Some((weight, (least, most))) = load
+                    {
+                        let end = desc.ends[0];
+                        let place = self.body(end.body)?.pose.point_to_world(end.place.position);
+                        let far = (place - least).abs().max((most - place).abs()).length();
+                        if weight * SMALL <= pull && bend.is_none_or(|bend| weight * far * SMALL <= bend) {
+                            continue;
                         }
-                        BodyDesc { kind: BodyKind::Dynamic, .. } => {}
-                        _ => held = true,
                     }
+                    self.joints.list.get_mut(id).expect("it is listed").settling = SETTLING;
                 }
             }
         }
         Ok(())
+    }
+
+    /// The weight of these things and of whatever lies on them, hangs on that or is near enough to, and the box around the
+    /// places of it all. What `stays` bears itself.
+    fn weight_on(
+        &self,
+        mut open: Vec<BodyId>,
+        stays: impl Fn(BodyId) -> bool,
+    ) -> Result<(f64, (DVec3, DVec3)), PhysicsError> {
+        let mut seen: BTreeSet<BodyId> = open.iter().copied().collect();
+        let mut people = BTreeSet::new();
+        let mut around = (DVec3::INFINITY, DVec3::NEG_INFINITY);
+        while let Some(id) = open.pop() {
+            let at = self.body(id)?.center_of_mass;
+            around = (around.0.min(at), around.1.max(at));
+            let joined =
+                self.joints.of.get(&id).into_iter().flatten().map(|joint| self.joints.list[joint].desc.other(id));
+            let mut near: Vec<BodyId> = joined.collect();
+            for other in self.near(id)? {
+                match self.jolt.body(other).map_err(invalid)?.user_data() {
+                    0 => _ = people.insert(other),
+                    other => near.push(BodyId(other)),
+                }
+            }
+            for other in near {
+                if !stays(other) && self.can_be_pushed(other)? && seen.insert(other) {
+                    open.push(other);
+                }
+            }
+        }
+        let people = self.characters.values().filter(|someone| people.contains(&someone.solid)).map(|one| one.mass);
+        let mass = seen.iter().map(|id| self.bodies[id].desc.mass).chain(people).sum::<f64>();
+        Ok((GRAVITY * mass, around))
+    }
+
+    /// Whatever solid touches the box around this body, or almost.
+    fn near(&self, id: BodyId) -> Result<Vec<oxijolt::BodyId>, PhysicsError> {
+        let (body, pose) = (&self.bodies[&id], self.body(id)?.pose);
+        let (low, high) = body.bounds;
+        let around = shape::convert(&Shape::Box { half: ((high - low) / 2.0 + NEAR).as_vec3() }, BodyKind::Dynamic)?;
+        let place = point_in(pose.point_to_world((low + high) / 2.0));
+        let there = CollideShape::new(&around, place, rotation_in(pose.rotation)?);
+        let solid = |other: oxijolt::BodyId| other != body.jolt && self.jolt.body(other).is_ok_and(|b| !b.is_sensor());
+        let hits = self.jolt.collide_shape(&there, &QueryFilter::new().body_filter(&solid)).map_err(invalid)?;
+        Ok(hits.into_iter().map(|hit| hit.body).collect())
+    }
+
+    /// The older joints of a part that are all that holds something, so that they don't share its load with others.
+    fn alone(&self, part: &Part, fresh: &BTreeSet<JointId>) -> BTreeSet<JointId> {
+        let mut of: BTreeMap<BodyId, BTreeSet<JointId>> = BTreeMap::new();
+        for id in part.joints.difference(fresh) {
+            for body in self.joints.list[id].desc.bodies() {
+                of.entry(body).or_default().insert(*id);
+            }
+        }
+        // Whatever hangs on one joint is taken off, until only rings are left.
+        let mut open: Vec<_> = of.keys().copied().collect();
+        let mut alone = BTreeSet::new();
+        while let Some(body) = open.pop() {
+            if of[&body].len() == 1 && self.can_be_pushed(body).unwrap_or(false) {
+                let id = *of[&body].first().expect("it has one");
+                let other = self.joints.list[&id].desc.other(body);
+                for end in [body, other] {
+                    of.get_mut(&end).expect("both ends are there").remove(&id);
+                }
+                alone.insert(id);
+                open.push(other);
+            }
+        }
+        alone
+    }
+
+    /// What hangs together with this body without the joints that were just made. Those are listed, but not followed.
+    fn part(
+        &self,
+        body: BodyId,
+        index: usize,
+        fresh: &BTreeSet<JointId>,
+        part_of: &mut BTreeMap<BodyId, usize>,
+    ) -> Result<Part, PhysicsError> {
+        let mut part = Part::default();
+        let mut open = vec![body];
+        part_of.insert(body, index);
+        while let Some(body) = open.pop() {
+            part.mass += self.bodies[&body].desc.mass;
+            for id in self.joints.of.get(&body).into_iter().flatten() {
+                part.joints.insert(*id);
+                let other = self.joints.list[id].desc.other(body);
+                if fresh.contains(id) || part_of.contains_key(&other) {
+                    continue;
+                }
+                if self.can_be_pushed(other)? {
+                    part_of.insert(other, index);
+                    open.push(other);
+                } else {
+                    part.held = true;
+                }
+            }
+        }
+        Ok(part)
     }
 
     /// Takes note of the joints of those who could move in the last step.
