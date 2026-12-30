@@ -77,7 +77,7 @@ pub enum Turns {
     /// Degrees per second.
     Speed(f64),
     /// Goes to this many degrees as fast as it can, swings past by up to 6, and holds there. To go slowly, send a near
-    /// place in each step.
+    /// place in each step. What hangs heavily on the hinge stops short: send a lid against its limit with `Speed`.
     Place(f64),
 }
 

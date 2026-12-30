@@ -74,7 +74,7 @@ joints: [
 - Things added in one step get their bodies a little later, all together. `Join` waits for that, as other orders do. An `Add` with a joint to something still on its way calls `enter_waiting` first, as `back` does today.
 
 *What a joint can be asked is kept this small,* without ratchet, winch or gears:
-- **Motor:** `Speed`, or `Place` for a rudder. `Place` hurries there and swings past by up to 0.1 rad (measured). To go slowly, send a near place in each step.
+- **Motor:** `Speed`, or `Place` for a rudder. `Place` hurries there and swings past by up to 0.1 rad (measured). To go slowly, send a near place in each step. A weight that hangs far from the hinge makes it stop short, because Jolt's spring only knows how the body turns about its own middle: a 40 kg lid told to open 100 degrees stood at 72. So drive such a thing with `Speed` against a limit, which holds.
 - **Brake and latch:** `grip`. 200 N m on each axle held a cart still on a slope for ten minutes. A door with a grip of 350 N m stood still against 306, with 250 it gave way.
 
 ### 3. Its name, and what happens to its two things
