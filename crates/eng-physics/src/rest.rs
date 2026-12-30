@@ -175,6 +175,12 @@ impl Around {
     }
 }
 
+/// The box in which something new matters to someone who rests with their feet here. It is turned any way they lean.
+pub fn surroundings(feet: DVec3, height: f64) -> (DVec3, DVec3) {
+    let reach = DVec3::splat(height + CLEAR);
+    (feet - reach, feet + reach)
+}
+
 /// How close a loose thing may come to someone whose solid body isn't in the world, metres.
 fn reach(thing: &Thing, braced: bool) -> f64 {
     LOOSE + STEPS_AHEAD * DT * thing.speed + if braced { LEAVES } else { 0.0 }

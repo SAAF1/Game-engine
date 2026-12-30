@@ -235,7 +235,7 @@ impl Character {
             .linear_damping(0.0)
             .object_layer(layers::person())
             .position(point_in(desc.position + DVec3::Y * height / 2.0));
-        world.create_body(&solid_shape(height, desc.radius)?, &settings).map_err(invalid)
+        world.create_body(&solid_shape(height, desc.radius)?, &settings).map_err(crate::world::refused)
     }
 
     /// Someone who stands on nothing yet, with their head pointing `up`.
@@ -996,11 +996,9 @@ impl SeenFrom {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Call after every physics step.
+    /// Call after every physics step, with whatever may have moved.
     pub fn set_bodies<'a>(&self, bodies: impl Iterator<Item = oxijolt::BodyRef<'a>>) {
         let mut seen = self.lock();
-        seen.centers.clear();
-        seen.loose.clear();
         for body in bodies {
             seen.centers.insert(body.id(), point_out(body.center_of_mass_position()));
             let prop = body.object_layer() == layers::object_layer(Layer::Prop);
@@ -1008,6 +1006,18 @@ impl SeenFrom {
                 seen.loose.insert(body.id());
             }
         }
+    }
+
+    /// For what is taken out of the world.
+    pub fn forget(&self, body: oxijolt::BodyId) {
+        let mut seen = self.lock();
+        seen.centers.remove(&body);
+        seen.loose.remove(&body);
+    }
+
+    #[cfg(test)]
+    pub fn centers(&self) -> HashMap<oxijolt::BodyId, DVec3> {
+        self.lock().centers.clone()
     }
 
     pub fn set_ground(&self, ground: Option<(Motion, DVec3)>) {

@@ -387,7 +387,7 @@ impl Saved {
             if *asleep {
                 world.jolt.body_mut(jolt).map_err(invalid)?.deactivate().map_err(invalid)?;
             }
-            world.bodies.insert(*id, Body::new(jolt, desc));
+            world.list(*id, Body::new(jolt, desc));
         }
         let on_their_way = self.moving.iter().chain(&self.arrived).chain(self.targets.keys());
         for id in on_their_way {

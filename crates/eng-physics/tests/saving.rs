@@ -55,11 +55,11 @@ impl Scene {
 
     /// In the order they were added.
     fn people(&self) -> Vec<CharacterId> {
-        (0..200).map(CharacterId).filter(|id| self.world.character(*id).is_ok()).collect()
+        (0..2000).map(CharacterId).filter(|id| self.world.character(*id).is_ok()).collect()
     }
 
     fn bodies(&self) -> Vec<BodyId> {
-        (0..200).map(BodyId).filter(|id| self.world.body(*id).is_ok()).collect()
+        (0..2000).map(BodyId).filter(|id| self.world.body(*id).is_ok()).collect()
     }
 
     fn step(&mut self) {
@@ -167,6 +167,39 @@ fn a_loaded_world_goes_on_like_the_one_that_was_saved() {
             }
             assert!(!exact || scene.all() == other.all(), "{name}: not the same after {second} s");
         }
+    }
+}
+
+/// Also what no step has seen yet, and the places in Jolt that are free again.
+#[test]
+fn many_that_come_and_go_together_are_saved_too() {
+    let mut scene = Scene::new(false);
+    let row = |z: f64| -> Vec<_> {
+        (0..100).map(|i| crate_at(DVec3::new(f64::from(i % 10) - 5.0, 2.0 + f64::from(i / 10), z))).collect()
+    };
+    let mut before = Vec::new();
+    for round in 0..4 {
+        let came: Vec<_> =
+            scene.world.add_bodies(&row(7.0 - f64::from(round))).into_iter().map(Result::unwrap).collect();
+        // Not in the order in which they came.
+        before.reverse();
+        scene.world.remove_bodies(&before).unwrap();
+        before = came.into_iter().filter(|id| id.0 % 3 != 0).collect();
+        if round < 3 {
+            (0..40).for_each(|_| scene.world.step().unwrap());
+        }
+    }
+    let (mut other, exact) = Scene::load(&scene.world.save().unwrap(), false, scene.tick);
+    assert!(exact);
+    for step in 0..300 {
+        assert!(scene.all() == other.all(), "not the same after {step} steps");
+        if step % 100 == 50 {
+            for scene in [&mut scene, &mut other] {
+                assert!(scene.world.add_bodies(&row(0.0)).iter().all(Result::is_ok));
+            }
+        }
+        scene.world.step().unwrap();
+        other.world.step().unwrap();
     }
 }
 

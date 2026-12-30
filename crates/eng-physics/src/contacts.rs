@@ -28,6 +28,7 @@ const BLOW_ROUNDS: u32 = 20;
 /// How the moving bodies were about to move before the step.
 pub type Before = HashMap<oxijolt::BodyId, Approach>;
 
+#[derive(Debug, PartialEq)]
 pub struct Approach {
     /// Including the gravity of this step.
     pub motion: Motion,

@@ -193,6 +193,9 @@ pub enum PhysicsError {
     NotFound,
     #[error("{0}")]
     Invalid(String),
+    /// Physics takes only so many bodies. There may be room again once others have gone.
+    #[error("there is no room for another body")]
+    NoRoom,
     /// A save doesn't hold the mesh or height map of this body, and nobody handed it over.
     #[error("can't load this save: it needs the ground of body {}", .0.0)]
     GroundMissing(BodyId),
@@ -202,7 +205,19 @@ pub enum PhysicsError {
 
 pub trait PhysicsApi {
     fn add_body(&mut self, desc: &BodyDesc) -> Result<BodyId, PhysicsError>;
+    /// Many at once take much less time than one by one. Each gets an answer of its own, in the same order.
+    fn add_bodies(&mut self, descs: &[BodyDesc]) -> Vec<Result<BodyId, PhysicsError>> {
+        descs.iter().map(|desc| self.add_body(desc)).collect()
+    }
+    /// How many more bodies there is room for. A character takes one too.
+    fn room(&self) -> usize {
+        usize::MAX
+    }
     fn remove_body(&mut self, id: BodyId) -> Result<(), PhysicsError>;
+    /// Each may be named only once.
+    fn remove_bodies(&mut self, ids: &[BodyId]) -> Result<(), PhysicsError> {
+        ids.iter().try_for_each(|id| self.remove_body(*id))
+    }
     fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError>;
     /// How easily it turns about its centre of mass, in world space, per kg m2. Zero for what can't be pushed.
     fn inverse_inertia(&self, id: BodyId) -> Result<DMat3, PhysicsError>;
