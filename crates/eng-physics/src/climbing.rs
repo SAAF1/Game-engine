@@ -118,6 +118,11 @@ impl Character {
             self.gave_up = true;
             return Ok(false);
         };
+        if self.held_down(world, before, start, hold.body, up)?.is_some() {
+            // It goes on through something that they can't, and is torn out of their hands.
+            self.gave_up = true;
+            return Ok(false);
+        }
         let carried = self.carried.map_or(now, |felt| self.follow(felt, now));
         self.carried = Some(carried);
 

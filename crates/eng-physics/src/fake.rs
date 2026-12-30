@@ -126,6 +126,7 @@ impl PhysicsApi for FakeWorld {
             grounded: true,
             ladder: None,
             height,
+            squeezed: 0.0,
             stride: Stride::default(),
             resting: false,
         })

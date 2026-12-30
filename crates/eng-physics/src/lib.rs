@@ -191,6 +191,9 @@ pub struct CharacterState {
     pub ladder: Option<LadderId>,
     /// How tall they are now, metres.
     pub height: f64,
+    /// How far what they stand on is through their feet, metres, because something overhead that doesn't give way
+    /// keeps them down: a lift under a ceiling. 0 for everyone else. What that does to them is up to the game.
+    pub squeezed: f64,
     /// How they walk. Pictures and footsteps both follow it.
     pub stride: Stride,
     /// They have stood still for a while, and are only carried along by what they stand on.
