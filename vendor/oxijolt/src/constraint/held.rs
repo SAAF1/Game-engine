@@ -6,12 +6,12 @@
 
 use std::os::raw::c_void;
 use std::ptr::NonNull;
-use std::sync::{Once, RwLockReadGuard};
+use std::sync::Once;
 
 use oxijolt_sys::*;
 
 use super::{AnyConstraintId, ConstraintType};
-use crate::world::read_joltc_globals;
+use crate::world::{hold_joltc_globals, joltc_globals_have_room, JoltcGlobals};
 use crate::{PhysicsWorld, StepError, StepReport};
 
 /// Not in the published crate. How hard a constraint held during one step: the lengths of its impulses, added up over the
@@ -110,6 +110,8 @@ unsafe extern "C" fn before_collision_step(
     watched: *mut c_void,
     context: *const JPH_PhysicsStepListenerContext,
 ) {
+    // joltc has just looked up the system for `context`.
+    joltc_globals_have_room();
     // SAFETY: `step_adding_up` hands over its list and doesn't touch it until the update returned.
     let (watched, first) = unsafe {
         (
@@ -134,7 +136,7 @@ unsafe extern "C" fn before_collision_step(
 struct Listening {
     listener: NonNull<JPH_PhysicsStepListener>,
     system: *mut JPH_PhysicsSystem,
-    _globals: RwLockReadGuard<'static, ()>,
+    _globals: JoltcGlobals,
 }
 
 impl Listening {
@@ -148,7 +150,7 @@ impl Listening {
         // SAFETY: joltc keeps the pointer for good, and `PROCS` is static. `Once` keeps other
         // threads from reading it before it is there.
         SET.call_once(|| unsafe { JPH_PhysicsStepListener_SetProcs(&PROCS) });
-        let globals = read_joltc_globals();
+        let globals = hold_joltc_globals();
         // SAFETY: it only keeps the pointer.
         let listener = NonNull::new(unsafe { JPH_PhysicsStepListener_Create(watched.cast()) })?;
         // SAFETY: both are live and no step runs.
@@ -179,7 +181,8 @@ impl PhysicsWorld {
     ///
     /// The bodies move exactly as without it. If there is nothing to add up, it is the same call.
     ///
-    /// Until it returns, no world can be made or dropped in any thread. Those that try wait. So
+    /// Until it returns, no world can be made or dropped in any thread. Those that try wait. The
+    /// first such step after a world was made also waits for all others like it, and they for it. So
     /// **never make or drop a world inside a function that such a step calls** (event and vehicle
     /// callbacks, a caller's job system), nor wait there for a thread that does, nor step another
     /// world like this there: it would wait for ever.
