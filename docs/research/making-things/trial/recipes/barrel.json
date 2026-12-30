@@ -1,0 +1,6 @@
+{ "name": "barrel", "stands": "loose",
+  "sheets": { "side": { "axis": "y", "sections": [ { "at": 0, "circle": 0.27 }, { "at": 0.45, "circle": 0.34 }, { "at": 0.9, "circle": 0.27 } ] } },
+  "parts": [
+    { "name": "staves", "on": "side", "along": "u", "wide": 0.09, "thick": 0.025, "step": 0.1, "of": "oak", "joined": "pressed", "closed": true },
+    { "name": "hoops", "on": "side", "along": "v", "at": [0.04, 0.25, 0.65, 0.86], "wide": 0.04, "thick": 0.003, "step": 0.1, "before": "staves", "of": "iron", "joined": "shrunk on" },
+    { "name": "heads", "turned": [[0, 0.255], [0.02, 0.255]], "at": [0, 0.04, 0], "along": [0, 1, 0], "row": { "count": 2, "step": [0, 0.8, 0] }, "sides": 24, "of": "oak", "joined": "groove" } ] }

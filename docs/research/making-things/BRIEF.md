@@ -48,20 +48,23 @@ Shortened, in the order in which they were said. The thinking moves, and that ma
 ## 4. What we tried
 
 ### 4a. One code, many things
-We asked whether one small program can build very different things from text alone. First results; its report isn't finished and nobody has reviewed it:
+We asked whether one small program can build very different things from text alone. [The full report](./trial/REPORT.md), with code and recipes beside it. Not reviewed yet.
 
 ![One program, many recipes](../../pictures/2026-12-30-ways-to-build/one-code-many-things.jpg)
 
-- The same program made a rowing boat, a steel tug, a plane's body, a timber house with its frame, a bonded brick corner, a round tower, a stone arch, a barrel, a truss bridge, a tower crane, a concrete frame, a chair and a cannon. Only the text differs.
-- It has two ideas: **sheets** (a surface, flat or curved, with openings) and **parts** (strips laid on a sheet along or across, so wide, so long, joints so far apart).
-- **Went wrong at first:** wide steel plates laid flat on a curve, a skin running across the curve.
-- **Still wrong:** an open notch along the roof's ridge. Pieces that cross at the keel when the shape is read from a finished model (red).
-- **Look at it with your own eyes.** The structure convinces. But every stone is a clean box, and nothing looks old, made by hand or covered by anything.
+- It was written for a boat and a house wall, then frozen and given 12 other recipes. Barrel, arch, truss bridge and chair were right at once. The steel hull, the plane's body, the round tower, the concrete frame, the house and the brick corner were not. After 31 more general lines most were good. None of those lines names a kind of thing.
+- **Planks, ribs, plates, bricks, staves and arch stones are one job:** rows laid on a surface. Three more jobs are needed: sticks between points, one solid, and putting finished things together. One rule does most of the work: what comes later gives way to what is already there.
+- **The meetings are the hard part:** corners, ridges, narrow ends. Seven new needs came from 12 things, so more will come.
+- **The big ship is good in the middle and wrong at both ends:** 615 places where pieces cross, 42 of them badly.
+- **The most useful failure:** one change silently lost 81 of 129 deck beams, and every check passed. Only counting showed it.
+- **Nothing was simulated.** It shows pieces and contacts, not that anything stands up.
+- **Look at the picture with your own eyes.** The structure convinces. But every stone is a clean box, and nothing looks old, made by hand or covered by anything.
+- To do it properly: about 3,750 lines, or 2,250 without ridges, narrow ends and the mould (guess).
 
 ### 4b. The earlier review, "ways to build"
 On branch [`docs/ways-to-build`](https://github.com/SAAF1/Game-engine/tree/docs/ways-to-build/docs/research/ways-to-build). Six ways to build, six kinds of seam, shared reference lines first, seam timbers before filling, a text recipe as the front door instead of a finished model. Much of it is convincing, above all: **the hard part is where two sections meet.**
 
-**The trial disagrees in places.** That review says that a barrel fits nowhere and that an arch needs a way of its own. The trial made both with the same two ideas as a boat. It may be that six ways are really one or two. Or the trial's arch only *looks* like an arch, and nothing knows that it pushes outwards.
+**The trial agrees on the seams and disagrees elsewhere.** That review says that a barrel fits nowhere and that an arch needs a way of its own. The trial made both with the same code as a boat. It may be that six ways are really four. Or the trial's arch only *looks* like an arch, and nothing knows that it pushes outwards.
 
 ### 4c. A finished model as a mould
 A loose heap of triangles went in. 110 lengths of rib and 316 planks came out in about 3 s, 99% within 1.8 cm of the old outside. First the planks zigzagged round the gun ports although every distance was fine. **Only the picture showed it.**

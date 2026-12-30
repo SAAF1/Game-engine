@@ -1,0 +1,46 @@
+{ "name": "two-storey timber house, 8 x 6 m", "stands": "fixed",
+  "expect": { "kg": [6000, 60000] },
+  "sheets": {
+    "ground": { "flat": [[0, 0, 0], [8, 0, 0], 6], "up": [0, 0, 1], "in": [0, -1, 0] },
+    "front 1": { "flat": [[0, 0, 0], [8, 0, 0], 2.4], "in": [0, 0, 1], "openings": {
+        "door": { "along": [3.6, 4.5], "up": [0, 2.05] },
+        "window": { "along": [1.2, 2.4], "up": [0.9, 2.05], "count": 2, "every": 4.4 } } },
+    "back 1":  { "flat": [[0, 0, 6], [8, 0, 6], 2.4], "in": [0, 0, -1], "openings": {
+        "window": { "along": [1.2, 2.4], "up": [0.9, 2.05], "count": 2, "every": 4.4 } } },
+    "left 1":  { "flat": [[0, 0, 0.12], [0, 0, 5.88], 2.4], "in": [1, 0, 0] },
+    "right 1": { "flat": [[8, 0, 0.12], [8, 0, 5.88], 2.4], "in": [-1, 0, 0] },
+    "middle 1": { "flat": [[0.12, 0, 2.94], [7.88, 0, 2.94], 2.4], "in": [0, 0, 1], "openings": { "door": { "along": [1, 1.9], "up": [0, 2.05] } } },
+    "floor":   { "flat": [[0, 2.6, 0], [8, 2.6, 0], 6], "up": [0, 0, 1], "in": [0, -1, 0], "openings": {
+        "stairs": { "along": [4.0, 7.0], "across": [3.3, 4.2] } } },
+    "front 2": { "flat": [[0, 2.622, 0], [8, 2.622, 0], 2.4], "in": [0, 0, 1], "openings": {
+        "window": { "along": [1.2, 2.4], "up": [3.5, 4.7], "count": 3, "every": 2.2 } } },
+    "back 2":  { "flat": [[0, 2.622, 6], [8, 2.622, 6], 2.4], "in": [0, 0, -1], "openings": {
+        "window": { "along": [1.2, 2.4], "up": [3.5, 4.7], "count": 2, "every": 4.4 } } },
+    "left 2":  { "flat": [[0, 2.622, 0.12], [0, 2.622, 5.88], 2.4], "in": [1, 0, 0] },
+    "right 2": { "flat": [[8, 2.622, 0.12], [8, 2.622, 5.88], 2.4], "in": [-1, 0, 0] },
+    "left gable":  { "flat": [[0, 5.022, 0.12], [0, 5.022, 5.88], [[0, 0.1], [2.88, 2.517], [5.76, 0.1]]], "in": [1, 0, 0] },
+    "right gable": { "flat": [[8, 5.022, 0.12], [8, 5.022, 5.88], [[0, 0.1], [2.88, 2.517], [5.76, 0.1]]], "in": [-1, 0, 0] },
+    "roof front": { "flat": [[0, 4.77, -0.3], [8, 4.77, -0.3], 4.28], "up": [0, 0.643, 0.766], "in": [0, -0.766, 0.643] },
+    "roof back":  { "flat": [[0, 4.77, 6.3], [8, 4.77, 6.3], 4.28], "up": [0, 0.643, -0.766], "in": [0, -0.766, -0.643] } },
+  "parts": [
+    { "name": "slab", "on": "ground", "along": "u", "wide": 1, "long": 1, "shift": 1, "thick": 0.2, "of": "concrete", "joined": "one pour" },
+    { "name": "plates 1", "on": ["front 1", "back 1", "left 1", "right 1", "middle 1"], "along": "u", "at": [0], "far": [0, 0.045], "wide": 0.045, "thick": 0.12, "of": "spruce", "joined": "nails" },
+    { "name": "frames 1", "on": ["front 1", "back 1", "middle 1"], "round": "all", "wide": 0.045, "thick": 0.12, "head": 4, "of": "spruce", "joined": "nails" },
+    { "name": "studs 1", "on": ["front 1", "back 1", "left 1", "right 1", "middle 1"], "along": "v", "every": 0.6, "wide": 0.045, "thick": 0.12, "of": "spruce", "joined": "nails" },
+    { "name": "rims", "on": "floor", "along": "u", "at": [0], "far": [0], "wide": 0.045, "thick": 0.2, "of": "spruce", "joined": "nails" },
+    { "name": "stair frame", "on": "floor", "round": "stairs", "sides": "full", "wide": 0.045, "thick": 0.2, "of": "spruce", "joined": "nails" },
+    { "name": "joists", "on": "floor", "along": "v", "every": 0.4, "wide": 0.045, "thick": 0.2, "of": "spruce", "joined": "nails" },
+    { "name": "floor boards", "on": "floor", "along": "u", "wide": 0.15, "long": 4, "ends_on": "joists", "apart": [0.8, 0.4], "thick": 0.022, "before": "joists", "of": "pine", "joined": "nails", "closed": true },
+    { "name": "treads", "sticks": [[[4.2, 0.2, 3.3], [4.2, 0.2, 4.2]]], "row": { "count": 12, "step": [0.23, 0.2, 0] }, "wide": 0.25, "thick": 0.04, "of": "pine", "joined": "nails" },
+    { "name": "stair sides", "sticks": [[[4.05, 0.03, 3.28], [6.99, 2.587, 3.28]], [[4.05, 0.03, 4.22], [6.99, 2.587, 4.22]]], "wide": 0.04, "thick": 0.25, "of": "pine", "joined": "nails" },
+    { "name": "plates 2", "on": ["front 2", "back 2", "left 2", "right 2"], "along": "u", "at": [0], "far": [0, 0.045], "wide": 0.045, "thick": 0.12, "of": "spruce", "joined": "nails" },
+    { "name": "frames 2", "on": ["front 2", "back 2"], "round": "all", "wide": 0.045, "thick": 0.12, "head": 4, "of": "spruce", "joined": "nails" },
+    { "name": "studs 2", "on": ["front 2", "back 2", "left 2", "right 2"], "along": "v", "every": 0.6, "wide": 0.045, "thick": 0.12, "of": "spruce", "joined": "nails" },
+    { "name": "gable plates", "on": ["left gable", "right gable"], "along": "u", "at": [0], "wide": 0.045, "thick": 0.12, "of": "spruce", "joined": "nails" },
+    { "name": "gable studs", "on": ["left gable", "right gable"], "along": "v", "every": 0.6, "wide": 0.045, "thick": 0.12, "of": "spruce", "joined": "nails" },
+    { "name": "ridge", "sticks": [[[0, 7.47, 3], [8, 7.47, 3]]], "wide": 0.04, "thick": 0.25, "of": "spruce", "joined": "nails" },
+    { "name": "rafters", "on": ["roof front", "roof back"], "along": "v", "every": 0.6, "wide": 0.045, "depth": -0.15, "thick": 0.15, "of": "spruce", "joined": "nails" },
+    { "name": "roof boards", "on": ["roof front", "roof back"], "along": "u", "wide": 0.2, "long": 4.2, "ends_on": "rafters", "apart": [0.6, 0.6], "thick": 0.022, "before": "rafters", "of": "pine", "joined": "nails", "closed": true },
+    { "name": "wall boards 1", "on": ["front 1", "back 1", "left 1", "right 1"], "along": "u", "wide": 0.15, "lap": 0.025, "long": 4.2, "ends_on": "studs 1", "apart": [0.6, 0.6], "thick": 0.02, "before": "studs 1", "of": "pine", "joined": "nails", "closed": true },
+    { "name": "wall boards 2", "on": ["front 2", "back 2", "left 2", "right 2"], "along": "u", "wide": 0.15, "lap": 0.025, "long": 4.2, "ends_on": "studs 2", "apart": [0.6, 0.6], "thick": 0.02, "before": "studs 2", "of": "pine", "joined": "nails", "closed": true },
+    { "name": "gable boards", "on": ["left gable", "right gable"], "along": "u", "wide": 0.15, "lap": 0.025, "thick": 0.02, "before": "gable studs", "of": "pine", "joined": "nails", "closed": true } ] }
