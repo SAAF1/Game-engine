@@ -1,0 +1,48 @@
+Benchmark 3
+scene: air.scenario.ron, real simulation
+models missing, drawn as collision shapes: none
+commit: unknown
+system: macOS 27.2.1 aarch64
+chip: Apple M1 Pro, 10 cores
+memory: 16.0 GiB
+graphics: Apple M1 Pro (metal, IntegratedGpu)
+power: charger
+screen: 3456 x 2234 at 120 Hz, scale 2
+picture: 2560 x 1440 (44% of the dots drawn: 1707 x 960), Medium, Sunset, waiting for the screen: asked not to
+upscaler: Off
+Milestone 2's speed gate is for 2560 x 1600 in Beautiful and Smooth. This can't judge it.
+small textures: BC and ASTC
+sea: a mesh of points worked out for each picture, colored once for each pixel
+
+camera beside: 35.1 FPS on average, 878 frames
+  whole frame: median 28.3 ms, 95% 36.4, 99% 51.2, worst 258.6
+  graphics card time: NOT MEASURED, the timer gave no usable times
+  triangles 755058 + 429864 in shadows, draws 64 + 124, textures 194.0 MB
+  kinds of passes Bevy names: 13
+  pixels shaded in those: this card doesn't count them. Shadows, tones, smooth edges and the last copy aren't in it
+  OVER BUDGET: 1184922 triangles, budget 650000
+pace, not waiting, window, 2560 x 1440 (44% of the dots drawn: 1707 x 960): middle 28.3 ms, slowest 1 % from 51.2 ms; of 878 pictures 11 took 1 step of 8.33 ms, 47 took 2, 511 took 3, 267 took 4, 42 more
+  From one picture handed over to the next. When the screen showed it, nobody tells us.
+slowest pictures. The middle one takes 28.3 ms, of which the main thread works 6.5. More than normal, in ms:
+  259 ms at 2.5 s, main thread 9: render thread, before asking for the window's next picture +22
+  64 ms at 15.3 s, main thread 6: render thread, waiting for the window's next picture +36; steps in the simulation's thread +4
+  62 ms at 4.3 s, main thread 7: render thread, waiting for the window's next picture +34; main thread, scene, people and water +5; steps in the simulation's thread +3
+  61 ms at 5.4 s, main thread 7: render thread, waiting for the window's next picture +34
+  57 ms at 17.4 s, main thread 7: render thread, waiting for the window's next picture +29
+  57 ms at 2.7 s, main thread 6: render thread, waiting for the window's next picture +29; render thread, preparing +8; main thread, scene, people and water +6; steps in the simulation's thread +5; render thread, writing down the card's work and handing it over +4
+  54 ms at 10.6 s, main thread 6: render thread, waiting for the window's next picture +26
+  53 ms at 23.2 s, main thread 6: render thread, waiting for the window's next picture +25; steps in the simulation's thread +5; render thread, preparing +4
+  52 ms at 13.8 s, main thread 6: render thread, waiting for the window's next picture +24
+  51 ms at 20.6 s, main thread 6: render thread, waiting for the window's next picture +23; steps in the simulation's thread +7; render thread, preparing +7; main thread, joints of people +4
+
+part 5, exit code 0, run as ./eng-view, ended 23:45:17
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+What the log says about trouble, each kind once:
+   1 [2m2026-12-30T04:45:17.081355Z[0m [33m WARN[0m [2mbevy_winit::state[0m[2m:[0m Skipped event Destroyed for unknown winit Window Id WindowId(530567531008)
+   1 [2m2026-12-30T04:44:41.862036Z[0m [33m WARN[0m [2meng_bevy::water::beads::engine[0m[2m:[0m loose water needs a scene with a sea and a look
+   1 [2m2026-12-30T04:44:41.827829Z[0m [33m WARN[0m [2meng_bevy::water[0m[2m:[0m this sea is so rough that far water may be more than a pixel off through a strong spyglass
+vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)
+System-wide memory free percentage: 56%
