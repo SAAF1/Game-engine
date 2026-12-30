@@ -3,7 +3,6 @@
 use crate::facing::Facing;
 use crate::*;
 use eng_ocean::pieces::Tank;
-use std::collections::BTreeMap;
 
 /// Plays any scenario with made-up motion: hulls rock, bob and keep the speed they start with, everything else rides
 /// the first hull stiffly, characters walk, and launched balls fly. Nothing collides, but balls splash where calm water
@@ -12,7 +11,7 @@ pub struct FakeSim {
     path: PathBuf,
     scenario: Scenario,
     sea: Option<SeaState>,
-    models: BTreeMap<String, AssetManifest>,
+    models: Models,
     ticks: u64,
     walked: Vec<DVec3>,
     facings: Vec<Facing>,
@@ -89,7 +88,8 @@ impl FakeSim {
         let projectiles = self.shots.iter().map(|(p, ..)| *p).collect();
         let strides = self.strides.iter().map(|counter| counter.stride).collect();
         let names = self.scenario.objects.iter().map(|o| Name::made(&o.name)).collect();
-        self.frame = Frame { time: t, objects, names, characters, strides, projectiles, ..Frame::default() };
+        self.frame =
+            Frame { time: t, step: self.ticks, objects, names, characters, strides, projectiles, ..Frame::default() };
     }
 }
 
@@ -97,7 +97,7 @@ impl SimApi for FakeSim {
     fn load(path: &Path) -> Result<Self, SimError> {
         let scenario = Scenario::load(path)?;
         let sea = scenario.sea.as_ref().map(|sea| read_ron(&Scenario::beside(path, sea))).transpose()?;
-        let models = load_models(path, &scenario)?;
+        let models = Models::load(path, &scenario)?;
         let people = scenario.characters.len();
         let walked = vec![DVec3::ZERO; people];
         let mut sim = Self {
@@ -124,7 +124,7 @@ impl SimApi for FakeSim {
     }
 
     fn model(&self, object: &str) -> Option<&AssetManifest> {
-        self.models.get(object)
+        self.models.of(object)
     }
 
     fn sea(&self) -> Option<&SeaState> {
@@ -183,8 +183,8 @@ impl SimApi for FakeSim {
         for (number, event) in self.scenario.events.iter().enumerate() {
             let (at, from, offset, speed, radius, mass) = match event {
                 Event::Walk { .. } | Event::Smoke { .. } | Event::Steer { .. } | Event::Drive { .. } => continue,
-                // Nothing swings or vanishes in made-up motion.
-                Event::Turn { .. } | Event::Vanish { .. } => continue,
+                // Nothing swings, comes or goes in made-up motion.
+                Event::Turn { .. } | Event::Vanish { .. } | Event::Add { .. } | Event::AddPerson { .. } => continue,
                 Event::Launch { at, from, offset, speed, radius, mass, .. }
                 | Event::LaunchAt { at, from, offset, speed, radius, mass, .. } => {
                     (at, from, offset, speed, radius, mass)

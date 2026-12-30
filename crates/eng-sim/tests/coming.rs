@@ -1,5 +1,4 @@
-//! Things that come and go while a scene runs. These are the tests of part 2 of `docs/specs/COME-AND-GO.md`, written before
-//! it: they fail until `Add` is an event. Whoever builds that takes the `ignore` away.
+//! Things that come and go while a scene runs, see `docs/specs/COME-AND-GO.md`.
 
 use eng_core::*;
 use eng_physics::*;
@@ -60,7 +59,6 @@ fn step_time(sim: &mut Sim, steps: usize) -> f64 {
 }
 
 #[test]
-#[ignore = "fails until part 2 of COME-AND-GO is built"]
 fn a_thousand_crates_come_and_go_in_a_minute_and_leave_nothing() {
     // The first comes after 5 s. Each stays for 2 s.
     let path = land("thousand", 20, 75.0, |thing| {
@@ -77,7 +75,8 @@ fn a_thousand_crates_come_and_go_in_a_minute_and_leave_nothing() {
         step_time(&mut sim, 2400);
         let after = step_time(&mut sim, 290);
         assert_eq!(sim.register().entries().len(), things, "what was born and has gone leaves nothing");
-        assert_eq!(sim.frame().objects.len(), 1);
+        assert_eq!((sim.frame().objects.len(), sim.frame().gone.len()), (1, 0));
+        let Since::All { there: [], gone: [] } = sim.frame().since(None) else { panic!("news of what has gone") };
         assert!(after < 1.5 * before + 0.05, "{before:.3} ms a step before, {after:.3} ms after");
         sim.physics().save().unwrap()
     };
@@ -86,7 +85,6 @@ fn a_thousand_crates_come_and_go_in_a_minute_and_leave_nothing() {
 
 /// Today a new crate makes everyone who rests look round, however far away.
 #[test]
-#[ignore = "fails until part 2 of COME-AND-GO is built"]
 fn a_crate_far_away_doesnt_disturb_a_resting_crowd() {
     let path = land("crowd-rests", 3200, 20.0, |thing| (0..120).map(|i| add(thing, i, 900 + i)).collect());
     let mut sim = Sim::load(&path).unwrap();

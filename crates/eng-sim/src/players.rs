@@ -69,7 +69,8 @@ impl<P: PhysicsApi> Runner<P> {
     /// Changes with anything in the scenario that changes how it plays, but not with cameras or light.
     pub fn scenario_hash(&self) -> String {
         let Scenario { seed, objects, characters, events, .. } = &self.scenario;
-        let text = ron::to_string(&(seed, objects, characters, events, &self.sea, &self.models));
+        let models = self.models.all(&self.scenario);
+        let text = ron::to_string(&(seed, objects, characters, events, &self.sea, models));
         let text = text.expect("a scenario that was read can be written");
         let hash =
             text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
@@ -83,7 +84,8 @@ impl<P: PhysicsApi> Runner<P> {
                 player.command = player.command.carried_to(self.tick);
             }
             let command = &player.command;
-            let id = self.characters.number(&mut 0, player.who)?;
+            // Whoever isn't there any more does nothing.
+            let Some(id) = self.characters.get(player.who).copied() else { continue };
             let climbing = self.physics.character(id)?.ladder.is_some();
             // Only here is it known who is on a ladder. Holding still is only for them, and a jump lets go.
             let wanted = command.climb.filter(|speed| climbing || *speed != 0.0);

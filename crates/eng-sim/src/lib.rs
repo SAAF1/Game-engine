@@ -7,6 +7,7 @@ mod flying;
 mod load;
 mod loose;
 mod metrics;
+mod news;
 mod players;
 mod register;
 mod sim;
@@ -17,6 +18,7 @@ pub use metrics::{
     CharacterReport, ContactReport, Depths, FellOff, FloatReport, PropReport, Recorder, Report, ShotReport,
     ShotsReport, StepTime, play,
 };
+pub use news::{Born, Change, KEPT, News, Since, Thing};
 pub use players::replay;
 pub use register::{Entry, Name, Register, State};
 pub use sim::{Answer, Buoyancy, Flight, Runner, Sim, Target};
@@ -25,7 +27,7 @@ pub use eng_assets::Hole;
 pub use flying::Flying;
 pub use loose::{Came, Loose, Rise};
 
-pub(crate) use load::{load_models, read_ron};
+pub(crate) use load::{Models, read_ron};
 pub(crate) use register::{Listed, Sequence};
 
 use eng_assets::*;
@@ -34,6 +36,7 @@ use eng_ocean::*;
 use eng_physics::*;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// `*.scenario.ron`. Paths are relative to the scenario file.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -360,7 +363,20 @@ pub enum Event {
         /// Seconds.
         takes: f64,
     },
-    /// From now on the object isn't there. Nothing brings it back, and nothing it was to launch or be aimed at with happens.
+    /// From now on there is this object too. Whatever it is called must be free: something that was added can be followed by
+    /// another of the same name, but what the scenario starts with keeps its name for good. Its model has to be ready, see
+    /// [`Runner::announce`].
+    Add {
+        at: f64,
+        object: Box<Object>,
+    },
+    /// The same for a person. One whose model isn't ready comes all the same, for it only changes the pictures.
+    AddPerson {
+        at: f64,
+        person: Box<Person>,
+    },
+    /// From now on the object or person isn't there, nor is anything that was on it. Nothing brings it back, and nothing it
+    /// was to launch or be aimed at with happens.
     Vanish {
         at: f64,
         object: String,
@@ -378,6 +394,8 @@ impl Event {
             | Event::Steer { at, .. }
             | Event::Drive { at, .. }
             | Event::Turn { at, .. }
+            | Event::Add { at, .. }
+            | Event::AddPerson { at, .. }
             | Event::Vanish { at, .. } => *at,
         }
     }
@@ -518,6 +536,10 @@ pub struct Splash {
 #[derive(Clone, Debug, Default)]
 pub struct Frame {
     pub time: f64,
+    /// Steps taken.
+    pub step: u64,
+    /// See [`Self::since`].
+    pub news: Arc<News>,
     pub objects: Vec<Named<Pose>>,
     /// What they are called for good, in the same order. A text can go to another thing once its own is gone.
     pub names: Vec<Name>,
@@ -533,11 +555,17 @@ pub struct Frame {
     /// What fell out of the world in this step, once each: 50 m below the lowest thing that can't move and, at sea,
     /// below calm water. Balls are gone then. Objects and people go on falling, and a game decides what to do.
     pub lost: Vec<Lost>,
-    /// Objects that [`Event::Vanish`] took away, so far. They keep their place in `objects`, and stand still there.
+    /// Of the scenario's objects, those that [`Event::Vanish`] took away so far. They keep their place in `objects`, and
+    /// stand still there. Whatever was added, and every person, leaves its list instead.
     pub gone: Vec<String>,
 }
 
 impl Frame {
+    /// What came and went after the step `read`, for a reader that remembers which frame it saw last, by [`Self::step`].
+    pub fn since(&self, read: Option<u64>) -> Since<'_> {
+        self.news.since(self.step, read)
+    }
+
     /// `None` once it is gone without a trace.
     pub fn object(&self, name: Name) -> Option<&Named<Pose>> {
         self.objects.get(self.names.iter().position(|other| *other == name)?)

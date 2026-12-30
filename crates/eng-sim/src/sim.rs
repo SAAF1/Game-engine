@@ -1,11 +1,15 @@
+mod coming;
+
 use crate::facing::Facing;
 use crate::flying;
 use crate::loose::Holder;
 use crate::metrics::outline;
 use crate::players::{self, Player};
+use crate::register::close_up;
 use crate::splash::Meeting;
 use crate::*;
-use std::collections::{BTreeMap, BTreeSet};
+use coming::{Traffic, refusal};
+use std::collections::BTreeSet;
 
 /// The signature of [`eng_ocean::buoyancy`], so that tests can use a simpler one.
 pub type Buoyancy = fn(&dyn WaterSurface, &HullFloat, f64, &Pose, DVec3, &Motion, f64, &mut Vec<ForceAt>);
@@ -38,14 +42,14 @@ pub struct Runner<P> {
     path: PathBuf,
     pub(crate) scenario: Scenario,
     pub(crate) sea: Option<SeaState>,
-    pub(crate) models: BTreeMap<String, AssetManifest>,
+    pub(crate) models: Models,
     ocean: Option<Box<dyn WaterSurface>>,
     buoyancy: Buoyancy,
     pub(crate) physics: P,
     /// Steps taken. Events are compared with this, never with the time, which is rounded.
     pub(crate) tick: u64,
     pub(crate) register: Register,
-    /// Of every object. One that has vanished keeps its row, as it does in [`Frame::objects`].
+    /// Of every object. One of the scenario's keeps its row when it has gone, as it does in [`Frame::objects`].
     bodies: Listed<BodyId>,
     /// Of everything that floats.
     floats: Listed<Floating>,
@@ -55,10 +59,10 @@ pub struct Runner<P> {
     pub(crate) facings: Listed<Facing>,
     /// By player number.
     pub(crate) players: Vec<Player>,
-    /// Everything launched so far, by projectile id.
-    flights: Vec<Flight>,
-    /// Below this height things have fallen out of the world, see [`Frame::lost`].
-    bottom: f64,
+    /// Every ball that is there, and those that sank in the last step.
+    flights: Listed<Flight>,
+    /// Calm water, or the lowest point of all that couldn't move so far. See [`Self::bottom`].
+    lowest: Option<f64>,
     /// Objects and people that already have.
     lost: BTreeSet<Sequence>,
     /// Of every object and person that can fall into water.
@@ -76,6 +80,9 @@ pub struct Runner<P> {
     swings: Listed<()>,
     /// What swings now.
     turning: Vec<Turning>,
+    /// How many people there have ever been. They take turns by it.
+    people: u64,
+    traffic: Traffic,
     frame: Frame,
 }
 
@@ -83,6 +90,12 @@ pub struct Runner<P> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Answer {
     Done,
+    /// It is there now, or on its way if it was launched, and this is its name.
+    Added(Name),
+    /// There is no room for more, or too much came and went in this step. It may be asked again.
+    Full,
+    /// This model wasn't announced, see [`Runner::announce`].
+    NotReady(String),
     /// What it was about isn't there, or no longer.
     Gone,
     /// It can't be done, and why.
@@ -116,6 +129,8 @@ struct Falling {
     meeting: Meeting,
     /// How many people come before this one, for people take turns. `None` for objects.
     person: Option<u64>,
+    /// It was added during play and hasn't been looked at yet. What comes in the water doesn't fall into it.
+    new: bool,
 }
 
 /// Where the sea isn't, below the waterline of a ship.
@@ -155,6 +170,8 @@ struct Floating {
 /// One shot, from the start to its first hit.
 #[derive(Clone, Debug)]
 pub struct Flight {
+    /// The number of its name, as in [`Projectile::id`].
+    pub id: u64,
     /// The step it was launched in.
     pub tick: u64,
     source: Sequence,
@@ -172,6 +189,13 @@ pub struct Flight {
     meeting: Meeting,
 }
 
+impl Flight {
+    /// The ball has fallen out of the world.
+    pub fn has_sunk(&self) -> bool {
+        self.body.is_none()
+    }
+}
+
 /// A place on an object. `local` is in the object's own space, so it can be compared while the object moves.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Target {
@@ -186,7 +210,7 @@ impl<P: PhysicsApi> Runner<P> {
     /// model is ignored.
     pub fn with(
         path: &Path,
-        mut physics: P,
+        physics: P,
         ocean: impl FnOnce(SeaState) -> Result<Box<dyn WaterSurface>, OceanError>,
         buoyancy: Buoyancy,
     ) -> Result<Self, SimError> {
@@ -200,95 +224,15 @@ impl<P: PhysicsApi> Runner<P> {
             }
             None => (None, None),
         };
-        let models = load_models(path, &scenario)?;
-
-        let (mut register, mut bodies, mut floats) = (Register::default(), Listed::default(), Listed::default());
-        let (mut driven, mut swings) = (Listed::default(), Listed::default());
-        let (mut meetings, mut loose, mut holds) = (Listed::default(), Listed::default(), Listed::default());
-        let mut lowest = sea.as_ref().map(|_| 0.0);
-        for object in &scenario.objects {
-            let fail = |message: String| SimError::Scenario {
-                path: path.to_owned(),
-                message: format!("object `{}`: {message}", object.name),
-            };
-            let (body, float) = with_model(object, models.get(&object.name)).map_err(fail)?;
-            // On land, a boat's model is a loose thing like any other.
-            let float = float.filter(|_| sea.is_some());
-            if body.kind == BodyKind::Static
-                && let Some((low, _)) = outline(&Shape::Compound { parts: vec![(body.pose, body.shape.clone())] })
-            {
-                lowest = Some(lowest.map_or(low.y, |lowest: f64| lowest.min(low.y)));
-            }
-            let meeting = Meeting::of(&body);
-            let model = models.get(&object.name);
-            let (mask, holes) = (model.and_then(|m| m.interior_mask.as_ref()), model.map_or(&[][..], |m| &m.holes));
-            let holder = object.loose.as_ref().map(|loose| Holder::new(loose, &body.shape, mask, holes)).transpose();
-            let holder = holder.map_err(|message| fail(format!("`loose`: {message}")))?;
-            let body = physics.add_body(&body).map_err(|e| fail(e.to_string()))?;
-            for ladder in &object.ladders {
-                physics.add_ladder(body, ladder).map_err(|e| fail(e.to_string()))?;
-            }
-            let sequence = register.add(&object.name, object.body.pose, 0).map_err(fail)?;
-            register.body(body, sequence, 0);
-            bodies.add(sequence, body);
-            if let Some(meeting) = meeting {
-                meetings.add(sequence, Falling { meeting, person: None });
-            }
-            if let Some(holder) = holder {
-                loose.add(sequence, holder);
-            }
-            if let Some(hold) = mask.and_then(Hold::new) {
-                holds.add(sequence, hold);
-            }
-            if object.body.kind == BodyKind::Kinematic {
-                swings.add(sequence, ());
-            }
-            if let Some(push) = &object.push {
-                driven.add(sequence, Driven { push: push.clone(), next: 0, share: 1.0 });
-            }
-            if let Some(float) = float {
-                let mass = object.body.mass;
-                floats.add(sequence, Floating { float, mass, forces: Vec::new(), pushes: Vec::new() });
-            }
-        }
-        let (mut characters, mut inputs, mut facings) = (Listed::default(), Listed::default(), Listed::default());
-        for (person, Person { name, value, .. }) in (0..).zip(&scenario.characters) {
-            let fail = |message: String| SimError::Scenario {
-                path: path.to_owned(),
-                message: format!("character `{name}`: {message}"),
-            };
-            let id = physics.add_character(value).map_err(|e| fail(e.to_string()))?;
-            let place = Pose { position: value.position, rotation: DQuat::IDENTITY };
-            let sequence = register.add(name, place, 0).map_err(fail)?;
-            characters.add(sequence, id);
-            inputs.add(sequence, CharacterInput::default());
-            meetings.add(sequence, Falling { meeting: Meeting::of_person(value), person: Some(person) });
-        }
-
-        let named = |name: &String| Named { name: name.clone(), value: Pose::IDENTITY };
-        let frame = Frame {
-            objects: scenario.objects.iter().map(|o| named(&o.name)).collect(),
-            names: scenario.objects.iter().map(|o| Name::made(&o.name)).collect(),
-            characters: scenario.characters.iter().map(|c| named(&c.name)).collect(),
-            strides: vec![Stride::default(); scenario.characters.len()],
-            ..Frame::default()
-        };
-        for ((sequence, _), person) in characters.iter().zip(&scenario.characters) {
-            let feet = person.value.position;
-            let ground = physics.cast_ray(feet + DVec3::Y * 0.5, feet - DVec3::Y, &[]);
-            let facing = Facing::new(match ground {
-                Some(hit) => Some((hit.body, physics.body(hit.body)?.pose.rotation)),
-                None => None,
-            });
-            facings.add(sequence, facing);
-        }
+        let models = Models::load(path, &scenario)?;
         let highest_water = sea.as_ref().map_or(0.0, splash::highest);
         let fastest_water = sea.as_ref().map_or(0.0, splash::fastest);
         let mut runner = Self {
-            driven,
+            driven: Listed::default(),
             orders: Vec::new(),
             answers: Vec::new(),
             path: path.to_owned(),
+            lowest: sea.as_ref().map(|_| 0.0),
             scenario,
             sea,
             models,
@@ -296,26 +240,28 @@ impl<P: PhysicsApi> Runner<P> {
             buoyancy,
             physics,
             tick: 0,
-            register,
-            bodies,
-            floats,
-            characters,
-            inputs,
-            facings,
+            register: Register::default(),
+            bodies: Listed::default(),
+            floats: Listed::default(),
+            characters: Listed::default(),
+            inputs: Listed::default(),
+            facings: Listed::default(),
             players: Vec::new(),
-            flights: Vec::new(),
-            bottom: lowest.map_or(NO_GROUND, |lowest| lowest - DEPTH),
+            flights: Listed::default(),
             lost: BTreeSet::new(),
-            meetings,
+            meetings: Listed::default(),
             highest_water,
             fastest_water,
-            holds,
-            loose,
+            holds: Listed::default(),
+            loose: Listed::default(),
             flying: Vec::new(),
-            swings,
+            swings: Listed::default(),
             turning: Vec::new(),
-            frame,
+            people: 0,
+            traffic: Traffic::default(),
+            frame: Frame::default(),
         };
+        runner.begin()?;
         runner.update_frame()?;
         // What lies in the water from the start doesn't fall into it.
         runner.find_splashes()?;
@@ -332,9 +278,9 @@ impl<P: PhysicsApi> Runner<P> {
         self.tick
     }
 
-    /// Every shot so far, by projectile id.
+    /// Every shot whose ball is still there or sank in the last step, in the order in which they were launched.
     pub fn flights(&self) -> &[Flight] {
-        &self.flights
+        self.flights.values()
     }
 
     /// What exists, and what has gone.
@@ -342,22 +288,28 @@ impl<P: PhysicsApi> Runner<P> {
         &self.register
     }
 
-    /// Whether the object with this place in [`Self::bodies`] has vanished. Physics knows nothing of it then.
+    /// Whether the scenario's object with this number has gone. Physics knows nothing of it then. They come first in
+    /// [`Self::bodies`] and keep their places for good, while those of what was added change.
     pub fn is_gone(&self, object: usize) -> bool {
         self.bodies.nth(object).is_none_or(|object| self.register.is_gone(object))
     }
 
-    /// Physics ids, in scenario order.
+    /// Physics ids, in the order of [`Frame::objects`].
     pub fn bodies(&self) -> &[BodyId] {
         self.bodies.values()
     }
 
-    /// Physics ids, in scenario order.
+    /// Physics ids, in the order of [`Frame::characters`].
     pub fn characters(&self) -> &[CharacterId] {
         self.characters.values()
     }
 
-    /// What each character is doing, in scenario order.
+    /// Which place in [`Self::characters`] the scenario's person with this number has. `None` once they have gone.
+    pub(crate) fn person(&self, number: usize) -> Option<usize> {
+        self.characters.find((self.scenario.objects.len() + number) as Sequence)
+    }
+
+    /// What each character is doing, in the same order.
     pub fn inputs(&self) -> &[CharacterInput] {
         self.inputs.values()
     }
@@ -402,29 +354,30 @@ impl<P: PhysicsApi> Runner<P> {
         let jumped = self.inputs.iter_mut().filter_map(|(who, input)| std::mem::take(&mut input.jump).then_some(who));
         let mut changed: BTreeSet<Sequence> = jumped.collect();
         let due = |(_, event): &(usize, &Event)| event.step() == self.tick;
-        let events: Vec<_> = self.scenario.events.iter().enumerate().filter(due).map(|(n, e)| (n, e.clone())).collect();
-        for (number, event) in events {
-            // The file is wrong if it can't be done. That something has gone by then is as it may be.
-            if let Answer::Refused(why) = self.happen(&event, &mut changed)? {
-                return Err(load::bad_event(&self.path, number, event.at(), &why));
+        let (numbers, events): (Vec<_>, Vec<_>) =
+            self.scenario.events.iter().enumerate().filter(due).map(|(n, event)| (n, event.clone())).unzip();
+        for (number, answer) in numbers.into_iter().zip(self.carry_out(events, &mut changed)?) {
+            // The file is wrong if it can't be done. That something has gone by then, or finds no room, is as it may be.
+            if let Answer::Refused(why) = answer {
+                return Err(load::bad_event(&self.path, number, self.scenario.events[number].at(), &why));
             }
         }
-        self.answers.clear();
-        for order in std::mem::take(&mut self.orders) {
-            let answer = self.happen(&order, &mut changed)?;
-            self.answers.push(answer);
-        }
+        let orders = std::mem::take(&mut self.orders);
+        self.answers = self.carry_out(orders, &mut changed)?;
+        self.close_lists();
         let (mut person, mut input) = (0, 0);
         for who in changed {
-            let input = self.inputs.number(&mut input, who)?;
-            self.physics.set_character_input(self.characters.number(&mut person, who)?, input)?;
+            // Some have gone since.
+            if let Some(input) = self.inputs.follow(&mut input, who) {
+                self.physics.set_character_input(self.characters.number(&mut person, who)?, *input)?;
+            }
         }
         Ok(())
     }
 
     /// An error is for a fault in here. What can't be done is an answer.
-    fn happen(&mut self, event: &Event, changed: &mut BTreeSet<Sequence>) -> Result<Answer, SimError> {
-        match event {
+    fn happen(&mut self, event: Event, changed: &mut BTreeSet<Sequence>) -> Result<Answer, SimError> {
+        match &event {
             Event::Walk { character, input, .. } => {
                 let who = self.register.find(character);
                 let Some((who, before)) = who.and_then(|who| Some((who, self.inputs.get_mut(who)?))) else {
@@ -439,7 +392,7 @@ impl<P: PhysicsApi> Runner<P> {
                 let state = self.physics.body(launcher)?;
                 let start = state.pose.point_to_world(*offset);
                 let carried = state.motion.at(start, state.center_of_mass);
-                let direction = match event {
+                let direction = match &event {
                     Event::Launch { direction, .. } => state.pose.rotation * direction.normalize(),
                     Event::LaunchAt { target: name, point, .. } => {
                         let Some((_, body)) = self.object(name) else { return Ok(Answer::Gone) };
@@ -474,15 +427,20 @@ impl<P: PhysicsApi> Runner<P> {
                     restitution: 0.1,
                     continuous: true,
                 };
-                let ball = match self.physics.add_body(&ball) {
-                    Err(PhysicsError::Invalid(why)) => return Ok(Answer::Refused(why)),
-                    ball => ball?,
+                if !self.one_more() {
+                    return Ok(Answer::Full);
+                }
+                let body = match self.physics.add_body(&ball) {
+                    Ok(body) => body,
+                    Err(error) => return Ok(refusal(error)?),
                 };
                 if state.mass.is_some() {
                     let recoil = ForceAt { force: -shot * *mass, point: start };
                     self.physics.add_impulse(launcher, recoil)?;
                 }
-                self.flights.push(Flight {
+                let (name, sequence) = self.list_ball(body, ball.pose)?;
+                let flight = Flight {
+                    id: name.count(),
                     tick: self.tick,
                     source,
                     from: from.clone(),
@@ -491,9 +449,11 @@ impl<P: PhysicsApi> Runner<P> {
                     expected: None,
                     hit: None,
                     radius: *radius,
-                    body: Some(ball),
+                    body: Some(body),
                     meeting: Meeting::of_ball(*radius, *mass),
-                });
+                };
+                self.flights.add(sequence, flight);
+                return Ok(Answer::Added(name));
             }
             Event::Smoke { from, offset, direction, smoke, .. } => {
                 let Some((source, body)) = self.object(from) else { return Ok(Answer::Gone) };
@@ -545,21 +505,8 @@ impl<P: PhysicsApi> Runner<P> {
                     });
                 }
             }
-            Event::Vanish { object: name, .. } => {
-                let Some((object, body)) = self.object(name) else { return Ok(Answer::Gone) };
-                let place = self.physics.body(body)?.pose;
-                self.physics.remove_body(body)?;
-                self.register.remove(object, body, place, self.tick);
-                self.turning.retain(|other| other.object != object);
-                self.swings.remove(object);
-                self.driven.remove(object);
-                self.floats.remove(object);
-                self.loose.remove(object);
-                self.meetings.remove(object);
-                // The sea is wet again where it was dry inside.
-                self.holds.remove(object);
-                self.frame.gone.push(name.clone());
-            }
+            // See `carry_out`.
+            Event::Add { .. } | Event::AddPerson { .. } | Event::Vanish { .. } => {}
         }
         Ok(Answer::Done)
     }
@@ -724,9 +671,9 @@ impl<P: PhysicsApi> Runner<P> {
 
     /// Follows each ball's ideal path through the coming step, to know where it should hit.
     fn expect_hits(&mut self) -> Result<(), SimError> {
-        let balls: Vec<BodyId> = self.flights.iter().filter_map(|f| f.body).collect();
-        for i in 0..self.flights.len() {
-            let flight = &self.flights[i];
+        let balls: Vec<BodyId> = self.flights.values().iter().filter_map(|f| f.body).collect();
+        for i in 0..self.flights.values().len() {
+            let flight = &self.flights.values()[i];
             // Carries on after the real ball has hit: its front gets there up to a step before its middle would.
             if flight.expected.is_some() || flight.body.is_none() {
                 continue;
@@ -750,15 +697,25 @@ impl<P: PhysicsApi> Runner<P> {
                     self.target(hit.body, point)
                 });
             }
-            self.flights[i].expected = expected;
+            self.flights.values_mut()[i].expected = expected;
         }
         Ok(())
     }
 
     fn target(&self, body: BodyId, point: DVec3) -> Option<Target> {
-        let object = self.register.whose(body)?;
+        let object = self.struck(body)?;
         let pose = self.physics.body(body).ok()?.pose;
         Some(Target { object: self.register.at(object).text.clone(), local: pose.point_to_local(point) })
+    }
+
+    /// Which object that is the body of. Balls that meet each other don't count as hits.
+    fn struck(&self, body: BodyId) -> Option<Sequence> {
+        self.register.whose(body).filter(|object| self.bodies.get(*object).is_some())
+    }
+
+    /// Below this height things have fallen out of the world, see [`Frame::lost`].
+    fn bottom(&self) -> f64 {
+        self.lowest.map_or(NO_GROUND, |lowest| lowest - DEPTH)
     }
 
     /// The door for what the scenario, a player or a game calls an object. `None` if it isn't there, or no longer. Loops
@@ -774,7 +731,8 @@ impl<P: PhysicsApi> Runner<P> {
 
     fn update_frame(&mut self) -> Result<(), SimError> {
         let time = self.time();
-        self.frame.time = time;
+        let bottom = self.bottom();
+        (self.frame.time, self.frame.step) = (time, self.tick);
         let check = |name: &str, pose: &Pose| {
             let fine = pose.position.is_finite() && pose.rotation.is_finite();
             if fine { Ok(()) } else { Err(SimError::Broken { name: name.to_owned(), time }) }
@@ -786,7 +744,7 @@ impl<P: PhysicsApi> Runner<P> {
             }
             slot.value = self.physics.body(*id)?.pose;
             check(&slot.name, &slot.value)?;
-            if slot.value.position.y < self.bottom && self.lost.insert(object) {
+            if slot.value.position.y < bottom && self.lost.insert(object) {
                 self.frame.lost.push(Lost::Object(slot.name.clone()));
             }
         }
@@ -799,23 +757,30 @@ impl<P: PhysicsApi> Runner<P> {
             *stride = person.stride;
             slot.value.rotation = facing.rotation();
             check(&slot.name, &slot.value)?;
-            if slot.value.position.y < self.bottom && self.lost.insert(who) {
+            if slot.value.position.y < bottom && self.lost.insert(who) {
                 self.frame.lost.push(Lost::Character(slot.name.clone()));
             }
         }
         self.frame.projectiles.clear();
-        for (id, flight) in self.flights.iter_mut().enumerate() {
+        let mut sunk = Vec::new();
+        for (sequence, flight) in self.flights.iter_mut() {
+            let id = flight.id;
             let Some(body) = flight.body else { continue };
             let pose = self.physics.body(body)?.pose;
             check(&format!("projectile {id}"), &pose)?;
-            if pose.position.y < self.bottom {
-                self.frame.lost.push(Lost::Projectile(id as u64));
+            if pose.position.y < bottom {
+                self.frame.lost.push(Lost::Projectile(id));
                 self.physics.remove_body(body)?;
                 flight.body = None;
+                sunk.push((sequence, body, pose));
             } else {
                 let radius = flight.radius;
-                self.frame.projectiles.push(Projectile { id: id as u64, position: pose.position, radius });
+                self.frame.projectiles.push(Projectile { id, position: pose.position, radius });
             }
+        }
+        for (ball, body, place) in sunk {
+            self.one_more();
+            self.went(ball, Some(body), place);
         }
         Ok(())
     }
@@ -845,12 +810,13 @@ impl<P: PhysicsApi> Runner<P> {
             dry,
         };
         let (mut body, mut character) = (0, 0);
-        for (sequence, Falling { meeting, person }) in self.meetings.iter_mut() {
+        for (sequence, Falling { meeting, person, new }) in self.meetings.iter_mut() {
             let name = || self.register.at(sequence).text.clone();
             let Some(count) = person else {
                 let body = self.physics.body(self.bodies.number(&mut body, sequence)?)?;
                 let splash = meeting.step(&water, || Lost::Object(name()), &body.pose, body.motion.linear);
-                self.frame.splashes.extend(splash);
+                self.frame.splashes.extend(splash.filter(|_| !*new));
+                *new = false;
                 continue;
             };
             let id = self.characters.number(&mut character, sequence)?;
@@ -861,21 +827,24 @@ impl<P: PhysicsApi> Runner<P> {
             }
             let pose = Pose { position: person.position, rotation: DQuat::IDENTITY };
             let splash = meeting.step(&water, || Lost::Character(name()), &pose, person.velocity);
-            self.frame.splashes.extend(splash);
+            self.frame.splashes.extend(splash.filter(|_| !*new));
+            *new = false;
             if meeting.flooded {
                 self.physics.wake_character(id)?;
             }
         }
-        for (id, flight) in self.flights.iter_mut().enumerate() {
+        for flight in self.flights.values_mut() {
             let Some(body) = flight.body else { continue };
+            let id = flight.id;
             let body = self.physics.body(body)?;
-            let splash = flight.meeting.step(&water, || Lost::Projectile(id as u64), &body.pose, body.motion.linear);
+            let splash = flight.meeting.step(&water, || Lost::Projectile(id), &body.pose, body.motion.linear);
             self.frame.splashes.extend(splash);
         }
         Ok(())
     }
 
-    /// Turns new contacts of projectiles into impacts. `before` is each flying ball's velocity before the step.
+    /// Turns new contacts of projectiles into impacts. `before` is each flying ball's place in the list and its velocity
+    /// before the step.
     fn find_impacts(&mut self, before: &[(BodyId, usize, DVec3)]) {
         self.frame.impacts.clear();
         for contact in self.physics.contacts().iter().filter(|c| c.started) {
@@ -886,10 +855,11 @@ impl<P: PhysicsApi> Runner<P> {
             }) else {
                 continue;
             };
-            let Some(object) = self.register.whose(other) else { continue };
+            let Some(object) = self.struck(other) else { continue };
+            let id = self.flights.values()[*flight].id;
             let name = &self.register.at(object).text;
             // Several contact points of one hit are one impact.
-            let known = self.frame.impacts.iter_mut().find(|i| i.projectile == *flight as u64 && i.object == *name);
+            let known = self.frame.impacts.iter_mut().find(|i| i.projectile == id && i.object == *name);
             if let Some(known) = known {
                 known.impulse += contact.impulse;
                 continue;
@@ -899,9 +869,9 @@ impl<P: PhysicsApi> Runner<P> {
             let normal = if contact.normal.dot(*velocity) > 0.0 { -contact.normal } else { contact.normal };
             let Ok(BodyState { pose, .. }) = self.physics.body(other) else { continue };
             let hit = Target { object: name.clone(), local: pose.point_to_local(contact.point) };
-            self.flights[*flight].hit.get_or_insert(hit);
+            self.flights.values_mut()[*flight].hit.get_or_insert(hit);
             self.frame.impacts.push(Impact {
-                projectile: *flight as u64,
+                projectile: id,
                 object: name.clone(),
                 point: contact.point,
                 normal,
@@ -956,7 +926,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
     }
 
     fn model(&self, object: &str) -> Option<&AssetManifest> {
-        self.models.get(object)
+        self.models.of(object).or_else(|| self.born_model(object))
     }
 
     fn sea(&self) -> Option<&SeaState> {
@@ -972,12 +942,13 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         self.float_objects()?;
         self.expect_hits()?;
         let mut balls = Vec::new();
-        for (i, flight) in self.flights.iter().enumerate() {
+        for (i, flight) in self.flights.values().iter().enumerate() {
             if let Some(body) = flight.body {
                 balls.push((body, i, self.physics.body(body)?.motion.linear));
             }
         }
         self.physics.step()?;
+        self.count_anew();
         self.tick += 1;
         self.run_loose()?;
         // Many people stand on the same ship.
@@ -993,6 +964,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         }
         self.update_frame()?;
         self.find_impacts(&balls);
+        self.publish();
         self.find_splashes()
     }
 

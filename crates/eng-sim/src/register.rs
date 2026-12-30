@@ -19,9 +19,13 @@ impl Name {
     }
 
     /// Of what is born as number `count` during play.
-    #[cfg_attr(not(test), expect(dead_code, reason = "nothing is born yet"))]
     fn born(count: u64) -> Self {
         Self(2 << 62 | count)
+    }
+
+    /// The other 62 bits. Of what was born, how many were born before it.
+    pub(crate) fn count(self) -> u64 {
+        self.0 & (u64::MAX >> 2)
     }
 
     /// Whether it was born during play. The record keeps nothing of such a thing once it has gone.
@@ -34,8 +38,8 @@ impl Name {
     }
 }
 
-/// Which came first: the scenario's objects, then its people. Every loop goes by it, for the results hang on the order.
-/// A thing keeps its number as long as it is listed, and whoever comes later gets a higher one.
+/// Which came first: the scenario's objects, then its people, then whatever is born. Every loop goes by it, for the results
+/// hang on the order. A thing keeps its number as long as it is listed, and whoever comes later gets a higher one.
 pub(crate) type Sequence = u64;
 
 /// Which of the bodies of one thing. Every thing has one so far.
@@ -97,7 +101,6 @@ impl Register {
     }
 
     /// Lists something that is born now, and gives it its name.
-    #[cfg_attr(not(test), expect(dead_code, reason = "nothing is born yet"))]
     pub(crate) fn bear(&mut self, text: &str, place: Pose, step: u64) -> Result<(Name, Sequence), String> {
         let name = Name::born(self.born);
         let sequence = self.list(name, text, place, step)?;
@@ -150,22 +153,26 @@ impl Register {
         self.entries.get(sequence).is_none_or(|entry| entry.state == State::Gone)
     }
 
-    /// Takes it away. Its body has to be gone from physics. Of a made thing the record keeps the name, of a born one nothing.
-    pub(crate) fn remove(&mut self, sequence: Sequence, body: BodyId, place: Pose, step: u64) {
-        self.by_body.remove(&body);
+    /// Takes it away. Its body has to be gone from physics. Of a made thing the record keeps the name. A born one can't be
+    /// found any more, and [`Self::close_up`] takes its entry out.
+    pub(crate) fn remove(&mut self, sequence: Sequence, body: Option<BodyId>, place: Pose, step: u64) {
+        body.and_then(|body| self.by_body.remove(&body));
         let Some(entry) = self.entries.get_mut(sequence) else { return };
         (entry.state, entry.since, entry.place) = (State::Gone, step, place);
         if entry.name.is_born() {
-            self.forget(sequence);
+            self.by_name.remove(&entry.name);
+            // Something new may be called that by now.
+            if self.by_text.get(&entry.text) == Some(&sequence) {
+                self.by_text.remove(&entry.text);
+            }
         }
     }
 
-    /// As if it had never been listed.
-    fn forget(&mut self, sequence: Sequence) {
-        if let Some(entry) = self.entries.remove(sequence) {
-            self.by_name.remove(&entry.name);
-            self.by_text.remove(&entry.text);
-        }
+    /// Once a step, for all that were removed since, in sequence. Born ones leave nothing. Returns which those were.
+    pub(crate) fn close_up(&mut self, gone: &[Sequence]) -> Vec<Sequence> {
+        let born: Vec<_> = gone.iter().copied().filter(|gone| self.at(*gone).name.is_born()).collect();
+        self.entries.remove_many(&born);
+        born
     }
 }
 
@@ -185,15 +192,19 @@ impl<T> Default for Listed<T> {
 impl<T> Listed<T> {
     /// It has to come after all that are in the list.
     pub fn add(&mut self, sequence: Sequence, value: T) {
-        debug_assert!(self.sequence.last().is_none_or(|last| *last < sequence), "{sequence} is out of sequence");
+        // Out of order nothing would find it again.
+        assert!(self.sequence.last().is_none_or(|last| *last < sequence), "{sequence} is out of sequence");
         self.sequence.push(sequence);
         self.values.push(value);
     }
 
-    pub fn remove(&mut self, sequence: Sequence) -> Option<T> {
-        let place = self.sequence.binary_search(&sequence).ok()?;
-        self.sequence.remove(place);
-        Some(self.values.remove(place))
+    /// Closes the list up once for all of these, which have to be in sequence. Returns the places that they had.
+    pub fn remove_many(&mut self, gone: &[Sequence]) -> Vec<usize> {
+        let mut last = 0;
+        let places: Vec<_> = gone.iter().filter_map(|gone| self.place(&mut last, *gone)).collect();
+        close_up(&mut self.sequence, &places);
+        close_up(&mut self.values, &places);
+        places
     }
 
     /// Without the sequence. Two lists of the same things go side by side.
@@ -236,6 +247,11 @@ impl<T> Listed<T> {
         self.place(last, sequence).map(|place| &mut self.values[place])
     }
 
+    /// Which place it has.
+    pub fn find(&self, sequence: Sequence) -> Option<usize> {
+        self.place(&mut 0, sequence)
+    }
+
     /// Of a list of physics numbers.
     pub fn number(&self, last: &mut usize, sequence: Sequence) -> Result<T, PhysicsError>
     where
@@ -254,6 +270,18 @@ impl<T> Listed<T> {
         *last += found.unwrap_or_else(|place| place);
         found.ok().map(|_| *last)
     }
+}
+
+/// Takes out what has these places, which have to rise.
+pub(crate) fn close_up<T>(values: &mut Vec<T>, places: &[usize]) {
+    if places.is_empty() {
+        return;
+    }
+    let (mut place, mut gone) = (0, places.iter().peekable());
+    values.retain(|_| {
+        place += 1;
+        gone.next_if_eq(&&(place - 1)).is_none()
+    });
 }
 
 #[cfg(test)]
@@ -293,15 +321,20 @@ mod tests {
             register.body(body, sequence, 0);
             assert_eq!((register.find("crate"), register.whose(body)), (Some(sequence), Some(sequence)));
             assert_eq!(register.entry(name).unwrap().since, step);
-            register.remove(sequence, body, Pose::IDENTITY, step);
+            register.remove(sequence, Some(body), Pose::IDENTITY, step);
             assert!(register.is_gone(sequence) && register.entry(name).is_none());
+            // Its text is free at once, though its entry goes at the end of the step.
+            assert!(register.free("crate").is_ok());
+            register.close_up(&[sequence]);
+            assert!(register.is_gone(sequence));
             assert_eq!((register.find("crate"), register.whose(body)), (None, None));
             names.push(name.number());
         }
         assert_eq!(names, [2 << 62, 2 << 62 | 1, 2 << 62 | 2]);
         assert_eq!([register.by_name.len(), register.by_text.len(), register.entries().len()], [1; 3]);
         // What was made stays on record, and so does what it was called.
-        register.remove(raft, body, Pose::IDENTITY, 9);
+        register.remove(raft, Some(body), Pose::IDENTITY, 9);
+        register.close_up(&[raft]);
         assert_eq!((register.find("raft"), register.entry(Name::made("raft")).unwrap().state), (None, State::Gone));
         assert!(register.bear("raft", Pose::IDENTITY, 9).is_err());
     }
@@ -310,10 +343,9 @@ mod tests {
     fn a_list_finds_what_is_there_with_and_without_gaps() {
         let mut list = Listed::default();
         (0..100).for_each(|n| list.add(n, n));
-        for gone in [0, 3, 4, 5, 50, 98] {
-            assert_eq!(list.remove(gone), Some(gone));
-            assert_eq!(list.remove(gone), None);
-        }
+        assert_eq!(list.remove_many(&[3, 98]), [3, 98]);
+        assert_eq!(list.remove_many(&[0, 3, 4, 5, 50, 98, 200]), [0, 3, 4, 49]);
+        assert_eq!(list.remove_many(&[3, 200]), [0; 0]);
         list.add(130, 130);
         let there: Vec<_> = list.values().to_vec();
         assert_eq!(there.len(), 95);
@@ -324,5 +356,23 @@ mod tests {
                 assert_eq!(list.follow(&mut last, n).copied(), there.contains(&n).then_some(n), "{n} by {step}");
             }
         }
+    }
+
+    #[test]
+    #[should_panic(expected = "out of sequence")]
+    fn a_list_never_takes_anything_out_of_order() {
+        let mut list = Listed::default();
+        list.add(4, ());
+        list.add(4, ());
+    }
+
+    #[test]
+    fn a_text_is_taken_over_within_a_step() {
+        let mut register = Register::default();
+        let (_, first) = register.bear("crate", Pose::IDENTITY, 0).unwrap();
+        register.remove(first, None, Pose::IDENTITY, 1);
+        let (_, second) = register.bear("crate", Pose::IDENTITY, 1).unwrap();
+        register.close_up(&[first]);
+        assert_eq!((register.find("crate"), register.entries().len()), (Some(second), 1));
     }
 }

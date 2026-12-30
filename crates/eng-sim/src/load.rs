@@ -2,7 +2,9 @@
 
 use crate::*;
 use ron::value::RawValue;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+const NO_SEA: &str = "it has `float`, but the scenario has no `sea`; add one, or leave `float` out";
 
 impl Scenario {
     /// Reads a `*.scenario.ron` and checks that its contents make sense.
@@ -62,30 +64,16 @@ impl Scenario {
             }
             object.check(&mut |field, message| say(field, format!("object `{}`: {message}", object.name)));
             if object.float.is_some() && self.sea.is_none() {
-                let message = "it has `float`, but the scenario has no `sea`; add one, or leave `float` out";
-                say("float", format!("object `{}`: {message}", object.name));
+                say("float", format!("object `{}`: {NO_SEA}", object.name));
             }
         }
 
-        for (i, Person { name, value, speed, .. }) in self.characters.iter().enumerate() {
+        for (i, person) in self.characters.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("characters", i), field, message);
             if characters[..i].contains(&characters[i]) || objects.contains(&characters[i]) {
-                say("name", format!("something is already called `{name}`; names must differ"));
+                say("name", format!("something is already called `{}`; names must differ", person.name));
             }
-            if !value.position.is_finite() {
-                say("position", format!("character `{name}`: `position` must be finite numbers"));
-            }
-            for (field, number) in [("radius", value.radius), ("mass", value.mass)] {
-                if !positive(number) {
-                    say(field, format!("character `{name}`: `{field}` must be more than 0, not {number}"));
-                }
-            }
-            if !(0.0..=100.0).contains(speed) {
-                say("speed", format!("character `{name}`: `speed` must be 0 to 100 m/s"));
-            }
-            if !(value.height.is_finite() && value.height >= 2.0 * value.radius) {
-                say("height", format!("character `{name}`: `height` must be at least twice the radius"));
-            }
+            person.check(&mut say);
         }
 
         for (i, lamp) in self.lamps.iter().enumerate() {
@@ -123,10 +111,11 @@ impl Scenario {
             let fine = (0.0..=self.duration).contains(&at);
             (!fine).then(|| format!("`at` must be between 0 and `duration` ({}), not {at}", self.duration))
         };
+        let known = Known::of(self);
         for (i, event) in self.events.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("events", i), field, message);
             self.check_event(event, &mut say);
-            self.check_names(event, &mut say);
+            known.check(event, &mut say);
         }
 
         for (i, camera) in self.cameras.iter().enumerate() {
@@ -252,6 +241,23 @@ impl Scenario {
                 }
             }
             Event::Vanish { at, .. } => has_step(*at).into_iter().for_each(|m| say("at", m)),
+            Event::Add { at, object } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                if object.name.is_empty() {
+                    say("name", "what is added needs a `name`".into());
+                }
+                object.check(&mut |field, message| say(field, format!("object `{}`: {message}", object.name)));
+                if object.float.is_some() && self.sea.is_none() {
+                    say("float", format!("object `{}`: {NO_SEA}", object.name));
+                }
+            }
+            Event::AddPerson { at, person } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                if person.name.is_empty() {
+                    say("name", "whoever is added needs a `name`".into());
+                }
+                person.check(say);
+            }
         }
         match event {
             Event::Launch { direction, .. } | Event::Smoke { direction, .. } if direction.try_normalize().is_none() => {
@@ -266,52 +272,130 @@ impl Scenario {
             _ => {}
         }
     }
+}
+
+/// Whatever a scenario has at any time. Several can have one name, one after the other.
+struct Known<'a> {
+    objects: HashMap<&'a str, Vec<&'a Object>>,
+    people: HashSet<&'a str>,
+    /// In the order of the file.
+    object_names: Vec<&'a str>,
+    person_names: Vec<&'a str>,
+    /// What the scenario starts with.
+    made: HashSet<&'a str>,
+}
+
+impl<'a> Known<'a> {
+    fn of(scenario: &'a Scenario) -> Self {
+        let added = scenario
+            .events
+            .iter()
+            .filter_map(|e| if let Event::Add { object, .. } = e { Some(&**object) } else { None });
+        let came = scenario
+            .events
+            .iter()
+            .filter_map(|e| if let Event::AddPerson { person, .. } = e { Some(&**person) } else { None });
+        let mut known = Self {
+            objects: HashMap::new(),
+            people: HashSet::new(),
+            object_names: Vec::new(),
+            person_names: Vec::new(),
+            made: scenario
+                .objects
+                .iter()
+                .map(|o| &*o.name)
+                .chain(scenario.characters.iter().map(|c| &*c.name))
+                .collect(),
+        };
+        for object in scenario.objects.iter().chain(added) {
+            let same = known.objects.entry(&object.name).or_default();
+            if same.is_empty() {
+                known.object_names.push(&object.name);
+            }
+            same.push(object);
+        }
+        for person in scenario.characters.iter().chain(came) {
+            if known.people.insert(&person.name) {
+                known.person_names.push(&person.name);
+            }
+        }
+        known
+    }
 
     /// What is wrong with whom an event is about. Only for the scenario's own: an order can come too late.
-    fn check_names(&self, event: &Event, say: &mut dyn FnMut(&'static str, String)) {
-        let objects: Vec<&str> = self.objects.iter().map(|o| o.name.as_str()).collect();
-        let find = |name: &String| self.objects.iter().find(|o| o.name == *name);
-        let mut object = |field, name: &String| {
-            let found = find(name);
-            if found.is_none() {
-                say(field, missing("object", name, &objects));
-            }
-            found
+    fn check(&self, event: &Event, say: &mut dyn FnMut(&'static str, String)) {
+        let object =
+            |name: &String| self.objects.get(name.as_str()).ok_or_else(|| missing("object", name, &self.object_names));
+        // Whether any that is ever called this is so, for it can't be known here which one is there by then.
+        let any = |name: &String, so: &dyn Fn(&Object) -> bool| object(name).map(|all| all.iter().any(|o| so(o)));
+        let mut need = |field, name| {
+            let _ = object(name).map_err(|message| say(field, message));
         };
         match event {
             Event::Walk { character, .. } => {
-                let characters: Vec<&str> = self.characters.iter().map(|c| c.name.as_str()).collect();
-                if !characters.contains(&character.as_str()) {
-                    say("character", missing("character", character, &characters));
+                if !self.people.contains(character.as_str()) {
+                    say("character", missing("character", character, &self.person_names));
                 }
             }
-            Event::Launch { from, .. } | Event::Smoke { from, .. } => drop(object("from", from)),
+            Event::Launch { from, .. } | Event::Smoke { from, .. } => need("from", from),
             Event::LaunchAt { from, target, .. } => {
-                object("from", from);
-                object("target", target);
+                need("from", from);
+                need("target", target);
             }
             Event::Steer { object: name, .. } => {
-                if object("object", name).is_some_and(|o| o.push.as_ref().is_none_or(|push| push.helm.is_none())) {
-                    say("object", no_helm(name));
+                match any(name, &|o| o.push.as_ref().is_some_and(|push| push.helm.is_some())) {
+                    Ok(true) => {}
+                    Ok(false) => say("object", no_helm(name)),
+                    Err(message) => say("object", message),
                 }
             }
-            Event::Drive { object: name, .. } => {
-                if object("object", name).is_some_and(|o| o.push.is_none()) {
-                    say("object", no_push(name));
-                }
-            }
-            Event::Turn { objects: turned, .. } => {
-                for name in turned {
-                    match find(name) {
-                        None => say("objects", missing("object", name, &objects)),
-                        Some(o) if o.body.kind != BodyKind::Kinematic => {
-                            say("objects", format!("`{name}` must be `Kinematic` to be turned"));
-                        }
-                        Some(_) => {}
+            Event::Drive { object: name, .. } => match any(name, &|o| o.push.is_some()) {
+                Ok(true) => {}
+                Ok(false) => say("object", no_push(name)),
+                Err(message) => say("object", message),
+            },
+            Event::Turn { objects, .. } => {
+                for name in objects {
+                    match any(name, &|o| o.body.kind == BodyKind::Kinematic) {
+                        Ok(true) => {}
+                        Ok(false) => say("objects", format!("`{name}` must be `Kinematic` to be turned")),
+                        Err(message) => say("objects", message),
                     }
                 }
             }
-            Event::Vanish { object: name, .. } => drop(object("object", name)),
+            Event::Vanish { object: name, .. } => {
+                if !self.people.contains(name.as_str()) {
+                    need("object", name);
+                }
+            }
+            Event::Add { object, .. } => self.is_free(&object.name, say),
+            Event::AddPerson { person, .. } => self.is_free(&person.name, say),
+        }
+    }
+
+    fn is_free(&self, name: &str, say: &mut dyn FnMut(&'static str, String)) {
+        if self.made.contains(name) {
+            say("name", format!("the scenario starts with something called `{name}`, which keeps that name for good"));
+        }
+    }
+}
+
+impl Person {
+    fn check(&self, say: &mut dyn FnMut(&'static str, String)) {
+        let Self { name, value, speed, .. } = self;
+        if !value.position.is_finite() {
+            say("position", format!("character `{name}`: `position` must be finite numbers"));
+        }
+        for (field, number) in [("radius", value.radius), ("mass", value.mass)] {
+            if !positive(number) {
+                say(field, format!("character `{name}`: `{field}` must be more than 0, not {number}"));
+            }
+        }
+        if !(0.0..=100.0).contains(speed) {
+            say("speed", format!("character `{name}`: `speed` must be 0 to 100 m/s"));
+        }
+        if !(value.height.is_finite() && value.height >= 2.0 * value.radius) {
+            say("height", format!("character `{name}`: `height` must be at least twice the radius"));
         }
     }
 }
@@ -593,26 +677,75 @@ pub(crate) fn read_ron<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T,
     Ok(value)
 }
 
-/// The manifests a scenario's objects and people use, by their names.
-pub(crate) fn load_models(path: &Path, scenario: &Scenario) -> Result<BTreeMap<String, AssetManifest>, SimError> {
-    let mut models = BTreeMap::new();
-    let objects = scenario.objects.iter().map(|o| (&o.name, &o.model));
-    for (name, model) in objects.chain(scenario.characters.iter().map(|c| (&c.name, &c.model))) {
-        if let Some(model) = model {
-            let file = Scenario::beside(path, format!("{model}.model.ron"));
-            if !file.exists() {
-                let message = "no such model. Models that aren't in the repo have to be made first: the notes at the \
-                               top of the scenario, or tools/cooker/README.md, say how";
-                return Err(SimError::Scenario { path: file, message: message.into() });
+/// Everything known about the models in use. A file is read once, however many use it.
+#[derive(Default)]
+pub(crate) struct Models {
+    /// By what they are the model of, in the scenario from the start.
+    of: BTreeMap<String, Arc<AssetManifest>>,
+    /// By their own names. Whatever is added has to find its model here, for a file takes too long to read then.
+    ready: BTreeMap<String, Arc<AssetManifest>>,
+}
+
+impl Models {
+    /// All that a scenario uses, also for what it adds later.
+    pub fn load(path: &Path, scenario: &Scenario) -> Result<Self, SimError> {
+        let mut models = Self::default();
+        let objects = scenario.objects.iter().map(|o| (&o.name, &o.model));
+        for (name, model) in objects.chain(scenario.characters.iter().map(|c| (&c.name, &c.model))) {
+            if let Some(model) = model {
+                let manifest = models.announce(path, model)?;
+                models.of.insert(name.clone(), manifest);
             }
-            // Finds misspelt fields, which `AssetManifest::load` would skip: a hull without `float` just sinks.
-            read_ron::<AssetManifest>(&file)?;
-            let manifest =
-                AssetManifest::load(&file).map_err(|e| SimError::Scenario { path: e.path, message: e.message })?;
-            models.insert(name.clone(), manifest);
         }
+        for model in added(scenario) {
+            models.announce(path, model)?;
+        }
+        Ok(models)
     }
-    Ok(models)
+
+    /// Reads `<model>.model.ron` beside the scenario, unless that was done before.
+    pub fn announce(&mut self, path: &Path, model: &str) -> Result<Arc<AssetManifest>, SimError> {
+        if let Some(manifest) = self.ready.get(model) {
+            return Ok(manifest.clone());
+        }
+        let file = Scenario::beside(path, format!("{model}.model.ron"));
+        if !file.exists() {
+            let message = "no such model. Models that aren't in the repo have to be made first: the notes at the \
+                           top of the scenario, or tools/cooker/README.md, say how";
+            return Err(SimError::Scenario { path: file, message: message.into() });
+        }
+        // Finds misspelt fields, which `AssetManifest::load` would skip: a hull without `float` just sinks.
+        read_ron::<AssetManifest>(&file)?;
+        let manifest =
+            AssetManifest::load(&file).map_err(|e| SimError::Scenario { path: e.path, message: e.message })?;
+        let manifest = Arc::new(manifest);
+        self.ready.insert(model.to_owned(), manifest.clone());
+        Ok(manifest)
+    }
+
+    pub fn ready(&self, model: &str) -> Option<&AssetManifest> {
+        self.ready.get(model).map(|manifest| &**manifest)
+    }
+
+    pub fn of(&self, name: &str) -> Option<&AssetManifest> {
+        self.of.get(name).map(|manifest| &**manifest)
+    }
+
+    /// All that changes how a scenario plays, each under a name of its own.
+    pub fn all<'a>(&'a self, scenario: &'a Scenario) -> BTreeMap<String, &'a AssetManifest> {
+        let of = self.of.iter().map(|(name, manifest)| (name.clone(), &**manifest));
+        let added = added(scenario).filter_map(|model| Some((format!("{model}.model.ron"), self.ready(model)?)));
+        of.chain(added).collect()
+    }
+}
+
+/// The models of what a scenario adds later.
+fn added(scenario: &Scenario) -> impl Iterator<Item = &String> {
+    scenario.events.iter().filter_map(|event| match event {
+        Event::Add { object, .. } => object.model.as_ref(),
+        Event::AddPerson { person, .. } => person.model.as_ref(),
+        _ => None,
+    })
 }
 
 #[cfg(test)]
