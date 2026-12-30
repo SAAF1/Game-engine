@@ -24,6 +24,11 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 
 **Names:** `Sim::register` says what exists and what has gone. Every object and person has a `Name` made from its text, which is never used again, and a sequence number: objects as in the file, then people. The simulation's own lists go by sequence and hold only what they are about. Look a name up where it comes in, never in a loop over a crowd: [`register.rs`](./src/register.rs), [the design](../../docs/specs/COME-AND-GO.md).
 
+**Coming and going:** the orders `Add`, `AddPerson` and `Vanish` work in a scenario's `events` and live through `Runner::order`. A step carries out its orders in turn, at its start.
+- `Runner::answers` says what became of each: done, gone, full and so on. Announce a model first with `Runner::announce`, or the answer is `NotReady`.
+- What the scenario itself has keeps its place in `Frame::objects` when it goes, and `Frame::gone` names it. Everything born vanishes without a trace, so its place in a list says nothing.
+- Whoever follows along asks `Frame::since` with the last step it read: the changes in order, or the whole list if that was too long ago. A `Born` brings its model along.
+
 **Players:** `Runner::set_players` gives people to players by name, and `Runner::command` takes what they want in the coming step ([`eng-input`](../eng-input/README.md)), live or from a file. `replay` plays a whole recording and compares the fingerprint; so does `cargo xtask sim <scenario> --replay <recording>`. A yaw of 0 is ahead on what a player stands on. It turns along with that, and stepping onto something else doesn't make the view jump: `Runner::ahead` gives it for the camera. A person's `speed` is how fast a player makes them walk, and an object's `ladders` are where people can climb it.
 
 **Cameras** stand still or follow a `path`. Ask `Camera::view` where one is.
