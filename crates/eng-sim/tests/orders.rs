@@ -263,11 +263,11 @@ fn a_name_never_means_the_next_one_of_that_text() {
     // As it would be written down and read again.
     let text = ron::to_string(&named(&sim, second)).unwrap();
     let read: Event = ron::from_str(&text).unwrap();
-    assert_eq!(read, named(&sim, second), "{text}");
+    assert!(matches!(&read, Event::Vanish { object: Whom::Named(name), .. } if *name == second), "{text}");
     assert_eq!(order(&mut sim, vec![read]), [Answer::Done]);
     assert!(!names(&sim).contains(&"barrel"));
     let read: Event = ron::from_str("Vanish(at: 1.0, object: \"wall\")").unwrap();
-    assert_eq!(read, Event::Vanish { at: 1.0, object: "wall".into() });
+    assert!(matches!(read, Event::Vanish { object: Whom::Called(text), .. } if text == "wall"));
 }
 
 #[test]

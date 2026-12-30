@@ -8,6 +8,7 @@ use std::collections::HashMap;
 /// place in a list and its number in physics change. The first 2 of its 64 bits say which kind it is: 0 is made in a
 /// scenario, 1 is kept for what is made in a piece of land, and 2 for what is born during play.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct Name(u64);
 
 impl Name {
