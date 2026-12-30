@@ -69,5 +69,5 @@ The first one read as white paint on the planks. Now:
 9. From the review of #117, later: fog without alpha on see-through water in overcast; the 10 m grid of crest spray doesn't fit the 1,024 m after which noise repeats; the spray mesh of about 56,000 triangles is always drawn, also with no ship near.
 
 ## External references
-- [`TASK-L8-resource-three-waterworks.md`](./TASK-L8-resource-three-waterworks.md) — extracted WGSL techniques from `voyager-so/three-waterworks` (Apache-2.0) targeting faults #1, #3, #7, shallow refraction/caustics, and anisotropic short-wave filtering (with M1 Pro budget caveats).
+- [`TASK-L8-resource-three-waterworks.md`](./TASK-L8-resource-three-waterworks.md) — extracted WGSL techniques from `voyager-so/three-waterworks` (Apache-2.0) targeting faults #1, #3, #7, shallow refraction/caustics, and anisotropic short-wave filtering (with M1 Pro budget caveats), plus a zero-cost `mix(det, lambda_min, 0.5)` Jacobian/minor-eigenvalue whitecap mask note for fault #5 (L7).
 

@@ -77,7 +77,24 @@ An M5 Max is several times faster than our target M1 Pro, and `1080p` is ~half t
 
 ---
 
+## Related L7 / L8b Whitecap Note: Minor Eigenvalue + Jacobian Determinant
+- **Source:** Samantha Fox (`@_vulpes_velox`, [Dec 28, 2026](https://x.com/_vulpes_velox/status/2137654225119363080)).
+- **Directly attacks our open fault:** [`TASK-L8b` #5 ("Whitecaps are flat patches (L7)")](./TASK-L8b-richer-water.md#left-after-the-pr-worst-first).
+- **Why pure Jacobian determinant makes crest blobs:** Standard Dupuy/Bruneton FFT whitecaps threshold $\det(J) = J_{xx} J_{zz} - J_{xz}^2 = \lambda_1 \lambda_2$, which measures total *area* squeeze across both axes. A sharp breaking ridge pinched tightly *across* the crest ($\lambda_{\min} \ll 1$) while flat or stretched *along* the crest ($\lambda_{\max} \ge 1$) gets washed out into generic round blobs.
+- **Zero-cost fix (when L7 FFT or Gerstner waves already have `jxx`, `jzz`, `jxz` in registers):** Compute the minor eigenvalue $\lambda_{\min}$ of the symmetric 2×2 horizontal displacement Jacobian and blend it with `det(J)` (e.g., `k ≈ 0.5`, tune visually):
+  ```wgsl
+  let det = jxx * jzz - jxz * jxz;
+  let half_tr = 0.5 * (jxx + jzz);
+  let half_diff = 0.5 * (jxx - jzz);
+  let lambda_min = half_tr - sqrt(half_diff * half_diff + jxz * jxz);
+  let pinch = mix(det, lambda_min, 0.5); // threshold `pinch` instead of pure `det`
+  ```
+- **Our interpretation:** `~6` scalar ops + `1 sqrt`, zero extra texture reads (~`0.00 ms` on M1 Pro). Use this as the default whitecap trigger in L7's spectral sea (or on our current Gerstner waves in `water.wesl`) so breaking crests form sharp, directional foam ridges instead of blobs.
+
+---
+
 ## What to Skip (Explicit Pass)
 - **Do NOT adopt the full `createBluewater` / `createCoast` simulation stack:** Way too heavy for M1 Pro at 1440p (`7.6–14.7 ms` on an M5 Max at 1080p).
 - **Do NOT replace `eng-ocean` physics or `interior_mask` dry-hull clipping:** Our deterministic `f64` wave physics and ray-parity interior mask already work cleanly across arbitrary hull shapes and below-deck views.
 - **Do NOT copy JS/Three.js TSL architecture:** Only extract the math and WGSL shader patterns into Bevy `0.20.1` WESL/WGSL.
+
