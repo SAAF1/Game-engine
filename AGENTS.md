@@ -5,7 +5,7 @@ AI agents do nearly all the work here. `@saaf1` gives feedback in chat, usually 
 ## Start of session
 1. Fetch, then read the newest files in [`collab/messages/`](./collab/messages/) and your task in [`collab/tasks/`](./collab/tasks/README.md).
 2. Read the [build plan](./docs/specs/M1-BUILD-PLAN.md) and the current milestone spec in [`docs/specs/`](./docs/specs/README.md) and the README of each crate you will touch. You should not need the whole repo.
-3. Check [`docs/decisions/`](./docs/decisions/README.md) before proposing a different approach, and [`docs/LATER.md`](./docs/LATER.md) for wishes your work must leave possible. Before planning people, wind, cloth, ropes, breaking or fire, read [the next systems](./docs/specs/next-systems/README.md): it says what must not be split.
+3. Check [`docs/decisions/`](./docs/decisions/README.md) before proposing a different approach, and [`docs/LATER.md`](./docs/LATER.md) for wishes your work must leave possible. Before planning people, wind, cloth, ropes, breaking or fire, read [the next systems](./docs/specs/next-systems/README.md): it says what must not be split. Before planning large land, plants, sound, made worlds, vehicles, effects, cameras or controls, read [the world systems](./docs/specs/world-systems/README.md).
 4. Follow the rules for [saving usage](./collab/PROTOCOL.md#saving-usage).
 
 ## Rules

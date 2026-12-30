@@ -2,7 +2,7 @@
 
 - **Status:** Proposed, 2026-12-29. Nothing here is built, tested or promised. An idea may be turned down or fail its trial, but not be forgotten.
 - **Why:** `@saaf1`: "It shouldn't just be lost out of ignorance." And: "Claude has to be able to tell me, oh no, don't break these 3 things apart because they actually run on the same system."
-- **From:** [Gemini's research](../../research/next-systems-500/README.md), M001 to M500. We read every entry, checked the claims that matter most against the code, and gave our own view. The order of work stays in the [engine plan](../ENGINE-PLAN.md) and the [milestone outlines](../OUTLINE-M4-M6.md).
+- **From:** [Gemini's research](../../research/next-systems-500/README.md), M001 to M500. We read every entry, checked the claims that matter most against the code, and gave our own view. A second 500, for land, plants, sound, models, vehicles, effects and cameras: [the world systems](../world-systems/README.md). The order of work stays in the [engine plan](../ENGINE-PLAN.md) and the [milestone outlines](../OUTLINE-M4-M6.md).
 
 ## How to use this
 1. **Before you write a plan or spec for one of these systems,** read this page and that system's page. Then open the full text of the ideas you mean to use.
