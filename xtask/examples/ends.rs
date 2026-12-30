@@ -7,7 +7,8 @@
 use eng_core::DT;
 use eng_input::{Command, Look, PlayerId, Recording};
 use eng_physics::{Shape, World};
-use eng_sim::{Frame, Recorder, Sim, SimApi, replay};
+use eng_sim::{Blown, Frame, Recorder, Sim, SimApi, replay};
+use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -60,13 +61,13 @@ fn play(path: &Path, kept: &Path, most: f64) -> Result<Facts, Failure> {
     let mut sim = load(path)?;
     let steps = (sim.scenario().duration.min(most) / DT).round().max(1.0) as u64;
     let mut recorder = Recorder::new(&sim);
-    let mut rest = DefaultHasher::new();
+    let mut rest: BTreeMap<_, DefaultHasher> = BTreeMap::new();
     for _ in 0..steps {
         sim.step()?;
         recorder.observe(&sim)?;
         hash_rest(&sim, &mut rest);
     }
-    format!("{:?}", sim.flights()).hash(&mut rest);
+    format!("{:?}", sim.flights()).hash(rest.entry("balls").or_default());
     let report = recorder.report(&sim)?;
     let save = sim.physics().save()?;
     std::fs::write(kept.with_extension("save"), &save)?;
@@ -75,9 +76,9 @@ fn play(path: &Path, kept: &Path, most: f64) -> Result<Facts, Failure> {
         ("steps", steps.to_string()),
         ("fingerprint", report.fingerprint.clone()),
         ("report", hash(&serde_json::to_string(&report)?)),
-        ("all else in the frames", format!("{:016x}", rest.finish())),
         ("physics", hash(&save)),
     ];
+    facts.extend(rest.into_iter().map(|(what, hash)| (what, format!("{:016x}", hash.finish()))));
     if let Some(recording) = steered(load(path)?, steps.min(STEERED))? {
         facts.push(("steered", recording.fingerprint().unwrap_or_default().to_owned()));
         std::fs::write(kept.with_extension("recording"), recording.to_ron()?)?;
@@ -101,8 +102,10 @@ fn again(path: &Path, kept: &Path) -> Result<Facts, Failure> {
     let mut facts = vec![("exact", loaded.exact.to_string()), ("goes on", hash(&world.save()?))];
     let recording = kept.with_extension("recording");
     if recording.is_file() {
-        // Fails by itself if it doesn't end as it did.
-        let (report, _) = replay(&mut sim, &Recording::from_ron(&std::fs::read_to_string(recording)?)?)?;
+        // Without its fingerprint, for another end isn't the same as not playing. `cargo xtask same` compares them.
+        let mut recording = Recording::from_ron(&std::fs::read_to_string(recording)?)?;
+        recording.set_fingerprint(None);
+        let (report, _) = replay(&mut sim, &recording)?;
         facts.push(("replay", report.fingerprint));
     }
     Ok(facts)
@@ -142,28 +145,37 @@ fn steered(mut sim: Sim, steps: u64) -> Result<Option<Recording>, Failure> {
 }
 
 /// What the fingerprint of a report leaves out.
-fn hash_rest(sim: &Sim, to: &mut DefaultHasher) {
-    let Frame { time, objects, characters, strides, projectiles, impacts, splashes, blown, lost, gone } = sim.frame();
-    time.to_bits().hash(to);
-    for named in objects.iter().chain(characters) {
-        (named.name.as_str(), named.value.rotation.w.to_bits()).hash(to);
-    }
-    strides.iter().for_each(|stride| (stride.walking, stride.distance.to_bits()).hash(to));
-    projectiles.iter().for_each(|ball| (ball.id, ball.radius.to_bits()).hash(to));
-    let debug: &[&dyn std::fmt::Debug] = &[impacts, splashes, lost, gone];
-    debug.iter().for_each(|all| format!("{all:?}").hash(to));
-    for smoke in blown {
-        format!("{:?}", (smoke.time, smoke.place, smoke.direction, smoke.velocity, smoke.from.1, smoke.smoke)).hash(to);
-    }
-    for water in sim.flying() {
-        (water.id, water.amount, water.air.to_bits(), water.landed).hash(to);
-        water.place.to_array().iter().chain(&water.speed.to_array()).for_each(|x| x.to_bits().hash(to));
-    }
-    for object in objects {
-        let Some(tank) = sim.loose(&object.name) else { continue };
-        tank.check().hash(to);
-        format!("{:?} {:?}", sim.came(&object.name), sim.rises(&object.name)).hash(to);
-    }
+fn hash_rest(sim: &Sim, to: &mut BTreeMap<&'static str, DefaultHasher>) {
+    let Frame { time, objects, characters, strides, projectiles, impacts, splashes, blown, lost, gone, .. } =
+        sim.frame();
+    let mut add = |what, value: &dyn Fn(&mut DefaultHasher)| value(to.entry(what).or_default());
+    add("names and turns", &|to| {
+        time.to_bits().hash(to);
+        for named in objects.iter().chain(characters) {
+            (named.name.as_str(), named.value.rotation.w.to_bits()).hash(to);
+        }
+    });
+    add("strides", &|to| strides.iter().for_each(|s| (s.walking, s.distance.to_bits()).hash(to)));
+    add("balls", &|to| projectiles.iter().for_each(|ball| (ball.id, ball.radius.to_bits()).hash(to)));
+    add("impacts", &|to| format!("{impacts:?}").hash(to));
+    add("splashes", &|to| format!("{splashes:?}").hash(to));
+    add("lost and gone", &|to| format!("{lost:?} {gone:?}").hash(to));
+    add("smoke", &|to| {
+        for Blown { time, place, direction, velocity, from, smoke } in blown {
+            format!("{:?}", (time, place, direction, velocity, from.1, smoke)).hash(to);
+        }
+    });
+    add("loose water", &|to| {
+        for water in sim.flying() {
+            (water.id, water.amount, water.air.to_bits(), water.landed).hash(to);
+            water.place.to_array().iter().chain(&water.speed.to_array()).for_each(|x| x.to_bits().hash(to));
+        }
+        for object in objects {
+            let Some(tank) = sim.loose(&object.name) else { continue };
+            tank.check().hash(to);
+            format!("{:?} {:?}", sim.came(&object.name), sim.rises(&object.name)).hash(to);
+        }
+    });
 }
 
 fn hash(text: &str) -> String {
