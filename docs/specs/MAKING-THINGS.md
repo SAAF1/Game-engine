@@ -70,10 +70,34 @@ Then an agent that didn't build it looks at a picture beside real photos.
 - **No blueprint for a class until the second one is wanted.** The first ship is just a ship. When a second is asked for, what both share moves into a blueprint, and what differs becomes a knob. If it differs in a way we don't understand, look at a third.
 - **Facts note their level:** true of all ships, of this kind, or of this one.
 
-## 8. Filling a place
+## 8. Natural variation, and what lies on top
+*First thoughts, 2026-12-30. Asked for by `@saaf1`. Not tried.*
+
+**No two stones are alike.** A material says how much its pieces may differ, for fine, ordinary and rough work: size, straightness, colour, strength. Finely cut stone differs by millimetres, field stones by half their size (guesses).
+- The same text always gives the same wall.
+- Mortar takes up the differences, so rows still close.
+- Differences come in groups: one load of stone shares a colour, a repair is newer.
+- Uneven strength also makes breaks less tidy, for free.
+- Physics may keep plain boxes. Rough edges are only drawn.
+
+**What lies on top.** The test: *take it away in your mind. Does the thing still stand?*
+
+| | What it is | How we'd do it |
+|---|---|---|
+| **It stands, and the layer has no thickness:** paint, limewash, rust, dirt, thin moss | **Look** | Drawn on the piece. A broken face shows the inside |
+| **It stands, and the layer is thick:** plaster, ice, thick moss | **Coat.** New | One line in the text: which faces, how thick, of what, how well it sticks. **Not pieces, and it carries nothing.** A hit knocks patches off, and the stones show. If a stone behind it goes, its patch goes too |
+| **It stands, and the layer has parts:** slates, copper plates, boards on a frame | **Pieces** | As planned, hung on the frame |
+| **It falls:** clay, cob, rammed earth, concrete | **The wall itself** | A solid mass that breaks anywhere. Cut into big blocks that nobody sees |
+
+- **Coats lie in an order:** stone, plaster, limewash, moss. Whatever is on top goes with what it sits on.
+- **Mixed walls** are two of these: mud on woven sticks, facing stones over a rubble core, steel in concrete. The hidden part gets its own strength.
+- **A coat can save work:** a plastered wall needn't draw its stones until it is hit.
+- **Where moss grows** is a rule about places (damp, shaded, facing up), not something one models.
+
+## 9. Filling a place
 A list with counts, 7 of these and 8 of those. Use the shelf, screen what is missing, change copies by their knobs. The list has a budget for triangles before anything is made. Most of it is level 0.
 
-## 9. Research, only for what passed the screen
+## 10. Research, only for what passed the screen
 A strong model names the sources, the cheapest reads them, blanks are guessed. Trials on 2026-12-30: the cheapest reads clear text well and names its gaps, but is poor at finding sources and at damaged tables, and once said that a book had no size tables when it has. For level 3, look for the handbook of the people who made such things. For the rest, photos are enough.
 
 ### The questions
