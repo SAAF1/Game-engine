@@ -28,7 +28,7 @@ One short spec per milestone, written before its code: scope, gates and open que
 | [`EXPLOSIONS.md`](./EXPLOSIONS.md): a blast pushes, breaks, is shielded by walls and sets off others | Proposed |
 | [`MAKING-THINGS.md`](./MAKING-THINGS.md): from a wish to a finished thing, with blueprints that can be used again | Scope settled |
 | [`COATS.md`](./COATS.md): paint, plaster, moss, ice and rust as one kind of layer, and why no two stones look alike | Approved, steps 1 to 3 |
-| [`GAME-RULES.md`](./GAME-RULES.md): a place where a game says what things mean, saved with the world | Approved if it survives its review |
+| [`GAME-RULES.md`](./GAME-RULES.md): a place where a game says what things mean, saved with the world | Being mended after its review |
 | [`SOUND-AND-CONTROLS.md`](./SOUND-AND-CONTROLS.md): walk through a scenario, and hear it | Being mended after its review |
 | [`LIGHT-PLAN.md`](./LIGHT-PLAN.md): light that bounces, for any game, and what it may cost | Proposed |
 | [`SKY-PLAN.md`](./SKY-PLAN.md): one sky, clouds, fog and weather light. Comes after `LIGHT-PLAN.md` | Proposed |

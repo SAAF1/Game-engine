@@ -132,6 +132,20 @@ Touches: `crates/eng-sim/src/sim/save.rs`, `crates/eng-sim/src/loose.rs`, `crate
 
 **Later:** copy the state in the simulation's thread and write the text in another. Measure first how long copying the state of physics takes. Loose water is work of its own.
 
+## Things that a player steers: cars, ships, planes
+Found on 2026-12-30: [a race works on foot, not with cars](./research/game-rules-review/README.md). Orders know a course to follow and one force, nothing that pushes or turns a thing the way a wheel, a rudder or a wing does, and nothing grips sideways. The keys are ready: a mapping can name axes such as "steer" and "gas".
+
+- One order that says how hard something is pushed and turned, whoever gives it: a player, a rule or a mind.
+- Whoever sits at the wheel doesn't walk meanwhile.
+- [Machines](./specs/MACHINES.md) cover slow carts. Fast wheels need rays instead of round bodies.
+
+Touches: `crates/eng-sim/src/sim.rs`, `crates/eng-sim/src/players.rs`, `crates/eng-input/src/`
+
+## Sounds that last
+Engines, sails, water, rolling wheels, things that slide or creak are silent. [Sound and controls](./specs/SOUND-AND-CONTROLS.md) leaves room for them. Missing are a sample without an end, a pitch that changes, and somebody who says where the sound is now: about 250 lines by a guess.
+
+Touches: `crates/eng-audio/src/player.rs`, `crates/eng-audio/src/foley.rs`
+
 ## Small faults the review of pull request 157 found
 Touches: `crates/eng-bevy/src/cinema/join.rs`, `crates/eng-bevy/src/cinema/roofs.rs`, `crates/eng-bevy/src/reuse.rs`, `crates/eng-bevy/src/water/beads/engine.rs`, `crates/eng-light/src/bvh.rs`, `crates/eng-light/src/rooms.rs`
 
