@@ -655,7 +655,7 @@ mod tests {
         };
         let file = app.world().resource::<AssetServer>().add(empty);
         let came = app.world_mut().spawn((Model { file: file.clone(), lods: vec![], parts: None }, Late)).id();
-        let mut now = |app: &mut App| {
+        let now = |app: &mut App| {
             app.update();
             let late = app.world().entity(came).contains::<Late>();
             (app.world().resource::<SceneStatus>().clone(), app.world().resource::<AnyLate>().0, late)
