@@ -19,7 +19,7 @@ Three builders side by side: [how we build](./HOW-WE-BUILD.md). When one is stuc
 | 6 | Wind A7 and A8: sails are cut, torn and burnt, the rig comes down | The mould's step D: a steel tug and a plane's body with the same code. In spare time the big test, our ship. If the mould fails twice on her, park it: no laying her by hand | Wind A6: ropes and ties. Then people A3, A6, A4, A7: limp, carrying, getting up, water |
 | 7 | Reading only: may people walk on several cores (battle speed, step 5)? | Spare plans, once approved | Spare plans, once approved |
 
-All of it is *approved*, except the spare plans. Which ones those are is being chosen with `@saaf1`. [A place for a game's rules](./GAME-RULES.md) and [sound and controls](./SOUND-AND-CONTROLS.md) are written, but on hold.
+All of it is *approved*, except the spare plans. Written and waiting for a yes from `@saaf1`: [machines](./MACHINES.md) (needs only joints 1 to 3), [explosions](./EXPLOSIONS.md), [fire](./FIRE.md). [A place for a game's rules](./GAME-RULES.md) and [sound and controls](./SOUND-AND-CONTROLS.md) are written, but on hold.
 
 **Why this order** ([review by Gemini](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/1-problems.md), checked against the code):
 - **Only one builder at a time has the pen** for `sim.rs`, `lib.rs` and `save.rs` in `eng-sim`, `eng-physics` and `vendor/oxijolt`. Builder 1 has it unless the lead passes it on. Otherwise two rewrite the same lines, and each round of checks takes most of an hour.
