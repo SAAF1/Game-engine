@@ -90,6 +90,32 @@ jobs:
           path: out/shot
           if-no-files-found: error
 
+  # Both versions are built and played on this one machine, because another processor gives slightly different ends.
+  same:
+    name: Every scenario ends as on main
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    # Both versions took 9 minutes of four processors, once built. The whole length takes 67: run that by hand before a
+    # change of the simulation is merged.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: tools/setup-vm.sh
+      - uses: Swatinem/rust-cache@v2
+      - name: The models that some scenes need
+        run: |
+          npm ci --prefix tools/cooker
+          npm run detailed-ship --prefix tools/cooker
+          npm run shore --prefix tools/cooker
+          mkdir -p out/man
+          cp assets/cooked/public_man/public_man.{glb,model.ron} out/man/
+      - run: git fetch --depth 1 origin main
+      # `sea` names a model that moved away, so `main` can't play it either.
+      - run: cargo xtask same --before FETCH_HEAD --seconds 30 --without scenarios/sea.scenario
+
   every-test:
     name: No test was left out
     needs: linux

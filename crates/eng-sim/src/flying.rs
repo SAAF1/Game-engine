@@ -1,5 +1,6 @@
 //! Loose water that left its object and flies on until it meets the sea.
 
+use crate::Name;
 use eng_core::*;
 use eng_ocean::{WaterSurface, pieces::Tank};
 use eng_physics::BodyState;
@@ -10,8 +11,8 @@ const LASTS: f64 = 5.0;
 /// A piece of water that left an object, in the world. Nothing holds it up and it pushes nothing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Flying {
-    /// Which object it left, by its number in the scenario, and which of its pieces it was. No two have both alike.
-    pub from: usize,
+    /// Which object it left, and which of its pieces it was. No two have both alike.
+    pub from: Name,
     pub id: u32,
     pub place: DVec3,
     pub speed: DVec3,
@@ -38,10 +39,10 @@ pub(crate) fn step(flying: &mut Vec<Flying>, sea: Option<&dyn WaterSurface>, tim
     }
 }
 
-/// Adds what has just left the tank of object number `from`.
+/// Adds what has just left the tank of the object `from`.
 pub(crate) fn add(
     flying: &mut Vec<Flying>,
-    from: usize,
+    from: Name,
     tank: &Tank,
     body: &BodyState,
     sea: Option<&dyn WaterSurface>,

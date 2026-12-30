@@ -254,6 +254,7 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
     Frame {
         time: a.time + (b.time - a.time) * part,
         objects: poses(&a.objects, &b.objects),
+        names: b.names.clone(),
         characters: poses(&a.characters, &b.characters),
         strides,
         projectiles,

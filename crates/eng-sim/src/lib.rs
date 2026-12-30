@@ -8,6 +8,7 @@ mod load;
 mod loose;
 mod metrics;
 mod players;
+mod register;
 mod sim;
 mod solid;
 mod splash;
@@ -17,13 +18,15 @@ pub use metrics::{
     ShotsReport, StepTime, play,
 };
 pub use players::replay;
-pub use sim::{Buoyancy, Flight, Runner, Sim, Target};
+pub use register::{Entry, Name, Register, State};
+pub use sim::{Answer, Buoyancy, Flight, Runner, Sim, Target};
 
 pub use eng_assets::Hole;
 pub use flying::Flying;
 pub use loose::{Came, Loose, Rise};
 
 pub(crate) use load::{load_models, read_ron};
+pub(crate) use register::{Listed, Sequence};
 
 use eng_assets::*;
 use eng_core::*;
@@ -423,8 +426,8 @@ pub struct Blown {
     pub direction: DVec3,
     /// Of what it came out of, m/s.
     pub velocity: DVec3,
-    /// What it came out of, by its number in [`Frame::objects`], and where on it.
-    pub from: (usize, DVec3),
+    /// What it came out of, and where on it. Smoke outlasts its source, so ask [`Frame::object`].
+    pub from: (Name, DVec3),
     pub smoke: Smoke,
 }
 
@@ -516,6 +519,8 @@ pub struct Splash {
 pub struct Frame {
     pub time: f64,
     pub objects: Vec<Named<Pose>>,
+    /// What they are called for good, in the same order. A text can go to another thing once its own is gone.
+    pub names: Vec<Name>,
     /// Each position is at the feet, and -Z is where they look. People stay upright.
     pub characters: Vec<Named<Pose>>,
     /// How they walk, in the same order.
@@ -530,6 +535,13 @@ pub struct Frame {
     pub lost: Vec<Lost>,
     /// Objects that [`Event::Vanish`] took away, so far. They keep their place in `objects`, and stand still there.
     pub gone: Vec<String>,
+}
+
+impl Frame {
+    /// `None` once it is gone without a trace.
+    pub fn object(&self, name: Name) -> Option<&Named<Pose>> {
+        self.objects.get(self.names.iter().position(|other| *other == name)?)
+    }
 }
 
 #[derive(Debug, thiserror::Error)]

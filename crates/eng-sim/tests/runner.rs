@@ -191,9 +191,62 @@ fn an_order_that_makes_no_sense_is_refused() {
     let steer = |at, object: &str| Event::Steer { at, object: object.into(), course: vec![(0.0, 0.0)] };
     let late = sim.order(steer(1.0, "raft")).unwrap_err().to_string();
     assert!(late.contains("step 60 can't be given in step 0"), "{late}");
-    let unknown = sim.order(steer(0.0, "boat")).unwrap_err().to_string();
-    assert!(unknown.contains("boat"), "{unknown}");
+    let nowhere = Event::Steer { at: 0.0, object: "raft".into(), course: Vec::new() };
+    let nowhere = sim.order(nowhere).unwrap_err().to_string();
+    assert!(nowhere.contains("at least one point"), "{nowhere}");
     sim.order(steer(0.0, "raft")).unwrap();
+}
+
+/// A game can't know what has gone a moment ago, so an order that comes too late is no mistake.
+#[test]
+fn an_order_that_cant_be_done_is_answered_and_the_run_goes_on() {
+    fn all<P: PhysicsApi + Default>(sim: &mut Runner<P>) -> Vec<Answer> {
+        let at = sim.time();
+        let steer = |object: &str| Event::Steer { at, object: object.into(), course: vec![(0.0, 0.0)] };
+        let launch = |offset, target: Option<&str>| {
+            let (from, speed, radius, mass) = ("shelf".to_string(), 9.0, 0.1, 1.0);
+            match target {
+                None => Event::Launch { at, from, offset, direction: DVec3::Y, speed, radius, mass },
+                Some(target) => {
+                    let (target, point) = (target.into(), offset);
+                    Event::LaunchAt { at, from, offset, target, point, speed, radius, mass }
+                }
+            }
+        };
+        let turn = |object: &str| {
+            let (about, axis, degrees, takes) = (DVec3::ZERO, DVec3::Y, 9.0, 1.0);
+            Event::Turn { at, objects: vec![object.into()], about, axis, degrees, takes }
+        };
+        let (clear, vanish) = (DVec3::Y * 3.0, Event::Vanish { at, object: "shelf".into() });
+        let orders = [
+            steer("nobody"),
+            Event::Walk { at, character: "nobody".into(), input: CharacterInput::default() },
+            turn("nobody"),
+            turn("ball"),
+            steer("ball"),
+            Event::Drive { at, object: "ball".into(), share: 0.0 },
+            launch(clear, Some("nobody")),
+            vanish.clone(),
+            launch(clear, None),
+            vanish,
+        ];
+        orders.into_iter().for_each(|order| sim.order(order).unwrap());
+        sim.step().unwrap();
+        sim.answers().to_vec()
+    }
+    let doors = scenario("doors.scenario.ron");
+    let mut real = Sim::load(&doors).unwrap();
+    for answers in [all(&mut real), all(&mut Runner::<FakeWorld>::load(&doors).unwrap())] {
+        use Answer::{Done, Gone, Refused};
+        let [Gone, Gone, Gone, Refused(turn), Refused(steer), Refused(drive), Gone, Done, Gone, Gone] = &answers[..]
+        else {
+            panic!("{answers:?}")
+        };
+        assert!(turn.contains("Kinematic") && steer.contains("helm") && drive.contains("push"), "{answers:?}");
+    }
+    assert_eq!(real.frame().gone, ["shelf"]);
+    real.step().unwrap();
+    assert_eq!(real.answers(), [], "each step has its own");
 }
 
 #[test]
@@ -544,8 +597,8 @@ fn the_model_fills_in_what_the_scenario_leaves_out() {
     let boat = &sim.physics().added[0];
     assert!(matches!(boat.shape, Shape::Sphere { radius: 2.0 }));
     assert_eq!(boat.center_of_mass, Some(DVec3::new(0.0, -1.0, 0.5)));
-    assert_eq!(sim.floats()[0].as_ref().unwrap().columns[0].area, 50.0);
-    assert!(sim.floats()[1].is_none());
+    assert_eq!(sim.float(&sim.scenario().objects[0].name).unwrap().columns[0].area, 50.0);
+    assert!(sim.float(&sim.scenario().objects[1].name).is_none());
 
     // Without the check, this boat would load and sink.
     model("floats");
@@ -646,6 +699,7 @@ fn smoke_comes_out_once_and_moves_with_its_source() {
     let [one] = blown[..] else { panic!("{blown:?}") };
     assert!((one.time - 0.5).abs() < 0.02 && (one.direction.length() - 1.0).abs() < 1e-9, "{one:?}");
     let raft = sim.frame().objects.iter().find(|o| o.name == "raft").unwrap().value;
+    assert_eq!(sim.frame().object(one.from.0).unwrap().name, "raft");
     assert!(one.place.distance(raft.point_to_world(DVec3::new(0.0, 1.5, -2.0))) < 2.0, "{one:?}");
 }
 

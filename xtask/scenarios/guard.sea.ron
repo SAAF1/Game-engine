@@ -1,0 +1,5 @@
+// Rises and falls by 1 m in 8 s, and a small wave crosses it.
+(waves: [
+    (amplitude: 1.0, wavelength: 99.8, heading_deg: 0.0, steepness: 0.0, phase: 0.0),
+    (amplitude: 0.2, wavelength: 12.0, heading_deg: 70.0, steepness: 0.3, phase: 1.0),
+])

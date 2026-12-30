@@ -15,6 +15,8 @@ mod studio;
 mod video;
 mod view;
 
+pub(crate) use compare::check_out;
+
 use crate::Outcome;
 
 #[derive(clap::Subcommand)]
