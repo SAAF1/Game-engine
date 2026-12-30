@@ -14,9 +14,10 @@ One short spec per milestone, written before its code: scope, gates and open que
 | [`ENGINE-PLAN.md`](./ENGINE-PLAN.md): the engine's next mechanics, for any game | Proposed |
 | [`BREAKING-PLAN.md`](./BREAKING-PLAN.md): how the engine plan's bricks 1 to 5 get built, step by step | Steps 1 to 5 approved |
 | [`COME-AND-GO.md`](./COME-AND-GO.md): the design of the build plan's first step | Built |
-| [`JOINTS.md`](./JOINTS.md): the design of its second step: gates, wheels, ropes | Approved, not begun |
+| [`JOINTS.md`](./JOINTS.md): the design of its second step: gates, wheels, ropes | Approved, being built |
 | [`BREAKING.md`](./BREAKING.md): the design of its steps 3 to 5: things snap where they are hit and fall under their own weight | Approved, not begun |
 | [`NEXT-ROUND.md`](./NEXT-ROUND.md): what gets built next, in which order, and the rules for building alone | Approved |
+| [`HOW-WE-BUILD.md`](./HOW-WE-BUILD.md): how several agents build it at once without waiting or getting in each other's way | In use |
 | [`MODELS.md`](./MODELS.md): how a wall, a cart and a ship are made out of single pieces | Approved |
 | [`FROM-A-MODEL.md`](./FROM-A-MODEL.md): how a finished model becomes pieces | Approved |
 | [`WIND-AND-CLOTH.md`](./WIND-AND-CLOTH.md): wind that pushes, sails that drive, ropes that can be cut | Part A approved |

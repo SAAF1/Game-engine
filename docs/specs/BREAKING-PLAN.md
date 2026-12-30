@@ -62,7 +62,7 @@ A hit asks for chips and dust with one plain record (W418), and leaves a mark on
 ## Who does what, in what order
 **For the coming round [NEXT-ROUND.md](./NEXT-ROUND.md) counts instead of the table below.**
 
-Two builders at most, and a reviewer who built neither. More would wait for the same files and the same computer.
+Who builds what at the same time: [how we build](./HOW-WE-BUILD.md).
 
 | Round | First builder | Second builder |
 |---|---|---|
@@ -73,7 +73,7 @@ Two builders at most, and a reviewer who built neither. More would wait for the 
 | D | 4. The mast | A small ship cooked from single pieces |
 | E | 5. What follows | The large ship from single pieces |
 
-- `eng-sim/src/sim.rs` and `lib.rs` belong to the first builder. The second asks for changes there.
+- One builder at a time has the pen for `eng-sim/src/sim.rs` and `lib.rs`. The others ask for changes there.
 - Each step is its own pull request into `main`, reviewed by a fresh agent, merged when green. A round of checks takes about 50 minutes, so write the next step meanwhile.
 - **Each step ends with** the proof as a test, a short clip or three pictures, its numbers beside the old ones, and this page updated. All of it runs in the cloud. Costs on the real card are measured later and hold nothing up.
 - **Speed is part of done:** old scenes may not get slower by more than 0.1 ms a step.

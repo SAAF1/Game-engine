@@ -7,21 +7,21 @@
 Light went well alone, because every picture could be held against an exact answer. Water did not, because only `@saaf1` could say when it was wrong. So this list has work with **a right answer**. Work judged by taste waits, or only its testable half is built.
 
 ## The order
-Two builders side by side. When one is stuck, that builder takes the next approved row.
+Three builders side by side: [how we build](./HOW-WE-BUILD.md). When one is stuck, that builder takes the next approved row.
 
-| | First builder: things that break | Second builder: what the first one needs next |
-|---|---|---|
-| 1 | [Joints](./JOINTS.md), five parts. *Approved* | [Models made of pieces](./MODELS.md), steps 1 to 3: a wall, fastenings and checks, the picture. *Approved* |
-| 2 | [Breaking](./BREAKING.md) a to c: one plank, pieces, the torn cut. *Approved* | Models, steps 4 to 6: a cart and a gate, a shed, the mast on land |
-| 3 | Breaking d and e: a wall on land, then its weight. *Approved* | [Faster big battles](./BATTLE-SPEED.md), step 1. [Wind](./WIND-AND-CLOTH.md) A3 and A4: the net, in a crate of its own. *Both approved* |
-| 4 | Battle speed, steps 2 to 4. Then Breaking f: a mast. *Breaking is approved* | Models, step 7: an open boat, and the check "too weak" with the sum from Breaking e. Reading only: may people walk on several cores (battle speed, step 5)? |
-| 5 | Breaking g and h, on the open boat: holes, and the sea comes in. *Approved* | [People](./PEOPLE.md) A1: feet. Its small first pull request, the footprints, goes into the simulation: agree it with the first builder. *Approved* |
-| 6 | Wind A1, A2, A5. Then People A2 and A5 | Models, step 8: the whole ship in four pull requests, beside the old one |
-| 7 | | [From a finished model](./FROM-A-MODEL.md): rough cut, boat, house, our ship. The rough cut and the house may come earlier, as spare work. *Approved* |
-| Spare | A small place for a game's rules. Sound and controls in the window. [Drafts by Gemini](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/3-draft-plans.md), *not checked and not approved* | |
+| | Builder 1: things that break | Builder 2: models | Builder 3: on its own ground |
+|---|---|---|---|
+| 1 | [Joints](./JOINTS.md), five parts | [Models made of pieces](./MODELS.md), steps 1 to 3: a wall, fastenings and checks, the picture | [Faster big battles](./BATTLE-SPEED.md), step 1: the stopwatch |
+| 2 | [Breaking](./BREAKING.md) a to c: one plank, pieces, the torn cut | Models, steps 4 to 6: a cart and a gate, a shed, the mast on land | [Wind](./WIND-AND-CLOTH.md) A3 and A4: the net, in a crate of its own |
+| 3 | Breaking d and e: a wall on land, then its weight | [From a finished model](./FROM-A-MODEL.md): the rough cut | [People](./PEOPLE.md) A1: feet. Its small first pull request, the footprints, needs the pen |
+| 4 | Battle speed, steps 2 to 4. Then Breaking f: a mast | Models, step 7: an open boat, and the check "too weak" with the sum from Breaking e | Wind A1, A2, A5. They need the pen |
+| 5 | Breaking g and h, on the open boat: holes, and the sea comes in | Models, step 8: the whole ship in four pull requests, beside the old one | People A2 and A5 |
+| 6 | Reading only: may people walk on several cores (battle speed, step 5)? | From a finished model: boat, house, our ship | Spare plans, once approved |
+
+All of it is *approved*, except the spare plans: a small place for a game's rules, sound and controls in the window, and fire. [Drafts by Gemini](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/3-draft-plans.md) are being checked and turned into plans.
 
 **Why this order** ([review by Gemini](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/1-problems.md), checked against the code):
-- **Only the first builder changes `sim.rs`, `lib.rs` and `save.rs` in `eng-sim`, `eng-physics` and `vendor/oxijolt`.** The second one asks. Otherwise both rewrite the same lines, and each round of checks takes most of an hour.
+- **Only one builder at a time has the pen** for `sim.rs`, `lib.rs` and `save.rs` in `eng-sim`, `eng-physics` and `vendor/oxijolt`. Builder 1 has it unless the lead passes it on. Otherwise two rewrite the same lines, and each round of checks takes most of an hour.
 - **A model is ready one row before Breaking needs it.** If it is late or not approved, Breaking a to f go on with a wall, a cart, a tower and a mast built in test code. Breaking never waits for the cooker.
 - This table counts where older plans name another order.
 
