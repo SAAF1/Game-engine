@@ -97,8 +97,8 @@ fn some_joint(world: &World, dice: &mut Dice, pair: [BodyId; 2], done: &mut Done
 }
 
 /// One step of a mess. What happens depends on nothing but the step and the world, so that a copy does the same.
-fn mess(world: &mut World, step: u32, done: &mut Done) {
-    let mut dice = Dice::new(u64::from(step));
+fn mess(world: &mut World, seed: u32, step: u32, done: &mut Done) {
+    let mut dice = Dice::new((u64::from(seed) << 32) + u64::from(step));
     let [quay, deck] = [BodyId(2), BodyId(3)];
     world.move_kinematic(deck, at(4.0, 0.5 + 0.4 * (f64::from(step) * 0.02).sin(), 0.0)).unwrap();
     // Then all may come to rest.
@@ -181,14 +181,19 @@ fn mess(world: &mut World, step: u32, done: &mut Done) {
     world.step().unwrap();
 }
 
-#[test]
-fn a_mess_of_joints_can_be_saved_at_any_step() {
-    const STEPS: u32 = 900;
-    const AFTER: u32 = 40;
+fn place_for_a_mess() -> World {
     let mut world = World::new();
     world.add_body(&floor()).unwrap();
     world.add_body(&fixed(cuboid(0.3, 1.5, 3.0), at(-2.0, 1.5, 0.0))).unwrap();
     world.add_body(&body(BodyKind::Kinematic, Layer::Hull, cuboid(1.5, 0.2, 2.0), at(4.0, 0.5, 0.0), 1000.0)).unwrap();
+    world
+}
+
+#[test]
+fn a_mess_of_joints_can_be_saved_at_any_step() {
+    const STEPS: u32 = 900;
+    const AFTER: u32 = 40;
+    let mut world = place_for_a_mess();
     let mut done = Done::default();
     let mut saves = Vec::new();
     let (mut sleepers, mut most) = (0, 0);
@@ -198,7 +203,7 @@ fn a_mess_of_joints_can_be_saved_at_any_step() {
         let ends = tied.iter().flat_map(|id| world.joint(*id).unwrap().desc.ends);
         sleepers += u32::from(ends.into_iter().any(|end| end.body.0 > 3 && asleep(&world, end.body)));
         most = most.max(tied.len());
-        mess(&mut world, step, &mut done);
+        mess(&mut world, 0, step, &mut done);
     }
     saves.push(world.save().unwrap());
     println!("{done:?}, at most {most} joints, somebody asleep in {sleepers} saves");
@@ -207,11 +212,95 @@ fn a_mess_of_joints_can_be_saved_at_any_step() {
     let wrong = many(STEPS.into(), |start| {
         let Loaded { mut world, exact } = World::load(&saves[start as usize], &|_| None).unwrap();
         assert!(exact && world.save().unwrap() == saves[start as usize], "step {start}: loaded differently");
-        (start as u32..start as u32 + AFTER).for_each(|step| mess(&mut world, step, &mut Done::default()));
+        (start as u32..start as u32 + AFTER).for_each(|step| mess(&mut world, 0, step, &mut Done::default()));
         world.save().unwrap() != saves[start as usize + AFTER as usize]
     });
     let wrong: Vec<_> = (0..STEPS).zip(wrong).filter_map(|(step, wrong)| wrong.then_some(step)).collect();
     assert!(wrong.is_empty(), "saves of these steps go on differently: {wrong:?}");
+}
+
+/// Whatever happens, a save that was written can be loaded.
+#[test]
+fn what_is_saved_can_be_loaded() {
+    let rough = many(20, |seed| {
+        let mut world = place_for_a_mess();
+        let mut rough = 0;
+        for step in 0..300 {
+            // A world with something in it that isn't a number, or too far away, says so and isn't written.
+            let Ok(text) = world.save() else { break };
+            let loaded = World::load(&text, &|_| None).unwrap_or_else(|e| panic!("mess {seed}, step {step}: {e}"));
+            rough += u32::from(!loaded.exact);
+            // In number 148 joints contradict each other until they pull beyond all sense.
+            mess(&mut world, 140 + seed as u32, step, &mut Done::default());
+        }
+        rough
+    });
+    println!("saves that weren't exact, of 300 each: {rough:?}");
+    assert!(rough.iter().filter(|rough| **rough > 0).count() < 3);
+}
+
+/// Two drives that work against each other push harder in every step.
+#[test]
+fn joints_that_pull_beyond_all_sense_are_left_out_of_a_save() {
+    let mut world = World::new();
+    let post = world.add_body(&fixed(cuboid(0.1, 1.0, 0.1), at(0.0, 5.0, 0.0))).unwrap();
+    let gate = world.add_body(&loose(cuboid(5.0, 5.0, 0.5), at(5.2, 5.0, 0.0), 1e6)).unwrap();
+    for (y, speed) in [(4.5, 40.0), (5.5, -40.0)] {
+        let kind = JointKind::Hinge { limits: None, grip: 0.0, drive: Drive::Speed(speed), effort: 1e29 };
+        world.add_joint(&joint_at(&world, [post, gate], v(0.1, y, 0.0), DVec3::Y, kind)).unwrap();
+    }
+    goes_on_the_same(&mut world, 1);
+    let rough = (0..3000).find(|_| {
+        world.step().unwrap();
+        !World::load(&world.save().unwrap(), &|_| None).unwrap().exact
+    });
+    println!("not exact after {rough:?} steps");
+    assert!(rough.is_some());
+}
+
+/// As far out as a joint may sit, it can also be loaded.
+#[test]
+fn joints_at_the_limit_can_be_loaded() {
+    let (made, refused) = many(8, |seed| {
+        let mut dice = Dice::new(seed);
+        let mut world = World::new();
+        let post = world.add_body(&fixed(cuboid(0.1, 1.0, 0.1), at(0.0, 1.0, 0.0))).unwrap();
+        let mut count = (0, 0);
+        for i in 0..100 {
+            let half = [0.1, 0.2, 0.3].map(|x: f32| x * dice.between(0.7, 1.5) as f32);
+            let turned =
+                DQuat::from_rotation_y(dice.between(0.0, 6.0)) * DQuat::from_rotation_x(dice.between(0.0, 6.0));
+            let position = v(f64::from(i) * 2.0, 5.0, 0.0);
+            let thing = loose(cuboid(half[0], half[1], half[2]), Pose { position, rotation: turned }, 7.0);
+            let thing = world.add_body(&thing).unwrap();
+            let mut desc = joint_at(&world, [post, thing], DVec3::ZERO, DVec3::Y, JointKind::Ball);
+            let aside = v(dice.between(-1.0, 1.0), dice.between(-1.0, 1.0), dice.between(-1.0, 1.0)).normalize();
+            // Closer and closer to where it is just refused.
+            let (mut near, mut far) = (0.1, 100.0);
+            while far - near > 1e-9 {
+                let middle = (near + far) / 2.0;
+                desc.ends[1].place.position = aside * middle;
+                match world.add_joint(&desc) {
+                    Ok(id) => {
+                        world.remove_joint(id).unwrap();
+                        near = middle;
+                        count.0 += 1;
+                    }
+                    Err(_) => {
+                        far = middle;
+                        count.1 += 1;
+                    }
+                }
+            }
+            desc.ends[1].place.position = aside * near;
+            world.add_joint(&desc).unwrap();
+        }
+        copy(&world);
+        count
+    })
+    .into_iter()
+    .fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+    assert!(made > 1000 && refused > 1000);
 }
 
 /// A joint too far from its body is lost and said to be. What is refused changes nothing, to the bit.
@@ -286,19 +375,21 @@ fn people_and_what_hangs() {
     let stands = world.add_character(&person(0.3, 1.1, 0.0)).unwrap();
     let walks = world.add_character(&person(11.1, 0.0, -2.0)).unwrap();
     let mut open: f64 = 0.0;
+    // Each is told the same as the world it was saved from, for a while.
+    let mut copies = Vec::new();
     for step in 0..360 {
         let walk = DVec3::Z * if step < 200 { 1.4 } else { -1.4 };
-        world.set_character_input(walks, CharacterInput { walk, ..Default::default() }).unwrap();
         if step % 20 == 0 {
-            let mut other = copy(&world);
-            let mut world = copy(&world);
-            for _ in 0..40 {
-                world.step().unwrap();
-                other.step().unwrap();
-            }
-            assert!(world.save().unwrap() == other.save().unwrap(), "step {step}: goes on differently");
+            copies.push((step, copy(&world)));
         }
-        world.step().unwrap();
+        for world in copies.iter_mut().map(|(_, copy)| copy).chain([&mut world]) {
+            world.set_character_input(walks, CharacterInput { walk, ..Default::default() }).unwrap();
+            world.step().unwrap();
+        }
+        if step % 20 == 19 && copies.len() == 2 {
+            let (since, copy) = copies.remove(0);
+            assert!(world.save().unwrap() == copy.save().unwrap(), "saved at step {since}: goes on differently");
+        }
         open = open.max(world.joint(hinge).unwrap().open.abs());
         if step == 199 {
             assert!(world.character(walks).unwrap().position.z > 1.0, "nobody gets through the gate");
@@ -320,17 +411,18 @@ fn a_file_with_wrong_joints_is_refused() {
     run(&mut world, 5);
     let text = world.save().unwrap();
     assert!(World::load(&mend(&text), &|_| None).unwrap().exact);
-    let refused = |from: &str, to: &str| {
+    let refused = |from: &str, to: &str, says: &str| {
         assert!(text.contains(from), "no {from} in the save");
         let why = World::load(&mend(&text.replacen(from, to, 1)), &|_| None).err();
-        println!("{}", why.unwrap_or_else(|| panic!("loaded one with {to} for {from}")));
+        let why = why.unwrap_or_else(|| panic!("loaded one with {to} for {from}")).to_string();
+        assert!(why.contains(says), "{to} for {from}: {why}");
     };
     let entry = |id: JointId| format!("(({}), (\n", id.0);
-    refused(&entry(high), &entry(low));
-    refused(&entry(high), &entry(high).replace(&high.0.to_string(), "77"));
-    refused(&entry(high), &entry(high).replace(&high.0.to_string(), &gate.0.to_string()));
-    refused("grip: 0.0", "grip: -1.0");
-    refused("limits: None", "limits: Some((1.0, 2.0))");
+    refused(&entry(high), &entry(low), "the same id");
+    refused(&entry(high), &entry(high).replace(&high.0.to_string(), "77"), "wasn't given out");
+    refused(&entry(high), &entry(high).replace(&high.0.to_string(), &gate.0.to_string()), "the same id");
+    refused("grip: 0.0", "grip: -1.0", "a grip of -1");
+    refused("limits: None", "limits: Some((1.0, 2.0))", "0 has to be between");
 }
 
 #[test]
@@ -490,4 +582,87 @@ fn joints_do_what_they_are_told() {
         run(&mut world, 600);
         assert!((gap(&world, id) - 4.6 - sinks).abs() < 0.002, "{strength:?}: hangs at {}", gap(&world, id));
     }
+}
+
+/// Only the two of a joint pass through each other, not all that hang on the same thing.
+#[test]
+fn two_on_the_same_post_still_meet() {
+    let mut world = World::new();
+    let post = world.add_body(&fixed(cuboid(0.1, 1.0, 0.1), at(0.0, 1.0, 0.0))).unwrap();
+    let turns = |speed| JointKind::Hinge { limits: None, grip: 0.0, drive: Drive::Speed(speed), effort: 20.0 };
+    let [left, right] = [(-0.6, 1.0), (0.6, -1.0)].map(|(x, speed)| {
+        let door = world.add_body(&loose(cuboid(0.5, 0.9, 0.05), at(x, 1.0, 0.0), 20.0)).unwrap();
+        world.add_joint(&joint_at(&world, [post, door], v(0.0, 1.0, 0.0), DVec3::Y, turns(speed))).unwrap()
+    });
+    run(&mut world, 300);
+    let [left, right] = [left, right].map(|id| world.joint(id).unwrap().open);
+    println!("{left:.2} {right:.2}");
+    // Half a turn apart at first. The doors are 0.1 m thick.
+    assert!(left > 1.0 && right < -1.0 && left - right < 3.1, "they opened by {left:.2} and {right:.2}");
+    goes_on_the_same(&mut world, 30);
+}
+
+/// Two that were inside each other are pushed apart gently once nothing joins them any more.
+#[test]
+fn nothing_is_flung_when_a_joint_goes() {
+    for kind in [DOOR, JointKind::Fixed] {
+        let mut world = World::new();
+        world.add_body(&floor()).unwrap();
+        let cart = world.add_body(&loose(cuboid(0.8, 0.2, 1.5), at(0.0, 0.4, 0.0), 200.0)).unwrap();
+        let wheel = world.add_body(&loose(Shape::Sphere { radius: 0.4 }, at(0.7, 0.4, 0.9), 20.0)).unwrap();
+        let axle = world.add_joint(&joint_at(&world, [cart, wheel], v(0.7, 0.4, 0.9), DVec3::X, kind)).unwrap();
+        run(&mut world, 60);
+        world.remove_joint(axle).unwrap();
+        let mut fastest: f64 = 0.0;
+        for _ in 0..180 {
+            world.step().unwrap();
+            fastest = fastest.max(world.body(wheel).unwrap().motion.linear.length());
+        }
+        println!("{fastest:.2} m/s");
+        let [cart, wheel] = [cart, wheel].map(|id| world.body(id).unwrap().pose.position);
+        assert!(fastest < 3.0 && cart.distance(wheel) > 0.9, "{fastest:.2} m/s, from {cart} to {wheel}");
+    }
+}
+
+#[test]
+fn so_many_hang_together_and_no_more() {
+    let mut world = World::new();
+    let quay = world.add_body(&fixed(cuboid(500.0, 0.5, 5.0), at(0.0, 10.0, 0.0))).unwrap();
+    let things: Vec<_> = (0..4096)
+        .map(|i| {
+            let place = at(f64::from(i % 1024) * 0.9 - 460.0, 0.0, f64::from(i / 1024));
+            world.add_body(&loose(cuboid(0.2, 0.2, 0.2), place, 5.0)).unwrap()
+        })
+        .collect();
+    let desc = |thing| {
+        let mut desc =
+            joint_at(&world, [quay, thing], DVec3::ZERO, DVec3::Y, JointKind::Rope { longest: 20.0, gives: 0.0 });
+        // Straight above it.
+        desc.ends[0].place.position = world.body(thing).unwrap().pose.position * DVec3::X;
+        (desc.ends[1].place.position, desc.touch) = (DVec3::ZERO, false);
+        desc
+    };
+    let descs: Vec<_> = things.iter().map(|thing| desc(*thing)).collect();
+    let ids: Vec<_> = descs[..4095].iter().map(|desc| world.add_joint(desc).unwrap()).collect();
+    assert!(world.add_joint(&descs[4095]).is_err());
+    // Ropes whose ends still push each other are in no group.
+    world.add_joint(&JointDesc { touch: true, ..descs[4095] }).unwrap();
+    world.step().unwrap();
+    copy(&world);
+    world.remove_joint(ids[0]).unwrap();
+    world.add_joint(&descs[4095]).unwrap();
+}
+
+/// Something asleep on a rope, whose fixed end is put elsewhere.
+#[test]
+fn what_hangs_on_a_moved_post_wakes() {
+    let mut world = World::new();
+    let post = world.add_body(&fixed(cuboid(0.1, 0.1, 0.1), at(0.0, 5.0, 0.0))).unwrap();
+    let thing = world.add_body(&loose(cuboid(0.2, 0.2, 0.2), at(0.0, 4.0, 0.0), 5.0)).unwrap();
+    let hinge = world.add_joint(&joint_at(&world, [post, thing], v(0.0, 5.0, 0.0), DVec3::X, DOOR)).unwrap();
+    run(&mut world, 200);
+    assert!(asleep(&world, thing));
+    world.set_pose(post, at(0.2, 5.0, 0.0)).unwrap();
+    run(&mut world, 200);
+    assert!(gap(&world, hinge) < 0.01, "it is {:.2} m from its hinge", gap(&world, hinge));
 }

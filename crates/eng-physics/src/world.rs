@@ -452,7 +452,9 @@ impl PhysicsApi for World {
                 let speed = vec_in(moving.at(new_center, center).clamp_length_max(499.0));
                 world.jolt.body_mut(jolt).map_err(invalid)?.set_linear_velocity(speed).map_err(invalid)?;
             }
-            world.bodies.get_mut(&id).ok_or(PhysicsError::NotFound)?.center = built_center;
+            // Its joints are made again by these.
+            let body = world.bodies.get_mut(&id).ok_or(PhysicsError::NotFound)?;
+            (body.center, body.desc.mass) = (built_center, desc.mass);
             Ok(())
         })?;
         self.contacts.renew(jolt, &pieces);
@@ -527,7 +529,8 @@ impl PhysicsApi for World {
         self.known.touched.insert(id);
         self.get_mut(id)?
             .set_position_and_rotation(point_in(pose.position), rotation, Activation::Activate)
-            .map_err(invalid)
+            .map_err(invalid)?;
+        self.wake_joined(id)
     }
 
     fn set_motion(&mut self, id: BodyId, motion: Motion) -> Result<(), PhysicsError> {

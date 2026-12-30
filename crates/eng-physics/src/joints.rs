@@ -18,6 +18,9 @@ use std::f64::consts::PI;
 
 /// So many bodies fit in a group, because its table takes no more.
 const MOST_IN_GROUP: usize = GroupFilterTable::MAX_SUB_GROUPS as usize;
+/// Jolt refuses a joint far outside a body, where the least pull would whirl it round. This is that limit less a
+/// thousandth, or rounding could make a loaded world refuse what the saved one took.
+const FARTHEST_OUT: f64 = oxijolt::limits::MAX_LEVER_ARM_RATIO as f64 * 0.999;
 /// Seconds. The stiffness of a rope times this is its damping.
 const ROPE_DAMPING: f64 = 0.02;
 
@@ -249,6 +252,23 @@ impl World {
         self.jolt.remove_constraint(jolt).map_err(invalid)
     }
 
+    /// Whether it sits too far from the middle of a body for its size. Loading only asks Jolt.
+    fn check_reach(&self, desc: &JointDesc) -> Result<(), PhysicsError> {
+        for JointEnd { body: id, place } in &desc.ends {
+            let body = self.bodies.get(id).ok_or(PhysicsError::NotFound)?;
+            if body.desc.kind == BodyKind::Dynamic {
+                let out = self.body(*id)?.pose.rotation * (place.position - body.center);
+                let gives = self.inverse_inertia(*id)?;
+                let trace = gives.x_axis.x + gives.y_axis.y + gives.z_axis.z;
+                let ratio = (out.length_squared() * trace - out.dot(gives * out)) * body.desc.mass;
+                if ratio.is_nan() || ratio > FARTHEST_OUT {
+                    return Err(invalid("not a joint: it is too far from its body"));
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn can_be_pushed(&self, id: BodyId) -> Result<bool, PhysicsError> {
         Ok(self.bodies.get(&id).ok_or(PhysicsError::NotFound)?.desc.kind == BodyKind::Dynamic)
     }
@@ -284,6 +304,16 @@ impl World {
 
     fn joints_on(&self, body: BodyId) -> Vec<JointId> {
         self.joints.of.get(&body).into_iter().flatten().copied().collect()
+    }
+
+    /// Wakes whoever hangs on a body that was put somewhere else.
+    pub(crate) fn wake_joined(&mut self, body: BodyId) -> Result<(), PhysicsError> {
+        for id in self.joined_to(body).collect::<Vec<_>>() {
+            if self.can_be_pushed(id)? {
+                self.get_mut(id)?.activate();
+            }
+        }
+        Ok(())
     }
 
     /// Who hangs on this body.
@@ -404,7 +434,7 @@ impl World {
         let mut lost = Vec::new();
         for id in ids {
             let desc = self.joints.list[&id].desc;
-            match self.tie(&desc) {
+            match self.check_reach(&desc).and_then(|()| self.tie(&desc)) {
                 Ok(jolt) => self.joints.list.get_mut(&id).expect("it was there just now").jolt = jolt,
                 Err(_) => {
                     self.unlist_joint(id);
@@ -478,6 +508,7 @@ impl World {
     pub(crate) fn join(&mut self, desc: &JointDesc) -> Result<JointId, PhysicsError> {
         check(desc, [self.can_be_pushed(desc.ends[0].body)?, self.can_be_pushed(desc.ends[1].body)?])?;
         self.check_group(desc, None)?;
+        self.check_reach(desc)?;
         let jolt = self.tie(desc)?;
         let id = JointId(self.next_id());
         self.list_joint(id, Joint { jolt, desc: *desc, held: Held::default() });
@@ -491,6 +522,7 @@ impl World {
         *end = JointEnd { body: to, place };
         check(&desc, [self.can_be_pushed(desc.ends[0].body)?, self.can_be_pushed(desc.ends[1].body)?])?;
         self.check_group(&desc, Some(id))?;
+        self.check_reach(&desc)?;
         let new = self.tie(&desc)?;
         self.untie(jolt)?;
         self.unlist_joint(id);
