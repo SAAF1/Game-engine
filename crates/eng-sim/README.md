@@ -38,7 +38,7 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 
 **Saving:** `Sim::save` gives a text, `Sim::resume` goes on from it with the same scenario and models, bit for bit if `exact` is true. Loose water can't be saved yet: the error names what holds it. What a game's own rules remember, it keeps beside the save. A new field of `Runner` has to be dealt with in [`save.rs`](./src/sim/save.rs).
 
-**Recording:** call `Runner::record` before each step. It writes orders, players and commands. `Replay` gives them again, from the start or from a save.
+**Recording:** call `Runner::record` before each step. It writes orders, players and commands. `Replay` gives them again, from the start or from a save. It announces models itself, so don't do that before. A recording of another scenario or other players is refused at once.
 
 **Cameras** stand still or follow a `path`. Ask `Camera::view` where one is.
 

@@ -323,6 +323,11 @@ impl<T> Listed<T> {
         self.sequence.first().or(self.away.keys().next()).copied()
     }
 
+    /// Whether this is so for every row, also of what is away.
+    pub fn all(&self, is_so: impl Fn(&T) -> bool) -> bool {
+        self.values.iter().chain(self.away.values()).all(is_so)
+    }
+
     /// Whether a list that was read is as [`Self::add`] and the others leave it, with nothing in it but what is `known`.
     pub fn is_whole(&self, known: impl Fn(Sequence) -> bool) -> bool {
         self.sequence.len() == self.values.len()

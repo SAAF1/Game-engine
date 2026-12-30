@@ -367,3 +367,30 @@ fn a_scenario_says_whom_its_events_are_about() {
     });
     assert!(error.contains("this scenario has: field, crate, dropped, barrel"), "{error}");
 }
+
+/// A gun on a cart that is too light for it doesn't end the game.
+#[test]
+fn a_recoil_that_is_too_much_is_an_answer() {
+    let mut sim = field();
+    let mut cart = thing(&sim, "cart", DVec3::new(10.0, 0.4, 10.0));
+    cart.body.mass = 20.0;
+    let event = add(&sim, cart);
+    order(&mut sim, vec![event]);
+    let shoot = |sim: &Sim, speed| Event::Launch {
+        at: sim.time(),
+        from: "cart".into(),
+        offset: DVec3::new(0.0, 1.2, -1.0),
+        direction: DVec3::NEG_Z,
+        speed,
+        radius: 0.1,
+        mass: 4.0,
+    };
+    let (room, before) = (sim.physics().room(), sim.frame().objects.len());
+    let event = shoot(&sim, 200.0);
+    let answers = order(&mut sim, vec![event]);
+    assert!(matches!(&answers[0], Answer::NotNow(why) if why.contains("recoil is too much for `cart`")), "{answers:?}");
+    assert_eq!((sim.physics().room(), sim.frame().objects.len()), (room, before));
+    assert!(sim.frame().projectiles.is_empty());
+    let event = shoot(&sim, 1.0);
+    assert!(matches!(order(&mut sim, vec![event])[..], [Answer::Added(_)]));
+}

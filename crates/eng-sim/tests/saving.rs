@@ -7,15 +7,17 @@ use eng_core::*;
 use eng_input::{Command, Look, PlayerId, Recording};
 use eng_physics::*;
 use eng_sim::*;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Stands in for the rules of a game: it gives orders of every kind at random, also many that make no sense just then.
 /// What it knows is only `state`.
 struct Rules {
     state: u64,
+    /// The model that some of its things have, whether it is ready or not.
+    model: Option<String>,
 }
 
-const NAMES: [&str; 8] = ["a", "b", "c", "d", "post", "ann", "ben", "walker"];
+const NAMES: [&str; 9] = ["a", "b", "c", "d", "post", "ann", "ben", "walker", "raft"];
 
 impl Rules {
     fn below(&mut self, limit: u64) -> u64 {
@@ -35,14 +37,16 @@ impl Rules {
     fn event(&mut self, sim: &Sim) -> Event {
         let at = sim.time();
         let (name, place) = (self.name(), self.place());
-        match self.below(14) {
+        match self.below(16) {
             0..3 => {
                 let mut object = thing(sim, name, place);
                 object.body.shape = Shape::Box { half: Vec3::new(0.3, 0.5, 0.2) };
+                object.model = self.model.clone().filter(|_| self.below(3) == 0);
                 add(sim, object)
             }
             3 => {
                 let mut post = thing(sim, "post", place);
+                post.float = None;
                 post.body.kind = BodyKind::Kinematic;
                 let [bottom, top] = [-0.4, 0.4].map(|y| DVec3::new(0.0, y, 0.4));
                 post.ladders.push(LadderDesc { bottom, top, facing: DVec3::Z, width: 0.6 });
@@ -72,6 +76,11 @@ impl Rules {
                 Event::Turn { at, objects: vec!["post".into()], about, axis, degrees: 50.0, takes: 0.7 }
             }
             12 => launch(sim, "field", place, 20.0),
+            13 => Event::Drive { at, object: "raft".into(), share: self.below(4) as f64 },
+            14 => {
+                let mut point = || (self.below(40) as f64 - 20.0, self.below(40) as f64 - 20.0);
+                Event::Steer { at, object: "raft".into(), course: vec![point(), point(), point()] }
+            }
             _ => {
                 let person = (self.below(4) != 0).then(|| name.into());
                 Event::Play { at, player: self.below(4) as u32, person }
@@ -129,51 +138,78 @@ fn assert_alike(one: &Sim, other: &Sim) {
     assert_eq!(one.len(), other.len(), "in step {step}");
 }
 
+/// Kept beside this file: a small scene with a sea, and one save and one recording of it.
+fn kept(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/kept").join(name)
+}
+
+/// Gives orders for 400 steps and saves now and then. Every copy has to go on as `live` does. Counts the answers.
+fn save_at_random(mut live: Sim, path: &Path, seed: u64, model: &str) -> [usize; 8] {
+    let mut done = [0; 8];
+    let mut rules = Rules { state: seed, model: Some(model.into()) };
+    let mut copies: Vec<(Sim, Rules)> = Vec::new();
+    for step in 0..400 {
+        if step == 60 {
+            live.announce(model).unwrap();
+            copies.iter_mut().for_each(|(copy, _)| copy.announce(model).unwrap());
+        }
+        // Also with orders that wait, for the step goes on after the save.
+        let count = seats(&live);
+        rules.decide(&mut live, count);
+        copies.iter_mut().for_each(|(copy, rules)| rules.decide(copy, count));
+        if step % 97 == seed {
+            let copy = again(path, &live);
+            assert_eq!(copy.save().unwrap(), live.save().unwrap(), "in step {step}");
+            copies.push((copy, Rules { state: rules.state, model: rules.model.clone() }));
+        }
+        live.step().unwrap();
+        for answer in live.answers() {
+            done[match answer {
+                Answer::Done => 0,
+                Answer::Added(_) => 1,
+                Answer::Changed(_) => 2,
+                Answer::Full => 3,
+                Answer::Gone => 4,
+                Answer::NotNow(_) => 5,
+                Answer::NotReady(_) => 6,
+                Answer::Refused(_) => 7,
+            }] += 1;
+        }
+        for (copy, _) in &mut copies {
+            copy.step().unwrap();
+            assert_alike(&live, copy);
+        }
+    }
+    for (copy, _) in &copies {
+        assert_eq!(copy.save().unwrap(), live.save().unwrap());
+    }
+    done
+}
+
 #[test]
 fn a_run_with_orders_of_every_kind_goes_on_the_same_wherever_it_is_saved() {
-    let mut done = [0; 7];
+    let mut done = [0; 8];
     for seed in 0..6 {
-        let (start, path) = sim_at(&format!("saving-{seed}"), |_| {});
-        let mut live = start;
-        let mut rules = Rules { state: seed };
-        let mut copies: Vec<(Sim, Rules)> = Vec::new();
-        for step in 0..400 {
-            // Also with orders that wait, for the step goes on after the save.
-            let count = seats(&live);
-            rules.decide(&mut live, count);
-            copies.iter_mut().for_each(|(copy, rules)| rules.decide(copy, count));
-            if step % 97 == seed {
-                let copy = again(&path, &live);
-                assert_eq!(copy.save().unwrap(), live.save().unwrap(), "in step {step}");
-                copies.push((copy, Rules { state: rules.state }));
-            }
-            live.step().unwrap();
-            for answer in live.answers() {
-                done[match answer {
-                    Answer::Done => 0,
-                    Answer::Added(_) => 1,
-                    Answer::Changed(_) => 2,
-                    Answer::Full => 3,
-                    Answer::Gone => 4,
-                    Answer::NotNow(_) => 5,
-                    _ => 6,
-                }] += 1;
-            }
-            for (copy, _) in &mut copies {
-                copy.step().unwrap();
-                assert_alike(&live, copy);
-            }
-        }
-        for (copy, _) in &copies {
-            assert_eq!(copy.save().unwrap(), live.save().unwrap());
+        let name = format!("saving-{seed}");
+        let (land, path) = sim_at(&name, |_| {});
+        model(&name);
+        let island = kept("island.ron");
+        // The raft goes away, comes back and gets another body with its course and its share kept.
+        let beside = "../../../../scenarios/fake-hull";
+        let runs = [
+            save_at_random(land, &path, seed, &name),
+            save_at_random(Sim::load(&island).unwrap(), &island, seed, beside),
+        ];
+        for run in runs {
+            done.iter_mut().zip(run).for_each(|(sum, count)| *sum += count);
         }
     }
     println!("{done:?}");
-    assert!(done[0] > 200 && done[1] > 100 && done[2] > 5 && done[4] > 20 && done[5] > 50, "{done:?}");
+    assert!(done[0] > 400 && done[1] > 200 && done[2] >= 8 && done[4] > 40 && done[5] > 100 && done[6] > 5, "{done:?}");
 }
 
 /// A model beside the scenarios of these tests, which none of them uses.
-fn model(name: &str) -> std::path::PathBuf {
+fn model(name: &str) -> PathBuf {
     let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.model.ron"));
     std::fs::copy(scenario("../assets/cooked/public_man/public_man.model.ron"), &file).unwrap();
     file
@@ -182,7 +218,7 @@ fn model(name: &str) -> std::path::PathBuf {
 #[test]
 fn a_replay_gives_every_order_again_from_the_start_or_from_the_middle() {
     let (mut live, path) = sim_at("saving-replay", |_| {});
-    let (mut rules, mut saves) = (Rules { state: 77 }, Vec::new());
+    let (mut rules, mut saves) = (Rules { state: 77, model: Some("saving-replay".into()) }, Vec::new());
     model("saving-replay");
     live.set_players(&["walker".into()]).unwrap();
     let mut recording = Recording::new(DT, "saving", live.scenario_hash(), vec!["walker".into()]).unwrap();
@@ -220,6 +256,180 @@ fn a_replay_gives_every_order_again_from_the_start_or_from_the_middle() {
     }
     // One step more is one too many.
     assert!(live.step().is_ok() && Replay::new(&mut live, &read).is_err());
+}
+
+fn play(sim: &mut Sim, recording: &Recording) {
+    let mut replay = Replay::new(sim, recording).unwrap();
+    while !replay.is_over() {
+        replay.give(sim).unwrap();
+        sim.step().unwrap();
+    }
+}
+
+#[test]
+fn a_recording_that_begins_at_a_save_knows_what_players_hold() {
+    let (mut live, path) = sim_at("saving-held", |_| {});
+    let names = vec!["walker".to_owned()];
+    live.set_players(&names).unwrap();
+    let hash = live.scenario_hash();
+    // Told once, and then never again.
+    let walk = Command { walk: [0.0, 1.0], height: Some(1.2), ..Command::idle(20, PlayerId(0)) };
+    let mut save = String::new();
+    let mut recording = Recording::new(DT, "held", &*hash, names.clone()).unwrap();
+    for step in 0..120 {
+        if step == 20 {
+            live.command(std::slice::from_ref(&walk)).unwrap();
+        }
+        if step == 50 {
+            save = live.save().unwrap();
+            recording.end(50).unwrap();
+        }
+        if step >= 50 {
+            live.record(&mut recording).unwrap();
+        }
+        live.step().unwrap();
+    }
+    assert_eq!(recording.delta_count(), 1);
+    let read = Recording::from_ron(&recording.to_ron().unwrap()).unwrap();
+    let mut sim = Sim::resume(&path, &save).unwrap().sim;
+    play(&mut sim, &read);
+    assert_alike(&live, &sim);
+}
+
+#[test]
+fn a_recording_of_another_run_is_refused_at_once() {
+    let (mut sim, _) = sim_at("saving-mixed", |_| {});
+    let hash = sim.scenario_hash();
+    sim.set_players(&["walker".into()]).unwrap();
+    let refused = |sim: &Sim, hash: &str, players: &[&str]| {
+        let mut recording = match players {
+            [] => Recording::without_players(DT, "mixed", hash).unwrap(),
+            _ => Recording::new(DT, "mixed", hash, players.iter().map(|&name| name.into()).collect()).unwrap(),
+        };
+        recording.end(sim.tick()).unwrap();
+        sim.record(&mut recording).err().map(|error| error.to_string()).unwrap_or_default()
+    };
+    assert_eq!(refused(&sim, &hash, &["walker"]), "");
+    assert!(refused(&sim, "another", &["walker"]).contains("scenario"));
+    assert!(refused(&sim, &hash, &["ben"]).contains("other players"));
+    assert!(refused(&sim, &hash, &[]).contains("other players"));
+    steps(&mut sim, 5);
+    assert_eq!(refused(&sim, &hash, &[]), "");
+    assert!(refused(&sim, "another", &[]).contains("scenario"));
+    assert!(refused(&sim, &hash, &["walker", "ben"]).contains("more players"));
+}
+
+/// Or an order would be done in the replay that was turned away in the recorded run.
+#[test]
+fn a_replay_announces_models_itself() {
+    let (mut sim, path) = sim_at("saving-early", |_| {});
+    model("saving-early");
+    let mut recording = Recording::without_players(DT, "early", sim.scenario_hash()).unwrap();
+    let mut object = thing(&sim, "a", DVec3::Y * 5.0);
+    object.model = Some("saving-early".into());
+    for step in 0..3 {
+        if step == 1 {
+            sim.announce("saving-early").unwrap();
+        }
+        sim.order(add(&sim, object.clone())).unwrap();
+        sim.record(&mut recording).unwrap();
+        sim.step().unwrap();
+        assert_eq!(matches!(sim.answers(), [Answer::NotReady(_)]), step == 0);
+    }
+    let mut new = Sim::load(&path).unwrap();
+    new.announce("saving-early").unwrap();
+    let error = Replay::new(&mut new, &recording).err().unwrap().to_string();
+    assert!(error.contains("`saving-early` is announced already"), "{error}");
+    let mut new = Sim::load(&path).unwrap();
+    play(&mut new, &recording);
+    assert_alike(&sim, &new);
+}
+
+/// Where everything is at the end.
+fn places(sim: &Sim) -> Vec<(String, DVec3)> {
+    let frame = sim.frame();
+    let objects = frame.objects.iter().map(|object| (object.name.clone(), object.value.position));
+    objects.chain(frame.characters.iter().map(|person| (person.name.clone(), person.value.position))).collect()
+}
+
+/// A save and a recording made by an earlier version still load, and end as they did. If this fails, players would lose
+/// theirs too. When that is meant, raise `VERSION` in `save.rs` if the save has changed, and write all three files anew:
+/// `KEEP_ANEW=1 cargo test -p eng-sim --test saving still_load`
+#[test]
+fn a_save_and_a_recording_from_an_earlier_version_still_load() {
+    let path = kept("island.ron");
+    let files = ["island.save", "island.recording.ron", "island.end.ron"].map(kept);
+    if std::env::var_os("KEEP_ANEW").is_some() {
+        let mut sim = Sim::load(&path).unwrap();
+        let names = vec!["walker".to_owned()];
+        sim.set_players(&names).unwrap();
+        let mut recording = Recording::new(DT, "island", sim.scenario_hash(), names).unwrap();
+        for step in 0..150 {
+            let at = sim.time();
+            let events = match step {
+                5 => {
+                    let mut post = thing(&sim, "post", DVec3::new(-3.0, 2.0, -3.0));
+                    (post.body.kind, post.float) = (BodyKind::Kinematic, None);
+                    vec![
+                        add(&sim, thing(&sim, "a", DVec3::new(0.0, 1.5, -3.0))),
+                        add(&sim, post),
+                        add_person(&sim, person(&sim, "ann", DVec3::new(-3.0, 1.05, 3.0))),
+                    ]
+                }
+                20 => vec![
+                    Event::Away { at, object: "crate".into(), holder: Some("walker".into()), place: None },
+                    Event::Play { at, player: 1, person: Some("ann".into()) },
+                    Event::Drive { at, object: "raft".into(), share: 2.0 },
+                ],
+                60 => {
+                    let mut piece = thing(&sim, "piece", DVec3::new(0.0, 0.5, 1.5));
+                    piece.body.shape = Shape::Box { half: Vec3::splat(0.2) };
+                    let pieces = vec![Piece { object: piece, ladders: Vec::new() }];
+                    let shape = Shape::Box { half: Vec3::new(1.0, 0.25, 1.6) };
+                    let lost_ladders = Vec::new();
+                    let to = NewBody { shape, mass: 1900.0, center_of_mass: None, float: None, lost_ladders, pieces };
+                    let (about, axis) = (DVec3::new(-3.0, 2.0, -3.0), DVec3::Y);
+                    vec![
+                        Event::Change { at, object: "raft".into(), to: to.into() },
+                        Event::Steer { at, object: "raft".into(), course: vec![(20.0, 0.0), (20.0, 20.0)] },
+                        Event::Turn { at, objects: vec!["post".into()], about, axis, degrees: 90.0, takes: 1.0 },
+                        launch(&sim, "raft", DVec3::new(0.0, 1.0, -3.0), 10.0),
+                    ]
+                }
+                100 => vec![Event::Back { at, object: "crate".into(), place: None, motion: None }, vanish(&sim, "a")],
+                _ => Vec::new(),
+            };
+            events.into_iter().for_each(|event| sim.order(event).unwrap());
+            let walk = |player, ahead| Command { walk: [0.0, ahead], ..Command::idle(step, PlayerId(player)) };
+            match step {
+                10 => sim.command(&[walk(0, 0.3)]).unwrap(),
+                30 => sim.command(&[walk(1, -0.3)]).unwrap(),
+                _ => {}
+            }
+            if step == 80 {
+                std::fs::write(&files[0], sim.save().unwrap()).unwrap();
+            }
+            sim.record(&mut recording).unwrap();
+            sim.step().unwrap();
+            assert!(!sim.answers().iter().any(|a| !matches!(a, Answer::Done | Answer::Added(_) | Answer::Changed(_))));
+        }
+        std::fs::write(&files[1], recording.to_ron().unwrap()).unwrap();
+        let style = ron::ser::PrettyConfig::new().depth_limit(1).new_line("\n");
+        std::fs::write(&files[2], ron::ser::to_string_pretty(&places(&sim), style).unwrap() + "\n").unwrap();
+    }
+    let [save, recording, end] = files.map(|file| std::fs::read_to_string(file).unwrap());
+    let recording = Recording::from_ron(&recording).unwrap();
+    let end: Vec<(String, DVec3)> = ron::from_str(&end).unwrap();
+    // Only the kind of processor and system that made them ends bit for bit the same.
+    let Resumed { sim, exact } = Sim::resume(&path, &save).unwrap();
+    for mut sim in [sim, Sim::load(&path).unwrap()] {
+        play(&mut sim, &recording);
+        for ((name, place), (wanted, at)) in places(&sim).iter().zip(&end) {
+            assert_eq!(name, wanted);
+            assert!(if exact { place == at } else { place.distance(*at) < 0.05 }, "`{name}` is at {place}, not {at}");
+        }
+        assert_eq!(places(&sim).len(), end.len());
+    }
 }
 
 #[test]

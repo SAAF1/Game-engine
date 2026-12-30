@@ -12,6 +12,7 @@ use crate::*;
 use coming::{Traffic, refusal};
 pub use save::Resumed;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 
 /// The signature of [`eng_ocean::buoyancy`], so that tests can use a simpler one.
 pub type Buoyancy = fn(&dyn WaterSurface, &HullFloat, f64, &Pose, DVec3, &Motion, f64, &mut Vec<ForceAt>);
@@ -90,6 +91,8 @@ pub struct Runner<P> {
     people: u64,
     traffic: Traffic,
     frame: Frame,
+    /// Worked out once, as neither the scenario nor its models ever change. See [`Self::scenario_hash`].
+    pub(crate) hash: OnceLock<String>,
 }
 
 /// What became of an order.
@@ -172,6 +175,13 @@ struct Driven {
     /// The point that is next.
     next: usize,
     share: f64,
+}
+
+impl Driven {
+    /// Whether its next point is on its course.
+    fn is_whole(&self) -> bool {
+        self.push.helm.as_ref().is_none_or(|helm| self.next < helm.course.len())
+    }
 }
 
 struct Floating {
@@ -295,6 +305,7 @@ impl<P: PhysicsApi> Runner<P> {
             people: 0,
             traffic: Traffic::default(),
             frame: Frame::default(),
+            hash: OnceLock::new(),
         })
     }
 
@@ -468,7 +479,15 @@ impl<P: PhysicsApi> Runner<P> {
                 };
                 if state.mass.is_some() {
                     let recoil = ForceAt { force: -shot * *mass, point: start };
-                    self.physics.add_impulse(launcher, recoil)?;
+                    // Physics takes no push that would throw something light about too fast. It has done nothing then.
+                    match self.physics.add_impulse(launcher, recoil) {
+                        Ok(()) => {}
+                        Err(PhysicsError::Invalid(why)) => {
+                            self.physics.remove_body(body)?;
+                            return Ok(Answer::NotNow(format!("the recoil is too much for `{from}`: {why}")));
+                        }
+                        Err(error) => return Err(error.into()),
+                    }
                 }
                 let (name, sequence) = self.list_ball(body, ball.pose)?;
                 let flight = Flight {

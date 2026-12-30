@@ -67,6 +67,7 @@ impl Sim {
             path: _,
             scenario: _,
             sea: _,
+            hash: _,
             models,
             ocean: _,
             buoyancy: _,
@@ -176,6 +177,7 @@ impl Sim {
             && saved.flights.is_whole(known)
             && saved.meetings.is_whole(known)
             && saved.driven.is_whole(known)
+            && saved.driven.all(Driven::is_whole)
             && saved.traffic.1.iter().all(|sequence| known(*sequence));
         if !whole {
             return Err(bad("its lists don't fit together"));

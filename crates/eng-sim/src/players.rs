@@ -116,8 +116,8 @@ impl<P: PhysicsApi> Runner<P> {
     /// Changes with anything in the scenario that changes how it plays, but not with cameras or light.
     pub fn scenario_hash(&self) -> String {
         let Scenario { seed, objects, characters, events, .. } = &self.scenario;
-        let models = self.models.all(&self.scenario);
-        load::hash(&(seed, objects, characters, events, &self.sea, models))
+        let models = || self.models.all(&self.scenario);
+        self.hash.get_or_init(|| load::hash(&(seed, objects, characters, events, &self.sea, models()))).clone()
     }
 
     /// Turns the commands for this step into what people do.
@@ -179,12 +179,25 @@ fn input(error: impl std::fmt::Display) -> SimError {
 impl<P: PhysicsApi> Runner<P> {
     /// Adds the coming step to a recording: every command, order and model that this was given for it. Call it just before
     /// each [`SimApi::step`], from the first one on. That also works after [`Runner::resume`], with a recording that ends
-    /// where the save was made.
+    /// where the save was made. A new one can begin there too, after [`Recording::end`] with the steps taken so far.
+    /// It then only fits that save.
     pub fn record(&self, recording: &mut Recording) -> Result<(), SimError> {
         let tick = self.tick;
         if recording.steps() != tick {
             let steps = recording.steps();
             return Err(SimError::Input(format!("a recording of {steps} steps can't go on with step {tick}")));
+        }
+        let refuse = |why: &str| Err(SimError::Input(format!("this recording belongs to another run: {why}")));
+        if !recording.matches_scenario_hash(&self.scenario_hash()) {
+            return refuse("its scenario isn't this one");
+        }
+        // Later on, whom each one moves has changed or is in the save.
+        let names = self.players.iter().map(|player| player.who.map(|who| &self.register.at(who).text));
+        if tick == 0 && !names.eq(recording.header().players.iter().map(Some)) {
+            return refuse("it has other players");
+        }
+        if recording.seats() > self.players.len() {
+            return refuse("it has more players");
         }
         recording.seat(self.players.len() as u32);
         let mut keep = |asked: &Asked| recording.order(tick, ron::to_string(asked).map_err(input)?).map_err(input);
@@ -193,8 +206,11 @@ impl<P: PhysicsApi> Runner<P> {
             keep(&Asked::Model { name: name.clone(), hash })?;
         }
         self.orders.iter().try_for_each(|order| keep(&Asked::Order(order.clone())))?;
-        let given = self.players.iter().map(|player| &player.command).filter(|command| command.step == tick);
-        given.into_iter().try_for_each(|command| recording.record(command)).map_err(input)?;
+        // Also what they still hold, for a recording that begins in the middle knows nothing of it. Only changes are kept.
+        for Player { command, .. } in &self.players {
+            let held = (command.step != tick).then(|| command.carried_to(tick));
+            recording.record(held.as_ref().unwrap_or(command)).map_err(input)?;
+        }
         recording.end(tick + 1).map_err(input)
     }
 }
@@ -223,6 +239,10 @@ impl<'a> Replay<'a> {
             return refuse("it ends before this step");
         }
         if sim.tick == 0 {
+            // It may have come later in the recorded run, and whatever needed it before then was turned away.
+            if let Some(name) = sim.models.announced.keys().next() {
+                return refuse(&format!("the model `{name}` is announced already, which the recording does itself"));
+            }
             sim.set_players(&recording.header().players)?;
         }
         Ok(Self { recording, commands: recording.player(sim.tick) })
