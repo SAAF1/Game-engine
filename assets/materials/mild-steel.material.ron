@@ -1,9 +1,9 @@
 // Strength: where it yields.
 (
-    density: 7850,
-    strength: (along: 250, across: 250),
-    toughness: (along: 200000, across: 200000),
-    stiffness: 210,
+    density: 7850, // kg/m3
+    strength: (crushing: 250, bending: 250), // MPa
+    toughness: (along: 200000, across: 200000), // J/m2
+    stiffness: 210, // GPa
     fails: Dents,
     inside: (color: (0.56, 0.57, 0.58), roughness: 0.35),
 )

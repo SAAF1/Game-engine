@@ -1,9 +1,9 @@
-// Strength across the grain from the depth of balls: 1.3 times oak. Toughness estimated: elm hardly splits.
+// Elm. Crushing from the depth of balls: they go 1.3 times as deep as into oak. Toughness estimated: elm hardly splits.
 (
-    density: 560,
-    strength: (along: 38, across: 14),
-    toughness: (along: 500, across: 9000),
-    stiffness: 9,
+    density: 560, // kg/m3
+    strength: (crushing: 14, bending: 75), // MPa
+    toughness: (along: 500, across: 9000), // J/m2
+    stiffness: 9, // GPa
     fails: Splits,
     inside: (color: (0.62, 0.45, 0.30), roughness: 0.8),
 )

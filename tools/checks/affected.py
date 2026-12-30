@@ -186,8 +186,8 @@ def look_at(path, repo, to):
         to.add(["xtask"], path)
         to.cooker = to.same_all = True
     elif path.startswith("assets/materials/"):
-        # No scene names one yet, and only its tests read them.
-        to.add(["eng-sim"], path)
+        # Values that the simulation reckons with, as if they stood in its code.
+        code("eng-sim", path, repo, to)
     elif path.startswith(("assets/looks/", "assets/skies/")):
         to.add(["eng-bevy", "xtask"], path)
         water(repo.named_by(path), repo, to, path)

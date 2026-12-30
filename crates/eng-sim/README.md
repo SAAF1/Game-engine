@@ -41,9 +41,10 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 
 **Blows:** [`blows`](./src/blows.rs) says what one blow does to one piece: how deep, stuck, bounced or through, how fast it goes on, how far it split. Nothing in a scene uses it yet.
 - `Struck::strike` for one piece, `strike_all` for one behind another. A blow is a mass, a velocity, a width, how blunt it is and which way its edge lies.
-- A material is a [text file](../../assets/materials). A new one needs no code. What a thing is filled with, such as sand in a sack, is a material of its own.
+- A material is a [text file](../../assets/materials). A new one needs no code. What a thing is filled with, such as sand in a sack, is a material of its own. Bending strength and stiffness are there for what is bent; no blow reads them.
 - Four kinds of failing have a few numbers of their own, held against [answers written before the code](../../docs/research/breaking/expected-blows.md). Never add a number for one material.
-- It takes about 5 µs for a piece.
+- It takes 2 to 8 µs for a piece.
+- What it can't do yet stands in [steps c and d](../../docs/specs/BREAKING.md#the-order-and-when-each-is-done).
 
 **Players:** `Runner::set_players` gives people to players by name, and `Runner::command` takes what they want in the coming step ([`eng-input`](../eng-input/README.md)), live or from a file. `replay` plays a whole recording and compares the fingerprint; so does `cargo xtask sim <scenario> --replay <recording>`. A yaw of 0 is ahead on what a player stands on. It turns along with that, and stepping onto something else doesn't make the view jump: `Runner::ahead` gives it for the camera. A person's `speed` is how fast a player makes them walk, and an object's `ladders` are where people can climb it.
 

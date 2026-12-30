@@ -13,9 +13,8 @@ use std::f64::consts::PI;
 pub struct Material {
     /// kg/m3.
     pub density: f64,
-    /// What it bears before it gives way for good, MPa. A blow has to push it aside, so it meets the one across. The other
-    /// is for bending.
-    pub strength: Grain,
+    /// What it bears before it gives way for good.
+    pub strength: Strength,
     /// What it takes to tear it apart, J per m2 of new crack. Along the grain it only splits, across it fibres tear.
     pub toughness: Grain,
     /// How hard it is to bend or stretch along the grain, GPa: Young's modulus. No blow asks for it; what is bent by a load
@@ -23,6 +22,17 @@ pub struct Material {
     pub stiffness: f64,
     pub fails: Fails,
     pub inside: Inside,
+}
+
+/// Two numbers, as they can be far apart: stone bears ten times as much when it is crushed as when it is bent.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Strength {
+    /// Pushed aside by a blow, deep inside and across the grain, MPa.
+    pub crushing: f64,
+    /// Bent, with the grain running from end to end, MPa. What is too limp to bend is pulled, and a heap holds nothing.
+    /// No blow asks for it; what is bent by a load snaps at it.
+    pub bending: f64,
 }
 
 /// What has no grain has the same twice.
@@ -64,15 +74,18 @@ impl Material {
 
     fn check(&self) -> Result<(), String> {
         let Self { density, strength, toughness, stiffness, inside, .. } = self;
-        let more = |what: &str, number: f64, least: f64| match number.is_finite() && number >= least {
-            true => Ok(()),
-            false => Err(format!("{what} is {number}, it has to be {least} or more")),
-        };
-        more("density", *density, 0.01)?;
-        more("stiffness", *stiffness, 1e-6)?;
-        for (what, both, least) in [("strength", strength, 1e-3), ("toughness", toughness, 0.0)] {
-            more(&format!("{what} along the grain"), both.along, least)?;
-            more(&format!("{what} across the grain"), both.across, least)?;
+        // The most is far above anything real. It is there for a number in the wrong unit, such as Pa for MPa.
+        for (what, number, least, most) in [
+            ("density", *density, 0.01, 3e4),
+            ("strength in crushing", strength.crushing, 1e-3, 1e5),
+            ("strength in bending", strength.bending, 0.0, 1e5),
+            ("toughness along the grain", toughness.along, 0.0, 1e7),
+            ("toughness across the grain", toughness.across, 0.0, 1e7),
+            ("stiffness", *stiffness, 1e-6, 2e3),
+        ] {
+            if !(least..=most).contains(&number) {
+                return Err(format!("{what} is {number}, it has to be from {least} to {most}"));
+            }
         }
         let [red, green, blue] = inside.color;
         match [red, green, blue, inside.roughness].iter().all(|part| (0.0..=1.0).contains(part)) {
@@ -89,11 +102,13 @@ pub struct Blow {
     pub velocity: DVec3,
     /// All that pushes behind it, kg.
     pub mass: f64,
-    /// How long its edge is, m. For something round, how thick it is.
+    /// How long its edge is, m. For something round, how thick it is. Never more than the piece has there: what sticks out
+    /// beside it meets nothing.
     pub wide: f64,
     /// How round its edge is: the radius, m. Half of `wide` is a ball, next to nothing is a blade.
     pub blunt: f64,
-    /// Which way its edge lies. Nobody asks for that of a ball.
+    /// Which way its edge lies. Only a ball may leave it at zero. One that lies along the flight doesn't cut with its
+    /// edge, so it never splits.
     pub edge: DVec3,
 }
 
@@ -122,7 +137,8 @@ pub enum End {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Outcome {
     pub end: End,
-    /// How deep the tip got below the face, square to it, m.
+    /// How deep the tip got below the face, square to it, m. All of the thickness only if it got through. Otherwise
+    /// something is left for the next blow.
     pub depth: f64,
     /// How wide the hole or the notch is in front, and behind if it got through, m.
     pub front: f64,
@@ -174,6 +190,8 @@ const OPENED: f64 = 0.3;
 const INTO_SPLIT: f64 = 0.2;
 /// What grazes loses so much of its speed along the face for its speed into it.
 const RUBS: f64 = 0.3;
+/// The last part of the thickness, which is gone only when the widest part of the striker is through.
+const LAST: f64 = 0.1;
 
 impl Blow {
     pub fn energy(&self) -> f64 {
@@ -202,6 +220,9 @@ impl Blow {
         if mass < 0.0 || wide < 1e-4 || !(0.0..=wide / 2.0 * (1.0 + 1e-9)).contains(&blunt) {
             return Err("a blow has a mass, is at least 0.1 mm wide, and at most half as blunt as it is wide".into());
         }
+        if edge.length_squared() < 1e-12 && 2.0 * blunt < wide * (1.0 - 1e-9) {
+            return Err("only a ball strikes without saying which way its edge lies".into());
+        }
         Ok(())
     }
 }
@@ -222,32 +243,47 @@ impl Struck<'_> {
     fn dig(&self, blow: &Blow, way: &Way, along: f64, energy: f64, longer: f64) -> (f64, Option<f64>) {
         let Material { density, strength, toughness, fails, .. } = self.material;
         let opened = if *fails == Fails::Splits { 1.0 - (1.0 - OPENED) * along } else { 1.0 };
-        let push = strength.across * 1e6 * way.push * opened;
+        let push = strength.crushing * 1e6 * way.push * opened;
         let tear = (toughness.across + (toughness.along - toughness.across) * along) * blow.wide;
         let far = self.thick * longer;
         // Something round is through when its widest part is.
         let end = far + blow.blunt;
         let (mut tip, mut energy) = (0.0, energy);
+        // What it meets with its tip there, N.
+        let force = |tip: f64| {
+            let thick = blow.thick(tip);
+            let area = blow.area(tip) - blow.area(tip - far);
+            // How much lies behind its front, on average.
+            let behind = far - ((tip - blow.blunt).max(0.0) + tip.min(far)) / 2.0;
+            let back = (behind.max(0.0) / (way.burst * thick)).min(1.0).sqrt();
+            let flaws = way.flaws.map_or(1.0, |at| (1.0 + thick / at).sqrt());
+            let tears = if tip < far { tear } else { 0.0 };
+            (area, area * push * back / flaws + tears)
+        };
+        let coarse = blow.blunt.max(blow.wide * 1e-3);
         while tip < end {
-            let mut step = tip.max(blow.blunt).max(blow.wide * 1e-3) / 16.0;
+            // Near its tip a ball gets wider quickly, so the first steps are small and grow.
+            let mut step = (tip.max(coarse) / 16.0).min(tip / 3.0 + coarse * 1e-5);
             if tip < far {
                 let burst = way.burst * blow.thick(tip + step);
                 step = step.min((far - tip - burst).max(burst / 16.0).max(far / 64.0));
             }
             step = step.min(end - tip);
-            let middle = tip + step / 2.0;
-            let thick = blow.thick(middle);
-            let area = blow.area(middle) - blow.area(middle - far);
-            // How much lies behind its front, on average.
-            let behind = far - ((middle - blow.blunt).max(0.0) + middle.min(far)) / 2.0;
-            let back = (behind.max(0.0) / (way.burst * thick)).min(1.0).sqrt();
-            let flaws = way.flaws.map_or(1.0, |at| (1.0 + thick / at).sqrt());
-            let tears = if middle < far { tear } else { 0.0 };
-            let loss = (area * push * back / flaws + tears) * step;
+            let (area, middle) = force(tip + step / 2.0);
+            let loss = middle * step;
             let thrown = area * way.throw * density * step / blow.mass;
             let left = (energy * (1.0 - thrown) - loss) / (1.0 + thrown);
             if left <= 0.0 {
-                return ((tip + step * energy / (energy - left)).min(far) / longer, None);
+                // It stops within this step. The force in it goes in a straight line from its start through its middle, and
+                // what it throws aside falls away with its energy.
+                let first = if middle > 0.0 { (force(tip).1 / middle).min(2.0) } else { 1.0 };
+                let begins = loss * first + energy * thrown;
+                let bends = 4.0 * loss * (1.0 - first) * energy;
+                let part = 2.0 * energy / (begins + (begins * begins + bends).max(0.0).sqrt());
+                let tip = tip + step * part.min(1.0);
+                let most = (1.0 - LAST) * far;
+                let last = (LAST * far * (tip - most) / (end - most)).min(0.99 * LAST * far);
+                return ((if tip < most { tip } else { most + last }) / longer, None);
             }
             energy = left;
             tip += step;
@@ -276,9 +312,10 @@ impl Struck<'_> {
             return Ok(outcome(End::Bounced, 0.0, blow.velocity, 0.0));
         }
         let way = self.material.fails.way();
-        // Does the cut lie along the fibres, or through them?
-        let through = blow.edge.cross(blow.velocity).try_normalize().map_or(0.0, |cut| cut.dot(self.grain.normalize()));
-        let along = (1.0 - through * through).max(0.0) * (1.0 - 2.0 * blow.blunt / blow.wide).max(0.0);
+        // Does the cut lie along the fibres, or through them? The less it moves square to its edge, the less it cuts at all.
+        let cut = blow.edge.normalize_or_zero().cross(blow.velocity / speed);
+        let through = cut.dot(self.grain.normalize());
+        let along = (cut.length_squared() - through * through).max(0.0) * (1.0 - 2.0 * blow.blunt / blow.wide).max(0.0);
         let split = |taken: f64| match self.material.fails {
             Fails::Splits if along > 0.0 => {
                 let per_metre = self.material.toughness.along.max(1.0) * blow.wide;

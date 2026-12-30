@@ -289,27 +289,125 @@ fn faster_never_goes_less_deep_and_thicker_never_lets_more_through() {
     }
 }
 
+/// The same sum with steps 200 times as fine, by the reviewer, in mm.
 #[test]
-fn what_is_heavier_or_sharper_goes_deeper_and_what_is_wider_does_not() {
-    for name in ALL {
-        let mut material = material(name);
-        let deep = |material: &Material, blow: Blow| piece(material, 5.0).strike(&blow).unwrap().depth;
-        let least = deep(&material, shot(200.0));
-        assert!(deep(&material, ball(8.0, 0.112, 200.0)) >= least, "{name}");
-        assert!(deep(&material, ball(5.0, 0.2, 200.0)) <= least, "{name}");
-        let mut before = f64::INFINITY;
-        // Rounder than about a fifth of its width, an edge turns into a ball. That touches at a point and not along a line, so it
-        // goes a little deeper again.
-        for blunt in [0.0, 0.0005, 0.005, 0.01, 0.015] {
-            let now = deep(&material, Blow { blunt, ..axe(DVec3::Y, 0.0) });
-            assert!(now <= before, "{name}, {blunt} m blunt");
-            before = now;
-        }
-        material.density *= 1.5;
-        let denser = deep(&material, shot(200.0));
-        material.strength.across *= 1.5;
-        assert!(denser <= least && deep(&material, shot(200.0)) <= denser, "{name}");
+fn a_slow_ball_leaves_a_shallow_dent_of_the_right_depth() {
+    for (name, speed, fine) in [
+        ("oak", 1.0, 0.68),
+        ("oak", 3.0, 2.39),
+        ("oak", 10.0, 8.57),
+        ("mild-steel", 3.0, 0.25),
+        ("mild-steel", 10.0, 0.92),
+        ("mild-steel", 30.0, 2.86),
+        ("stone", 1.0, 0.44),
+        ("stone", 3.0, 1.38),
+    ] {
+        let deep = told(name, 1.0, shot(speed)).1 * 10.0;
+        assert!((deep / fine - 1.0).abs() < 0.03, "{name} at {speed} m/s: {deep} mm, not {fine}");
     }
+}
+
+const SPEEDS: [f64; 8] = [0.3, 1.0, 3.0, 11.2, 30.0, 100.0, 200.0, 320.0];
+
+fn deep(material: &Material, blow: Blow) -> f64 {
+    piece(material, 5.0).strike(&blow).unwrap().depth
+}
+
+#[test]
+fn what_is_heavier_goes_deeper_and_what_is_wider_does_not() {
+    for name in ALL {
+        for speed in SPEEDS {
+            for (mass, wide) in [(5.0, 0.112), (0.8, 0.05), (0.01, 0.3), (0.01, 0.01)] {
+                let mut material = material(name);
+                let what = format!("{name}, {mass} kg of {wide} m at {speed} m/s");
+                let least = deep(&material, ball(mass, wide, speed));
+                assert!(deep(&material, ball(mass * 1.2, wide, speed)) >= least, "{what}");
+                assert!(deep(&material, ball(mass, wide * 1.2, speed)) <= least, "{what}");
+                material.density *= 1.5;
+                let denser = deep(&material, ball(mass, wide, speed));
+                material.strength.crushing *= 1.5;
+                assert!(denser <= least && deep(&material, ball(mass, wide, speed)) <= denser, "{what}");
+            }
+        }
+    }
+}
+
+/// Of a fixed total width, a rounder edge has less that is straight. So it has two effects: it is blunter, and there is
+/// less of it. In a shallow dent the second wins from a sixth of the width on, and it goes deeper again up to a ball.
+#[test]
+fn what_is_sharper_goes_deeper_at_the_same_length_of_edge() {
+    let rounder = |name: &str, blows: &mut dyn Iterator<Item = Blow>| {
+        let material = material(name);
+        blows.fold(f64::INFINITY, |before, blow| {
+            let now = deep(&material, blow);
+            assert!(now <= before, "{name}: {now} after {before} with {blow:?}");
+            now
+        });
+    };
+    let edge =
+        |speed: f64, wide: f64, blunt: f64| Blow { velocity: DVec3::NEG_X * speed, wide, blunt, ..axe(DVec3::Y, 0.0) };
+    for name in ALL {
+        for speed in SPEEDS {
+            // The same straight length.
+            let all = [0.0, 0.0002, 0.0005, 0.002, 0.005, 0.01, 0.015, 0.02, 0.04, 0.08];
+            rounder(name, &mut all.iter().map(|blunt| edge(speed, 0.05 + 2.0 * blunt, *blunt)));
+            // The same total width. Behind its tip an edge gets thicker, and from 32 cm on this one is a square block of 8 cm.
+            // Buried deeper than that, only its corners count, and round ones take a little off the block.
+            let material = material(name);
+            if deep(&material, edge(speed, 0.08, 0.0)) > 0.3 {
+                continue;
+            }
+            rounder(name, &mut (0..=16).map(|part| edge(speed, 0.08, 0.08 / 6.0 * f64::from(part) / 16.0)));
+            assert!(deep(&material, edge(speed, 0.08, 0.04)) < deep(&material, edge(speed, 0.08, 0.0)), "{name}");
+        }
+    }
+    // The same total width, and fast enough to bury it.
+    for speed in [100.0, 300.0] {
+        rounder("oak", &mut (0..=32).map(|part| edge(speed, 0.08, 0.04 * f64::from(part) / 32.0)));
+    }
+}
+
+/// The next blow starts at the bottom of the last one, so there has to be something left until one gets through.
+#[test]
+fn it_takes_blow_after_blow_until_one_gets_through() {
+    for (name, thick, speed) in
+        [("mild-steel", 0.01, 120.0), ("mild-steel", 0.01, 80.0), ("oak", 0.01, 7.0), ("stone", 0.1, 60.0)]
+    {
+        let material = material(name);
+        let mut left = thick;
+        let mut blows = 0;
+        loop {
+            let outcome = piece(&material, left).strike(&shot(speed)).unwrap();
+            blows += 1;
+            println!("{name}, blow {blows} on {left} m: {outcome:?}");
+            if outcome.end == End::Through {
+                break;
+            }
+            assert!(outcome.depth < left);
+            left -= outcome.depth;
+        }
+        assert!((2..=12).contains(&blows), "{blows}");
+    }
+    // Just before it gets through, too.
+    let steel = material("mild-steel");
+    for speed in 1..400 {
+        let outcome = piece(&steel, 0.01).strike(&shot(f64::from(speed))).unwrap();
+        assert!((outcome.end == End::Through) == (outcome.depth == 0.01), "{outcome:?}");
+    }
+}
+
+#[test]
+fn a_blade_that_flies_along_its_own_edge_does_not_split() {
+    let oak = material("oak");
+    let strike = |edge: DVec3| piece(&oak, 0.6).strike(&axe(edge, 0.0)).unwrap();
+    let (across, along) = (strike(DVec3::Y), strike(DVec3::X));
+    assert_eq!((across.depth, across.split), (along.depth, along.split));
+    // It turns into that without a jump.
+    let nearly = strike(DVec3::new(1.0, 0.0, 1e-6));
+    assert!((nearly.depth - along.depth).abs() < 1e-9 && nearly.split < 1e-9, "{nearly:?} {along:?}");
+    assert!(piece(&oak, 0.6).strike(&axe(DVec3::ZERO, 0.0)).is_err());
+    let round = Blow { edge: DVec3::ZERO, ..shot(100.0) };
+    assert_eq!(piece(&oak, 0.6).strike(&round).unwrap(), piece(&oak, 0.6).strike(&shot(100.0)).unwrap());
 }
 
 #[test]
@@ -424,7 +522,13 @@ fn a_material_file_with_a_mistake_says_which() {
     assert_eq!(Material::read(&text), Ok(material("oak")));
     for (right, wrong, says) in [
         ("density:720.0", "density:-720.0", "density"),
-        ("along:60.0", "along:0.0", "strength along"),
+        ("density:720.0", "density:7200000.0", "density"),
+        ("crushing:18.0", "crushing:0.0", "crushing"),
+        // Pa instead of MPa.
+        ("crushing:18.0", "crushing:18000000.0", "crushing"),
+        ("bending:100.0", "bending:100000000.0", "bending"),
+        ("across:12000.0", "across:12000000000.0", "toughness across"),
+        ("stiffness:11.3", "stiffness:11300000000.0", "stiffness"),
         ("across:12000.0", "across:inf", "toughness across"),
         ("stiffness:11.3", "stiffness:0.0", "stiffness"),
         ("fails:Splits", "fails:Melts", "Melts"),
@@ -445,7 +549,10 @@ fn a_made_up_wood_lies_between_two_real_ones() {
     let grain = |a: Grain, b: Grain| Grain { along: half(a.along, b.along), across: half(a.across, b.across) };
     let between = Material {
         density: half(oak.density, pine.density),
-        strength: grain(oak.strength, pine.strength),
+        strength: Strength {
+            crushing: half(oak.strength.crushing, pine.strength.crushing),
+            bending: half(oak.strength.bending, pine.strength.bending),
+        },
         toughness: grain(oak.toughness, pine.toughness),
         ..oak.clone()
     };
