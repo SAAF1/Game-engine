@@ -1,6 +1,6 @@
 # Build plan: a place for a game's own rules
 
-- **Status:** Proposed, waits for `@saaf1`'s yes. Nothing built. Brick 6 of the [engine plan](./ENGINE-PLAN.md#the-bricks-in-order).
+- **Status:** On hold by `@saaf1`, 2026-12-30: other things come first. Nothing built. Brick 6 of the [engine plan](./ENGINE-PLAN.md#the-bricks-in-order).
 - **Built for:** agents working alone. A machine judges.
 
 ## The idea

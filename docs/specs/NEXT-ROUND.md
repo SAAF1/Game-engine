@@ -18,7 +18,7 @@ Three builders side by side: [how we build](./HOW-WE-BUILD.md). When one is stuc
 | 5 | Breaking g and h, on the open boat: holes, and the sea comes in | Models, step 8: the whole ship in four pull requests, beside the old one | People A2 and A5 |
 | 6 | Reading only: may people walk on several cores (battle speed, step 5)? | From a finished model: boat, house, our ship | Spare plans, once approved |
 
-All of it is *approved*, except the spare plans: a small place for a game's rules, sound and controls in the window, and fire. [Drafts by Gemini](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/3-draft-plans.md) are being checked and turned into plans.
+All of it is *approved*, except the spare plans. Which ones those are is being chosen with `@saaf1`. [A place for a game's rules](./GAME-RULES.md) and [sound and controls](./SOUND-AND-CONTROLS.md) are written, but on hold.
 
 **Why this order** ([review by Gemini](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/1-problems.md), checked against the code):
 - **Only one builder at a time has the pen** for `sim.rs`, `lib.rs` and `save.rs` in `eng-sim`, `eng-physics` and `vendor/oxijolt`. Builder 1 has it unless the lead passes it on. Otherwise two rewrite the same lines, and each round of checks takes most of an hour.

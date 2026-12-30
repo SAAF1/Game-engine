@@ -23,8 +23,8 @@ One short spec per milestone, written before its code: scope, gates and open que
 | [`WIND-AND-CLOTH.md`](./WIND-AND-CLOTH.md): wind that pushes, sails that drive, ropes that can be cut | Part A approved |
 | [`BATTLE-SPEED.md`](./BATTLE-SPEED.md): where the time goes in a battle of four ships, and how it gets less | Steps 1 to 4 approved |
 | [`PEOPLE.md`](./PEOPLE.md): people who stumble, fall, get up, hold, carry and swim | Part A approved |
-| [`GAME-RULES.md`](./GAME-RULES.md): a place where a game says what things mean, saved with the world | Proposed |
-| [`SOUND-AND-CONTROLS.md`](./SOUND-AND-CONTROLS.md): walk through a scenario, and hear it | Proposed |
+| [`GAME-RULES.md`](./GAME-RULES.md): a place where a game says what things mean, saved with the world | On hold |
+| [`SOUND-AND-CONTROLS.md`](./SOUND-AND-CONTROLS.md): walk through a scenario, and hear it | On hold |
 | [`LIGHT-PLAN.md`](./LIGHT-PLAN.md): light that bounces, for any game, and what it may cost | Proposed |
 | [`SKY-PLAN.md`](./SKY-PLAN.md): one sky, clouds, fog and weather light. Comes after `LIGHT-PLAN.md` | Proposed |
 | [`OUTLINE-M4-M6.md`](./OUTLINE-M4-M6.md) | Proposed outlines |

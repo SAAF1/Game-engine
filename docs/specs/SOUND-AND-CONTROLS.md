@@ -1,6 +1,6 @@
 # Build plan: sound and controls in the window
 
-- **Status:** Proposed, waits for `@saaf1`'s yes. Nothing built. From the [breaking plan](./BREAKING-PLAN.md#beside-them-sound-and-controls-in-the-window).
+- **Status:** On hold by `@saaf1`, 2026-12-30: other things come first. Nothing built. From the [breaking plan](./BREAKING-PLAN.md#beside-them-sound-and-controls-in-the-window).
 - **Built for:** agents without a Mac, a person or ears.
 
 ## The idea
