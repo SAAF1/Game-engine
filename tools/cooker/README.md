@@ -113,6 +113,8 @@ cargo run -p cooker-load-check -- poses x.model.ron x.poses.json   # x.poses.jso
 cargo run -p cooker-load-check -- draw x.model.ron --eye 1,1.5,-3 --at 0,1,0 --lod 1 --clip walk --time 0.3
 ```
 
+Ideas for faster AI iteration here (persistent check/preview process, floating/gap numbers before rendering, co-located asset rules): [fast AI feedback loops](../../docs/references/fast-ai-feedback-loops.md).
+
 ## Test models
 - `make-character.mjs`: 32 joints, 2 animations, 30 face shapes, 3 detail levels, 5 textures, meshopt and quantization.
 - `make-ship.mjs`: a 30 m brig with gun ports, two decks, a hatch and a ladder.

@@ -59,7 +59,7 @@ Written and prescreened by Gemini, read on 2026-12-29 and held against our code.
 | | Depth painted on flat stone and planks | Later, for stone walls and pebbles |
 | [People and motion](./references/characters-and-motion.md) | Handcraft: 64 clips of two hands, among them pulling a rope | **First thing to try** when people start |
 | | Mesh2Motion, Kimodo, the tricks for eyes and wet skin | Later, with people |
-| | Neko Animator: finds sliding or sinking feet, puts a movement on another skeleton, holds hands and feet in place | **First tool to try** for [G5 and gate 6](./specs/SPEC-M3-any-game.md#jobs) |
+| | [Neko Animator](https://github.com/neko-legends/neko-animator): finds sliding or sinking feet, puts a movement on another skeleton, holds hands and feet in place, attaches GLB props, and exposes a headless MCP/CLI (`check` + `picture` contact sheets) | **First tool to try** for [G5 and gate 6](./specs/SPEC-M3-any-game.md#jobs). Verified MIT on 2026-12-30 |
 | | Several photos vote on what is skin and what is hair, and show where they disagree | With the second person made from photos. A few lines of our own |
 | | Show the judge each pair twice, sides swapped | **From now on,** in every blind comparison |
 | | SuperReal's finely graded marks | Later. It needs paid access to a model |
@@ -78,4 +78,11 @@ Written and prescreened by Gemini, read on 2026-12-29 and held against our code.
 - **Best use for us:** only if a game later wants **hero underwater volumetric caustic shafts** (sharp light sheets refracted by waves) where standard froxels blur them out.
 - **Not for now:** too specialized and complex for our current 80–90%-for-10%-cost bar ([LATER](./LATER.md#water-and-smoke-again-with-a-much-better-model)). Needs explicit deterministic beam/prism tracing and 3-cell voxel binning; solid-angle beams for general lights are still unfinished, and world-space grids don't move with pitching ships. For sunbeams through a hatch or window into smoke, shadow-mapped froxels or simple light-shaft cones are far cheaper.
 - **License:** blog repo has an MIT `LICENSE` (from its Jekyll template), but the shader files themselves have no header — treat as a math/algorithm reference and write our own WGSL/WESL if we ever use it.
+
+## Fast AI 3D feedback loops (40x loop)
+- **Where:** [reference note](./references/fast-ai-feedback-loops.md), from *"We made our AI's 3D feedback loop 40 times faster"* (read on 2026-12-30; concept/workflow only, no code).
+- **What:** keep the checking/preview tool open, rebuild only the changed part, return numeric & structural checks (floating parts, gaps, bounds, rule failures) *before* rendering fixed-angle pictures, co-locate semantic rules in asset files, and fix tool docs/examples whenever an AI guesses wrong.
+- **Best use for us:** [`tools/cooker`](../tools/cooker/README.md) (inline floating/gap checks + persistent preview), [G5 Animation](./specs/SPEC-M3-any-game.md#jobs) (avoid slow Blender → rebuild pose loops; pairs directly with Neko Animator's `check` + `picture`), [`tools/characters`](../tools/characters/README.md) (parametric sweeps + 9-up contact sheets), and headless combat/AI/VFX-timing loops on `eng-sim` / `eng-physics`.
+- **Not for:** organic/hero art authoring itself (faces, hands, hair, cloth, weathered hulls).
+
 
