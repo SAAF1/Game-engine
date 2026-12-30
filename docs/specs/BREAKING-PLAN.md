@@ -59,18 +59,30 @@ Every step has its proof on land first, then on the ship **with no new code in `
 - **Build:** a lost piece in a wall writes an opening (M451, M452). Light and people read it first, then water: one level for each room, water runs through holes by height difference (M455), and is counted once (M453). Lost and gained weight moves the balance (M460).
 - **Proof:** walk through the hole in the wall, and daylight falls in. The same hole under the waterline: she fills, leans and goes down, or doesn't if the hole is small.
 
+### Beside them: sound and controls in the window
+`eng-input` and `eng-audio` are built, but the window (`eng-view`) uses neither. Sound reads the step's list of facts (W245) from where the camera is (W246), with a limit for many equal hits (W207). Keys and sticks become the same recorded orders that a script gives (W482). The camera stops at walls (W461), but not at rubble (W464).
+- **Proof:** a recorded walk plays back the same. A clip with sound: a crate falls, and the bang comes later from farther away (W221).
+
 ### Beside them: feet
 [Pull request 100](https://github.com/SAAF1/Game-engine/pull/100) is a start. First a test that measures sliding in the pose as drawn (M004), then one counter for the stride (M001) with notes from each recording (M023), then feet that stay on what is under them, each by itself (M002).
 - **Proof:** someone crosses a moving cart and a rolling deck, and no planted foot slides more than 1 cm.
+
+### After joints: hands on things
+A gate, a rudder and a gun port need someone to move them. A text file says how a thing is used and where hands go (M151). A player, a script or a mind asks through the same door (M152). The action runs in steps: go, line up, hold, do, let go (M154). A small thing that is carried stops being a body of its own (M160).
+- **Proof:** someone opens the gate and pushes the cart through. At sea the same code turns the wheel and opens a gun port.
+
+### With breaking: chips and marks
+A hit asks for chips and dust with one plain record (W418), and leaves a mark on the list of what changed (W404).
 
 ## Who does what, in what order
 Two builders at most, and a reviewer who built neither. More would wait for the same files and the same computer.
 
 | Round | First builder | Second builder |
 |---|---|---|
-| A | 1. Things come and go | Feet: the test and the stride |
+| First | One round of speed, see below | |
+| A | 1. Things come and go | Sound and controls, then feet: the test and the stride |
 | B | 2. Joints | Materials files, names of pieces, model checks (3, 4) |
-| C | 3. One blow, then 4. Breaking | Feet that stay put; drawing pieces that are gone |
+| C | 3. One blow, then 4. Breaking | Hands on things; feet that stay put; drawing pieces that are gone; chips and marks |
 | D | 4. The mast | A small ship cooked from single pieces |
 | E | 5. What follows | The large ship from single pieces |
 
@@ -79,6 +91,11 @@ Two builders at most, and a reviewer who built neither. More would wait for the 
 - **Each step ends with** the proof as a test, a short clip or three pictures, its numbers beside the old ones, and this page updated. All of it runs in the cloud. Costs on the real card are measured later and hold nothing up.
 - **Speed is part of done:** old scenes may not get slower by more than 0.1 ms a step.
 - **Stuck** means two honest tries at the same fault. Then write down what was tried, leave it out or behind a switch, and go on with the next step that doesn't need it.
+
+## The round of speed
+One round, one Mac test, then on with the steps, whatever it gives. Ideas from [the sorted 500](../research/efficiency-500-sorted.md).
+- **Build, as the picture stays the same:** E031, E007, E072, E070, E261, E066, E455.
+- **Try behind a switch, as these may be large:** E068 (lantern light is remembered), E103 (a leaner sea), E259 (leaner surface code for each kind of thing). Keep what the Mac shows to be faster with the same picture.
 
 ## Known in the way
 - **10,000 tonnes** is the most one body can weigh (`KG_PER_UNIT` in `eng-physics/src/units.rs`). Enough for a first-rate ship of 3,500, not for a steel liner.
