@@ -47,7 +47,7 @@ With sails and the plain hull underneath she has 277,000 triangles. The next lev
 | `block`: an outline and a thickness | stones, brackets, plates |
 | `turned`: a profile round an axis | masts, wheels, gun barrels |
 
-- **Three ways to repeat:** `row`, `mirror`, and `courses` for a wall with staggered stones.
+- **Three ways to repeat:** `row`, `mirror`, and `courses` for a wall with staggered stones. `courses` gives the wall's outline, openings and corners as text too, because [plaster](./COATS.md#how-a-thick-coat-is-drawn) is made from them. One stretch of plaster is one region.
 - **`of`** is the material that breaks, **`look`** the surface people see. Grain runs along a stick unless the file says otherwise.
 - **`trim`** is for bolts, rings and nail heads: drawn, no solid, goes where its piece goes.
 - **`moves`** makes a piece, with what is fastened only to it, an object of its own on a real joint. The cooker writes one model for each, and the joints as text for the scenario.
