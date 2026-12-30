@@ -719,3 +719,22 @@ fn a_weak_drive_lets_a_lid_hang() {
     let open = world.joint(id).unwrap().open.to_degrees();
     assert!((open - 30.0).abs() < 1.0, "half of what it takes to hold it level, and it hangs at {open}");
 }
+
+/// Jolt works out where a thing is from its middle. When that moves, rounding mustn't move the thing.
+#[test]
+fn a_new_shape_leaves_a_thing_where_it_is() {
+    let parts = |from: i32| -> Shape {
+        let part = |i: i32| (at(f64::from(i) * 2.0 + 1.0, 0.0, 0.0), cuboid(1.0, 1.0, 0.2));
+        Shape::Compound { parts: (from..5).map(part).collect() }
+    };
+    for n in 0..200 {
+        let mut world = World::new();
+        let mut desc = loose(parts(0), at(0.0, 50.0, 0.0), 50_000.0);
+        desc.motion.angular = v(0.011, 0.0137, -0.007) * f64::from(n);
+        let hull = world.add_body(&desc).unwrap();
+        run(&mut world, 30);
+        let before = world.body(hull).unwrap().pose;
+        world.change_body(hull, &NewShape { shape: parts(1), mass: 40_000.0, center_of_mass: None }, &[]).unwrap();
+        assert_eq!(world.body(hull).unwrap().pose, before, "hull {n}");
+    }
+}

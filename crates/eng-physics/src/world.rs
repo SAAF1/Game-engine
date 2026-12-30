@@ -460,6 +460,11 @@ impl PhysicsApi for World {
         let lost_joints = self.without_joints(id, |world| {
             let mut body = world.jolt.body_mut(jolt).map_err(invalid)?;
             body.set_shape_waking_in(&built, mass, wakes, &regions).map_err(invalid)?;
+            // Jolt moves the centre by the difference of the two, but counts back from the new one, so its place comes out
+            // a rounding error off.
+            if body.position() != point_in(place.position) {
+                body.set_position(point_in(place.position), Activation::DontActivate).map_err(invalid)?;
+            }
             // Jolt counts its speed at the centre of mass, which may now be elsewhere.
             let new_center = point_out(world.jolt.body(jolt).map_err(invalid)?.center_of_mass_position());
             if moves && moving.angular != DVec3::ZERO && new_center != center {
