@@ -45,6 +45,7 @@ The sea shows each as a broken path of light (`water/lamplight.wesl`), because t
 With `hangs` a lamp stays upright on a rope of so many metres while the ship heels, and a bar goes from `arm` to the rope's upper end. It doesn't swing.
 `shadows: true` draws whatever is within `reach` again in up to six directions: on the deck of the detailed ship, 92,000 triangles a picture. To keep it at that, lamps
 draw the coarsest detail only, and nothing for parts with more than 5,000 triangles or parts that every detail level shares (`lamplit` in `models.rs`). Quality `low` has no lamp shadows.
+Shadows of lamps and the light in rooms are remembered. Whatever breaks a wall, adds a thing or takes one away calls [`area_changed`](./src/changed.rs).
 
 ## The new look
 A scenario asks for it with `look: "../assets/looks/sea.look.ron"`, or you with `--look <file>`. Without either, `cinema` does
@@ -161,7 +162,8 @@ ask world.query '{"data":{"components":["bevy_transform::components::transform::
 ```
 
 ## Measuring speed
-`cargo xtask package` makes a folder to unpack and double-click. Its `benchmark` takes about three minutes, the speed test's (`--speed-test`) about six, and writes one text file to paste in chat. Nothing in it says whose machine it was.
+`cargo xtask package` makes a folder to unpack and double-click. With `--dist` the compiler takes much longer and tries hardest. Its `benchmark` takes about three minutes, the speed test's (`--speed-test`) about six, and writes one text file to paste in chat. Nothing in it says whose machine it was.
+[`--saving`](./src/saving.rs) switches on ways to draw faster that may be seen; none is on by itself.
 
 - Whole frames are timed first, with nothing extra going on except Bevy's own light timers.
 - Then the graphics card's work is timed [part by part](./src/gputime.rs), with the sea and without it. This works on Macs, where Bevy's own timers don't. It keeps the card from overlapping work, so the sum can be more than a whole frame.

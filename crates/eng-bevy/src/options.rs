@@ -4,6 +4,7 @@ use crate::{
     cinema::{Cinema, DrawnShare, LastSteps, OverheadLight},
     indoors::IndoorLight,
     look::Quality,
+    saving::Saving,
     water::Newer,
 };
 use clap::{Args, ValueEnum};
@@ -70,6 +71,9 @@ pub struct SceneOptions {
     /// How many steps over the whole picture come after building it up, to compare
     #[arg(long, value_enum, default_value_t)]
     pub last_steps: LastSteps,
+    /// Ways to draw faster that may be seen, to compare
+    #[arg(long, value_enum, value_delimiter = ',')]
+    pub saving: Vec<Saving>,
 }
 
 impl SceneOptions {

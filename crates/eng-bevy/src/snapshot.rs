@@ -84,6 +84,7 @@ impl Snapshot {
             overhead: OverheadLight::default(),
             indoor_light: default(),
             last_steps: default(),
+            saving: Vec::new(),
         }
     }
 }
