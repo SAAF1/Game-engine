@@ -4,11 +4,11 @@ All 500 ideas in [`efficiency-500/`](https://github.com/SAAF1/Game-engine/tree/d
 
 | Group | Ideas | Meaning |
 |---|---|---|
-| Do now | 93 | The waste is real, and the picture stays the same or gets better |
+| Do now | 92 | The waste is real, and the picture stays the same or gets better |
 | Test on the Mac | 145 | May help, but only a measurement or a comparison of pictures can tell |
 | Later | 169 | Good, but for another kind of game, for much larger worlds, or for something that isn't short today |
 | Duplicate | 61 | The same as another one here, or a rival of a better one |
-| Built or measured | 14 | Already in the engine, or tried and not faster |
+| Built or measured | 15 | Already in the engine, or tried and not faster |
 | No | 18 | Not worth it, with the reason |
 
 **So 238 of the 500 are worth work for this engine now, not ten.** 169 more are worth keeping.
@@ -80,7 +80,7 @@ The guess in brackets is how much it may save.
 - E001: **Test on the Mac** (medium). Work rain's grey veil out in the small picture, before enlarging. Only helps in rain.
 - E002: **Test on the Mac** (large). One system for all air (haze, mist, sun beams, fog) instead of three on top of each other.
 - E003: **Test on the Mac** (medium). Read the clouds' pattern from a stored picture instead of calculating it at every dot.
-- E004: **Do now** (medium). Fog asks a room twice what light it has. Once is enough.
+- E004: Built or measured. Built: fog asks a room once what light it has. Not timed on the Mac yet.
 - E005: Duplicate or rival of E001, which is better.
 - E006: **Do now** (small). Clear sky works out sunlit mist and then throws it away.
 - E007: **Do now** (medium). See-through things close by work out haze that can't be there yet.

@@ -16,7 +16,7 @@ Ways to make each part of the engine faster, for whoever works on that part. **T
 ## Rain, haze, fog and clouds
 Touches: `crates/eng-bevy/src/cinema/air.wesl`, `crates/eng-bevy/src/cinema/beams.rs`, `crates/eng-bevy/src/cinema/beams.wesl`, `crates/eng-bevy/src/cinema/box_fill.wesl`, `crates/eng-bevy/src/cinema/box_gather.wesl`, `crates/eng-bevy/src/cinema/box_reach.wesl`, `crates/eng-bevy/src/cinema/clouds.rs`, `crates/eng-bevy/src/cinema/clouds.wesl`, `crates/eng-bevy/src/cinema/fog.rs`, `crates/eng-bevy/src/cinema/fog.wesl`, `crates/eng-bevy/src/cinema/haze.rs`, `crates/eng-bevy/src/cinema/haze.wesl`, `crates/eng-bevy/src/cinema/rain.rs`, `crates/eng-bevy/src/cinema/rain.wesl`, `crates/eng-bevy/src/cinema/through_air.wesl`, `crates/eng-bevy/src/cinema/veil.wesl`, `crates/eng-env/src/`
 
-- **Sure:** fog asks a room twice what light it has (E004), and the sky the same question for every box (E031).
+- **Sure:** fog asks the sky the same question for every box (E031).
 - **Sure:** clear sky works out sunlit mist and throws it away (E006). See-through things close by work out haze that can't be there (E007).
 - **Test, maybe the largest here:** one system for haze, mist, beams and fog instead of three on top of each other (E002). Do it when beams move into the box of air ([SKY-PLAN](./specs/SKY-PLAN.md)).
 - **Test:** rain's grey veil in the small picture, before enlarging (E001); beams in a quarter of the dots (E027); half of the fog boxes in each picture (E029); no fog boxes behind walls (E016); the clouds' pattern from a stored picture (E003).
