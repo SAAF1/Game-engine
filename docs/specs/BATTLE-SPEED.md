@@ -1,6 +1,6 @@
 # Build plan: a faster simulation for big battles
 
-- **Status:** proposal, 2026-12-30. Nothing built.
+- **Status:** Steps 1 to 4 approved by `@saaf1`, 2026-12-30. Step 5 is reading only and step 6 waits: both need their own yes. Nothing built.
 - **Built for:** agents without a Mac and without `@saaf1`'s eye. A machine alone can judge steps 1 to 4, and step 5 needs a second agent too.
 
 ## In short

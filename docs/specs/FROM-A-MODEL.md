@@ -1,6 +1,6 @@
 # From a finished model to pieces
 
-- **Status:** Proposed, 2026-12-30. Tried once, on the plain skin of our own test ship.
+- **Status:** Approved by `@saaf1`, 2026-12-30. Tried once, on the plain skin of our own test ship.
 - **Rests on:** [Models made of pieces](./MODELS.md). Both ways write its piece list, so later steps stay as they are.
 - **Sources:** most sites were blocked here. Facts with a link come from search summaries, not from the pages themselves. Open the page before using a number.
 

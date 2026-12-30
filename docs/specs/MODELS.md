@@ -1,6 +1,6 @@
 # Models made of pieces: the design before the code
 
-- **Status:** Proposed, 2026-12-30. Nothing is built. It is the plan that [Breaking](./BREAKING.md#what-a-model-has-to-bring) asks for.
+- **Status:** Approved by `@saaf1`, 2026-12-30. Nothing is built. It is the plan that [Breaking](./BREAKING.md#what-a-model-has-to-bring) asks for.
 - **Rests on:** Breaking, [Joints](./JOINTS.md), today's cooker, and counts on the present ship. "Estimate" means a sum on paper.
 
 ## The idea

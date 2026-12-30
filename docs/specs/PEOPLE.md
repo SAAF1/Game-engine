@@ -1,6 +1,6 @@
 # What bodies can do
 
-- **Status:** Proposed, 2026-12-30. Nothing is built.
+- **Status:** Part A approved by `@saaf1`, 2026-12-30. Part B waits for their eye. Nothing is built.
 
 *Plan, no code. (m) measured, (w) worked out, (g) guess. I read the linked studies only as search summaries. Starts after joints and "Feet" in the [breaking plan](./BREAKING-PLAN.md).*
 

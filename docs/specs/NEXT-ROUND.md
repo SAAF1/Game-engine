@@ -1,6 +1,6 @@
 # The next long round of building
 
-- **Status:** Proposed, 2026-12-30. The list a builder works through when nobody is there to ask. Only plans marked approved may be built.
+- **Status:** Approved by `@saaf1`, 2026-12-30. The list a builder works through when nobody is there to ask. Only plans marked approved may be built.
 - **Written for:** a round without the Mac and without `@saaf1`'s eye.
 
 ## What belongs in it
@@ -11,13 +11,13 @@ Two builders side by side. When one is stuck, that builder takes the next approv
 
 | | First builder: things that break | Second builder: what the first one needs next |
 |---|---|---|
-| 1 | [Joints](./JOINTS.md), five parts. *Approved* | [Models made of pieces](./MODELS.md), steps 1 to 3: a wall, fastenings and checks, the picture. *Waits for a yes* |
+| 1 | [Joints](./JOINTS.md), five parts. *Approved* | [Models made of pieces](./MODELS.md), steps 1 to 3: a wall, fastenings and checks, the picture. *Approved* |
 | 2 | [Breaking](./BREAKING.md) a to c: one plank, pieces, the torn cut. *Approved* | Models, steps 4 to 6: a cart and a gate, a shed, the mast on land |
-| 3 | Breaking d and e: a wall on land, then its weight. *Approved* | [Faster big battles](./BATTLE-SPEED.md), step 1. [Wind](./WIND-AND-CLOTH.md) A3 and A4: the net, in a crate of its own. *Both wait for a yes* |
+| 3 | Breaking d and e: a wall on land, then its weight. *Approved* | [Faster big battles](./BATTLE-SPEED.md), step 1. [Wind](./WIND-AND-CLOTH.md) A3 and A4: the net, in a crate of its own. *Both approved* |
 | 4 | Battle speed, steps 2 to 4. Then Breaking f: a mast. *Breaking is approved* | Models, step 7: an open boat, and the check "too weak" with the sum from Breaking e. Reading only: may people walk on several cores (battle speed, step 5)? |
-| 5 | Breaking g and h, on the open boat: holes, and the sea comes in. *Approved* | [People](./PEOPLE.md) A1: feet. *Waits for a yes* |
+| 5 | Breaking g and h, on the open boat: holes, and the sea comes in. *Approved* | [People](./PEOPLE.md) A1: feet. *Approved* |
 | 6 | Wind A1, A2, A5. Then People A2 and A5 | Models, step 8: the whole ship in four pull requests, beside the old one |
-| 7 | | [From a finished model](./FROM-A-MODEL.md): rough cut, boat, house, our ship. The rough cut and the house may come earlier, as spare work. *Waits for a yes* |
+| 7 | | [From a finished model](./FROM-A-MODEL.md): rough cut, boat, house, our ship. The rough cut and the house may come earlier, as spare work. *Approved* |
 | Spare | A small place for a game's rules. Sound and controls in the window. [Drafts by Gemini](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/3-draft-plans.md), *not checked and not approved* | |
 
 **Why this order** ([review by Gemini](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/1-problems.md), checked against the code):
