@@ -79,7 +79,7 @@ Picture, shadow and motion use the net, now and one picture ago. Off for ships u
 ### A4b. Thin things that hang, lie and whip (after A4)
 The same net, one point wide, for any rope, cable, chain, vine or torn strip. It draws the thin part of [rule 10 of Breaking](./BREAKING.md#10-when-something-lets-go) and has no rule of its own about breaking. Picture only: old scenes end the same to the bit.
 - **Slack, it lies on what is below it,** a rocking floor too. **Torn, it leaves both ends,** which whip, wave and come to rest.
-- **Done when:** hanging, it follows the book's curve within 3%. A freed end starts at the speed of rule 10 within 25%, and is still after some seconds. Nothing sinks in by more than its own thickness. At rest it costs nothing. A rope, a steel cable and a chain differ only in text.
+- **Done when:** hanging, it follows the book's curve within 3%. A freed end is given the speed of rule 10 once; then the net takes 8 small steps of one round, not one step of 8 (tried: worst stretch 37% instead of 162%, 20 ropes 0.07 ms). Never more energy than it was given, never stretched by more than half, and still after some seconds. Nothing sinks in by more than its own thickness. At rest it costs nothing. A rope, a steel cable and a chain differ only in text.
 
 ### A5. Sails that drive a ship (after A1, A2)
 The stand-in rudder stays. Old scenes keep their fixed push.

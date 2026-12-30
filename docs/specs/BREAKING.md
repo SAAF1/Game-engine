@@ -68,28 +68,34 @@ Saved: breaks, scars, lost fastenings, which stretches each loose body holds, an
 |---|---|---|---|
 | **Before** | How far does it give under its load? | Load, shape and one new number of the material: its stiffness | Nothing shows |
 | **Which goes** | Who takes over the load? | Physics, patience, rules 5.2 and 5.3 | Works for joints |
-| **The snap** | How much was stored, and where does it go? | The two sums below | Missing |
+| **The snap** | How much was stored, and where does it go? | The sums below | Missing |
 | **The torn face** | What does its inside look like? | The kind in the material: splinters, strands, crumbs, shards. Also where a fastening pulled out | Planned for wood and stone |
 | **What is left** | Where do the remains go? | Every end stays, and hangs, lies or falls. Nothing vanishes unseen | What held is gone |
+| **What stays whole** | What does a thing do that loses its load? | It springs back too | Missing |
 
-- **One fact says it.** `Frame::broken` has the place, the direction and the load. It also gets the material and what was stored, and every kind of break writes it. Sound, dust, bits and motion only read it.
-- **How fast a freed end springs back:** stress / √(stiffness x density). **How much there is to spend:** stress² / (2 x stiffness) for each cubic metre, and a ninth of that for a bar bent in its middle.
-
-| At its breaking point | Springs back at | Stored in a cubic metre |
-|---|---|---|
-| Hemp rope | 65 m/s | 2,100 kJ |
-| Steel cable | 29 m/s | 3,300 kJ |
-| Oak | 21 m/s | 150 kJ |
-| Glass | 3 m/s | 11 kJ |
-| Old mortar | 0.06 m/s | 0.003 kJ |
-
-Worked out with round textbook numbers. So a rope whips, wood jumps and a wall just drops, without anybody writing that down for each.
-
-- **What stays tied somewhere only shows it.** Its bend and its whipping are drawn, from the fact and its seed. Physics already moves the solid things at both ends and must not do it twice. **What comes free as a body of its own** starts with that speed. Together, all that flies never has more energy than was stored plus what the blow brought.
+- **Stored:** half the load times how far it gave. **An end springs back at** stress / √(stiffness x density), half of that if it was bent and not pulled. **The load is the one at that moment, never more than the strength:** a jerk can read 28 times too high. What is cut while slack just drops.
+- **The speed is only for what is drawn:** ends of thin things, splinters, bits, dust. **A big piece that comes free gets none of it;** physics moves it, and what hangs on a tight rope is thrown by that rope's own spring already. All that flies never has more energy than was stored plus what the blow brought, less what tearing took (toughness x torn face).
+- **What loses its load without breaking springs back too:** a mast when its stay parts, a branch when a climber lets go, a crane, a bow. One damped swing toward load / stiffness, drawn only, as a formula. The same formula draws the bend before. What would swing faster than about 15 times a second simply goes straight. It needs the load as it is *now*; rule 5.3 notices only when a load rises.
+- **One fact says it.** `Frame::broken` has the place, the direction and the load. It also gets the material and what was stored, and every kind of break writes it, a rope cut by an order too, with the place where it parted. Sound, dust, bits and motion only read it. Today `Vanish` writes no fact, and the place is always the end on the first thing.
+- **The remains stay on a list that is saved** (rule 9). The oldest go first.
 - **Thin things that hang or lie** (ropes, cables, chains, vines, a torn strip) move with the one [net of the cloth plan](./WIND-AND-CLOTH.md#a4b-thin-things-that-hang-lie-and-whip-after-a4), one point wide.
-- **Left out:** staying bent. Metal that dents or crumples needs a kind of its own in the material (rule 1). Also a whipping end that hurts or hits something.
+- **Left out:** staying bent (metal that dents needs a kind of its own, rule 1), a whipping end that hurts or hits something, slow slipping of glue or friction, ropes round corners, and pressure as in a tyre or boiler. What was stored is a plain number, so a later cause can fill it.
 
-**Proof that it is general:** eight unlike things, chosen after the code is done by an agent that didn't write it. For example a cable, a beam on two posts, a pane, a chain, a hinge in wood, a stone lintel, a tent line, a branch. **Only text for each, no new code.** Speed and bend within 25% of the sum by hand, never more energy out than in, nothing vanishes. If more than two need code, stop and rethink the rule.
+**Tried outside the engine** ([scripts](../research/letting-go/)): one piece of code, and only text for each. Held against fine springs and masses.
+
+| At its breaking point | Springs back at | Stored | Gives before |
+|---|---|---|---|
+| Hemp rope, 4.6 m | 65 m/s | 6,900 J | 245 mm |
+| Steel cable, 10 m | 29 m/s | 3,700 J | 81 mm |
+| Chain, 5 m | 16 m/s | 850 J | 38 mm |
+| Beam on two posts | 11 m/s | 2,000 J | 70 mm |
+| Branch | 10 m/s | 110 J | 476 mm |
+| Glass pane in the wind | 1.7 m/s | 8 J | 30 mm |
+| Stone lintel | 0.5 m/s | 26 J | 0.4 mm |
+
+So a rope whips, wood jumps and stone just drops, without anybody writing that down for each. Of stiff things one sees the bend and the straightening, not the speed. A tent line and a hinge screw fit as well. The swing came within 7% for five things. The numbers of the materials are round guesses.
+
+**Proof that it is general:** eight unlike things, chosen after the code is done by an agent that didn't write it. **Only text for each, no new code.** If more than two need code, stop and rethink the rule.
 
 ## What a model has to bring
 Breaking is only the plumbing. How such models are made is a plan of its own, written while this is built.
@@ -157,7 +163,7 @@ Each is its own pull request with a clip and its numbers. Old scenes may not get
 | **a. Materials and blows** | First one plank alone, outside the engine: ball and axe give the depths in the first design. Then the same ball on oak, stone, steel and a sack gives four answers, and no code names any of them. A ball goes through a thin plank slower than it came, and sticks in a thick one |
 | **b. Pieces and what holds them** | A body of 20,000 pieces costs the same as before when untouched. A cut puts it together again in groups of 64 with the kept shapes of its pieces, in under 4 ms. The save grows with what broke, not with the size of the ship, also while a second body still waits for its new shape. **Needs first:** `eng-physics` keeps the shape of each part, and a contact says which part was hit and how fast. A stretch gets a number of its own beside the piece, not inside `Name` |
 | **c. Snapping and marks** | One plank, ten blows of an axe: it gets thinner, then snaps where it was struck. Saved after blow five, it ends the same. |
-| **c2. Letting go,** rule 10: joints and sticks first, thin things once the net of the cloth plan is there | The eight unlike things of rule 10. Old scenes end the same where nothing breaks. Costs nothing while nothing changes, and under 0.5 ms (cloud) when 20 things let go at once |
+| **c2. Letting go,** rule 10: joints and sticks first, thin things once the net of the cloth plan is there | The eight unlike things of rule 10: speed, give and energy within 25% of springs and masses, not of our own formula. Cut while slack: nothing. At half load: half the speed. In a jerk: no more than at its strength. A mast whose stay parts springs back. Nothing vanishes, also after loading a save. A rope with a material takes how far it `gives` from it (strength / stiffness); without one it stays as it is, so old scenes end the same. Costs nothing while nothing changes, and under 0.5 ms (cloud) when 20 things let go at once |
 | **d. The wall on land** | A ball knocks out stones, and what hung on them falls. Nothing floats, and all lies still after 10 s. A plank flies off a rolling cart and the wheels stay on |
 | **e. Falling by weight**, filmed for `@saaf1` | The twenty cases and the beam that breaks in its middle, in the engine itself. The tower tips. A tower made of two bodies falls like one made of one. A beam loaded more and more snaps within 5% of the load worked out by hand. Under 1.5 ms a step |
 | **f. The mast** | First on land, then on one ship. It snaps within 15 cm of the hit and goes over the side. No rope is dropped silently. It breaks what it lands on and doesn't halt at the first rail |

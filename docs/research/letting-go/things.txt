@@ -1,0 +1,10 @@
+# name        | a_mm b_mm (0 = round) | long_m | way    | stiff_GPa | kg_m3 | strength_MPa | tears_J_m2 | inside   | limp | snaps_at
+hemp_rope     | 30   0    | 4.6  | pulled | 1.5 | 1000  | 80  | 50000 | strands  | yes | 0.7
+steel_cable   | 12   0    | 10   | pulled | 100 | 7850  | 812 | 60000 | strands  | yes | 0.7
+chain         | 11.3 0    | 5    | pulled | 60  | 14000 | 450 | 60000 | links    | yes | 0.7
+tent_line     | 4    0    | 6    | pulled | 3   | 1380  | 160 | 50000 | strands  | yes | 0.7
+hinge_screws  | 20   0    | 0.04 | pulled | 0.5 | 700   | 6   | 500   | splinters| no  | 0.5
+beam_on_posts | 150  200  | 4    | middle | 11  | 700   | 58  | 20000 | splinters| no  | 0.5
+glass_pane    | 1000 4    | 1    | spread | 70  | 2500  | 40  | 8     | shards   | no  | 0.5
+stone_lintel  | 300  300  | 1.5  | spread | 30  | 2400  | 8   | 80    | crumbs   | no  | 0.5
+branch        | 60   0    | 2.5  | end    | 8   | 900   | 55  | 20000 | splinters| no  | 0.02
