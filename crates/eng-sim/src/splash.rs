@@ -5,6 +5,7 @@ use crate::{Lost, Splash};
 use eng_core::*;
 use eng_ocean::{SeaState, WaterSurface};
 use eng_physics::{BodyDesc, BodyKind, CharacterDesc, Shape};
+use serde::{Deserialize, Serialize};
 
 /// Slower than this is a dip, not a splash, m/s.
 const SLOWEST: f64 = 0.5;
@@ -43,7 +44,8 @@ pub(crate) struct Water<'a, F: Fn(DVec3) -> bool> {
 }
 
 /// How one thing meets the water.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Meeting {
     /// The box around it, in its own space.
     low: DVec3,

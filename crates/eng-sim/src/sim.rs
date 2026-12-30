@@ -1,4 +1,5 @@
 mod coming;
+mod save;
 
 use crate::facing::Facing;
 use crate::flying;
@@ -9,6 +10,7 @@ use crate::register::{close_up, open_up};
 use crate::splash::Meeting;
 use crate::*;
 use coming::{Traffic, refusal};
+pub use save::Resumed;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The signature of [`eng_ocean::buoyancy`], so that tests can use a simpler one.
@@ -36,7 +38,7 @@ pub struct Runner<P> {
     /// Of everything with a [`Push`].
     driven: Listed<Driven>,
     /// What was ordered for the coming step.
-    orders: Vec<Event>,
+    pub(crate) orders: Vec<Event>,
     /// See [`Self::answers`].
     answers: Vec<Answer>,
     path: PathBuf,
@@ -91,7 +93,7 @@ pub struct Runner<P> {
 }
 
 /// What became of an order.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Answer {
     Done,
     /// It is there now, or on its way if it was launched, and this is its name.
@@ -111,6 +113,8 @@ pub enum Answer {
 }
 
 /// One object in an [`Event::Turn`].
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Turning {
     object: Sequence,
     /// Where it stood when that began.
@@ -133,6 +137,8 @@ impl Turning {
 }
 
 /// Something that can fall into water.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Falling {
     meeting: Meeting,
     /// How many people come before this one, for people take turns. `None` for objects.
@@ -158,6 +164,8 @@ impl Hold {
 }
 
 /// How an object is pushed, and how far it has got.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Driven {
     /// The scenario's, with the course that it was given last.
     push: Push,
@@ -176,7 +184,8 @@ struct Floating {
 }
 
 /// One shot, from the start to its first hit.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Flight {
     /// The number of its name, as in [`Projectile::id`].
     pub id: u64,
@@ -205,7 +214,7 @@ impl Flight {
 }
 
 /// A place on an object. `local` is in the object's own space, so it can be compared while the object moves.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Target {
     pub object: String,
     pub local: DVec3,
@@ -217,6 +226,22 @@ impl<P: PhysicsApi> Runner<P> {
     /// `buoyancy` needs a sea. In a scenario without one, `float` in the scenario is an error and float data in a
     /// model is ignored.
     pub fn with(
+        path: &Path,
+        physics: P,
+        ocean: impl FnOnce(SeaState) -> Result<Box<dyn WaterSurface>, OceanError>,
+        buoyancy: Buoyancy,
+    ) -> Result<Self, SimError> {
+        let mut runner = Self::empty(path, physics, ocean, buoyancy)?;
+        runner.begin()?;
+        runner.update_frame()?;
+        // What lies in the water from the start doesn't fall into it.
+        runner.find_splashes()?;
+        runner.frame.splashes.clear();
+        Ok(runner)
+    }
+
+    /// Everything is read, and nothing is there.
+    fn empty(
         path: &Path,
         physics: P,
         ocean: impl FnOnce(SeaState) -> Result<Box<dyn WaterSurface>, OceanError>,
@@ -235,7 +260,7 @@ impl<P: PhysicsApi> Runner<P> {
         let models = Models::load(path, &scenario)?;
         let highest_water = sea.as_ref().map_or(0.0, splash::highest);
         let fastest_water = sea.as_ref().map_or(0.0, splash::fastest);
-        let mut runner = Self {
+        Ok(Self {
             driven: Listed::default(),
             orders: Vec::new(),
             answers: Vec::new(),
@@ -270,13 +295,7 @@ impl<P: PhysicsApi> Runner<P> {
             people: 0,
             traffic: Traffic::default(),
             frame: Frame::default(),
-        };
-        runner.begin()?;
-        runner.update_frame()?;
-        // What lies in the water from the start doesn't fall into it.
-        runner.find_splashes()?;
-        runner.frame.splashes.clear();
-        Ok(runner)
+        })
     }
 
     pub fn physics(&self) -> &P {
@@ -330,8 +349,8 @@ impl<P: PhysicsApi> Runner<P> {
     }
 
     /// Makes something happen in the coming step, after the scenario's own events: the door for a game that decides as
-    /// it goes along. Its `at` has to be that step. Written into the scenario's `events`, the same orders in the same
-    /// sequence give the same run again.
+    /// it goes along. Its `at` has to be that step. Written into the scenario's `events`, or kept with [`Self::record`],
+    /// the same orders in the same sequence give the same run again.
     ///
     /// An error is for what makes no sense at any time. Whatever it is about may have gone, so whether it could be done is
     /// only known after the step, from [`Self::answers`].
@@ -518,6 +537,7 @@ impl<P: PhysicsApi> Runner<P> {
                     });
                 }
             }
+            Event::Play { player, person, .. } => return Ok(self.play(*player, person.as_ref(), changed)),
             // See `carry_out`.
             Event::Add { .. }
             | Event::AddPerson { .. }

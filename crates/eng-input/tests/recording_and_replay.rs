@@ -395,3 +395,53 @@ fn a_recording_can_end_after_its_last_command() {
     read.record(&walk(100, 0)).unwrap();
     assert_eq!(read.steps(), 101);
 }
+
+#[test]
+fn orders_and_later_players_are_kept() {
+    let walk = |step, player, x| Command { walk: [x, 0.0], ..Command::idle(step, PlayerId(player)) };
+    let mut rec = Recording::new(DEFAULT_DT, "orders", "hash", vec!["ann".into()]).unwrap();
+    let plain = rec.to_ron().unwrap();
+    assert!(!plain.contains("seats:") && !plain.contains("orders:"), "old files stay as they were");
+    rec.record(&walk(0, 0, 1.0)).unwrap();
+    assert!(rec.record(&walk(1, 1, 1.0)).is_err(), "nobody sits there yet");
+    rec.seat(2);
+    rec.order(3, "first \"quoted\"\nline").unwrap();
+    rec.order(3, "second").unwrap();
+    rec.record(&walk(3, 1, 0.5)).unwrap();
+    assert!(rec.record(&walk(3, 0, 0.5)).is_err());
+    assert!(rec.order(2, "too late").is_err() && rec.order(4, "").is_err());
+    rec.end(9).unwrap();
+    let text = rec.to_ron().unwrap();
+    let mut read = Recording::from_ron(&text).unwrap();
+    assert_eq!((&read, read.to_ron().unwrap(), read.seats()), (&rec, text.clone(), 2));
+    assert_eq!(read.orders(3).collect::<Vec<_>>(), ["first \"quoted\"\nline", "second"]);
+    assert_eq!(read.orders(2).chain(read.orders(4)).count(), 0);
+    assert_eq!(read.player(3).next_step()[1].walk, [0.5, 0.0]);
+    assert_eq!(read.player(0).next_step()[1].walk, [0.0, 0.0]);
+    read.order(9, "third").unwrap();
+    assert_eq!((read.steps(), read.order_count()), (10, 3));
+
+    // What is over stays over, also after an order in the last step.
+    let mut again = Recording::from_ron(&read.to_ron().unwrap()).unwrap();
+    assert!(again.record(&walk(9, 0, 0.0)).is_err());
+
+    // Damage is found, with its line.
+    let line = |text: &str, find: &str| text.lines().position(|l| l.contains(find)).unwrap() + 1;
+    let late = text.replace("(3,\"second\")", "(9,\"second\")");
+    let error = Recording::from_ron(&late).unwrap_err().to_string();
+    assert!(error.contains(&line(&late, "second").to_string()), "{error}");
+    assert!(Recording::from_ron(&text.replace("(3,\"second\")", "(2,\"second\")")).is_err());
+    assert!(Recording::from_ron(&text.replace("(3,\"second\")", "(3,\"\")")).is_err());
+    assert!(Recording::from_ron(&text.replace("Some(2)", "Some(0)")).is_err());
+    assert!(Recording::from_ron(&text.replace("Some(2)", "Some(1)")).is_err());
+    assert!(Recording::from_ron(&text.replace("Some(2)", "Some(4000000000)")).is_err());
+
+    // Without players, orders are all there is.
+    let mut rec = Recording::without_players(DEFAULT_DT, "orders", "hash").unwrap();
+    assert!(rec.to_ron().is_err());
+    rec.order(0, "go").unwrap();
+    rec.seat(1);
+    rec.record(&walk(0, 0, 1.0)).unwrap();
+    let read = Recording::from_ron(&rec.to_ron().unwrap()).unwrap();
+    assert_eq!((&read, read.header().players.len()), (&rec, 0));
+}

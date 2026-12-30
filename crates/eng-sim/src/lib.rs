@@ -19,9 +19,9 @@ pub use metrics::{
     ShotsReport, StepTime, play,
 };
 pub use news::{Born, Change, KEPT, News, Since, Thing};
-pub use players::replay;
+pub use players::{Replay, replay};
 pub use register::{Entry, Name, Register, State};
-pub use sim::{Answer, Buoyancy, Flight, Runner, Sim, Target};
+pub use sim::{Answer, Buoyancy, Flight, Resumed, Runner, Sim, Target};
 
 pub use eng_assets::Hole;
 pub use flying::Flying;
@@ -370,7 +370,7 @@ pub enum Event {
         at: f64,
         object: Box<Object>,
     },
-    /// The same for a person. One whose model isn't ready comes all the same, for it only changes the pictures.
+    /// The same for a person.
     AddPerson {
         at: f64,
         person: Box<Person>,
@@ -416,6 +416,16 @@ pub enum Event {
         at: f64,
         object: Whom,
         to: Box<NewBody>,
+    },
+    /// From now on this player moves this person, who stops following the scenario's events. Whoever they moved before
+    /// stops where they are and follows the events from then on. What the player holds down goes on. The next number
+    /// after the last player's is a new player, whose first command can come in the step after.
+    Play {
+        at: f64,
+        player: u32,
+        /// `None` leaves the player without anybody.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<Whom>,
     },
 }
 
@@ -495,7 +505,8 @@ impl Event {
             | Event::Vanish { at, .. }
             | Event::Away { at, .. }
             | Event::Back { at, .. }
-            | Event::Change { at, .. } => *at,
+            | Event::Change { at, .. }
+            | Event::Play { at, .. } => *at,
         }
     }
 
@@ -535,7 +546,7 @@ fn white_smoke() -> [f32; 3] {
 }
 
 /// Smoke that something blew out, in the world. All that becomes of it follows from this, the wind and the time.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Blown {
     pub time: f64,
     pub place: DVec3,
@@ -588,7 +599,7 @@ pub struct Shot {
 }
 
 /// Something launched during the run. `id` is never reused, so frames can be interpolated.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Projectile {
     pub id: u64,
     pub position: DVec3,
@@ -605,7 +616,7 @@ pub enum Lost {
 }
 
 /// A projectile hit during this step. `object` is the scenario name of what it hit.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Impact {
     pub projectile: u64,
     pub object: String,
@@ -616,7 +627,7 @@ pub struct Impact {
 
 /// Something met the water during this step: it fell in, was fired in or was dropped. Things that float in it or bob about
 /// make none, nor do things that come up through it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Splash {
     pub what: Lost,
     /// On the water's surface.
@@ -632,7 +643,7 @@ pub struct Splash {
 }
 
 /// Everything the renderer needs. It never touches physics directly.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Frame {
     pub time: f64,
     /// Steps taken.

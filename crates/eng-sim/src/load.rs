@@ -250,7 +250,7 @@ impl Scenario {
                     say("takes", format!("`takes` must be more than 0, not {takes}"));
                 }
             }
-            Event::Vanish { at, .. } => has_step(*at).into_iter().for_each(|m| say("at", m)),
+            Event::Vanish { at, .. } | Event::Play { at, .. } => has_step(*at).into_iter().for_each(|m| say("at", m)),
             Event::Away { at, place, .. } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
                 place.iter().for_each(|place| check_place(place, say));
@@ -396,6 +396,13 @@ impl<'a> Known<'a> {
                     need("object", name);
                 }
                 to.pieces.iter().for_each(|piece| self.is_free(&piece.object.name, say));
+            }
+            Event::Play { person, .. } => {
+                if let Some(Whom::Called(name)) = person
+                    && !self.people.contains(name.as_str())
+                {
+                    say("person", missing("character", name, &self.person_names));
+                }
             }
             Event::Add { object, .. } => self.is_free(&object.name, say),
             Event::AddPerson { person, .. } => self.is_free(&person.name, say),
@@ -735,6 +742,8 @@ pub(crate) struct Models {
     of: BTreeMap<String, Arc<AssetManifest>>,
     /// By their own names. Whatever is added has to find its model here, for a file takes too long to read then.
     ready: BTreeMap<String, Arc<AssetManifest>>,
+    /// Those that a game announced and the scenario doesn't use, with the step in which it did.
+    pub announced: BTreeMap<String, u64>,
 }
 
 impl Models {
@@ -774,6 +783,11 @@ impl Models {
         Ok(manifest)
     }
 
+    /// Changes with anything in its file. `None` if it isn't ready.
+    pub fn hash(&self, model: &str) -> Option<String> {
+        Some(hash(&**self.ready(model)?))
+    }
+
     pub fn ready(&self, model: &str) -> Option<&Arc<AssetManifest>> {
         self.ready.get(model)
     }
@@ -792,6 +806,17 @@ impl Models {
         let added = added(scenario).filter_map(|model| Some((format!("{model}.model.ron"), &**self.ready(model)?)));
         of.chain(added).collect()
     }
+}
+
+/// Changes with anything in it.
+pub(crate) fn hash(what: &impl Serialize) -> String {
+    let text = ron::to_string(what).expect("what was read can be written");
+    format!("{:016x}", checksum(&text))
+}
+
+/// FNV-1a. It finds changes and damage, not tampering.
+pub(crate) fn checksum(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
 }
 
 /// The models of what a scenario adds later.

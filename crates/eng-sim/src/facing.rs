@@ -9,7 +9,8 @@ const TURN: (f64, f64) = (0.08715574274765817, 0.9961946980917455);
 
 /// Someone walking looks where they walk. Someone standing keeps looking at the same spot of what they stand on, so a
 /// turning ship takes them along. Someone who hasn't walked yet looks ahead (-Z) as seen from there.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Facing {
     /// Level and of length 1.
     way: DVec3,
@@ -28,6 +29,11 @@ impl Facing {
     /// Towards -Z as seen from `turned`.
     pub fn towards(turned: DQuat) -> Self {
         Self { way: level(turned * DVec3::NEG_Z).unwrap_or(DVec3::NEG_Z), wanted: None, on: None }
+    }
+
+    /// The way they look now, without what they are still turning to.
+    pub fn settled(self) -> Self {
+        Self { wanted: None, ..self }
     }
 
     /// Call this after every step. `ground` is what they stand on, `None` in the air.

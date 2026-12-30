@@ -16,6 +16,11 @@ pub fn field() -> Sim {
 }
 
 pub fn sim(name: &str, change: impl Fn(&mut Scenario)) -> Sim {
+    sim_at(name, change).0
+}
+
+/// With its scenario file.
+pub fn sim_at(name: &str, change: impl Fn(&mut Scenario)) -> (Sim, PathBuf) {
     let mut scene = Scenario::load(&scenario("land.scenario.ron")).unwrap();
     scene.events.clear();
     change(&mut scene);
@@ -24,7 +29,7 @@ pub fn sim(name: &str, change: impl Fn(&mut Scenario)) -> Sim {
     let own = path.with_extension(format!("{}-{:?}", std::process::id(), std::thread::current().id()));
     std::fs::write(&own, ron::to_string(&scene).unwrap()).unwrap();
     std::fs::rename(&own, &path).unwrap();
-    Sim::load(&path).unwrap()
+    (Sim::load(&path).unwrap(), path)
 }
 
 pub fn thing(sim: &Sim, name: &str, position: DVec3) -> Object {

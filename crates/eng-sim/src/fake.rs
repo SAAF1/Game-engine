@@ -189,6 +189,7 @@ impl SimApi for FakeSim {
                 | Event::Away { .. }
                 | Event::Back { .. }
                 | Event::Change { .. }
+                | Event::Play { .. }
                 | Event::Add { .. }
                 | Event::AddPerson { .. } => continue,
                 Event::Launch { at, from, offset, speed, radius, mass, .. }

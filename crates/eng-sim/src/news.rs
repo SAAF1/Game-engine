@@ -7,7 +7,7 @@ use std::sync::Arc;
 /// The changes of this many steps are kept, so whoever looks in more seldom gets a full list.
 pub const KEPT: u64 = 16;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Thing {
     Object(Box<Object>),
     Person(Person),
@@ -15,11 +15,13 @@ pub enum Thing {
 }
 
 /// Something that began during play, or got another body then. This is all that is known of it: no scenario lists it so.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Born {
     pub name: Name,
     pub what: Thing,
-    /// What its model's file says, if it has a model.
+    /// What its model's file says, if it has a model. A save leaves it out, for the file is still there.
+    #[serde(skip)]
     pub model: Option<Arc<AssetManifest>>,
     /// What it came off.
     pub source: Option<Name>,
@@ -36,7 +38,7 @@ impl Born {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Change {
     Came(Arc<Born>),
     /// For good.
@@ -50,7 +52,8 @@ pub enum Change {
 }
 
 /// See [`Frame::since`].
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct News {
     /// By step, the oldest first. A step in which nothing changed isn't here.
     recent: VecDeque<(u64, Arc<[Change]>)>,
@@ -110,6 +113,32 @@ impl News {
         if !changes.is_empty() {
             news.recent.push_back((step, changes.into()));
         }
+    }
+
+    /// After loading, for a save doesn't hold them.
+    pub(crate) fn find_models(
+        &mut self,
+        model: impl Fn(&str) -> Result<Arc<AssetManifest>, String>,
+    ) -> Result<(), String> {
+        let find = |born: &mut Arc<Born>| {
+            let name = match &born.what {
+                Thing::Object(object) => object.model.as_deref(),
+                Thing::Person(person) => person.model.as_deref(),
+                Thing::Ball => None,
+            };
+            let model = name.map(&model).transpose()?;
+            Arc::make_mut(born).model = model;
+            Ok::<_, String>(())
+        };
+        self.there.iter_mut().try_for_each(find)?;
+        for (_, changes) in &mut self.recent {
+            for change in Arc::make_mut(changes) {
+                if let Change::Came(born) | Change::Changed(born) = change {
+                    find(born)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn there(&self) -> &[Arc<Born>] {

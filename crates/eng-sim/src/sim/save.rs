@@ -1,0 +1,208 @@
+//! A whole run as text, to go on with later: everything that the scenario and its models don't say. Every field is named in
+//! [`Runner::save`], so a new one doesn't compile until somebody has decided whether it is saved, worked out anew, or refused.
+
+use super::*;
+use eng_physics::Loaded;
+use std::borrow::Cow;
+
+/// Raise this whenever the meaning of anything in [`Saved`] changes.
+const VERSION: u32 = 1;
+const NAME: &str = "eng-sim save";
+/// Physics writes a text of its own after ours.
+const PHYSICS: &str = "\neng-physics save ";
+
+/// What [`Runner::resume`] gives.
+pub struct Resumed {
+    pub sim: Sim,
+    /// It goes on bit for bit like the run that was saved. Otherwise it goes on nearly the same.
+    pub exact: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Saved<'a> {
+    scenario_hash: String,
+    /// Models that were announced, [`Models::hash`], and the step in which they were.
+    models: Vec<(String, String, u64)>,
+    tick: u64,
+    entries: Cow<'a, Listed<Entry>>,
+    next: Sequence,
+    born: u64,
+    bodies: Cow<'a, Listed<BodyId>>,
+    ladders: Cow<'a, Listed<Vec<LadderId>>>,
+    characters: Cow<'a, Listed<CharacterId>>,
+    inputs: Cow<'a, Listed<CharacterInput>>,
+    facings: Cow<'a, Listed<Facing>>,
+    players: Cow<'a, Vec<Player>>,
+    flights: Cow<'a, Listed<Flight>>,
+    lowest: Option<f64>,
+    lost: Cow<'a, BTreeSet<Sequence>>,
+    meetings: Cow<'a, Listed<Falling>>,
+    driven: Cow<'a, Listed<Driven>>,
+    turning: Cow<'a, Vec<Turning>>,
+    people: u64,
+    /// See [`Traffic::between_steps`].
+    traffic: (usize, Vec<Sequence>),
+    orders: Cow<'a, Vec<Event>>,
+    answers: Cow<'a, Vec<Answer>>,
+    /// With the news, which know all that no scenario does: what was born, and what got another body.
+    frame: Cow<'a, Frame>,
+}
+
+fn bad(why: impl std::fmt::Display) -> SimError {
+    SimError::Input(format!("can't load this save: {why}"))
+}
+
+impl Sim {
+    /// Everything about this run as text, for [`Self::resume`]. Orders and commands that were given for the coming step are
+    /// in it. What a game's own rules remember isn't: a game keeps that beside it.
+    ///
+    /// Loose water can't be saved yet, so an error names whatever holds some.
+    pub fn save(&self) -> Result<String, SimError> {
+        let Self {
+            driven,
+            orders,
+            answers,
+            // The scenario is given again, with everything beside it.
+            path: _,
+            scenario: _,
+            sea: _,
+            models,
+            ocean: _,
+            buoyancy: _,
+            physics,
+            tick,
+            register,
+            bodies,
+            ladders,
+            // These four follow from what each object is, see `Self::know_again`.
+            about: _,
+            floats: _,
+            holds: _,
+            swings: _,
+            characters,
+            inputs,
+            facings,
+            players,
+            flights,
+            lowest,
+            lost,
+            meetings,
+            // These two follow from the sea.
+            highest_water: _,
+            fastest_water: _,
+            loose,
+            flying,
+            turning,
+            people,
+            traffic,
+            frame,
+        } = self;
+        let wet = loose.any().map(|object| self.register.at(object).text.clone());
+        let spilt = || flying.first().map(|water| self.register.entry(water.from).map_or("", |from| &from.text).into());
+        if let Some(name) = wet.or_else(spilt) {
+            return Err(SimError::Input(format!("`{name}` has loose water, which can't be saved yet")));
+        }
+        let hash = |name: &String| models.hash(name).unwrap_or_default();
+        let (entries, next, born) = register.parts();
+        let saved = Saved {
+            scenario_hash: self.scenario_hash(),
+            models: models.announced.iter().map(|(name, step)| (name.clone(), hash(name), *step)).collect(),
+            tick: *tick,
+            entries: Cow::Borrowed(entries),
+            next,
+            born,
+            bodies: Cow::Borrowed(bodies),
+            ladders: Cow::Borrowed(ladders),
+            characters: Cow::Borrowed(characters),
+            inputs: Cow::Borrowed(inputs),
+            facings: Cow::Borrowed(facings),
+            players: Cow::Borrowed(players),
+            flights: Cow::Borrowed(flights),
+            lowest: *lowest,
+            lost: Cow::Borrowed(lost),
+            meetings: Cow::Borrowed(meetings),
+            driven: Cow::Borrowed(driven),
+            turning: Cow::Borrowed(turning),
+            people: *people,
+            traffic: traffic.between_steps()?,
+            orders: Cow::Borrowed(orders),
+            answers: Cow::Borrowed(answers),
+            frame: Cow::Borrowed(frame),
+        };
+        let style = ron::ser::PrettyConfig::new().depth_limit(3).new_line("\n");
+        let own = ron::ser::to_string_pretty(&saved, style).map_err(|e| SimError::Input(e.to_string()))?;
+        let body = format!("{own}\n{}", physics.save()?);
+        Ok(format!("{NAME} {VERSION} {:016x}\n{body}", load::checksum(&body)))
+    }
+
+    /// Goes on with a run from [`Self::save`]. The scenario and its models have to be as they were. A reader of
+    /// [`Frame::since`] that starts now asks for the full list, as it does with any run.
+    pub fn resume(scenario: &Path, save: &str) -> Result<Resumed, SimError> {
+        let (head, body) = save.split_once('\n').ok_or_else(|| bad("it isn't a save"))?;
+        let words = head.strip_prefix(NAME).ok_or_else(|| bad("it isn't a save"))?;
+        let (version, sum) = words.trim().split_once(' ').ok_or_else(|| bad("its first line is damaged"))?;
+        if version != VERSION.to_string() {
+            return Err(bad(format!("it has version {version}, and this is version {VERSION}")));
+        }
+        if sum != format!("{:016x}", load::checksum(body)) {
+            return Err(bad("it is damaged or cut off"));
+        }
+        // No text in ours has a line break of its own.
+        let physics = body.find(PHYSICS).ok_or_else(|| bad("it has no physics"))?;
+        let saved: Saved = ron::from_str(&body[..physics]).map_err(bad)?;
+        let physics = &body[physics + 1..];
+
+        let ocean = |sea| Ok(Box::new(GerstnerOcean::new(sea)?) as Box<dyn WaterSurface>);
+        let mut sim = Self::empty(scenario, World::default(), ocean, eng_ocean::buoyancy)?;
+        if sim.scenario_hash() != saved.scenario_hash {
+            return Err(bad("the scenario has changed since"));
+        }
+        for (name, hash, step) in saved.models {
+            sim.models.announce(scenario, &name)?;
+            if sim.models.hash(&name) != Some(hash) {
+                return Err(bad(format!("the model `{name}` has changed since")));
+            }
+            sim.models.announced.insert(name, step);
+        }
+        let entries = saved.entries.into_owned();
+        let known = |sequence: Sequence| entries.get(sequence).is_some();
+        let whole = entries.is_whole(|sequence| sequence < saved.next)
+            && saved.bodies.is_whole(known)
+            && saved.ladders.is_whole(known)
+            && saved.characters.is_whole(known)
+            && saved.inputs.is_whole(known)
+            && saved.facings.is_whole(known)
+            && saved.flights.is_whole(known)
+            && saved.meetings.is_whole(known)
+            && saved.driven.is_whole(known)
+            && saved.traffic.1.iter().all(|sequence| known(*sequence));
+        if !whole {
+            return Err(bad("its lists don't fit together"));
+        }
+        sim.tick = saved.tick;
+        sim.register = Register::again(entries, saved.next, saved.born);
+        sim.bodies = saved.bodies.into_owned();
+        sim.ladders = saved.ladders.into_owned();
+        sim.characters = saved.characters.into_owned();
+        sim.inputs = saved.inputs.into_owned();
+        sim.facings = saved.facings.into_owned();
+        sim.players = saved.players.into_owned();
+        sim.flights = saved.flights.into_owned();
+        sim.lowest = saved.lowest;
+        sim.lost = saved.lost.into_owned();
+        sim.meetings = saved.meetings.into_owned();
+        sim.driven = saved.driven.into_owned();
+        sim.turning = saved.turning.into_owned();
+        sim.people = saved.people;
+        sim.traffic = Traffic::again(saved.traffic);
+        sim.orders = saved.orders.into_owned();
+        sim.answers = saved.answers.into_owned();
+        sim.frame = saved.frame.into_owned();
+        sim.know_again().map_err(bad)?;
+        let ground = |body| sim.shape_of(body);
+        let Loaded { world, exact } = World::load(physics, &ground)?;
+        sim.physics = world;
+        Ok(Resumed { sim, exact })
+    }
+}

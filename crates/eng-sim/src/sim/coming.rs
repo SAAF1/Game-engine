@@ -59,6 +59,25 @@ struct Plan {
     hold: Option<Hold>,
 }
 
+impl Traffic {
+    /// What is left of it once a step is over: how much came or went since, and what leaves the lists in the next.
+    pub fn between_steps(&self) -> Result<(usize, Vec<Sequence>), SimError> {
+        let Self { count, entering, bodies, coming, risen, removing, leaving, spent, changes } = self;
+        let still = entering.is_empty()
+            && bodies.is_empty()
+            && coming.is_empty()
+            && risen.is_empty()
+            && removing.is_empty()
+            && spent.is_empty()
+            && changes.is_empty();
+        if still { Ok((*count, leaving.clone())) } else { Err(SimError::Input("the last step wasn't finished".into())) }
+    }
+
+    pub fn again((count, leaving): (usize, Vec<Sequence>)) -> Self {
+        Self { count, leaving, ..Self::default() }
+    }
+}
+
 impl Plan {
     fn new(object: &Object, model: Option<&AssetManifest>, sea: bool) -> Result<(BodyDesc, Self), String> {
         let (body, float) = with_model(object, model)?;
@@ -188,6 +207,55 @@ impl<P: PhysicsApi> Runner<P> {
             let mass = object.body.mass;
             self.floats.add(sequence, Floating { float, mass, forces: Vec::new(), pushes: Vec::new() });
         }
+    }
+
+    /// After loading a save, everything that follows from what each object is.
+    pub(super) fn know_again(&mut self) -> Result<(), String> {
+        let models = &self.models;
+        Arc::make_mut(&mut self.frame.news).find_models(|model| {
+            models.ready(model).cloned().ok_or_else(|| format!("the model `{model}` isn't ready"))
+        })?;
+        for born in self.frame.there() {
+            let name = Whom::Named(born.name);
+            let sequence = self.register.listed(&name).ok_or("its news don't fit its register")?;
+            if !matches!(born.what, Thing::Ball) {
+                self.about.insert(sequence, born.clone());
+            }
+        }
+        for (sequence, body) in self.bodies.iter() {
+            if self.register.is_solid(sequence) {
+                self.register.body(*body, sequence, 0);
+            }
+        }
+        for (sequence, flight) in self.flights.iter() {
+            if let Some(body) = flight.body {
+                self.register.body(body, sequence, 0);
+            }
+        }
+        let there: Vec<_> =
+            self.register.entries_by_sequence().filter(|(_, entry)| entry.state != State::Gone).collect();
+        for (sequence, entry) in there {
+            let Some((object, model)) = self.object_of(sequence) else { continue };
+            let (kinematic, mass) = (object.body.kind == BodyKind::Kinematic, object.body.mass);
+            let (_, plan) = Plan::new(object, model.map(|model| &**model), self.sea.is_some())?;
+            let away = entry.state == State::Away;
+            if kinematic {
+                self.swings.know(sequence, (), away);
+            }
+            if let Some(hold) = plan.hold {
+                self.holds.know(sequence, hold, away);
+            }
+            if let Some(float) = plan.float {
+                self.floats.know(sequence, Floating { float, mass, forces: Vec::new(), pushes: Vec::new() }, away);
+            }
+        }
+        Ok(())
+    }
+
+    /// Physics doesn't write down the shapes of the ground, but asks for them again.
+    pub(super) fn shape_of(&self, body: BodyId) -> Option<Shape> {
+        let (object, model) = self.object_of(self.register.whose(body)?)?;
+        Some(with_model(object, model.map(|model| &**model)).ok()?.0.shape)
     }
 
     fn reaches_down(&mut self, to: Option<f64>) {
@@ -451,7 +519,7 @@ impl<P: PhysicsApi> Runner<P> {
         }
     }
 
-    fn person_of(&self, sequence: Sequence) -> Option<&Person> {
+    pub(crate) fn person_of(&self, sequence: Sequence) -> Option<&Person> {
         match self.about.get(&sequence).map(|born| &born.what) {
             Some(Thing::Person(person)) => Some(person),
             Some(_) => None,
@@ -905,7 +973,11 @@ impl<P: PhysicsApi> Runner<P> {
     /// Reads a model, so that things with it can be added later: `<model>.model.ron` beside the scenario. That takes
     /// a while, so do it before it is needed. All that the scenario itself uses is ready from the start.
     pub fn announce(&mut self, model: &str) -> Result<(), SimError> {
-        self.models.announce(&self.path, model).map(drop)
+        if self.models.ready(model).is_none() {
+            self.models.announce(&self.path, model)?;
+            self.models.announced.insert(model.to_owned(), self.tick);
+        }
+        Ok(())
     }
 }
 

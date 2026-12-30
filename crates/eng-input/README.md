@@ -23,6 +23,7 @@ Beyond 1,024 undrained notices they are only counted (`unkept`).
 ## Recording format (version 1)
 Canonical RON with `version`, `dt`, `scenario`, `scenario_hash` (stored and compared verbatim, never computed here), `players`, interned `actions`, delta entries `(dstep, player, [Op...])` one per line, `steps` (its length: a replay ends there. `Recording::end` sets it when the run is over; without that it is one step after the last command), and optional trailing `fingerprint`.
 - Ops: `W(right,ahead)`, `L(yaw,pitch)`, `J`, `H(Some(m)|None)`, `C(Some(v)|None)`, `A(idx,v)` (hold), `R(idx)` (release hold), `P(idx,v)` (pulse).
+- Optional `seats: Some(count)`, all players including those who came later, and `orders: [(step, "text")]`, whose text means something only to whoever wrote it. Files without them are written as before.
 - Only changed fields are written; `dstep` is the offset from the previous delta's step.
 - `Recording::from_ron` enforces canonical order (including rejecting `[P, R]` on the same action), finite bounds, valid indices, and a recursion depth limit (16), and restores final held state so `record()` can continue with the step after the last one. There is no size limit: whatever was written can be read; every error carries a 1-based `line`.
 - `Player` (`recording.player(start_step)` / `seek(step)`) replays held state up to `start_step` while discarding earlier pulses, delivering bit-exact commands from any step.

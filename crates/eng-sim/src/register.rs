@@ -14,9 +14,7 @@ pub struct Name(u64);
 impl Name {
     /// Of something that a scenario calls `text`. It follows from the text alone (FNV-1a), so no file has to say it.
     pub fn made(text: &str) -> Self {
-        let hash =
-            text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
-        Self(hash & (u64::MAX >> 2))
+        Self(load::checksum(text) & (u64::MAX >> 2))
     }
 
     /// Of what is born as number `count` during play.
@@ -46,7 +44,7 @@ pub(crate) type Sequence = u64;
 /// Which of the bodies of one thing. Every thing has one so far.
 pub(crate) type Part = u32;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
     /// It has a body in physics.
     Solid,
@@ -57,7 +55,8 @@ pub enum State {
 }
 
 /// What the register knows about a thing.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Entry {
     pub name: Name,
     /// What the scenario, or whoever ordered it, calls it. Two things that are there never share one. Nothing for a ball.
@@ -96,6 +95,35 @@ impl Register {
     /// Everything that was ever listed, in sequence.
     pub fn entries(&self) -> &[Entry] {
         self.entries.values()
+    }
+
+    /// What a save has to hold of it. The rest follows from that.
+    pub(crate) fn parts(&self) -> (&Listed<Entry>, Sequence, u64) {
+        let Self { entries, by_name: _, by_text: _, by_body: _, holding: _, next, born } = self;
+        (entries, *next, *born)
+    }
+
+    /// From its parts. The bodies have to be told with [`Self::body`].
+    pub(crate) fn again(entries: Listed<Entry>, next: Sequence, born: u64) -> Self {
+        let mut this = Self { next, born, ..Self::default() };
+        // Nothing finds what was born and has gone, though its entry stays until the next step.
+        let findable = entries.iter().filter(|(_, entry)| entry.state != State::Gone || !entry.name.is_born());
+        for (sequence, entry) in findable.clone() {
+            this.by_name.insert(entry.name, sequence);
+            if !entry.text.is_empty() {
+                this.by_text.insert(entry.text.clone(), sequence);
+            }
+        }
+        for (sequence, entry) in findable {
+            if let Some(holder) = entry.holder.and_then(|holder| this.by_name.get(&holder)) {
+                this.holding.entry(*holder).or_default().insert(sequence);
+            }
+        }
+        Self { entries, ..this }
+    }
+
+    pub(crate) fn entries_by_sequence(&self) -> impl Iterator<Item = (Sequence, &Entry)> {
+        self.entries.iter()
     }
 
     pub fn entry(&self, name: Name) -> Option<&Entry> {
@@ -257,7 +285,8 @@ impl Register {
 }
 
 /// What a system keeps for each of its things: a plain list without gaps, in sequence. It costs nothing for what isn't in it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Listed<T> {
     sequence: Vec<Sequence>,
     values: Vec<T>,
@@ -278,6 +307,28 @@ impl<T> Listed<T> {
         assert!(self.sequence.last().is_none_or(|last| *last < sequence), "{sequence} is out of sequence");
         self.sequence.push(sequence);
         self.values.push(value);
+    }
+
+    /// The same for what may be away.
+    pub fn know(&mut self, sequence: Sequence, value: T, away: bool) {
+        if away {
+            self.away.insert(sequence, value);
+        } else {
+            self.add(sequence, value);
+        }
+    }
+
+    /// Anything that it knows about, also what is away.
+    pub fn any(&self) -> Option<Sequence> {
+        self.sequence.first().or(self.away.keys().next()).copied()
+    }
+
+    /// Whether a list that was read is as [`Self::add`] and the others leave it, with nothing in it but what is `known`.
+    pub fn is_whole(&self, known: impl Fn(Sequence) -> bool) -> bool {
+        self.sequence.len() == self.values.len()
+            && self.sequence.is_sorted_by(|a, b| a < b)
+            && self.away.keys().all(|away| self.find(*away).is_none())
+            && self.sequence.iter().chain(self.away.keys()).all(|sequence| known(*sequence))
     }
 
     /// Closes the list up once for all of these, which have to be in sequence. Returns the places that they had.
@@ -337,7 +388,7 @@ impl<T> Listed<T> {
         &mut self.values
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (Sequence, &T)> {
+    pub fn iter(&self) -> impl Iterator<Item = (Sequence, &T)> + Clone {
         self.sequence.iter().copied().zip(&self.values)
     }
 
@@ -352,6 +403,14 @@ impl<T> Listed<T> {
 
     pub fn get(&self, sequence: Sequence) -> Option<&T> {
         self.follow(&mut 0, sequence)
+    }
+
+    /// Also of what is away.
+    pub fn any_mut(&mut self, sequence: Sequence) -> Option<&mut T> {
+        match self.find(sequence) {
+            Some(place) => Some(&mut self.values[place]),
+            None => self.away.get_mut(&sequence),
+        }
     }
 
     pub fn get_mut(&mut self, sequence: Sequence) -> Option<&mut T> {
