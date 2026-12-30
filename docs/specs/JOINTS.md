@@ -274,10 +274,21 @@ Land first, then sea. Each is a pull request of its own.
 - No rule of our own for joints that contradict each other, see part 1: only joints with a strength are measured, and measuring all to catch a mistake in a scene would cost every scene.
 - An order that names a joint where it needs a thing or a person is answered with `NotNow` and says so, instead of `Gone`.
 - `Frame::joints` is made anew only when a joint comes or goes, and `Work` changes only the one. `Frame::strained` has how each does, in the same order. Only those whose things could move are asked.
-- **A joint settles for 90 steps, 1.5 s.** Jolt begins a new joint without knowing what it has to hold, and in a row it takes a while to find out: 6 planks that stick out from a wall read up to 2.2 times their load, and were 10% off for 84 steps. More rounds of solving hardly helped. So whenever a joint is made, all joints that hang together with it through things that can move bear 2.5 times their strength for the next 90 steps in which they are awake. How many are left is saved. A joint that is far too weak still breaks at once, one that is a little too weak up to 1.5 s later.
+- **A joint settles for 90 steps, 1.5 s.** Jolt begins a new joint without knowing what it has to hold, and in a row it takes a while to find out: 6 planks that stick out from a wall read up to 2.2 times their load, and were 10% off for 84 steps. More rounds of solving hardly helped. So whenever a joint is made, the joints that hang together with it through things that can move bear 2.5 times their strength for the next 90 steps in which they are awake. How many are left is saved. A joint that is far too weak still breaks at once, one that is a little too weak up to 1.5 s later.
 - **Patience is used up only once.** Each joint counts the steps in which it is over its strength, and counts back where it isn't. At 90 it breaks, and making joints anew takes nothing off that count, which is saved. Before, a row far too weak lived for ever if one of its planks was remade every second. Measured with one plank remade every 20 to 89 steps: rows of 4 and 6 that bear 0.8 times their load broke within 3 s, those that bear 1.2 times held for 20 s. **A known limit:** remade very often, joints never find out what they hold. Wrong results were seen with changes every 8 steps or more often, and also every 11 and every 27. Then a sound row can break after some seconds, and one that is 10% too weak can last.
 - **How long a row may be.** Hanging rows of 1 to 20 are right. Sticking out from a wall with joints that bear 1.2 times their load, up to 6 planks hold. Rows of 8 or more break though they shouldn't, and so do 6 with 50 or 200 kg at the end.
-- **For the step "Breaking":** a new body for a thing means that its joints are made again, so they settle again, and so does all that hangs together with them. Their patience isn't renewed.
+- **Patience doesn't pass through something heavy.** What hangs on one thing ten times its mass, and on nothing else, doesn't shake it: joints elsewhere on that thing get no patience when it is joined anew. Before, a weight on a rope outlived every swing, because lids were joined elsewhere on the hull. Both sides, measured before the change:
+
+  | | Over its strength | Must |
+  |---|---|---|
+  | Sound row of 6 that bears 1.2 times its load, plank 1 remade every 20 to 89 steps | 24 to 41% of the time | hold |
+  | Rope that bears 1/2.2 of what a swinging weight pulls at most | 51% | break |
+  | The same, 1/1.5 | 33% | break |
+  | The same, 1/1.2 | 13% | break |
+
+  So counting alone can't tell them apart: a sound row is over more often than a rope that is too weak. But a row remade at one end of a beam made the joints at its other end read at most 5% too much once the beam had 5 times the row's mass, and 11% when it was lighter. A light bracket that also hangs on something else may carry the heavy thing, so there all still settle: without that, a sound second bracket broke.
+  **What stays:** if the thing that is joined anew every second hangs on the swinging weight itself, or on something less than ten times its mass, the rope still gets patience and can last.
+- **For the step "Breaking":** a new body for a thing means that its joints are made again, so they settle again, and so does what hangs together with them, except through something heavy. Their patience isn't renewed.
 - Two equal joints that carry one thing don't always share it equally: 560 N and 420 N instead of 490 N each.
 - `Back` lets a thing into its partner only if their joint fits there. Otherwise it answers `Full`, the thing stays away and the joint waits.
 - A torn hinge can take the next one with it a step later, as in the yard. Each is told once.
@@ -310,6 +321,6 @@ Its extra idea, a rope whose length can be changed, waits for the sails.
 
 ## Left for Breaking
 From the second review of parts 4 and 5, 2026-12-30:
-- **A load over the strength less than half of the time never uses up the patience.** A weight that swings on a rope, up to 2.2 times its strength, didn't break it in a minute while lids were joined elsewhere on the same hull every second. Left alone, the rope breaks at step 89. Mend it in Breaking part a or before.
-- **Something joined again and again** to the same few things breaks a few sound joints: 2 of 30 rows at 20 or more changes a second on the same six planks. Seen at every 8, 11 and 27 steps. At up to 20 changes a second spread over a hull nothing sound broke.
+- ~~A load over the strength less than half of the time never uses up the patience.~~ Mended: patience doesn't pass through something heavy, see above.
+- **Something joined again and again** to the same few things breaks a few sound joints: 2 of 30 rows at 20 or more changes a second on the same six planks. Seen at every 8, 11 and 27 steps. At up to 20 changes a second spread over a hull nothing sound broke. A heavy beam on two brackets that bear 1.2 times their half also lost one after 610 steps when the other was remade every 20.
 - **The test "1,000 sleeping joints, 0.2 ms" has little room:** 0.18 in a development build, and on a noisy computer all five tries failed in 4 of 40 runs. Its limit stays. Asking only the joints of things that are awake might help, but changes the library again and so needs `@saaf1`.

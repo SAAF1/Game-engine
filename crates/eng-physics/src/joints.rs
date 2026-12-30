@@ -70,6 +70,28 @@ struct Joint {
 /// For so many steps after a joint was made, and it may be over its strength for no more than this many. A row of six needs about 80 until its joints read their load within a tenth.
 const SETTLING: u8 = 90;
 
+/// A body so many times as heavy as what hangs on it isn't shaken when that is joined anew. From 5 times on, joints on its
+/// other side read no more than a twentieth too much.
+const HEAVY: f64 = 10.0;
+
+/// A mass that can be put in order.
+#[derive(PartialEq)]
+struct Kg(f64);
+
+impl Eq for Kg {}
+
+impl Ord for Kg {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.0.total_cmp(&other.0)
+    }
+}
+
+impl PartialOrd for Kg {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 impl JointKind {
     /// What it is after this order.
     pub fn worked(&self, work: &JointWork) -> Result<Self, PhysicsError> {
@@ -553,22 +575,53 @@ impl World {
         Ok(awake)
     }
 
-    /// Where a joint was made, all that hangs together with it settles anew: Jolt has to find out again how the load is
+    /// Where a joint was made, what hangs together with it settles anew: Jolt has to find out again how the load is
     /// shared, and until then the joints of a long row read up to twice theirs.
+    ///
+    /// What hangs on one body [`HEAVY`] times its mass, and on nothing else, can't shake that body, so the other joints there
+    /// get no patience. A light bracket between two heavy ones may carry them, so then all settle.
     pub(crate) fn settle_together(&mut self) -> Result<(), PhysicsError> {
-        let fresh = std::mem::take(&mut self.joints.fresh);
-        let mut open: Vec<_> = fresh.iter().flat_map(|id| self.joints.list[id].desc.bodies()).collect();
         let mut seen = BTreeSet::new();
-        while let Some(body) = open.pop() {
-            if !self.can_be_pushed(body)? || !seen.insert(body) {
+        // What hangs on a heavy body and settles, kg.
+        let mut hung: BTreeMap<BodyId, f64> = BTreeMap::new();
+        for id in std::mem::take(&mut self.joints.fresh) {
+            let ends = self.joints.list[&id].desc.bodies();
+            if ends.iter().any(|end| seen.contains(end)) {
                 continue;
             }
-            for id in self.joints.of.get(&body).into_iter().flatten() {
-                let joint = self.joints.list.get_mut(id).expect("it is listed");
-                if joint.desc.strength.is_some() {
-                    joint.settling = SETTLING;
+            // The lightest comes first.
+            let mut open = BTreeSet::new();
+            let (mut mass, mut held) = (0.0, false);
+            for end in ends {
+                match self.can_be_pushed(end)? {
+                    true => _ = open.insert((Kg(self.bodies[&end].desc.mass), end)),
+                    false => held = true,
                 }
-                open.push(joint.desc.other(body));
+            }
+            while let Some((Kg(own), body)) = open.pop_first() {
+                if !held && mass > 0.0 && open.is_empty() {
+                    let all = hung.entry(body).or_default();
+                    *all += mass;
+                    if own >= *all * HEAVY {
+                        break;
+                    }
+                }
+                seen.insert(body);
+                mass += own;
+                for id in self.joints.of.get(&body).into_iter().flatten() {
+                    let joint = self.joints.list.get_mut(id).expect("it is listed");
+                    if joint.desc.strength.is_some() {
+                        joint.settling = SETTLING;
+                    }
+                    let other = joint.desc.other(body);
+                    match self.bodies.get(&other).ok_or(PhysicsError::NotFound)?.desc {
+                        BodyDesc { kind: BodyKind::Dynamic, mass, .. } if !seen.contains(&other) => {
+                            open.insert((Kg(mass), other));
+                        }
+                        BodyDesc { kind: BodyKind::Dynamic, .. } => {}
+                        _ => held = true,
+                    }
+                }
             }
         }
         Ok(())

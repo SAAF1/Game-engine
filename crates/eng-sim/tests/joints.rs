@@ -394,3 +394,84 @@ fn a_lid_far_away_saves_no_weak_arm() {
         assert_eq!(broke, breaks, "{times} times: {:?}", sim.frame().broken);
     }
 }
+
+/// A weight swings on a rope beside a hull 500 times as heavy, and a lid at the hull's far end is joined anew every second.
+/// The rope bears so many times the most that pulls at it. After how many steps it broke.
+fn swinging(times: f64) -> Option<usize> {
+    let mut sim = sim("swinging", |scene| scene.duration = 100.0);
+    let hull = block(&sim, "hull", DVec3::new(0.0, 4.0, 9.0), Vec3::new(16.0, 4.0, 2.0), 50_000.0);
+    let lid = block(&sim, "lid", DVec3::new(14.0, 8.1, 9.0), Vec3::new(0.5, 0.1, 0.5), 10.0);
+    let (sin, cos) = 80_f64.to_radians().sin_cos();
+    let place = DVec3::new(3.0 * sin, 7.9 - 3.0 * cos, 11.6);
+    let weight = block(&sim, "weight", place, Vec3::splat(0.2), 100.0);
+    // From rest at that angle, this pulls at the rope in the lowest place.
+    let most = 100.0 * GRAVITY * (3.0 - 2.0 * cos);
+    let line = Joint {
+        at: DVec3::new(0.0, 3.9, 2.6),
+        strength: Some(Strength { pull: most * times, bend: None }),
+        ..rope("line", "hull", "weight")
+    };
+    let orders = vec![add(&sim, hull), add(&sim, lid), add(&sim, weight), Event::Join { at: 0.0, joint: line }];
+    assert!(done(&order(&mut sim, orders)));
+    for step in 1..=1_200 {
+        if step % 60 == 0 {
+            let at = sim.time();
+            let hinge = Joint { at: DVec3::new(14.0, 4.0, 0.0), kind: Tie::Fixed, ..rope("hinge", "hull", "lid") };
+            let mut orders = vec![Event::Vanish { at, object: "hinge".into(), drop: false }];
+            orders.push(Event::Join { at, joint: hinge });
+            assert_eq!(order(&mut sim, orders).last().map(|answer| matches!(answer, Answer::NotNow(_))), Some(false));
+        } else {
+            sim.step().unwrap();
+        }
+        if !sim.frame().broken.is_empty() {
+            return Some(step);
+        }
+    }
+    None
+}
+
+#[test]
+fn a_load_that_comes_and_goes_breaks_what_is_too_weak() {
+    // It hangs in its lowest place about every 1.9 s, and pulls too hard for a small part of the time.
+    for times in [0.45, 0.65, 0.8, 0.9] {
+        let broke = swinging(times);
+        println!("a rope of {times} times the pull broke after {broke:?} steps");
+        assert!(broke.is_some_and(|step| step < 300), "{times}: {broke:?}");
+    }
+    assert_eq!(swinging(1.1), None);
+}
+
+/// A heavy beam hangs on a light bracket at each end, and one of them is made anew over and over. Each bears so many times
+/// its half. After how many steps something broke.
+fn bracketed(times: f64, every: usize) -> Option<usize> {
+    let mut sim = sim("bracketed", |scene| scene.duration = 100.0);
+    let mut wall = block(&sim, "wall", DVec3::new(0.0, 8.0, 9.0), Vec3::new(3.0, 0.5, 0.5), 1.0);
+    wall.body.kind = BodyKind::Static;
+    let beam = block(&sim, "beam", DVec3::new(0.0, 6.0, 9.0), Vec3::new(2.5, 0.2, 0.2), 1_000.0);
+    let mut orders = vec![add(&sim, wall), add(&sim, beam)];
+    let strength = Some(Strength { pull: 510.0 * GRAVITY * times, bend: None });
+    for (name, x) in [("plank 1", -2.0), ("plank 2", 2.0)] {
+        let half = Vec3::new(0.1, 0.65, 0.1);
+        orders.push(add(&sim, block(&sim, name, DVec3::new(x, 6.85, 9.0), half, 10.0)));
+        for (to, y) in [("wall", 0.65), ("beam", -0.65)] {
+            let joint = Joint {
+                at: DVec3::Y * y,
+                kind: Tie::Fixed,
+                strength,
+                ..rope(&format!("{name} to the {to}"), name, to)
+            };
+            orders.push(Event::Join { at: 0.0, joint });
+        }
+    }
+    assert!(done(&order(&mut sim, orders)));
+    remade(sim, 1, Vec3::new(0.1, 0.65, 0.1), every)
+}
+
+#[test]
+fn remaking_one_of_two_brackets_breaks_no_sound_one() {
+    for every in [45, 60, 89] {
+        assert_eq!(bracketed(1.2, every), None, "every {every}");
+        let broke = bracketed(0.8, every);
+        assert!(broke.is_some_and(|step| step < 180), "every {every}: {broke:?}");
+    }
+}

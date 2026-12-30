@@ -35,7 +35,7 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 **Joints:** a scenario's `joints`, and the orders `Join` and `Work`, hold two objects together: a hinge, a ball, fixed or a rope. `Add` can bring joints along. [How it works](../../docs/specs/JOINTS.md), and one of each in [`yard.scenario.ron`](../../scenarios/yard.scenario.ron).
 - A joint has a name like a thing, and `Vanish` takes it off. It waits while one of its two is away. In a `Change`, each piece names the joints that go along with it, and `lost_joints` those that go.
 - `Frame::joints` lists those that hold, `Frame::strained` how far open each is and how hard it held, in the same order. One with a `strength` breaks when it had to hold more. `Frame::broken` tells once of each that went without being asked: where, which way it was pulled and why.
-- A joint that was just made, and all that hangs together with it, [bears more for 1.5 s](../../docs/specs/JOINTS.md#what-building-it-changed).
+- A joint that was just made, and what hangs together with it, [bears more for 1.5 s](../../docs/specs/JOINTS.md#what-building-it-changed).
 - Careful with `Turn` and `Move` on what joints hold: a post that is turned against two hinges with limits can blow a run up.
 - Two joints that contradict each other are a mistake in the scene, and nothing catches it: [a known limit](../../docs/specs/JOINTS.md#what-building-it-changed).
 
