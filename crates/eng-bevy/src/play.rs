@@ -281,6 +281,8 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
         broken: Vec::new(),
         lost: Vec::new(),
         gone: b.gone.clone(),
+        joints: b.joints.clone(),
+        strained: b.strained.clone(),
         news: b.news.clone(),
     }
 }

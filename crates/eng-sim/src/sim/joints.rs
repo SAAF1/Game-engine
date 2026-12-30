@@ -29,7 +29,7 @@ pub(super) struct Kept {
 enum Hold {
     There(JointId),
     /// One of its things is away, or both. Their bodies in here mean nothing.
-    Waiting(JointDesc),
+    Waiting(Box<JointDesc>),
 }
 
 /// A joint in physics, and its two things.
@@ -260,7 +260,7 @@ impl<P: PhysicsApi> Runner<P> {
         for name in self.joints.on(thing) {
             let Some(kept) = self.joints.list.get_mut(&name) else { continue };
             if let Hold::There(id) = kept.hold {
-                kept.hold = Hold::Waiting(self.physics.joint(id)?.desc);
+                kept.hold = Hold::Waiting(Box::new(self.physics.joint(id)?.desc));
                 self.joints.changed = true;
             }
         }
@@ -288,7 +288,7 @@ impl<P: PhysicsApi> Runner<P> {
             if !ends.iter().all(|end| self.register.is_solid(*end)) {
                 continue;
             }
-            let (ends, mut desc) = (*ends, *desc);
+            let (ends, mut desc) = (*ends, **desc);
             let mut stand = [Pose::IDENTITY; 2];
             for end in 0..2 {
                 (desc.ends[end].body, stand[end]) = self.stand(self.body_of(ends[end])?)?;
@@ -432,7 +432,7 @@ impl<P: PhysicsApi> Runner<P> {
                 continue;
             }
             if off.contains(name) {
-                self.hold(*name, Hold::Waiting(*desc));
+                self.hold(*name, Hold::Waiting(Box::new(*desc)));
             } else {
                 let at = self.stand(desc.ends[0].body)?.1;
                 self.report(*name, desc, at, Why::Refused("it is too far from what is left of its thing".into()));
