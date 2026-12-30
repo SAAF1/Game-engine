@@ -1,6 +1,6 @@
 # Build plan: a world that can break
 
-- **Status:** Proposed, 2026-12-30. It says how to build [the engine plan's](./ENGINE-PLAN.md#the-bricks-in-order) bricks 1 to 5. That plan says why.
+- **Status:** `@saaf1` approved building steps 1 and 2 (2026-12-30). **Steps 3 and on are not approved:** they need more brainstorming and planning together with `@saaf1` before anyone builds them. It says how to build [the engine plan's](./ENGINE-PLAN.md#the-bricks-in-order) bricks 1 to 5. That plan says why.
 - **Asked for by `@saaf1`:** a build plan that agents can work through without anyone at hand, useful at sea first but for any game, and "a gigantic ship handmade all with individual joints out of individual pieces of wood that have real breakability, but you don't pay for any of that until you actually use it".
 - **M and W numbers** are ideas sorted in `docs/specs/next-systems/` and `docs/specs/world-systems/`. Those pages are still on the branch `claude/world-systems-500-review`. Read only the ideas a step names.
 

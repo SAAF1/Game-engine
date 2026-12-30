@@ -1,7 +1,7 @@
 # Joints: the design before the code
 
-- **Status:** Proposed, 2026-12-30, second version after a critic tried to break it. Step 2 of [the build plan](./BREAKING-PLAN.md#2-joints).
-- **Open condition:** a third change to `vendor/oxijolt`, described in [part 9](#9-the-change-to-oxijolt), needs a yes from `@saaf1` before part 1 begins. *I recommend it.* What we do without it is there too.
+- **Status:** Third version, 2026-12-30, after a critic tried to break it and [Gemini reviewed it](#what-the-gemini-review-changed). Step 2 of [the build plan](./BREAKING-PLAN.md#2-joints). Building starts once step 1 is in `main`.
+- **Approved by `@saaf1`, 2026-12-30:** a third change to `vendor/oxijolt`, described in [part 9](#9-the-change-to-oxijolt). [ADR-012](../decisions/ADR-012-carry-a-patched-oxijolt.md) is brought up to date together with it.
 - **What it rests on:** the code of [things come and go](./COME-AND-GO.md) at `c3053600`, the source of `oxijolt` and Jolt 5.7, the joint ideas (M351 and on) on the branch `claude/world-systems-500-review`, and [measurements](#measured) with a throwaway copy of `eng-physics`. **"Tried" means tried there.** Nothing in `eng-sim` was.
 
 ## What it is
@@ -78,9 +78,9 @@ joints: [
 - **Brake and latch:** `grip`. 200 N m on each axle held a cart still on a slope for ten minutes. A door with a grip of 350 N m stood still against 306, with 250 it gave way.
 
 ### 3. Its name, and what happens to its two things
-**A joint is an entry in the register,** like a thing: a lasting name, a text no other has, a sequence number, and gone for good when it goes. *If more than three places mistake it for a thing, it gets a list of its own.*
-- **In a scenario joints come after people.** People's numbers are worked out from the number of objects. The check for equal names in `load.rs` covers joints too.
-- **`vanish`, `put_away` and `back` first ask "is this a joint?"**, about the thing *and* about its holder. Without that, three such orders end the whole run, and a joint that waits is taken as a holder without a word. `Away`, `Back` and `Change` on a joint, or into one, answer `NotNow`.
+**Joints have a list of their own, and the register gives them their names.** So a joint has a lasting name, a text no other thing or joint has, and is gone for good when it goes. But nothing that asks for a thing can be handed a joint by mistake. *An earlier version made each joint an entry among the things. Then every order and every later system would have to ask "is this a joint?" first, and three orders that didn't ended the whole run.*
+- **A scenario with an equal name twice is refused,** joints included: the check in `load.rs` covers them too.
+- **`Vanish` takes a joint's name too.** `Away`, `Back` and `Change` on a joint, or into one, answer `NotNow`, and so does every other order that wants a thing.
 
 | What happens to one of the two | The joint |
 |---|---|
@@ -97,7 +97,9 @@ joints: [
 2. **A joint that can't be made again is a reported fact,** never a silent loss. `oxijolt` refuses one that sits more than about 22 sizes away from its body, as in a beam cut down to its far end.
 3. **Who slept may sleep on.** Taking joints off and on wakes both ends: one far cut in a wall woke all 300 doors on it. Now it wakes none.
 
-**A cut must not leave a joint hanging in the air** (not tried yet). If its place is more than 5 cm farther from the new shape than from the old one, the order has to name that joint. If not, it is refused, and the answer says which joint. *Counted from the old distance, because many joints sit beside their body from the start.* Physics answers this before anything changes. Once pieces have names (step "Breaking"), a joint remembers which piece it sits on. The save has an empty place for that now.
+**A cut takes only the joints that the order names,** as with ladders. All others stay where they are, even if the wood under them is gone: whoever writes the order has to name them. Once pieces have names (step "Breaking"), a joint remembers which piece it sits on, and this goes by itself. The save has an empty place for that now. *Turned down: guessing it from the distance to the new shape. It would refuse good cuts, and be thrown away one step later.*
+
+**A joint that waits can be named in a cut as well.** Otherwise a door that is put away while its wall is cut would come back to a place that isn't there.
 
 **Several cuts in one step** each make the joints again: 3 to 5 microseconds a joint. Ten cuts in a body with 100 joints cost 5 ms. It stays like this: making them once would leave joints untied in between, for other orders to trip over.
 
@@ -116,14 +118,14 @@ Out comes one fact, `Frame::broken`: the names of the joint and both things, the
 A wheel sits inside its cart, a gate's edge inside its post. If the two push each other, a gate 2 cm inside its post doesn't open, and pulls its hinge with 12,500 N instead of 640.
 - Things that hang together through such joints form a group. Each group has one table that says which pairs pass through each other: **only the two that share a joint.** Two wheels still hit each other.
 - **The table is made once, before the step.** Whatever comes or goes only marks its group. Making it anew for each joint took 160 ms for 300 doors on one hull and 5 s for 1,000. Now 1 and 4 ms. Loading makes it once too. A save doesn't have to: it holds nothing about it.
-- **Making a table must wake nobody.** `oxijolt`'s own way wakes all that is near any member: one door taken off a hull woke all 300 doors and the 300 crates beside them. The quiet way wakes just that door. On a moved body all wake either way.
-- **Fixed bodies have to be in the groups.** Jolt gives each body one group, and only within a group can two pass through each other. If the quay stayed out, every gate would push against it. So one quay and all that is joined to it is one group, of at most 4,096 bodies. One more is `Refused`.
+- **Making a table must wake nobody.** `oxijolt`'s own way wakes all that is near any member: one door taken off a hull woke all 300 doors and the 300 crates beside them. The quiet way wakes just that door. On a moved body all wake either way. **The rule that keeps this safe:** if two bodies pushed each other before and don't any more, both are woken, and whatever rests on them. Otherwise a sleeping crate would hang in the air.
+- **Fixed bodies have to be in the groups.** Jolt gives each body one group, and only within a group can two pass through each other. If the quay stayed out, every gate would push against it. So one quay and all that is joined to it is one group, of at most 4,096 bodies. One more is `Refused`. A town is therefore made of many fixed bodies, not one. Joints whose two ends still push each other, as ropes do, are in no group.
 - People, feet and rays still meet both. When such a joint goes, the two come apart gently, 0.14 m/s at most, and no hit is reported.
 
 ### 6. Ropes
 **Physics knows only two places and a greatest distance.** 500 kg hang on it 0.000 mm too low.
 - **It gives a little,** 3% at its strength if the file says nothing else. A jerk then takes several steps instead of one, and pulls as a real rope would: 500 kg falling 1 m, 26,000 N instead of 137,000. With it, a rope of 4.6 m and 10,000 N hangs 67 mm lower at rest: 1.5%, not rubber. The spring is `pull / (gives × longest)`, its damping 0.02 s times that.
-- **Drawn only:** the curve it hangs in (M364). Straight when tight. With one place above the other it goes straight down and up again, since the formula would divide by zero. A broken rope is two halves that hang from their ends. It passes through what is in its way.
+- **Drawn only:** the curve it hangs in (M364). Straight when tight. With one place above the other it goes straight down and up again, since the formula would divide by zero. It passes through what is in its way. A broken rope is gone from the picture for now. Its loose ends come with the step "Breaking", where loose pieces get a lifetime.
 - **A chain that must be stepped on or wrap round something** is a row of small things on balls. *Give it one rope from end to end as well.* 20 links of 0.5 kg with 500 kg on them hung 335 mm too low, with that rope 0.0 mm.
 - **Turned down:** many small bodies for every rope. It costs more and stretches.
 
@@ -133,12 +135,12 @@ A gun of 3,500 kg on a rolling body of 2,000,000 kg is no trouble: at most 2.4 m
 ### 8. Saving
 Tried through the real `World::save` and `World::load`, and with bare Jolt, while things and joints came, changed, broke and went. **No save went another way** ([numbers](#measured)). The conditions:
 1. **Joints are written, and made again, in the order of Jolt's own list.** We ask Jolt for that list in each save and keep no copy. In the order of their names, 88 of 103 saves weren't readable, and others were read and then went wrong.
-2. **They are made from the description on each body,** never from where the bodies are, or rounding shifts the joint. The middle of the body comes from its shape. Keep it with the body: worked out anew for each of 100 joints, a cut took 14.5 ms instead of 0.9.
-3. **`save` is an error if Jolt has other joints than we do.** The critic lost two that way, and the save called itself exact. Loading checks it again.
+2. **They are made from the description on each body,** never from where the bodies are, or rounding shifts the joint. Both places are kept as seen from the body's own origin, also while the joint waits: an open gate that comes back must not take "open" for its new 0. Jolt wants them as seen from the middle of the body. Keep that middle with the body, and renew it whenever the shape changes, before the joints are made again. Worked out anew for each of 100 joints, a cut took 14.5 ms instead of 0.9.
+3. **`save` is an error if Jolt has other joints than we do.** The critic lost two that way, and the save called itself exact. Loading checks it again, and `eng-sim` then checks that each of its joints is there in physics, between the same two bodies.
 
 **One owner of the description:** physics. `eng-sim` keeps the joint's name, its two ends, its `JointId` and the empty place for the pieces, and holds the description only while the joint waits.
 
-*What Jolt remembers of each joint,* for `Reader::world` in `exact.rs`, which today insists on "none". First how many, then for each: its place in the list (4 bytes, counts up from 0), whether it is on (1 byte), and for a hinge 7 numbers, what the motor does (4 bytes, 0 to 2) and 2 numbers, for a ball 3 numbers, for `Fixed` 6, for a rope 4.
+*What Jolt remembers of each joint,* for `Reader::world` in `exact.rs`, which today insists on "none". First how many, then for each: its place in the list (4 bytes, counts up from 0), whether it is on (1 byte), and for a hinge 7 numbers, what the motor does (4 bytes, 0 to 2) and 2 numbers, for a ball 3 numbers, for `Fixed` 6, for a rope 4. Jolt doesn't write which kind it is, so the reader is handed the kinds in order, from our descriptions.
 
 *What our description has to hold,* because Jolt doesn't remember it: places and directions on both bodies, limits, grip, drive and effort, the rope's spring and length, strength, `touch`.
 
@@ -148,11 +150,9 @@ Loading goes: bodies, joints, tables, **then** put to sleep what slept (making a
 Three small things that the published crate can't do, in one patch of about 200 lines of Rust and no C++ (tried):
 - **Read Jolt's list of joints,** and match it to our ids. About 12 lines.
 - **Set a body's table without waking its surroundings.** About 10 lines.
-- **Add up what a joint held in all four rounds.** Jolt can call us before each round (a "step listener"). The bodies move as without it, bit for bit. Without joints that have a strength, nothing is called.
+- **Add up what a joint held in all four rounds.** Jolt can call us before each round (a "step listener"). The bodies move as without it, bit for bit. Without joints that have a strength, nothing is called. *Mind the order:* at the first call Jolt still holds the last round of the step before. So we only read from the second call on, and read the fourth round after the step.
 
-*What to write down with it:* all worlds share one list, and a step that adds up must keep it from changing. So **making or dropping a world waits until such steps are over, and must never happen inside a function that such a step calls:** that would wait for ever. The comment at the top of `oxijolt/src/world.rs` says this listener isn't used. It changes with the patch.
-
-**Without a yes:** we keep our own copy of Jolt's order, which agreed in all 1,400 steps that the critic compared. Strength works only for ropes that give, where Jolt's own number is right to 2%. And each joint that comes or goes wakes everything around its group.
+*What to write down with it:* all worlds share one list, and a step that adds up must keep it from changing. It holds the lock for reading only, so worlds still step side by side. So **making or dropping a world waits until such steps are over, and must never happen inside a function that such a step calls:** that would wait for ever. The comment at the top of `oxijolt/src/world.rs` says this listener isn't used. It changes with the patch.
 
 ### 10. The parts of the code
 | Where | What |
@@ -216,8 +216,8 @@ Land first, then sea. Each is a pull request of its own.
 |---|---|---|
 | **1. The door and the save** | `eng-physics`: four kinds, groups, change and move, `exact.rs`, `save.rs`, and the first two things of the patch, in `vendor/oxijolt.patch` and [ADR-012](../decisions/ADR-012-carry-a-patched-oxijolt.md) | The list below. All old scenarios end the same |
 | **2. How hard it holds** | The third thing of the patch | 500 kg falling 1 m into a stiff rope reads 137,800 N, 5% either way. With and without adding up, things move the same to the bit. Worlds are made and dropped in other threads meanwhile |
-| **3. In a scenario** | `eng-sim`: `joints`, `Join`, `Work`, names, waiting, breaking, saving | **The yard,** below. Every order that takes a name is given a joint's once, solid and waiting, and none ends the run |
-| **4. The picture** | Ropes as curves, broken halves, the frame's lists | Before and after pictures of the yard. A rope straight up and down draws no nonsense |
+| **3. In a scenario** | `eng-sim`: `joints`, `Join`, `Work`, names, waiting, breaking, saving | **The yard,** below. Every order that takes a name is given a joint's once, there and waiting, and none ends the run |
+| **4. The picture** | Ropes as curves, the frame's lists | Before and after pictures of the yard. A rope straight up and down draws no nonsense |
 | **5. At sea, no new code in `crates/`** | Scenario files only | A cannon rolls back 3 m and is stopped by its rope. With a rope half as strong it breaks, and the fact says where. A gun port opens. A rudder follows the course |
 
 **Tests of part 1,** each saved, loaded and *counted*:
@@ -226,6 +226,8 @@ Land first, then sea. Each is a pull request of its own.
 - Somebody stands on a hanging platform, another walks through a gate.
 - A file is refused if two joints have the same id, or one has an id that wasn't given out yet.
 - A wheel can be added inside its cart, anything else can't.
+- A crate sleeps on a shelf. The two are joined without touching: both wake, and nothing hangs in the air.
+- A hull with doors is cut so that its middle moves by a metre: no hinge moves. An open gate with limits goes away and comes back: its limits are where they were.
 
 **The yard,** one scenario on land:
 1. A gate swings and is stopped by a crate. Somebody walks through it.
@@ -241,10 +243,27 @@ Land first, then sea. Each is a pull request of its own.
 ## The three riskiest points
 1. **Joints that get lost without a word.** We and Jolt each have a list. The critic made them differ in three ways, each time because something was refused halfway. Hence: check first, and count in each save.
 2. **Adding up the pull.** It relies on when Jolt calls us. An update of `oxijolt` can break that quietly. The tests of part 2 guard it.
-3. **Strengths feel wrong.** Rigid things give huge, short pulls. If gates fall off at a nudge or never, first average over a few steps, then change the numbers. Don't add a second way to break.
+3. **Strengths feel wrong.** Rigid things give huge, short pulls. If gates fall off at a nudge or never, first average over a few steps, then change the numbers. Don't add a second way to break. Breaking stays in `eng-sim`, so this never touches physics.
 
 ## What it can't do
-- Joints on people: no harness, no man on a rope. A falling man gets joints between his own parts later, through the same door.
+- Joints on people: no harness, no man on a rope. A falling man gets joints between his own parts later, through the same door in physics. They are parts of one person, so they need no names and no entry in the list here.
 - Sliding bolts, wheels with springs, joints that wear out or creak (M357, M376).
 - Ropes that are hauled in, go round corners or lie on the ground.
 - Things joined to land itself: name an object that stands there.
+
+## What the Gemini review changed
+[The review](https://github.com/SAAF1/Game-engine/blob/docs/joints-review/docs/research/joints-review-gemini.md) said: build it after changes. Nine findings.
+
+| Finding | What we did |
+|---|---|
+| 5. Joints among the things lead to checks everywhere | **Taken.** A list of their own |
+| 9. Leave out the 5 cm rule and the two halves of a broken rope | **Taken.** Both out |
+| 2. Two sleepers that stop pushing each other must wake | **Taken** as a rule with a test |
+| 3. The reader needs the kinds, and `eng-sim` has to compare its joints with those of physics | **Taken** |
+| 4. The middle of a cut body, both places kept while waiting, waiting joints on a cut body | **Taken.** The first two were meant, but not said clearly. The third was missing |
+| 1. The first of the four calls still holds the step before | The trial patch already did it right, lock included. Now written down |
+| 6. The limit of 4,096 on one fixed body | Known. Now with advice, and ropes are said to be in no group |
+| 8. A pull in a single step may be too short to judge by | Already the third of the risky points, with the same remedy |
+| 7. Name a part of a thing at each end, for a falling man | **Not taken.** His joints are inside one person and need no names. A field with a default can come later without breaking a file |
+
+Its extra idea, a rope whose length can be changed, waits for the sails.

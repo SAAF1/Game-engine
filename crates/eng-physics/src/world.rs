@@ -36,6 +36,8 @@ pub struct World {
     pub(crate) carriers: BTreeSet<BodyId>,
     known: Known,
     pub(crate) characters: BTreeMap<CharacterId, Character>,
+    /// A box around everyone who rests, and around where something new matters to them. `None` if nobody has looked.
+    resting: Option<(DVec3, DVec3)>,
     pub(crate) ladders: BTreeMap<LadderId, Ladder>,
     seen_from: Arc<SeenFrom>,
     pub(crate) contacts: Contacts,
@@ -119,6 +121,7 @@ impl World {
             carriers: BTreeSet::new(),
             known: Known::default(),
             characters: BTreeMap::new(),
+            resting: None,
             ladders: BTreeMap::new(),
             contacts: Contacts::default(),
             moving: BTreeSet::new(),
@@ -304,6 +307,12 @@ impl World {
     /// Something is suddenly in these places, given as the low and high corners of boxes. Whoever rests near one looks again
     /// how close it is.
     fn look_again(&mut self, mut boxes: Vec<(DVec3, DVec3)>) {
+        if let Some((low, high)) = self.resting {
+            boxes.retain(|(from, to)| from.cmple(high).all() && to.cmpge(low).all());
+        }
+        if boxes.is_empty() {
+            return;
+        }
         boxes.sort_by(|a, b| a.0.x.total_cmp(&b.0.x));
         let widest = boxes.iter().map(|(low, high)| high.x - low.x).fold(0.0, f64::max);
         for who in self.characters.values_mut() {
@@ -653,8 +662,18 @@ impl PhysicsApi for World {
         }
         self.after_step();
         let mut grounds = Grounds::default();
+        // Nobody comes to rest between two steps, so this holds until the next one. After an error it stays unknown.
+        self.resting = None;
+        let mut resting = (DVec3::INFINITY, DVec3::NEG_INFINITY);
+        let mut rests = |who: &Character| {
+            if let Some(rest) = &who.rest {
+                let (low, high) = rest::surroundings(rest.position, who.height);
+                resting = (resting.0.min(low), resting.1.max(high));
+            }
+        };
         for character in self.characters.values_mut() {
             if character.stay(&mut self.jolt, &mut grounds)? {
+                rests(character);
                 continue; // Their feet don't move, so there is no stride to count either.
             }
             let before = character.footing.as_ref().map(Stood::on);
@@ -664,7 +683,9 @@ impl PhysicsApi for World {
             let ground = state.ground.filter(|_| state.grounded);
             character.strides.step(character.input.walk, state.position, ground, pose);
             character.settle(&self.jolt, before)?;
+            rests(character);
         }
+        self.resting = Some(resting);
         grounds.press(&mut self.jolt);
         Ok(())
     }

@@ -79,6 +79,8 @@ pub struct Character {
     pub full_height: f64,
     pub radius: f64,
     pub mass: f64,
+    /// The least that a normal may point up for them to stand there. Kept here because asking Jolt is slow for a crowd.
+    pub steepest: f64,
     pub input: CharacterInput,
     pub footing: Option<Footing>,
     pub hold: Option<Hold>,
@@ -253,6 +255,7 @@ impl Character {
             .character_padding(PADDING as f32)
             .mass(mass_in(mass));
         let jolt = world.create_character(&settings, point_in(position), Quat::IDENTITY).map_err(invalid)?;
+        let steepest = world.character(jolt).map_err(invalid)?.cos_max_slope_angle().into();
         let character = Self {
             jolt,
             solid,
@@ -260,6 +263,7 @@ impl Character {
             full_height,
             radius,
             mass,
+            steepest,
             input: CharacterInput::default(),
             footing: None,
             hold: None,
