@@ -13,3 +13,6 @@ Each file is one job for one agent: goal, files it may change, dependencies, che
 | Characters | [C1 one sailor](./TASK-C1-character-workshop.md) | [C2 rendering](./TASK-C2-character-rendering.md) |
 
 New work, including `@saaf1`'s feedback: copy [`TEMPLATE.md`](./TEMPLATE.md) to `TASK-<slug>.md`.
+
+Before coding a subsystem, check the [Research & Technique Index](../../docs/research/README.md) for vetted techniques, open research PRs, and rejected repos.
+
