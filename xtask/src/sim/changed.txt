@@ -3,4 +3,4 @@
 # `[not compared]`. A line counts until it is on `main`. From then on it only tells what happened.
 scenarios/come_and_go.scenario.ron [not compared]: things that come while it runs are new, so main can't read it
 scenarios/yard.scenario.ron [not compared]: joints are new, so main can't read it
-scenarios/joints_at_sea.scenario.ron [not compared]: joints are new, so main can't read it
+scenarios/joints_at_sea.scenario.ron [balls, fingerprint, goes on, names and turns, physics, report, splashes]: a new scene; its rudder is held by a drive that now really holds its place
