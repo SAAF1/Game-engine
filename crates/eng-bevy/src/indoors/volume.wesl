@@ -68,20 +68,22 @@ fn open_sky(N: vec3<f32>) -> vec3<f32> {
 /// The light in rooms was worked out in full sun. This takes away the sun's part of it as far as clouds do. How much is
 /// the sun's, the light points don't know. Indoors it is about the share that comes in from outside, and in the open what
 /// is more than the sky alone gives.
-fn under_clouds(light: vec3<f32>, world_position: vec3<f32>, N: vec3<f32>) -> vec3<f32> {
-    if (lights.n_directional_lights == 0u) {
-        return light;
-    }
-    let shade = shade_around(0u, world_position);
-    if (shade >= 1.0) {
-        return light;
-    }
+///
+/// `sky` is what the sky gives from the same side, and `above` what it gives from straight above.
+fn under_clouds(light: vec3<f32>, shade: f32, sky: vec3<f32>, above: vec3<f32>) -> vec3<f32> {
     let weights = vec3(0.2126, 0.7152, 0.0722);
     let sun = lights.directional_lights[0].color.rgb * (max(lights.directional_lights[0].direction_to_light.y, 0.0) / 3.14159265);
-    let share = dot(sun, weights) / max(dot(sun + open_sky(vec3(0.0, 1.0, 0.0)), weights), 1e-3);
-    let sky = open_sky(N);
+    let share = dot(sun, weights) / max(dot(sun + above, weights), 1e-3);
     let open = saturate(dot(light, weights) / max(dot(sky, weights), 1e-3));
     return light - (1.0 - shade) * mix(share * light, max(light - sky, vec3(0.0)), open);
+}
+
+/// How much of the sun clouds let through around here.
+fn shade_here(world_position: vec3<f32>) -> f32 {
+    if (lights.n_directional_lights == 0u) {
+        return 1.0;
+    }
+    return shade_around(0u, world_position);
 }
 
 /// Below the first share nothing gets in, from the second on all of it. The light points are too coarse to say through which
@@ -241,8 +243,11 @@ fn from_outdoors(way: vec3<f32>) -> f32 {
             out_between(spot.which, vec3(across.z, spot.at.yw)),
         ), spot.share);
     }
-    let open = dot(out, toward * toward);
-    return mix(1.0, open * smoothstep(CHINK.x, CHINK.y, open), spot.weight);
+    return let_in(dot(out, toward * toward), spot.weight);
+}
+
+fn let_in(open: f32, weight: f32) -> f32 {
+    return mix(1.0, open * smoothstep(CHINK.x, CHINK.y, open), weight);
 }
 
 /// How much of the place that was lit last is in a room.
@@ -314,19 +319,42 @@ fn irradiance_volume_light(
     let near = from_sides(spot, low);
     var light = near * (toward * toward);
     let sky = open_sky(N);
-    // In the open the sun throws its own shadows, and the rest comes from everywhere. Only indoors is there more to find.
-    let weights = vec3(0.2126, 0.7152, 0.0722);
-    let indoors = 1.0 - smoothstep(0.35, 0.6, spot.intensity * dot(light, weights) / max(dot(sky, weights), 1e-3));
+    let indoors = is_indoors(light * spot.intensity, sky);
     if (indoors > 0.0) {
-        // What one side gets more than the other comes from somewhere: a window, a door. The rest comes from all around.
-        let more = near - from_sides(spot, 1.0 - low);
-        let aimed = clamp(more * abs(toward), vec3(0.0), light);
-        let aim = (weights * more) * (1.0 - 2.0 * low);
-        if (aimed.g > 0.02 * light.g) {
-            light -= aimed * (indoors * taken_close_by(world_position, N, normalize(aim * spot.turned)));
-        }
+        light -= indoors * less_close_by(near, from_sides(spot, 1.0 - low), light, toward, world_position, N);
     }
-    return mix(sky, under_clouds(light * spot.intensity, world_position, N), spot.weight);
+    light *= spot.intensity;
+    let shade = shade_here(world_position);
+    if (shade < 1.0) {
+        light = under_clouds(light, shade, sky, open_sky(vec3(0.0, 1.0, 0.0)));
+    }
+    return mix(sky, light, spot.weight);
+}
+
+/// In the open the sun throws its own shadows, and the rest comes from everywhere. Only indoors is there more to find.
+fn is_indoors(light: vec3<f32>, sky: vec3<f32>) -> f32 {
+    let weights = vec3(0.2126, 0.7152, 0.0722);
+    return 1.0 - smoothstep(0.35, 0.6, dot(light, weights) / max(dot(sky, weights), 1e-3));
+}
+
+/// What something close by takes of `light`, which `near` gives, the sides that a surface faces. `far` is that from the
+/// opposite ones.
+fn less_close_by(
+    near: mat3x3<f32>,
+    far: mat3x3<f32>,
+    light: vec3<f32>,
+    toward: vec3<f32>,
+    world_position: vec3<f32>,
+    N: vec3<f32>,
+) -> vec3<f32> {
+    // What one side gets more than the other comes from somewhere: a window, a door. The rest comes from all around.
+    let more = near - far;
+    let aimed = clamp(more * abs(toward), vec3(0.0), light);
+    if (aimed.g <= 0.02 * light.g) {
+        return vec3(0.0);
+    }
+    let aim = (vec3(0.2126, 0.7152, 0.0722) * more) * select(vec3(1.0), vec3(-1.0), toward < vec3(0.0));
+    return aimed * taken_close_by(world_position, N, normalize(aim * last_spot.turned));
 }
 
 /// The light from the three sides that count for a surface at a place that is seen: those it faces, and across it those
@@ -346,6 +374,66 @@ fn whole_between(which: i32, at: vec3<f32>) -> vec4<f32> {
     return textureSampleLevel(irradiance_volume, irradiance_volume_sampler, at, 0.0);
 }
 
+/// All six sides at once: from low x, y and z, and from high.
+struct Sides {
+    low: mat3x4<f32>,
+    high: mat3x4<f32>,
+}
+
+fn all_sides(spot: Spot) -> Sides {
+    return Sides(
+        mat3x4<f32>(from_side(spot, 0.0), from_side(spot, 2.0), from_side(spot, 4.0)),
+        mat3x4<f32>(from_side(spot, 1.0), from_side(spot, 3.0), from_side(spot, 5.0)),
+    );
+}
+
+/// The three sides that something turned `toward` faces.
+fn facing(sides: Sides, toward: vec3<f32>) -> mat3x4<f32> {
+    return mat3x4<f32>(
+        select(sides.low[0], sides.high[0], toward.x < 0.0),
+        select(sides.low[1], sides.high[1], toward.y < 0.0),
+        select(sides.low[2], sides.high[2], toward.z < 0.0),
+    );
+}
+
+fn colors(sides: mat3x4<f32>) -> mat3x3<f32> {
+    return mat3x3<f32>(sides[0].rgb, sides[1].rgb, sides[2].rgb);
+}
+
+/// What air gets, half from above and half from below, and with it the share of the open that gets there. Air has no side, so
+/// whichever way is most open.
+fn light_in_air(
+    world_position: vec3<f32>,
+    clusterable_object_index_ranges: ptr<function, ClusterableObjectIndexRanges>,
+) -> vec4<f32> {
+    let up = vec3(0.0, 1.0, 0.0);
+    let spot = spot_at(world_position, up, clusterable_object_index_ranges);
+    let above = open_sky(up);
+    let below = open_sky(-up);
+    if (spot.weight <= 0.0) {
+        return vec4(0.5 * (above + below), 1.0);
+    }
+    let sides = all_sides(spot);
+    let toward = spot.turned * up;
+    let of_it = toward * toward;
+    var from_above = facing(sides, toward) * of_it;
+    var from_below = facing(sides, -toward) * of_it;
+    var open = from_above.a;
+    for (var i = 0; i < 3; i += 2) {
+        let beside = spot.turned[i];
+        open = max(open, (facing(sides, beside) * (beside * beside)).a);
+        open = max(open, (facing(sides, -beside) * (beside * beside)).a);
+    }
+    from_above *= spot.intensity;
+    from_below *= spot.intensity;
+    let shade = shade_here(world_position);
+    if (shade < 1.0) {
+        from_above = vec4(under_clouds(from_above.rgb, shade, above, above), 0.0);
+        from_below = vec4(under_clouds(from_below.rgb, shade, below, above), 0.0);
+    }
+    return vec4(0.5 * mix(above + below, from_above.rgb + from_below.rgb, spot.weight), let_in(open, spot.weight));
+}
+
 /// One of the six sides.
 fn from_side(spot: Spot, side: f32) -> vec4<f32> {
     let across = side * spot.side + spot.at.x;
@@ -363,13 +451,29 @@ fn see(
 ) -> Seen {
     var seen: Seen;
     apart = 2.0;
-    let whole = irradiance_volume_light(world_position, N, clusterable_object_index_ranges);
-    let spot = last_spot;
+    let spot = spot_at(world_position, N, clusterable_object_index_ranges);
     if (spot.weight <= 0.0) {
         return seen;
     }
     let toward = spot.turned * N;
     let away = spot.turned * reflect(normalize(world_position - view.world_position), N);
+    let sides = all_sides(spot);
+    // What clouds and things close by leave of it.
+    let near = colors(facing(sides, toward));
+    let plain = near * (toward * toward);
+    let sky = open_sky(N);
+    var light = plain;
+    let indoors = is_indoors(plain * spot.intensity, sky);
+    if (indoors > 0.0) {
+        light -= indoors * less_close_by(near, colors(facing(sides, -toward)), plain, toward, world_position, N);
+    }
+    light *= spot.intensity;
+    let shade = shade_here(world_position);
+    if (shade < 1.0) {
+        light = under_clouds(light, shade, sky, open_sky(vec3(0.0, 1.0, 0.0)));
+    }
+    let left = saturate(light / max(plain * spot.intensity, vec3(1e-9))) * (spot.intensity * view.exposure);
+
     let up = max(toward, vec3(0.0));
     let down = max(-toward, vec3(0.0));
     let up_there = max(away, vec3(0.0));
@@ -377,13 +481,9 @@ fn see(
     let high = up * up + 0.3 * up_there * up_there;
     let low = down * down + 0.3 * down_there * down_there;
     let much = low / max(high + low, vec3(1e-6));
-    let x = mix(from_side(spot, 0.0), from_side(spot, 1.0), much.x);
-    let y = mix(from_side(spot, 2.0), from_side(spot, 3.0), much.y);
-    let z = mix(from_side(spot, 4.0), from_side(spot, 5.0), much.z);
-    // What clouds and things close by leave of it.
-    let plain = room_light(world_position, N, N, clusterable_object_index_ranges).rgb / spot.weight;
-    let sky = open_sky(N) * (1.0 - spot.weight);
-    let left = saturate((whole - sky) / max(plain * spot.weight, vec3(1e-9))) * (spot.intensity * view.exposure);
+    let x = mix(sides.low[0], sides.high[0], much.x);
+    let y = mix(sides.low[1], sides.high[1], much.y);
+    let z = mix(sides.low[2], sides.high[2], much.z);
     seen.light = mat3x3<f32>(x.rgb * left, y.rgb * left, z.rgb * left);
     seen.open = vec3(x.a, y.a, z.a);
     seen.rooms = vec3(spot.rooms, spot.share);
@@ -396,7 +496,11 @@ fn see(
 }
 
 fn less_clouds(light: vec3<f32>, world_position: vec3<f32>, way: vec3<f32>) -> vec3<f32> {
-    return under_clouds(light, world_position, way);
+    let shade = shade_here(world_position);
+    if (shade >= 1.0) {
+        return light;
+    }
+    return under_clouds(light, shade, open_sky(way), open_sky(vec3(0.0, 1.0, 0.0)));
 }
 
 }
