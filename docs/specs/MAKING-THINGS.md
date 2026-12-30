@@ -38,7 +38,7 @@ No step starts before the one above has what it needs.
 
 | Step | Must be known at the end |
 |---|---|
-| 1. **Brief** | What, when and where, main size, how close one gets, does one go inside, what must work, what may break, how many. The agent fills in what it can and asks at most three questions |
+| 1. **Brief** | The level (0 to 3), what, when and where, main size, how close one gets, does one go inside, what must work, what may break, how many. The agent fills in what it can and asks at most three questions |
 | 2. **Look on the shelf** | Is there a blueprint, or one a level above? Often steps 3 and 4 are then short or fall away |
 | 3. **Research** | A fact sheet that answers [the questions](#what-must-be-known), or "not found" with a marked guess |
 | 4. **Blueprint** | Parts, rules, knobs. Checked by the left-out example |
@@ -68,15 +68,37 @@ The same questions fit a castle, a cart, a pulley and an engine. Each is here be
 | **13. Kinds.** What do all of them share, what differs, and what does that depend on? | Research on three or more | Blueprint |
 | **14. On the shelf.** Which materials, joins, surfaces, parts and movements do we have? Which are missing? | Our own files | The bill: this is what it costs |
 
-**Go down until it is one lump.** Ask them of the whole, then of each part, then of each part's parts: castle, gatehouse, drawbridge, winch, axle. Stop at a piece that is one lump of a material on the shelf, or at something on the shelf already.
+**These are a menu, not a form.** Most things need five: size and shape, how heavy, what moves, what comes off or breaks first, how it looks.
 
-**The brief sets how deep.** A castle on a far hill needs 2, 12 and 13. One that gets shot at needs all of them.
+### How far down to go: a piece must earn its place
+Everything starts as **one lump**. A part becomes a piece of its own only if at least one is true:
+1. It **moves** by itself (wheel, door, winch).
+2. It **comes off or breaks** by itself, and one would notice (bumper, plank, mast).
+3. One **sees it, walks in it or uses it** by itself.
+
+Never pieces: nuts, bolts, nails, pegs. They are a number (how strong the join is) and perhaps a drawn dot.
+
+| Level | What it is | For example | Research |
+|---|---|---|---|
+| **0. Prop** | One lump with a good outside | Barrel far off, engine under a hood, statue | Photos |
+| **1. Comes apart** | About 5 to 50 big pieces | Truck, cart, shed | Photos and a drawing |
+| **2. Works** | Level 1 and moving parts on real joints | Crane, drawbridge, gun carriage | How it works |
+| **3. Built like the real one** | Hundreds or thousands of pieces | A ship one fights in, a castle wall under fire | The handbook |
+
+**The default is 0 or 1.** Level 3 is for the few things a game is about. One thing can mix: a truck at 1 with its engine at 0. The brief sets the level, and it can be raised later.
+
+**What a piece costs.** At rest nothing in physics; a little memory, and drawing for what is seen. When the thing breaks, the sum grows with the pieces: 0.3 ms at 500, 1.3 at 2,000, 35 at 20,000 (cloud computer). The larger price is research, making and checking.
+
+### When it can't be found, or isn't worth finding
+Infer, in this order: a similar thing on the shelf, the same part in a related class, plain engineering sense. Mark it as a guess and go on. **Would anyone notice if it were wrong? If not, guess at once and don't search.** Look on only for a guess that changes the outline, whether it stands or floats, how it works, or what breaks first.
 
 ### When is it enough?
-1. **No blanks:** every piece has a size, a material, a place, something that holds it, and a job.
-2. **Every weight has a way to the ground,** and every movement a way back to what drives it.
-3. **We can say what breaks first,** and real ones broke there too.
-4. **Hand it over:** another agent reads only the sheet and lists each thing it would have to guess. A guess that changes how it stands, works or breaks goes back to research. The others stay, marked as guesses.
+1. Every piece has a size, a material, a place and something that holds it.
+2. Every weight has a way to the ground, and every movement something that drives it.
+3. What breaks first is believable.
+
+### Shapes are a trouble of their own
+Knowing how a thing goes together doesn't make it look good. Planks, beams, blocks and turned things come out of simple tools well. Castings, car bodies, carvings and figures don't: take those whole from a finished model or an image-to-3D tool, as one lump each.
 
 ### How to look
 - **Find the handbook of the people who made them, first.** Encyclopedias tell size and story, hardly ever how a thing is put together.
@@ -84,7 +106,7 @@ The same questions fit a castle, a cart, a pulley and an engine. Each is here be
 - "Not found" is a good answer. A guess without a mark is not.
 
 ### What the engine can't use yet
-Heat and steam inside an engine (a number can drive its wheel), dents, things that rot or rust while one plays. Write the answers down all the same when they turn up, but don't go looking.
+**Metal that bends.** Only "snaps" and "knocked loose" are planned, so two trucks would lose bumpers, doors and wheels but not crumple. That needs a step of its own. Also heat and steam inside an engine (a number can drive its wheel), dents, things that rot or rust while one plays. Write the answers down all the same when they turn up, but don't go looking.
 
 ## Filling a place
 "Fill this harbour" is the same process one level up. A harbour has a blueprint too: its parts are things instead of planks.
