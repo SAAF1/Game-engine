@@ -52,9 +52,10 @@ pub fn run() -> Outcome {
             .arg(format!("{commit}:refs/heads/main")),
     )?;
 
-    let mut cargo = crate::cargo(&["run", "--quiet", "--"]);
+    let mut cargo = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
     cargo
         .current_dir(&project)
+        .args(["run", "--quiet", "--"])
         .arg(work.join("pictures"))
         .env("CARGO_TARGET_DIR", root.join("target"))
         .env("CARGO_NET_GIT_FETCH_WITH_CLI", "true")

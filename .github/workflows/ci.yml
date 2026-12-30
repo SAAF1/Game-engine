@@ -147,6 +147,14 @@ jobs:
         os: ${{ fromJSON(github.event_name == 'push' && '["macos-15", "windows-2025"]' || '["windows-2025"]') }}
     steps:
       - uses: actions/checkout@v5
+      # The ready-made Jolt for Windows is slow: `vendor/README.md`. The star marks this machine's Visual Studio.
+      - if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          generator=$(cmake --help | sed -n 's/^[*] \(.*[^ ]\) *= .*/\1/p')
+          test -n "$generator"
+          echo "JOLTC_PREBUILT=off" >> "$GITHUB_ENV"
+          echo "CMAKE_GENERATOR=$generator" | tee -a "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask check --all
 
