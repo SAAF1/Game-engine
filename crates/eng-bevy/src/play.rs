@@ -456,7 +456,7 @@ mod tests {
             for (name, x) in came {
                 thing.name = (*name).into();
                 thing.body.pose.position = DVec3::new(*x, 5.0, 9.0);
-                sim.order(eng_sim::Event::Add { at, object: thing.clone().into() }).unwrap();
+                sim.order(eng_sim::Event::Add { at, object: thing.clone().into(), joints: Vec::new() }).unwrap();
             }
             sim.step().unwrap();
             sim.frame().clone()
