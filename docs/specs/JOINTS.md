@@ -1,6 +1,6 @@
 # Joints: the design before the code
 
-- **Status:** Third version, 2026-12-30, after a critic tried to break it and [Gemini reviewed it](#what-the-gemini-review-changed). Step 2 of [the build plan](./BREAKING-PLAN.md#2-joints). Part 1 is built, see [what building it changed](#what-building-it-changed).
+- **Status:** Third version, 2026-12-30, after a critic tried to break it and [Gemini reviewed it](#what-the-gemini-review-changed). Step 2 of [the build plan](./BREAKING-PLAN.md#2-joints). Parts 1 and 2 are built, see [what building it changed](#what-building-it-changed).
 - **Approved by `@saaf1`, 2026-12-30:** a third change to `vendor/oxijolt`, described in [part 9](#9-the-change-to-oxijolt). [ADR-012](../decisions/ADR-012-carry-a-patched-oxijolt.md) is brought up to date together with it.
 - **What it rests on:** the code of [things come and go](./COME-AND-GO.md) at `c3053600`, the source of `oxijolt` and Jolt 5.7, the joint ideas (M351 and on) on the branch `claude/world-systems-500-review`, and [measurements](#measured) with a throwaway copy of `eng-physics`. **"Tried" means tried there.** Nothing in `eng-sim` was.
 
@@ -256,6 +256,12 @@ Land first, then sea. Each is a pull request of its own.
 - The patch has one thing more: whether a body could take a new shape once its joints are off. `oxijolt` only says "a joint uses it". Taking them off first to ask would break the rule that what is refused changes nothing.
 - `eng-physics` still loads saves of version 2, which only lack the joints. So nobody loses a save.
 - The budget for sleeping joints is what they add. 2,000 crates that sleep on the ground cost about 0.2 ms by themselves, with or without joints.
+
+**Part 2:** `JointState::held` says how hard a joint with a strength held in its last step awake, and is saved.
+- Pushes in opposite directions within a step add up instead of cancelling out, so a joint that rattles feels it.
+- `bend` counts what a hinge's limits hold, but not its grip or drive. A door thrown against its limit can so tear off.
+- Jolt doesn't solve a joint in a round that begins with both its things asleep, and still shows the old pull. Such a round isn't counted.
+- This part of the patch has about 230 lines with comments instead of the 180 or so expected.
 
 ## What the Gemini review changed
 [The review](https://github.com/SAAF1/Game-engine/blob/docs/joints-review/docs/research/joints-review-gemini.md) said: build it after changes. Nine findings.

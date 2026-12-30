@@ -14,7 +14,7 @@ use super::{AnyConstraintId, ConstraintType};
 use crate::world::read_joltc_globals;
 use crate::{PhysicsWorld, StepError, StepReport};
 
-/// How hard a constraint held during one step: the lengths of its impulses, added up over the
+/// Not in the published crate. How hard a constraint held during one step: the lengths of its impulses, added up over the
 /// collision steps in which Jolt solved it. Divide by the whole step's time for a mean force or
 /// torque. Pushes in opposite directions don't cancel.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -51,7 +51,11 @@ impl Watched {
             return;
         }
         let long = |v: JPH_Vec3| (v.x * v.x + v.y * v.y + v.z * v.z).sqrt();
-        let mut a = JPH_Vec3 { x: 0.0, y: 0.0, z: 0.0 };
+        let mut a = JPH_Vec3 {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        };
         let mut b = a;
         // SAFETY: see above. The handle has the type of its kind (joltc casts the most derived
         // object), and the results are live locals with room for what joltc writes.
@@ -63,7 +67,11 @@ impl Watched {
                     JPH_HingeConstraint_GetTotalLambdaPosition(hinge, &mut a);
                     JPH_HingeConstraint_GetTotalLambdaRotation(hinge, across.as_mut_ptr());
                     let limits = JPH_HingeConstraint_GetTotalLambdaRotationLimits(hinge);
-                    b = JPH_Vec3 { x: across[0], y: across[1], z: limits };
+                    b = JPH_Vec3 {
+                        x: across[0],
+                        y: across[1],
+                        z: limits,
+                    };
                     (long(a), long(b))
                 }
                 ConstraintType::Fixed => {
@@ -76,7 +84,8 @@ impl Watched {
                     (long(a), 0.0)
                 }
                 ConstraintType::Distance => {
-                    let pull = JPH_DistanceConstraint_GetTotalLambdaPosition(self.constraint.cast());
+                    let pull =
+                        JPH_DistanceConstraint_GetTotalLambdaPosition(self.constraint.cast());
                     (pull.abs(), 0.0)
                 }
                 // `step_adding_up` refuses all others.
@@ -96,8 +105,12 @@ unsafe extern "C" fn before_collision_step(
     context: *const JPH_PhysicsStepListenerContext,
 ) {
     // SAFETY: `step_adding_up` hands over its list and doesn't touch it until the update returned.
-    let (watched, first) =
-        unsafe { (&mut *watched.cast::<Vec<Watched>>(), (*context).isFirstStep != 0) };
+    let (watched, first) = unsafe {
+        (
+            &mut *watched.cast::<Vec<Watched>>(),
+            (*context).isFirstStep != 0,
+        )
+    };
     for one in watched {
         // SAFETY: the world is borrowed mutably, so its constraints stay. Listeners run before
         // Jolt looks for active constraints and after the collision step before is over.
@@ -134,7 +147,11 @@ impl Listening {
         let listener = NonNull::new(unsafe { JPH_PhysicsStepListener_Create(watched.cast()) })?;
         // SAFETY: both are live and no step runs.
         unsafe { JPH_PhysicsSystem_AddStepListener(system, listener.as_ptr()) };
-        Some(Self { listener, system, _globals: globals })
+        Some(Self {
+            listener,
+            system,
+            _globals: globals,
+        })
     }
 }
 
@@ -149,6 +166,7 @@ impl Drop for Listening {
 }
 
 impl PhysicsWorld {
+    /// Not in the published crate:
     /// [`step_with_collision_steps`](Self::step_with_collision_steps) that also says how hard these
     /// fixed, point, hinge and distance constraints held, added up over all collision steps.
     /// `None` for one that Jolt didn't solve, because both its bodies slept or it is disabled.
@@ -171,9 +189,9 @@ impl PhysicsWorld {
     ) -> Result<(StepReport, Vec<Option<HeldImpulse>>), StepError> {
         let mut watched = Vec::with_capacity(constraints.len());
         for id in constraints {
-            let entry = self
-                .constraint_entry(*id)
-                .map_err(|_| StepError::InvalidValue("a constraint to add up isn't in this world"))?;
+            let entry = self.constraint_entry(*id).map_err(|_| {
+                StepError::InvalidValue("a constraint to add up isn't in this world")
+            })?;
             if !matches!(
                 entry.kind,
                 ConstraintType::Fixed
@@ -181,7 +199,9 @@ impl PhysicsWorld {
                     | ConstraintType::Hinge
                     | ConstraintType::Distance
             ) {
-                return Err(StepError::InvalidValue("this kind of constraint can't be added up"));
+                return Err(StepError::InvalidValue(
+                    "this kind of constraint can't be added up",
+                ));
             }
             watched.push(Watched {
                 constraint: entry.constraint.as_ptr(),
@@ -197,8 +217,9 @@ impl PhysicsWorld {
         }
         let list: *mut Vec<Watched> = &mut watched;
         // SAFETY: the world outlives the step, and nobody else uses the list until it is over.
-        let listening = unsafe { Listening::new(self.system.as_ptr(), list) }
-            .ok_or(StepError::InvalidValue("joltc has no memory for a step listener"))?;
+        let listening = unsafe { Listening::new(self.system.as_ptr(), list) }.ok_or(
+            StepError::InvalidValue("joltc has no memory for a step listener"),
+        )?;
         let report = self.step_with_collision_steps(delta_time, collision_steps)?;
         drop(listening);
         for one in &mut watched {
