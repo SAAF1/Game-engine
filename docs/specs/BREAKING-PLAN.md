@@ -15,8 +15,8 @@ One owner and one form each. A step may not make a second one.
 
 | # | Shared thing | The rule | From |
 |---|---|---|---|
-| 1 | **Names** | Every object and every piece has a name that is never used again, also after it is gone. [Two kinds](./COME-AND-GO.md#settled-here): made with the world, or born later. Nothing outside physics uses a place in a list | M153, M202, M401 |
-| 2 | **Order in a step** | Orders, physics, hits, damage, what is loose, new pieces, removals, facts out. Sorted by our names. A new piece can't break before the next step | M406 |
+| 1 | **Names** | Every object and every piece has a name that is never used again, also after it is gone. [Two kinds](./COME-AND-GO.md#the-design): made with the world, or born later. Nothing outside physics uses a place in a list | M153, M202, M401 |
+| 2 | **Order in a step** | Orders, physics, hits, damage, what is loose, new pieces, removals, facts out. Loops go by [sequence number](./COME-AND-GO.md#the-design), new pieces are born by parent, piece, count. A new piece can't break before the next step | M406 |
 | 3 | **What changed** | One [record](./COME-AND-GO.md#the-design) per world of everything that differs from how it was made: gone, moved, damaged, open. Whatever writes it also puts it among the step's facts (8). Saving writes this record, not the whole. Later uses, such as craters and felled trees, join it | W091, M408, M456 |
 | 4 | **Saving** | The scenario, the time, the list of changes and the physics state. Each system adds a named part to one file. Load rebuilds in a fixed order | M351, M408 |
 | 5 | **A blow** | Which piece, where, which way, energy, width, sharpness, both materials. No weapon names. Resting weight is not a blow | M402, M403, M055 |

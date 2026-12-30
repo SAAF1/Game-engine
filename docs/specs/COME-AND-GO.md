@@ -1,6 +1,6 @@
 # Things come and go: the design before the code
 
-- **Status:** Proposed, 2026-12-30, second version. Step 1 of [the build plan](./BREAKING-PLAN.md#1-things-come-and-go). **Nothing is built, and nothing gets built before `@saaf1` says so.**
+- **Status:** Proposed, 2026-12-30, third version, after a review by an agent that didn't write it. Step 1 of [the build plan](./BREAKING-PLAN.md#1-things-come-and-go). **Nothing is built, and nothing gets built before `@saaf1` says so.**
 - **What it rests on:** today's code, Gemini's 1,000 ideas on new systems (searched in full, the roughly 300 that touch this read closely), how other engines do it, and [measurements](#measured). M and W numbers are ideas on the branch `claude/world-systems-500-review`, E numbers are in [the sorted list](../research/efficiency-500-sorted.md).
 - **Reviewer:** start with [the questions for you](#questions-for-a-reviewer).
 
@@ -8,6 +8,8 @@
 Today a scene is a fixed list, complete before the first step. While it runs, an object can vanish, and only cannonballs can appear. After this step anything can appear, change, be put away, come back and go: a crate, a person, a plank that broke off.
 
 ## Three ways to do it
+The reviewer looked at the same three and came to the same choice.
+
 | Way | For | Against |
 |---|---|---|
 | **A. Patch today's lists.** Leave gaps where things went, add at the end | A day's fewest changes | About fifteen lists side by side, some with objects and people in one. Each new system adds more, and each is a place to forget something. It can't put things away |
@@ -17,36 +19,48 @@ Today a scene is a fixed list, complete before the first step. While it runs, an
 **B is proposed.** Its rule in one line: *the register says what exists, systems say what it does.*
 
 ## The design
-**1. The register.** One entry a thing: name, state, where it is, where it came from, since which step, and how often it has changed. A thing has no body, one or several: a man who falls is one name with a body for each limb (12 ideas). Nothing about floating, burning or breaking. Those systems keep their own list by name, so a thing that doesn't float costs the water nothing.
+**1. The register.** One entry a thing: name, sequence number, state, where it is, who holds it, where it came from, since which step. Nothing about floating, burning or breaking. A thing that doesn't float costs the water nothing.
 
 **2. Names, never used twice.** One number of 64 bits in two halves: who gave the name, and the number there.
-- *Made:* it comes from a file or a piece of land, and its number is written there. It never means "the fifth in the list", or one more tree would rename all others. So tree 212 is the same tree on every visit.
-- *Born* during play: the next number, given out by the simulation alone, in a fixed order.
-- A piece is the thing's name and a piece number. Text names stay, as labels for people, scenarios and error reports.
-- **Only names leave a system.** Nobody else may keep a physics number (`BodyId`), a place in a list or a Bevy entity, as those change when a thing is put away or changes its body.
+- *Made, in a scenario:* worked out from the text name by a fixed sum, so no file and no old recording changes. If two names give the same number, loading refuses and says which two.
+- *Made, in a piece of land:* written in its file, and never "the fifth in the list", or one more tree would rename all others. The same file used twice gets a number for each copy.
+- *Born* during play: the next number, given out by the simulation alone. Who ordered it gets the name in the answer.
+- **A piece keeps its first name for good:** the thing it was made in, and its number there. Plank 7 of the ship is still that when it lies in the sea as part of the mast. The register says which thing holds it now.
+- **Only names leave a system.** Nobody else may keep a physics number (`BodyId`), a place in a list or a Bevy entity, as those change.
 
-**3. Four states.**
+**3. Sequence is not name.** Each entry has a sequence number, and every loop goes by it: today's order first (objects as in the file, then people), then whatever is born. Today's results hang on that order. Lists stay plain and packed in that order, and a name is looked up only where something comes in from outside.
+
+**4. Four states.**
 
 | State | Costs | Example |
 |---|---|---|
-| **Not listed:** its source knows it, the register doesn't | 16 bytes at its source | 500,000 trees nobody has touched (W122) |
-| **Away:** listed, no body. Keeps its place, in the world or on whoever holds it, its motion and since when | memory only | a bucket in a hand (M160), stores below deck, a far crew |
+| **Not listed:** its source knows it, the register doesn't | a few bytes at its source | 500,000 trees nobody has touched (W122) |
+| **Away:** listed, no body. Keeps its place, in the world or on its holder, and its motion | memory only | a bucket in a hand (M160), stores below deck, a far crew |
 | **Solid:** has a body | physics | a crate on deck |
-| **Gone:** only the name stays, among the changes | a few bytes | a felled tree |
+| **Gone** | if made: one line in the record. If born: nothing | a felled tree |
 
-**4. Five things can be done:** add, put away, bring back, change its body under the same name, remove. Each takes one thing or many at once. Orders from outside, by a player, a game or a mind, go in through one door and are recorded, or a replay couldn't bring in the same things. What the simulation does by its own rules isn't recorded, or it would happen twice. Adding and bringing back can be refused, with a reason, when something is in the way. For a few steps a new thing may be told not to touch what it came from, or a thrown bucket would hit the hand. What must wait goes on a list that is saved. *Changing the body* is what a cut mast or a half-eaten wall needs (5 ideas): it is reported as changed, not as gone and new. Only the simulation puts things away, never the picture or its camera, or a replay seen from elsewhere would end differently.
+**5. Six things can be done:** add, put away, bring back, change the body under the same name, remove, and forget. Each takes one thing or many. *Change the body* is for a cut mast or a wall with a hole. *Forget* sends an untouched thing back to "not listed" and records nothing. Without it, land that unloads would count as destroyed. Only the simulation puts things away, never the picture or its camera.
 
-**5. When, in a step.** Orders first: whatever is ordered is there before physics moves anything. Then physics, hits, damage, what is loose, new pieces, removals, facts out (M406). A new piece moves from the next step on. Pieces are born in the order of parent, piece, count. Sorted by name, always. M153 and M202 propose other orders and are dropped.
+**6. Orders.** They come through one door, act at the start of a step in the order given, and are recorded.
+- Two about one thing: the first wins, the other gets "gone" as its answer. An order that can't be done is a fact, never a stop.
+- Adding or bringing back is refused when there is no room, unless the order says it may wait. What waits is saved.
+- A game's own rules run inside the simulation, and are off in a replay, or all would happen twice.
 
-**6. What changed, written once, kept twice.** One function notes a change: came, went, split from which thing, body changed, damaged, opened. It goes on this step's short list, for those who remember a result (room light, lantern shadows, sound, paths), and into the lasting record, for saves and for land that comes back. The record keeps only the latest state of each thing: a door opened and shut again makes a sound, but leaves nothing to save. A thing that moves is noted when it comes to rest. Gemini's ideas describe this record about eight times under other names (W032, W091, W092, W127, W302, W404, W444, W449). It is built once.
+**7. The rest of the step.** Physics, hits, damage, what is loose, new pieces, removals, facts out (M406). A hit finds what is left. New pieces are born in the order of parent, piece, count, and move from the next step on.
 
-**7. Saving.** One file with named parts: the register, the record of changes, physics, and one part from each system, with its own version. A system that can't save can't be added. Physics is rebuilt in its own old order, never by our names, as its results depend on that.
+**8. What is attached hears it twice,** before and after a change of body or a removal.
+- *Before:* joints let go, as physics refuses a new shape for a body with a joint.
+- *After:* each one stays, goes along with the new thing, or lets go. **People on the ladder of a falling mast fall with the mast,** and the ladder goes too.
+- What a thing holds goes with it when it is removed, unless the order says to drop it. What finds no room stays away, at that place.
+- Resting things on a changed body didn't land on it. Physics remembers contacts by part number, so new numbers would look like blows and break things.
 
-**8. When something goes, everybody who knew it hears.** Whoever stood on it falls, what it held drops with its motion, a camera stays where it was, a sound ends, a joint lets go. A test asks every system whether it still holds a name that is gone.
+**9. What changed, written once, kept twice.** One function notes it: came, went, split from what, body changed, damaged, opened.
+- *Each step's short list,* for those who remember a result: room light, lantern shadows, sound, paths, pictures. A picture may cover several steps and must get all of them. After loading it gets a full list.
+- *The lasting record,* for saves and for land that comes back. It has only the latest state of each thing: a door opened and shut again makes a sound, but leaves nothing to save. A moving thing is noted when it comes to rest. Gemini's ideas describe this record about eight times under other names. It is built once.
 
-**9. Pictures.** They get the same short list and add or remove what it says. A model has to be ready before it is needed. If land isn't, the simulation waits between two steps and never skips, or a slow disk would change the result (W077).
+**10. Saving.** One file with named parts: the register with its sequence, the record, orders not yet carried out, physics, and one part from each system. A system that can't save can't be added. Physics is rebuilt in its own old order, never by our names.
 
-**10. Places are stored in the world, exactly, or relative to what carries them.** So the origin can move in a big world without touching the register.
+**11. Models are announced before they are needed.** Shape and water data must be ready before a thing is added, and the order to add says so if they aren't. The simulation runs in a thread of its own, up to six steps ahead (`ahead.rs`), so if only the picture is late it shows a stand-in and holds nothing up.
 
 ## Measured
 On our 4-core cloud computer, 2026-12-30, with today's `eng-physics`. **The Mac's times will differ, the proportions shouldn't.** "Tried" is a throwaway change that was taken out again.
@@ -60,12 +74,16 @@ On our 4-core cloud computer, 2026-12-30, with today's `eng-physics`. **The Mac'
 | 1,000 sleeping crates, each step | 0.48 ms | 0.34 ms |
 | 1,000 crates that move on the ground, each step | 8.1 ms | |
 | Finding one of 1,000 by text, one after another | 0.001 ms | by number 0.00001 ms |
+| 3,200 people and 1,000 things, 6 lists, each step (reviewer's measurement) | 0.07 ms as plain lists | 0.8 to 1.6 ms if every loop looks up names |
+| Cutting one part from a deck of 250 parts, as remove and add | 0.2 ms | |
+| The same with 200 crates lying on it, each step after | 0.09 → 2 to 3 ms while they settle | |
 | Saving 1,000 crates as text | 16 ms, 0.9 MB | |
 | One place in physics used 3,000 times, saved, loaded, 5 s on | ends exactly the same | |
 
 What follows:
 - **Coming and going is cheap. What surrounds it isn't.** No idea list mentions the first three faults. All are in our own code and get repaired in part 2: a new body makes *every* resting person look round, not only those near it (`look_again`). Many bodies are added one at a time, which Jolt's makers warn against. Three places walk through all sleeping bodies in each step.
 - **Asleep is not free, away is.** That is why there is a state "away".
+- **Changing a body is cheap, waking what lies on it isn't.** For a step or a few that is fine. If a ship is hit in every step, breaking has to gather changes.
 - **What moves is what costs.** The limit for a battle is how many things move at once, so breaking needs a limit on that. It is set there, with a measurement on the Mac.
 - **Physics takes 10,240 bodies at most** unless we ask for more, and then refuses kindly (tried). Whoever adds must cope with a no.
 
@@ -78,26 +96,27 @@ What follows:
 - **Jolt** is exact only [when bodies come and go in the same order](https://github.com/jrouwe/JoltPhysics/blob/master/Docs/Architecture.md#deterministic-simulation), and asks for many to be added at once.
 - **Teardown** found that sending all that broke to another player is too much, and [sends what caused it instead](https://80.lv/articles/teardown-developer-breaks-down-multiplayer-and-voxel-destruction-tech). Here: recorded orders.
 
-## Eight cases it must survive
-Walked through on paper. A reviewer should try to break them.
+## Nine cases it must survive
+Walked through on paper, by the author and by the reviewer against today's code.
 
 | Case | How it goes |
 |---|---|
-| A mast is cut through | The ship changes its body, name and all. The mast is born, and remembers which pieces of the ship it was. The sail and ropes on it hear it |
-| A bucket is picked up, carried, thrown | Put away, its place now a hand. Brought back a little in front of the hand, if there is room, with the hand's motion |
-| A tree is felled, the player sails off and returns | Not listed → listed and gone, its trunk born. The land loads again and asks the record: that tree is gone |
-| 200 more soldiers land | Added together, ready models, in one step |
-| A gun fires 60 balls in a second | Each is a thing like any other, and today's own list of balls goes |
+| A mast is cut through, people on its ladder, a rope on it | Joints let go. The ship changes its body and keeps its name. The mast is born and holds its old pieces, ladder included. The people go with it. The rope ties itself again to whoever holds that piece now |
+| A bucket is picked up, carried, thrown | Put away, its place now a hand. Brought back in front of the hand, if there is room, with the hand's motion |
+| A full hold sinks and the ship is removed | What is in it goes with it. Nothing appears on the sea floor |
+| A tree is felled, the player sails off and returns | Listed when touched, then gone, its trunk born. The land loads again and asks the record. Trees nobody touched were only forgotten |
+| Two orders and a hit about one crate in one step | The first order wins, the second hears "gone", the hit finds nothing there |
+| 200 more soldiers land | Added together, models announced before, checked for room against each other too |
+| A gun fires 60 balls in a second | Each is a thing. Once gone it leaves nothing, so memory doesn't grow |
 | A wall falls on a standing crowd | Only people near it look round |
-| A player joins late, or a game is loaded | The file gives the same names, so orders mean the same things |
-| A building falls: 3,000 pieces | At most so many move at once, the rest settles into one still heap. That belongs to breaking, and the register only has to allow it |
+| A game is saved in the step in which something breaks, then loaded | Orders, sequence and record are in the file. Same end |
 
 ## Later systems, and what each takes from here
 | System | Needs |
 |---|---|
 | Joints, breaking, chips, marks | names of pieces, changing a body, the step's order |
 | Holes, flooding, fire | the short list of changes |
-| Hands, stores, weapons | away and back, held by whom, "is there room" |
+| Hands, stores, weapons | away and back, holders, "is there room" |
 | Large land, forests, craters | made names, not listed, the record |
 | Crews, far crowds, people who fall, traffic | many at once, away, since when, several bodies for one name |
 | Sound, paths, room light, lantern shadows | the short list of changes |
@@ -105,7 +124,7 @@ Walked through on paper. A reviewer should try to break them.
 
 ## How the speed work touches it
 - **E454, things found by text,** is the same work as the names. It is built here, not in the speed round.
-- **Remembered light and lantern shadows (E066, E068)** are right only until something changes. In the speed round each gets one way in, "this area changed". Rule 6 calls it later.
+- **Remembered light and lantern shadows (E066, E068)** are right only until something changes. In the speed round each gets one way in, "this area changed". Rule 9 calls it later.
 - **A simple ship that only casts shadows** must lose a wall when the ship does. Make it from the same named pieces.
 - **Many colors in one draw (E253)** must still be able to leave out one piece.
 
@@ -114,29 +133,32 @@ Walked through on paper. A reviewer should try to break them.
 
 | Part | What | Done when |
 |---|---|---|
-| **0. Guards** | Write down the end result of every scenario. Add the tests of parts 1 and 2 first, failing | The numbers are in the repository |
-| **1. Names and the register** | Every list goes by name. Nothing new can happen yet | Every old scenario ends exactly as before |
-| **2. Add and remove** | Many at once. The three faults above repaired. Balls become things. Pictures follow | A thousand crates come and go in a minute, on land. Memory and step time end where they began |
-| **3. Away, back, changed body** | With "is there room" | A crate is put away and back with its mark. A post loses its top half and keeps its name |
-| **4. Record, saving a whole run, recorded orders** | | Save in the middle, load, same end. Also for a replay |
+| **0. Guards** | A test that runs every scenario on this version and on `main`, on the same computer, as Intel and AMD give slightly different ends. The tests of parts 1 and 2, failing | The comparison runs in the checks |
+| **1. Names, sequence and the register** | Every list goes by them. Nothing new can happen yet | Every old scenario ends exactly as before |
+| **2. Add and remove** | Many at once. The faults above repaired. Orders and their answers. Balls become things, still counted last. Pictures follow | A thousand crates come and go in a minute, on land. Memory and step time end where they began |
+| **3. Away, back, changed body** | "Is there room", holders, what is attached, contacts that don't count as blows | A crate is put away and back with its mark. A post with a man on its ladder is cut, and he falls with it |
+| **4. Record, saving a whole run, recorded orders** | **Larger than it looks:** loose water, handholds and gazes can't be saved at all today, and recordings know only a player's commands | Save in the middle, load, same end. Also for a replay |
 
 At sea, **with no new code in `crates/`:** a boat goes into the water, a barrel goes overboard and floats. Each part is reviewed by an agent that didn't build it. One agent alone works in `eng-sim`.
 
 **Stop and tell `@saaf1`** when an old result changes and nobody can say why, when a part misses its cost twice, or when a rule above has to bend for one case.
 
 ## Not now, only left possible
-Loading land, trees, carrying by hand, crowds, traffic, joining late, tidying up rubble. **If a rule can only be tested by building one of these, it is too big: cut it.**
+Loading land and *forget*, trees, one name with several bodies (a man who falls), telling two things not to touch for a moment, carrying by hand, traffic, joining late, tidying up rubble. **If a rule can only be tested by building one of these, it is too big: cut it.**
 
 ## Not sure yet
-1. **Exact results with a changing body.** Jolt can't return to an earlier state of its own once a shape has changed. Our save rebuilds the world instead, which should do. Part 3 tests it first.
-2. **A man who falls over** swaps one body for a dozen in one step, and later back. Fits on paper, not tried.
-3. **How many may move at once.** Ideas say 96, the build plan about 200. Neither is measured on the Mac.
-4. **Large saves.** 10,000 bodies take 163 ms to write here, a visible hitch. Good enough for a saved game, not for one every minute.
+1. **Exact results with a changing body.** A save made right after a change may give up on being exact (`exact.rs`). Part 3 tests that first.
+2. **A man who falls over** swaps one body for a dozen, and later back. The register must allow it without a new rule. Not tried.
+3. **Who works out what again** when a ship's body changes: how she floats, sails, what is dry inside, loose water. Each is named in part 3, or it is forgotten.
+4. **How many may move at once.** Ideas say 96, the build plan about 200. Neither is measured on the Mac.
+5. **Large saves.** 10,000 bodies take 163 ms to write here, a visible hitch. Good enough for a saved game, not for one every minute.
 
 ## Questions for a reviewer
+**Dearest to change later:** what a name means (rule 2), then sequence (rule 3). Both end up in every save and recording. Look there first.
+
 1. Which later system would force us to rebuild this? Name the rule that fails.
 2. Is there a case where one thing needs two names, or two things one?
-3. Which rule could be cut without hurting any of the eight cases?
+3. Which rule could be cut without hurting any of the nine cases?
 4. Can the results differ between two runs, or after loading, although every rule is kept?
 5. Is way B really better than C for a team of AI agents, with Bevy pinned?
 6. Which measurement is missing?
