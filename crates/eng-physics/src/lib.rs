@@ -234,8 +234,8 @@ pub enum Drive {
     Off,
     /// The second body as seen from the first, rad/s.
     Speed(f64),
-    /// Goes to this angle as fast as it can and holds there, radians. It swings past by up to 0.1. To go slowly, send a
-    /// near place in each step.
+    /// Goes to this angle as fast as it can and holds there, radians, if its effort is enough. With little to spare it
+    /// swings past by up to 0.1. To go slowly, send a near place in each step.
     Place(f64),
 }
 

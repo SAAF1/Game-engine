@@ -74,7 +74,7 @@ joints: [
 - Things added in one step get their bodies a little later, all together. `Join` waits for that, as other orders do. An `Add` with a joint to something still on its way calls `enter_waiting` first, as `back` does today.
 
 *What a joint can be asked is kept this small,* without ratchet, winch or gears:
-- **Motor:** `Speed`, or `Place` for a rudder. `Place` hurries there and swings past by up to 0.1 rad (measured). To go slowly, send a near place in each step. A weight that hangs far from the hinge makes it stop short, because Jolt's spring only knows how the body turns about its own middle: a 40 kg lid told to open 100 degrees stood at 72. So drive such a thing with `Speed` against a limit, which holds.
+- **Motor:** `Speed`, or `Place` for a rudder. `Place` hurries there and, with little effort to spare, swings past by up to 0.1 rad (measured). To go slowly, send a near place in each step.
 - **Brake and latch:** `grip`. 200 N m on each axle held a cart still on a slope for ten minutes. A door with a grip of 350 N m stood still against 306, with 250 it gave way.
 
 ### 3. Its name, and what happens to its two things
@@ -218,7 +218,7 @@ Land first, then sea. Each is a pull request of its own.
 | **2. How hard it holds** | The third thing of the patch | 500 kg falling 1 m into a stiff rope reads 137,800 N, 5% either way. With and without adding up, things move the same to the bit. Worlds are made and dropped in other threads meanwhile |
 | **3. In a scenario** | `eng-sim`: `joints`, `Join`, `Work`, names, waiting, breaking, saving | **The yard,** below. Every order that takes a name is given a joint's once, there and waiting, and none ends the run |
 | **4. The picture** | Ropes as curves, the frame's lists | Before and after pictures of the yard. A rope lying flat, at 45 degrees and straight up and down: no point that isn't a number, its middle hangs within 2% of its length of the exact curve, and a tight one is straight to 1 mm |
-| **5. At sea, no new code in `crates/`** | Scenario files only | A cannon rolls back 3 m and is stopped by its rope. With a rope half as strong it breaks, and the fact says where. A gun port opens. A rudder follows the course, by orders written in the scenario. Following a live helm belongs to a game's rules |
+| **5. At sea** | Scenario files only | A cannon rolls back 3 m and is stopped by its rope. With a rope half as strong it breaks, and the fact says where. A gun port opens. A rudder follows the course, by orders written in the scenario. Following a live helm belongs to a game's rules |
 
 **Tests of part 1,** each saved, loaded and *counted*:
 - A mess of things and joints comes, goes, changes and is worked (`Work`) for 900 steps, sleepers, fixed and moved bodies among them. Each save goes on the same for 40 steps.
@@ -275,6 +275,10 @@ Land first, then sea. Each is a pull request of its own.
 **Part 4:**
 - The curve is worked out for every rope whose ends moved as seen from each other by more than 0.1 mm. The others are only carried along.
 - All ropes are 3 cm thick and one colour. A scenario can't say otherwise yet.
+
+**Part 5:** one thing did need code after all.
+- A 40 kg lid told to open 100 degrees with `Place` stood at 72: Jolt's own spring only reckons with how a body turns about its middle. Now `eng-physics` works out the spring from both things as they hang on the hinge, stiff enough that their own weights pull it no more than 0.3 degrees aside. What lies on the lid as well pulls it further, in proportion.
+- It is worked out from the shapes and never from how the things stand, so a loaded world has the same spring to the bit.
 
 ## What the Gemini review changed
 [The review](https://github.com/SAAF1/Game-engine/blob/docs/joints-review/docs/research/joints-review-gemini.md) said: build it after changes. Nine findings.

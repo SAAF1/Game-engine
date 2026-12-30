@@ -7,7 +7,7 @@ use eng_physics::*;
 use std::time::Instant;
 
 fn bodies(world: &World) -> Vec<BodyId> {
-    (0..5000).map(BodyId).filter(|id| world.body(*id).is_ok()).collect()
+    (0..=30_000).map(BodyId).filter(|id| world.body(*id).is_ok()).collect()
 }
 
 fn millis(job: impl FnOnce()) -> f64 {

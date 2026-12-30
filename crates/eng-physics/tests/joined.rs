@@ -666,3 +666,56 @@ fn what_hangs_on_a_moved_post_wakes() {
     run(&mut world, 200);
     assert!(gap(&world, hinge) < 0.01, "it is {:.2} m from its hinge", gap(&world, hinge));
 }
+
+/// Told to stand at an angle, a lid stands there: light, heavy, far out, upside down. One that is too weak hangs where its
+/// effort and its weight are equal.
+#[test]
+fn a_lid_stands_where_it_is_told() {
+    // Half as long as this, in metres, kilograms, and how far its near edge is from the hinge.
+    let lids = [(0.4_f32, 40.0, 0.0_f64), (0.1, 0.5, 0.0), (1.5, 4_000.0, 0.0), (0.3, 40.0, 3.0), (0.2, 300.0, 1.0)];
+    let mut world = World::new();
+    let mut ids = Vec::new();
+    for (i, (half, mass, out)) in lids.into_iter().enumerate() {
+        // It lies flat and opens upwards or, under a ceiling, downwards.
+        for (j, to) in [100.0_f64, 30.0, 5.0, -100.0, -30.0].into_iter().enumerate() {
+            let (x, z) = (i as f64 * 20.0, j as f64 * 10.0);
+            let post = world.add_body(&fixed(cuboid(0.05, 0.05, 0.05), at(x, 20.0, z))).unwrap();
+            let middle = out + f64::from(half);
+            let lid = world.add_body(&loose(cuboid(half, 0.03, 0.3), at(x + middle, 20.0, z), mass)).unwrap();
+            let effort = 12.0 * mass * GRAVITY * middle;
+            let kind = JointKind::Hinge { limits: None, grip: 0.0, drive: Drive::Place(to.to_radians()), effort };
+            let id = world.add_joint(&joint_at(&world, [post, lid], v(x, 20.0, z), DVec3::Z, kind)).unwrap();
+            ids.push((id, to, format!("{mass} kg, {middle} m out, told {to}")));
+        }
+    }
+    let mut past = vec![0.0_f64; ids.len()];
+    for _ in 0..600 {
+        world.step().unwrap();
+        for ((id, to, _), past) in ids.iter().zip(&mut past) {
+            *past = past.max(world.joint(*id).unwrap().open.to_degrees() / to - 1.0);
+        }
+    }
+    goes_on_the_same(&mut world, 30);
+    for ((id, to, what), past) in ids.iter().zip(past) {
+        let open = world.joint(*id).unwrap().open.to_degrees();
+        assert!((open - to).abs() < 1.0 && past * to.abs() < 1.0, "{what}: it stands at {open}, after {past}");
+    }
+}
+
+#[test]
+fn a_weak_drive_lets_a_lid_hang() {
+    let mut world = World::new();
+    let post = world.add_body(&fixed(cuboid(0.05, 0.05, 0.05), at(0.0, 20.0, 0.0))).unwrap();
+    let hanging = Pose { position: v(0.0, 19.0, 0.0), rotation: DQuat::from_rotation_z(-FRAC_PI_2) };
+    let lid = world.add_body(&loose(cuboid(1.0, 0.03, 0.3), hanging, 40.0)).unwrap();
+    let kind = JointKind::Hinge { limits: None, grip: 0.0, drive: Drive::Place(3.0), effort: 0.0 };
+    let id = world.add_joint(&joint_at(&world, [post, lid], v(0.0, 20.0, 0.0), DVec3::Z, kind)).unwrap();
+    // Slowly more, so that it doesn't swing.
+    for step in 0..1200 {
+        let effort = 0.5 * 40.0 * GRAVITY * f64::from(step.min(900)) / 900.0;
+        world.work_joint(id, &JointWork { effort: Some(effort), ..Default::default() }).unwrap();
+        world.step().unwrap();
+    }
+    let open = world.joint(id).unwrap().open.to_degrees();
+    assert!((open - 30.0).abs() < 1.0, "half of what it takes to hold it level, and it hangs at {open}");
+}

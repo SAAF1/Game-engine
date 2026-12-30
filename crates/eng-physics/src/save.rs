@@ -391,12 +391,12 @@ impl Saved {
             [who.footing.as_ref().map(|f| f.body), who.hold.as_ref().map(|h| h.body)].into_iter().flatten()
         });
         let held: BTreeSet<Raw> = held.collect();
-        let mut centers = BTreeMap::new();
+        let mut built = BTreeMap::new();
         let (places, there, gone) = places.rebuild(&mut world.jolt, &held, |jolt, raw| {
             if let Some(body) = bodies.get(&raw) {
                 let usual = merges(&body.desc.shape, self.merge_contacts);
-                let (made, center) = World::create(jolt, body.id, &body.desc, body.merges.unwrap_or(usual))?;
-                centers.insert(raw, center);
+                let (made, shape) = World::create(jolt, body.id, &body.desc, body.merges.unwrap_or(usual))?;
+                built.insert(raw, shape);
                 return Ok(made);
             }
             let who = people.get(&raw).ok_or_else(|| bad("nothing is in a place that is taken"))?;
@@ -420,7 +420,7 @@ impl Saved {
         for SavedBody { id, raw, merges: odd, desc, .. } in &self.bodies {
             let jolt = find(*raw)?;
             let usual = merges(&desc.shape, self.merge_contacts);
-            let mut body = Body::new(jolt, desc, centers[raw], usual);
+            let mut body = Body::new(jolt, desc, &built[raw], usual);
             body.merges = odd.unwrap_or(usual);
             world.list(*id, body);
         }

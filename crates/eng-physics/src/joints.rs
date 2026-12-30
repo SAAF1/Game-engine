@@ -23,6 +23,10 @@ const MOST_IN_GROUP: usize = GroupFilterTable::MAX_SUB_GROUPS as usize;
 const FARTHEST_OUT: f64 = oxijolt::limits::MAX_LEVER_ARM_RATIO as f64 * 0.999;
 /// Seconds. The stiffness of a rope times this is its damping.
 const ROPE_DAMPING: f64 = 0.02;
+/// A drive that holds a place gets there like a spring that would swing twice a second without its damping, 1/s.
+const PLACE_PACE: f64 = 2.0 * std::f64::consts::TAU;
+/// And however far out they hang, both things' own weights together pull it no more than this far aside, radians.
+const PLACE_GIVES: f64 = 0.005;
 
 /// The joints of a world, and Jolt's name for each.
 #[derive(Default)]
@@ -162,11 +166,6 @@ pub fn worked(kind: &JointKind, work: &JointWork) -> Result<JointKind, PhysicsEr
     Ok(kind)
 }
 
-fn motor(effort: f64) -> MotorSettings {
-    let most = force(effort);
-    MotorSettings::default().torque_limits(-most, most)
-}
-
 /// Newtons or newton metres.
 fn force(amount: f64) -> f32 {
     (amount / KG_PER_UNIT) as f32
@@ -190,6 +189,32 @@ fn drive_it(hinge: &mut oxijolt::ConstraintMut<'_, HingeConstraint>, drive: Driv
 }
 
 impl World {
+    /// The drive of a hinge between these two. Jolt's own springs only know how hard a body is to turn about its middle,
+    /// and a lid that hangs far out would droop.
+    fn motor(&self, ends: &[JointEnd; 2], drive: Drive, effort: f64) -> Result<MotorSettings, PhysicsError> {
+        let most = force(effort);
+        let motor = MotorSettings::default().torque_limits(-most, most);
+        if !matches!(drive, Drive::Place(_)) {
+            return Ok(motor);
+        }
+        let (mut gives, mut weight) = (0.0, 0.0);
+        for JointEnd { body, place } in ends {
+            let body = self.bodies.get(body).ok_or(PhysicsError::NotFound)?;
+            if body.desc.kind != BodyKind::Dynamic {
+                continue;
+            }
+            let axis = (place.rotation * DVec3::X).normalize();
+            let aside = (place.position - body.center).reject_from_normalized(axis).length();
+            let mass = body.desc.mass;
+            gives += 1.0 / (mass * (axis.dot(body.inertia * axis) + aside * aside));
+            weight += mass * GRAVITY * aside;
+        }
+        let stiffness = PLACE_PACE * PLACE_PACE / gives + weight / PLACE_GIVES;
+        // However stiff it is, it takes the same time to get there.
+        let damping = stiffness * 2.0 / PLACE_PACE;
+        Ok(motor.spring(SpringSettings::StiffnessAndDamping { stiffness: force(stiffness), damping: force(damping) }))
+    }
+
     /// Makes it in Jolt, which wakes both bodies. If it is refused, nothing has changed.
     fn tie(&mut self, desc: &JointDesc) -> Result<AnyConstraintId, PhysicsError> {
         let mut bodies = Vec::with_capacity(2);
@@ -213,7 +238,7 @@ impl World {
                     .frame1(p, x, y)
                     .frame2(q, u, v)
                     .max_friction_torque(force(grip))
-                    .motor(motor(effort));
+                    .motor(self.motor(&desc.ends, drive, effort)?);
                 if let Some((least, most)) = limits {
                     let half = std::f32::consts::PI;
                     settings = settings.limits((least as f32).max(-half), (most as f32).min(half));
@@ -533,12 +558,15 @@ impl World {
     }
 
     pub(crate) fn work(&mut self, id: JointId, work: &JointWork) -> Result<(), PhysicsError> {
+        let desc = self.joints.list.get(&id).ok_or(PhysicsError::NotFound)?.desc;
+        let kind = worked(&desc.kind, work)?;
+        let JointKind::Hinge { drive, effort, .. } = kind else { return Err(invalid("only a hinge can be worked")) };
+        let motor = self.motor(&desc.ends, drive, effort)?;
         let joint = self.joints.list.get_mut(&id).ok_or(PhysicsError::NotFound)?;
-        let kind = worked(&joint.desc.kind, work)?;
         let hinge = joint.jolt.downcast::<HingeConstraint>().ok_or_else(|| invalid("Jolt has no such hinge"))?;
         let mut hinge = self.jolt.constraint_mut(hinge).map_err(invalid)?;
-        if let Some(effort) = work.effort {
-            hinge.set_motor_settings(motor(effort)).map_err(invalid)?;
+        if work.effort.is_some() || work.drive.is_some() {
+            hinge.set_motor_settings(motor).map_err(invalid)?;
         }
         if let Some(grip) = work.grip {
             hinge.set_max_friction_torque(force(grip)).map_err(invalid)?;
