@@ -268,6 +268,7 @@ impl<P: PhysicsApi> Runner<P> {
         let named = |name: &String| Named { name: name.clone(), value: Pose::IDENTITY };
         let frame = Frame {
             objects: scenario.objects.iter().map(|o| named(&o.name)).collect(),
+            names: scenario.objects.iter().map(|o| Name::made(&o.name)).collect(),
             characters: scenario.characters.iter().map(|c| named(&c.name)).collect(),
             strides: vec![Stride::default(); scenario.characters.len()],
             ..Frame::default()
@@ -503,7 +504,7 @@ impl<P: PhysicsApi> Runner<P> {
                     place,
                     direction: state.pose.rotation * direction.normalize(),
                     velocity: state.motion.at(place, state.center_of_mass),
-                    from: (source as usize, *offset),
+                    from: (self.register.at(source).name, *offset),
                     smoke: *smoke,
                 });
             }

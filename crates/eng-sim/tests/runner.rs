@@ -699,6 +699,7 @@ fn smoke_comes_out_once_and_moves_with_its_source() {
     let [one] = blown[..] else { panic!("{blown:?}") };
     assert!((one.time - 0.5).abs() < 0.02 && (one.direction.length() - 1.0).abs() < 1e-9, "{one:?}");
     let raft = sim.frame().objects.iter().find(|o| o.name == "raft").unwrap().value;
+    assert_eq!(sim.frame().object(one.from.0).unwrap().name, "raft");
     assert!(one.place.distance(raft.point_to_world(DVec3::new(0.0, 1.5, -2.0))) < 2.0, "{one:?}");
 }
 

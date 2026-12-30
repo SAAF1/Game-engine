@@ -88,7 +88,8 @@ impl FakeSim {
             .collect();
         let projectiles = self.shots.iter().map(|(p, ..)| *p).collect();
         let strides = self.strides.iter().map(|counter| counter.stride).collect();
-        self.frame = Frame { time: t, objects, characters, strides, projectiles, ..Frame::default() };
+        let names = self.scenario.objects.iter().map(|o| Name::made(&o.name)).collect();
+        self.frame = Frame { time: t, objects, names, characters, strides, projectiles, ..Frame::default() };
     }
 }
 
@@ -217,7 +218,7 @@ impl SimApi for FakeSim {
                 place: source.point_to_world(*offset),
                 direction: source.rotation * direction.normalize(),
                 velocity: DVec3::ZERO,
-                from: (self.scenario.objects.iter().position(|object| object.name == *from)?, *offset),
+                from: (Name::made(from), *offset),
                 smoke: *smoke,
             })
         });

@@ -345,7 +345,7 @@ fn spread(
         own.retain(|puff| puff.thick > 1e-3);
         if !own.is_empty() {
             // Where that is now: the smoke may be far away, and the thing too.
-            let from = frame.0.objects.get(blown.from.0).map(|from| from.value.point_to_world(blown.from.1));
+            let from = frame.0.object(blown.from.0).map(|from| from.value.point_to_world(blown.from.1));
             let from = from.and_then(|from| rooms.iter().find_map(|room| room(from)));
             let here = from.filter(|(home, _)| walls.as_ref().is_some_and(|walls| walls.home == *home));
             let from = here.map_or(NOWHERE, |(_, room)| f32::from(room));
@@ -383,7 +383,7 @@ fn spread(
 mod tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
-    use eng_sim::Smoke;
+    use eng_sim::{Name, Smoke};
 
     fn blown(time: f64, x: f64, heat: f64) -> Blown {
         let smoke = Smoke { amount: 60.0, speed: 90.0, width: 0.3, heat, lasts: 0.05, color: [0.9; 3] };
@@ -392,7 +392,7 @@ mod tests {
             place: DVec3::new(x, 2.0, 0.0),
             direction: DVec3::X,
             velocity: DVec3::ZERO,
-            from: (0, DVec3::ZERO),
+            from: (Name::made("gun"), DVec3::ZERO),
             smoke,
         }
     }
@@ -417,12 +417,15 @@ mod tests {
     #[test]
     fn smoke_stays_in_the_room_it_came_out_in() {
         let mut world = world(vec![blown(1.0, 0.0, 1.0), blown(1.0, 5.0, 1.0)]);
-        let object = |x: f64| eng_sim::Named {
-            name: "gun".into(),
+        let object = |name: &str, x: f64| eng_sim::Named {
+            name: name.into(),
             value: eng_core::Pose { position: DVec3::X * x, ..default() },
         };
-        world.resource_mut::<Smokes>().0.get_mut("test").unwrap()[1].from = (1, DVec3::ZERO);
-        world.resource_mut::<CurrentFrame>().0.objects = vec![object(0.0), object(5.0)];
+        // The second one's source is the third thing by now.
+        world.resource_mut::<Smokes>().0.get_mut("test").unwrap()[1].from = (Name::made("other"), DVec3::ZERO);
+        let frame = &mut world.resource_mut::<CurrentFrame>().0;
+        frame.objects = vec![object("gun", 0.0), object("new", 0.0), object("other", 5.0)];
+        frame.names = ["gun", "new", "other"].map(Name::made).into();
         world.insert_resource(indoors::Homes::one_room("gun", Vec3::new(4.0, -1.0, -1.0), Vec3::new(6.0, 1.0, 1.0)));
         let all = at(&mut world, 9.0);
         assert!(all.walls.is_some());
