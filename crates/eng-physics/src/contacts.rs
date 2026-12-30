@@ -74,6 +74,95 @@ impl Approach {
     }
 }
 
+/// Something about two bodies.
+pub trait OfTwo: Copy + Eq + std::hash::Hash {
+    fn bodies(&self) -> [oxijolt::BodyId; 2];
+}
+
+impl OfTwo for Pair {
+    fn bodies(&self) -> [oxijolt::BodyId; 2] {
+        self.bodies
+    }
+}
+
+impl OfTwo for [oxijolt::BodyId; 2] {
+    fn bodies(&self) -> [oxijolt::BodyId; 2] {
+        *self
+    }
+}
+
+/// What is asleep, and which of it each body has. So a step only looks at bodies that are awake, however many sleep.
+pub struct Asleep<P> {
+    all: HashSet<P>,
+    of: HashMap<oxijolt::BodyId, HashSet<P>>,
+}
+
+impl<P> Default for Asleep<P> {
+    fn default() -> Self {
+        Self { all: HashSet::new(), of: HashMap::new() }
+    }
+}
+
+impl<P: OfTwo> Extend<P> for Asleep<P> {
+    fn extend<T: IntoIterator<Item = P>>(&mut self, pairs: T) {
+        pairs.into_iter().for_each(|pair| self.insert(pair));
+    }
+}
+
+impl<P: OfTwo> FromIterator<P> for Asleep<P> {
+    fn from_iter<T: IntoIterator<Item = P>>(pairs: T) -> Self {
+        let mut all = Self::default();
+        all.extend(pairs);
+        all
+    }
+}
+
+impl<P: OfTwo> Asleep<P> {
+    /// In no order.
+    pub fn iter(&self) -> impl Iterator<Item = &P> {
+        self.all.iter()
+    }
+
+    fn contains(&self, pair: &P) -> bool {
+        self.all.contains(pair)
+    }
+
+    fn insert(&mut self, pair: P) {
+        if self.all.insert(pair) {
+            for body in pair.bodies() {
+                self.of.entry(body).or_default().insert(pair);
+            }
+        }
+    }
+
+    fn remove(&mut self, pair: &P) {
+        self.all.remove(pair);
+        for body in pair.bodies() {
+            if let Some(of) = self.of.get_mut(&body) {
+                of.remove(pair);
+                if of.is_empty() {
+                    self.of.remove(&body);
+                }
+            }
+        }
+    }
+
+    fn having(&self, body: &oxijolt::BodyId) -> Vec<P> {
+        self.of.get(body).into_iter().flatten().copied().collect()
+    }
+
+    /// Takes out what isn't asleep any more. Only `bodies` may have woken or gone.
+    fn woken(&mut self, world: &PhysicsWorld, bodies: &HashSet<oxijolt::BodyId>) -> Vec<P> {
+        if self.all.is_empty() {
+            return Vec::new();
+        }
+        let mut woken: Vec<_> = bodies.iter().flat_map(|body| self.having(body)).collect();
+        woken.retain(|pair| !is_asleep(world, &pair.bodies()));
+        woken.iter().for_each(|pair| self.remove(pair));
+        woken
+    }
+}
+
 #[derive(Default)]
 pub struct Contacts {
     pub list: Vec<Contact>,
@@ -81,10 +170,12 @@ pub struct Contacts {
     /// Only looked up, never walked in an order that matters.
     pub touching: HashSet<Pair>,
     /// The part of `touching` that Jolt stopped reporting because a body fell asleep.
-    pub sleeping: HashSet<Pair>,
+    pub sleeping: Asleep<Pair>,
     /// Bodies that touched when one of them got another shape, the lower one first. Its parts have other numbers now, so
     /// until they are seen awake again, nobody knows which ones touch.
-    pub renewed: HashSet<[oxijolt::BodyId; 2]>,
+    pub renewed: Asleep<[oxijolt::BodyId; 2]>,
+    /// Bodies that have gone since the last step, or may have.
+    gone: HashSet<oxijolt::BodyId>,
 }
 
 fn sorted([a, b]: [oxijolt::BodyId; 2]) -> [oxijolt::BodyId; 2] {
@@ -92,6 +183,11 @@ fn sorted([a, b]: [oxijolt::BodyId; 2]) -> [oxijolt::BodyId; 2] {
 }
 
 impl Contacts {
+    /// Jolt has this body no more.
+    pub fn forget(&mut self, body: oxijolt::BodyId) {
+        self.gone.insert(body);
+    }
+
     /// A body got another shape, and these came off it. Whatever touched it still does, and may now touch them instead.
     pub fn renew(&mut self, body: oxijolt::BodyId, pieces: &[oxijolt::BodyId]) {
         let touched = self.touching.iter().map(|pair| pair.bodies).chain(self.renewed.iter().copied());
@@ -101,15 +197,17 @@ impl Contacts {
             let theirs = others.iter().chain(&pieces[i.min(pieces.len())..]).filter(|other| *other != one);
             self.renewed.extend(theirs.map(|other| sorted([*one, *other])));
         }
+        self.gone.extend(others);
         self.touching.retain(|pair| !pair.bodies.contains(&body));
-        self.sleeping.retain(|pair| !pair.bodies.contains(&body));
+        self.sleeping.having(&body).iter().for_each(|pair| self.sleeping.remove(pair));
     }
 
     pub fn update(&mut self, world: &mut PhysicsWorld, before: &Before) {
         // Where each pair is in `found`, and its gap there. A pair comes up once for every collision step.
         let mut seen = HashMap::new();
         let mut found: Vec<Contact> = Vec::new();
-        let touched_before = self.touching.clone();
+        // Whether a pair touched before this step, if that has changed.
+        let mut touched_before = HashMap::new();
         // How often each pair came together, less how often it parted. Something quick can do both
         // within a step, and Jolt doesn't say in which order.
         let mut changes: HashMap<Pair, i32> = HashMap::new();
@@ -136,12 +234,14 @@ impl Contacts {
             let reaches =
                 gap <= 0.0 || (closing * ROUND >= gap && (gap < TOUCH_GAP || is_pushed(world, &manifold, before)));
             if !reaches && !hit && !(known && gap < TOUCH_GAP) {
-                if !seen.contains_key(&pair) {
-                    self.touching.remove(&pair);
+                if !seen.contains_key(&pair) && self.touching.remove(&pair) {
+                    touched_before.entry(pair).or_insert(true);
                 }
                 continue;
             }
-            self.touching.insert(pair);
+            if self.touching.insert(pair) {
+                touched_before.entry(pair).or_insert(false);
+            }
             // Something that rests on one corner may come down hard on another.
             let started = (!known || (hit && closing > HIT)) && !self.goes_on(world, &manifold, before);
             // It hit when it was nearest. What is swept can be anywhere by then, so its first contact counts.
@@ -180,20 +280,19 @@ impl Contacts {
                 continue;
             }
             let near = world.were_bodies_in_contact(pair.bodies[0], pair.bodies[1]).unwrap_or(false);
-            let before = touched_before.contains(&pair) || self.renewed.contains(&sorted(pair.bodies));
+            let before = touched_before.get(&pair) != Some(&false) || self.renewed.contains(&sorted(pair.bodies));
             if !near || change < 0 || (change == 0 && !before) {
                 self.touching.remove(&pair);
             }
         }
-        let touching = &mut self.touching;
-        self.sleeping.retain(|pair| {
-            let asleep = is_asleep(world, &pair.bodies);
-            if !asleep && !seen.contains_key(pair) {
-                touching.remove(pair);
+        let mut look = std::mem::take(&mut self.gone);
+        look.extend(world.active_body_poses().iter().map(|body| body.id));
+        for pair in self.sleeping.woken(world, &look) {
+            if !seen.contains_key(&pair) {
+                self.touching.remove(&pair);
             }
-            asleep
-        });
-        self.renewed.retain(|bodies| is_asleep(world, bodies));
+        }
+        self.renewed.woken(world, &look);
         // Jolt's order depends on its own ids, which it reuses. Ours are never reused. The sort is
         // stable, so contacts of one pair keep Jolt's order, which doesn't depend on threads.
         self.list = found;

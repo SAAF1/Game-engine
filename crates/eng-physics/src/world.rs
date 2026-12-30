@@ -214,6 +214,7 @@ impl World {
 
     fn unlist(&mut self, id: BodyId, jolt: oxijolt::BodyId) {
         self.places.left(jolt);
+        self.contacts.forget(jolt);
         self.bodies.remove(&id);
         self.carriers.remove(&id);
         self.known.before.remove(&jolt);
@@ -667,6 +668,7 @@ impl PhysicsApi for World {
     fn remove_character(&mut self, id: CharacterId) -> Result<(), PhysicsError> {
         let character = self.characters.remove(&id).ok_or(PhysicsError::NotFound)?;
         self.places.left(character.solid);
+        self.contacts.forget(character.solid);
         character.remove(&mut self.jolt)
     }
 

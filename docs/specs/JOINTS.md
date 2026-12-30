@@ -206,7 +206,7 @@ On our 4-core cloud computer, release build, with today's settings. **The Mac's 
 ## Budgets
 On our cloud computer, each checked by a test.
 - A scene without joints: every old scenario ends exactly as before, and no slower than can be measured.
-- 100 working joints with strength: 2 ms a step. 1,000 sleeping ones: 0.2 ms, measured as what the joints *add* to a world whose things sleep there anyway.
+- 100 working joints with strength: 2 ms a step. 1,000 sleeping ones: 0.2 ms.
 - **One body with 300 doors:** added one by one with the first step 30 ms, one taken off a fixed one 2 ms, off a moved one 12 ms, loading 50 ms. On a fixed body, one door that goes wakes no other.
 
 ## Parts to build, in order
@@ -255,7 +255,7 @@ Land first, then sea. Each is a pull request of its own.
 **Part 1:**
 - The patch has one thing more: whether a body could take a new shape once its joints are off. `oxijolt` only says "a joint uses it". Taking them off first to ask would break the rule that what is refused changes nothing.
 - A world without joints is still written as version 2, to the byte, and version 2 still loads. So nobody loses a save, and `cargo xtask same` compares old saves as before.
-- 2,000 crates that sleep on the ground cost about 0.2 ms by themselves, with or without joints. So the budget for sleeping joints is what they add.
+- Whatever sleeps costs a step nothing: with 1,000 sleeping joints or 10,000 sleeping crates it takes as long as an empty one. Before, 1,000 sleeping crates cost 0.12 ms, because the list of who touches whom was copied and walked every step.
 - **Joints that contradict each other,** such as two drives that work against each other or a loop that can't close, pull harder in every step, in the end beyond all sense. A loaded world wouldn't take back what Jolt keeps of them, so a save then leaves out Jolt's part: it loads, but goes on nearly the same instead of exactly. In the worst case a thing's place is no number any more, and `save` says so. **A known limit:** a joint without strength never lets go by itself. Give one of them a strength and it breaks long before that.
 - A joint is refused a thousandth before Jolt's own limit of how far it may sit from a body, or rounding could make a loaded world refuse it.
 
