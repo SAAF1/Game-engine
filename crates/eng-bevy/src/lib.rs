@@ -2,7 +2,7 @@
 //!
 //! | Module | Lane |
 //! |---|---|
-//! | `scene`, `play`, `changed`, `models`, `options`, `shapes`, `shifted`, `snapshot`, `bench`, `studio`, `remote`, `look`, `stats`, `capture`, `view`, `shaders` | Render |
+//! | `scene`, `play`, `changed`, `saving`, `models`, `options`, `shapes`, `shifted`, `snapshot`, `bench`, `studio`, `remote`, `look`, `stats`, `capture`, `view`, `shaders` | Render |
 //! | `bench_physics` | Physics |
 //! | `water` | Ocean |
 //! | `cinema` | Sky and camera |
@@ -31,6 +31,7 @@ pub mod play;
 #[cfg(feature = "dev")]
 pub mod remote;
 pub mod reuse;
+pub mod saving;
 pub mod scene;
 pub mod shaders;
 pub mod shapes;

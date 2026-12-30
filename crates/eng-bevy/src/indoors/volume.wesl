@@ -2,7 +2,7 @@
 // volume a dot is in, and this reads it the way `eng-light` packed it: first which rooms the dot belongs to, then only
 // the light points of those rooms. Nothing leaks through a wall, however thin. Whatever is in no volume gets the sky.
 //
-// That is much work for each dot. So `seen.wesl` does it once for four of them, before the picture is drawn, and what is
+// That is much work for each dot. So `seen.wesl` does it once for four or nine of them, before the picture is drawn, and what is
 // drawn with `SEEN_ROOMS` only looks that up: see the second half.
 
 import package::light_probe::{light_probe_iterator_new, light_probe_iterator_next};
@@ -89,6 +89,21 @@ fn shade_here(world_position: vec3<f32>) -> f32 {
 /// Below the first share nothing gets in, from the second on all of it. The light points are too coarse to say through which
 /// chink light comes, and a flash is so strong that a hundredth of it would show.
 const CHINK: vec2<f32> = vec2(0.02, 0.3);
+
+/// How many dots of the picture there are each way for one that `seen.wesl` works out, and which of them that is. Where
+/// there are three it is the middle one.
+@if(NINTH_OF_ROOMS) const APART: i32 = 3;
+@if(!NINTH_OF_ROOMS) const APART: i32 = 2;
+const FIRST: i32 = APART / 3;
+
+fn seen_size(whole: vec2<i32>) -> vec2<i32> {
+    return (whole + APART - 1) / APART;
+}
+
+/// The dot of the picture that stands for this one of the small picture.
+fn seen_there(small: vec2<i32>, whole: vec2<i32>) -> vec2<i32> {
+    return min(small * APART + FIRST, whole - 1);
+}
 
 }
 
@@ -272,7 +287,7 @@ var<private> apart: f32 = 1.0;
 fn taken_close_by(world_position: vec3<f32>, N: vec3<f32>, way: vec3<f32>) -> f32 {
     @if(DEPTH_PREPASS) {
         let from_camera = -position_world_to_view(world_position).z;
-        // The dots that are worked out are the even ones.
+        // Only some dots are worked out, see `APART`.
         let here = floor(ndc_to_frag_coord(position_world_to_ndc(world_position).xy));
         let chance = interleaved_gradient_noise(here / apart, globals.frame_count);
         let other = interleaved_gradient_noise(here / apart + vec2(37.0, 17.0), globals.frame_count);
@@ -450,7 +465,7 @@ fn see(
     clusterable_object_index_ranges: ptr<function, ClusterableObjectIndexRanges>,
 ) -> Seen {
     var seen: Seen;
-    apart = 2.0;
+    apart = f32(APART);
     let spot = spot_at(world_position, N, clusterable_object_index_ranges);
     if (spot.weight <= 0.0) {
         return seen;
@@ -539,11 +554,11 @@ fn spot_at(
     }
     known = true;
     let whole = vec2<i32>(view.main_pass_viewport.zw);
-    let size = vec2<f32>((whole + 1) / 2);
+    let size = vec2<f32>(seen_size(whole));
     let clip = view.clip_from_world * vec4(world_position, 1.0);
     let ndc = clip.xyz / clip.w;
     let dot_at = clamp(vec2<i32>((ndc.xy * vec2(0.5, -0.5) + 0.5) * view.main_pass_viewport.zw), vec2(0), whole - 1);
-    let first = dot_at / 2;
+    let first = max(dot_at - FIRST, vec2(0)) / APART;
     // On a plane the code for the distance changes evenly over the picture.
     let faces = (view.view_from_world * vec4(N, 0.0)).xyz;
     let across = faces.xy / vec2(view.clip_from_view[0][0], view.clip_from_view[1][1]);
@@ -555,24 +570,24 @@ fn spot_at(
     var least = 1e9;
     var all_same = true;
     var shares = vec4(0.0);
-    let between = 0.5 * vec2<f32>(dot_at - 2 * first);
+    let between = max(vec2<f32>(dot_at - FIRST - APART * first) / f32(APART), vec2(0.0));
     for (var i = 0; i < 4; i += 1) {
         let one = vec2(i & 1, i >> 1u);
-        let half_at = min(first + one, vec2<i32>(size) - 1);
-        let there = half_at * 2;
+        let small_at = min(first + one, vec2<i32>(size) - 1);
+        let there = seen_there(small_at, whole);
         let code = textureLoad(depth_prepass_texture, to_dots + there, 0);
         let plane = ndc.z * (1.0 + dot(slope, vec2<f32>(there - dot_at)) / select(here_faces, 1e-4, abs(here_faces) < 1e-4));
         let off = abs(code - plane) / ndc.z;
-        // One that an even dot doesn't need doesn't matter.
+        // One that this dot doesn't need doesn't matter.
         let share = mix(1.0 - between, between, vec2<f32>(one));
         all_same = all_same && (off < SAME || share.x * share.y <= 0.0);
         shares[i] = select(0.0, share.x * share.y, off < SAME);
         if (off < least) {
             least = off;
-            best = half_at;
+            best = small_at;
         }
     }
-    let at = select(vec2<f32>(best) + 0.5, 0.5 * vec2<f32>(dot_at) + 0.5, all_same);
+    let at = select(vec2<f32>(best) + 0.5, vec2<f32>(first) + between + 0.5, all_same);
     var x = seen_at(at, size, 0.0);
     var y = seen_at(at, size, 1.0);
     var z = seen_at(at, size, 2.0);

@@ -304,10 +304,14 @@ pub(super) fn lines(part: Part, everything: Change) -> Vec<Change> {
         Part::Rooms => vec![
             ("without light for rooms", |change| change.without_rooms = true),
             ("light for rooms worked out for each dot", |change| change.room_work = RoomWork::EachDot),
+            ("light for rooms worked out for one dot of nine", |change| change.room_work = RoomWork::Ninth),
             ("without corner shading", |change| change.without.occlusion = true),
         ],
         Part::Air => vec![
             ("without light for rooms", |change| change.without_rooms = true),
+            ("light for rooms worked out for one dot of nine", |change| change.room_work = RoomWork::Ninth),
+            ("shadows of lamps kept longer", |change| change.lamp_shadows_longer = true),
+            ("fewer dots", |change| change.share = 0.5625),
             ("without sunbeams, the glow around lamps and dust", |change| change.without.beams = true),
             ("without banks of fog", |change| change.without.fog = true),
             ("without shadows of clouds", |change| change.without.cloud_shadows = true),
