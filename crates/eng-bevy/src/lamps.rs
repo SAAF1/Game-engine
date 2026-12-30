@@ -74,20 +74,32 @@ fn light_lamps(
         return;
     }
     let shadows = look.quality != Quality::Low && !without.is_some_and(|w| w.shadows);
-    for (i, lamp) in data.scenario.lamps.iter().enumerate().filter(|(_, lamp)| lamp.burns.contains(&light)) {
-        let iron =
-            StandardMaterial { base_color: Color::srgb(0.05, 0.05, 0.05), perceptual_roughness: 0.6, ..default() };
-        let iron = MeshMaterial3d(materials.add(iron));
-        let glass = StandardMaterial { base_color: Color::BLACK, ..default() };
+    let mut burning = data.scenario.lamps.iter().enumerate().filter(|(_, lamp)| lamp.burns.contains(&light)).peekable();
+    if burning.peek().is_none() {
+        return;
+    }
+    // Lamps of all sizes share these, so that the card draws all their iron at once, and all glass that glows alike.
+    let iron = StandardMaterial { base_color: Color::srgb(0.05, 0.05, 0.05), perceptual_roughness: 0.6, ..default() };
+    let iron = MeshMaterial3d(materials.add(iron));
+    let (cage, bulb) = (Mesh3d(meshes.add(cage())), Mesh3d(meshes.add(Capsule3d::new(0.42, 0.5))));
+    let rod = Mesh3d(meshes.add(Cylinder::new(1.0, 1.0)));
+    let rod = |thick: f32, long: f32| (rod.clone(), iron.clone(), Vec3::new(thick, long, thick));
+    let mut glasses: Vec<(LinearRgba, f32, MeshMaterial3d<StandardMaterial>)> = Vec::new();
+    for (i, lamp) in burning {
         let size = lamp.size;
-        let plate = Mesh3d(meshes.add(Cylinder::new(0.62 * size, 0.12 * size)));
-        let hood = Mesh3d(meshes.add(Cone::new(0.62 * size, 0.5 * size)));
-        let bar = Mesh3d(meshes.add(Cylinder::new(0.035 * size, 1.4 * size)));
         let (glow, nits) = shine(lamp);
+        let glass = match glasses.iter().find(|(color, bright, _)| (*color, *bright) == (glow, nits)) {
+            Some((.., glass)) => glass.clone(),
+            None => {
+                let glass = StandardMaterial { base_color: Color::BLACK, ..default() };
+                let glass = MeshMaterial3d(materials.add(glass));
+                glasses.push((glow, nits, glass.clone()));
+                glass
+            }
+        };
         if let Some(hangs) = lamp.hangs {
-            let length = (hook(lamp, hangs.rope) - hangs.arm).length() as f32;
-            let arm = Mesh3d(meshes.add(Cylinder::new(0.09 * size, length)));
-            commands.spawn((Part::Arm(i), arm, iron.clone(), Transform::default(), NotShadowCaster));
+            let (arm, iron, long) = rod(0.09 * size, (hook(lamp, hangs.rope) - hangs.arm).length() as f32);
+            commands.spawn((Part::Arm(i), arm, iron, Transform::from_scale(long), NotShadowCaster));
         }
         commands
             .spawn((
@@ -106,28 +118,31 @@ fn light_lamps(
             ))
             .with_children(|lantern| {
                 let seen = || (NotShadowCaster, Visibility::Visible);
+                let large = Transform::from_scale(Vec3::splat(size));
                 // None of it may stand in the way of the light, which starts in its middle. All of it is there while the light
                 // is too faint to show.
-                lantern.spawn((
-                    Glass(glow, nits),
-                    Mesh3d(meshes.add(Capsule3d::new(0.42 * size, 0.5 * size))),
-                    MeshMaterial3d(materials.add(glass)),
-                    seen(),
-                ));
-                lantern.spawn((plate, iron.clone(), Transform::from_xyz(0.0, -0.74 * size, 0.0), seen()));
-                lantern.spawn((hood, iron.clone(), Transform::from_xyz(0.0, 0.9 * size, 0.0), seen()));
-                for corner in 0..4 {
-                    let (sin, cos) = (corner as f32 * 0.5 * PI + 0.25 * PI).sin_cos();
-                    let at = Transform::from_xyz(0.5 * size * sin, 0.0, 0.5 * size * cos);
-                    lantern.spawn((bar.clone(), iron.clone(), at, seen()));
-                }
+                lantern.spawn((Glass(glow, nits), bulb.clone(), glass, large, seen()));
+                lantern.spawn((cage.clone(), iron.clone(), large, seen()));
                 if let Some(hangs) = lamp.hangs {
-                    let rope = Mesh3d(meshes.add(Cylinder::new(0.03 * size, hangs.rope)));
-                    let at = Transform::from_xyz(0.0, 0.5 * hangs.rope, 0.0);
-                    lantern.spawn((rope, iron.clone(), at, seen()));
+                    let (rope, iron, long) = rod(0.03 * size, hangs.rope);
+                    let at = Transform::from_xyz(0.0, 0.5 * hangs.rope, 0.0).with_scale(long);
+                    lantern.spawn((rope, iron, at, seen()));
                 }
             });
     }
+}
+
+/// The iron around the glass of a lamp of size 1: plate, hood and four bars.
+fn cage() -> Mesh {
+    let mut cage = Mesh::from(Cylinder::new(0.62, 0.12)).translated_by(Vec3::NEG_Y * 0.74);
+    let bars = (0..4).map(|corner| {
+        let (sin, cos) = (corner as f32 * 0.5 * PI + 0.25 * PI).sin_cos();
+        Mesh::from(Cylinder::new(0.035, 1.4)).translated_by(Vec3::new(0.5 * sin, 0.0, 0.5 * cos))
+    });
+    for part in bars.chain([Mesh::from(Cone::new(0.62, 0.5)).translated_by(Vec3::Y * 0.9)]) {
+        cage.merge(&part).expect("Bevy makes all of these alike");
+    }
+    cage
 }
 
 /// Where a lamp on this much rope hangs, in the space of what carries it.
@@ -239,7 +254,7 @@ mod tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
     use eng_sim::{Hanging, Named, SimApi, fake::FakeSim};
-    use std::path::Path;
+    use std::{collections::HashSet, path::Path};
 
     #[test]
     fn lamps_burn_only_in_their_light_and_go_with_what_carries_them() {
@@ -293,5 +308,15 @@ mod tests {
         world.run_system_once(light_lamps).unwrap();
         // None of its parts may stay behind.
         assert_eq!(world.query::<&Mesh3d>().iter(&world).count(), 0);
+
+        // However many there are, they are drawn with few shapes and materials.
+        let lamp = world.resource::<SceneData>().scenario.lamps[0].clone();
+        let more = (0..20).map(|i| Lamp { size: 0.1 + 0.02 * (i % 2) as f32, ..lamp.clone() });
+        world.resource_mut::<SceneData>().scenario.lamps = more.collect();
+        world.insert_resource(Look { light: Light::Night, quality: Quality::Medium });
+        world.run_system_once(light_lamps).unwrap();
+        let mut seen = world.query::<(&Mesh3d, &MeshMaterial3d<StandardMaterial>)>();
+        let kinds: HashSet<_> = seen.iter(&world).map(|(mesh, material)| (mesh.0.id(), material.0.id())).collect();
+        assert_eq!((seen.iter(&world).count(), kinds.len()), (20 * 4, 4));
     }
 }
