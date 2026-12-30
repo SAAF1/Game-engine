@@ -14,7 +14,11 @@ Things break where they are hit and fall under their own weight, for any game an
 - [ ] **0. A small fault in joints first:** [a load above the strength less than half of the time never breaks the joint](../../docs/specs/JOINTS.md#left-for-breaking). The test that shows it comes before the fix: a weight that swings on a rope while lids are joined elsewhere every second. Breaking builds on the same patience
 - [ ] **a. Materials and blows.** One plank alone, outside the engine, first. The depths to hit are in the plan, from trials of 1834
 - [ ] **b. Pieces and what holds them.** `eng-physics` keeps the shape of each part, and a contact says which part was hit. The list of pieces is agreed with builder 2 before you start: they write the types and an example file, and that is merged alone
+<<<<<<< HEAD
 - [ ] **c. Snapping and marks,** and fastenings that tear one after the other and take wood along. `@saaf1` missed this in the first film of joints. Film the shelf again
+=======
+- [ ] **c. Snapping and marks**
+>>>>>>> origin/main
 - [ ] **d. The wall on land.** If the wall from builder 2 is late, build one in test code. Never wait for it
 - [ ] **e. Falling by weight.** Film the simple way for `@saaf1`: the wall, the tower, the beam. This was promised
 - [ ] **f. The mast,** on land first

@@ -14,7 +14,10 @@ The systems beside breaking: scenes one can hear, wind that pushes, people who s
 - [ ] **Battle speed 1,** the stopwatch. Builder 1 needs it for steps 2 and 3
 - [ ] **Sound 3, 4 and 5a.** From then on every clip has sound
 - [ ] **Wind A3 and A4,** the net and its picture, in a crate of its own
+<<<<<<< HEAD
 - [ ] **Wind A4b,** ropes that snap, whip back and lie down. `@saaf1` asked for this after seeing the first film of joints. Film it
+=======
+>>>>>>> origin/main
 - [ ] **People A1,** feet. The footprints are the small first pull request and need the pen
 - [ ] **Rules 1 to 3.** Step 1 needs the pen
 - [ ] **Wind A1, A2 and A5.** With the pen
