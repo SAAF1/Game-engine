@@ -1,0 +1,404 @@
+//! Trials of the reviewer. Not to be pushed.
+mod common;
+use common::*;
+use eng_core::*;
+use eng_physics::*;
+use eng_sim::*;
+
+const BIG: Strength = Strength { pull: 1e12, bend: Some(1e12) };
+
+fn tie(name: &str, a: &str, b: &str, at: DVec3, kind: Tie, strength: Option<Strength>) -> Joint {
+    Joint { name: name.into(), a: a.into(), b: b.into(), at, kind, grip: 0.0, drive: Turns::Off, effort: 0.0, strength, touch: None }
+}
+fn block(sim: &Sim, name: &str, position: DVec3, half: Vec3, mass: f64) -> Object {
+    let mut object = thing(sim, name, position);
+    (object.body.shape, object.body.mass) = (Shape::Box { half }, mass);
+    object
+}
+fn wall(sim: &Sim, position: DVec3, half: Vec3) -> Object {
+    let mut w = block(sim, "wall", position, half, 1.0);
+    w.body.kind = BodyKind::Static;
+    w
+}
+fn ok(answers: &[Answer]) {
+    assert!(answers.iter().all(|a| matches!(a, Answer::Done | Answer::Added(_) | Answer::Joined(..) | Answer::Changed(_))), "{answers:?}");
+}
+fn join(sim: &Sim, joint: Joint) -> Event {
+    Event::Join { at: sim.time(), joint }
+}
+fn held(sim: &Sim, name: &str) -> Option<Held> {
+    let place = sim.frame().joints.iter().position(|j| j.text == name)?;
+    Some(sim.frame().strained[place].held)
+}
+fn change(sim: &Sim, name: &str, half: Vec3, mass: f64) -> Event {
+    let to = NewBody { shape: Shape::Box { half }, mass, center_of_mass: None, float: None, lost_ladders: vec![], lost_joints: vec![], pieces: vec![] };
+    Event::Change { at: sim.time(), object: name.into(), to: Box::new(to) }
+}
+
+type Build<'a> = &'a dyn Fn(Strength) -> Sim;
+type Again<'a> = &'a dyn Fn(&Sim, usize) -> Vec<Event>;
+
+/// Steady load of the joint `watch`, then with `times` that: step of the first break. And how much it read at most, and
+/// how often over 1.2 and 1.1 times, when nothing can break.
+fn trial(what: &str, build: Build, again: Again, times: &[f64], every: &[usize]) {
+    let mut sim = build(BIG);
+    steps(&mut sim, 900);
+    let load = held(&sim, "watch").unwrap();
+    println!("== {what}: steady pull {:.0} N, bend {:.0} Nm", load.pull, load.bend);
+    for &every in every {
+        let mut sim = build(BIG);
+        steps(&mut sim, 200);
+        let (mut most, mut over) = (0_f64, [0; 2]);
+        for step in 1..=1200 {
+            let orders = if step % every == 0 { again(&sim, step / every) } else { vec![] };
+            ok(&order(&mut sim, orders));
+            let now = held(&sim, "watch").unwrap();
+            let ratio = (now.pull / load.pull).max(if load.bend > 1.0 { now.bend / load.bend } else { 0.0 });
+            most = most.max(ratio);
+            over[0] += usize::from(ratio > 1.1);
+            over[1] += usize::from(ratio > 1.2);
+        }
+        let mut told = String::new();
+        for &times in times {
+            let bend = (load.bend > 1.0).then_some(load.bend * times);
+            let mut sim = build(Strength { pull: load.pull * times, bend });
+            let mut broke = None;
+            for step in 1..=1400 {
+                let orders = if step > 200 && step % every == 0 { again(&sim, step / every) } else { vec![] };
+                let answers = order(&mut sim, orders);
+                if !sim.frame().broken.is_empty() {
+                    broke = Some((step, sim.frame().broken[0].text.clone()));
+                    break;
+                }
+                ok(&answers);
+            }
+            told += &format!(" x{times}: {broke:?}");
+        }
+        println!("  every {every}: reads up to {most:.2}, over 1.1 in {} and 1.2 in {} of 1200;{told}", over[0], over[1]);
+    }
+}
+
+/// A post stands on a wall; an arm of light planks sticks out from it.
+fn mast(planks: usize, post: f64, strength: Strength) -> Sim {
+    let mut sim = sim("mast", |s| s.duration = 100.0);
+    let mut orders = vec![
+        add(&sim, wall(&sim, DVec3::new(0.0, 3.5, 9.0), Vec3::splat(0.5))),
+        add(&sim, block(&sim, "post", DVec3::new(0.0, 5.0, 9.0), Vec3::new(0.25, 1.0, 0.25), post)),
+        join(&sim, tie("watch", "wall", "post", DVec3::Y * 0.5, Tie::Fixed, Some(strength))),
+    ];
+    for i in 1..=planks {
+        let x = 0.25 + i as f64 - 0.5;
+        orders.push(add(&sim, block(&sim, &format!("plank {i}"), DVec3::new(x, 5.5, 9.0), Vec3::new(0.5, 0.05, 0.1), 10.0)));
+        let (a, at) = if i == 1 { ("post".into(), DVec3::new(0.25, 0.5, 0.0)) } else { (format!("plank {}", i - 1), DVec3::X * 0.5) };
+        orders.push(join(&sim, tie(&format!("arm {i}"), &a, &format!("plank {i}"), at, Tie::Fixed, None)));
+    }
+    ok(&order(&mut sim, orders));
+    sim
+}
+
+const EVERY: [usize; 6] = [8, 20, 45, 60, 89, 90];
+
+#[test]
+fn a_mast() {
+    for planks in [1, 2, 4, 6] {
+        for post in [100.0, 101.0, 300.0] {
+            let post = post * planks as f64;
+            let half = Vec3::new(0.5, 0.05, 0.1);
+            let what = format!("post {post} kg, arm of {planks}, plank 1 changed");
+            trial(&what, &|s| mast(planks, post, s), &|sim, _| vec![change(sim, "plank 1", half, 10.0)], &[1.1, 1.2, 1.5, 2.0], &EVERY);
+        }
+    }
+}
+
+#[test]
+fn a_mast_rejoined() {
+    for planks in [1, 4, 6] {
+        let post = 100.0 * planks as f64;
+        let what = format!("post {post} kg, arm of {planks}, its joint made again");
+        let again = |sim: &Sim, _| vec![vanish(sim, "arm 1"), join(sim, tie("arm 1", "post", "plank 1", DVec3::new(0.25, 0.5, 0.0), Tie::Fixed, None))];
+        trial(&what, &|s| mast(planks, post, s), &again, &[1.1, 1.2, 1.5, 2.0], &EVERY);
+    }
+}
+
+/// A heavy beam sticks out from a wall, or hangs below it, with lids on it.
+fn beam(hangs: bool, lids: usize, lid: f64, strength: Strength) -> Sim {
+    let mut sim = sim("beam", |s| s.duration = 100.0);
+    let (at, half, tied, on) = if hangs {
+        (DVec3::new(0.0, 6.0, 9.0), Vec3::new(2.0, 0.2, 0.2), Tie::Rope { to: DVec3::Y * 0.2, longest: 1.3, gives: 0.0 }, DVec3::Y * -0.5)
+    } else {
+        (DVec3::new(2.5, 8.0, 9.0), Vec3::new(2.0, 0.2, 0.2), Tie::Fixed, DVec3::X * 0.5)
+    };
+    let mut orders = vec![
+        add(&sim, wall(&sim, DVec3::new(0.0, 8.0, 9.0), Vec3::splat(0.5))),
+        add(&sim, block(&sim, "beam", at, half, 1000.0)),
+        join(&sim, tie("watch", "wall", "beam", on, tied, Some(Strength { bend: strength.bend.filter(|_| !hangs), ..strength }))),
+    ];
+    for i in 0..lids {
+        let (place, joint) = lid_at(i, lids);
+        orders.push(add(&sim, block(&sim, &format!("lid {i}"), at + place, Vec3::new(0.1, 0.1, 0.1), lid)));
+        orders.push(join(&sim, joint));
+    }
+    ok(&order(&mut sim, orders));
+    sim
+}
+fn lid_at(i: usize, of: usize) -> (DVec3, Joint) {
+    // One hangs in the middle... unless there are more.
+    let x = if of == 1 { 0.0 } else { -1.8 + 3.6 * i as f64 / (of - 1) as f64 };
+    (DVec3::new(x, -0.35, 0.0), tie(&format!("nail {i}"), "beam", &format!("lid {i}"), DVec3::new(x, -0.2, 0.0), Tie::Fixed, None))
+}
+
+#[test]
+fn a_beam() {
+    let every = [8, 20, 45, 60, 89];
+    for hangs in [true, false] {
+        for (lids, lid) in [(1, 100.0), (2, 50.0), (2, 100.0), (6, 90.0)] {
+            // All in the same step, or one after the other in steps that follow.
+            let one = |sim: &Sim, i: usize| vec![vanish(sim, &format!("nail {i}")), join(sim, lid_at(i, lids).1)];
+            trial(&format!("beam hangs {hangs}, {lids} lids of {lid} kg, all at once"), &|s| beam(hangs, lids, lid, s), &|sim, _| (0..lids).flat_map(|i| one(sim, i)).collect(), &[1.1, 1.2], &every);
+            if lids > 1 {
+                trial(&format!("beam hangs {hangs}, {lids} lids of {lid} kg, in turn"), &|s| beam(hangs, lids, lid, s), &|sim, n| one(sim, n % lids), &[1.1, 1.2], &[1, 2, 3, 8, 20, 45]);
+            }
+        }
+    }
+}
+
+/// The swinging weight of the author, with whatever is ordered every second.
+fn swinging(times: f64, again: Again) -> Option<usize> {
+    let mut sim = sim("rev-swinging", |scene| scene.duration = 100.0);
+    let hull = block(&sim, "hull", DVec3::new(0.0, 4.0, 9.0), Vec3::new(16.0, 4.0, 2.0), 50_000.0);
+    let lid = block(&sim, "lid", DVec3::new(14.0, 8.1, 9.0), Vec3::new(0.5, 0.1, 0.5), 10.0);
+    let (sin, cos) = 80_f64.to_radians().sin_cos();
+    let weight = block(&sim, "weight", DVec3::new(3.0 * sin, 7.9 - 3.0 * cos, 11.6), Vec3::splat(0.2), 100.0);
+    let most = 100.0 * GRAVITY * (3.0 - 2.0 * cos);
+    let line = tie("line", "hull", "weight", DVec3::new(0.0, 3.9, 2.6), Tie::Rope { to: DVec3::ZERO, longest: 3.0, gives: 0.0 }, Some(Strength { pull: most * times, bend: None }));
+    let orders = vec![add(&sim, hull), add(&sim, lid), add(&sim, weight), join(&sim, line)];
+    ok(&order(&mut sim, orders));
+    for step in 1..=1_200 {
+        let orders = if step % 60 == 0 { again(&sim, step / 60) } else { vec![] };
+        order(&mut sim, orders);
+        if !sim.frame().broken.is_empty() {
+            return Some(step);
+        }
+    }
+    None
+}
+
+#[test]
+fn a_weak_rope() {
+    let hinge = || tie("hinge", "hull", "lid", DVec3::new(14.0, 4.0, 0.0), Tie::Fixed, None);
+    for times in [0.45, 0.65, 0.8, 0.9, 1.1] {
+        let lid = swinging(times, &|sim, _| vec![vanish(sim, "hinge"), join(sim, hinge())]);
+        let hull = swinging(times, &|sim, _| vec![change(sim, "hull", Vec3::new(16.0, 4.0, 2.0), 50_000.0)]);
+        println!("rope of {times}: lid joined anew {lid:?}, hull changed {hull:?}");
+    }
+}
+
+/// A mast stands on a loose hull that lies on the ground, with a yard of light planks. After ten seconds one plank is changed
+/// once, or a new one is joined for the first time.
+fn ship(mast: f64, planks: usize, strength: Strength) -> Sim {
+    let mut sim = sim("ship", |s| s.duration = 100.0);
+    let mut orders = vec![
+        add(&sim, block(&sim, "hull", DVec3::new(0.0, 1.0, 9.0), Vec3::new(8.0, 1.0, 2.5), 50_000.0)),
+        add(&sim, block(&sim, "mast", DVec3::new(0.0, 6.0, 9.0), Vec3::new(0.2, 4.0, 0.2), mast)),
+        join(&sim, tie("watch", "hull", "mast", DVec3::Y, Tie::Fixed, Some(strength))),
+    ];
+    for i in 1..=planks {
+        let x = 0.2 + i as f64 - 0.5;
+        orders.push(add(&sim, block(&sim, &format!("plank {i}"), DVec3::new(x, 8.0, 9.0), Vec3::new(0.5, 0.05, 0.1), 10.0)));
+        let (a, at) = if i == 1 { ("mast".into(), DVec3::new(0.2, 2.0, 0.0)) } else { (format!("plank {}", i - 1), DVec3::X * 0.5) };
+        orders.push(join(&sim, tie(&format!("arm {i}"), &a, &format!("plank {i}"), at, Tie::Fixed, None)));
+    }
+    ok(&order(&mut sim, orders));
+    sim
+}
+
+#[test]
+fn b_ship_once() {
+    let half = Vec3::new(0.5, 0.05, 0.1);
+    for mast in [1000.0, 3000.0] {
+        for planks in [2, 3, 4, 6] {
+            trial(&format!("mast {mast} kg on a hull of 50 t, yard of {planks}, ONE change of plank 1"), &|s| ship(mast, planks, s), &|sim, n| if n == 1 { vec![change(sim, "plank 1", half, 10.0)] } else { vec![] }, &[1.2, 1.5, 2.0], &[600]);
+        }
+    }
+}
+
+/// A plate held to a wall by two bolts, one above the other, that bear only a pull. An arm sticks out from it.
+fn plate(planks: usize, mass: f64, strength: Strength) -> Sim {
+    let mut sim = sim("plate", |s| s.duration = 100.0);
+    let mut orders = vec![
+        add(&sim, wall(&sim, DVec3::new(0.0, 5.0, 9.0), Vec3::splat(0.5))),
+        add(&sim, block(&sim, "plate", DVec3::new(0.6, 5.0, 9.0), Vec3::new(0.1, 0.3, 0.3), mass)),
+    ];
+    for (name, y) in [("watch", 0.25), ("other", -0.25)] {
+        orders.push(join(&sim, tie(name, "wall", "plate", DVec3::new(0.5, y, 0.0), Tie::Ball, Some(Strength { bend: None, ..strength }))));
+    }
+    for i in 1..=planks {
+        let x = 0.7 + i as f64 - 0.5;
+        orders.push(add(&sim, block(&sim, &format!("plank {i}"), DVec3::new(x, 5.0, 9.0), Vec3::new(0.5, 0.05, 0.1), 10.0)));
+        let (a, at) = if i == 1 { ("plate".into(), DVec3::new(0.1, 0.0, 0.0)) } else { (format!("plank {}", i - 1), DVec3::X * 0.5) };
+        orders.push(join(&sim, tie(&format!("arm {i}"), &a, &format!("plank {i}"), at, Tie::Fixed, None)));
+    }
+    ok(&order(&mut sim, orders));
+    sim
+}
+
+#[test]
+fn b_plate() {
+    let half = Vec3::new(0.5, 0.05, 0.1);
+    for (planks, mass) in [(1, 100.0), (4, 400.0), (6, 600.0)] {
+        trial(&format!("plate {mass} kg on two bolts, arm of {planks}"), &|s| plate(planks, mass, s), &|sim, _| vec![change(sim, "plank 1", half, 10.0)], &[1.1, 1.2, 1.5], &[45, 89]);
+    }
+}
+
+fn fixed_block(sim: &Sim, name: &str, position: DVec3, half: Vec3) -> Object {
+    let mut w = block(sim, name, position, half, 1.0);
+    w.body.kind = BodyKind::Static;
+    w
+}
+
+/// The author's beam on two brackets, but below a loose hull of 50 t that lies on two pillars, or below a wall.
+fn brackets(loose: bool, strength: Strength) -> Sim {
+    let mut sim = sim("brackets", |s| s.duration = 100.0);
+    let half = Vec3::new(7.0, 0.5, 1.0);
+    let hull = if loose { block(&sim, "hull", DVec3::new(0.0, 8.0, 9.0), half, 50_000.0) } else { fixed_block(&sim, "hull", DVec3::new(0.0, 8.0, 9.0), half) };
+    let mut orders = vec![add(&sim, hull), add(&sim, block(&sim, "beam", DVec3::new(0.0, 6.0, 9.0), Vec3::new(2.5, 0.2, 0.2), 1000.0))];
+    for (name, x) in [("left", -6.0), ("right", 6.0)] {
+        orders.push(add(&sim, fixed_block(&sim, name, DVec3::new(x, 3.75, 9.0), Vec3::new(0.5, 3.75, 1.0))));
+    }
+    for (name, x) in [("plank 1", -2.0), ("plank 2", 2.0)] {
+        orders.push(add(&sim, block(&sim, name, DVec3::new(x, 6.85, 9.0), Vec3::new(0.1, 0.65, 0.1), 10.0)));
+        for (to, y) in [("hull", 0.65), ("beam", -0.65)] {
+            let watch = name == "plank 2" && to == "hull";
+            let label = if watch { "watch".to_owned() } else { format!("{name} to {to}") };
+            orders.push(join(&sim, tie(&label, name, to, DVec3::Y * y, Tie::Fixed, watch.then_some(Strength { bend: None, ..strength }))));
+        }
+    }
+    ok(&order(&mut sim, orders));
+    sim
+}
+
+#[test]
+fn c_brackets() {
+    for loose in [false, true] {
+        trial(&format!("brackets under a hull that is loose: {loose}, plank 1 changed"), &|s| brackets(loose, s), &|sim, _| vec![change(sim, "plank 1", Vec3::new(0.1, 0.65, 0.1), 10.0)], &[1.1, 1.2, 1.5, 2.0], &[45, 89, 600]);
+    }
+}
+
+/// The mast with its arm of six, and a rope from its top to the arm's last plank that is a little slack.
+fn lifted(slack: f64, strength: Strength) -> Sim {
+    let mut sim = ship(1000.0, 6, strength);
+    let (top, end) = (DVec3::new(0.2, 4.0, 0.0), DVec3::new(0.4, 0.05, 0.0));
+    let long = (DVec3::new(5.7, 8.0, 0.0) + end).distance(DVec3::new(0.0, 6.0, 0.0) + top);
+    let lift = tie("lift", "mast", "plank 6", top, Tie::Rope { to: end, longest: long * slack, gives: 0.0 }, None);
+    let orders = vec![join(&sim, lift)];
+    ok(&order(&mut sim, orders));
+    sim
+}
+
+#[test]
+fn c_lifted() {
+    let again = |sim: &Sim, _| vec![change(sim, "plank 1", Vec3::new(0.5, 0.05, 0.1), 10.0)];
+    for slack in [1.001, 1.01, 1.05] {
+        trial(&format!("mast, yard of 6 with a rope {slack} times as long as needed, plank 1 changed"), &|s| lifted(slack, s), &again, &[1.1, 1.2, 1.5, 2.0], &[45, 89, 600]);
+    }
+}
+
+/// A table whose load of 500 kg is lashed to the base by a slack rope.
+fn table(lashed: bool, strength: Strength) -> Sim {
+    let mut sim = sim("rev-table", |s| s.duration = 100.0);
+    let mut load = block(&sim, "load", DVec3::new(0.0, 2.35, 9.0), Vec3::splat(0.25), 500.0);
+    load.body.friction = 0.9;
+    let mut orders = vec![
+        add(&sim, block(&sim, "base", DVec3::new(0.0, 0.5, 9.0), Vec3::new(1.5, 0.5, 1.5), 5000.0)),
+        add(&sim, block(&sim, "post", DVec3::new(0.0, 1.5, 9.0), Vec3::new(0.1, 0.5, 0.1), 10.0)),
+        add(&sim, block(&sim, "board", DVec3::new(0.0, 2.05, 9.0), Vec3::new(0.8, 0.05, 0.8), 10.0)),
+        add(&sim, load),
+        join(&sim, tie("watch", "base", "post", DVec3::Y * 0.5, Tie::Fixed, Some(Strength { bend: Some(1e6), ..strength }))),
+        join(&sim, tie("top", "post", "board", DVec3::Y * 0.5, Tie::Fixed, None)),
+    ];
+    if lashed {
+        orders.push(join(&sim, tie("lashing", "base", "load", DVec3::new(1.4, 0.5, 0.0), Tie::Rope { to: DVec3::new(0.25, 0.0, 0.0), longest: 2.5, gives: 0.0 }, None)));
+    }
+    ok(&order(&mut sim, orders));
+    sim
+}
+
+#[test]
+fn c_table() {
+    for lashed in [false, true] {
+        trial(&format!("table with 500 kg on it, lashed {lashed}, board changed"), &|s| table(lashed, s), &|sim, _| vec![change(sim, "board", Vec3::new(0.8, 0.05, 0.8), 10.0)], &[1.1, 1.2, 1.5, 2.0], &[45, 89, 600]);
+    }
+}
+
+/// A mast whose arm of 6 heavier planks is balanced by a stay to a small plate on the hull. The plate is changed.
+fn stayed(strength: Strength) -> Sim {
+    let mut sim = ship(1000.0, 6, strength);
+    let plate = block(&sim, "plate", DVec3::new(-5.0, 2.05, 9.0), Vec3::new(0.1, 0.05, 0.1), 2.0);
+    let (top, on) = (DVec3::new(-0.2, 3.9, 0.0), DVec3::new(0.0, 0.05, 0.0));
+    let long = DVec3::new(-0.2, 9.9, 0.0).distance(DVec3::new(-5.0, 2.1, 0.0));
+    let orders = vec![
+        add(&sim, plate),
+        join(&sim, tie("plated", "hull", "plate", DVec3::new(-5.0, 1.0, 0.0), Tie::Fixed, None)),
+        join(&sim, tie("stay", "mast", "plate", top, Tie::Rope { to: on, longest: long, gives: 0.0 }, None)),
+    ];
+    ok(&order(&mut sim, orders));
+    sim
+}
+
+#[test]
+fn c_stayed() {
+    trial("mast with a stay to a plate of 2 kg, plate changed", &|s| stayed(s), &|sim, _| vec![change(sim, "plate", Vec3::new(0.1, 0.05, 0.1), 2.0)], &[1.1, 1.2, 1.5, 2.0], &[45, 89, 600]);
+}
+
+/// Many light arms above each other, plank 1 of one after the other changed in steps that follow.
+fn arms(count: usize, strength: Strength) -> Sim {
+    let mut sim = ship(1000.0, 0, strength);
+    let mut orders = vec![];
+    for a in 0..count {
+        let y = 2.5 + 0.3 * a as f64;
+        for i in 1..=4 {
+            let (name, x) = (format!("p {a} {i}"), 0.2 + i as f64 - 0.5);
+            orders.push(add(&sim, block(&sim, &name, DVec3::new(x, y, 9.0), Vec3::new(0.5, 0.05, 0.1), 2.0)));
+            let (to, at) = if i == 1 { ("mast".into(), DVec3::new(0.2, y - 6.0, 0.0)) } else { (format!("p {a} {}", i - 1), DVec3::X * 0.5) };
+            orders.push(join(&sim, tie(&format!("j {a} {i}"), &to, &name, at, Tie::Fixed, None)));
+        }
+    }
+    ok(&order(&mut sim, orders));
+    sim
+}
+
+#[test]
+fn c_arms() {
+    trial("24 light arms on a mast, one after the other changed", &|s| arms(24, s), &|sim, n| if n % 100 < 24 { vec![change(sim, &format!("p {} 1", n % 100), Vec3::new(0.5, 0.05, 0.1), 2.0)] } else { vec![] }, &[1.1, 1.2, 1.5], &[1, 2, 5]);
+}
+
+/// A crane: a short heavy post on a loose hull, an arm of 6 planks low on it, and a rope from the post's top to the arm's end
+/// that is a little slack, so the foot bears it all.
+fn crane(slack: Option<f64>, strength: Strength) -> Sim {
+    let mut sim = sim("crane", |s| s.duration = 100.0);
+    let mut orders = vec![
+        add(&sim, block(&sim, "hull", DVec3::new(0.0, 1.0, 9.0), Vec3::new(8.0, 1.0, 2.5), 50_000.0)),
+        add(&sim, block(&sim, "post", DVec3::new(0.0, 3.5, 9.0), Vec3::new(0.2, 1.5, 0.2), 1000.0)),
+        join(&sim, tie("watch", "hull", "post", DVec3::Y, Tie::Fixed, Some(strength))),
+    ];
+    for i in 1..=6 {
+        let x = 0.2 + i as f64 - 0.5;
+        orders.push(add(&sim, block(&sim, &format!("plank {i}"), DVec3::new(x, 2.6, 9.0), Vec3::new(0.5, 0.05, 0.1), 10.0)));
+        let (a, at) = if i == 1 { ("post".into(), DVec3::new(0.2, -0.9, 0.0)) } else { (format!("plank {}", i - 1), DVec3::X * 0.5) };
+        orders.push(join(&sim, tie(&format!("arm {i}"), &a, &format!("plank {i}"), at, Tie::Fixed, None)));
+    }
+    if let Some(slack) = slack {
+        let (top, end) = (DVec3::new(0.2, 1.5, 0.0), DVec3::new(0.4, 0.05, 0.0));
+        let long = DVec3::new(6.1, 2.65, 0.0).distance(DVec3::new(0.2, 5.0, 0.0)) * slack;
+        orders.push(join(&sim, tie("lift", "post", "plank 6", top, Tie::Rope { to: end, longest: long, gives: 0.0 }, None)));
+    }
+    ok(&order(&mut sim, orders));
+    sim
+}
+
+#[test]
+fn d_crane() {
+    for slack in [None, Some(1.02), Some(1.1)] {
+        trial(&format!("crane with an arm of 6, rope {slack:?}, plank 1 changed"), &|s| crane(slack, s), &|sim, _| vec![change(sim, "plank 1", Vec3::new(0.5, 0.05, 0.1), 10.0)], &[1.1, 1.2, 1.5, 2.0], &[45, 89, 600]);
+    }
+}
