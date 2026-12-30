@@ -127,6 +127,6 @@ Knowing how a thing goes together doesn't make it look good. Planks, beams, bloc
 **Guard against confident mistakes:** each number comes with a link and the words of the source. A script opens the link and looks for those words. The strong one checks only what fails and the ten or so numbers that matter most.
 
 ## Still open
-- Is the cheapest model good enough? First try, 2026-12-30, on ships of the line and castles with a plain list of wishes: honest about gaps, about two minutes each, but nearly all from Wikipedia. Good on size and history. **Almost nothing on ribs, planks, joins or gates**, which a stronger model had found in a shipbuilder's handbook of the time. Second try, with the questions above and "handbook first", is running, with a farm cart beside it.
+- **Is the cheapest model good enough? For clear text yes, for finding sources and damaged tables no** (five tries, 2026-12-30, two to five minutes each). It invented nothing that we noticed and named its gaps. From a mast maker's book it took rules that match our careful table. It missed the one book with rib and plank sizes, and when given that book it couldn't read the damaged tables, which a stronger model had read in part. A farm cart: woods, order and how a tyre is shrunk on, but no sizes of a one-horse cart. So: a strong model names the sources, the cheapest reads them, and blanks are guessed as above. No more trials of this.
 - How many ways to build are there, and how do parts meet? Being tested.
 - Which class first? It should be small, and not a ship.
