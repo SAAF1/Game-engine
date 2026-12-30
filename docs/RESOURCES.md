@@ -94,5 +94,14 @@ Written and prescreened by Gemini, read on 2026-12-29 and held against our code.
 - **Not for:** locomotion cycles or combat timing on its own — it solves single poses, not rhythm/momentum. Needs a small mapping from its 17-joint core rig to our 60-joint skeleton.
 - **License:** **CC0 1.0** (public domain — code, poses, hand shapes, and MakeHuman bodies; provenance tracked in `data/sources.json`). Safe to port to Rust or reuse data in public `SAAF1/Game-engine` and commercial games.
 
+## Bob: 1.25 MB MIT parametric 3D engine for blockouts and props
+- **Where:** <https://github.com/Bndrwe/bob> and Bevy 0.20.1 verification demo <https://github.com/foxzool/bevy-bob-skinned-demo>, read on 2026-12-30 (nothing was run).
+- **What:** a single 1.25 MB zero-dependency native binary driven by compact `.pipe` text scripts. Rebuilds a parametric room/prop in ~6 ms after a 1-line diff (e.g. moving a door), verifies watertightness (`boundary_edges: 0`, `non_manifold_edges: 0`) and topology (`genus`) via `bob eval --scene --full --json`, and exports GLB. Concrete off-the-shelf match for [fast AI 3D feedback loops](./references/fast-ai-feedback-loops.md).
+- **Best use for us:** greybox buildings and interiors (e.g. [G8 Land scene](./specs/SPEC-M3-any-game.md#jobs)), lighting/audio test rooms, doorway/clearance scale checks, and simple watertight hard-surface props feeding [`tools/cooker`](../tools/cooker/README.md).
+- **Watch out for:** exported GLBs omit `TEXCOORD_0` UVs and keep one primitive per part — run Bob's bundled `tools/glb_uv.py` (box projection) + `tools/glb_merge.py` when textures or merged draw calls are needed; pass `--scene` for multi-part static exports; scripts are Z-up (export Y-up facing `+Z`); avoid tight `remesh()` voxel steps (4x build-time cliff).
+- **Not for:** characters/rigged humanoids (our [`tools/characters`](../tools/characters/README.md) is far better), organic/curved hero assets, or baked-normal/AO hero ships.
+- **License:** **MIT**.
+
+
 
 

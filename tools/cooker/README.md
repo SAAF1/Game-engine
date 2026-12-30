@@ -118,5 +118,6 @@ Ideas for faster AI iteration here (persistent check/preview process, floating/g
 ## Test models
 - `make-character.mjs`: 32 joints, 2 animations, 30 face shapes, 3 detail levels, 5 textures, meshopt and quantization.
 - `make-ship.mjs`: a 30 m brig with gun ports, two decks, a hatch and a ladder.
+- For new parametric greybox buildings, test rooms or hard-surface props, see [Bob](../../docs/RESOURCES.md#bob-125-mb-mit-parametric-3d-engine-for-blockouts-and-props) (MIT, ~6 ms GLB rebuilds; run its `glb_uv.py` + `glb_merge.py` when UVs/merged primitives are needed).
 
 The cooked results are in `assets/cooked/`. After changing a generator or the cooker, run `npm run commit-assets` here; a test fails if you forget.
