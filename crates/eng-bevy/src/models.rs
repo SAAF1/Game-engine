@@ -33,13 +33,38 @@ pub enum SceneStatus {
 }
 
 /// On a [`Model`] of something that came while the scene ran. Nothing waits for it: something else stands in until it can be
-/// drawn, and only pictures that are kept wait, see [`AnyLate`].
+/// drawn, and only pictures that are kept wait, see [`Arrivals`].
 #[derive(Component)]
 pub(crate) struct Late;
 
-/// Whether anything can't be drawn yet that came while the scene ran.
-#[derive(Resource, Default, PartialEq)]
-pub(crate) struct AnyLate(pub bool);
+/// How it goes with what comes while the scene runs.
+#[derive(Resource, Default)]
+pub(crate) struct Arrivals {
+    /// The scene has been [`SceneStatus::Ready`].
+    begun: bool,
+    /// Something can't be drawn yet.
+    pub waiting: bool,
+    /// The first thing that went wrong since the scene began. A game goes on without it, but pictures that are kept
+    /// would be wrong.
+    pub problem: Option<String>,
+}
+
+impl Arrivals {
+    /// One bad file stops a scene from starting, but never one that runs.
+    pub(crate) fn fail(&mut self, status: &mut SceneStatus, problem: String) {
+        if self.begun {
+            warn!("left out of the picture: {problem}");
+            self.problem.get_or_insert(problem);
+        } else {
+            *status = SceneStatus::Failed(problem);
+        }
+    }
+}
+
+/// What stands in for it stays.
+fn give_up(commands: &mut Commands, model: Entity) {
+    commands.entity(model).try_remove::<(Model, Late)>().try_insert(Visibility::Hidden);
+}
 
 /// Put this on an entity to draw a glTF file as its child, one detail level at a time.
 #[derive(Component)]
@@ -262,7 +287,7 @@ impl Plugin for ModelPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((crate::walls::plugin, crate::skins::plugin))
             .init_resource::<SceneStatus>()
-            .init_resource::<AnyLate>()
+            .init_resource::<Arrivals>()
             .add_observer(find_parts)
             .init_resource::<CameraCut>()
             .init_resource::<WithoutCoarsest>()
@@ -287,7 +312,7 @@ fn add_scenes(
     waiting: Query<(Entity, &Model), Without<WorldAssetRoot>>,
     files: Res<Assets<Gltf>>,
     assets: Res<AssetServer>,
-    mut status: ResMut<SceneStatus>,
+    (mut status, mut arrivals): (ResMut<SceneStatus>, ResMut<Arrivals>),
 ) {
     for (entity, model) in &waiting {
         let Some(file) = files.get(&model.file) else { continue };
@@ -297,7 +322,8 @@ fn add_scenes(
             }
             None => {
                 let path = assets.get_path(&model.file).map(|p| p.to_string()).unwrap_or_default();
-                *status = SceneStatus::Failed(format!("{path} contains no scene"));
+                arrivals.fail(&mut status, format!("{path} contains no scene"));
+                give_up(&mut commands, entity);
             }
         }
     }
@@ -309,28 +335,37 @@ pub(crate) fn check_status(
     assets: Res<AssetServer>,
     mut failures: MessageReader<UntypedAssetLoadFailedEvent>,
     mut status: ResMut<SceneStatus>,
-    mut any_late: Option<ResMut<AnyLate>>,
+    mut arrivals: ResMut<Arrivals>,
 ) {
     if matches!(*status, SceneStatus::Failed(_)) {
         return;
     }
+    arrivals.begun |= *status == SceneStatus::Ready;
     // Any file at all: Bevy only logs a missing texture and draws the model without it.
-    if let Some(failure) = failures.read().next() {
-        *status = SceneStatus::Failed(format!("{}: {}", failure.path, failure.error));
-        return;
+    for failure in failures.read() {
+        arrivals.fail(&mut status, format!("{}: {}", failure.path, failure.error));
+        if !arrivals.begun {
+            return;
+        }
     }
     let (mut now, mut waiting) = (SceneStatus::Ready, false);
     for (entity, model, late) in &models {
-        match assets.get_recursive_dependency_load_state(&model.file) {
-            Some(RecursiveDependencyLoadState::Failed(error)) => {
-                now = SceneStatus::Failed(error.to_string());
+        let problem = match assets.get_recursive_dependency_load_state(&model.file) {
+            Some(RecursiveDependencyLoadState::Failed(error)) => Some(error.to_string()),
+            None => Some("Bevy refused a model's path. Use `eng_bevy::bevy_plugins()`".into()),
+            _ => None,
+        };
+        match problem {
+            Some(problem) if late && arrivals.begun => {
+                arrivals.fail(&mut status, problem);
+                give_up(&mut commands, entity);
+                continue;
+            }
+            Some(problem) => {
+                now = SceneStatus::Failed(problem);
                 break;
             }
-            None => {
-                now = SceneStatus::Failed("Bevy refused a model's path. Use `eng_bevy::bevy_plugins()`".into());
-                break;
-            }
-            _ => {}
+            None => {}
         }
         if model.parts.is_none() || !assets.is_loaded_with_dependencies(&model.file) {
             if late {
@@ -343,9 +378,7 @@ pub(crate) fn check_status(
         }
     }
     status.set_if_neq(now);
-    if let Some(any_late) = &mut any_late {
-        any_late.set_if_neq(AnyLate(waiting));
-    }
+    arrivals.waiting = waiting;
 }
 
 /// Runs once per model, when its entities exist.
@@ -355,8 +388,9 @@ fn find_parts(
     mut models: Query<&mut Model>,
     nodes: Query<(Option<&Name>, &Transform, Option<&Children>, Option<&Aabb>, Option<&Mesh3d>)>,
     shapes: Res<Assets<Mesh>>,
-    mut status: ResMut<SceneStatus>,
+    (mut status, mut arrivals): (ResMut<SceneStatus>, ResMut<Arrivals>),
     assets: Res<AssetServer>,
+    mut commands: Commands,
 ) {
     let Ok(mut model) = models.get_mut(ready.entity) else { return };
     let levels = model.lods.len();
@@ -406,7 +440,8 @@ fn find_parts(
         let file = assets.get_path(&model.file).map(|p| p.to_string()).unwrap_or_default();
         let what =
             if meshes.is_empty() { "contains no meshes".into() } else { format!("has no nodes named {missing:?}") };
-        *status = SceneStatus::Failed(format!("{file} {what}"));
+        arrivals.fail(&mut status, format!("{file} {what}"));
+        give_up(&mut commands, ready.entity);
         return;
     }
     let (low, high) =
@@ -443,7 +478,8 @@ fn rest(
 #[allow(clippy::type_complexity)]
 fn choose_levels(
     (camera, places): (Query<(&Transform, &Projection), With<SceneCamera>>, TransformHelper),
-    mut models: Query<(Entity, &mut Model, Option<&ChildOf>)>,
+    // What stands in for a late one is drawn until all its files are there.
+    mut models: Query<(Entity, &mut Model, Option<&ChildOf>), Without<Late>>,
     placed: Query<&Visibility, With<Thing>>,
     (mut cut, crowd): (ResMut<CameraCut>, Res<Crowd>),
     (suns, lamps): (Query<(&CascadeShadowConfig, &DirectionalLight)>, Query<&PointLight>),
@@ -636,7 +672,7 @@ mod tests {
     fn nothing_waits_for_the_model_of_what_came_while_it_runs() {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default())).init_asset::<Gltf>();
-        app.init_resource::<SceneStatus>().init_resource::<AnyLate>().add_systems(Update, check_status);
+        app.init_resource::<SceneStatus>().init_resource::<Arrivals>().add_systems(Update, check_status);
         let empty = Gltf {
             scenes: vec![],
             named_scenes: default(),
@@ -676,6 +712,27 @@ mod tests {
             app.world_mut().get_mut::<Model>(model).unwrap().parts = Some(parts);
         }
         assert_eq!(now(&mut app), (SceneStatus::Ready, false, false));
+    }
+
+    /// One bad file mustn't end a game that is running.
+    #[test]
+    fn a_model_that_comes_late_and_cant_be_read_only_leaves_its_stand_in() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default())).init_asset::<Gltf>();
+        app.init_resource::<SceneStatus>().init_resource::<Arrivals>().add_systems(Update, check_status);
+        app.update();
+        assert_eq!(*app.world().resource::<SceneStatus>(), SceneStatus::Ready);
+        let file = app.world().resource::<AssetServer>().load("no-such-file.glb");
+        app.world_mut().spawn((Model { file, lods: vec![], parts: None }, Late));
+        for _ in 0..200 {
+            app.update();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let world = app.world_mut();
+        assert_eq!(*world.resource::<SceneStatus>(), SceneStatus::Ready);
+        let arrivals = world.resource::<Arrivals>();
+        assert!(!arrivals.waiting && arrivals.problem.as_ref().unwrap().contains("no-such-file"));
+        assert_eq!(world.query::<&Model>().iter(world).count(), 0);
     }
 
     #[test]

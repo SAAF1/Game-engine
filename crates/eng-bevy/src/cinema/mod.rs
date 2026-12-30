@@ -337,6 +337,10 @@ fn wait_for_sky(sky: Res<Sky>, assets: Res<AssetServer>, images: Res<Assets<Imag
     if let Some(flat) = parts.iter().find(|part| images.get(**part).is_some_and(|image| !is_cubemap(image))) {
         let file = assets.get_path(*flat).map(|path| path.to_string()).unwrap_or_default();
         *status = SceneStatus::Failed(format!("{file} isn't a cubemap"));
+    } else if let Some(missing) = parts.iter().find(|part| assets.load_state(**part).is_failed()) {
+        // Another light, chosen while the scene runs. There is nothing to show in its place.
+        let file = assets.get_path(*missing).map(|path| path.to_string()).unwrap_or_default();
+        *status = SceneStatus::Failed(format!("{file} can't be read"));
     } else if *status == SceneStatus::Ready && !parts.iter().all(|part| assets.is_loaded(*part)) {
         *status = SceneStatus::Loading;
     }

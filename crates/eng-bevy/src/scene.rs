@@ -8,7 +8,7 @@ use crate::{
 };
 use bevy::ecs::system::SystemParam;
 use bevy::image::{CompressedImageFormatSupport, CompressedImageFormats};
-use bevy::platform::collections::HashMap;
+use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use eng_assets::AssetManifest;
 use eng_core::{DQuat, DVec3, Pose};
@@ -402,7 +402,7 @@ fn come_and_go(
     *read = Some(frame.0.step);
 }
 
-/// Takes away what stands in for a model once that is drawn.
+/// Takes away what stands in for a model in the picture in which that is first drawn.
 fn relieve(
     mut commands: Commands,
     stand_ins: Query<(Entity, &ChildOf), With<StandsIn>>,
@@ -411,7 +411,7 @@ fn relieve(
 ) {
     for (stand_in, above) in &stand_ins {
         let beside = things.get(above.parent()).into_iter().flatten();
-        if beside.filter_map(|child| models.get(*child).ok()).any(|(model, late)| !late && model.level().is_some()) {
+        if beside.filter_map(|child| models.get(*child).ok()).any(|(model, late)| !late && model.finest().is_some()) {
             commands.entity(stand_in).despawn();
         }
     }
@@ -559,6 +559,7 @@ pub(crate) fn place_things(
         let shines = shadows.clone().next().is_some() || lamps.clone().next().is_some();
         (inside || shines) && !walls::hidden(&mut around, feet, turned, *eye, inside, (shadows, lamps))
     };
+    let gone: HashSet<&String> = frame.0.gone.iter().collect();
     for (thing, mut transform, mut shown, left_out) in &mut things {
         let (now, person) = match thing {
             Thing::Object(name) => (objects.get(name), false),
@@ -569,7 +570,7 @@ pub(crate) fn place_things(
             shown.set_if_neq(Visibility::Hidden);
             continue;
         };
-        let gone = matches!(thing, Thing::Object(name) if frame.0.gone.contains(name));
+        let gone = matches!(thing, Thing::Object(name) if gone.contains(name));
         let place = to_render(now.position, &origin);
         let too_far = || *crowd == Crowd::OnlyNear && eye.is_some_and(|eye| far(eye, place));
         if left_out || gone || person && (!seen(place, now.rotation.as_quat()) || too_far()) {

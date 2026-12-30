@@ -15,7 +15,7 @@ pub use wet::{MakeWet, PlacesSeen};
 use crate::{
     cinema::{Rain, Roofs, follow_roofs},
     indoors::seen::worked_out,
-    models::SceneStatus,
+    models::{Arrivals, SceneStatus},
     smoke::{FLASHES, add_flashes},
 };
 use bevy::{
@@ -257,7 +257,7 @@ fn dress(
     (mut made, mut meshes): (ResMut<Made>, ResMut<Assets<Mesh>>),
     (noise, rooms): (Res<SurfaceNoise>, Res<RoomWork>),
     (blocks, places, roofs): (Res<noise::Blocks>, Res<WetPlaces>, Option<Res<Roofs>>),
-    (mut status, soaked): (ResMut<SceneStatus>, Res<Soaked>),
+    (mut status, mut arrivals, soaked): (ResMut<SceneStatus>, ResMut<Arrivals>, Res<Soaked>),
     mut commands: Commands,
 ) {
     let mut cloth = Vec::new();
@@ -266,7 +266,7 @@ fn dress(
             Ok(Some(look)) => look,
             Ok(None) => continue,
             Err(error) => {
-                *status = SceneStatus::Failed(format!("a model's surface settings can't be read: {error}"));
+                arrivals.fail(&mut status, format!("a model's surface settings can't be read: {error}"));
                 continue;
             }
         };
