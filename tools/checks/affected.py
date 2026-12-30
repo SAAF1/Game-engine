@@ -323,6 +323,12 @@ def changed(before):
     return [path for path in output.split("\0") if path]
 
 
+def left_main():
+    """Where this branch left it. GitHub's own checkouts don't have `origin/main`."""
+    command = ["git", "merge-base", "origin/main", "HEAD"]
+    return subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
+
+
 def asked_for_everything(text):
     return any(line.strip(" .*_`\t\r").lower() == "check everything" for line in text.splitlines())
 
@@ -336,9 +342,7 @@ def choose(args):
         result.run_everything(why)
     else:
         repo = Repo()
-        base = args.before or subprocess.run(["git", "merge-base", "origin/main", "HEAD"], cwd=ROOT, check=True,
-                                             capture_output=True, text=True).stdout.strip()
-        files = args.files or changed(base)
+        files = args.files or changed(args.before or left_main())
         result = plan(files, repo)
     chosen = jobs(result, repo)
     return chosen, explain(result, chosen, len(files))
