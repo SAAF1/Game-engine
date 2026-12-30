@@ -14,6 +14,7 @@ use bevy::{camera::Exposure, light::NotShadowCaster, prelude::*};
 use eng_core::{DQuat, DVec3, Pose};
 use eng_sim::{Follow, Frame, Lamp, Light};
 use std::f32::consts::PI;
+pub(crate) use turns::KeepShadowsLonger;
 use turns::{Carried, Stirred};
 
 pub(crate) struct LampPlugin;

@@ -3,7 +3,11 @@
 //! What has turned meanwhile, as a ship does, is turned back where the shadow is read, in `shadows.wesl`. While nothing
 //! around it stirs, a lamp gives up its turn.
 
-use crate::models::pick_levels;
+use crate::{
+    changed::AreaChanged,
+    models::pick_levels,
+    scene::{Origin, to_render},
+};
 use bevy::{
     camera::{primitives::Aabb, visibility::CubemapVisibleEntities},
     math::{Affine3A, Vec3A},
@@ -39,6 +43,8 @@ const LEAST: usize = 3;
 const SELDOM: u32 = 8;
 /// Metres that count as having moved. The edges of these shadows are softer than that.
 const MOVED: f32 = 0.01;
+/// The same with [`KeepShadowsLonger`]: a lamp that swings on a short rope stays within it for longer.
+const MOVED_FAR: f32 = 0.04;
 /// Radians for each step of a turn as the shader reads it, and how many steps there are to each side.
 const STEP: f32 = 0.0005;
 const STEPS: f32 = 127.0;
@@ -46,7 +52,12 @@ const STEPS: f32 = 127.0;
 /// `POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT` and `…AFFECTS_LIGHTMAPPED_MESH_DIFFUSE_BIT` in Bevy's shaders.
 const SHADOWS_ENABLED: u32 = 1 | 1 << 3;
 
+/// Shadows of lamps stay until something has moved by [`MOVED_FAR`].
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct KeepShadowsLonger(pub bool);
+
 pub(super) fn add(app: &mut App) {
+    app.init_resource::<KeepShadowsLonger>().add_message::<AreaChanged>();
     app.add_systems(PostUpdate, stir.after(pick_levels));
     // There is none without graphics, as in tests.
     let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
@@ -69,16 +80,23 @@ pub(super) fn add(app: &mut App) {
 type Around = HashMap<Entity, Option<Affine3A>>;
 
 fn stir(
-    mut lamps: Query<(Entity, &Carried, &GlobalTransform, &CubemapVisibleEntities, &mut Stirred)>,
+    mut lamps: Query<(Entity, &Carried, &GlobalTransform, &PointLight, &CubemapVisibleEntities, &mut Stirred)>,
     bodies: Query<(&GlobalTransform, Option<&Aabb>, Has<SkinnedMesh>)>,
+    (mut areas, origin, longer): (MessageReader<AreaChanged>, Option<Res<Origin>>, Res<KeepShadowsLonger>),
     mut before: Local<HashMap<Entity, Around>>,
 ) {
+    let origin = Origin(origin.map_or(eng_core::DVec3::ZERO, |origin| origin.0));
+    let areas: Vec<_> =
+        areas.read().map(|area| (to_render(area.low, &origin), to_render(area.high, &origin))).collect();
+    let enough = if longer.0 { MOVED_FAR } else { MOVED };
     before.retain(|lamp, _| lamps.contains(*lamp));
-    for (lamp, carried, place, sides, mut stirred) in &mut lamps {
+    for (lamp, carried, place, light, sides, mut stirred) in &mut lamps {
         let back = Affine3A::from_rotation_translation(carried.turn, place.translation()).inverse();
         let known = before.entry(lamp).or_default();
         let mut count = 0;
-        let mut same = true;
+        let at = place.translation();
+        let reached = |(low, high): &(Vec3, Vec3)| at.distance(at.clamp(*low, *high)) < light.range;
+        let mut same = !areas.iter().any(reached);
         let mut now = Around::default();
         for mesh in sides.iter().flat_map(|side| &side.entities) {
             let Ok((body, bounds, person)) = bodies.get(*mesh) else { continue };
@@ -88,7 +106,7 @@ fn stir(
             }
             count += 1;
             same &= match (known.get(mesh), at) {
-                (Some(Some(was)), Some(at)) => moved(was, &at, bounds) < MOVED,
+                (Some(Some(was)), Some(at)) => moved(was, &at, bounds) < enough,
                 _ => false,
             };
         }
@@ -225,6 +243,8 @@ fn put_back(mut commands: Commands, mut waiting: ResMut<Waiting>, mut phases: Re
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::changed::area_changed;
+    use eng_core::DVec3;
 
     fn lamps(count: u32, turn: Quat, stirred: u32) -> BTreeMap<usize, Shown> {
         (0..count).map(|i| (i as usize, (Entity::from_raw_u32(i + 1).unwrap(), turn, stirred))).collect()
@@ -262,6 +282,45 @@ mod tests {
         assert_eq!(drawn(LEAST, Quat::from_rotation_z(0.01), 0), 1, "once in a while, to be sure");
         assert_eq!(drawn(LEAST, Quat::from_rotation_z(0.01), 1), 1, "something moved");
         assert_eq!(drawn(LEAST, Quat::from_rotation_z(0.2), 1), 1, "too far to turn back");
+    }
+
+    #[test]
+    fn a_change_beside_a_lamp_draws_its_shadow_again() {
+        let mut app = App::new();
+        app.init_resource::<KeepShadowsLonger>().add_message::<AreaChanged>();
+        app.insert_resource(Origin(DVec3::X * 1000.0)).add_systems(Update, stir);
+        let light = PointLight { range: 5.0, ..default() };
+        let wall = app.world_mut().spawn(GlobalTransform::from_xyz(2.0, 0.0, 0.0)).id();
+        let mut sides = CubemapVisibleEntities::default();
+        sides.get_mut(0).entities.push(wall);
+        let place = GlobalTransform::default();
+        let lamp = app.world_mut().spawn((light, place, Carried::default(), Stirred::default(), sides)).id();
+        let mut after = |what: fn(&mut Commands), wall_at: f32| {
+            app.world_mut().entity_mut(wall).insert(GlobalTransform::from_xyz(wall_at, 0.0, 0.0));
+            what(&mut app.world_mut().commands());
+            app.update();
+            app.world().get::<Stirred>(lamp).unwrap().0
+        };
+        let first = after(|_| {}, 2.0);
+        assert_eq!(after(|_| {}, 2.0), first, "nothing moved");
+        // The light reaches five metres, and Bevy's middle is a kilometre away from the world's.
+        let far =
+            |commands: &mut Commands| area_changed(commands, DVec3::new(1006.0, -1.0, -1.0), DVec3::splat(1009.0));
+        assert_eq!(after(far, 2.0), first, "its light doesn't get there");
+        let near = |commands: &mut Commands| {
+            area_changed(commands, DVec3::new(1004.0, 1.0, 1.0), DVec3::new(1002.0, -1.0, -1.0))
+        };
+        assert_eq!(after(near, 2.0), first + 1, "a hole in the wall");
+        assert_eq!(after(|_| {}, 2.0), first + 1, "it is told once");
+        assert_eq!(after(|_| {}, 2.02), first + 2, "it moved");
+        app.insert_resource(KeepShadowsLonger(true));
+        let mut moved = |wall_at: f32| {
+            app.world_mut().entity_mut(wall).insert(GlobalTransform::from_xyz(wall_at, 0.0, 0.0));
+            app.update();
+            app.world().get::<Stirred>(lamp).unwrap().0
+        };
+        assert_eq!(moved(2.05), first + 2, "not far enough");
+        assert_eq!(moved(2.07), first + 3, "small steps add up");
     }
 
     #[test]
