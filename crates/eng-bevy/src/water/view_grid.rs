@@ -573,16 +573,16 @@ fn work_out(
     cameras: Query<(), With<ExtractedCamera>>,
 ) {
     let Some(grid) = grid.filter(|grid| grid.place.exists() && !grid.worked_out) else { return };
-    // Whatever stops this, the next plan has to know.
     let plan = grid.plan.as_ref().filter(|plan| plan.fresh || plan.number == steps.number + 1);
-    grid.missed.store(grid.plan.is_some(), Relaxed);
+    // Whatever stops this, the next plan has to know. That one may be in the making right now, so say it only if it's true.
+    let miss = || grid.missed.store(grid.plan.is_some(), Relaxed);
     if cameras.is_empty() {
-        return;
+        return miss();
     }
     let [Some(points), Some(climbs), Some(motions), Some(nodes), Some(sums)] =
         [&grid.points, &grid.climbs, &grid.motions, &grid.nodes, &grid.sums].map(|buffer| buffers.get(buffer))
     else {
-        return;
+        return miss();
     };
     let ready = steps.pipelines.map(|id| pipelines.get_compute_pipeline(id));
     let [
@@ -595,7 +595,7 @@ fn work_out(
         Some(work_climbs),
     ] = ready
     else {
-        return;
+        return miss();
     };
     if !grid.traced {
         let rings: Vec<u8> = grid.corners.iter().flat_map(|ring| ring.to_array()).flat_map(f32::to_ne_bytes).collect();
@@ -641,8 +641,8 @@ fn work_out(
         run(add_up, [spokes.div_ceil(16), 1]);
         run(slopes, each_point);
         steps.number = plan.number;
-        grid.missed.store(false, Relaxed);
     } else {
+        miss();
         run(work_points, each_point);
     }
     if grid.traced {

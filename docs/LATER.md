@@ -120,3 +120,13 @@ Touches: `crates/eng-bevy/src/indoors/`, `crates/eng-bevy/src/smoke/`, `crates/e
 - The light and dust around a lamp that throws no shadows go through walls.
 - Shadows of a lamp have edges that are a bit too sharp close to the flame: a real one is as wide as the flame.
 - The crack test finds holes that light gets out through. It doesn't find walls one can see through from inside, because they only have an outside: a slit at the bow of the test ship was one (closed 2026-12-29). Checking models for that belongs with the model checks in the cooker, before things break.
+
+## Small faults the review of pull request 157 found
+Touches: `crates/eng-bevy/src/cinema/join.rs`, `crates/eng-bevy/src/cinema/roofs.rs`, `crates/eng-bevy/src/reuse.rs`, `crates/eng-light/src/bvh.rs`, `crates/eng-light/src/rooms.rs`
+
+None shows in a scene we have. Mend one when you work there anyway.
+- **`join.rs`:** with a `DrawnShare` below 1, a camera in a second window gets the size of the first, and one that draws into a picture stays at 16×16. A `SceneCamera` that is only switched off leaves the second camera on.
+- **`roofs.rs`:** what comes after the 64th roof never becomes one, even when others are gone.
+- **`reuse.rs`:** the second order of each mesh's triangles stays in memory after the mesh is gone.
+- **`bvh.rs`, `rooms.rs`:** a stack of 64 and room numbers up to 65,535 have no check. Far more than any model needs today.
+- **Two cameras with a mirror in the sea** share pipelines made for the first. Different samples per pixel would fail.

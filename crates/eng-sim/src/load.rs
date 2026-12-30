@@ -330,6 +330,12 @@ impl Object {
         if matches!(body.shape, Shape::Mesh { .. }) && body.kind != BodyKind::Static {
             say("shape", "a `Mesh` shape is only for `kind: Static`; use `Hull` or `Compound` parts".into());
         }
+        if let Some(corner) = lost_corner(&body.shape) {
+            say(
+                "shape",
+                format!("a triangle of the `Mesh` asks for vertex {corner}, which isn't there (the first is 0)"),
+            );
+        }
         if let Some(push) = &self.push {
             if body.kind != BodyKind::Dynamic {
                 say("push", "only `kind: Dynamic` can be pushed".into());
@@ -375,6 +381,17 @@ impl Object {
                 say("columns", message);
             }
         }
+    }
+}
+
+/// A corner of a triangle without a vertex.
+fn lost_corner(shape: &Shape) -> Option<u32> {
+    match shape {
+        Shape::Mesh { vertices, triangles } => {
+            triangles.iter().flatten().copied().find(|corner| *corner as usize >= vertices.len())
+        }
+        Shape::Compound { parts } => parts.iter().find_map(|(_, part)| lost_corner(part)),
+        _ => None,
     }
 }
 
@@ -649,6 +666,11 @@ mod tests {
             ("camera: \"side\"", "camera: \"top\"", "this scenario has: side, aboard"),
             ("FollowPose(\"raft\")", "FollowPose(\"boat\")", "no object called `boat`"),
             ("kind: Dynamic", "kind: Floating", "Floating"),
+            (
+                "kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4))",
+                "kind: Static, layer: Prop, shape: Mesh(vertices: [(0.0, 0.0, 0.0)], triangles: [(0, 0, 1)])",
+                "asks for vertex 1, which isn't there",
+            ),
         ];
         for (from, to, expected) in cases {
             let error = broken(from, to);

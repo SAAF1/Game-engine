@@ -373,6 +373,10 @@ fn show(
 ) {
     let sea = water.iter().find(|(water, _)| water.0 == 0).and_then(|(_, material)| seas.get(&material.0));
     let Ok((camera, eye, sky, exposure, msaa)) = camera.single() else { return };
+    if !camera.is_active || camera.physical_target_size() == Some(UVec2::ZERO) {
+        // Nobody would take the orders, so they would pile up.
+        return;
+    }
     // Bevy only copies pictures with one sample per pixel, and without a look there is no light of the sky to draw drops by.
     let (Some(sea), Some(size), Some(sky), Msaa::Off) = (sea, camera.physical_target_size(), sky, msaa) else {
         warn_once!("loose water needs a scene with a sea and a look");

@@ -469,6 +469,8 @@ impl<P: PhysicsApi> Runner<P> {
                     self.physics.remove_body(self.bodies[object])?;
                     self.turning.retain(|other| other.object != object);
                     (self.floats[object], self.loose[object], self.meetings[object]) = (None, None, None);
+                    // The sea is wet again where it was dry inside.
+                    self.holds[object] = None;
                     self.frame.gone.push(name.clone());
                 }
             }
