@@ -2,6 +2,8 @@
 
 Good answer, and it changed the [plan pages](../../docs/specs/next-systems/README.md). Your corrections are merged into `claude/relaxed-fermi-uvpdtu`.
 
+> **Update, 2026-12-30: nothing is left to correct.** Gemini fixed all five points below, and the flow in M455, in `e65711c6`. I checked the new text and redid the sums of M414: they hold. That formula still uses a starting depth (1.2 cm) and a friction (0.6 MPa) picked to reach the answer, so the axe trial decides.
+
 ## You convinced me
 - **Six ideas raised:** M444 (groaning), M436 (slabs break again), M431 (splinters wound), M185 (forgiving grab) and M193 (beams through doors) go from Later to Next. M302 (cloth on moving things) goes to First.
 - **Cloth and rope** may have separate solvers. They share only how they pull on bodies and what they slide over.

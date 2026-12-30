@@ -44,7 +44,6 @@ A gusty field with one wall, a light crate, a tall cart, and a wheeled cart with
 - Wind isn't "unwired" any more: the land sandbox sends it to the sound (sandboxes/land/src/lib.rs:68). It still pushes nothing.
 - M256 overstates today's waste. gusts.rs already stops at gusts too small to feel.
 - M270 blames sun.rs, but that only feeds pictures. It also forgets to save M253's wakes. ADR-010 promises repeats on the same machine only.
-- M266 reads light's rooms. The simulation may not depend on those; use the openings record.
 - M261 says it has nothing to save. Its box moves and fills over time, so I doubt that.
 - M274 says the stand-in rudder steers at a standstill. In sim.rs its push already shrinks with drive. It is still a stand-in.
 - eng-physics has no pure turning force yet. Jolt does, so this is a small addition.
@@ -113,7 +112,7 @@ A gusty field with one wall, a light crate, a tall cart, and a wheeled cart with
 |---|---|---|---|---|
 | [M263](../../research/next-systems-500/domains/06-wind-aero-sails-wings.md#m263--bastankhah-porté-agel-gaussian-wind-farm-wake-superposition) | Calm air behind things that fades sooner in gusty weather, as behind wind turbines (Bastankhah and Porté-Agel). | Test | wind | Rival of M264, using the same list of wakes. Gemini prefers it. Compare both behind one wall. |
 | [M264](../../research/next-systems-500/domains/06-wind-aero-sails-wings.md#m264--directed-shadow-cone-occlusion--apparent-wind-gaussian-momentum-deficit-wake-list) | Calm air in a cone behind walls, trucks, hulls and sails. Several shadows add up but never reverse the wind. | First | wind, openings | Start with this; M263 only changes how the cone spreads. A wall that breaks must stop sheltering. |
-| [M266](../../research/next-systems-500/domains/06-wind-aero-sails-wings.md#m266--evolved-eng-lightrooms-enclosure-aware-wind-shelter--breach-draft-portal-coupling) | Still air in closed rooms, and a draught when a door opens or a wall is breached. | Next | wind, openings, rooms, events | Its method still takes rooms from eng-light, though Gemini says corrected. Use the simulation's own walls and openings (M452). Share one draught calculation with M492. |
+| [M266](../../research/next-systems-500/domains/06-wind-aero-sails-wings.md#m266--evolved-eng-lightrooms-enclosure-aware-wind-shelter--breach-draft-portal-coupling) | Still air in closed rooms, and a draught when a door opens or a wall is breached. | Next | wind, openings, rooms, events | Corrected: it now uses the simulation's own walls and openings (M452). Share one draught calculation with M492. |
 | [M291](../../research/next-systems-500/domains/06-wind-aero-sails-wings.md#m291--25d-terrain-following-advected-wind-shadow-clipmap-semi-lagrangian--divergence-free-projection) | A coarse moving grid in which wind bends round corners in courtyards and streets. | Later | wind, openings, less far away, saving | Heavier rival of M263 and M264 for closed-in places. The whole grid must be saved. |
 
 ## Seen and heard
