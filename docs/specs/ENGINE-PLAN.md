@@ -90,6 +90,7 @@ Connect the sound, control and weather crates to the window. They are built and 
 People who take hold of things, carry, use, swim and fall limp (ragdolls are brick 2). Fire and heat that spread by material. Wind that pushes everything, cloth. Larger worlds.
 
 ## Rules for the work
+0. **Free until used, and useful at sea first.** `@saaf1`, 2026-12-30: a gigantic ship may be made by hand from single pieces of wood that can really break, but nobody pays for that until something touches it. And what the sailing game can use comes before what only other games want, built so that any game can have it.
 1. **The proof on land comes first**, in one small scene without water. The ship is the second customer. Both use the same code, or the brick isn't done.
 2. **A page before code:** the text a person would write, the facts, the orders, what is saved, what it costs, what could go wrong.
 3. **Smallest trial first.** If it doesn't convince after one round, stop and show it. No effect gets days.
@@ -97,7 +98,15 @@ People who take hold of things, carry, use, swim and fall limp (ragdolls are bri
 5. **Every brick keeps** saving, replay, two players and the frame rate.
 
 ## Not sure yet
-1. **Changing a body's shape while it runs.** How long does the physics take to rebuild a body of 200, 1,000 or 5,000 parts when a few break off? Measure before designing brick 4. If it is slow: group parts, or do it over several steps.
+1. **Changing a body's shape while it runs: fast enough.** Tried on 2026-12-30 with a throwaway program on a cloud computer, one body in groups of 64 boxes, five taken away at a time:
+
+   | Parts | Rebuild the shape | Give it to the body | The step after |
+   |---|---|---|---|
+   | 5,000 | 0.3 ms | 0.2 ms | 0.3 ms |
+   | 20,000 | 1.2 ms | 0.9 ms | 1.1 ms |
+   | 60,000 | 3.8 ms | 2.8 ms | 3.0 ms |
+
+   Without groups, 20,000 parts take 6 ms to rebuild. A resting body costs 0.01 ms, whatever it is made of. **Not in it:** finding what lost its hold, loose pieces, drawing. **Still in the way:** the library refuses bodies above 1,000 tonnes (`MAX_MASS` in `vendor/oxijolt/src/limits.rs`), a new shape makes older saved states of the world useless, and a moving body with a joint can't change shape.
 2. **What stands on what.** A wall must fall when its foot is gone, without working out real forces. Is "connected to the ground, and not carrying too much" enough?
 3. **The detailed ship's collision shape is slabs, not planks.** Which parts should a model keep apart, and who marks them: the model's maker or a tool?
 4. **Exact replays** with things that come, go and break in the same step.
