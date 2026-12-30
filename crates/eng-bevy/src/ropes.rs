@@ -170,7 +170,7 @@ mod tests {
         points.windows(2).map(|two| two[0].distance(two[1])).sum()
     }
 
-    /// The rope at rest is where a chain of many small links ends up. Worked out another way than [`curve`] does: the
+    /// How high a rope hangs `x` metres along the ground, worked out another way than [`curve`] does: the
     /// pull along the ground is searched for by halving, and then its height is read off the known formula.
     fn exact(to: DVec3, length: f64, x: f64) -> f64 {
         let wide = DVec3::new(to.x, 0.0, to.z).length();
