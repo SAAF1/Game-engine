@@ -22,6 +22,11 @@ EVERYTHING = [
     ".github/workflows/ci.yml", "tools/checks/", "tools/setup-vm.sh",
     "xtask/Cargo.toml", "xtask/src/main.rs", "xtask/src/check.rs", "xtask/src/check/",
 ]
+# Only these run Windows before merging: what builds differently there, and what runs the checks.
+WINDOWS = [
+    "vendor/", "rust-toolchain.toml", ".cargo/", ".gitattributes", ".github/workflows/ci.yml", "tools/checks/",
+    "xtask/src/check.rs", "xtask/src/check/",
+]
 # No check reads these, apart from the quick ones that always run.
 NOTES = [
     "docs/", "collab/", ".github/", "assets/references/", "assets/raw/",
@@ -41,6 +46,8 @@ WATER_AFTER_ALL = ["crates/eng-bevy/src/character/common.wesl", "crates/eng-bevy
 WATER_CODE = "crates/eng-bevy/src/water"
 # It names a model that moved away, so no version can play it.
 CANT_PLAY = "scenarios/sea.scenario.ron"
+BY_HAND = ("To run everything now, Windows too, write `Check everything` on a line of its own in the text of the pull "
+           "request, and push.")
 LINUX_PARTS, FEW_LINUX_PARTS, WINDOWS_PARTS = 5, 2, 2
 
 
@@ -125,10 +132,14 @@ class Plan:
         self.everything = []  # Why.
         self.water = []
         self.crates = {}  # Whose tests run, and the file that asks for it.
-        self.linted = False
+        self.windows = False
         self.pictures = self.soak = self.long = self.cooker = self.speakers = False
         self.same_all = False
         self.same = set()  # Only these scenes.
+
+    def run_everything(self, why):
+        self.everything.append(why)
+        self.windows = True
 
     def add(self, crates, why):
         for crate in crates:
@@ -138,7 +149,7 @@ class Plan:
 def plan(files, repo):
     result = Plan()
     if not files:
-        result.everything.append("no changed file was found")
+        result.run_everything("no changed file was found")
     for path in files:
         look_at(path, repo, result)
     return result
@@ -148,6 +159,7 @@ def look_at(path, repo, to):
     crate = repo.crate(path)
     if inside(path, EVERYTHING):
         to.everything.append(path)
+        to.windows |= inside(path, WINDOWS)
     elif path == "assets/CREDITS.md":
         to.add(["xtask"], path)
     elif path.endswith(".md") or inside(path, NOTES):
@@ -229,13 +241,11 @@ def jobs(result, repo):
         "name": f"part {number} of {of}", "report": str(number),
         "args": f"--all --part {number}/{of}" + (" --few-water" if few else ""),
     }
-    # Without Bevy, the tests of the affected crates on one machine of each kind.
+    # Without Bevy, the tests of the affected crates on one machine.
     some = f"--tests-of {','.join(sorted(result.crates))}" if result.crates else ""
     of = FEW_LINUX_PARTS if few else LINUX_PARTS
     linux = [part(n, of) for n in range(1, of + 1)] if drawing else []
-    windows = [part(n, WINDOWS_PARTS) for n in range(1, WINDOWS_PARTS + 1)] if drawing else []
-    if not drawing and some:
-        windows = [{"name": "without Bevy", "report": "", "args": some}]
+    windows = [part(n, WINDOWS_PARTS) for n in range(1, WINDOWS_PARTS + 1)] if result.windows else []
     # The Linux parts run every test, so here the lint without Bevy is enough.
     fast = "--only lint" if drawing else some or "--only rules"
     same = everything or result.same_all or bool(result.same)
@@ -262,7 +272,8 @@ def explain(result, chosen, count):
     """For people, in Markdown."""
     lines = ["## What this change can affect", ""]
     if result.everything:
-        lines += [f"**Everything runs**, because of {short(result.everything)}. Nothing is skipped."]
+        lines += [f"**Everything runs**, because of {short(result.everything)}. " +
+                  ("Nothing is skipped." if result.windows else f"Only Windows waits until after merging. {BY_HAND}")]
         return "\n".join(lines) + "\n"
     drawing = chosen["linux"] != "[]"
     rows = [
@@ -279,12 +290,12 @@ def explain(result, chosen, count):
          "when scenes, models or the simulation change"),
         ("Ten minutes of each physics scene", chosen["soak"] == "true", "when the simulation changes"),
         ("Long physics tests", chosen["long"] == "true", "when the simulation changes"),
+        ("Windows", False, "after merging, unless `vendor`, the toolchain or the checks themselves change"),
         ("Tests of the cooker", chosen["cooker"] == "true", "when models, surfaces or the cooker change"),
     ]
     lines += [f"{count} files changed.", "", "| Check | Runs now | Why |", "|---|---|---|"]
     lines += [f"| {name} | {'yes' if runs else '**skipped**'} | {why} |" for name, runs, why in rows]
-    lines += ["", "What is skipped here runs on `main` after merging. To run everything now, write `Check everything` on a "
-              "line of its own in the text of the pull request, and push."]
+    lines += ["", f"What is skipped here runs on `main` after merging. {BY_HAND}"]
     return "\n".join(lines) + "\n"
 
 
@@ -313,9 +324,9 @@ def main():
     repo, files = Repo(), []
     result = Plan()
     if args.everything:
-        result.everything.append(args.everything)
+        result.run_everything(args.everything)
     elif asked_for_everything(os.environ.get("PR_TEXT", "")):
-        result.everything.append("the text of the pull request, which asks for it")
+        result.run_everything("the text of the pull request, which asks for it")
     else:
         try:
             base = args.before or subprocess.run(["git", "merge-base", "origin/main", "HEAD"], cwd=ROOT, check=True,
@@ -323,7 +334,7 @@ def main():
             files = args.files or changed(base)
             result = plan(files, repo)
         except (subprocess.CalledProcessError, OSError) as error:
-            result.everything.append(f"a comparison that failed: {error}")
+            result.run_everything(f"a comparison that failed: {error}")
     chosen = jobs(result, repo)
     text = explain(result, chosen, len(files))
     print(text)

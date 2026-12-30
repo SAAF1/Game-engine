@@ -52,7 +52,7 @@ Measured on six full rounds of 2026-12-26:
 - **Tried on the last 60 merges:** 5 need only the text checks, 5 nothing with Bevy, 12 only quick water, 16 all water, and 22 everything. 15 of the 22 changed `Cargo.lock`.
 - **Tried on all 53 failed jobs so far:** in 52 the failing check would have run. The other was the old fault with crates falling through the ground, met by chance in a pull request about pictures.
 - **Also:** the tests without Bevy no longer run twice on Linux, except on `main`. The ship and shore for `Every scenario ends as on main` are kept between rounds.
-- **Not done:** Windows still runs on every pull request that changes code. Moving it to `main` needs a yes from `@saaf1`.
+- **Windows** runs after merging, unless `vendor`, the toolchain or the checks themselves change. `@saaf1` said yes to this too.
 
 **What `main` found that a pull request had skipped** (look again on 2027-01-13):
 

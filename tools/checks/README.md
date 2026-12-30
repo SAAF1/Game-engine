@@ -12,10 +12,12 @@ A pull request runs what its files can break. `main` runs everything after each 
 | Water, waves, shaders or shared drawing code | All the water tests |
 | Something central, or the tool can't tell | Everything |
 
+Later that day they were asked "Can I move the sea and Windows tests to after a change goes in, and skip the heavy checks for text-only changes?" and answered "The answer is yes". So **Windows runs after merging**. It runs before only when `vendor`, the toolchain or the checks themselves change, because those are what differ there.
+
 [`affected.py`](./affected.py) decides, in the first job of [`ci.yml`](../../.github/workflows/ci.yml). Its page in each run lists what was skipped and why.
 
 - **Try it:** `python3 tools/checks/affected.py` for your branch, or with `--files a b` for files you name.
-- **Run everything on a pull request:** write `Check everything` on a line of its own in its text, then push.
+- **Run everything on a pull request**, Windows too: write `Check everything` on a line of its own in its text, then push.
 - **How it knows:** it reads who uses whom from the `Cargo.toml` files, and which scene or test names a file from the files themselves. The lists at its top hold the rest.
 - **A new folder or kind of file** runs everything, and a test here fails until it has a rule.
 - **Quick water pictures** are all drawn water tests except those that take 20 seconds or more, by the table in [`parts.rs`](../../xtask/src/check/parts.rs). The proof that no test was lost counts the ones left out, and allows them only in such a round.

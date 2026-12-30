@@ -9,7 +9,7 @@
 # - A milestone is done only after one full green run, Macs included, on its final commit.
 #
 # On a pull request only what the change can affect is checked. @saaf1 approved this on 2026-12-30, see
-# `tools/checks/README.md`. `main` always runs everything, and a check that fails there goes ahead of all other work.
+# `tools/checks/README.md`. Windows waits until after merging too, unless what differs there changes. `main` always runs everything, and a check that fails there goes ahead of all other work.
 name: CI
 on:
   pull_request:
@@ -257,7 +257,8 @@ jobs:
           pattern: tests-Linux-part-*
           path: out/parts/Linux
           merge-multiple: true
-      - uses: actions/download-artifact@v4
+      - if: needs.plan.outputs.windows != '[]'
+        uses: actions/download-artifact@v4
         with:
           pattern: tests-Windows-part-*
           path: out/parts/Windows
@@ -269,11 +270,11 @@ jobs:
           echo "**Linux**" >> "$GITHUB_STEP_SUMMARY"
           cargo xtask check ${{ needs.plan.outputs.few_water }} --joined out/parts/Linux | tee -a "$GITHUB_STEP_SUMMARY"
       - name: No test was lost on Windows
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.plan.outputs.windows != '[]' }}
         shell: bash
         run: |
           echo "**Windows**" >> "$GITHUB_STEP_SUMMARY"
-          cargo xtask check ${{ needs.plan.outputs.few_water }} --joined out/parts/Windows | tee -a "$GITHUB_STEP_SUMMARY"
+          cargo xtask check --joined out/parts/Windows | tee -a "$GITHUB_STEP_SUMMARY"
 
   windows:
     name: Everything (windows-2025, ${{ matrix.part.name }})
@@ -299,8 +300,7 @@ jobs:
           shared-key: everything
           save-if: ${{ matrix.part.report == '1' }}
       - run: cargo xtask check ${{ matrix.part.args }}
-      - if: matrix.part.report != ''
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: tests-Windows-part-${{ matrix.part.report }}
           path: out/parts/*.json

@@ -29,7 +29,6 @@ class Levels(unittest.TestCase):
         got = chosen("crates/eng-audio/src/player.rs")
         self.assertEqual(got["fast"], "--tests-of eng-audio,land")
         self.assertEqual((got["linux"], got["speakers"], got["same"], got["soak"]), ("[]", "true", "false", "false"))
-        self.assertEqual(len(json.loads(got["windows"])), 1)
 
     def test_a_new_model_is_loaded_and_its_scenes_played(self):
         new = chosen("assets/cooked/chair/chair.glb", "assets/cooked/chair/chair.model.ron")
@@ -73,6 +72,17 @@ class Levels(unittest.TestCase):
             self.assertEqual((len(json.loads(got["linux"])), got["few_water"], got["same_scenes"]), (5, "", ""), file)
         self.assertTrue(plan([], REPO).everything)
 
+    def test_windows_waits_unless_it_builds_differently_there(self):
+        for file in ["docs/a.md", "Cargo.lock", "crates/eng-physics/src/lib.rs", "crates/eng-ocean/src/lib.rs", "brand_new/a.rs"]:
+            self.assertEqual(chosen(file)["windows"], "[]", file)
+        for file in affected.WINDOWS:
+            got = chosen("docs/a.md", file + "a" if file.endswith("/") else file)
+            self.assertEqual(len(json.loads(got["windows"])), 2, file)
+        self.assertTrue(plan([], REPO).windows)
+        by_hand = affected.Plan()
+        by_hand.run_everything("asked for")
+        self.assertEqual(len(json.loads(jobs(by_hand, REPO)["windows"])), 2)
+
     def test_own_tests_of_a_crate_concern_nobody_else(self):
         self.assertEqual(chosen("crates/eng-sim/tests/coming.rs")["fast"], "--tests-of eng-sim")
 
@@ -85,7 +95,7 @@ class UpToDate(unittest.TestCase):
     """These fail when the repository changes in a way the rules don't know yet."""
 
     def test_every_folder_and_file_in_the_rules_exists(self):
-        for path in affected.EVERYTHING + NOTES + NOT_WATER + WATER_AFTER_ALL + [affected.WATER_CODE, affected.CANT_PLAY]:
+        for path in affected.EVERYTHING + affected.WINDOWS + NOTES + NOT_WATER + WATER_AFTER_ALL + [affected.WATER_CODE, affected.CANT_PLAY]:
             self.assertTrue((ROOT / path).exists(), path)
 
     def test_every_file_that_water_reads_is_known_as_water(self):
