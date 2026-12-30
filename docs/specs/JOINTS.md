@@ -272,6 +272,10 @@ Land first, then sea. Each is a pull request of its own.
 - `Frame::joints` is made anew only when a joint comes, goes or is worked. `Frame::strained` has how each does, in the same order, in every step.
 - A torn hinge can take the next one with it a step later, as in the yard. Each is told once.
 
+**Part 4:**
+- The curve is worked out for every rope whose ends moved as seen from each other by more than 0.1 mm. The others are only carried along.
+- All ropes are 3 cm thick and one colour. A scenario can't say otherwise yet.
+
 ## What the Gemini review changed
 [The review](https://github.com/SAAF1/Game-engine/blob/docs/joints-review/docs/research/joints-review-gemini.md) said: build it after changes. Nine findings.
 

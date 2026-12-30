@@ -3,6 +3,7 @@
 use crate::{
     character::Person,
     models::{Late, Model, SceneStatus, Slice},
+    ropes::{Ropes, place_ropes},
     shapes,
     walls::{self, Hides, Hulls},
 };
@@ -156,6 +157,7 @@ impl Plugin for ScenePlugin {
             .init_resource::<Origin>()
             .init_resource::<Eye>()
             .init_resource::<Balls>()
+            .init_resource::<Ropes>()
             .configure_sets(Update, (SceneSet::Camera, SceneSet::Draw).chain())
             .add_systems(PreStartup, |mut commands: Commands| commands.init_resource::<Plain>())
             .add_systems(Startup, spawn_scene.run_if(resource_exists::<SceneData>))
@@ -170,7 +172,7 @@ impl Plugin for ScenePlugin {
                 Update,
                 (
                     (follow.run_if(resource_exists::<SceneData>), place_camera).chain().in_set(SceneSet::Camera),
-                    (place_things, place_balls).in_set(SceneSet::Draw),
+                    (place_things, place_balls, place_ropes).in_set(SceneSet::Draw),
                 ),
             );
     }
@@ -764,7 +766,7 @@ mod tests {
         let add = |sim: &eng_sim::Sim, name: &str| {
             let mut object = Object { name: name.into(), ..scene.objects[1].clone() };
             object.body.pose.position.x += 5.0 * name.len() as f64;
-            eng_sim::Event::Add { at: sim.time(), object: object.into() }
+            eng_sim::Event::Add { at: sim.time(), object: object.into(), joints: Vec::new() }
         };
         let vanish = |sim: &eng_sim::Sim, name: &str| eng_sim::Event::Vanish {
             at: sim.time(),
@@ -820,7 +822,7 @@ mod tests {
         app.add_plugins(crate::marks::MarkPlugin);
         let mut barrel = Object { name: "barrel".into(), ..sim.scenario().objects[1].clone() };
         barrel.body.pose.position.x += 20.0;
-        sim.order(eng_sim::Event::Add { at: sim.time(), object: barrel.into() }).unwrap();
+        sim.order(eng_sim::Event::Add { at: sim.time(), object: barrel.into(), joints: Vec::new() }).unwrap();
         sim.step().unwrap();
         app.insert_resource(CurrentFrame(sim.frame().clone()));
         app.update();
@@ -855,7 +857,9 @@ mod tests {
                 let half = |x| (Pose { position: DVec3::X * x, ..Default::default() }, Shape::Sphere { radius: 0.3 });
                 let shape = Shape::Compound { parts: vec![half(-0.5), half(0.0), half(0.5)] };
                 let (float, lost_ladders, pieces) = (None, Vec::new(), Vec::new());
-                let to = eng_sim::NewBody { shape, mass: 20.0, center_of_mass: None, float, lost_ladders, pieces };
+                let (center_of_mass, lost_joints) = (None, Vec::new());
+                let to =
+                    eng_sim::NewBody { shape, mass: 20.0, center_of_mass, float, lost_ladders, lost_joints, pieces };
                 sim.order(eng_sim::Event::Change { at: sim.time(), object: name.into(), to: to.into() }).unwrap();
                 steps(&mut sim, late);
                 let (marks, parts, shown) = picture(&mut app, &sim, name);
