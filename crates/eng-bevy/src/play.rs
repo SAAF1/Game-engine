@@ -278,8 +278,11 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
         impacts: Vec::new(),
         splashes: Vec::new(),
         blown: Vec::new(),
+        broken: Vec::new(),
         lost: Vec::new(),
         gone: b.gone.clone(),
+        joints: b.joints.clone(),
+        strained: b.strained.clone(),
         news: b.news.clone(),
     }
 }
@@ -453,7 +456,7 @@ mod tests {
             for (name, x) in came {
                 thing.name = (*name).into();
                 thing.body.pose.position = DVec3::new(*x, 5.0, 9.0);
-                sim.order(eng_sim::Event::Add { at, object: thing.clone().into() }).unwrap();
+                sim.order(eng_sim::Event::Add { at, object: thing.clone().into(), joints: Vec::new() }).unwrap();
             }
             sim.step().unwrap();
             sim.frame().clone()

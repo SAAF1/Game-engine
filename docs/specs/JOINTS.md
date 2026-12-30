@@ -1,6 +1,6 @@
 # Joints: the design before the code
 
-- **Status:** Third version, 2026-12-30, after a critic tried to break it and [Gemini reviewed it](#what-the-gemini-review-changed). Step 2 of [the build plan](./BREAKING-PLAN.md#2-joints). Parts 1 and 2 are built, see [what building it changed](#what-building-it-changed).
+- **Status:** Third version, 2026-12-30, after a critic tried to break it and [Gemini reviewed it](#what-the-gemini-review-changed). Step 2 of [the build plan](./BREAKING-PLAN.md#2-joints). Parts 1 to 3 are built, see [what building it changed](#what-building-it-changed).
 - **Approved by `@saaf1`, 2026-12-30:** a third change to `vendor/oxijolt`, described in [part 9](#9-the-change-to-oxijolt). [ADR-012](../decisions/ADR-012-carry-a-patched-oxijolt.md) is brought up to date together with it.
 - **What it rests on:** the code of [things come and go](./COME-AND-GO.md) at `c3053600`, the source of `oxijolt` and Jolt 5.7, the joint ideas (M351 and on) on the branch `claude/world-systems-500-review`, and [measurements](#measured) with a throwaway copy of `eng-physics`. **"Tried" means tried there.** Nothing in `eng-sim` was.
 
@@ -217,8 +217,8 @@ Land first, then sea. Each is a pull request of its own.
 | **1. The door and the save** | `eng-physics`: four kinds, groups, change and move, `exact.rs`, `save.rs`, and the first two things of the patch, in `vendor/oxijolt.patch` and [ADR-012](../decisions/ADR-012-carry-a-patched-oxijolt.md) | The list below. All old scenarios end the same |
 | **2. How hard it holds** | The third thing of the patch | 500 kg falling 1 m into a stiff rope reads 137,800 N, 5% either way. With and without adding up, things move the same to the bit. Worlds are made and dropped in other threads meanwhile |
 | **3. In a scenario** | `eng-sim`: `joints`, `Join`, `Work`, names, waiting, breaking, saving | **The yard,** below. Every order that takes a name is given a joint's once, there and waiting, and none ends the run |
-| **4. The picture** | Ropes as curves, the frame's lists | Before and after pictures of the yard. A rope straight up and down draws no nonsense |
-| **5. At sea, no new code in `crates/`** | Scenario files only | A cannon rolls back 3 m and is stopped by its rope. With a rope half as strong it breaks, and the fact says where. A gun port opens. A rudder follows the course |
+| **4. The picture** | Ropes as curves, the frame's lists | Before and after pictures of the yard. A rope lying flat, at 45 degrees and straight up and down: no point that isn't a number, its middle hangs within 2% of its length of the exact curve, and a tight one is straight to 1 mm |
+| **5. At sea, no new code in `crates/`** | Scenario files only | A cannon rolls back 3 m and is stopped by its rope. With a rope half as strong it breaks, and the fact says where. A gun port opens. A rudder follows the course, by orders written in the scenario. Following a live helm belongs to a game's rules |
 
 **Tests of part 1,** each saved, loaded and *counted*:
 - A mess of things and joints comes, goes, changes and is worked (`Work`) for 900 steps, sleepers, fixed and moved bodies among them. Each save goes on the same for 40 steps.
@@ -256,7 +256,7 @@ Land first, then sea. Each is a pull request of its own.
 - The patch has one thing more: whether a body could take a new shape once its joints are off. `oxijolt` only says "a joint uses it". Taking them off first to ask would break the rule that what is refused changes nothing.
 - A world without joints is still written as version 2, to the byte, and version 2 still loads. So nobody loses a save, and `cargo xtask same` compares old saves as before.
 - Whatever sleeps costs a step nothing: with 1,000 sleeping joints or 10,000 sleeping crates it takes as long as an empty one. Before, 1,000 sleeping crates cost 0.12 ms, because the list of who touches whom was copied and walked every step.
-- **Joints that contradict each other,** such as two drives that work against each other or a loop that can't close, pull harder in every step, in the end beyond all sense. A loaded world wouldn't take back what Jolt keeps of them, so a save then leaves out Jolt's part: it loads, but goes on nearly the same instead of exactly. In the worst case a thing's place is no number any more, and `save` says so. A joint that lets go before that belongs to breaking, in part 3.
+- **Joints that contradict each other,** such as two drives that work against each other or a loop that can't close, pull harder in every step, in the end beyond all sense. A loaded world wouldn't take back what Jolt keeps of them, so a save then leaves out Jolt's part: it loads, but goes on nearly the same instead of exactly. In the worst case a thing's place is no number any more, and `save` says so. **A known limit:** a joint without strength never lets go by itself. Give one of them a strength and it breaks long before that.
 - A joint is refused a thousandth before Jolt's own limit of how far it may sit from a body, or rounding could make a loaded world refuse it.
 
 **Part 2:** `JointState::held` says how hard a joint with a strength held in its last step awake, and is saved.
@@ -265,6 +265,12 @@ Land first, then sea. Each is a pull request of its own.
 - `bend` counts what a hinge's limits hold, but not its grip or drive. A door thrown against its limit can so tear off.
 - Jolt doesn't solve a joint in a round that begins with both its things asleep, and still shows the old pull. Such a round isn't counted.
 - This part of the patch has about 230 lines with comments instead of the 180 or so expected.
+
+**Part 3:**
+- No rule of our own for joints that contradict each other, see part 1: only joints with a strength are measured, and measuring all to catch a mistake in a scene would cost every scene.
+- An order that names a joint where it needs a thing or a person is answered with `NotNow` and says so, instead of `Gone`.
+- `Frame::joints` is made anew only when a joint comes, goes or is worked. `Frame::strained` has how each does, in the same order, in every step.
+- A torn hinge can take the next one with it a step later, as in the yard. Each is told once.
 
 ## What the Gemini review changed
 [The review](https://github.com/SAAF1/Game-engine/blob/docs/joints-review/docs/research/joints-review-gemini.md) said: build it after changes. Nine findings.

@@ -1,5 +1,6 @@
 //! Reading scenario files. Every error names the file, the line and what was expected.
 
+use crate::joints::not_on;
 use crate::*;
 use ron::value::RawValue;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -47,9 +48,12 @@ impl Scenario {
         let characters: Vec<&str> = self.characters.iter().map(|c| c.name.as_str()).collect();
         let cameras: Vec<&str> = self.cameras.iter().map(|c| c.name.as_str()).collect();
 
+        let joints: Vec<&str> = self.joints.iter().map(|j| j.name.as_str()).collect();
         let mut names = HashMap::new();
-        let places = (0..objects.len()).map(|i| ("objects", i)).chain((0..characters.len()).map(|i| ("characters", i)));
-        for ((list, i), text) in places.zip(objects.iter().chain(&characters)) {
+        let lists = [("objects", &objects), ("characters", &characters), ("joints", &joints)];
+        let all =
+            lists.into_iter().flat_map(|(list, names)| names.iter().enumerate().map(move |(i, n)| ((list, i), n)));
+        for ((list, i), text) in all {
             let other = *names.entry(Name::made(text)).or_insert(*text);
             if other != *text {
                 let message = format!("`{text}` and `{other}` get the same number as a name; call one something else");
@@ -74,6 +78,27 @@ impl Scenario {
                 say("name", format!("something is already called `{}`; names must differ", person.name));
             }
             person.check(&mut say);
+        }
+
+        for (i, joint) in self.joints.iter().enumerate() {
+            let mut say = |field, message| say(Place::Item("joints", i), field, message);
+            if joints[..i].iter().chain(&objects).chain(&characters).any(|name| *name == joint.name) {
+                say("name", format!("something is already called `{}`; names must differ", joint.name));
+            }
+            let mut loose = [true; 2];
+            for ((field, whom), loose) in [("a", &joint.a), ("b", &joint.b)].into_iter().zip(&mut loose) {
+                match whom {
+                    Whom::Called(name) => match self.objects.iter().find(|object| object.name == *name) {
+                        Some(object) => *loose = object.body.kind == BodyKind::Dynamic,
+                        None => say(field, missing("object", name, &objects)),
+                    },
+                    Whom::Named(name) if !objects.iter().any(|text| Name::made(text) == *name) => {
+                        say(field, format!("no object has the name {name:?}"));
+                    }
+                    Whom::Named(_) => {}
+                }
+            }
+            joint.check(loose, &mut say);
         }
 
         for (i, lamp) in self.lamps.iter().enumerate() {
@@ -273,9 +298,32 @@ impl Scenario {
                 }
                 to.pieces.iter().for_each(|piece| self.check_new(&piece.object, say));
             }
-            Event::Add { at, object } => {
+            Event::Add { at, object, joints } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
                 self.check_new(object, say);
+                for joint in joints {
+                    joint.check([true; 2], say);
+                    let is_it = |whom: &Whom| matches!(whom, Whom::Called(text) if *text == object.name);
+                    if is_it(&joint.a) == is_it(&joint.b) {
+                        say("joints", not_on(joint, &object.name));
+                    }
+                }
+            }
+            // Whether one of its two can be pushed is only known by then.
+            Event::Join { at, joint } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                joint.check([true; 2], say);
+            }
+            Event::Work { at, drive, effort, grip, .. } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                for (field, number) in [("effort", effort), ("grip", grip)] {
+                    if number.is_some_and(|number| !(number >= 0.0 && number.is_finite())) {
+                        say(field, format!("`{field}` must be at least 0"));
+                    }
+                }
+                if drive.is_some_and(|drive| !drive.is_finite()) {
+                    say("drive", "`drive` must be a finite number".into());
+                }
             }
             Event::AddPerson { at, person } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
@@ -304,9 +352,11 @@ impl Scenario {
 struct Known<'a> {
     objects: HashMap<&'a str, Vec<&'a Object>>,
     people: HashSet<&'a str>,
+    joints: HashSet<&'a str>,
     /// In the order of the file.
     object_names: Vec<&'a str>,
     person_names: Vec<&'a str>,
+    joint_names: Vec<&'a str>,
     /// What the scenario starts with.
     made: HashSet<&'a str>,
 }
@@ -318,11 +368,15 @@ impl<'a> Known<'a> {
             .events
             .iter()
             .filter_map(|e| if let Event::AddPerson { person, .. } = e { Some(&**person) } else { None });
+        let joined = scenario.events.iter().flat_map(new_joints);
+        let joint_names: Vec<&str> = scenario.joints.iter().chain(joined).map(|joint| &*joint.name).collect();
         let mut known = Self {
             objects: HashMap::new(),
             people: HashSet::new(),
+            joints: joint_names.iter().copied().collect(),
             object_names: Vec::new(),
             person_names: Vec::new(),
+            joint_names,
             made: scenario
                 .objects
                 .iter()
@@ -386,6 +440,7 @@ impl<'a> Known<'a> {
                     }
                 }
             }
+            Event::Vanish { object: Whom::Called(name), .. } if self.joints.contains(name.as_str()) => {}
             Event::Vanish { object, .. } | Event::Back { object, .. } => self.check_whom("object", object, say),
             Event::Away { object, holder, .. } => {
                 self.check_whom("object", object, say);
@@ -396,6 +451,9 @@ impl<'a> Known<'a> {
                     need("object", name);
                 }
                 to.pieces.iter().for_each(|piece| self.is_free(&piece.object.name, say));
+                for joint in to.lost_joints.iter().chain(to.pieces.iter().flat_map(|piece| &piece.joints)) {
+                    self.check_joint("joints", joint, say);
+                }
             }
             Event::Play { person, .. } => {
                 if let Some(Whom::Called(name)) = person
@@ -404,7 +462,12 @@ impl<'a> Known<'a> {
                     say("person", missing("character", name, &self.person_names));
                 }
             }
-            Event::Add { object, .. } => self.is_free(&object.name, say),
+            Event::Add { object, joints, .. } => {
+                self.is_free(&object.name, say);
+                joints.iter().for_each(|joint| self.check_new_joint(joint, say));
+            }
+            Event::Join { joint, .. } => self.check_new_joint(joint, say),
+            Event::Work { joint, .. } => self.check_joint("joint", joint, say),
             Event::AddPerson { person, .. } => self.is_free(&person.name, say),
         }
     }
@@ -414,6 +477,25 @@ impl<'a> Known<'a> {
         let Whom::Called(name) = whom else { return };
         if !self.people.contains(name.as_str()) && !self.objects.contains_key(name.as_str()) {
             say(field, missing("object", name, &self.object_names));
+        }
+    }
+
+    fn check_joint(&self, field: &'static str, whom: &Whom, say: &mut dyn FnMut(&'static str, String)) {
+        if let Whom::Called(name) = whom
+            && !self.joints.contains(name.as_str())
+        {
+            say(field, missing("joint", name, &self.joint_names));
+        }
+    }
+
+    fn check_new_joint(&self, joint: &Joint, say: &mut dyn FnMut(&'static str, String)) {
+        self.is_free(&joint.name, say);
+        for (field, whom) in [("a", &joint.a), ("b", &joint.b)] {
+            if let Whom::Called(name) = whom
+                && !self.objects.contains_key(name.as_str())
+            {
+                say(field, missing("object", name, &self.object_names));
+            }
         }
     }
 
@@ -464,6 +546,14 @@ fn new_objects(event: &Event) -> impl Iterator<Item = &Object> {
         _ => (None, &[][..]),
     };
     added.into_iter().chain(pieces.iter().map(|piece| &piece.object))
+}
+
+fn new_joints(event: &Event) -> &[Joint] {
+    match event {
+        Event::Add { joints, .. } => joints,
+        Event::Join { joint, .. } => std::slice::from_ref(joint),
+        _ => &[],
+    }
 }
 
 impl Object {
@@ -638,6 +728,8 @@ struct Layout<'a> {
     objects: Vec<&'a RawValue>,
     #[serde(borrow)]
     characters: Vec<&'a RawValue>,
+    #[serde(default, borrow)]
+    joints: Vec<&'a RawValue>,
     #[serde(borrow)]
     events: Vec<&'a RawValue>,
     #[serde(borrow)]
@@ -655,6 +747,7 @@ impl<'a> Layout<'a> {
         let items = match list {
             "objects" => &self.objects,
             "characters" => &self.characters,
+            "joints" => &self.joints,
             "events" => &self.events,
             "cameras" => &self.cameras,
             _ => &self.shots,

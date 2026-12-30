@@ -4,6 +4,7 @@ mod camera;
 mod facing;
 pub mod fake;
 mod flying;
+mod joints;
 mod load;
 mod loose;
 mod metrics;
@@ -25,6 +26,7 @@ pub use sim::{Answer, Buoyancy, Flight, Resumed, Runner, Sim, Target};
 
 pub use eng_assets::Hole;
 pub use flying::Flying;
+pub use joints::{Break, Joint, Strained, Tie, Tied, Turns, Why};
 pub use loose::{Came, Loose, Rise};
 
 pub(crate) use load::{Models, read_ron};
@@ -48,6 +50,9 @@ pub struct Scenario {
     pub sea: Option<PathBuf>,
     pub objects: Vec<Object>,
     pub characters: Vec<Person>,
+    /// What holds two of the objects together.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joints: Vec<Joint>,
     pub events: Vec<Event>,
     pub cameras: Vec<Camera>,
     pub shots: Vec<Shot>,
@@ -369,13 +374,16 @@ pub enum Event {
     Add {
         at: f64,
         object: Box<Object>,
+        /// What holds it from the start, each to something that is there. If one of them can't be, it doesn't come.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        joints: Vec<Joint>,
     },
     /// The same for a person.
     AddPerson {
         at: f64,
         person: Box<Person>,
     },
-    /// From now on the object, person or ball isn't there, nor are its ladders. Nothing brings it back, and nothing it was
+    /// From now on the object, person or ball isn't there, nor are its ladders and joints. Or takes a joint off. Nothing brings it back, and nothing it was
     /// to launch or be aimed at with happens. What it holds goes with it.
     Vanish {
         at: f64,
@@ -385,7 +393,7 @@ pub enum Event {
         drop: bool,
     },
     /// Puts an object or a person away: into a hand, a chest, below deck, or only out of the way. It has no body then and
-    /// can't do anything, but keeps its name and all that is known about it. Something that is away already goes
+    /// can't do anything, but keeps its name and all that is known about it. Its joints wait for it. Something that is away already goes
     /// from there to its new place. A swing that it is in ends.
     Away {
         at: f64,
@@ -398,7 +406,8 @@ pub enum Event {
         place: Option<Pose>,
     },
     /// Brings it back, if there is room. Nothing holds it then. Until the order it is carried along by its holder, and it
-    /// starts with the holder's motion.
+    /// starts with the holder's motion. A joint that waited holds again if both its things are there and it still fits, or else
+    /// it is in [`Frame::broken`].
     Back {
         at: f64,
         object: Whom,
@@ -416,6 +425,24 @@ pub enum Event {
         at: f64,
         object: Whom,
         to: Box<NewBody>,
+    },
+    /// Holds two objects together from now on.
+    Join {
+        at: f64,
+        joint: Joint,
+    },
+    /// Changes what a hinge does, and only what this names. Both its things wake up.
+    Work {
+        at: f64,
+        joint: Whom,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        drive: Option<Turns>,
+        /// N m.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        effort: Option<f64>,
+        /// N m.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        grip: Option<f64>,
     },
     /// From now on this player moves this person, who stops following the scenario's events. Whoever they moved before
     /// stops where they are and follows the events from then on. What the player holds down goes on. The next number
@@ -445,6 +472,9 @@ pub struct NewBody {
     /// Which of its ladders are gone, by their place in [`Object::ladders`] as it is now. Whoever is on them falls.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lost_ladders: Vec<usize>,
+    /// Which of its joints are gone. All others stay where they are, even if nothing is left there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lost_joints: Vec<Whom>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pieces: Vec<Piece>,
 }
@@ -459,6 +489,9 @@ pub struct Piece {
     /// [`NewBody::lost_ladders`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ladders: Vec<usize>,
+    /// Which of its joints go along. They stay where they are in the world.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joints: Vec<Whom>,
 }
 
 /// Whom an order is about: `"crate"`, or the number of a [`Name`].
@@ -506,6 +539,8 @@ impl Event {
             | Event::Away { at, .. }
             | Event::Back { at, .. }
             | Event::Change { at, .. }
+            | Event::Join { at, .. }
+            | Event::Work { at, .. }
             | Event::Play { at, .. } => *at,
         }
     }
@@ -668,6 +703,15 @@ pub struct Frame {
     /// Of the scenario's objects, those that have gone or are away. They keep their place in `objects`, and stand still
     /// there. Whatever was added, and every person, leaves its list instead.
     pub gone: Vec<String>,
+    /// All joints that hold now, in the order of their names. It is another `Arc` only if one came, went or was worked.
+    #[serde(default)]
+    pub joints: Arc<Vec<Tied>>,
+    /// How they are doing, in the same order.
+    #[serde(default)]
+    pub strained: Vec<Strained>,
+    /// Joints that went in this step without anybody asking for it, once each.
+    #[serde(default)]
+    pub broken: Vec<Break>,
 }
 
 impl Frame {

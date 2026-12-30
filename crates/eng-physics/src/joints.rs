@@ -42,7 +42,19 @@ struct Joint {
     held: Held,
 }
 
+impl JointKind {
+    /// What it is after this order.
+    pub fn worked(&self, work: &JointWork) -> Result<Self, PhysicsError> {
+        worked(self, work)
+    }
+}
+
 impl JointDesc {
+    /// Whether it could be made, as far as that doesn't depend on its two bodies. `loose` says which of them can be pushed.
+    pub fn check(&self, loose: [bool; 2]) -> Result<(), PhysicsError> {
+        check(self, loose)
+    }
+
     fn bodies(&self) -> [BodyId; 2] {
         self.ends.map(|end| end.body)
     }

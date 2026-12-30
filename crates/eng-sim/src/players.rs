@@ -115,9 +115,14 @@ impl<P: PhysicsApi> Runner<P> {
 
     /// Changes with anything in the scenario that changes how it plays, but not with cameras or light.
     pub fn scenario_hash(&self) -> String {
-        let Scenario { seed, objects, characters, events, .. } = &self.scenario;
+        let Scenario { seed, objects, characters, joints, events, .. } = &self.scenario;
         let models = || self.models.all(&self.scenario);
-        self.hash.get_or_init(|| load::hash(&(seed, objects, characters, events, &self.sea, models()))).clone()
+        let hash = || {
+            let known = (seed, objects, characters, events, &self.sea, models());
+            // Without joints it stays what it was before there were any, for recordings and saves from then.
+            if joints.is_empty() { load::hash(&known) } else { load::hash(&(known, joints)) }
+        };
+        self.hash.get_or_init(hash).clone()
     }
 
     /// Turns the commands for this step into what people do.

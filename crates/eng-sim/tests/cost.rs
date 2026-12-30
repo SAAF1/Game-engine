@@ -90,8 +90,11 @@ fn fits() -> bool {
     let crate_ = Object { name: String::new(), push: None, float: None, ..sim.scenario().objects[1].clone() };
     for round in 0..300_i32 {
         let at = sim.time();
-        let come = (0..COME)
-            .map(|i| Event::Add { at, object: Object { name: format!("crate {round} {i}"), ..crate_.clone() }.into() });
+        let come = (0..COME).map(|i| Event::Add {
+            at,
+            object: Object { name: format!("crate {round} {i}"), ..crate_.clone() }.into(),
+            joints: vec![],
+        });
         let go =
             (0..COME).map(|i| Event::Vanish { at, object: format!("crate {} {i}", round - 1).into(), drop: false });
         let orders: Vec<_> = go.filter(|_| round > 0).chain(come).collect();
