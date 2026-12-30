@@ -2,6 +2,8 @@
 
 | Path | Contents | Rule |
 |---|---|---|
+| [`IDEAS.md`](./IDEAS.md) | **Master index of all ideas** (built, planned, proposed, parked, rejected, reference) | Check before building anything; update whenever saving an idea anywhere in the repo |
+| [`LATER.md`](./LATER.md) | Wishes for later that today's work must keep possible | Checked by `cargo xtask check`; also indexed in [`IDEAS.md`](./IDEAS.md) |
 | [`MASTER_BLUEPRINT.md`](./MASTER_BLUEPRINT.md) | Architecture, crates, quality tiers, roadmap | Single source of truth for structure |
 | [`specs/`](./specs/README.md) | Milestone scope and pass/fail gates | Written before the code |
 | [`decisions/`](./decisions/README.md) | What we decided, why, and what we rejected | Once accepted, supersede instead of rewriting |

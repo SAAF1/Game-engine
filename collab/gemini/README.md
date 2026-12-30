@@ -13,6 +13,8 @@
 
 **The picture branch is `claude/relaxed-mccarthy-flg182`. It never merges into `main`**, because every game that uses this engine downloads the history of `main`, and the pictures would double it.
 
+**Ideas index:** Whenever a round, brainstorm or review saves a new idea or rejects one, add or update its row in [`docs/IDEAS.md`](../../docs/IDEAS.md). Check it before proposing ideas that may already exist.
+
 ## Pictures: steps for Gemini
 1. On your branch `gemini/photos`, run `git fetch origin` and merge `origin/claude/relaxed-mccarthy-flg182`. New requests, inputs and answers are there. Merge it again after every request.
 2. Take the open requests in the order of the table in `REQUESTS.md`. Skip anything that waits for inputs. When nothing is left, say so on the board and stop.

@@ -1,6 +1,6 @@
 # Milestone specs
 
-One short spec per milestone, written before its code: scope, gates and open questions. The roadmap is in [`../MASTER_BLUEPRINT.md`](../MASTER_BLUEPRINT.md#roadmap).
+One short spec per milestone, written before its code: scope, gates and open questions. The roadmap is in [`../MASTER_BLUEPRINT.md`](../MASTER_BLUEPRINT.md#roadmap). Before writing a spec, check [`../IDEAS.md`](../IDEAS.md); when you add or change an idea or plan, update its row there.
 
 | Spec | Status |
 |---|---|

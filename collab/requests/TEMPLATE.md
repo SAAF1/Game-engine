@@ -14,6 +14,7 @@ The smallest scenario file, seed and command that shows it, without game code. A
 ## Done when
 - [ ] The reproduction is an automated test and passes
 - [ ] Before/after images, if visual
+- [ ] Updated [`docs/IDEAS.md`](../../docs/IDEAS.md) if this request adds or resolves an idea
 
 ## Result
 PR link, and the engine revision the game should move to.

@@ -23,3 +23,5 @@ The exact choice we are locking in.
 
 ## When to Revisit
 Specific, measurable triggers that would justify changing this decision later.
+
+<!-- Update the matching row in docs/IDEAS.md when adding, accepting, or superseding this ADR. -->

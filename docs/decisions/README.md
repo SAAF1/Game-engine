@@ -19,3 +19,4 @@
 1. Copy [`TEMPLATE.md`](./TEMPLATE.md), use the next number, keep it to about a page.
 2. Only `@saaf1` moves an ADR from Proposed to Accepted.
 3. A Proposed ADR can be edited. An Accepted one is superseded by a new ADR, never silently changed.
+4. When proposing, accepting or superseding a decision that adds, changes or rejects an idea, update its row in [`../IDEAS.md`](../IDEAS.md).
