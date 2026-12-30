@@ -108,24 +108,24 @@ fn many_joints_stay_cheap() {
             world.add_joint(&desc).unwrap();
         }
     };
-    // Sleeping things cost a little by themselves.
-    let [bare, sleeping] = [None, Some(DOOR)].map(|kind| {
+    // The whole step. What sleeps costs nothing, joined or not.
+    for (count, kind, what) in [(1000, Some(DOOR), "1,000 sleeping joints"), (5000, None, "10,000 sleeping crates")] {
         let mut world = World::new();
         let ground = body(BodyKind::Static, Layer::World, cuboid(400.0, 0.5, 400.0), at(0.0, -0.5, 0.0), 0.0);
         world.add_body(&ground).unwrap();
-        pairs(&mut world, 1000, 0.4, kind);
+        pairs(&mut world, count, 0.4, kind);
         run(&mut world, 200);
         assert!(bodies(&world).iter().skip(1).all(|id| asleep(&world, *id)));
-        best(100, f64::MAX, || millis(|| world.step().unwrap()))
-    });
-    costs.push(("what 1,000 sleeping joints add to a step".into(), sleeping - bare, 0.2));
+        let step = best(20, 0.2, || millis(|| world.step().unwrap()));
+        costs.push((format!("a step with {what}"), step, 0.2));
+    }
     let turns = JointKind::Hinge { limits: None, grip: 1.0, drive: Drive::Speed(2.0), effort: 50.0 };
     let mut world = World::new();
     pairs(&mut world, 100, 1000.0, Some(turns));
     let working = best(50, 2.0, || millis(|| world.step().unwrap()));
     costs.push(("a step with 100 working joints".into(), working, 2.0));
 
-    costs.iter().for_each(|(what, took, most)| println!("{what}: {took:.2} ms of {most}"));
+    costs.iter().for_each(|(what, took, most)| println!("{what}: {took:.4} ms of {most}"));
     for (what, took, most) in costs {
         assert!(took < most, "{what}: {took:.2} ms, {most} allowed");
     }
