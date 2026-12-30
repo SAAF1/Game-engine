@@ -12,7 +12,7 @@ Two builders side by side. When one is stuck, that builder takes the next approv
 | | First builder: things that break | Second builder: what the first one needs next |
 |---|---|---|
 | 1 | [Joints](./JOINTS.md), five parts. *Approved* | [Models made of pieces](./MODELS.md), steps 1 and 2: a wall, fastenings, checks. *Waits for a yes* |
-| 2 | [Breaking](./BREAKING.md) a to c: one plank, pieces, the torn cut. *Approved* | Faster big battles. *Being written* |
+| 2 | [Breaking](./BREAKING.md) a to c: one plank, pieces, the torn cut. *Approved* | [Faster big battles](./BATTLE-SPEED.md), steps 1 to 5. *Waits for a yes* |
 | 3 | Breaking d and e: a wall on land, then its weight. *Approved* | Models, steps 3 to 5: the picture, a cart and a gate, a shed |
 | 4 | Breaking f: a mast. *Approved.* After the battle is faster | Models, steps 6 and 7: the mast, an open boat |
 | 5 | Breaking g and h: holes, and the sea comes in. *Approved* | [Wind](./WIND-AND-CLOTH.md), part A only, A1 to A5. *Waits for a yes* |

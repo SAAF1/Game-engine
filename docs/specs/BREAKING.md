@@ -118,7 +118,7 @@ Each is its own pull request with a clip and its numbers. Old scenes may not get
 
 **d** leaves cracked stones (rule 4) for last, and they may wait: most hits only knock stones loose.
 
-**Before f:** the battle of four ships already spends too long on its simulation, about 31 ms a picture. One round to make it lighter, two tries at most.
+**Before f:** [the battle's simulation gets lighter](./BATTLE-SPEED.md). It takes about 17 ms a picture on the Mac, on a thread of its own. A mast that falls wakes people, and with everyone awake a step takes three times as long. So the check before f is the battle with everyone awake.
 
 ## When to stop
 - **If falls still look too clean on film,** the exact way can take the place of the sweep: same question, same answer, nothing else changes. It costs more building than it seems: it runs over many steps, has to be saved half-way, and close calls hang on small settings.
