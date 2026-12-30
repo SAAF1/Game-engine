@@ -33,11 +33,13 @@ impl Pose {
     pub const IDENTITY: Self = Self { position: DVec3::ZERO, rotation: DQuat::IDENTITY };
 
     /// Moves a point from this pose's own space into world space.
+    #[inline]
     pub fn point_to_world(&self, local: DVec3) -> DVec3 {
         self.position + self.rotation * local
     }
 
     /// Moves a world-space point into this pose's own space.
+    #[inline]
     pub fn point_to_local(&self, world: DVec3) -> DVec3 {
         self.rotation.inverse() * (world - self.position)
     }
@@ -51,6 +53,7 @@ impl Default for Pose {
 
 impl Motion {
     /// Velocity of the point at `world`, for a body whose centre of mass is at `center`.
+    #[inline]
     pub fn at(&self, world: DVec3, center: DVec3) -> DVec3 {
         self.linear + self.angular.cross(world - center)
     }
