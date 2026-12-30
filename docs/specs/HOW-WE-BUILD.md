@@ -39,7 +39,7 @@ Three builders, each a thread with its own machine and its own files, and one le
 7. If `main` turns red, that comes before everything else.
 
 ## Checks
-- **Everything still runs on every pull request.** The drawing tests are spread over more machines, so that all of it takes about 30 minutes.
+- **What a change can affect decides what runs before merging,** and everything runs on `main` afterwards ([approved](../research/ci-time/README.md), being built). Until then everything runs on every pull request, about 30 minutes.
 - **GitHub runs about 20 of our jobs at once,** and one round is 12. With four rounds open on 2026-12-30, jobs already stood in line. So small parts that stand on each other share one pull request, and the lead lets the round run first that others wait for.
 - **Same scenes, same ends:** `cargo xtask same` for every change of the simulation, 30 seconds a scene on GitHub, the whole length once before the last part of a plan.
 - **No new test tools** unless a plan names one. A test that takes over a minute needs a reason.

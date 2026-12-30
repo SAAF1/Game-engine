@@ -3,6 +3,7 @@
 - **Status:** Scope settled with `@saaf1` on 2026-12-30: we build the few things a game breaks, simplify the rest, and don't try to make everything.
 - **A way of working** for an agent, on top of [Models made of pieces](./MODELS.md) and [From a finished model](./FROM-A-MODEL.md). What needs code has its own plan, such as [Coats](./COATS.md).
 - **Reviewed by Gemini** on 2026-12-30 ([its review](https://github.com/SAAF1/Game-engine/tree/docs/making-things-review/docs/research/making-things/review)). What we took over is worked in here.
+- **Not a job on the build list.** `@saaf1`, 2026-12-30: no filling of a shelf with assets for games to reuse. What the engine needs are test pieces: quick, plain, there to prove something. Everything below, the shelf and [filling a place](#9-filling-a-place) included, is for the day a game asks for things, in that game's own repo.
 - **We don't promise to make anything one can name.** We make what a game needs, one thing at a time, and keep what comes out of it.
 
 ## 1. Screen it first
@@ -38,7 +39,7 @@ One thing may mix all three. Image-to-3D gives an outside only: no insides, no h
 **Cover ugly seams as carpenters do:** a ridge cap, a corner board, a rail. That is cheaper than cutting a perfect joint, and looks more real.
 
 ## 3. Example: block and tackle
-- **Worth:** high. Ships, cranes, barns, castle gates, drawbridges. **Shape:** easy: a wooden shell, a wheel, a pin, a hook. **Working:** needs one new thing, a line that is wound in ([Machines](./MACHINES.md) M2 and M3, not approved yet).
+- **Worth:** high. Ships, cranes, barns, castle gates, drawbridges. **Shape:** easy: a wooden shell, a wheel, a pin, a hook. **Working:** needs one new thing, a line that is wound in ([Machines](./MACHINES.md) M2 and M3, approved, last on the list).
 - **Simple version:** two blocks, a hook, a drawn rope that goes to and fro. The rope doesn't rub over the wheels: with four lengths it lifts four times as much, four times as slowly. The wheels turn along for the eye.
 - **Knobs:** size, number of wheels, wood or iron, rope thickness, strength.
 - **Left out:** men who haul hand over hand, rope that jumps off its wheel, a net that sags round the load.

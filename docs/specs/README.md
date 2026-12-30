@@ -24,9 +24,9 @@ One short spec per milestone, written before its code: scope, gates and open que
 | [`BATTLE-SPEED.md`](./BATTLE-SPEED.md): where the time goes in a battle of four ships, and how it gets less | Steps 1 to 4 approved |
 | [`PEOPLE.md`](./PEOPLE.md): people who stumble, fall, get up, hold, carry and swim | Part A approved |
 | [`FIRE.md`](./FIRE.md): things catch fire, it spreads, and what has burnt through falls | Proposed |
-| [`MACHINES.md`](./MACHINES.md): winches, cranes, gears, lifts and carts with springs, all from text | Proposed |
+| [`MACHINES.md`](./MACHINES.md): a rope that winds in and out, and later gears, engines and springs | Approved: the rope (M2, M3). The rest is proposed |
 | [`EXPLOSIONS.md`](./EXPLOSIONS.md): a blast pushes, breaks, is shielded by walls and sets off others | Proposed |
-| [`MAKING-THINGS.md`](./MAKING-THINGS.md): from a wish to a finished thing, with blueprints that can be used again | Scope settled |
+| [`MAKING-THINGS.md`](./MAKING-THINGS.md): from a wish to a finished thing, for the day a game asks. No stock of assets here | Scope settled |
 | [`COATS.md`](./COATS.md): paint, plaster, moss, ice and rust as one kind of layer, and why no two stones look alike | Approved, steps 1 to 3 |
 | [`GAME-RULES.md`](./GAME-RULES.md): a place where a game says what things mean, saved with the world | Approved, review passed |
 | [`SOUND-AND-CONTROLS.md`](./SOUND-AND-CONTROLS.md): walk through a scenario, and hear it | Approved, review passed |

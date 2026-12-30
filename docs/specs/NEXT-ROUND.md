@@ -19,9 +19,11 @@ Three builders side by side: [how we build](./HOW-WE-BUILD.md). When one is stuc
 | 6 | Wind A7 and A8: sails are cut, torn and burnt, the rig comes down | Coats step 3: thick coats | Rules step 4, then controls and sound in the window |
 | 7 | Reading only: may people walk on several cores (battle speed, step 5)? | Spare time: the mould's step D, then the big test, our ship. If the mould fails twice on her, park it: no laying her by hand | People A3, A6, A4, A7: limp, carrying, getting up, water |
 
+**After row 7:** a rope that winds in and out with limited strength, [machines](./MACHINES.md) M2 and M3 only. Builder 1, or whoever is free and has the pen.
+
 **Spare time, last of all:** battle speed step 4. Drawing holds the picture rate down today, not the simulation, so more cores for one ship's water can wait for the Mac.
 
-All of it is *approved*, except the spare plans. Written and waiting for a yes from `@saaf1`: [machines](./MACHINES.md) (needs only joints 1 to 3), [explosions](./EXPLOSIONS.md), [fire](./FIRE.md). [A place for a game's rules](./GAME-RULES.md) and [sound and controls](./SOUND-AND-CONTROLS.md) passed their hard review and are approved.
+All of it is *approved*, except the spare plans. Written and waiting for a yes from `@saaf1`: the rest of [machines](./MACHINES.md), [explosions](./EXPLOSIONS.md), [fire](./FIRE.md). [A place for a game's rules](./GAME-RULES.md) and [sound and controls](./SOUND-AND-CONTROLS.md) passed their hard review and are approved.
 
 **Why this order** (reviewed twice by Gemini, [first](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/1-problems.md) and [again](https://github.com/SAAF1/Game-engine/blob/docs/build-plan-review/docs/research/build-plan-review/README.md), checked against the plans):
 - **Nothing waits for something in its own row.** Rows 6 and 7 did until the second review.
@@ -34,6 +36,7 @@ All of it is *approved*, except the spare plans. Written and waiting for a yes f
 **Not in it:** chips and marks, battle speed step 5 beyond reading, fire, how cloth looks, how natural people look, more work on water or smoke, minds, large worlds.
 
 ## Rules for a round alone
+0. **Things we make are test pieces** (`@saaf1`, 2026-12-30). A wall, a cart, a shed or a boat is made only if it is quick and proves that the engine works. It stays plain, lives with the tests or in `scenarios/`, and is never dressed up or stocked for games to use. If making the piece takes longer than the part it tests, take a simpler piece.
 1. **Write down first what must come out:** a number, a list, or what must be true in the picture. Somebody other than the builder writes it, and the builder may not change it. A question of taste, such as "looks like a boat?", is first turned into things one can count or answer with yes or no.
 2. **An agent that didn't build it judges,** also against real photos where something is seen.
 3. **Two honest tries, then park it** with a clip and what went wrong. No third try, no polishing, nothing built on top of it.

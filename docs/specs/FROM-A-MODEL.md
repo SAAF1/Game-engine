@@ -97,6 +97,7 @@ Limits are first guesses from the trial.
 **By an agent:** same thing beside the original? Planks run sweetly? Any piece no builder would make?
 
 ## Order
+All of these are **test pieces**, plain and quick. D and E prove that the same code does another thing and many pieces. If either needs handwork, leave it out: a boat with larger numbers tests size just as well.
 
 | Step | When | Done when |
 |---|---|---|

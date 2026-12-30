@@ -11,7 +11,7 @@ AI agents do nearly all the work here. `@saaf1` gives feedback in chat, usually 
 ## Rules
 1. **Bevy is pinned to exactly 0.20.1.** Bevy changes often, so read the pinned source, not your memory.
 2. **Simulation crates never depend on Bevy.** Only `eng-bevy`, sandboxes and dev tools may.
-3. **No game-specific code in `crates/`.** It belongs in the game repo or in `sandboxes/`. Build so that other things can hook in later: take plain inputs (place, amount, speed, time) rather than one named cause. Don't build the later uses early.
+3. **No game-specific code in `crates/`.** It belongs in the game repo or in `sandboxes/`. Build so that other things can hook in later: take plain inputs (place, amount, speed, time) rather than one named cause. Don't build the later uses early. **No stock of assets:** objects made here are plain test pieces, built only if quick and if they prove something (`@saaf1`, 2026-12-30).
 4. **All state is text.** Scenes, materials, tuning and scenarios are validated text files.
 5. **Show evidence.** Visual changes need before/after images from `cargo xtask compare`. Never claim a check passed without running it.
 6. **Never weaken a check to pass it.** Loosening a gate, CI check or budget is its own PR, approved by `@saaf1`. Golden images follow [ADR-006](./docs/decisions/ADR-006-agent-native-design.md).
