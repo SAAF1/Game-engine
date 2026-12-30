@@ -142,3 +142,11 @@ One **`8x6x4 m` room** in `sandboxes/land` (no ship, no water): a **2 cm thin wa
 
 ### The ONE thing in `LIGHT-PLAN.md` to change first
 **Stop planning around stock Bevy `0.20.1` `IrradianceVolume`.** Its shader fails on tilted normals, leaks across thin walls, kills sky outside bounds, ignores reflections, and caps at `8` volumes. Write our own probe-lookup shader (and move auto-exposure into Step 1) *before* writing a single probe ray tracer.
+
+---
+
+### Addendum: Compact `1 MB` 3D World-Space Radiance Hash (hit-point cache option)
+If storing per-voxel RGB albedo + direct shading in a dense 3D wall map grows awkward for complex meshes or large caves, a **fixed-size 3D spatial-hash radiance cache** (same family as [idTech 8 pp. 18–20](https://advances.realtimerendering.com/s2025/content/SOUSA_SIGGRAPH_2025_Final.pdf) `14 MB` cache `[source]`, shrunk to **`1.00 MB`** in [rayzero](https://github.com/jacksonjp0311-gif/rayzero), MIT `[source]`) is a strong alternative for shading probe ray hits:
+- **Layout:** `65,536` fixed-point atomic cells (`1,048,576 B` = `1.00 MB` `[worked out]`), keyed by `hash(floor(pos / cell_size), cube_face(normal))` (using object-local coordinates for moving/tilting bodies) with `0.80` temporal decay and `4x` rotating pixel subsampling to avoid L2 atomic contention `[source]`.
+- **How it helps our probe plan:** Instead of storing full albedo in every 20 cm wall voxel, the main raster pass (already shading visible surfaces with exact materials, shadows, and lamps!) deposits live outgoing radiance into the `1 MB` hash; probe rays keep a tiny binary/face-mask wall map for visibility and look up hit radiance straight from the hash (`O(1)` lookup, zero voxel-albedo sync). *Note:* `rayzero`'s own per-pixel 1-spp denoiser (`15.5 ms` at 1080p on Radeon 8060S `[source]`) is far too heavy for M1 Pro—only this `1 MB` world-space radiance hash pattern is relevant to us.
+
