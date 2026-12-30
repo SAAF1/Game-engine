@@ -72,7 +72,7 @@ What follows:
 **What it may cost,** checked by a test with 3,200 people and 1,000 things: 0.1 ms a step when nothing comes or goes, 0.5 ms for a step in which 100 come and 100 go, and nothing for things that are away or not listed.
 
 ## What others learned the hard way
-- **Unreal:** in its big worlds, things that were destroyed [come back when the land is loaded again](https://forums.unrealengine.com/t/world-partition-how-to-permanently-destroy-an-actor-at-runtime/2020977), and each game has to keep its own list of what is gone. Here: names that are made, and the record of changes.
+- **Unreal:** in its big worlds, things that were destroyed [come back when the land is loaded again](https://forums.unrealengine.com/t/world-partition-how-to-permanently-destroy-an-actor-at-runtime/2034370), and each game has to keep its own list of what is gone. Here: names that are made, and the record of changes.
 - **Skyrim and Fallout** keep [a range of numbers apart for what is born during play](https://en.uesp.net/wiki/Skyrim:Form_ID). Here: the two halves of a name.
 - **Unity** collects all adding and removing and does it [at one moment, in a sorted order](https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/systems-entity-command-buffer-playback.html), so that every run is the same. Here: the order in a step.
 - **Jolt** is exact only [when bodies come and go in the same order](https://github.com/jrouwe/JoltPhysics/blob/master/Docs/Architecture.md#deterministic-simulation), and asks for many to be added at once.
