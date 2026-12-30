@@ -1,2 +1,3 @@
-# Scenarios that end differently on purpose, for `cargo xtask same`. One line each: `scenarios/m1.scenario.ron: why`.
-# A line counts until it is on `main`. From then on it only tells what happened.
+# Scenarios that end differently on purpose, for `cargo xtask same`. One line each, with everything that differs, as it
+# names them: `scenarios/m1.scenario.ron [fingerprint, replay]: why`. A new scene that `main` can't play yet needs
+# `[not compared]`. A line counts until it is on `main`. From then on it only tells what happened.

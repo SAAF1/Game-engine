@@ -40,6 +40,7 @@ pub fn run(args: Args) -> Outcome {
         let output = Command::new("git").current_dir(&code).args(["show", &format!("{commit}:{file}")]).output();
         output.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
     };
+    let on_purpose = on_purpose(&show(CHANGED).unwrap_or_default(), &text(&root.join(CHANGED))?)?;
     // First of all, so that you see mistakes at once and can go on writing while it plays.
     let ours = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), |target| root.join(target));
     let newer = build(&root, &ours)?;
@@ -49,8 +50,12 @@ pub fn run(args: Args) -> Outcome {
     let play =
         |program: &Path, mode, folder: &Path, which: &[String]| play(program, mode, &root, folder, args.seconds, which);
     if !missing.is_empty() {
-        let older = build_older(&root, &work, &code, show(ENDS).is_some())?;
-        let texts = [play(&older, "play", &kept, &missing)?, play(&older, "again", &kept, &missing)?];
+        let texts = build_older(&root, &work, &code, show(ENDS).is_some())
+            .and_then(|older| Ok([play(&older, "play", &kept, &missing)?, play(&older, "again", &kept, &missing)?]));
+        // Only now, because it reads its gates while it plays. Clean, so nobody commits these files by accident.
+        start(Command::new("git").current_dir(&code).args(["checkout", "--quiet", "--", "."]))?;
+        start(Command::new("git").current_dir(&code).args(["clean", "--quiet", "--force", "-d", "xtask", GATES]))?;
+        let texts = texts?;
         for path in &missing {
             let own = |line: &&str| line.split('\t').next() == Some(path);
             let text: String = texts.iter().flat_map(|t| t.lines()).filter(own).map(|l| format!("{l}\n")).collect();
@@ -61,8 +66,7 @@ pub fn run(args: Args) -> Outcome {
     let after = [play(&newer, "play", &work.join("after"), &scenarios)?, play(&newer, "again", &kept, &scenarios)?];
     let before: Result<Vec<_>, _> = scenarios.iter().map(|path| text(&facts_file(&kept, path))).collect();
 
-    let (earlier, changed) = (show(CHANGED).unwrap_or_default(), text(&root.join(CHANGED))?);
-    let result = compare(&read(&before?), &read(&after), &on_purpose(&earlier, &changed));
+    let result = compare(&read(&before?), &read(&after), &on_purpose);
     result.notes.iter().for_each(|note| println!("{note}"));
     left_out.iter().for_each(|path| println!("LEFT OUT: {path}"));
     println!("{} of {} scenarios end the same", result.same, scenarios.len() + left_out.len());
@@ -173,11 +177,7 @@ fn build_older(root: &Path, work: &Path, code: &Path, own: bool) -> Result<PathB
         copy(root, code, "xtask/Cargo.toml")?;
     }
     copy(root, code, GATES)?;
-    let built = build(code, &work.join("target"));
-    // Leaves the copy clean, so nobody commits these files by accident.
-    start(Command::new("git").current_dir(code).args(["checkout", "--quiet", "--", "."]))?;
-    start(Command::new("git").current_dir(code).args(["clean", "--quiet", "--force", "-d", "xtask", GATES]))?;
-    built
+    build(code, &work.join("target"))
 }
 
 fn build(code: &Path, target: &Path) -> Result<PathBuf, String> {
@@ -221,10 +221,29 @@ fn read(texts: &[String]) -> Facts {
     facts
 }
 
-/// By scenario, why it may end differently: the lines that the older version didn't have.
-fn on_purpose(earlier: &str, now: &str) -> BTreeMap<String, String> {
+/// Stands in [`CHANGED`] for a scene that the older version can't play.
+const NOT_COMPARED: &str = "not compared";
+
+/// What may differ in a scenario, and why.
+struct Reason {
+    facts: Vec<String>,
+    why: String,
+}
+
+/// By scenario: the lines that the older version didn't have.
+fn on_purpose(earlier: &str, now: &str) -> Result<BTreeMap<String, Reason>, String> {
     let new = now.lines().filter(|line| !line.starts_with('#') && !earlier.lines().any(|old| old == *line));
-    new.filter_map(|line| line.split_once(": ")).map(|(path, why)| (path.to_owned(), why.to_owned())).collect()
+    let mut reasons = BTreeMap::new();
+    for line in new.filter(|line| !line.trim().is_empty()) {
+        let parts = line.split_once(" [").and_then(|(path, rest)| Some((path, rest.split_once("]: ")?)));
+        let (path, (facts, why)) =
+            parts.ok_or_else(|| format!("{CHANGED}: `{line}` should be `<scenario> [<what differs>]: <why>`"))?;
+        let facts = facts.split(',').map(|fact| fact.trim().to_owned()).collect();
+        if reasons.insert(path.to_owned(), Reason { facts, why: why.to_owned() }).is_some() {
+            return Err(format!("{CHANGED}: {path} has two new lines. Name everything that differs in one"));
+        }
+    }
+    Ok(reasons)
 }
 
 #[derive(Default)]
@@ -234,7 +253,7 @@ struct Compared {
     problems: Vec<String>,
 }
 
-fn compare(before: &Facts, after: &Facts, on_purpose: &BTreeMap<String, String>) -> Compared {
+fn compare(before: &Facts, after: &Facts, on_purpose: &BTreeMap<String, Reason>) -> Compared {
     let mut result = Compared::default();
     let nothing = BTreeMap::new();
     let names: std::collections::BTreeSet<_> = before.keys().chain(after.keys()).collect();
@@ -245,19 +264,27 @@ fn compare(before: &Facts, after: &Facts, on_purpose: &BTreeMap<String, String>)
             result.problems.push(format!("{scenario} {what}: {why}"));
             continue;
         }
-        if let Some(why) = old.get(FAILED) {
-            result.notes.push(format!("NOT COMPARED: the older version can't play {scenario}: {why}"));
+        let reason = on_purpose.get(scenario);
+        let excused = |what: &str| reason.is_some_and(|reason| reason.facts.iter().any(|fact| fact == what));
+        if let Some((what, why)) = old.iter().find(|(what, _)| what.starts_with(FAILED)) {
+            let line = format!("NOT COMPARED: the older version {what} with {scenario}: {why}");
+            if excused(NOT_COMPARED) {
+                result.notes.push(line)
+            } else {
+                result.problems.push(line)
+            }
             continue;
         }
         let other = |what: &&String| new.get(*what) != old.get(*what);
-        let other: Vec<_> =
-            old.keys().filter(|what| !what.starts_with(FAILED)).filter(other).map(String::as_str).collect();
-        if other.is_empty() && !old.is_empty() {
-            result.same += 1;
-        } else if let Some(why) = on_purpose.get(scenario) {
-            result.notes.push(format!("CHANGED ON PURPOSE: {scenario}: {why}"));
-        } else {
+        let (known, other): (Vec<_>, Vec<_>) =
+            old.keys().filter(other).map(String::as_str).partition(|what| excused(what));
+        if let Some(reason) = reason.filter(|_| !known.is_empty()) {
+            result.notes.push(format!("CHANGED ON PURPOSE: {scenario} ({}): {}", known.join(", "), reason.why));
+        }
+        if !other.is_empty() || old.is_empty() {
             result.problems.push(format!("{scenario} is different: {}", other.join(", ")));
+        } else if known.is_empty() {
+            result.same += 1;
         }
     }
     result
@@ -284,18 +311,38 @@ mod tests {
     }
 
     #[test]
-    fn a_scene_that_nobody_can_play_is_a_problem() {
-        let broken = facts(&["a failed no"]);
-        assert_eq!(compare(&broken, &broken, &BTreeMap::new()).problems.len(), 1);
-        let new = compare(&broken, &facts(&["a end 1"]), &BTreeMap::new());
+    fn a_scene_that_wasnt_compared_is_a_problem_unless_a_line_says_so() {
+        let reasons = on_purpose("", "a [not compared]: its orders are new").unwrap();
+        let (broken, plays) = (facts(&["a failed no"]), facts(&["a end 1"]));
+        assert_eq!(compare(&broken, &broken, &reasons).problems.len(), 1);
+        assert_eq!(compare(&broken, &plays, &BTreeMap::new()).problems.len(), 1);
+        let new = compare(&broken, &plays, &reasons);
         assert!(new.problems.is_empty() && new.same == 0 && new.notes.len() == 1);
+        // Nor does such a line excuse any other end.
+        assert_eq!(compare(&plays, &facts(&["a end 2"]), &reasons).problems.len(), 1);
     }
 
     #[test]
-    fn a_reason_counts_only_once() {
-        let line = "a: the wind is right now";
-        let (before, after) = (facts(&["a end 1", "b end 1"]), facts(&["a end 2", "b end 2"]));
-        assert_eq!(compare(&before, &after, &on_purpose("# x", &format!("# x\n{line}"))).problems.len(), 1);
-        assert_eq!(compare(&before, &after, &on_purpose(line, line)).problems.len(), 2);
+    fn a_reason_counts_only_once_and_only_for_what_it_names() {
+        let line = "a [end, replay]: the wind is right now";
+        let before = facts(&["a end 1", "a replay 1", "a save 1", "b end 1"]);
+        let after = facts(&["a end 2", "a replay 2", "a save 1", "b end 2"]);
+        let new = on_purpose("# x", &format!("# x\n{line}")).unwrap();
+        let result = compare(&before, &after, &new);
+        assert_eq!((result.problems.len(), result.notes.len(), result.same), (1, 1, 0));
+        assert_eq!(compare(&before, &after, &on_purpose(line, line).unwrap()).problems.len(), 2);
+
+        let more = compare(&before, &facts(&["a end 2", "a replay 2", "a save 2", "b end 1"]), &new);
+        assert_eq!(more.problems, ["a is different: save"]);
+        // An older recording may end differently then, but it still has to play.
+        let stops = compare(&before, &facts(&["a end 2", "a failed no", "b end 1"]), &new);
+        assert_eq!(stops.problems, ["a failed: no"]);
+    }
+
+    #[test]
+    fn a_line_has_to_say_what_differs() {
+        assert!(on_purpose("", "a: the wind is right now").is_err());
+        assert!(on_purpose("", "a [end]: one\na [save]: two").is_err());
+        assert!(on_purpose("a: from long ago", "a: from long ago\n\n").unwrap().is_empty());
     }
 }
