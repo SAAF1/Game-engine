@@ -2305,3 +2305,14 @@ But the main thread gets much freer: 18.70 ms with everything, 14.38 with far me
 The simulation's thread takes 15.7 to 17.5 ms and runs beside the rest already: "waiting for the simulation's thread" is 0.03.
 
 Take the numbers with care: the first round was slow (everything 43.2 ms, so 2.3 for standing still comes from there). Every 15 s I took a picture of the game's window to answer your question, 9 pictures at most in the whole job; each may have held up a picture or two.
+
+Job 108-once (Dec 29, 11:06 to 11:17 PM), notes from the Mac
+- The whole job ran ON BATTERY (43 % at the start, 32 % at the end, low power mode off). Job 106 ran on the charger. So the two jobs can't be compared strictly.
+- Part 1 (below deck, 5 minutes) measured nothing: "No picture ever reached the window", exit code 1 after 90 s. Cause not known. I started it again at 11:17 PM, but job 109 came 30 s later and that run was closed. No numbers for part 1.
+- Window: below deck 36.5 FPS (106: 38.2), beside 34.9 FPS (106: 37.1). Middle picture 26.9 and 28.4 ms (106: 26.0 and 26.6).
+- Deck at night, test: everything 27.46 ms of the frame (106: 26.40), graphics card 30.01 ms (106: 29.03). It got slower while it ran: graphics card 29.09 ms first, 32.56 ms last.
+- What each costs on the deck at night, graphics card, 106 -> 108: light for rooms 4.30 -> 4.31, sunbeams with lamp glow and dust 0.66 -> -0.09, fog 2.16 -> 2.10, lamps 3.99 -> 4.17 ms. Only sunbeams look cheaper, and that is a small difference.
+- Is the middle of the deck lit? At night yes: planks can be seen from the hatch to the mast, no black area with a jagged edge. No part of this job shows the deck in daylight, where job 106 was black, so that is NOT checked on the Mac.
+- Does the hold look clean? Yes in the two pictures I have from part 3 (still pictures, so flicker can't be judged). No blotches on the walls, no orange glow. The wet patches on the floor and the lower steps have hard, streaky edges.
+- The program "grep" (about 100 % of one core) ran during this job too.
+Picture: 108-once-window.jpg (hold, deck at night twice, beside; the upper right one was taken during a line that leaves something out, its tall water is probably that).
