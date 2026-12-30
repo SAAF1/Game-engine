@@ -95,8 +95,9 @@ jobs:
     name: Every scenario ends as on main
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    # The long battles took 67 minutes of four processors, both versions together.
-    timeout-minutes: 180
+    # Both versions took 9 minutes of four processors, once built. The whole length takes 67: run that by hand before a
+    # change of the simulation is merged.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
