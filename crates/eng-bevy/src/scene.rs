@@ -188,7 +188,7 @@ pub(crate) enum Thing {
     Character(String),
 }
 
-#[cfg(feature = "dev")]
+#[cfg(any(test, feature = "dev"))]
 impl Thing {
     pub(crate) fn name(&self) -> &str {
         let (Thing::Object(name) | Thing::Character(name)) = self;
