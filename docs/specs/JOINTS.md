@@ -125,7 +125,7 @@ A wheel sits inside its cart, a gate's edge inside its post. If the two push eac
 ### 6. Ropes
 **Physics knows only two places and a greatest distance.** 500 kg hang on it 0.000 mm too low.
 - **It gives a little,** 3% at its strength if the file says nothing else. A jerk then takes several steps instead of one, and pulls as a real rope would: 500 kg falling 1 m, 26,000 N instead of 137,000. With it, a rope of 4.6 m and 10,000 N hangs 67 mm lower at rest: 1.5%, not rubber. The spring is `pull / (gives × longest)`, its damping 0.02 s times that.
-- **Drawn only:** the curve it hangs in (M364). Straight when tight. With one place above the other it goes straight down and up again, since the formula would divide by zero. It passes through what is in its way. A broken rope is gone from the picture for now. Its loose ends come with [wind A4b](./WIND-AND-CLOTH.md#a4b-ropes-that-snap-and-lie-down-after-a4).
+- **Drawn only:** the curve it hangs in (M364). Straight when tight. With one place above the other it goes straight down and up again, since the formula would divide by zero. It passes through what is in its way. A broken rope is gone from the picture for now. Its loose ends come with [wind A4b](./WIND-AND-CLOTH.md#a4b-thin-things-that-hang-lie-and-whip-after-a4).
 - **A chain that must be stepped on or wrap round something** is a row of small things on balls. *Give it one rope from end to end as well.* 20 links of 0.5 kg with 500 kg on them hung 335 mm too low, with that rope 0.0 mm.
 - **Turned down:** many small bodies for every rope. It costs more and stretches.
 
@@ -285,7 +285,7 @@ Land first, then sea. Each is a pull request of its own.
 **Part 4:**
 - The curve is worked out for every rope whose ends moved as seen from each other by more than 0.1 mm. The others are only carried along.
 - All ropes are 3 cm thick and one colour. A scenario can't say otherwise yet.
-- A slack rope hangs through whatever is below it: it is only drawn, so it doesn't lie on a deck. That comes with [wind A4b](./WIND-AND-CLOTH.md#a4b-ropes-that-snap-and-lie-down-after-a4).
+- A slack rope hangs through whatever is below it: it is only drawn, so it doesn't lie on a deck. That comes with [wind A4b](./WIND-AND-CLOTH.md#a4b-thin-things-that-hang-lie-and-whip-after-a4).
 
 **Part 5:** one thing did need code after all.
 - A 40 kg lid told to open 100 degrees with `Place` stood at 72: Jolt's own spring only reckons with how a body turns about its middle. Now `eng-physics` works out the spring from both things as they hang on the hinge, stiff enough that their own weights pull it no more than 0.3 degrees aside. What lies on the lid as well pulls it further, in proportion.

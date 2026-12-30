@@ -19,7 +19,7 @@ Flag, tent, kite and sail differ only in their numbers.
 2. **Air pushes everything** by its size seen from the wind. What counts is the air **as the thing feels it**, its own motion included: a glider in still air gets lift, a parachute brakes. Wind alone never drives a thing it only pushes on faster than the wind. Resting things, sorted by the wind that could move them, cost one comparison a step.
 3. **A cloth's push** comes from a small table (wind angle in, force out) and reaches its carrier through the ties, once.
 4. **The net is coarse** (19 x 15 for a sail); the fine model rides on it. The important few are solved live, 8 rounds a step. The rest mix six stored shapes made by the same solver: hanging, half full, full, blown back, gathered, shaking.
-5. **A rope is a list entry:** two ends, thickness, strength. It is nearly free while both ends are on one body. If a break puts them on two bodies, it becomes a real joint. For the simulation a cut rope only stops pulling, and nothing else is written for it. What one sees of it is [A4b](#a4b-ropes-that-snap-and-lie-down-after-a4). What follows comes from physics and from [rule 5.3 of Breaking](./BREAKING.md#5-what-falls). The table is what one should see, not a list of kinds in the code:
+5. **A rope is a list entry:** two ends, thickness, strength. It is nearly free while both ends are on one body. If a break puts them on two bodies, it becomes a real joint. For the simulation a cut rope only stops pulling, and nothing else is written for it. What one sees of it is [A4b](#a4b-thin-things-that-hang-lie-and-whip-after-a4). What follows comes from physics and from [rule 5.3 of Breaking](./BREAKING.md#5-what-falls). The table is what one should see, not a list of kinds in the code:
 
 | Job | When cut |
 |---|---|
@@ -76,13 +76,10 @@ Picture, shadow and motion use the net, now and one picture ago. Off for ships u
 - **Done when:** a frozen net gives the same picture and shadow as an ordinary model of that shape; motion is right within half a dot; other pictures do not change.
 - **Clip:** net, model, difference.
 
-### A4b. Ropes that snap and lie down (after A4)
-`@saaf1`, 2026-12-30, on the first film of joints: "when the rope broke just vanished. There was no like recoil, there was no frayed rope [...] the rope kind of waves a little bit", and "the rope kind of sinks into the floor". No plan had this. It uses the same net, one point wide, and is picture only: old scenes end the same to the bit, and a save keeps just where a rope broke.
-- **A rope that breaks leaves two ends,** torn where the simulation says it broke, each still tied at its other end. They whip back, wave, and then hang or lie still. A few loose strands at the torn end. After loading they simply hang.
-- **A slack rope lies on what is below it,** a rocking deck too.
-- **Done when:** an end starts back at the speed of the book, pull ÷ √(weight per metre × stiffness), within 25%. It is still after 1 to 4 seconds. No point under a floor by more than its own thickness, and no stretch over 6%. Hanging still or lying, a rope costs nothing. 20 breaking at once cost under 0.5 ms (cloud).
-- **Clip:** the cannon with the weak rope again, beside the old film. A judge looks at real films of ropes that part.
-- **Not in it:** an end that hurts people or knocks things over. Knots and coils.
+### A4b. Thin things that hang, lie and whip (after A4)
+The same net, one point wide, for any rope, cable, chain, vine or torn strip. It draws the thin part of [rule 10 of Breaking](./BREAKING.md#10-when-something-lets-go) and has no rule of its own about breaking. Picture only: old scenes end the same to the bit.
+- **Slack, it lies on what is below it,** a rocking floor too. **Torn, it leaves both ends,** which whip, wave and come to rest.
+- **Done when:** hanging, it follows the book's curve within 3%. A freed end starts at the speed of rule 10 within 25%, and is still after some seconds. Nothing sinks in by more than its own thickness. At rest it costs nothing. A rope, a steel cable and a chain differ only in text.
 
 ### A5. Sails that drive a ship (after A1, A2)
 The stand-in rudder stays. Old scenes keep their fixed push.

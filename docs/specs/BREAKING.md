@@ -11,7 +11,7 @@ A thing is one solid body and a list of which piece holds which. A blow writes d
 
 ### 1. One blow, one answer for each material
 - A blow says which piece, where, which way, how much energy, how wide and how sharp. It never names a weapon.
-- A material is a text file of about eight numbers: weight, strength along and across the grain, toughness along and across, whether it splits, shatters, dents or tears, and what its inside looks like. Real values.
+- A material is a text file of about nine numbers: weight, stiffness, strength along and across the grain, toughness along and across, whether it splits, shatters, dents or tears, and what its inside looks like. Real values.
 - **The saved break says of which kind it is.** Only "snap" (rule 3) and "knocked loose" (rule 4) are built now. Glass, sheet metal and slabs get a kind of their own later, and old saves stay valid.
 - **Fast small things, such as a ball, don't fly in physics while something breakable is in their way.** At 400 m/s a ball goes 6.7 m in one step, through several planks, and physics would only see the old, whole wall. So `eng-sim` moves it for that step, piece by piece: it loses what each plank takes, and goes on slower, sticks or bounces. The ship gets the push that the ball lost.
 - **Slow heavy things, such as a falling mast,** strike through the contacts that physics reports. Those must first say which piece was hit. They come after physics has stopped the mast, so when something broke, both get back the speed they had, less what the breaking cost. Otherwise a mast would halt at every rail.
@@ -58,6 +58,38 @@ The simulation needs only the simple solid, which takes well under a thousandth 
 
 ### 9. Saving
 Saved: breaks, scars, lost fastenings, which stretches each loose body holds, and bodies that still wait for their new shape. Never the broken shape itself. Load cuts it again. Physics saves whole shapes today, so that has to change, or four ships fill the file.
+
+### 10. When something lets go
+*Proposed on 2026-12-30, after `@saaf1` saw the first film of joints, where a rope and a hinge simply let go: "It should just be generally when things break, like you should be holistically modeling that tension."*
+
+**Whatever holds a load is stretched or bent like a spring, and letting go sets that free.** One rule for everything that can break. No code asks what the thing is: a rope, a beam, a hinge, a pane or a sail tie differ only in their shape and the numbers of their material.
+
+| Moment | The general question | Answered by | Today |
+|---|---|---|---|
+| **Before** | How far does it give under its load? | Load, shape and one new number of the material: its stiffness | Nothing shows |
+| **Which goes** | Who takes over the load? | Physics, patience, rules 5.2 and 5.3 | Works for joints |
+| **The snap** | How much was stored, and where does it go? | The two sums below | Missing |
+| **The torn face** | What does its inside look like? | The kind in the material: splinters, strands, crumbs, shards. Also where a fastening pulled out | Planned for wood and stone |
+| **What is left** | Where do the remains go? | Every end stays, and hangs, lies or falls. Nothing vanishes unseen | What held is gone |
+
+- **One fact says it.** `Frame::broken` has the place, the direction and the load. It also gets the material and what was stored, and every kind of break writes it. Sound, dust, bits and motion only read it.
+- **How fast a freed end springs back:** stress / √(stiffness x density). **How much there is to spend:** stress² / (2 x stiffness) for each cubic metre, and a ninth of that for a bar bent in its middle.
+
+| At its breaking point | Springs back at | Stored in a cubic metre |
+|---|---|---|
+| Hemp rope | 65 m/s | 2,100 kJ |
+| Steel cable | 29 m/s | 3,300 kJ |
+| Oak | 21 m/s | 150 kJ |
+| Glass | 3 m/s | 11 kJ |
+| Old mortar | 0.06 m/s | 0.003 kJ |
+
+Worked out with round textbook numbers. So a rope whips, wood jumps and a wall just drops, without anybody writing that down for each.
+
+- **What stays tied somewhere only shows it.** Its bend and its whipping are drawn, from the fact and its seed. Physics already moves the solid things at both ends and must not do it twice. **What comes free as a body of its own** starts with that speed. Together, all that flies never has more energy than was stored plus what the blow brought.
+- **Thin things that hang or lie** (ropes, cables, chains, vines, a torn strip) move with the one [net of the cloth plan](./WIND-AND-CLOTH.md#a4b-thin-things-that-hang-lie-and-whip-after-a4), one point wide.
+- **Left out:** staying bent. Metal that dents or crumples needs a kind of its own in the material (rule 1). Also a whipping end that hurts or hits something.
+
+**Proof that it is general:** eight unlike things, chosen after the code is done by an agent that didn't write it. For example a cable, a beam on two posts, a pane, a chain, a hinge in wood, a stone lintel, a tent line, a branch. **Only text for each, no new code.** Speed and bend within 25% of the sum by hand, never more energy out than in, nothing vanishes. If more than two need code, stop and rethink the rule.
 
 ## What a model has to bring
 Breaking is only the plumbing. How such models are made is a plan of its own, written while this is built.
@@ -124,9 +156,10 @@ Each is its own pull request with a clip and its numbers. Old scenes may not get
 |---|---|
 | **a. Materials and blows** | First one plank alone, outside the engine: ball and axe give the depths in the first design. Then the same ball on oak, stone, steel and a sack gives four answers, and no code names any of them. A ball goes through a thin plank slower than it came, and sticks in a thick one |
 | **b. Pieces and what holds them** | A body of 20,000 pieces costs the same as before when untouched. A cut puts it together again in groups of 64 with the kept shapes of its pieces, in under 4 ms. The save grows with what broke, not with the size of the ship, also while a second body still waits for its new shape. **Needs first:** `eng-physics` keeps the shape of each part, and a contact says which part was hit and how fast. A stretch gets a number of its own beside the piece, not inside `Name` |
-| **c. Snapping and marks** | One plank, ten blows of an axe: it gets thinner, then snaps where it was struck. Saved after blow five, it ends the same. **A fastening doesn't let go clean:** too much weight on a shelf with two hinges tears one first, the shelf tips and hangs on the other, then that goes too. Each takes splinters along and leaves a torn spot in the wood (`@saaf1`, 2026-12-30: in the first film the shelf "just fell straight down. There was no tearing") |
+| **c. Snapping and marks** | One plank, ten blows of an axe: it gets thinner, then snaps where it was struck. Saved after blow five, it ends the same. |
+| **c2. Letting go,** rule 10: joints and sticks first, thin things once the net of the cloth plan is there | The eight unlike things of rule 10. Old scenes end the same where nothing breaks. Costs nothing while nothing changes, and under 0.5 ms (cloud) when 20 things let go at once |
 | **d. The wall on land** | A ball knocks out stones, and what hung on them falls. Nothing floats, and all lies still after 10 s. A plank flies off a rolling cart and the wheels stay on |
-| **e. Falling by weight**, filmed for `@saaf1` | The twenty cases and the beam that breaks in its middle, in the engine itself. The tower tips. A tower made of two bodies falls like one made of one. A beam loaded more and more snaps within 5% of the load worked out by hand. **It bends first,** as far as the book says within 20%: one number for each stick, drawn only. Under 1.5 ms a step |
+| **e. Falling by weight**, filmed for `@saaf1` | The twenty cases and the beam that breaks in its middle, in the engine itself. The tower tips. A tower made of two bodies falls like one made of one. A beam loaded more and more snaps within 5% of the load worked out by hand. Under 1.5 ms a step |
 | **f. The mast** | First on land, then on one ship. It snaps within 15 cm of the hit and goes over the side. No rope is dropped silently. It breaks what it lands on and doesn't halt at the first rail |
 | **g. Holes one can use** | First in the wall of the [shed](./MODELS.md#the-steps), then in the open boat, then in a ship, with the same code. A ragged hole, seen at 10, 80 and 300 m. Daylight falls in, and the same ship beside her stays dark inside: today all ships of a model share one hull there. Someone sent straight ahead walks through a hole that is big enough, and not through the wall beside it |
 | **h. The sea comes in** | On an open boat first. Water runs through the hole by height difference, within 30% of the textbook sum for a sharp-edged hole. She fills and leans, and with a tiny hole and a pump she doesn't. **Needs first:** a tank whose wall can open while water is in it; today walls are fixed at the start. No water is lost or made. Proven by replaying, as loose water [can't be saved yet](../LATER.md#saving-during-a-big-battle-and-with-water-aboard) |
