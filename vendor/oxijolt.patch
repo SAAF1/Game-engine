@@ -137,10 +137,10 @@ index 4de10f8..848c4b2 100644
      unsafe fn destroy(ptr: *mut Self) {
 diff --git b/src/constraint/held.rs b/src/constraint/held.rs
 new file mode 100644
-index 0000000..e42d2be
+index 00000000..a6a2b914
 --- /dev/null
 +++ b/src/constraint/held.rs
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,304 @@
 +//! What constraints held over a whole step: their impulses added up over its collision steps.
 +//!
 +//! Jolt keeps only those of the last collision step. So this lets joltc's step listener call back
@@ -182,7 +182,67 @@ index 0000000..e42d2be
 +    held: Option<HeldImpulse>,
 +}
 +
++/// All that are added up in one step.
++struct Watch {
++    list: Vec<Watched>,
++    /// Jolt's list of awake bodies when each was asked last whether Jolt solves it. While that
++    /// stays the same, so do the answers.
++    awake: Vec<JPH_BodyID>,
++}
++
++impl Watch {
++    /// # Safety
++    /// Only in a step listener of the world that the constraints belong to.
++    unsafe fn before_collision_step(&mut self, system: *mut JPH_PhysicsSystem, first: bool) {
++        // SAFETY: the world is borrowed mutably, so its constraints stay. Listeners run before Jolt
++        // looks for active constraints and after the collision step before is over. They may wake
++        // bodies, and all locks are held for them. Nobody else changes the list of awake bodies
++        // meanwhile, and it isn't kept.
++        unsafe {
++            if !first {
++                self.list.iter_mut().for_each(|one| one.add());
++            }
++            let bodies = JPH_PhysicsSystem_GetBodyInterfaceNoLock(system);
++            loop {
++                let count = JPH_PhysicsSystem_GetNumActiveBodies(system, JPH_BodyType_Rigid);
++                let awake = JPH_PhysicsSystem_GetActiveBodiesUnsafe(system, JPH_BodyType_Rigid);
++                let awake = match count {
++                    0 => &[],
++                    _ => std::slice::from_raw_parts(awake, count as usize),
++                };
++                if self.awake == awake {
++                    break;
++                }
++                self.awake = awake.to_vec();
++                self.list.iter_mut().for_each(|one| one.begin());
++                self.list.iter().for_each(|one| one.wake(bodies));
++            }
++        }
++    }
++}
++
 +impl Watched {
++    /// Wakes the one body if the other is awake. Call it after `begin`.
++    ///
++    /// # Safety
++    /// Only in a step listener of the world that both the constraint and `bodies` belong to.
++    unsafe fn wake(&self, bodies: *mut JPH_BodyInterface) {
++        // SAFETY: all kinds that are watched hold two bodies, which live as long as the constraint.
++        unsafe {
++            if !self.active {
++                return;
++            }
++            let both = [
++                JPH_TwoBodyConstraint_GetBody1(self.constraint.cast()),
++                JPH_TwoBodyConstraint_GetBody2(self.constraint.cast()),
++            ];
++            let asleep = |body: &*mut JPH_Body| JPH_Body_IsDynamic(*body) && !JPH_Body_IsActive(*body);
++            if let Some(body) = both.into_iter().find(asleep) {
++                JPH_BodyInterface_ActivateBody(bodies, JPH_Body_GetID(body));
++            }
++        }
++    }
++
 +    /// # Safety
 +    /// The constraint is live, and Jolt neither solves constraints nor changes bodies meanwhile.
 +    unsafe fn begin(&mut self) {
@@ -255,22 +315,11 @@ index 0000000..e42d2be
 +) {
 +    // joltc has just looked up the system for `context`.
 +    joltc_globals_have_room();
-+    // SAFETY: `step_adding_up` hands over its list and doesn't touch it until the update returned.
-+    let (watched, first) = unsafe {
-+        (
-+            &mut *watched.cast::<Vec<Watched>>(),
-+            (*context).isFirstStep != 0,
-+        )
-+    };
-+    for one in watched {
-+        // SAFETY: the world is borrowed mutably, so its constraints stay. Listeners run before
-+        // Jolt looks for active constraints and after the collision step before is over.
-+        unsafe {
-+            if !first {
-+                one.add();
-+            }
-+            one.begin();
-+        }
++    // SAFETY: `step_adding_up` hands over its watch and doesn't touch it until the update returned.
++    // This is the listener of its world.
++    unsafe {
++        let (system, first) = ((*context).physicsSystem, (*context).isFirstStep != 0);
++        (*watched.cast::<Watch>()).before_collision_step(system, first);
 +    }
 +}
 +
@@ -284,8 +333,8 @@ index 0000000..e42d2be
 +
 +impl Listening {
 +    /// # Safety
-+    /// The system must outlive this, and the list must stay where it is.
-+    unsafe fn new(system: *mut JPH_PhysicsSystem, watched: *mut Vec<Watched>) -> Option<Self> {
++    /// The system must outlive this, and the watch must stay where it is.
++    unsafe fn new(system: *mut JPH_PhysicsSystem, watched: *mut Watch) -> Option<Self> {
 +        static PROCS: JPH_PhysicsStepListener_Procs = JPH_PhysicsStepListener_Procs {
 +            OnStep: Some(before_collision_step),
 +        };
@@ -322,7 +371,10 @@ index 0000000..e42d2be
 +    /// fixed, point, hinge and distance constraints held, added up over all collision steps.
 +    /// `None` for one that Jolt didn't solve, because both its bodies slept or it is disabled.
 +    ///
-+    /// The bodies move exactly as without it. If there is nothing to add up, it is the same call.
++    /// The bodies move exactly as without it, but for one thing: whatever such constraints hold
++    /// together wakes together, before the next collision step. By itself Jolt wakes only one
++    /// constraint further in each, and the rest of a row hangs on nothing meanwhile. If there is
++    /// nothing to add up, it is the same call.
 +    ///
 +    /// Until it returns, no world can be made or dropped in any thread. Those that try wait. The
 +    /// first such step after a world was made also waits for all others like it, and they for it. So
@@ -340,10 +392,19 @@ index 0000000..e42d2be
 +        constraints: &[AnyConstraintId],
 +    ) -> Result<(StepReport, Vec<Option<HeldImpulse>>), StepError> {
 +        let mut watched = Vec::with_capacity(constraints.len());
++        // Mostly the ids come in the order in which the world keeps them. Then this walks along
++        // instead of searching for each.
++        let mut along = self.constraints.range(0..);
 +        for id in constraints {
-+            let entry = self.constraint_entry(*id).map_err(|_| {
-+                StepError::InvalidValue("a constraint to add up isn't in this world")
-+            })?;
++            let entry = match along.next() {
++                Some((raw, entry)) if *raw == id.raw && id.world == self.tag => entry,
++                _ => {
++                    along = self.constraints.range(id.raw.saturating_add(1)..);
++                    self.constraint_entry(*id).map_err(|_| {
++                        StepError::InvalidValue("a constraint to add up isn't in this world")
++                    })?
++                }
++            };
 +            if !matches!(
 +                entry.kind,
 +                ConstraintType::Fixed
@@ -367,18 +428,21 @@ index 0000000..e42d2be
 +            let report = self.step_with_collision_steps(delta_time, collision_steps)?;
 +            return Ok((report, vec![None; constraints.len()]));
 +        }
-+        let list: *mut Vec<Watched> = &mut watched;
-+        // SAFETY: the world outlives the step, and nobody else uses the list until it is over.
-+        let listening = unsafe { Listening::new(self.system.as_ptr(), list) }.ok_or(
++        let mut watch = Watch {
++            list: watched,
++            awake: Vec::new(),
++        };
++        // SAFETY: the world outlives the step, and nobody else uses the watch until it is over.
++        let listening = unsafe { Listening::new(self.system.as_ptr(), &raw mut watch) }.ok_or(
 +            StepError::InvalidValue("joltc has no memory for a step listener"),
 +        )?;
 +        let report = self.step_with_collision_steps(delta_time, collision_steps)?;
 +        drop(listening);
-+        for one in &mut watched {
++        for one in &mut watch.list {
 +            // SAFETY: the step is over and the world is still borrowed mutably.
 +            unsafe { one.add() };
 +        }
-+        Ok((report, watched.into_iter().map(|one| one.held).collect()))
++        Ok((report, watch.list.into_iter().map(|one| one.held).collect()))
 +    }
 +}
 diff --git a/src/constraint/world.rs b/src/constraint/world.rs

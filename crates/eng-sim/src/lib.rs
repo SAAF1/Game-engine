@@ -504,6 +504,15 @@ pub enum Whom {
     Named(Name),
 }
 
+impl std::fmt::Display for Whom {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Called(text) => write!(f, "`{text}`"),
+            Self::Named(name) => write!(f, "number {name}"),
+        }
+    }
+}
+
 impl From<&str> for Whom {
     fn from(text: &str) -> Self {
         Self::Called(text.into())

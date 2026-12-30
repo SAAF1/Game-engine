@@ -747,7 +747,7 @@ impl<P: PhysicsApi> Runner<P> {
         let body = with_model(object, model.map(|model| &**model)).map_err(SimError::Input)?.0;
         match moving(body, at) {
             Ok(body) => {
-                let within = self.passes_through(sequence);
+                let within = self.passes_through(sequence, body.pose)?;
                 self.enter(Entering { answer, sequence, ladders, within, new: None }, body);
             }
             Err(error) => return Ok(refusal(error)?),
@@ -1060,6 +1060,7 @@ fn standing(person: &Person) -> Pose {
 pub(super) fn refusal(error: PhysicsError) -> Result<Answer, PhysicsError> {
     match error {
         PhysicsError::NoRoom => Ok(Answer::Full),
+        PhysicsError::NotNow(why) => Ok(Answer::NotNow(why)),
         PhysicsError::Invalid(why) => Ok(Answer::Refused(why)),
         error => Err(error),
     }

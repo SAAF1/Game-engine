@@ -8,6 +8,7 @@ use crate::character::{Character, Footing};
 use crate::climbing::{Hold, Ladder};
 use crate::contacts::Pair;
 use crate::exact::{self, JoltState};
+use crate::joints::Settling;
 use crate::rest::Rest;
 use crate::units::*;
 use crate::world::{Body, World, merges};
@@ -53,6 +54,15 @@ struct Saved {
     /// How hard those with a strength held in the step before.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     held: BTreeMap<JointId, Held>,
+    /// For how many more steps they settle.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    settling: BTreeMap<JointId, u8>,
+    /// How many more steps they were over their strength than not.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    over: BTreeMap<JointId, u8>,
+    /// Those made since the last step.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    fresh: BTreeSet<JointId>,
     characters: Vec<SavedCharacter>,
     contacts: Vec<Contact>,
     touching: Vec<([Raw; 2], [u32; 2])>,
@@ -324,6 +334,7 @@ impl Saved {
         let solids = world.characters.values().map(|who| who.solid);
         let everybody: Vec<_> = world.bodies.values().map(|body| body.jolt).chain(solids).collect();
         let joints = world.joints_in_order()?;
+        let Settling { settling, over, fresh } = world.settling();
         Ok(Self {
             next_id: world.next,
             merge_contacts: world.merge_contacts,
@@ -337,6 +348,9 @@ impl Saved {
             jolt: exact::export(&world.jolt, &everybody, &kinds(&joints), &ids),
             joints,
             held: world.held(),
+            settling,
+            over,
+            fresh,
             characters: characters.collect::<Result<_, PhysicsError>>()?,
             contacts: world.contacts.list.clone(),
             touching: pairs(&mut world.contacts.touching.iter()),
@@ -391,12 +405,12 @@ impl Saved {
             [who.footing.as_ref().map(|f| f.body), who.hold.as_ref().map(|h| h.body)].into_iter().flatten()
         });
         let held: BTreeSet<Raw> = held.collect();
-        let mut centers = BTreeMap::new();
+        let mut built = BTreeMap::new();
         let (places, there, gone) = places.rebuild(&mut world.jolt, &held, |jolt, raw| {
             if let Some(body) = bodies.get(&raw) {
                 let usual = merges(&body.desc.shape, self.merge_contacts);
-                let (made, center) = World::create(jolt, body.id, &body.desc, body.merges.unwrap_or(usual))?;
-                centers.insert(raw, center);
+                let (made, shape) = World::create(jolt, body.id, &body.desc, body.merges.unwrap_or(usual))?;
+                built.insert(raw, shape);
                 return Ok(made);
             }
             let who = people.get(&raw).ok_or_else(|| bad("nothing is in a place that is taken"))?;
@@ -420,7 +434,7 @@ impl Saved {
         for SavedBody { id, raw, merges: odd, desc, .. } in &self.bodies {
             let jolt = find(*raw)?;
             let usual = merges(&desc.shape, self.merge_contacts);
-            let mut body = Body::new(jolt, desc, centers[raw], usual);
+            let mut body = Body::new(jolt, desc, &built[raw], usual);
             body.merges = odd.unwrap_or(usual);
             world.list(*id, body);
         }
@@ -431,7 +445,8 @@ impl Saved {
         if !self.held.iter().all(|(id, held)| strong.contains(id) && fits(held)) {
             return Err(bad("a joint held that couldn't"));
         }
-        world.load_joints(&self.joints, &self.held).map_err(bad)?;
+        let settling = Settling { settling: self.settling, over: self.over, fresh: self.fresh };
+        world.load_joints(&self.joints, &self.held, settling).map_err(bad)?;
         // Making a joint wakes both its bodies.
         for body in self.bodies.iter().filter(|body| body.asleep) {
             world.jolt.body_mut(find(body.raw)?).map_err(invalid)?.deactivate().map_err(invalid)?;

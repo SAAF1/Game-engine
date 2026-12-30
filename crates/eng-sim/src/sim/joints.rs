@@ -10,7 +10,9 @@ pub(super) struct Joints {
     list: BTreeMap<Name, Kept>,
     /// Those of each thing that has any.
     of: BTreeMap<Sequence, BTreeSet<Name>>,
-    /// Whether the frame's list has to be made anew.
+    /// Where each is in the frame's lists.
+    places: BTreeMap<JointId, usize>,
+    /// Whether those have to be made anew.
     changed: bool,
 }
 
@@ -57,7 +59,7 @@ impl Joints {
                 of.entry(end).or_default().insert(*name);
             }
         }
-        Self { list, of, changed: false }
+        Self { list, of, places: BTreeMap::new(), changed: true }
     }
 
     fn add(&mut self, name: Name, kept: Kept) {
@@ -202,13 +204,18 @@ impl<P: PhysicsApi> Runner<P> {
         };
         let Some(kept) = self.joints.list.get_mut(&name) else { return Ok(Answer::Gone) };
         let worked = match &mut kept.hold {
-            Hold::There(id) => self.physics.work_joint(*id, work),
+            Hold::There(id) => self.physics.work_joint(*id, work).and_then(|()| {
+                // The others in the list stay as they are.
+                if let Some(&place) = self.joints.places.get(id).filter(|_| !self.joints.changed) {
+                    Arc::make_mut(&mut self.frame.joints)[place].kind = self.physics.joint(*id)?.desc.kind;
+                }
+                Ok(())
+            }),
             Hold::Waiting(desc) => desc.kind.worked(work).map(|kind| desc.kind = kind),
         };
         if let Err(error) = worked {
             return Ok(refusal(error)?);
         }
-        self.joints.changed = true;
         Ok(Answer::Done)
     }
 
@@ -273,12 +280,23 @@ impl<P: PhysicsApi> Runner<P> {
             && self.joints.on(thing).iter().any(|name| coming.contains(&self.joints.list[name].other(thing)))
     }
 
-    /// What may be in the way when this comes back, because it is joined to it without touching.
-    pub(super) fn passes_through(&self, thing: Sequence) -> Vec<BodyId> {
-        let joints = self.joints.on(thing).into_iter().map(|name| &self.joints.list[&name]);
-        let apart = joints.filter(|kept| matches!(&kept.hold, Hold::Waiting(desc) if !desc.touch));
-        let solid = apart.map(|kept| kept.other(thing)).filter(|other| self.register.is_solid(*other));
-        solid.filter_map(|other| self.bodies.get(other).copied()).collect()
+    /// What may be in the way when this comes back to here, because it will be joined to it without touching. Whatever its
+    /// joint doesn't reach any more is as solid to it as all else.
+    pub(super) fn passes_through(&self, thing: Sequence, at: Pose) -> Result<Vec<BodyId>, SimError> {
+        let mut through = Vec::new();
+        for name in self.joints.on(thing) {
+            let kept = &self.joints.list[&name];
+            let Hold::Waiting(desc) = &kept.hold else { continue };
+            let other = kept.other(thing);
+            if desc.touch || !self.register.is_solid(other) {
+                continue;
+            }
+            let (body, there) = self.stand(self.body_of(other)?)?;
+            if fits(desc, kept.ends.map(|end| if end == thing { at } else { there })) {
+                through.push(body);
+            }
+        }
+        Ok(through)
     }
 
     /// Ties what has its body again to all that is there. What doesn't fit any more goes.
@@ -400,8 +418,8 @@ impl<P: PhysicsApi> Runner<P> {
         let mut look_up = |whom: &Whom| {
             let found = self.joint_called(whom).filter(|name| self.joints.list[name].ends.contains(&thing));
             // An earlier change may have taken it.
-            let name = found.ok_or_else(|| Answer::NotNow(format!("it has no joint {whom:?}")))?;
-            if taken.insert(name) { Ok(name) } else { Err(Answer::Refused(format!("joint {whom:?} is named twice"))) }
+            let name = found.ok_or_else(|| Answer::NotNow(format!("it has no joint {whom}")))?;
+            if taken.insert(name) { Ok(name) } else { Err(Answer::Refused(format!("joint {whom} is named twice"))) }
         };
         let lists = to.pieces.iter().map(|piece| &piece.joints).chain([&to.lost_joints]);
         lists.map(|list| list.iter().map(&mut look_up).collect()).collect()
@@ -479,21 +497,23 @@ impl<P: PhysicsApi> Runner<P> {
         Ok(())
     }
 
-    /// After a step: how far each is open and how hard it held. Those that were pulled or bent too hard are gone.
+    /// After a step: how far each is open and how hard it held. Those that were pulled or bent too hard are gone. Only those
+    /// that could move are looked at.
     pub(super) fn strain(&mut self) -> Result<(), SimError> {
-        self.frame.strained.clear();
+        if self.joints.changed {
+            self.list_joints()?;
+        }
         let mut torn = Vec::new();
-        for (name, kept) in &self.joints.list {
-            let Hold::There(id) = kept.hold else { continue };
-            let JointState { desc, open, held } = self.physics.joint(id)?;
-            let too_hard = |most: Strength| held.pull > most.pull || most.bend.is_some_and(|most| held.bend > most);
-            if desc.strength.is_some_and(too_hard) {
-                torn.push((*name, id, desc, held));
-            } else {
-                self.frame.strained.push(Strained { open, held });
+        for id in self.physics.joints_moved() {
+            let Some(&place) = self.joints.places.get(id) else { continue };
+            let state = self.physics.joint(*id)?;
+            self.frame.strained[place] = Strained { open: state.open, held: state.held };
+            if tears(&state) {
+                torn.push((self.frame.joints[place].name, *id, state));
             }
         }
-        for (name, id, desc, held) in torn {
+        torn.sort_unstable_by_key(|(name, ..)| *name);
+        for (name, id, JointState { desc, held, .. }) in torn {
             let mut ends = [DVec3::ZERO; 2];
             for (end, at) in ends.iter_mut().zip(desc.ends) {
                 *end = self.stand(at.body)?.1.point_to_world(at.place.position);
@@ -502,22 +522,28 @@ impl<P: PhysicsApi> Runner<P> {
             self.physics.remove_joint(id)?;
             self.report_break(name, ends[0], way.normalize_or_zero(), held, Why::TooHard);
         }
-        if std::mem::take(&mut self.joints.changed) {
-            self.frame.joints = Arc::new(self.tied()?);
+        if self.joints.changed {
+            self.list_joints()?;
         }
         Ok(())
     }
 
-    /// For the frame.
-    fn tied(&self) -> Result<Vec<Tied>, SimError> {
-        let mut all = Vec::new();
+    /// Makes the frame's two lists anew.
+    fn list_joints(&mut self) -> Result<(), SimError> {
+        let mut all = Vec::with_capacity(self.joints.list.len());
+        self.joints.places.clear();
+        self.frame.strained.clear();
         for (name, kept) in &self.joints.list {
             let Hold::There(id) = kept.hold else { continue };
-            let JointDesc { ends, kind, strength, .. } = self.physics.joint(id)?.desc;
+            let JointState { desc: JointDesc { ends, kind, strength, .. }, open, held, .. } = self.physics.joint(id)?;
             let ends = [0, 1].map(|end| (self.register.at(kept.ends[end]).name, ends[end].place));
+            self.joints.places.insert(id, all.len());
             all.push(Tied { name: *name, text: kept.text.clone(), ends, kind, strength });
+            self.frame.strained.push(Strained { open, held });
         }
-        Ok(all)
+        self.frame.joints = Arc::new(all);
+        self.joints.changed = false;
+        Ok(())
     }
 
     /// After loading a save, before physics is there: takes the joints in, if they fit with the rest.
@@ -551,10 +577,18 @@ impl<P: PhysicsApi> Runner<P> {
     }
 }
 
+/// While a joint settles, it holds so many times its strength. A real blow breaks it even then.
+const WHILE_IT_SETTLES: f64 = 2.5;
+
+fn tears(JointState { desc, held, settling, .. }: &JointState) -> bool {
+    let times = if *settling { WHILE_IT_SETTLES } else { 1.0 };
+    desc.strength.is_some_and(|most| !most.bears(held, times))
+}
+
 /// Why physics can't hold a joint, unless the fault is in here.
 fn cannot(error: PhysicsError) -> Result<Why, PhysicsError> {
     match error {
-        PhysicsError::Invalid(why) => Ok(Why::Refused(why)),
+        PhysicsError::Invalid(why) | PhysicsError::NotNow(why) => Ok(Why::Refused(why)),
         PhysicsError::NoRoom => Ok(Why::Refused("too many hang together".into())),
         error => Err(error),
     }

@@ -129,8 +129,11 @@ impl PhysicsApi for FakeWorld {
     fn joint(&self, id: JointId) -> Result<JointState, PhysicsError> {
         self.joints
             .get(&id)
-            .map(|desc| JointState { desc: *desc, open: 0.0, held: Held::default() })
+            .map(|desc| JointState { desc: *desc, open: 0.0, held: Held::default(), settling: false })
             .ok_or(PhysicsError::NotFound)
+    }
+    fn joints_moved(&self) -> &[JointId] {
+        &[]
     }
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
         let id = CharacterId(self.next());

@@ -15,7 +15,7 @@ The patch does three things:
   - `PhysicsWorld::constraint_ids_in_jolt_order`: Jolt's own list of joints, in which exact saves write them.
   - `BodyMut::set_collision_group_quietly`: says who passes through whom without waking everybody near.
   - `BodyMut::check_shape_without_constraints`: whether a body could take a new shape once its joints are off, asked before they are.
-  - `PhysicsWorld::step_adding_up`: a step that also says how hard joints held in all its rounds. Meanwhile no world can be made or dropped, see its comment.
+  - `PhysicsWorld::step_adding_up`: a step that also says how hard joints held in all its rounds, and in which all that they hold together wakes together. Meanwhile no world can be made or dropped, see its comment.
 
 `eng-physics` uses it by path, so games that take the engine through git get the patched one as well. `oxijolt-sys`, which holds Jolt itself, comes from crates.io as always.
 

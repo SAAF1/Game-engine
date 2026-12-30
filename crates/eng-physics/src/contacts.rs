@@ -431,3 +431,41 @@ fn contact(world: &PhysicsWorld, manifold: &ContactManifold, impulse: f64, start
     let (a, b, normal) = if a < b { (a, b, normal) } else { (b, a, -normal) };
     Some(Contact { a, b, point: middle(manifold), normal, depth: depth(manifold), impulse, started })
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::*;
+
+    /// Nothing else would tell: what is left behind only piles up.
+    #[test]
+    fn who_goes_or_wakes_is_no_longer_among_the_sleepers() {
+        let mut world = World::new();
+        let mut thing = |kind, layer, x, y, half: f32| {
+            let desc = BodyDesc {
+                kind,
+                layer,
+                shape: Shape::Box { half: Vec3::splat(half) },
+                pose: Pose { position: DVec3::new(x, y, 0.0), rotation: DQuat::IDENTITY },
+                motion: Motion::default(),
+                mass: 10.0,
+                center_of_mass: None,
+                friction: 0.5,
+                restitution: 0.0,
+                continuous: false,
+            };
+            world.add_body(&desc).unwrap()
+        };
+        thing(BodyKind::Static, Layer::World, 0.0, -20.0, 20.0);
+        let [goes, wakes] = [-2.0, 2.0].map(|x| thing(BodyKind::Dynamic, Layer::Prop, x, 0.3, 0.3));
+        for _ in 0..200 {
+            world.step().unwrap();
+        }
+        assert_eq!(world.contacts.sleeping.iter().count(), 2);
+        world.remove_body(goes).unwrap();
+        world.step().unwrap();
+        assert_eq!(world.contacts.sleeping.iter().count(), 1);
+        world.set_motion(wakes, Motion { linear: DVec3::X, ..Default::default() }).unwrap();
+        world.step().unwrap();
+        assert_eq!(world.contacts.sleeping.iter().count(), 0);
+    }
+}

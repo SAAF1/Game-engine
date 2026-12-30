@@ -148,6 +148,17 @@ fn adding_up_moves_nothing_and_worlds_come_and_go_beside_it() {
     assert!(made.load(Ordering::Relaxed) > 10);
 }
 
+/// Fails instead of going on for ever.
+fn step_until(world: &mut World, there: impl Fn(&World) -> bool) {
+    for _ in 0..1200 {
+        if there(world) {
+            return;
+        }
+        world.step().unwrap();
+    }
+    panic!("it didn't get there in 20 seconds");
+}
+
 fn momentum(world: &World, id: BodyId, mass: f64) -> DVec3 {
     world.body(id).unwrap().motion.linear * mass
 }
@@ -158,7 +169,9 @@ const WEIGHT: DVec3 = DVec3::new(0.0, -9.81, 0.0);
 #[test]
 fn what_a_joint_says_it_pushed_is_what_the_body_got() {
     let free = JointKind::Hinge { limits: None, grip: 0.0, drive: Drive::Off, effort: 0.0 };
-    for (kind, swapped) in [(JointKind::Ball, false), (JointKind::Ball, true), (free, false), (free, true)] {
+    let rope = JointKind::Rope { longest: 0.7, gives: 0.0 };
+    let kinds = [JointKind::Ball, free, JointKind::Fixed, rope];
+    for (kind, swapped) in kinds.into_iter().flat_map(|kind| [(kind, false), (kind, true)]) {
         let mut world = World::new();
         let wall = wall(&mut world);
         let mut desc = loose(cuboid(0.5, 0.1, 0.2), at(1.2, 0.0, 0.0), 40.0);
@@ -167,17 +180,33 @@ fn what_a_joint_says_it_pushed_is_what_the_body_got() {
         let pair = if swapped { [arm, wall] } else { [wall, arm] };
         let mut desc = joint_at(&world, pair, v(0.6, 0.0, 0.0), DVec3::Z, kind);
         desc.strength = STRONG;
+        if kind == rope {
+            // From the middle of the wall to the near end of the arm.
+            desc.ends[usize::from(swapped)].place.position = DVec3::ZERO;
+            desc.ends[usize::from(!swapped)].place.position = v(-0.5, 0.0, 0.0);
+            // Or it swings against the wall, which pushes too.
+            desc.touch = false;
+        }
         let id = world.add_joint(&desc).unwrap();
+        let near = |world: &World| world.body(arm).unwrap().pose.point_to_world(v(-0.5, 0.0, 0.0));
         let mut most = 0.0_f64;
         for _ in 0..120 {
-            let before = momentum(&world, arm, 40.0);
+            let (before, was) = (momentum(&world, arm, 40.0), near(&world));
             world.step().unwrap();
             let gained = (momentum(&world, arm, 40.0) - before) / DT;
-            let push = held(&world, id).on_second * if swapped { -1.0 } else { 1.0 };
+            let held = held(&world, id);
+            let (push, part) = if kind == rope {
+                // It only says how hard it pulls. In a step it turns a little, so this takes where it is halfway.
+                let near = was + near(&world);
+                assert_eq!(held.on_second, DVec3::ZERO);
+                (-near.normalize() * held.pull, 0.02)
+            } else {
+                (held.on_second * if swapped { -1.0 } else { 1.0 }, 1e-4)
+            };
             most = most.max(push.length());
             let off = (gained - push - WEIGHT * 40.0).length();
             assert!(
-                off < 1.0 + push.length() * 1e-4,
+                off < 1.0 + push.length() * part,
                 "{kind:?}, swapped {swapped}: {gained} N, but {push} N and gravity"
             );
         }
@@ -198,15 +227,11 @@ fn one_woken_in_the_middle_of_a_step_is_counted_from_there() {
         let mut desc = joint_at(&world, [block, load], v(0.65, 0.4, 0.0), DVec3::X, JointKind::Ball);
         desc.strength = STRONG;
         let id = world.add_joint(&desc).unwrap();
-        while !(asleep(&world, block) && asleep(&world, load)) {
-            world.step().unwrap();
-        }
+        step_until(&mut world, |world| asleep(world, block) && asleep(world, load));
         // Each flies a little shorter before it hits.
         let ball = ball(v(-3.0 + f64::from(i) * 0.1, 0.75, 0.0), v(48.0, 0.0, 0.0));
         world.add_body(&ball).unwrap();
-        while asleep(&world, load) {
-            world.step().unwrap();
-        }
+        step_until(&mut world, |world| !asleep(world, load));
         let gained = momentum(&world, load, 5.0) / DT;
         let push = held(&world, id).on_second;
         assert!(push.length() > 0.0);

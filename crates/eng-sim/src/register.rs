@@ -11,6 +11,12 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 #[serde(transparent)]
 pub struct Name(u64);
 
+impl std::fmt::Display for Name {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
 impl Name {
     /// Of something that a scenario calls `text`. It follows from the text alone (FNV-1a), so no file has to say it.
     pub fn made(text: &str) -> Self {
