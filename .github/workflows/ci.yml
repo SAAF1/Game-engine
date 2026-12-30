@@ -113,7 +113,7 @@ jobs:
           cp assets/cooked/public_man/public_man.{glb,model.ron} out/man/
       - run: git fetch --depth 1 origin main
       # `sea` names a model that moved away, so `main` can't play it either.
-      - run: cargo xtask same --before FETCH_HEAD --without scenarios/sea.scenario
+      - run: cargo xtask same --before FETCH_HEAD --seconds 30 --without scenarios/sea.scenario
 
   every-test:
     name: No test was left out
