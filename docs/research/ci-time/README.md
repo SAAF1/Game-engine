@@ -19,4 +19,4 @@ A pull request with only text gets the whole round as well.
 
 Built on `night/faster-ci`, in one pull request, together with two savings that skip nothing: no physics test twice on Linux, and the ship and shore models kept between rounds.
 
-**Windows stays on pull requests.** Moving it to `main` was proposed and has no yes.
+**Windows moves to `main` too** (`@saaf1`, 2026-12-30), except for changes to `vendor/`, the checks themselves or the toolchain.
