@@ -20,9 +20,9 @@ Three builders, each a thread with its own machine and its own files, and one le
 
 | | Works on | Owns | Asks before touching |
 |---|---|---|---|
-| **Builder 1** | Joints, Breaking, battle speed 2 to 4 | `eng-sim`, `eng-physics`, `vendor/oxijolt` | – |
-| **Builder 2** | Models, then From a finished model | `tools/cooker`, model files, the loader and picture of models | `eng-sim`, `eng-physics` |
-| **Builder 3** | Battle speed 1, Wind, People, then the approved spare plans | the new crate for cloth, `eng-env`, `crates/eng-bevy/src/character`, `xtask` for new commands | `eng-sim`, `eng-physics` |
+| **Builder 1** | Joints, Breaking, battle speed 2 and 3, wind A7 and A8, the winding rope | `eng-sim`, `eng-physics`, `vendor/oxijolt` | – |
+| **Builder 2** | Models, Coats, From a finished model | `tools/cooker`, model files, the loader and picture of models, `crates/eng-bevy/src/surface` | `eng-sim`, `eng-physics` |
+| **Builder 3** | Battle speed 1, Sound and controls, Rules, Wind A1 to A6, People | `eng-audio`, `eng-input`, the new crate for cloth, `eng-env`, `crates/eng-bevy/src/character`, `xtask` for new commands | `eng-sim`, `eng-physics` |
 | **Lead** | Reviews, merges, order, tables in the docs, the list for `@saaf1` | `docs/specs/README.md`, `NEXT-ROUND.md`, CI | – |
 
 - **One pen for the core.** Only one builder at a time may change `sim.rs`, `lib.rs` and `save.rs` in `eng-sim`. Builder 1 has the pen. Builder 3 builds in its own crate first. Then the lead passes the pen between two of builder 1's parts, for one small pull request that hooks the new thing up.
