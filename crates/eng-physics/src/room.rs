@@ -110,7 +110,7 @@ impl World {
         })
     }
 
-    pub(crate) fn add_free(&mut self, descs: &[BodyDesc]) -> Vec<Result<BodyId, PhysicsError>> {
+    pub(crate) fn add_free(&mut self, descs: &[BodyDesc], within: &[Vec<BodyId>]) -> Vec<Result<BodyId, PhysicsError>> {
         let mut pieces = Vec::new();
         descs.iter().for_each(|desc| each_piece(&desc.shape, desc.pose, &mut pieces));
         let least = pieces.iter().map(|(_, piece)| lenient(piece)).fold(LENIENT, f64::min);
@@ -153,7 +153,7 @@ impl World {
             if close[i] {
                 self.add_waiting(&mut waiting, &mut answers);
             }
-            if taken[i] || self.is_blocked(desc) {
+            if taken[i] || self.is_blocked(desc, within.get(i).map_or(&[], Vec::as_slice)) {
                 self.add_waiting(&mut waiting, &mut answers);
                 answers.push(Err(PhysicsError::NoRoom));
             } else {
@@ -172,20 +172,21 @@ impl World {
     }
 
     /// Whether a body would stick in another one. What makes no sense isn't blocked, so that adding it says why.
-    fn is_blocked(&self, desc: &BodyDesc) -> bool {
+    fn is_blocked(&self, desc: &BodyDesc, within: &[BodyId]) -> bool {
         // Sensors notice things, and are never in their way.
         let solid = |layer: &Layer| *layer != Layer::Sensor && layers::collide(desc.layer, *layer);
         let others: Vec<_> = layers::ALL.into_iter().filter(solid).map(layers::object_layer).collect();
         if desc.layer == Layer::Sensor {
             return false;
         }
+        let within: Vec<_> = within.iter().filter_map(|id| self.bodies.get(id)).map(|body| body.jolt).collect();
         let mut pieces = Vec::new();
         each_piece(&desc.shape, desc.pose, &mut pieces);
         pieces.into_iter().any(|(pose, piece)| {
             let (Ok(shape), Ok(rotation)) = (shape::convert(piece, desc.kind), rotation_in(pose.rotation)) else {
                 return false;
             };
-            self.is_in_something(&shape, pose.position, rotation, &others, lenient(piece))
+            self.is_in_something(&shape, pose.position, rotation, &others, &within, lenient(piece))
         })
     }
 
@@ -195,6 +196,7 @@ impl World {
         position: DVec3,
         rotation: oxijolt::Quat,
         layers: &[oxijolt::ObjectLayer],
+        but_for: &[oxijolt::BodyId],
         lenient: f64,
     ) -> bool {
         let query = CollideShape::new(shape, point_in(position), rotation);
@@ -203,7 +205,7 @@ impl World {
         let depth = |hit: &oxijolt::CollideShapeHit| {
             (point_out(hit.point_on_body) - point_out(hit.point_on_shape)).dot(vec_out(hit.normal))
         };
-        hits.is_ok_and(|hits| hits.iter().any(|hit| depth(hit) > lenient))
+        hits.is_ok_and(|hits| hits.iter().any(|hit| depth(hit) > lenient && !but_for.contains(&hit.body)))
     }
 
     pub(crate) fn is_free_for(&self, desc: &CharacterDesc) -> Result<bool, PhysicsError> {
@@ -211,7 +213,7 @@ impl World {
         let CharacterDesc { height, radius, position: feet, .. } = *desc;
         let shape = character::capsule(height, radius)?;
         let middle = feet + DVec3::Y * height / 2.0;
-        if self.is_in_something(&shape, middle, oxijolt::Quat::IDENTITY, &character::solid(), LENIENT) {
+        if self.is_in_something(&shape, middle, oxijolt::Quat::IDENTITY, &character::solid(), &[], LENIENT) {
             return Ok(false);
         }
         let blocks = |who: Someone| {

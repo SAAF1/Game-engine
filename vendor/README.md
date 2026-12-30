@@ -8,9 +8,13 @@
 | `oxijolt.patch` | All we changed |
 | `oxijolt.published` | Git's hash of every published file. `cargo xtask check` takes the patch off again and compares |
 
-The patch does two things:
+The patch does three things:
 - `PhysicsWorld::export_state` and `import_state`, and `CharacterState::from_bytes`: Jolt's state as bytes, for exact saves.
 - `BodySettings::manifold_reduction`: a switch for Jolt's merging of contacts, on as published. `eng-physics` turns it off for bodies made of parts, so crates no longer rock for ever where parts of a deck meet at an angle.
+- For [joints](../docs/specs/JOINTS.md):
+  - `PhysicsWorld::constraint_ids_in_jolt_order`: Jolt's own list of joints, in which exact saves write them.
+  - `BodyMut::set_collision_group_quietly`: says who passes through whom without waking everybody near.
+  - `BodyMut::check_shape_without_constraints`: whether a body could take a new shape once its joints are off, asked before they are.
 
 `eng-physics` uses it by path, so games that take the engine through git get the patched one as well. `oxijolt-sys`, which holds Jolt itself, comes from crates.io as always.
 

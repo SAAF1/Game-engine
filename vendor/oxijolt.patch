@@ -1,3 +1,74 @@
+diff --git a/src/body/properties.rs b/src/body/properties.rs
+index 84384e9..b1d3b46 100644
+--- a/src/body/properties.rs
++++ b/src/body/properties.rs
+@@ -365,6 +365,23 @@ impl BodyMut<'_> {
+         Ok(())
+     }
+ 
++    /// Not in the published crate: [`set_collision_group`](Self::set_collision_group) that wakes
++    /// nobody. Whoever calls it has to wake two bodies that collided and no longer do, or one of
++    /// them stays asleep in the air.
++    pub fn set_collision_group_quietly(
++        &mut self,
++        group: Option<&CollisionGroup>,
++    ) -> Result<(), BodyError> {
++        let id = self.inner.id;
++        if self.world.is_ragdoll_body(id) {
++            return Err(BodyError::OwnedByRagdoll(id));
++        }
++        let value = group.map_or(NO_COLLISION_GROUP, CollisionGroup::to_jph);
++        // SAFETY: as in `set_collision_group`.
++        unsafe { JPH_BodyInterface_SetCollisionGroup(self.interface(), id.raw, &value) };
++        Ok(())
++    }
++
+     /// Makes the body a sensor or a solid body again (Jolt `Body::SetIsSensor`). A sensor
+     /// detects other bodies without a collision response ([docs/events.md#sensors]).
+     ///
+diff --git a/src/body/structure.rs b/src/body/structure.rs
+index bf08278..5b4ea20 100644
+--- a/src/body/structure.rs
++++ b/src/body/structure.rs
+@@ -275,6 +275,21 @@ impl BodyMut<'_> {
+         self.check_shape_change(shape, mass).map(|_| ())
+     }
+ 
++    /// Not in the published crate: [`check_shape`](Self::check_shape) as it will answer once the
++    /// constraints of this body are gone, to decide before taking them off.
++    pub fn check_shape_without_constraints(
++        &self,
++        shape: &Shape,
++        mass: Option<f32>,
++    ) -> Result<(), BodyError> {
++        match self.world.check_not_owned(self.inner.id) {
++            // It is asked last, so no character, vehicle or ragdoll holds the body.
++            Ok(()) | Err(BodyError::UsedByConstraint(_)) => {}
++            Err(error) => return Err(error),
++        }
++        self.check_unowned_shape_change(shape, mass).map(|_| ())
++    }
++
+     /// Gives the body a new shape as [`set_shape`](Self::set_shape) does, but wakes only the
+     /// neighbours near `regions`, boxes `(min, max)` in world space (metres).
+     ///
+@@ -384,6 +399,16 @@ impl BodyMut<'_> {
+         mass: Option<f32>,
+     ) -> Result<(ShapeChange, Option<JPH_MassProperties>), BodyError> {
+         self.check_shape_owner()?;
++        self.check_unowned_shape_change(shape, mass)
++    }
++
++    /// Not in the published crate: the part of `check_shape_change` that doesn't ask who uses the
++    /// body.
++    fn check_unowned_shape_change(
++        &self,
++        shape: &Shape,
++        mass: Option<f32>,
++    ) -> Result<(ShapeChange, Option<JPH_MassProperties>), BodyError> {
+         self.reject_soft_body()?;
+         if let Some(mass) = mass {
+             require(is_mass(mass), MASS_RULE)?;
 diff --git a/src/body.rs b/src/body.rs
 index e149fca..f543106 100644
 --- a/src/body.rs
@@ -64,7 +135,56 @@ index 4de10f8..848c4b2 100644
  /// A Jolt state recorder (`StateRecorderImpl`), owned whole by its owner.
  impl JoltObject for JPH_StateRecorder {
      unsafe fn destroy(ptr: *mut Self) {
-diff --git a/src/state/portable.rs b/src/state/portable.rs
+diff --git a/src/constraint/world.rs b/src/constraint/world.rs
+index 1260c93..de51918 100644
+--- a/src/constraint/world.rs
++++ b/src/constraint/world.rs
+@@ -1,6 +1,6 @@
+ //! Constraints owned by a [`PhysicsWorld`]: the world's registry, and read and write views.
+ 
+-use std::collections::BTreeSet;
++use std::collections::{BTreeMap, BTreeSet};
+ use std::hash::Hash;
+ use std::ptr::NonNull;
+ 
+@@ -773,6 +773,36 @@ impl PhysicsWorld {
+             })
+     }
+ 
++    /// Not in the published crate: the ids of the world's constraints in the order of Jolt's own
++    /// list, which is the order it solves and saves them in. Removing one moves the last one to
++    /// its place, so this isn't the creation order. `None` if Jolt holds one that has no id here,
++    /// such as a ragdoll's.
++    pub fn constraint_ids_in_jolt_order(&self) -> Option<Vec<AnyConstraintId>> {
++        // SAFETY: the system belongs to this live world; the getter only reads.
++        let count = unsafe { JPH_PhysicsSystem_GetNumConstraints(self.system.as_ptr()) };
++        let mut list = vec![std::ptr::null(); count as usize];
++        // SAFETY: as above; `list` has room for `count` pointers, and nothing adds a constraint
++        // while the world is borrowed.
++        unsafe {
++            JPH_PhysicsSystem_GetConstraints(self.system.as_ptr(), list.as_mut_ptr(), count);
++        }
++        let known: BTreeMap<_, _> = self
++            .constraints
++            .iter()
++            .map(|(&raw, entry)| (entry.constraint.as_ptr().cast_const(), (raw, entry.kind)))
++            .collect();
++        list.iter()
++            .map(|constraint| {
++                let &(raw, kind) = known.get(constraint)?;
++                Some(AnyConstraintId {
++                    raw,
++                    world: self.tag,
++                    kind,
++                })
++            })
++            .collect()
++    }
++
+     /// The ids of the constraints that use `body`, in id order.
+     pub fn constraints_of_body(&self, body: BodyId) -> impl Iterator<Item = AnyConstraintId> + '_ {
+         let raws = if body.world == self.tag {
+diff --git b/src/state/portable.rs b/src/state/portable.rs
 new file mode 100644
 index 0000000..3176ae4
 --- /dev/null

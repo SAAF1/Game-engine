@@ -373,7 +373,7 @@ impl<P: PhysicsApi> Runner<P> {
         self.traffic.coming.clear();
         let entering = std::mem::take(&mut self.traffic.entering);
         let descs = std::mem::take(&mut self.traffic.bodies);
-        let bodies = self.physics.add_where_free(&descs);
+        let bodies = self.physics.add_where_free(&descs, &[]);
         let mut returned = Vec::new();
         for (Entering { answer, sequence, ladders, new }, (body, desc)) in
             entering.into_iter().zip(bodies.into_iter().zip(&descs))
@@ -831,7 +831,7 @@ impl<P: PhysicsApi> Runner<P> {
         if error.is_none() {
             let shape = NewShape { shape: new.shape.clone(), mass: new.mass, center_of_mass: new.center_of_mass };
             match self.physics.change_body(body, &shape, &bodies) {
-                Ok(center) if new.kind != BodyKind::Static => new.center_of_mass = Some(center),
+                Ok(changed) if new.kind != BodyKind::Static => new.center_of_mass = Some(changed.center_of_mass),
                 Ok(_) => {}
                 Err(why) => error = Some(why),
             }

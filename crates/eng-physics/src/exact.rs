@@ -46,19 +46,43 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
     pairs.map(|pair| Some(digit(pair[0])? << 4 | digit(*pair.get(1)?)?)).collect()
 }
 
-pub fn export(world: &PhysicsWorld, characters: &[oxijolt::CharacterId]) -> Option<JoltState> {
-    let characters = characters.iter().map(|id| Some(hex(&world.character(*id).ok()?.save_state().to_bytes())));
+/// `None` if [`import`] would refuse it, as when joints that contradict each other pull beyond all sense. Then the world
+/// can still be saved, only not exactly. `bodies` are all there are, `joints` are in the order of Jolt's own list.
+pub fn export(
+    world: &PhysicsWorld,
+    bodies: &[oxijolt::BodyId],
+    joints: &[JointKind],
+    characters: &[oxijolt::CharacterId],
+) -> Option<JoltState> {
+    let characters = characters.iter().map(|id| {
+        let who = world.character(*id).ok()?;
+        let bytes = who.save_state().to_bytes();
+        Reader(&bytes).character(point_out(who.position()))?;
+        Some(hex(&bytes))
+    });
     let characters = characters.collect::<Option<_>>()?;
     // SAFETY: this crate never makes a vehicle.
     let (bytes, renewed) = unsafe { world.export_state() };
+    Reader(&bytes).world(vec_out(world.gravity()), known(world, bodies).ok()?, joints)?;
     Some(JoltState { made_by: made_by(), world: hex(&bytes), renewed, characters })
 }
 
+/// Of all bodies: whether they can move, and where their centres are.
+fn known(world: &PhysicsWorld, ids: &[oxijolt::BodyId]) -> Result<BTreeMap<u32, (bool, DVec3)>, PhysicsError> {
+    let about = |id: &oxijolt::BodyId| {
+        let body = world.body(*id).map_err(invalid)?;
+        let center = point_out(body.center_of_mass_position());
+        Ok((id.to_raw(), (body.motion_type() != MotionType::Static, center)))
+    };
+    ids.iter().map(about).collect()
+}
+
 /// Whether the world took it. If not, nothing has changed. `sizes` tells about each body whether it is in one
-/// piece, and how far it reaches from its origin, metres.
+/// piece, and how far it reaches from its origin, metres. `joints` are in the order of Jolt's own list.
 pub fn import(
     world: &mut PhysicsWorld,
     sizes: &dyn Fn(oxijolt::BodyId) -> (bool, f64),
+    joints: &[JointKind],
     characters: &[oxijolt::CharacterId],
     state: &JoltState,
 ) -> Result<bool, PhysicsError> {
@@ -68,14 +92,7 @@ pub fn import(
     let bad = || invalid("can't load this save: what it kept of Jolt makes no sense");
     let bytes = unhex(&state.world).ok_or_else(bad)?;
     let ids: Vec<_> = world.body_ids().collect();
-    let mut known = BTreeMap::new();
-    for id in &ids {
-        let body = world.body(*id).map_err(invalid)?;
-        known
-            .insert(id.to_raw(), (body.motion_type() != MotionType::Static, point_out(body.center_of_mass_position())));
-    }
-    let gravity = vec_out(world.gravity());
-    let touches = Reader(&bytes).world(gravity, known).ok_or_else(bad)?;
+    let touches = Reader(&bytes).world(vec_out(world.gravity()), known(world, &ids)?, joints).ok_or_else(bad)?;
     let there: BTreeMap<u32, oxijolt::BodyId> = ids.into_iter().map(|id| (id.to_raw(), id)).collect();
     if !state.renewed.iter().all(|id| there.contains_key(id)) {
         return Err(bad());
@@ -131,11 +148,20 @@ fn known_parts(
     let (half, middle) = if all.0 < near.0 { all } else { near };
     let half = half.min(oxijolt::limits::MAX_SHAPE_EXTENT.into());
     let near = oxijolt::Shape::new_box(vec_in(DVec3::splat(half))).map_err(invalid)?;
-    let query = CollideShape::new(&near, point_in(middle), oxijolt::Quat::IDENTITY).collide_with_back_faces(true);
     let only = |found: oxijolt::BodyId| found == id;
-    let found = world.collide_shape(&query, &QueryFilter::new().body_filter(&only)).map_err(invalid)?;
-    let found: HashSet<u32> = found.iter().map(|hit| hit.sub_shape_id.to_raw()).collect();
-    Ok(wanted.iter().all(|part| found.contains(part)))
+    let mut missing = wanted.clone();
+    // Jolt overlooks a part whose middle is just that of the box, so look again from a little beside it.
+    for aside in [DVec3::ZERO, DVec3::new(0.1, 0.2, 0.3)] {
+        let query = CollideShape::new(&near, point_in(middle + aside), oxijolt::Quat::IDENTITY);
+        let query = query.collide_with_back_faces(true);
+        let found = world.collide_shape(&query, &QueryFilter::new().body_filter(&only)).map_err(invalid)?;
+        let found: HashSet<u32> = found.iter().map(|hit| hit.sub_shape_id.to_raw()).collect();
+        missing.retain(|part| !found.contains(part));
+        if missing.is_empty() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Two bodies that touched in the last step, and which parts of them.
@@ -199,7 +225,12 @@ impl Reader<'_> {
     }
 
     /// `bodies` are the numbers of all bodies, whether they can move, and where their centres are.
-    fn world(mut self, gravity: DVec3, mut bodies: BTreeMap<u32, (bool, DVec3)>) -> Option<Vec<Touch>> {
+    fn world(
+        mut self,
+        gravity: DVec3,
+        mut bodies: BTreeMap<u32, (bool, DVec3)>,
+        joints: &[JointKind],
+    ) -> Option<Vec<Touch>> {
         (self.take()? == [15u8]).then_some(())?;
         self.floats(1)?;
         (self.vector()? == gravity).then_some(())?;
@@ -240,7 +271,23 @@ impl Reader<'_> {
         for _ in 0..self.word()? {
             keys.insert(self.words()?).then_some(())?;
         }
-        (self.word()? == 0 && self.0.is_empty()).then_some(touches)
+        (self.word()? as usize == joints.len()).then_some(())?;
+        for (place, kind) in (0u32..).zip(joints) {
+            // Jolt doesn't write which kind it is.
+            (self.word()? == place).then_some(())?;
+            self.at_most(1)?;
+            match kind {
+                JointKind::Hinge { .. } => {
+                    self.floats(7)?;
+                    (self.word()? <= 2).then_some(())?;
+                    self.floats(2)?;
+                }
+                JointKind::Ball => self.floats(3)?,
+                JointKind::Fixed => self.floats(6)?,
+                JointKind::Rope { .. } => self.floats(4)?,
+            }
+        }
+        self.0.is_empty().then_some(touches)
     }
 
     /// `feet` is where they are.

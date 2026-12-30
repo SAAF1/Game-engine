@@ -1,6 +1,6 @@
 # Joints: the design before the code
 
-- **Status:** Third version, 2026-12-30, after a critic tried to break it and [Gemini reviewed it](#what-the-gemini-review-changed). Step 2 of [the build plan](./BREAKING-PLAN.md#2-joints). Building starts once step 1 is in `main`.
+- **Status:** Third version, 2026-12-30, after a critic tried to break it and [Gemini reviewed it](#what-the-gemini-review-changed). Step 2 of [the build plan](./BREAKING-PLAN.md#2-joints). Part 1 is built, see [what building it changed](#what-building-it-changed).
 - **Approved by `@saaf1`, 2026-12-30:** a third change to `vendor/oxijolt`, described in [part 9](#9-the-change-to-oxijolt). [ADR-012](../decisions/ADR-012-carry-a-patched-oxijolt.md) is brought up to date together with it.
 - **What it rests on:** the code of [things come and go](./COME-AND-GO.md) at `c3053600`, the source of `oxijolt` and Jolt 5.7, the joint ideas (M351 and on) on the branch `claude/world-systems-500-review`, and [measurements](#measured) with a throwaway copy of `eng-physics`. **"Tried" means tried there.** Nothing in `eng-sim` was.
 
@@ -250,6 +250,14 @@ Land first, then sea. Each is a pull request of its own.
 - Sliding bolts, wheels with springs, joints that wear out or creak (M357, M376).
 - Ropes that are hauled in, go round corners or lie on the ground.
 - Things joined to land itself: name an object that stands there.
+
+## What building it changed
+**Part 1:**
+- The patch has one thing more: whether a body could take a new shape once its joints are off. `oxijolt` only says "a joint uses it". Taking them off first to ask would break the rule that what is refused changes nothing.
+- A world without joints is still written as version 2, to the byte, and version 2 still loads. So nobody loses a save, and `cargo xtask same` compares old saves as before.
+- Whatever sleeps costs a step nothing: with 1,000 sleeping joints or 10,000 sleeping crates it takes as long as an empty one. Before, 1,000 sleeping crates cost 0.12 ms, because the list of who touches whom was copied and walked every step.
+- **Joints that contradict each other,** such as two drives that work against each other or a loop that can't close, pull harder in every step, in the end beyond all sense. A loaded world wouldn't take back what Jolt keeps of them, so a save then leaves out Jolt's part: it loads, but goes on nearly the same instead of exactly. In the worst case a thing's place is no number any more, and `save` says so. A joint that lets go before that belongs to breaking, in part 3.
+- A joint is refused a thousandth before Jolt's own limit of how far it may sit from a body, or rounding could make a loaded world refuse it.
 
 ## What the Gemini review changed
 [The review](https://github.com/SAAF1/Game-engine/blob/docs/joints-review/docs/research/joints-review-gemini.md) said: build it after changes. Nine findings.
