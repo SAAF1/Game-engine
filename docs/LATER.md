@@ -121,6 +121,17 @@ Touches: `crates/eng-bevy/src/indoors/`, `crates/eng-bevy/src/smoke/`, `crates/e
 - Shadows of a lamp have edges that are a bit too sharp close to the flame: a real one is as wide as the flame.
 - The crack test finds holes that light gets out through. It doesn't find walls one can see through from inside, because they only have an outside: a slit at the bow of the test ship was one (closed 2026-12-29). Checking models for that belongs with the model checks in the cooker, before things break.
 
+## Saving during a big battle, and with water aboard
+Touches: `crates/eng-sim/src/sim/save.rs`, `crates/eng-sim/src/loose.rs`, `crates/eng-physics/src/exact.rs`, `crates/eng-physics/src/world.rs`
+
+**Known limits** (2026-12-30):
+- **A big save is seen as a stop.** With 3,200 people and 1,000 things of 8 parts it takes 0.32 s (0.23 of it in physics) and 16.4 MB, and loading takes 0.55 s. The simulation stands still meanwhile and has only 0.1 s in hand.
+- **Loose water can't be saved,** and nearly every ship has some. Whatever holds it is refused by name.
+
+**Keep to this:** a save is made between two steps and holds all that the scenario doesn't say. `save()` names every field of `Runner`, so nobody forgets a new one.
+
+**Later:** copy the state in the simulation's thread and write the text in another. Measure first how long copying the state of physics takes. Loose water is work of its own.
+
 ## Small faults the review of pull request 157 found
 Touches: `crates/eng-bevy/src/cinema/join.rs`, `crates/eng-bevy/src/cinema/roofs.rs`, `crates/eng-bevy/src/reuse.rs`, `crates/eng-bevy/src/water/beads/engine.rs`, `crates/eng-light/src/bvh.rs`, `crates/eng-light/src/rooms.rs`
 

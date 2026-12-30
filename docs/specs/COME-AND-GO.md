@@ -173,7 +173,9 @@ Walked through on paper, by the author and by the reviewer against today's code.
 - A new field in the simulation doesn't compile until `save.rs` says whether it is saved, worked out anew or refused.
 - A recording keeps orders and *player N now moves this name* beside the commands, and old recordings stay valid. A replay can start at a save, too.
 - Someone who joins gets a player at any time (`Event::Play`), and a player can change people. Whoever is put away keeps their player. When a person has gone, the player gets another.
-- **A limit:** loose water is refused by name. Nearly every scene with a ship has some, so saving games at sea waits for that work.
+- **Limits:** loose water is refused by name, and a big save is seen as a stop: [LATER](../LATER.md#saving-during-a-big-battle-and-with-water-aboard).
+- A recording can begin at a save. A small save and a recording stay in the tests, so a change that makes older ones useless is noticed.
+- A recoil that would throw something light about too fast is answered with *not now*, and no ball leaves.
 - **A limit:** what a game's own rules remember isn't in the save. The game keeps it beside it.
 
 At sea, **with no new code in `crates/`:** a boat goes into the water, a barrel goes overboard and floats. Each part is reviewed by an agent that didn't build it. One agent alone works in `eng-sim`.
