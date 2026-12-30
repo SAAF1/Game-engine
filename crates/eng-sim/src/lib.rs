@@ -7,7 +7,9 @@ mod flying;
 mod load;
 mod loose;
 mod metrics;
+mod news;
 mod players;
+mod register;
 mod sim;
 mod solid;
 mod splash;
@@ -16,14 +18,17 @@ pub use metrics::{
     CharacterReport, ContactReport, Depths, FellOff, FloatReport, PropReport, Recorder, Report, ShotReport,
     ShotsReport, StepTime, play,
 };
-pub use players::replay;
-pub use sim::{Buoyancy, Flight, Runner, Sim, Target};
+pub use news::{Born, Change, KEPT, News, Since, Thing};
+pub use players::{Replay, replay};
+pub use register::{Entry, Name, Register, State};
+pub use sim::{Answer, Buoyancy, Flight, Resumed, Runner, Sim, Target};
 
 pub use eng_assets::Hole;
 pub use flying::Flying;
 pub use loose::{Came, Loose, Rise};
 
-pub(crate) use load::{load_models, read_ron};
+pub(crate) use load::{Models, read_ron};
+pub(crate) use register::{Listed, Sequence};
 
 use eng_assets::*;
 use eng_core::*;
@@ -31,6 +36,7 @@ use eng_ocean::*;
 use eng_physics::*;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// `*.scenario.ron`. Paths are relative to the scenario file.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -357,11 +363,130 @@ pub enum Event {
         /// Seconds.
         takes: f64,
     },
-    /// From now on the object isn't there. Nothing brings it back, and nothing it was to launch or be aimed at with happens.
+    /// From now on there is this object too, if there is room for it. Whatever it is called must be free: something that was added can be followed by
+    /// another of the same name, but what the scenario starts with keeps its name for good. Its model has to be ready, see
+    /// [`Runner::announce`].
+    Add {
+        at: f64,
+        object: Box<Object>,
+    },
+    /// The same for a person.
+    AddPerson {
+        at: f64,
+        person: Box<Person>,
+    },
+    /// From now on the object, person or ball isn't there, nor are its ladders. Nothing brings it back, and nothing it was
+    /// to launch or be aimed at with happens. What it holds goes with it.
     Vanish {
         at: f64,
-        object: String,
+        object: Whom,
+        /// What it holds comes back instead, where it is. What finds no room there stays away, at that place.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        drop: bool,
     },
+    /// Puts an object or a person away: into a hand, a chest, below deck, or only out of the way. It has no body then and
+    /// can't do anything, but keeps its name and all that is known about it. Something that is away already goes
+    /// from there to its new place. A swing that it is in ends.
+    Away {
+        at: f64,
+        object: Whom,
+        /// What holds it from now on, which may be away itself. Never something that it holds.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        holder: Option<Whom>,
+        /// As seen from the holder, or in the world without one. `None` is where it is now.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<Pose>,
+    },
+    /// Brings it back, if there is room. Nothing holds it then. Until the order it is carried along by its holder, and it
+    /// starts with the holder's motion.
+    Back {
+        at: f64,
+        object: Whom,
+        /// As seen from the holder, or in the world without one. `None` is where it was put.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<Pose>,
+        /// On top of the holder's motion and as seen from there: a throw. `None` is at rest there, or without a holder as
+        /// it moved when it was put away.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        motion: Option<Motion>,
+    },
+    /// Gives an object another body in place: a mast is cut, a wall gets a hole. It keeps its name and moves on, and
+    /// whatever lies on it, stands on it or climbs it stays there.
+    Change {
+        at: f64,
+        object: Whom,
+        to: Box<NewBody>,
+    },
+    /// From now on this player moves this person, who stops following the scenario's events. Whoever they moved before
+    /// stops where they are and follows the events from then on. What the player holds down goes on. The next number
+    /// after the last player's is a new player, whose first command can come in the step after.
+    Play {
+        at: f64,
+        player: u32,
+        /// `None` leaves the player without anybody.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<Whom>,
+    },
+}
+
+/// What an object is made of from now on, and what came off it. All in its own space. What this doesn't say stays as it
+/// is: how it is pushed, its loose water, and where a ship is dry inside.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct NewBody {
+    pub shape: Shape,
+    /// Without what came off.
+    pub mass: f64,
+    /// `None` is the middle of the shape, also for something with a model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub center_of_mass: Option<DVec3>,
+    /// How it floats now. `None` is as before, only with its new mass.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub float: Option<HullFloat>,
+    /// Which of its ladders are gone, by their place in [`Object::ladders`] as it is now. Whoever is on them falls.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lost_ladders: Vec<usize>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pieces: Vec<Piece>,
+}
+
+/// Something that came off: a thing of its own from now on, see [`Born::source`]. It starts with the motion that this
+/// place had, and nothing asks whether there is room.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Piece {
+    /// Its place is as seen from what it came off. Its motion is on top of what it had there.
+    pub object: Object,
+    /// Which ladders of what it came off go along with it, and whoever is on them. By number, like
+    /// [`NewBody::lost_ladders`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ladders: Vec<usize>,
+}
+
+/// Whom an order is about: `"crate"`, or the number of a [`Name`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged, expecting = "expected what it is called, such as \"crate\", or the number of its name")]
+pub enum Whom {
+    /// Whatever is called that by then. For something born, that may be another than the one that was meant.
+    Called(String),
+    /// This one and no other. It is the only way to say which ball.
+    Named(Name),
+}
+
+impl From<&str> for Whom {
+    fn from(text: &str) -> Self {
+        Self::Called(text.into())
+    }
+}
+
+impl From<String> for Whom {
+    fn from(text: String) -> Self {
+        Self::Called(text)
+    }
+}
+
+impl From<Name> for Whom {
+    fn from(name: Name) -> Self {
+        Self::Named(name)
+    }
 }
 
 impl Event {
@@ -375,7 +500,13 @@ impl Event {
             | Event::Steer { at, .. }
             | Event::Drive { at, .. }
             | Event::Turn { at, .. }
-            | Event::Vanish { at, .. } => *at,
+            | Event::Add { at, .. }
+            | Event::AddPerson { at, .. }
+            | Event::Vanish { at, .. }
+            | Event::Away { at, .. }
+            | Event::Back { at, .. }
+            | Event::Change { at, .. }
+            | Event::Play { at, .. } => *at,
         }
     }
 
@@ -415,7 +546,7 @@ fn white_smoke() -> [f32; 3] {
 }
 
 /// Smoke that something blew out, in the world. All that becomes of it follows from this, the wind and the time.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Blown {
     pub time: f64,
     pub place: DVec3,
@@ -423,8 +554,8 @@ pub struct Blown {
     pub direction: DVec3,
     /// Of what it came out of, m/s.
     pub velocity: DVec3,
-    /// What it came out of, by its number in [`Frame::objects`], and where on it.
-    pub from: (usize, DVec3),
+    /// What it came out of, and where on it. Smoke outlasts its source, so ask [`Frame::object`].
+    pub from: (Name, DVec3),
     pub smoke: Smoke,
 }
 
@@ -468,7 +599,7 @@ pub struct Shot {
 }
 
 /// Something launched during the run. `id` is never reused, so frames can be interpolated.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Projectile {
     pub id: u64,
     pub position: DVec3,
@@ -485,7 +616,7 @@ pub enum Lost {
 }
 
 /// A projectile hit during this step. `object` is the scenario name of what it hit.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Impact {
     pub projectile: u64,
     pub object: String,
@@ -496,7 +627,7 @@ pub struct Impact {
 
 /// Something met the water during this step: it fell in, was fired in or was dropped. Things that float in it or bob about
 /// make none, nor do things that come up through it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Splash {
     pub what: Lost,
     /// On the water's surface.
@@ -512,10 +643,16 @@ pub struct Splash {
 }
 
 /// Everything the renderer needs. It never touches physics directly.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Frame {
     pub time: f64,
+    /// Steps taken.
+    pub step: u64,
+    /// See [`Self::since`].
+    pub news: Arc<News>,
     pub objects: Vec<Named<Pose>>,
+    /// What they are called for good, in the same order. A text can go to another thing once its own is gone.
+    pub names: Vec<Name>,
     /// Each position is at the feet, and -Z is where they look. People stay upright.
     pub characters: Vec<Named<Pose>>,
     /// How they walk, in the same order.
@@ -528,8 +665,41 @@ pub struct Frame {
     /// What fell out of the world in this step, once each: 50 m below the lowest thing that can't move and, at sea,
     /// below calm water. Balls are gone then. Objects and people go on falling, and a game decides what to do.
     pub lost: Vec<Lost>,
-    /// Objects that [`Event::Vanish`] took away, so far. They keep their place in `objects`, and stand still there.
+    /// Of the scenario's objects, those that have gone or are away. They keep their place in `objects`, and stand still
+    /// there. Whatever was added, and every person, leaves its list instead.
     pub gone: Vec<String>,
+}
+
+impl Frame {
+    /// What came and went after the step `read`, for a reader that remembers which frame it saw last, by [`Self::step`].
+    pub fn since(&self, read: Option<u64>) -> Since<'_> {
+        self.news.since(self.step, read)
+    }
+
+    /// Everything that came while the scene ran and hasn't gone, in that order. Before them, those of the scenario's things
+    /// that got another body.
+    pub fn there(&self) -> &[std::sync::Arc<Born>] {
+        self.news.there()
+    }
+
+    /// What the thing with this name is called in the lists above. `None` if it has no row there. The scenario's own
+    /// objects keep theirs for good, also when they are away or gone: [`Self::gone`] lists those.
+    pub fn text(&self, name: Name) -> Option<&str> {
+        if let Some(object) = self.object(name) {
+            return Some(&object.name);
+        }
+        let there = self.there();
+        match there.binary_search_by_key(&name, |born| born.name) {
+            Ok(place) => Some(there[place].text()),
+            Err(_) => self.characters.iter().map(|who| &*who.name).find(|text| Name::made(text) == name),
+        }
+    }
+
+    /// `None` if it has no row. While one of the scenario's own objects is away, and once it is gone, its row says where
+    /// it was last: [`Self::gone`] lists those.
+    pub fn object(&self, name: Name) -> Option<&Named<Pose>> {
+        self.objects.get(self.names.iter().position(|other| *other == name)?)
+    }
 }
 
 #[derive(Debug, thiserror::Error)]

@@ -1,0 +1,35 @@
+#![enable(implicit_some)]
+// Things, people and a ball that come and go while it runs. By 3 s three crates, a wall and a guest have come. By 6 s the
+// wall, one crate and the walker have gone, whoever stood on the wall has fallen, and another crate has the name of the last.
+// cargo xtask shot scenarios/come_and_go.scenario.ron
+(
+    seed: 1,
+    duration: 8.0,
+    objects: [
+        (name: "field", body: (kind: Static, layer: World, shape: Box(half: (60.0, 1.0, 60.0)), pose: (position: (0.0, -1.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "crate", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)), pose: (position: (-1.0, 0.4, -4.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None, paint: (color: (0.15, 0.5, 0.2), roughness: 0.8, metallic: 0.0)),
+    ],
+    characters: [
+        (name: "walker", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (-4.0, 0.05, -3.0))),
+    ],
+    events: [
+        Walk(at: 0.5, character: "walker", input: (walk: (1.0, 0.0, 0.0), jump: false)),
+        Add(at: 1.0, object: (name: "wall", body: (kind: Static, layer: World, shape: Box(half: (1.5, 0.75, 0.5)), pose: (position: (3.0, 0.75, -4.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None)),
+        Add(at: 1.0, object: (name: "red", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)), pose: (position: (-1.1, 3.0, -4.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None, paint: (color: (0.7, 0.15, 0.1), roughness: 0.8, metallic: 0.0))),
+        Add(at: 1.0, object: (name: "blue", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)), pose: (position: (-0.9, 4.5, -4.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None, paint: (color: (0.1, 0.25, 0.7), roughness: 0.8, metallic: 0.0))),
+        AddPerson(at: 1.5, person: (name: "guest", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (3.0, 1.55, -4.0)), model: "../assets/cooked/public_man/public_man")),
+        Launch(at: 2.0, from: "wall", offset: (-1.0, 1.5, 0.0), direction: (-1.0, 0.0, 0.0), speed: 15.0, radius: 0.1, mass: 5.0),
+        // Falls off the edge of the field and is lost.
+        Launch(at: 2.5, from: "field", offset: (62.0, 1.0, 0.0), direction: (0.0, -1.0, 0.0), speed: 30.0, radius: 0.1, mass: 5.0),
+        Vanish(at: 4.0, object: "wall"),
+        Vanish(at: 4.0, object: "blue"),
+        Vanish(at: 4.0, object: "walker"),
+        Add(at: 4.0, object: (name: "blue", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.4, 0.4, 0.4)), pose: (position: (1.5, 2.0, -5.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 20.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None, paint: (color: (0.1, 0.25, 0.7), roughness: 0.8, metallic: 0.0))),
+        Walk(at: 5.0, character: "guest", input: (walk: (0.0, 0.0, 1.0), jump: false)),
+    ],
+    cameras: [
+        (name: "field", follow: World, position: (-3.0, 2.8, 5.0), look_at: (0.8, 0.8, -4.0), fov_deg: 50.0),
+    ],
+    shots: [(at: 0.9, camera: "field"), (at: 3.0, camera: "field"), (at: 6.0, camera: "field")],
+    light: Morning,
+)

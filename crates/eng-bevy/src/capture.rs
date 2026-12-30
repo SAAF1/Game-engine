@@ -6,10 +6,11 @@ use crate::{
     engine_plugins,
     indoors::IndoorLight,
     look::{Look, Quality, Without},
-    models::{CameraCut, SceneStatus},
+    models::{Arrivals, CameraCut, SceneStatus},
     one_sky,
     options::cinema,
     play::{Player, Trails},
+    saving::{Saving, save},
     scene::*,
     shaders::{DumpShaders, ShaderProblems, WatchShaders},
     sort_lamps,
@@ -74,6 +75,7 @@ pub struct CaptureSettings {
     pub overhead: OverheadLight,
     pub indoor_light: IndoorLight,
     pub last_steps: LastSteps,
+    pub saving: Vec<Saving>,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
     pub camera: Option<String>,
     /// Draw a collision shape where a model file is missing, instead of failing.
@@ -109,6 +111,7 @@ impl Default for CaptureSettings {
             overhead: OverheadLight::default(),
             indoor_light: IndoorLight::default(),
             last_steps: LastSteps::default(),
+            saving: Vec::new(),
             camera: None,
             allow_stand_ins: false,
             #[cfg(feature = "dev")]
@@ -360,6 +363,7 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         };
         app.add_plugins((crate::studio::Studio::<S>::new(path), server));
     }
+    save(&mut app, &settings.saving);
     app.insert_resource(data)
         .insert_resource(look)
         .insert_resource(Wetness(settings.wetness))
@@ -442,12 +446,13 @@ fn direct<S: SimApi + Send + Sync + 'static>(
     (cinema, look, without): (Option<Res<Cinema>>, Res<Look>, Res<Without>),
     trails: Option<Res<Trails>>,
     shaders: Res<ShaderProblems>,
-    status: Res<SceneStatus>,
+    (status, arrivals): (Res<SceneStatus>, Res<Arrivals>),
     stats: Res<LastStats>,
 ) {
     let director = &mut *director;
     let problem = match &*status {
-        SceneStatus::Ready => None,
+        SceneStatus::Ready if arrivals.waiting => return,
+        SceneStatus::Ready => arrivals.problem.clone(),
         SceneStatus::Failed(problem) => Some(problem.clone()),
         // Later on, only another sky can still be loading, for as long as its files are being read.
         SceneStatus::Loading if !matches!(director.step, Step::Loading) => return,

@@ -97,14 +97,14 @@ Touches: `crates/eng-bevy/src/water/`, `crates/eng-bevy/src/smoke/`
 **Known weak spots to start from:** white clumps and a dry strip beside the hatch in the water aboard, painted foam, too many glints in calm light; smoke lit from the front by a low sun looks like cotton, and it leaves no shadow or reflection on sea and ship.
 
 **Two small things to try first,** from a look at [Intertidal](https://github.com/jeantimex/intertidal) (2026-12-29, not tried yet, and no code of theirs is needed). Darker hollows in all foam, the way breaking crests have them (`heap` in `water.wesl`), against foam that looks painted. A cap on how bright the sun's sparkle gets on the open sea, as the water aboard has. The four tweaks of pull request 144 aren't worth doing: lace, streaks and tilted foam are there already, and surface tension can't be seen.
-- **Huge battle (3,200 men), `@saaf1`'s idea:** not everything about the men has to be worked out at the moment of drawing. First have the test write down per step how long people, hulls, loose water and Jolt take and how many people are awake. Only if people lead: work out those far away or below deck less often, carried along with their deck in between, or spread them over several cores. Runs must stay repeatable.
+- **Huge battle (3,200 men), `@saaf1`'s idea:** not everything about the men has to be worked out at the moment of drawing. First have the test write down per step how long people, hulls, loose water and Jolt take and how many people are awake. Only if people lead: work out those far away or below deck less often, carried along with their deck in between, or spread them over several cores. Runs must stay repeatable. Drawing the far ones more cheaply is [measured and parked](./SAVINGS.md#people-as-they-are-drawn). Cheaper steps for them: E402, E406, E411 and E415 in the [sorted list](./research/efficiency-500-sorted.md#physics).
 
 ## Clouds that slowly change shape
 Touches: `crates/eng-bevy/src/cinema/`, [SKY-PLAN](./specs/SKY-PLAN.md) step 4
 
 **The wish** (2026-12-29): clouds blow with the wind today, and so do their shadows, but they keep their shape. Real ones change, slowly. `@saaf1`'s idea: because it is so slow, work out only a small part of them in each picture, and the next part in the next.
 
-**Keep to this:** nothing else needs to know how the clouds are made. Everything asks for the light and the shade of the sky (`Daylight`, `cloud_light`). The computed clouds of step 4 looked worse than the photos in a blind test, so they must win one first.
+**Keep to this:** nothing else needs to know how the clouds are made. Everything asks for the light and the shade of the sky (`Daylight`, `cloud_light`). The computed clouds of step 4 looked worse than the photos in a blind test, so they must win one first. Ways to spread the work: E050, E049 and E043 in the [sorted list](./research/efficiency-500-sorted.md#air-haze-fog-clouds-rain).
 
 ## Walls, light, smoke and fog
 Touches: `crates/eng-bevy/src/indoors/`, `crates/eng-bevy/src/smoke/`, `crates/eng-bevy/src/lamps.rs`, `crates/eng-bevy/src/cinema/fog.rs`, `crates/eng-light/src/`
@@ -121,8 +121,19 @@ Touches: `crates/eng-bevy/src/indoors/`, `crates/eng-bevy/src/smoke/`, `crates/e
 - Shadows of a lamp have edges that are a bit too sharp close to the flame: a real one is as wide as the flame.
 - The crack test finds holes that light gets out through. It doesn't find walls one can see through from inside, because they only have an outside: a slit at the bow of the test ship was one (closed 2026-12-29). Checking models for that belongs with the model checks in the cooker, before things break.
 
+## Saving during a big battle, and with water aboard
+Touches: `crates/eng-sim/src/sim/save.rs`, `crates/eng-sim/src/loose.rs`, `crates/eng-physics/src/exact.rs`, `crates/eng-physics/src/world.rs`
+
+**Known limits** (2026-12-30):
+- **A big save is seen as a stop.** With 3,200 people and 1,000 things of 8 parts it takes 0.32 s (0.23 of it in physics) and 16.4 MB, and loading takes 0.55 s. The simulation stands still meanwhile and has only 0.1 s in hand.
+- **Loose water can't be saved,** and nearly every ship has some. Whatever holds it is refused by name.
+
+**Keep to this:** a save is made between two steps and holds all that the scenario doesn't say. `save()` names every field of `Runner`, so nobody forgets a new one.
+
+**Later:** copy the state in the simulation's thread and write the text in another. Measure first how long copying the state of physics takes. Loose water is work of its own.
+
 ## Small faults the review of pull request 157 found
-Touches: `crates/eng-bevy/src/cinema/join.rs`, `crates/eng-bevy/src/cinema/roofs.rs`, `crates/eng-bevy/src/reuse.rs`, `crates/eng-light/src/bvh.rs`, `crates/eng-light/src/rooms.rs`
+Touches: `crates/eng-bevy/src/cinema/join.rs`, `crates/eng-bevy/src/cinema/roofs.rs`, `crates/eng-bevy/src/reuse.rs`, `crates/eng-bevy/src/water/beads/engine.rs`, `crates/eng-light/src/bvh.rs`, `crates/eng-light/src/rooms.rs`
 
 None shows in a scene we have. Mend one when you work there anyway.
 - **`join.rs`:** with a `DrawnShare` below 1, a camera in a second window gets the size of the first, and one that draws into a picture stays at 16×16. A `SceneCamera` that is only switched off leaves the second camera on.
@@ -130,3 +141,4 @@ None shows in a scene we have. Mend one when you work there anyway.
 - **`reuse.rs`:** the second order of each mesh's triangles stays in memory after the mesh is gone.
 - **`bvh.rs`, `rooms.rs`:** a stack of 64 and room numbers up to 65,535 have no check. Far more than any model needs today.
 - **Two cameras with a mirror in the sea** share pipelines made for the first. Different samples per pixel would fail.
+- **Wet wood while a camera is off** (`water/beads/engine.rs`, `show`): the wet marks stay where the ship was when the camera went off, so another camera would see her slide out of them. After a longer pause all wood is dry at once.

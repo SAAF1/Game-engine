@@ -2,7 +2,7 @@
 
 use crate::units::*;
 use crate::*;
-use oxijolt::{ContactEvent, ContactManifold, ContactSettings, PhysicsWorld, SubShapeIdPair};
+use oxijolt::{ContactEvent, ContactManifold, ContactPoint, ContactSettings, PhysicsWorld, SubShapeIdPair};
 use std::collections::{HashMap, HashSet};
 
 /// Rounds of collision detection and solving in each `DT`. With one, a crate that falls over at 5 m/s
@@ -25,9 +25,13 @@ const NO_HIT: f64 = 1.05 * GRAVITY * DT;
 /// After this many the number no longer changes much.
 const BLOW_ROUNDS: u32 = 20;
 
+/// If Jolt's depth of a contact is this much more than its points say, it is wrong, metres.
+const SURE: f64 = 0.01;
+
 /// How the moving bodies were about to move before the step.
 pub type Before = HashMap<oxijolt::BodyId, Approach>;
 
+#[derive(Debug, PartialEq)]
 pub struct Approach {
     /// Including the gravity of this step.
     pub motion: Motion,
@@ -78,9 +82,29 @@ pub struct Contacts {
     pub touching: HashSet<Pair>,
     /// The part of `touching` that Jolt stopped reporting because a body fell asleep.
     pub sleeping: HashSet<Pair>,
+    /// Bodies that touched when one of them got another shape, the lower one first. Its parts have other numbers now, so
+    /// until they are seen awake again, nobody knows which ones touch.
+    pub renewed: HashSet<[oxijolt::BodyId; 2]>,
+}
+
+fn sorted([a, b]: [oxijolt::BodyId; 2]) -> [oxijolt::BodyId; 2] {
+    if a.to_raw() <= b.to_raw() { [a, b] } else { [b, a] }
 }
 
 impl Contacts {
+    /// A body got another shape, and these came off it. Whatever touched it still does, and may now touch them instead.
+    pub fn renew(&mut self, body: oxijolt::BodyId, pieces: &[oxijolt::BodyId]) {
+        let touched = self.touching.iter().map(|pair| pair.bodies).chain(self.renewed.iter().copied());
+        let others = touched.filter(|bodies| bodies.contains(&body)).map(|[a, b]| if a == body { b } else { a });
+        let others: HashSet<_> = others.collect();
+        for (i, one) in std::iter::once(&body).chain(pieces).enumerate() {
+            let theirs = others.iter().chain(&pieces[i.min(pieces.len())..]).filter(|other| *other != one);
+            self.renewed.extend(theirs.map(|other| sorted([*one, *other])));
+        }
+        self.touching.retain(|pair| !pair.bodies.contains(&body));
+        self.sleeping.retain(|pair| !pair.bodies.contains(&body));
+    }
+
     pub fn update(&mut self, world: &mut PhysicsWorld, before: &Before) {
         // Where each pair is in `found`, and its gap there. A pair comes up once for every collision step.
         let mut seen = HashMap::new();
@@ -102,7 +126,7 @@ impl Contacts {
                 *changes.entry(manifold.pair.into()).or_default() += 1;
             }
             let pair = Pair::from(manifold.pair);
-            let known = self.touching.contains(&pair);
+            let known = self.touching.contains(&pair) || self.renewed.contains(&sorted(pair.bodies));
             // Jolt also reports bodies that are only near each other, up to 20 mm apart.
             let gap = -f64::from(manifold.penetration_depth);
             let (closing, stopped) = meeting(world, &manifold, before);
@@ -151,23 +175,25 @@ impl Contacts {
             if !self.touching.contains(&pair) {
                 continue;
             }
-            if is_asleep(world, &pair) {
+            if is_asleep(world, &pair.bodies) {
                 self.sleeping.insert(pair);
                 continue;
             }
             let near = world.were_bodies_in_contact(pair.bodies[0], pair.bodies[1]).unwrap_or(false);
-            if !near || change < 0 || (change == 0 && !touched_before.contains(&pair)) {
+            let before = touched_before.contains(&pair) || self.renewed.contains(&sorted(pair.bodies));
+            if !near || change < 0 || (change == 0 && !before) {
                 self.touching.remove(&pair);
             }
         }
         let touching = &mut self.touching;
         self.sleeping.retain(|pair| {
-            let asleep = is_asleep(world, pair);
+            let asleep = is_asleep(world, &pair.bodies);
             if !asleep && !seen.contains_key(pair) {
                 touching.remove(pair);
             }
             asleep
         });
+        self.renewed.retain(|bodies| is_asleep(world, bodies));
         // Jolt's order depends on its own ids, which it reuses. Ours are never reused. The sort is
         // stable, so contacts of one pair keep Jolt's order, which doesn't depend on threads.
         self.list = found;
@@ -192,9 +218,9 @@ impl Contacts {
     }
 }
 
-/// Whether nothing in the pair is awake. False if either body is gone.
-fn is_asleep(world: &PhysicsWorld, pair: &Pair) -> bool {
-    pair.bodies.iter().all(|id| world.body(*id).is_ok_and(|b| !b.is_active()))
+/// Whether neither of two bodies is awake. False if either is gone.
+fn is_asleep(world: &PhysicsWorld, bodies: &[oxijolt::BodyId; 2]) -> bool {
+    bodies.iter().all(|id| world.body(*id).is_ok_and(|b| !b.is_active()))
 }
 
 fn middle(manifold: &ContactManifold) -> DVec3 {
@@ -289,10 +315,20 @@ fn blow(world: &PhysicsWorld, manifold: &ContactManifold, settings: &ContactSett
     push.min(most + heaviest * rest * (1.0 + bounce))
 }
 
+/// How deep they are in each other, metres. Of boxes that just touch, Jolt at times says how far they reach sideways, but
+/// its points are right.
+fn depth(manifold: &ContactManifold) -> f64 {
+    let normal = vec_out(manifold.normal);
+    let between = |p: &ContactPoint| (point_out(p.point_on1) - point_out(p.point_on2)).dot(normal);
+    let (said, seen) =
+        (manifold.penetration_depth.into(), manifold.points.iter().map(between).fold(f64::MIN, f64::max));
+    if said > seen + SURE && !manifold.points.is_empty() { seen } else { said }
+}
+
 fn contact(world: &PhysicsWorld, manifold: &ContactManifold, impulse: f64, started: bool) -> Option<Contact> {
     let id = |body| world.body(body).ok().map(|b| BodyId(b.user_data())).filter(|id| id.0 != 0);
     let (a, b) = (id(manifold.pair.body1)?, id(manifold.pair.body2)?);
     let normal = vec_out(manifold.normal);
     let (a, b, normal) = if a < b { (a, b, normal) } else { (b, a, -normal) };
-    Some(Contact { a, b, point: middle(manifold), normal, depth: manifold.penetration_depth.into(), impulse, started })
+    Some(Contact { a, b, point: middle(manifold), normal, depth: depth(manifold), impulse, started })
 }

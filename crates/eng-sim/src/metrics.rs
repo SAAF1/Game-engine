@@ -189,6 +189,8 @@ pub(crate) fn play_steps<P: PhysicsApi + Default>(
 pub struct Recorder {
     hash: DefaultHasher,
     lost: Vec<Lost>,
+    /// Shots whose ball has gone.
+    sunk: Vec<ShotReport>,
     ticks: u64,
     floats: Vec<FloatTrack>,
     props: Vec<PropTrack>,
@@ -253,8 +255,8 @@ struct CharacterTrack {
 impl Recorder {
     pub fn new<P: PhysicsApi + Default>(sim: &Runner<P>) -> Self {
         let scenario = sim.scenario();
-        let floats = sim.floats().iter().enumerate().filter_map(|(object, float)| {
-            let calm = float.as_ref()?.waterline(scenario.objects[object].body.mass).map(|line| -line);
+        let floats = scenario.objects.iter().enumerate().filter_map(|(object, Object { name, body, .. })| {
+            let calm = sim.float(name)?.waterline(body.mass).map(|line| -line);
             let start = heel_deg(&sim.frame().objects[object].value);
             Some(FloatTrack {
                 object,
@@ -309,6 +311,7 @@ impl Recorder {
         Self {
             hash: DefaultHasher::new(),
             lost: Vec::new(),
+            sunk: Vec::new(),
             ticks: 0,
             floats: floats.collect(),
             props: props.collect(),
@@ -326,6 +329,8 @@ impl Recorder {
         let settled = sim.tick() >= SETTLED;
         self.hash_frame(sim.frame());
         self.lost.extend(sim.frame().lost.iter().cloned());
+        // They are listed only until the next step.
+        self.sunk.extend(sim.flights().iter().filter(|flight| flight.has_gone()).map(shot));
 
         for track in &mut self.floats {
             let pose = sim.frame().objects[track.object].value;
@@ -339,7 +344,7 @@ impl Recorder {
             track.max_heel = track.max_heel.max(heel_deg(&pose));
         }
 
-        for track in self.props.iter_mut().filter(|track| track.fell_off.is_none() && !sim.is_gone(track.object)) {
+        for track in self.props.iter_mut().filter(|track| track.fell_off.is_none() && sim.is_there(track.object)) {
             let prop = sim.physics().body(sim.bodies()[track.object])?;
             let local = on_floor(sim, track.floor, prop.pose.position);
             if let Some((low, high)) = track.outline
@@ -352,7 +357,7 @@ impl Recorder {
                 continue;
             }
             track.lowest = track.lowest.min(local.y);
-            let floor_velocity = match track.floor.filter(|floor| !sim.is_gone(*floor)) {
+            let floor_velocity = match track.floor.filter(|floor| sim.is_there(*floor)) {
                 Some(floor) => {
                     let floor = sim.physics().body(sim.bodies()[floor])?;
                     floor.motion.at(prop.center_of_mass, floor.center_of_mass)
@@ -371,8 +376,10 @@ impl Recorder {
         self.observe_contacts(sim, settled);
 
         for (i, track) in self.characters.iter_mut().enumerate() {
-            let state = sim.physics().character(sim.characters()[i])?;
-            let input = sim.inputs()[i];
+            // Once they have gone there is nothing more to measure.
+            let Some(place) = sim.person(i) else { continue };
+            let state = sim.physics().character(sim.characters()[place])?;
+            let input = sim.inputs()[place];
             let local = on_floor(sim, track.floor, state.position);
             track.lowest = track.lowest.min(local.y);
             track.airborne += u64::from(!state.grounded);
@@ -424,11 +431,12 @@ impl Recorder {
     fn observe_contacts<P: PhysicsApi + Default>(&mut self, sim: &Runner<P>, settled: bool) {
         let layer = |id: BodyId| {
             let object = sim.bodies().iter().position(|b| *b == id)?;
-            Some(sim.scenario().objects[object].body.layer)
+            // Whatever was added comes after the scenario's own, and isn't measured.
+            Some(sim.scenario().objects.get(object)?.body.layer)
         };
         let mut pairs: BTreeMap<(BodyId, BodyId), f64> = BTreeMap::new();
         for contact in sim.physics().contacts() {
-            // Launched balls aren't scenario objects, so they have no layer here.
+            // Launched balls have no layer here either.
             let (Some(a), Some(b)) = (layer(contact.a), layer(contact.b)) else { continue };
             // A negative depth is a gap that is about to close. Counting those would flatter the percentiles.
             if (a == Layer::Prop || b == Layer::Prop) && contact.depth >= 0.0 {
@@ -483,7 +491,7 @@ impl Recorder {
             props.push(PropReport {
                 name: objects[t.object].name.clone(),
                 floor: floor_name(t.floor),
-                asleep: sim.is_gone(t.object) || sim.physics().body(sim.bodies()[t.object])?.asleep,
+                asleep: !sim.is_there(t.object) || sim.physics().body(sim.bodies()[t.object])?.asleep,
                 max_speed: t.settled_at.map(|_| t.max_speed),
                 lowest: t.lowest,
                 fell_off: t.fell_off,
@@ -504,6 +512,7 @@ impl Recorder {
             stopping_slide_m: t.slide,
             not_grounded: t.airborne as f64 / self.ticks.max(1) as f64,
         });
+        let flying = sim.flights().iter().filter(|flight| !flight.has_gone()).map(shot);
         Ok(Report {
             seed: sim.scenario().seed,
             seconds: sim.frame().time,
@@ -516,29 +525,29 @@ impl Recorder {
                 settled: depths(&self.settled),
                 longest_over_20mm_s: self.touched.then_some(self.longest_deep as f64 * DT),
             },
-            shots: shots(sim.scenario(), sim.flights()),
+            shots: shots(sim.scenario(), self.sunk.iter().cloned().chain(flying).collect()),
             characters: characters.collect(),
             lost: self.lost.clone(),
         })
     }
 }
 
-fn shots(scenario: &Scenario, flights: &[Flight]) -> ShotsReport {
+fn shot(flight: &Flight) -> ShotReport {
     let place = |t: &Option<Target>| t.as_ref().map(|t| (t.object.clone(), t.local.to_array()));
-    let shots: Vec<ShotReport> = flights
-        .iter()
-        .enumerate()
-        .map(|(i, flight)| ShotReport {
-            projectile: i as u64,
-            launched_at: flight.tick as f64 * DT,
-            expected: place(&flight.expected),
-            hit: place(&flight.hit),
-            error_m: match (&flight.expected, &flight.hit) {
-                (Some(a), Some(b)) if a.object == b.object => Some(a.local.distance(b.local)),
-                _ => None,
-            },
-        })
-        .collect();
+    ShotReport {
+        projectile: flight.id,
+        launched_at: flight.tick as f64 * DT,
+        expected: place(&flight.expected),
+        hit: place(&flight.hit),
+        error_m: match (&flight.expected, &flight.hit) {
+            (Some(a), Some(b)) if a.object == b.object => Some(a.local.distance(b.local)),
+            _ => None,
+        },
+    }
+}
+
+fn shots(scenario: &Scenario, mut shots: Vec<ShotReport>) -> ShotsReport {
+    shots.sort_by_key(|shot| shot.projectile);
     ShotsReport {
         planned: scenario.events.iter().filter(|e| matches!(e, Event::Launch { .. } | Event::LaunchAt { .. })).count(),
         launched: shots.len(),

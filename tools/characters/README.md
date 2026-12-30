@@ -3,6 +3,8 @@ Builds a man from a text recipe: head, body, skin, hair, clothes, joints and up 
 
 **Before you change how people move, act, look or get hurt, or how things are hit and break:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
 
+**Making this faster, or building on it:** see the proposed savings in [SAVINGS.md](../../docs/SAVINGS.md). Optional.
+
 ```sh
 tools/characters/setup.sh                                  # once: Blender as a Python module, public data
 tools/characters/build tools/characters/recipes/public_man.toml   # writes out/characters/public_man

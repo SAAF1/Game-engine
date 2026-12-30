@@ -12,6 +12,7 @@ use crate::{
     options::{SceneOptions, cinema},
     orbit::OrbitPlugin,
     play::{PlayAgain, PlayPlugin},
+    saving::save,
     scene::*,
     show::{self, Tour},
     sort_lamps,
@@ -151,6 +152,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     let plain = benchmark.is_none() && !around;
     let cinema = cinema(scene.look.as_deref(), path, sim.scenario(), look.light)?;
     let mut app = App::new();
+    save(&mut app, &scene.saving);
     if let Some(cinema) = cinema {
         app.insert_resource(cinema);
     }

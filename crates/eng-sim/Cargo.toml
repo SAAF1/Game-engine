@@ -17,6 +17,6 @@ eng-physics.workspace = true
 eng-assets.workspace = true
 libm.workspace = true
 ron.workspace = true
-serde.workspace = true
+serde = { workspace = true, features = ["rc"] }
 serde_ignored = "0.1.14"
 thiserror.workspace = true

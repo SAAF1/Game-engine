@@ -59,3 +59,10 @@ debug = false
 # Every physics test adds up the waves again and again.
 [profile.dev.package.eng-ocean]
 opt-level = 3
+
+# The finished build that people download: `cargo xtask package --dist`. Faster to run, much slower to make, so checks
+# and `--release` don't use it.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1

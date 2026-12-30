@@ -15,5 +15,6 @@
 | `reopen <file>.snapshot.ron` | Draws a view that F9 saved again and checks that it matches |
 | `package` | What people download, in `out/package`. Fails if it contains tools for agents |
 | `sim [scenario] [--soak]` | Plays the physics gates in `sandboxes/naval/scenarios`. `--soak` plays 10 minutes each |
+| `same [scenarios] [--before <commit>]` | Plays every scenario with this version and with `main`, on this computer, and fails if one ends differently. The new version also has to play the old one's recordings and go on from its physics saves. Needs the models in `out/` ([how to make them](../tools/cooker/README.md)). A change on purpose gets a line in [`changed.txt`](./src/sim/changed.txt) |
 
 xtask never depends on Bevy. Commands that draw start a program from `eng-bevy`.

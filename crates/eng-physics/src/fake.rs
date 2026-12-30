@@ -37,6 +37,12 @@ impl PhysicsApi for FakeWorld {
         self.ladders.retain(|_, body| *body != id);
         self.bodies.remove(&id).map(|_| ()).ok_or(PhysicsError::NotFound)
     }
+    fn change_body(&mut self, id: BodyId, new: &NewShape, _pieces: &[BodyId]) -> Result<DVec3, PhysicsError> {
+        let NewShape { shape, mass, center_of_mass } = new.clone();
+        let (desc, _) = self.get(id)?;
+        *desc = BodyDesc { shape, mass, center_of_mass, ..desc.clone() };
+        Ok(center_of_mass.unwrap_or_default())
+    }
     fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError> {
         let (desc, _) = self.bodies.get(&id).ok_or(PhysicsError::NotFound)?;
         let center = desc.pose.point_to_world(desc.center_of_mass.unwrap_or_default());
@@ -82,10 +88,22 @@ impl PhysicsApi for FakeWorld {
     fn remove_ladder(&mut self, id: LadderId) -> Result<(), PhysicsError> {
         self.ladders.remove(&id).map(|_| ()).ok_or(PhysicsError::NotFound)
     }
+    fn move_ladder(&mut self, id: LadderId, to: BodyId) -> Result<(), PhysicsError> {
+        self.get(to)?;
+        *self.ladders.get_mut(&id).ok_or(PhysicsError::NotFound)? = to;
+        Ok(())
+    }
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
         let id = CharacterId(self.next());
         self.characters.insert(id, (desc.position, desc.height, CharacterInput::default()));
         Ok(id)
+    }
+    fn add_character_where_free(
+        &mut self,
+        desc: &CharacterDesc,
+        _velocity: DVec3,
+    ) -> Result<CharacterId, PhysicsError> {
+        self.add_character(desc)
     }
     fn remove_character(&mut self, id: CharacterId) -> Result<(), PhysicsError> {
         self.characters.remove(&id).map(|_| ()).ok_or(PhysicsError::NotFound)

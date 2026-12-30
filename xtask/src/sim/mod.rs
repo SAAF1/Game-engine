@@ -1,5 +1,7 @@
 //! Commands that run the simulation without pictures. Owned by the Sim lane.
 
+mod same;
+
 use crate::Outcome;
 use eng_input::Recording;
 use eng_sim::{PropReport, Report, Sim, SimApi, SimError, StepTime, play, replay};
@@ -23,6 +25,8 @@ pub enum Task {
         #[arg(long, requires = "scenario", conflicts_with = "soak")]
         replay: Option<PathBuf>,
     },
+    /// Play every scenario with this version and with `main`, and fail if one ends differently.
+    Same(same::Args),
 }
 
 #[derive(Serialize)]
@@ -41,7 +45,10 @@ struct Output {
 }
 
 pub fn run(task: Task) -> Outcome {
-    let Task::Sim { scenario, soak, replay } = task;
+    let (scenario, soak, replay) = match task {
+        Task::Sim { scenario, soak, replay } => (scenario, soak, replay),
+        Task::Same(args) => return same::run(args),
+    };
     let replay = replay.as_deref();
     let scenarios = match scenario {
         Some(path) => vec![path],

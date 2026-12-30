@@ -1,6 +1,6 @@
 # The ship at sunset, live on a Mac: instructions for an AI on the owner's Mac
 
-You are an AI with a terminal on a Mac. Its owner wants to look around in our ship scene. The owner isn't technical: do the work yourself, explain in plain short sentences, and ask only what is marked **Ask**.
+You are an AI with a terminal on a Mac. Its owner wants to look around in our ship scene. Do the work yourself, explain in plain short sentences, and ask only what is marked **Ask**.
 
 Time: about 5 minutes with 2A or 2B. About 45 minutes with 2C.
 

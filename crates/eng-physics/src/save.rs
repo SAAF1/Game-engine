@@ -10,7 +10,7 @@ use crate::contacts::Pair;
 use crate::exact::{self, JoltState};
 use crate::rest::Rest;
 use crate::units::*;
-use crate::world::{Body, World};
+use crate::world::{Body, World, merges};
 use crate::*;
 use oxijolt::{BodySettings, PhysicsWorld};
 use std::collections::{BTreeMap, BTreeSet};
@@ -49,6 +49,9 @@ struct Saved {
     contacts: Vec<Contact>,
     touching: Vec<([Raw; 2], [u32; 2])>,
     sleeping: Vec<([Raw; 2], [u32; 2])>,
+    /// Bodies that touched when one of them got another shape.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    renewed: Vec<[Raw; 2]>,
     jolt: Option<JoltState>,
 }
 
@@ -61,6 +64,9 @@ struct SavedBody {
     asleep: bool,
     /// The checksum of big ground. Its shape isn't in the save.
     ground: Option<u64>,
+    /// Whether Jolt merges its contacts, if that isn't what it would do for a new body of this shape.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    merges: Option<bool>,
     desc: BodyDesc,
 }
 
@@ -245,7 +251,8 @@ impl Saved {
             }
             check_place(format_args!("body {}", id.0), desc.pose.position)?;
             let asleep = desc.kind != BodyKind::Static && !now.is_active();
-            Ok(SavedBody { id: *id, raw: body.jolt.to_raw(), asleep, ground: body.ground, desc })
+            let merges = (body.merges != body.usual).then_some(body.merges);
+            Ok(SavedBody { id: *id, raw: body.jolt.to_raw(), asleep, ground: body.ground, merges, desc })
         });
         let characters = world.characters.iter().map(|(id, who)| {
             let me = world.jolt.character(who.jolt).map_err(invalid)?;
@@ -316,6 +323,12 @@ impl Saved {
             contacts: world.contacts.list.clone(),
             touching: pairs(&world.contacts.touching),
             sleeping: pairs(&world.contacts.sleeping),
+            renewed: {
+                let there = world.contacts.renewed.iter().filter_map(|[a, b]| Some([raw(*a)?, raw(*b)?]));
+                let mut list: Vec<_> = there.collect();
+                list.sort_unstable();
+                list
+            },
             jolt: exact::export(&world.jolt, &ids),
         })
     }
@@ -362,7 +375,8 @@ impl Saved {
         let held: BTreeSet<Raw> = held.collect();
         let (places, there, gone) = places.rebuild(&mut world.jolt, &held, |jolt, raw| {
             if let Some(body) = bodies.get(&raw) {
-                return World::create(jolt, body.id, &body.desc, self.merge_contacts);
+                let usual = merges(&body.desc.shape, self.merge_contacts);
+                return World::create(jolt, body.id, &body.desc, body.merges.unwrap_or(usual));
             }
             let who = people.get(&raw).ok_or_else(|| bad("nothing is in a place that is taken"))?;
             Character::check(&who.desc, who.height)?;
@@ -382,12 +396,15 @@ impl Saved {
         let maybe = |raw: Option<Raw>| raw.map(find).transpose();
         world.next = self.next_id;
         world.places = places;
-        for SavedBody { id, raw, asleep, desc, .. } in &self.bodies {
+        for SavedBody { id, raw, asleep, merges: odd, desc, .. } in &self.bodies {
             let jolt = find(*raw)?;
             if *asleep {
                 world.jolt.body_mut(jolt).map_err(invalid)?.deactivate().map_err(invalid)?;
             }
-            world.bodies.insert(*id, Body::new(jolt, desc));
+            let usual = merges(&desc.shape, self.merge_contacts);
+            let mut body = Body::new(jolt, desc, usual);
+            body.merges = odd.unwrap_or(usual);
+            world.list(*id, body);
         }
         let on_their_way = self.moving.iter().chain(&self.arrived).chain(self.targets.keys());
         for id in on_their_way {
@@ -443,6 +460,8 @@ impl Saved {
         world.contacts.list = self.contacts;
         world.contacts.touching = pairs(self.touching)?;
         world.contacts.sleeping = pairs(self.sleeping)?;
+        let renewed = self.renewed.into_iter().map(|[a, b]| Ok([find(a)?, find(b)?]));
+        world.contacts.renewed = renewed.collect::<Result<_, PhysicsError>>()?;
 
         let ids: Vec<_> = world.characters.values().map(|who| who.jolt).collect();
         let exact = match &self.jolt {

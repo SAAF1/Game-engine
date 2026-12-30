@@ -7,6 +7,7 @@ pub(crate) mod seen;
 mod sky;
 
 use crate::{
+    changed::AreaChanged,
     cinema::{Cinema, Daylight, Dust, Flats, Sky, all_triangles, find_flats},
     lamps,
     look::Look,
@@ -33,7 +34,7 @@ use eng_physics::{BodyKind, Shape};
 use eng_sim::{Frame, Light};
 use news::{Dots, News};
 use sky::OpenSky;
-use std::{f32::consts::PI, time::Instant};
+use std::{f32::consts::PI, sync::Arc, time::Instant};
 
 /// Metres around an enclosure in which its light turns into that of the open.
 const MARGIN: f32 = 1.0;
@@ -86,7 +87,8 @@ impl Plugin for IndoorsPlugin {
         app.init_resource::<IndoorLight>()
             .init_resource::<Homes>()
             .init_resource::<LargerBoxes>()
-            .add_systems(Update, (look_up, hang, brighten, open_eyes).chain().in_set(SceneSet::Draw).run_if(on))
+            .add_message::<AreaChanged>()
+            .add_systems(Update, (look_up, hang, mark, brighten, open_eyes).chain().in_set(SceneSet::Draw).run_if(on))
             .add_systems(PostUpdate, find_flats.after(TransformSystems::Propagate).run_if(any_home));
     }
 }
@@ -209,6 +211,8 @@ struct Home {
     high: Vec3,
     settings: Settings,
     solver: Option<Solver>,
+    /// All triangles where they were then.
+    placed: Option<Arc<[Triangle]>>,
     task: Option<Task<Work>>,
     known: Option<Moment>,
     /// Metres to what stands in the world, when the light was worked out.
@@ -218,6 +222,8 @@ struct Home {
     passes: Passes,
     /// When light was last begun to be worked out.
     last: Option<Instant>,
+    /// Boxes around what is said to have changed since then, see [`area_changed`](crate::changed::area_changed).
+    marked: Vec<(Vec3, Vec3)>,
     /// When something moved while all was still, and how many seconds the first new light took.
     began: Option<(Instant, Option<f32>)>,
     lit: Option<Lit>,
@@ -277,12 +283,14 @@ fn homes(data: &SceneData) -> Vec<Home> {
             high,
             settings: fitting(high - low),
             solver: None,
+            placed: None,
             task: None,
             known: None,
             away: f64::INFINITY,
             rest: 0,
             passes: Passes::default(),
             last: None,
+            marked: Vec::new(),
             began: None,
             lit: None,
             shown: None,
@@ -388,6 +396,31 @@ fn hang(mut homes: ResMut<Homes>, found: Query<(&Thing, &Flats), Added<Flats>>) 
             home.parts.push(Part { name: name.clone(), triangles: sheets.collect(), own });
             // What was worked out without them is started over.
             home.known = None;
+            home.placed = None;
+        }
+    }
+}
+
+/// Metres. What changes farther away keeps no light from a room that one would miss.
+const FAR_ENOUGH: f32 = 20.0;
+
+/// What is said to have changed is looked at again, whether or not it has moved.
+fn mark(mut homes: ResMut<Homes>, frame: Res<CurrentFrame>, mut areas: MessageReader<AreaChanged>) {
+    for area in areas.read() {
+        for home in homes.all.iter_mut().flatten() {
+            let Some(base) = frame.0.objects.iter().find(|object| object.name == home.of) else { continue };
+            let corners = (0..8).map(|i| {
+                let high = BVec3::new(i & 1 > 0, i & 2 > 0, i & 4 > 0);
+                let corner = DVec3::select(high, area.high, area.low);
+                base.value.point_to_local(corner).as_vec3()
+            });
+            let empty = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+            let (low, high) = corners.fold(empty, |(low, high), at| (low.min(at), high.max(at)));
+            // Without anything known, all is looked at anyway.
+            let near = low.cmple(home.high + FAR_ENOUGH).all() && high.cmpge(home.low - FAR_ENOUGH).all();
+            if home.known.is_some() && near {
+                home.marked.push((low, high));
+            }
         }
     }
 }
@@ -441,7 +474,7 @@ impl Home {
         } else {
             other_sky = true;
         }
-        let mut boxes = Vec::new();
+        let mut boxes = self.marked.clone();
         for ((part, before), now) in self.parts.iter().zip(&known.parts).zip(&mut now.parts) {
             let same = match (&before, &now) {
                 // Those that stand in the world seem to move whenever the enclosure does.
@@ -460,21 +493,26 @@ impl Home {
     }
 
     fn work(
-        &self,
+        &mut self,
         mut solver: Solver,
         now: &Moment,
         sky: &OpenSky,
         changed: Changed,
     ) -> impl FnOnce(u32) -> Work + use<> {
-        let mut triangles = Vec::new();
-        for (part, at) in self.parts.iter().zip(&now.parts) {
-            // What is gone keeps its place in the list, as nothing.
-            let place = |c: Vec3| at.map_or(Vec3::ZERO, |(at, turned)| at + turned * c);
-            let placed = |t: &Triangle| Triangle { corners: t.corners.map(place), ..*t };
-            triangles.extend(part.triangles.iter().map(placed));
-        }
+        // While light goes on from wall to wall, all of them stay where they are.
+        let still = changed.as_ref().is_some_and(|(boxes, _)| boxes.is_empty());
+        let triangles = self.placed.take().filter(|_| still).unwrap_or_else(|| {
+            let parts = self.parts.iter().zip(&now.parts);
+            let placed = parts.flat_map(|(part, at)| {
+                // What is gone keeps its place in the list, as nothing.
+                let place = move |c: Vec3| at.map_or(Vec3::ZERO, |(at, turned)| at + turned * c);
+                part.triangles.iter().map(move |t| Triangle { corners: t.corners.map(place), ..*t })
+            });
+            placed.collect()
+        });
+        self.placed = Some(triangles.clone());
         let (low, high, settings) = (self.low, self.high, self.settings);
-        let same_walls = self.shown.is_some() && changed.as_ref().is_some_and(|(boxes, _)| boxes.is_empty());
+        let same_walls = self.shown.is_some() && still;
         let (sky, base, lamps) = (sky.clone(), now.base.rotation.as_quat(), now.lamps.clone());
         move |times| {
             let began = Instant::now();
@@ -513,6 +551,10 @@ fn brighten(
     let wait = *light == IndoorLight::Waiting;
     for home in all.iter_mut() {
         if !light.drawn() {
+            if !home.marked.is_empty() {
+                home.marked.clear();
+                home.known = None;
+            }
             if let Some((entity, _)) = home.shown.take() {
                 commands.entity(entity).despawn();
             }
@@ -567,6 +609,7 @@ fn brighten(
                         home.away = home.away(&moment);
                     }
                     home.known = Some(moment);
+                    home.marked.clear();
                 }
             }
         }
@@ -725,12 +768,14 @@ impl Homes {
             high: high + fine,
             settings: Settings::default(),
             solver: None,
+            placed: None,
             task: None,
             known: None,
             away: f64::INFINITY,
             rest: 0,
             passes: Passes::default(),
             last: None,
+            marked: Vec::new(),
             began: None,
             lit: Some(lit),
             shown: Some((Entity::PLACEHOLDER, Handle::default())),
@@ -742,7 +787,70 @@ impl Homes {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::changed::area_changed;
+    use bevy::ecs::system::RunSystemOnce;
+    use eng_core::DQuat;
     use eng_sim::SimApi;
+
+    /// A closed box whose lid is taken off without anything having moved.
+    #[test]
+    fn a_change_that_nobody_moved_lets_light_in() {
+        let mut homes = Homes::one_room("house", Vec3::splat(-2.0), Vec3::splat(2.0));
+        let home = &mut homes.all.as_mut().unwrap()[0];
+        let wall = |side: usize| {
+            let at = |a: f32, b: f32| {
+                let mut corner = [if side.is_multiple_of(2) { -2.0 } else { 2.0 }, a, b];
+                corner.rotate_right(side / 2);
+                Vec3::from(corner)
+            };
+            // They overlap at the edges, and no ray from a point of the grid goes straight along the seam in the middle.
+            let [a, b, c, d] = [at(-2.1, -2.3), at(2.3, -2.3), at(2.3, 2.1), at(-2.1, 2.1)];
+            [[a, b, c], [a, c, d]].map(|corners| Triangle { corners, color: Vec3::splat(0.5), through: Vec3::ZERO })
+        };
+        const LID: usize = 3;
+        // What is gone keeps its place in the list, as nothing.
+        let gone = |t: Triangle| Triangle { corners: [Vec3::ZERO; 3], ..t };
+        let walls = |open: bool| {
+            (0..6).flat_map(|side| wall(side).map(|t| if open && side == LID { gone(t) } else { t })).collect()
+        };
+        home.parts = vec![Part { name: "house".into(), triangles: walls(false), own: true }];
+        home.settings = Settings { spacing: 1.0, rays: 128, ..Settings::default() };
+        let pose = Pose { position: DVec3::X * 50.0, rotation: DQuat::from_rotation_y(1.0) };
+        let mut frame = CurrentFrame::default();
+        frame.0.objects.push(eng_sim::Named { name: "house".into(), value: pose });
+        let mut world = World::new();
+        world.insert_resource(homes);
+        world.insert_resource(frame);
+        world.init_resource::<Messages<AreaChanged>>();
+        let sky = OpenSky::plain(Vec3::splat(1000.0));
+        let light = |world: &mut World| {
+            world.run_system_once(mark).unwrap();
+            let frame = world.resource::<CurrentFrame>().0.clone();
+            let home = &mut world.resource_mut::<Homes>().into_inner().all.as_mut().unwrap()[0];
+            let mut now = home.now(&frame, &[], Light::Noon, 0).unwrap();
+            let changed = home.changed(&mut now, true);
+            let again = changed.as_ref().is_none_or(|(boxes, _)| !boxes.is_empty());
+            let solver = home.solver.take().unwrap_or_else(|| Solver::new(home.low, home.high, home.settings));
+            let Work { solver, lit, .. } = home.work(solver, &now, &sky, changed)(4);
+            (home.solver, home.known) = (Some(solver), Some(now));
+            home.marked.clear();
+            (again, lit.around(Vec3::ZERO).y)
+        };
+        let (first, dark) = light(&mut world);
+        // Of the thousand outside. Walls without any thickness are not quite tight.
+        assert!(first && dark < 20.0, "{dark} in a closed box");
+        world.resource_mut::<Homes>().all.as_mut().unwrap()[0].parts[0].triangles = walls(true);
+        let (again, unseen) = light(&mut world);
+        assert!(!again && (unseen - dark).abs() < 1.0, "{unseen} after {dark}, though nobody said so");
+        let (above, below) =
+            (pose.point_to_world(DVec3::new(-2.0, 1.9, -2.0)), pose.point_to_world(DVec3::new(2.0, 2.1, 2.0)));
+        area_changed(&mut world.commands(), above, below);
+        world.flush();
+        let (again, bright) = light(&mut world);
+        assert!(again && bright > 100.0, "{bright} with the lid off");
+        world.resource_mut::<Messages<AreaChanged>>().clear();
+        assert!(!light(&mut world).0, "it is told once");
+    }
 
     /// A ship is made of hulls, whose triangles are stored in another way than those of boxes.
     #[test]

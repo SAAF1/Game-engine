@@ -44,5 +44,12 @@ Total: about **26 jobs**.
 - **Sound library:** compare Bevy's own audio with one alternative before writing code.
 - **Text in menus:** Bevy's UI first. Replace it only if it can't meet gate 8.
 
+## Proposed savings
+**Proposed savings.** Gemini's ideas for this, to weigh when it is built. Options, not decisions, and none is measured unless it says so. What the numbers mean: [SAVINGS.md](../SAVINGS.md).
+- **G5 Animation:** fewer bones far away (E304), men farther off share poses (E317), faces stop moving in detail beyond about 7 m (E330), stored movements packed smaller once there are many (E344), only the moving parts of a face (E342, E343).
+- **G6 Sound:** fix footsteps before crowds make sounds (E458). Sound that finds its way through rooms and doors (E464), and an echo from each room's own size and walls, which the light already knows (E494, E495). Sounds close together count as one, 250 in 32 voices (E482, E483).
+- **G3 Save:** saving builds a tiny text for each byte (E414).
+- **G8 Land:** its shape for the physics in tiles, in the background (E461).
+
 ## Not in this milestone
 Crew AI, ragdolls, terrain beyond one small scene, networking, a level editor.

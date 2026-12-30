@@ -81,6 +81,10 @@ pub fn import(
         return Err(bad());
     }
     for Touch { bodies: [a, b], place, turn, parts } in touches {
+        // Their shapes may have changed since. Jolt won't look at their old parts: `import_state` sees to that.
+        if [a, b].iter().any(|id| state.renewed.contains(id)) {
+            continue;
+        }
         // One may have been removed after the last step. Jolt looks for it and finds nothing.
         let (Some(a), Some(b)) = (there.get(&a), there.get(&b)) else { continue };
         let (of_a, of_b) = parts.into_iter().unzip();

@@ -79,6 +79,8 @@ pub struct Character {
     pub full_height: f64,
     pub radius: f64,
     pub mass: f64,
+    /// The least that a normal may point up for them to stand there. Kept here because asking Jolt is slow for a crowd.
+    pub steepest: f64,
     pub input: CharacterInput,
     pub footing: Option<Footing>,
     pub hold: Option<Hold>,
@@ -158,7 +160,7 @@ fn solid_shape(height: f64, radius: f64) -> Result<oxijolt::Shape, PhysicsError>
 }
 
 /// What finds walls and floors. Jolt keeps the padding free around it.
-fn capsule(height: f64, radius: f64) -> Result<oxijolt::Shape, PhysicsError> {
+pub fn capsule(height: f64, radius: f64) -> Result<oxijolt::Shape, PhysicsError> {
     let (height, radius) = ((height - 2.0 * PADDING) as f32, (radius - PADDING) as f32);
     oxijolt::Shape::new_capsule(height / 2.0 - radius, radius).map_err(invalid)
 }
@@ -235,7 +237,7 @@ impl Character {
             .linear_damping(0.0)
             .object_layer(layers::person())
             .position(point_in(desc.position + DVec3::Y * height / 2.0));
-        world.create_body(&solid_shape(height, desc.radius)?, &settings).map_err(invalid)
+        world.create_body(&solid_shape(height, desc.radius)?, &settings).map_err(crate::world::refused)
     }
 
     /// Someone who stands on nothing yet, with their head pointing `up`.
@@ -253,6 +255,7 @@ impl Character {
             .character_padding(PADDING as f32)
             .mass(mass_in(mass));
         let jolt = world.create_character(&settings, point_in(position), Quat::IDENTITY).map_err(invalid)?;
+        let steepest = world.character(jolt).map_err(invalid)?.cos_max_slope_angle().into();
         let character = Self {
             jolt,
             solid,
@@ -260,6 +263,7 @@ impl Character {
             full_height,
             radius,
             mass,
+            steepest,
             input: CharacterInput::default(),
             footing: None,
             hold: None,
@@ -996,11 +1000,9 @@ impl SeenFrom {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Call after every physics step.
+    /// Call after every physics step, with whatever may have moved.
     pub fn set_bodies<'a>(&self, bodies: impl Iterator<Item = oxijolt::BodyRef<'a>>) {
         let mut seen = self.lock();
-        seen.centers.clear();
-        seen.loose.clear();
         for body in bodies {
             seen.centers.insert(body.id(), point_out(body.center_of_mass_position()));
             let prop = body.object_layer() == layers::object_layer(Layer::Prop);
@@ -1008,6 +1010,18 @@ impl SeenFrom {
                 seen.loose.insert(body.id());
             }
         }
+    }
+
+    /// For what is taken out of the world.
+    pub fn forget(&self, body: oxijolt::BodyId) {
+        let mut seen = self.lock();
+        seen.centers.remove(&body);
+        seen.loose.remove(&body);
+    }
+
+    #[cfg(test)]
+    pub fn centers(&self) -> HashMap<oxijolt::BodyId, DVec3> {
+        self.lock().centers.clone()
     }
 
     pub fn set_ground(&self, ground: Option<(Motion, DVec3)>) {

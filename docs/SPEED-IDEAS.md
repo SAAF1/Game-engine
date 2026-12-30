@@ -4,7 +4,9 @@ Every kind of sea, not only the storm: [OCEAN.md](OCEAN.md).
 
 Ways to draw the full battle many times faster on an M1 Pro without a player noticing. For the agents who build it. The job, its goal (60 pictures a second at `Max`, 2560×1440) and its rules are in [TASK-night-water](../collab/tasks/TASK-night-water.md#speed).
 
-**Every saving here is an estimate.** Nothing in this file was built or timed. Marks: † = the page couldn't be opened from here, so only a search result or excerpt was read. *Memory* = no source looked up. *Guess* = just that.
+**Proposing an idea? First read [what was already tried](./research/efficiency-500-sorted.md#measured-since)** and how it came out. Below, much was built or timed since it was written; the later sections say so.
+
+**A saving here is an estimate unless it says "measured".** Marks: † = the page couldn't be opened from here, so only a search result or excerpt was read. *Memory* = no source looked up. *Guess* = just that.
 
 ## Where the time goes
 Measured: "Everything, Max" took 37.3 ms on the graphics card at 1920×1080 ([note from the Mac](https://github.com/SAAF1/Game-engine/blob/collab/mac-runner-note/collab/messages/2026-12-27-mac-crowd-battle-numbers-and-go.md)). In a window at 2560×1440 it took about 51 ms (one reading, 42 to 61 seen). Other times are from [speed test 2](MAC-RESULTS-2026-12-27.md).
@@ -879,6 +881,8 @@ Not reachable from our shaders today: a promise to the chip that written depth o
 - What `view_grid` costs on a Mac: up to 1.4 million points × 112 waves, twice per picture.
 
 ## From the list of 500 ideas (PR #155)
+**Newer:** the [sorted list](./research/efficiency-500-sorted.md) of all 500, and [SAVINGS.md](./SAVINGS.md), the best ones by part of the engine. Where they differ from this section, they win.
+
 All 500 index rows and about 35 full entries were read and checked against the code, by reading only. **Every gain here is a guess**, in ms of the graphics card unless it says otherwise. E-numbers are those of the PR. Paths are inside `crates/eng-bevy/src/` unless they start with a crate.
 
 **What to expect:** together perhaps 4–10 of the 37.5 ms below deck. That is not 60 pictures a second. Without rooms, lamps, beams, fog, cloud shadows and rain, below deck still takes 17.5 ms and the deck at night 18.2 ([job 101](https://github.com/SAAF1/Game-engine/tree/mac/speed-results/docs/mac-speed-hour/101-closed-walls)), so the plain picture must get cheaper too.
@@ -900,14 +904,15 @@ All 500 index rows and about 35 full entries were read and checked against the c
 6. **Log each step of the battle:** men, hulls, loose water, Jolt, how many are awake. ~40 lines. Decides 7, 8 and 10.
 7. **Cheaper footing for walking men** (E402). `crates/eng-physics/src/character.rs`, ~60 lines. **10–20% of the men's time.**
 8. **Walking men on several cores** (E406, E416). `crates/eng-physics/src/world.rs`, 300+ lines and a change to our copy of `oxijolt`, so ask first. **The men's part 2–3 times faster.** Runs must stay repeatable.
-9. **Release settings** (E455): thin LTO, one codegen unit. 3 lines. **2–8% of the processor.**
+9. **Release settings** (E455): thin LTO, one codegen unit. **Built** (`cargo xtask package --dist`), not timed. Guess: **2–8% of the processor.**
 10. **Loose water beside Jolt, not after it** (E405). `crates/eng-sim/src/sim.rs`, ~80 lines. **1–2 a step.** Recorded runs change once.
 
-**Second round, asked of the author:** stored poses for far men (E301; people cost 12 ms of the frame with 3,200 men, job 87), far men stepped less often (E303), leaving out what thick smoke hides (E202), one way to shade smoke (E203), rain before enlarging (E001), the sea grid's sum in a wide view (E101), overcast roofs (E256).
+**Second round, asked of the author:** stored poses for far men (E301, since [measured and parked](./SAVINGS.md#people-as-they-are-drawn); people cost 12 ms of the frame with 3,200 men, job 87), far men stepped less often (E303), leaving out what thick smoke hides (E202), one way to shade smoke (E203), rain before enlarging (E001), the sea grid's sum in a wide view (E101), overcast roofs (E256).
 
 ### Refused
+**No longer refused, now worth a test:** E054, E068, E103, E353, E354, E355, E404, E451, E468. The reasons below are the old ones.
 - **MetalFX (E355):** idea 1 above; our own enlarging exists.
-- **New systems for lamp shadows (E068, E092):** large; try 1 and 2 first.
+- **New systems for lamp shadows (E068, E092):** large; try 1 and 2 first. E068 was [tried since](./research/efficiency-500-sorted.md#the-speed-round-job-109): small.
 - **Loose water at a third of the size (E151):** built; saves 0.56 (job 101).
 - **Less in the sun's shadow maps (E077):** built; saves nothing.
 - **The sun's shadow maps in turns (E071):** timed; next to nothing.

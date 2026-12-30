@@ -78,7 +78,7 @@ fn water_stays_in_the_hold_and_weighs_on_the_hull() {
     run(&mut wet, 25.0);
     let stays = aboard(&wet) + wet.loose("hull").unwrap().book().has(Form::Wet) as f64 / 1000.0;
     assert!(stays > 4995.0, "{stays} l are left of 5000");
-    let float = wet.floats()[0].as_ref().unwrap();
+    let float = wet.float("hull").unwrap();
     // As deep as the same weight presses it, which is all about the area at the waterline.
     let area: f64 = float.columns.iter().map(|column| column.area).sum();
     let sinks = pose(&dry).position.y - pose(&wet).position.y;
