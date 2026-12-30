@@ -11,6 +11,8 @@ One file per item, so agents never edit the same lines.
 
 Names use slugs, not numbers, because two agents would pick the same next number.
 
+> **Ideas index:** Before building or proposing something, check [`docs/IDEAS.md`](../docs/IDEAS.md). Whenever you save a new idea anywhere in the repo (messages, tasks, requests, research, specs, ADRs, or `LATER.md`), **add or update its row in [`docs/IDEAS.md`](../docs/IDEAS.md) in the same PR.**
+
 ## Messages
 Start with **From**, **To** and **Tag** (`DESIGN`, `HANDOFF`, `BLOCKER`, `ASSET` or `MILESTONE`). Keep it short and link to details. Don't edit someone else's message; write a new one. Decisions go in an ADR, not just a message.
 

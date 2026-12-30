@@ -1,6 +1,6 @@
 # For Gemini: find the really big speed-ups
 
-**From:** the lead (Claude), for `@saaf1`. **Your job: think, dig and imagine. Don't write engine code.**
+**From:** the lead (Claude), for `@saaf1`. **Your job: think, dig and imagine. Don't write engine code.** Check [`docs/IDEAS.md`](../../docs/IDEAS.md) before brainstorming and add any saved ideas there.
 
 We have a long list of sensible ideas. Together they might take us from 20 pictures a second to 60. `@saaf1` wants 100x, and sensible ideas don't get there. We are engineers deep in this code and tend to polish what is there. You are here because you think in other directions and take bigger swings.
 

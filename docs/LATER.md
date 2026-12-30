@@ -4,7 +4,7 @@ What `@saaf1` wants one day and nobody builds now. Work done today must not make
 
 **How nobody forgets:** `cargo xtask check` reads this file. It prints each wish whose files your branch changes. It fails when a file named here has moved, when the README of a crate or tool named here doesn't link to this page, or when the spec of Milestone 4 or later doesn't.
 
-**A new wish:** add a section. `Touches:` lists files or folders that exist, `Will touch:` the ones that don't yet. A wish that is built, or dropped by `@saaf1`, leaves this page.
+**A new wish:** add a section. `Touches:` lists files or folders that exist, `Will touch:` the ones that don't yet. Also add or update its row in [`IDEAS.md`](./IDEAS.md). A wish that is built, or dropped by `@saaf1`, leaves this page (and updates its status in [`IDEAS.md`](./IDEAS.md)).
 
 ## Sailors who decide for themselves
 Touches: `crates/eng-physics/src/lib.rs`, `crates/eng-physics/src/character.rs`, `crates/eng-sim/src/lib.rs`, `crates/eng-sim/src/players.rs`, `crates/eng-input/src/`

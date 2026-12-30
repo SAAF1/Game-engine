@@ -1,6 +1,6 @@
 # Speed ideas
 
-Every kind of sea, not only the storm: [OCEAN.md](OCEAN.md).
+Every kind of sea, not only the storm: [OCEAN.md](OCEAN.md). Master index of all ideas: [IDEAS.md](IDEAS.md) — update it when adding or dropping an idea here.
 
 Ways to draw the full battle many times faster on an M1 Pro without a player noticing. For the agents who build it. The job, its goal (60 pictures a second at `Max`, 2560×1440) and its rules are in [TASK-night-water](../collab/tasks/TASK-night-water.md#speed).
 

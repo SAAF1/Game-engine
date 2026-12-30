@@ -5,7 +5,7 @@ AI agents do nearly all the work here. `@saaf1` gives feedback in chat, usually 
 ## Start of session
 1. Fetch, then read the newest files in [`collab/messages/`](./collab/messages/) and your task in [`collab/tasks/`](./collab/tasks/README.md).
 2. Read the [build plan](./docs/specs/M1-BUILD-PLAN.md) and the current milestone spec in [`docs/specs/`](./docs/specs/README.md) and the README of each crate you will touch. You should not need the whole repo.
-3. Check [`docs/decisions/`](./docs/decisions/README.md) before proposing a different approach, and [`docs/LATER.md`](./docs/LATER.md) for wishes your work must leave possible.
+3. Check [`docs/IDEAS.md`](./docs/IDEAS.md) before building anything (to see built, planned, proposed, parked and rejected ideas), [`docs/decisions/`](./docs/decisions/README.md) before proposing a different approach, and [`docs/LATER.md`](./docs/LATER.md) for wishes your work must leave possible.
 4. Follow the rules for [saving usage](./collab/PROTOCOL.md#saving-usage).
 
 ## Rules
@@ -18,6 +18,7 @@ AI agents do nearly all the work here. `@saaf1` gives feedback in chat, usually 
 7. **No feedback UI in the game.** Feedback arrives in chat. `@saaf1` rarely runs builds, so send pictures or a short video and never wait for a Mac test.
 8. **Never modify `SAAF1/Abraham` from here, and don't port or copy from `SAAF1/Dragon-Rider`** ([ADR-007](./docs/decisions/ADR-007-dragon-game-inspires-not-ported.md)). Abraham is private and this repo is public: never commit its files or pictures of them. Before copying an asset, record its source and rights in [`assets/CREDITS.md`](./assets/CREDITS.md).
 9. **One source of truth per topic.** Link instead of copying. To change a decision, supersede its ADR.
+10. **Keep [`docs/IDEAS.md`](./docs/IDEAS.md) current.** Whenever you save a new idea, proposal, wish, brainstorm, or rejected experiment anywhere in the repo, add or update its row in `docs/IDEAS.md` in the same PR.
 
 ## Commands
 

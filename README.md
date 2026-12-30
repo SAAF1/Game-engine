@@ -13,6 +13,7 @@ It is built almost entirely by AI agents. `@saaf1` plays the game and gives feed
 | File | Purpose |
 |---|---|
 | [`AGENTS.md`](./AGENTS.md) | **Start here if you are an AI agent** |
+| [`docs/IDEAS.md`](./docs/IDEAS.md) | **Master index of all ideas** — check before building, update when saving an idea |
 | [`docs/MASTER_BLUEPRINT.md`](./docs/MASTER_BLUEPRINT.md) | Architecture, crate layout and roadmap |
 | [`docs/specs/`](./docs/specs/README.md) | What each milestone must deliver, with pass/fail gates |
 | [`docs/decisions/`](./docs/decisions/README.md) | Why each key decision was made |
