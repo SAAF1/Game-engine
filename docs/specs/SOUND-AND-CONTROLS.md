@@ -1,6 +1,6 @@
 # Build plan: sound and controls in the window
 
-- **Status:** Approved by `@saaf1` on 2026-12-30 **on one condition:** it first survives the same hard review as the other plans, with its riskiest parts tried out. **First review, 2026-12-30: not passed.** [Nine faults blocked it](../research/sound-and-controls-review/README.md). **Second,** by another agent: eight gaps left. All are mended below and checked once more before anyone builds. Nothing built. From the [breaking plan](./BREAKING-PLAN.md#beside-them-sound-and-controls-in-the-window).
+- **Status:** Approved by `@saaf1` on 2026-12-30 on condition that it survives a hard review. **Review passed the same day,** after three rounds by agents who didn't write it ([the first](../research/sound-and-controls-review/README.md) found nine faults). Ready to build. Nothing built. From the [breaking plan](./BREAKING-PLAN.md#beside-them-sound-and-controls-in-the-window).
 - **Built for:** agents without a Mac, a person or ears.
 
 ## The idea
@@ -34,7 +34,7 @@ One pull request each. **3, 4 and 5a come first:** videos with sound reach `@saa
   - two devices move two people, and the recording ends with the same bits in plain `Sim`.
 
 ### 2. Walk through a scenario
-- **Build:** `eng-view --play <person>`, `--record <file>`, `--replay <file>`. The camera is at the eyes, at the height where the ears are too, turns with the mouse at once and follows a moving floor. `Steered` keeps place, height, `Runner::ahead` and look of the last 34 steps (films go back 32), and pictures blend between two of them, in replays too. One's own body is hidden. Flying and Tab are off.
+- **Build:** `eng-view --play <person>`, `--record <file>`, `--replay <file>`. The camera is at the eyes, at the height where the ears are too, turns with the mouse at once and follows a moving floor. `Steered` keeps place, height, `Runner::ahead` and look of the last 34 steps (films go back 32), and pictures blend between two of them. A replay runs in plain `Sim` through `Replay`, without `Steered`, and keeps and blends the same 34 steps. One's own body is hidden. Flying and Tab are off.
 - `cargo xtask video --replay <file>` films a recording from the eyes. The recording is written on closing, on failure and every 10 s.
 - **Files:** `crates/eng-bevy/src/view.rs`, `capture.rs`, `controls.rs`, `play.rs`, both programs in `src/bin`, `xtask/src/visual/video.rs`.
 - **Size:** about 400 lines.
@@ -42,7 +42,7 @@ One pull request each. **3, 4 and 5a come first:** videos with sound reach `@saa
 
 ### 3. Far sounds come later, big things sound big
 - **Build:** a sound starts in the first step in which it has travelled, at 343 m/s, as far as the listener is away **by then**. After a jump of the listener (faster than sound, such as a camera cut), whatever would have passed is forgotten. The list of those on their way is limited: the quietest at the listener goes and is counted.
-- Pitch falls with the **mass** of the falling thing, which `Event` now carries: `Foley` knows no size. If the mass isn't known, the pitch stays. Loudness grows on, more gently, up to 100,000 Ns. Today 1 t and 20 t sound alike.
+- Pitch falls with the **mass** of the falling thing, which `Event` now carries: `Foley` knows no size. If the mass isn't known, the pitch stays. How strongly pitch falls is a number in the bank, and 0 turns it off. Loudness grows on, more gently, up to 100,000 Ns. Today 1 t and 20 t sound alike.
 - **Files:** `crates/eng-audio/src/player.rs`, `foley.rs`, `lib.rs`, tests there and in `sandboxes/land` (add the travel time, stay as strict).
 - **Size:** about 220 lines.
 - **Done when:** a bang 171.5 m away is heard after 30 steps, after 42 by someone flying away at 100 m/s, after 23 by someone coming, each give or take one. One nearer than 2 m comes at once. A camera cut starts no more than three. Of 1,000 bangs of rising strength the loudest 32 are heard. A 20 t block sounds lower and louder than 1 t. Things at rest are silent.

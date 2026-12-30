@@ -1,6 +1,6 @@
 # Build plan: a place for a game's own rules
 
-- **Status:** Approved by `@saaf1` on 2026-12-30 **on one condition:** it first survives the same hard review as the other plans, with its riskiest parts tried out. **First review, 2026-12-30:** [the idea holds, six faults blocked it](../research/game-rules-review/README.md). **Second,** by another agent: five gaps left. All are mended below and checked once more before anyone builds. Nothing built. Brick 6 of the [engine plan](./ENGINE-PLAN.md#the-bricks-in-order).
+- **Status:** Approved by `@saaf1` on 2026-12-30 on condition that it survives a hard review. **Review passed the same day,** after three rounds by agents who didn't write it ([the first](../research/game-rules-review/README.md) tried it on six games). Ready to build. Nothing built. Brick 6 of the [engine plan](./ENGINE-PLAN.md#the-bricks-in-order).
 - **Built for:** agents working alone. A machine judges.
 
 ## The idea
@@ -35,14 +35,14 @@ Orders, recording and replay exist. Missing are a common wrapper, a save that al
   - The trait `Rules`. `load` takes the game's own file and only reads. It gives back the scenario's path, every file it read, the rules, the players' names and the models as data. `step` reads `&Sim` and the answers to its own last orders, and fills two lists: orders, and `told`. Its state can be written as text.
   - `told` is what the game wants to say in this step: a text, for one player or all, perhaps with a place. Score, message, a sound, "game over", "start again". It changes nothing in the world and isn't saved. Showing it comes later.
   - `Ruled<R>` asks, orders, records, steps and reads the answers. Its functions: `command`, `order`, `record_to`, `step`, `told`, `missed`, `save`, `resume`, and for reading `sim` and `recording`. **It alone records.** A recording may begin after a load.
-  - `NoRules` comes with the crate, for a plain scenario. [The window](./SOUND-AND-CONTROLS.md) always drives a `Ruled`, so there is one way in for commands.
+  - `NoRules` comes with the crate, for a plain scenario. It starts from a scenario's path and the players' names, and the scenario may be short. [Playing in the window](./SOUND-AND-CONTROLS.md) always drives a `Ruled`, so there is one way in for commands.
   - Rules' orders go before those given through `order`. How many they are is in the save, and so is `missed`. So rules always get their own answers.
   - Players and models go to `Sim` only at a new start. After a load they come from the save.
   - **Wrong orders:** `Refused`, or an error from `order`, ends the run and names the rules and the order. `Gone`, `NotNow`, `NotReady` and `Full` go into the list `missed`, with the order and the reason. A game's tests say what may be in it.
   - `Sim` refuses orders after a scenario's `duration`. So `Ruled` refuses a scenario under one hour, unless the caller says it is a test. A game writes 1e6 s.
   - Finding things by text is slow (1 ms for 1,000). One map from name to place is made once in each step.
   - The save: a version, a checksum, the name and number of the rules, a hash of the files that `load` named, the rules' state, and the untouched text of `Sim::save`. If `Sim::resume` says it isn't exact, that is handed on, not refused.
-  - It implements `SimApi`. **Our programs don't take it** (`eng-view` and `eng-shot` name `Sim`): they show a game by playing its recording.
+  - It implements `SimApi`. **Our programs don't take a game's rules:** they show such a game by playing its recording. Only `eng-view --play` drives a `Ruled`, with `NoRules`.
 - **Files:** new `crates/eng-rules`; the root `Cargo.toml`, also its `default-members`, or the fast check never runs its tests; `Cargo.lock`. No shared file of the simulation.
 - **Size:** about 150 lines and 250 of tests.
 - **Done when,** with small rules that use a timer, a seed and two players:
@@ -63,7 +63,7 @@ Orders, recording and replay exist. Missing are a common wrapper, a save that al
 - **Done when:** scripted commands give the counts and gate angles that **the reviewer wrote into the pull request before the rules were written,** also when saved while the gate is open. `missed` is empty at the end. The rules' code has under 100 lines.
 
 ### 4. The battle moves over
-- **Build:** `sandboxes/skirmish` becomes rules. Captains, guns and random numbers can be saved. It keeps its list of orders, which shows battles in videos. In the trial it worked with the same 98 orders.
+- **Build:** `sandboxes/skirmish` becomes rules. Captains, guns and random numbers can be saved. It keeps its list of orders, which shows battles in videos. In the trial it worked with the same 98 orders. The program first writes the arranged scene and a small file that names it and the battle's files. `load` gets that small file.
 - **Files:** only `sandboxes/skirmish`. No shared file.
 - **Size:** about 250 lines changed.
 - **Done when:** the old code stays in the test folder until the merge, and one test runs both on one machine: same orders and same world, bit for bit. Saved at every 500th step, it ends the same. Its end may be noticed one step later.
