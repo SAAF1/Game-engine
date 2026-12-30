@@ -14,15 +14,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        how: [ready-made, built here, built here with speed flags]
+        how: [flags first, build program named, ninja]
     steps:
       - uses: actions/checkout@v5
-      - if: matrix.how != 'ready-made'
-        shell: bash
-        run: echo "JOLTC_PREBUILT=off" >> "$GITHUB_ENV"
-      - if: matrix.how == 'built here with speed flags'
-        shell: bash
-        run: echo "_CL_=/O2 /Ob2 /DNDEBUG" >> "$GITHUB_ENV"
+      - shell: bash
+        run: |
+          cmake --help | grep '^[*]' || true
+          echo "JOLTC_PREBUILT=off" >> "$GITHUB_ENV"
+          case "${{ matrix.how }}" in
+            flags*) echo "CL=/O2 /Ob2 /DNDEBUG" >> "$GITHUB_ENV" ;;
+            build*) echo "CMAKE_GENERATOR=$(cmake --help | sed -n 's/^[*] \(.*[^ ]\) *= .*/\1/p')" >> "$GITHUB_ENV" ;;
+            ninja) echo "CMAKE_GENERATOR=Ninja" >> "$GITHUB_ENV" ;;
+          esac
       - shell: bash
         run: |
           export MSYS_NO_PATHCONV=1
