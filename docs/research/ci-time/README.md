@@ -14,15 +14,9 @@ Measured on 2026-12-30, pull request #168, main's new layout. One round takes **
 
 A pull request with only text gets the whole round as well.
 
-## Proposal, not approved
-Nothing is deleted. What moves still runs on `main` after each merge, as the Mac jobs do.
+## What we do about it
+`@saaf1` approved on 2026-12-30: **what a change can affect decides which tests run before merging,** and everything runs on `main` afterwards. Text only gets text checks. The slow sea pictures run when water, waves, shaders or shared drawing code change. Anything central or unknown runs everything, and each round lists what it skipped. No test is deleted.
 
-1. **Only text changed:** no builds, just the checks of links and lists.
-2. **Tests that draw the sea** run on a pull request only if it touches water, the sea, shaders, the way pictures are made or a version of a library. Otherwise on `main`.
-3. **Windows** on `main` only.
-4. **No test twice on Linux** in one round.
-5. **The ship and shore models are kept** between rounds until their source changes.
+Built on `night/faster-ci`, in one pull request, together with two savings that skip nothing: no physics test twice on Linux, and the ship and shore models kept between rounds.
 
-Risk: a fault that only shows in the sea or on Windows is found after the merge. As with the Mac: then it goes ahead of all other work.
-
-Rule 6 of [`AGENTS.md`](../../../AGENTS.md): points 1 to 3 need a yes from `@saaf1` and a pull request of their own.
+**Windows stays on pull requests.** Moving it to `main` was proposed and has no yes.
