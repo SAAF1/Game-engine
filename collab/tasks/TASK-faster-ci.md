@@ -1,8 +1,8 @@
 # TASK: the same checks in half the time
 
-- **Status:** Done. First split merged with [#141](https://github.com/SAAF1/Game-engine/pull/141). Evened out again with [#166](https://github.com/SAAF1/Game-engine/pull/166). `Simulation (fast)` split with [#168](https://github.com/SAAF1/Game-engine/pull/168)
+- **Status:** Third round in review: only the checks a change can affect. First split merged with [#141](https://github.com/SAAF1/Game-engine/pull/141). Evened out again with [#166](https://github.com/SAAF1/Game-engine/pull/166). `Simulation (fast)` split with [#168](https://github.com/SAAF1/Game-engine/pull/168)
 - **Lane:** Coordinator
-- **May change:** `.github/workflows/ci.yml`, `xtask/`
+- **May change:** `.github/workflows/ci.yml`, `xtask/`, `tools/checks/`
 
 ## Goal
 A full check of a pull request takes about 28 minutes instead of 50 to 64 (median about 55). **No test, limit or operating system is dropped.** Anything that would do so needs its own PR and a yes from `@saaf1`.
@@ -45,3 +45,16 @@ Measured on six full rounds of 2026-12-26:
 - **With full caches** a round took 34 minutes.
 - **`Simulation (fast)`** came to its limit of 30 minutes, so the long tests of `eng-physics` and `naval` and the tests of the cooker are a job of their own: 13 jobs for each pull request. They took 13 and 18 minutes.
 - **If `pictures` takes 40 minutes instead of 19**, look for "No cache found" in its log. It builds Bevy itself until a round on `main` has filled its cache.
+
+## Third round, 2026-12-30: only what a change can affect
+- **Why:** one round took 273 minutes of machines, whatever had changed. A pull request with only text got all of it.
+- **Now:** [`tools/checks`](../../tools/checks/README.md) picks the checks. `@saaf1` said yes to its table. `main` still runs everything.
+- **Tried on the last 60 merges:** 5 need only the text checks, 5 nothing with Bevy, 12 only quick water, 16 all water, and 22 everything. 15 of the 22 changed `Cargo.lock`.
+- **Tried on all 53 failed jobs so far:** in 52 the failing check would have run. The other was the old fault with crates falling through the ground, met by chance in a pull request about pictures.
+- **Also:** the tests without Bevy no longer run twice on Linux, except on `main`. The ship and shore for `Every scenario ends as on main` are kept between rounds.
+- **Not done:** Windows still runs on every pull request that changes code. Moving it to `main` needs a yes from `@saaf1`.
+
+**What `main` found that a pull request had skipped** (look again on 2027-01-13):
+
+| Date | Pull request | What was missed | What changed in the rules |
+|---|---|---|---|

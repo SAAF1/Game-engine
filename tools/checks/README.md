@@ -1,0 +1,22 @@
+# Only the checks that a change can affect
+A pull request runs what its files can break. `main` runs everything after each merge, and a check that fails there goes ahead of all other work.
+
+`@saaf1` approved this on 2026-12-30:
+
+| What changed | What runs before merging |
+|---|---|
+| Only notes | Quick text checks |
+| A 3D object | Does it load, is it valid, do the scenes using it still work |
+| Sound or a tool | Its own tests, plus anything built on it |
+| Physics | Physics, ships and scenes, plus a few quick water pictures |
+| Water, waves, shaders or shared drawing code | All the water tests |
+| Something central, or the tool can't tell | Everything |
+
+[`affected.py`](./affected.py) decides, in the first job of [`ci.yml`](../../.github/workflows/ci.yml). Its page in each run lists what was skipped and why.
+
+- **Try it:** `python3 tools/checks/affected.py` for your branch, or with `--files a b` for files you name.
+- **Run everything on a pull request:** write `Check everything` on a line of its own in its text, then push.
+- **How it knows:** it reads who uses whom from the `Cargo.toml` files, and which scene or test names a file from the files themselves. The lists at its top hold the rest.
+- **A new folder or kind of file** runs everything, and a test here fails until it has a rule.
+- **Quick water pictures** are all drawn water tests except those that take 20 seconds or more, by the table in [`parts.rs`](../../xtask/src/check/parts.rs). The proof that no test was lost counts the ones left out, and allows them only in such a round.
+- **When `main` finds something that a pull request missed**, add the missing link here, with a test. Note it in [the task](../../collab/tasks/TASK-faster-ci.md): after two weeks that list says whether this was a good idea.
