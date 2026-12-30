@@ -25,7 +25,7 @@ Both reviewers looked at the same three and came to the same choice.
 - *Made, in a scenario:* the other 62 bits are worked out from the text name (FNV-1a, as in `save.rs`), so no file and no old recording changes. If two names give the same number, loading refuses and says which two.
 - *Made, in a piece of land:* 22 bits for the place where that file lies in the world, 40 for the number written in it. That is never "the fifth in the list", or one more tree would rename all others. Nor is the first half the order of loading, or two players coming from different sides would disagree.
 - *Born* during play: the next number of one counter, given out by the simulation alone. Who ordered it gets the name in the answer.
-- **A piece keeps its first name for good:** the thing it was made in, and its number there. Plank 7 of the ship is still that when it lies in the sea as part of the mast. The register says which thing holds it once it has left. Nailing it to a house changes who holds it, not its name.
+- **A piece keeps its first name for good:** the thing it was made in, and its number there. Plank 7 of the ship is still that when it lies in the sea as part of the mast. The register says which thing holds it once it has left. Nailing it to a house changes who holds it, not its name. **What comes loose is always a born thing that holds pieces, even a single one.** The thing a piece was made in remembers that it left, also when its new holder is gone.
 - *A piece cut in two* gives two born pieces that remember the old one. Its marks go to the half they are on.
 - **Only names leave a system.** Nobody else may keep a physics number (`BodyId`), a place in a list or a Bevy entity, as those change.
 
@@ -35,7 +35,7 @@ Both reviewers looked at the same three and came to the same choice.
 
 | State | Costs | Example |
 |---|---|---|
-| **Not listed:** its source knows it, the register doesn't | a few bytes at its source | 500,000 trees nobody has touched (W122) |
+| **Not listed:** its source knows it, the register doesn't | a few bytes at its source | 500,000 trees nobody is near (W122) |
 | **Away:** listed, no body. Keeps its place, in the world or on its holder, and its motion | memory only | a bucket in a hand (M160), stores below deck, a far crew |
 | **Solid:** has a body | physics | a crate on deck |
 | **Gone** | if made: its name in the record. If born: nothing | a felled tree |
@@ -43,7 +43,7 @@ Both reviewers looked at the same three and came to the same choice.
 **5. Six things can be done:** add, put away, bring back, change the body under the same name, remove, and forget. Each takes one thing or many. *Change the body* is for a cut mast or a wall with a hole. It happens in place and wakes only what is near the cut, which physics can do (`set_shape_waking_in`). *Forget* sends an untouched thing back to "not listed" and records nothing. Without it, land that unloads would count as destroyed. Only the simulation puts things away, never the picture or its camera.
 
 **6. Orders.** They come through one door, act at the start of a step in the order given, and are recorded.
-- Two that can't both be, such as removing and moving one crate: the first wins, the other gets "gone" as its answer. Steering and driving one cart is no conflict. An order that can't be done is a fact, never a stop.
+- An order about a thing that an earlier one removed gets "gone" as its answer. All others happen in turn. An order that can't be done is a fact, never a stop.
 - Adding or bringing back is refused when there is no room. Whoever asked may ask again.
 - One step takes at most 10,000 comings and goings. [Far beyond that physics ends the whole program](#measured).
 - A game's own rules sit between steps, in the simulation's thread. They read the facts and give orders like a player, one step later. What they remember is saved. A replay plays the recorded orders and leaves the rules out.
@@ -62,7 +62,7 @@ Both reviewers looked at the same three and came to the same choice.
 - *The lasting record.* In this step only the names of made things that are gone. Damage joins it with breaking, places with large land. Gemini's ideas describe this record about eight times under other names. It is built once.
 - **Land that loads again skips every name that is listed or gone.** So a cart that is rolling into the next valley isn't there twice.
 
-**10. Saving.** One file with named parts: the register with its sequence, the record, orders not yet carried out, physics, and one part from each system. A system that can't save can't be added. Physics is rebuilt in its own old order, never by our names. A save asked for in the step of a change of body is made one step later: in that step alone it can't be exact.
+**10. Saving.** One file with named parts: the register with its sequence, the record, orders not yet carried out, physics, and one part from each system. A system that can't save can't be added. Physics is rebuilt in its own old order, never by our names. A save waits for the first step in which no body changed shape, as only then it is exact. Part 3 tries whether `exact.rs` can skip the changed bodies instead, so nothing waits.
 
 **11. Models are announced before they are needed.** Shape and water data must be ready before a thing is added, and the order to add says so if they aren't. The simulation runs in a thread of its own, up to six steps ahead (`ahead.rs`), so if only the picture is late it shows a stand-in and holds nothing up.
 
@@ -109,12 +109,12 @@ Walked through on paper, by the author and by the reviewer against today's code.
 | A mast is cut through, people on its ladder, a rope on it | Joints let go. The ship changes its body and keeps its name. The mast is born and holds its old pieces, ladder included. The people go with it. The rope ties itself again to whoever holds that piece now |
 | A bucket is picked up, carried, thrown | Put away, its place now a hand. Brought back in front of the hand, if there is room, with the hand's motion |
 | A full hold sinks and the ship is removed | What is in it goes with it. Nothing appears on the sea floor |
-| A tree is felled, the player sails off and returns | Listed when touched, then gone, its trunk born. The land loads again and skips what is listed or gone. Trees nobody touched were only forgotten |
-| Two orders and a hit about one crate in one step | If they can't both be, the first wins and the second hears "gone". The hit finds what is left |
+| A tree is felled, the player sails off and returns | Listed when somebody comes near, then gone, its trunk born. The land loads again and skips what is listed or gone. Trees nobody touched were only forgotten |
+| Two orders and a hit about one crate in one step | They happen in turn. If the first removes it, the second hears "gone". The hit finds what is left |
 | 200 more soldiers land | Added together, models announced before, checked for room against each other too |
 | A gun fires 60 balls in a second | Each is a thing. Once gone it leaves nothing, so memory doesn't grow |
 | A wall falls on a standing crowd | Only people near it look round |
-| A game is saved in the step in which something breaks, then loaded | The save is made one step later. Orders, sequence and record are in it. Same end |
+| A game is saved in the step in which something breaks, then loaded | The save waits until no body changes shape. Orders, sequence and record are in it. Same end |
 
 ## Later systems, and what each takes from here
 | System | Needs |
@@ -144,7 +144,7 @@ Walked through on paper, by the author and by the reviewer against today's code.
 | **3. Away, back, changed body** | "Is there room", holders, what is attached, contacts that don't count as blows | A crate is put away and back with its mark. A post with a man on its ladder is cut, and he falls with it |
 | **4. Saving a whole run, recorded orders** | Everything built here. A scenario with something that can't be saved yet is refused, and the refusal names it | Save in the middle, load, same end. Also for a replay |
 
-Loose water, handholds and gazes can't be saved at all today. That is work of its own and comes after.
+That includes which way each person looks, players, steering, swings, balls and splashes, none of which is saved today. Only loose water comes after, as work of its own.
 
 At sea, **with no new code in `crates/`:** a boat goes into the water, a barrel goes overboard and floats. Each part is reviewed by an agent that didn't build it. One agent alone works in `eng-sim`.
 
