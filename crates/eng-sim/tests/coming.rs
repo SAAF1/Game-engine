@@ -83,15 +83,31 @@ fn a_thousand_crates_come_and_go_in_a_minute_and_leave_nothing() {
     assert!(once() == once(), "the same orders give the same end");
 }
 
-/// Today a new crate makes everyone who rests look round, however far away.
+/// A new crate once made everyone who rests look round, however far away. The crates cost something of their own, so the
+/// same ones also come where nobody is.
 #[test]
 fn a_crate_far_away_doesnt_disturb_a_resting_crowd() {
-    let path = land("crowd-rests", 3200, 20.0, |thing| (0..120).map(|i| add(thing, i, 900 + i)).collect());
-    let mut sim = Sim::load(&path).unwrap();
-    step_time(&mut sim, 700);
-    let quiet = step_time(&mut sim, 120);
-    step_time(&mut sim, 80);
-    let coming = step_time(&mut sim, 120);
-    // It was 0.75 and 3.7 ms when this was written, and 1.5 with a repair that was only tried.
-    assert!(coming < 2.5 * quiet, "{quiet:.2} ms a step when nothing comes, {coming:.2} ms with a crate in each");
+    let crates = |thing: &Object| {
+        // Each on a place of its own, or it is the heap that takes the time.
+        let place = |i: usize| {
+            let mut thing = thing.clone();
+            thing.body.pose.position.z += (i / 10) as f64;
+            add(&thing, i, 900 + i)
+        };
+        (0..120).map(place).collect()
+    };
+    let times = |name: &str, people: usize| {
+        let mut sim = Sim::load(&land(name, people, 20.0, crates)).unwrap();
+        step_time(&mut sim, 700);
+        let quiet = step_time(&mut sim, 120);
+        step_time(&mut sim, 80);
+        (quiet, step_time(&mut sim, 120))
+    };
+    let ((_, alone), (quiet, coming)) = (times("nobody-rests", 0), times("crowd-rests", 3200));
+    let crowd = coming - alone;
+    let all =
+        format!("{quiet:.2} ms a step when nothing comes, {coming:.2} with a crate in each, {alone:.2} without people");
+    println!("{all}");
+    // Before the repair the crowd's share was about five times what it is when nothing comes.
+    assert!(crowd < 1.5 * quiet, "{all}");
 }
