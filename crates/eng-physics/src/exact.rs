@@ -46,12 +46,35 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
     pairs.map(|pair| Some(digit(pair[0])? << 4 | digit(*pair.get(1)?)?)).collect()
 }
 
-pub fn export(world: &PhysicsWorld, characters: &[oxijolt::CharacterId]) -> Option<JoltState> {
-    let characters = characters.iter().map(|id| Some(hex(&world.character(*id).ok()?.save_state().to_bytes())));
+/// `None` if [`import`] would refuse it, as when joints that contradict each other pull beyond all sense. Then the world
+/// can still be saved, only not exactly. `bodies` are all there are, `joints` are in the order of Jolt's own list.
+pub fn export(
+    world: &PhysicsWorld,
+    bodies: &[oxijolt::BodyId],
+    joints: &[JointKind],
+    characters: &[oxijolt::CharacterId],
+) -> Option<JoltState> {
+    let characters = characters.iter().map(|id| {
+        let who = world.character(*id).ok()?;
+        let bytes = who.save_state().to_bytes();
+        Reader(&bytes).character(point_out(who.position()))?;
+        Some(hex(&bytes))
+    });
     let characters = characters.collect::<Option<_>>()?;
     // SAFETY: this crate never makes a vehicle.
     let (bytes, renewed) = unsafe { world.export_state() };
+    Reader(&bytes).world(vec_out(world.gravity()), known(world, bodies).ok()?, joints)?;
     Some(JoltState { made_by: made_by(), world: hex(&bytes), renewed, characters })
+}
+
+/// Of all bodies: whether they can move, and where their centres are.
+fn known(world: &PhysicsWorld, ids: &[oxijolt::BodyId]) -> Result<BTreeMap<u32, (bool, DVec3)>, PhysicsError> {
+    let about = |id: &oxijolt::BodyId| {
+        let body = world.body(*id).map_err(invalid)?;
+        let center = point_out(body.center_of_mass_position());
+        Ok((id.to_raw(), (body.motion_type() != MotionType::Static, center)))
+    };
+    ids.iter().map(about).collect()
 }
 
 /// Whether the world took it. If not, nothing has changed. `sizes` tells about each body whether it is in one
@@ -69,14 +92,7 @@ pub fn import(
     let bad = || invalid("can't load this save: what it kept of Jolt makes no sense");
     let bytes = unhex(&state.world).ok_or_else(bad)?;
     let ids: Vec<_> = world.body_ids().collect();
-    let mut known = BTreeMap::new();
-    for id in &ids {
-        let body = world.body(*id).map_err(invalid)?;
-        known
-            .insert(id.to_raw(), (body.motion_type() != MotionType::Static, point_out(body.center_of_mass_position())));
-    }
-    let gravity = vec_out(world.gravity());
-    let touches = Reader(&bytes).world(gravity, known, joints).ok_or_else(bad)?;
+    let touches = Reader(&bytes).world(vec_out(world.gravity()), known(world, &ids)?, joints).ok_or_else(bad)?;
     let there: BTreeMap<u32, oxijolt::BodyId> = ids.into_iter().map(|id| (id.to_raw(), id)).collect();
     if !state.renewed.iter().all(|id| there.contains_key(id)) {
         return Err(bad());
