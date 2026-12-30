@@ -723,8 +723,8 @@ impl Models {
         Ok(manifest)
     }
 
-    pub fn ready(&self, model: &str) -> Option<&AssetManifest> {
-        self.ready.get(model).map(|manifest| &**manifest)
+    pub fn ready(&self, model: &str) -> Option<&Arc<AssetManifest>> {
+        self.ready.get(model)
     }
 
     pub fn of(&self, name: &str) -> Option<&AssetManifest> {
@@ -734,7 +734,7 @@ impl Models {
     /// All that changes how a scenario plays, each under a name of its own.
     pub fn all<'a>(&'a self, scenario: &'a Scenario) -> BTreeMap<String, &'a AssetManifest> {
         let of = self.of.iter().map(|(name, manifest)| (name.clone(), &**manifest));
-        let added = added(scenario).filter_map(|model| Some((format!("{model}.model.ron"), self.ready(model)?)));
+        let added = added(scenario).filter_map(|model| Some((format!("{model}.model.ron"), &**self.ready(model)?)));
         of.chain(added).collect()
     }
 }

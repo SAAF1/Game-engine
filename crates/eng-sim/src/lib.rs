@@ -566,6 +566,11 @@ impl Frame {
         self.news.since(self.step, read)
     }
 
+    /// Everything that came while the scene ran and is there now, in that order.
+    pub fn there(&self) -> &[std::sync::Arc<Born>] {
+        self.news.there()
+    }
+
     /// `None` once it is gone without a trace.
     pub fn object(&self, name: Name) -> Option<&Named<Pose>> {
         self.objects.get(self.names.iter().position(|other| *other == name)?)

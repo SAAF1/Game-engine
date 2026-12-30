@@ -19,6 +19,19 @@ pub enum Thing {
 pub struct Born {
     pub name: Name,
     pub what: Thing,
+    /// What its model's file says, if it has a model.
+    pub model: Option<Arc<AssetManifest>>,
+}
+
+impl Born {
+    /// What it is called in the frame and in orders. A ball isn't called anything.
+    pub fn text(&self) -> &str {
+        match &self.what {
+            Thing::Object(object) => &object.name,
+            Thing::Person(person) => &person.name,
+            Thing::Ball => "",
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -75,6 +88,10 @@ impl News {
         }
     }
 
+    pub(crate) fn there(&self) -> &[Arc<Born>] {
+        &self.there
+    }
+
     pub(crate) fn born(&self, name: Name) -> Option<&Born> {
         // Later ones have higher names.
         self.there.binary_search_by_key(&name, |born| born.name).ok().map(|place| &*self.there[place])
@@ -103,7 +120,7 @@ mod tests {
         for step in 1..=40 {
             let (name, _) = register.bear("", Pose::IDENTITY, step).unwrap();
             names.push(name);
-            let mut changes = vec![Change::Came(Arc::new(Born { name, what: Thing::Ball }))];
+            let mut changes = vec![Change::Came(Arc::new(Born { name, what: Thing::Ball, model: None }))];
             // Each goes 3 steps after it came.
             changes.extend(step.checked_sub(4).map(|before| Change::Went(names[before as usize])));
             changes.extend((step == 5).then(|| Change::Went(Name::made("wall"))));

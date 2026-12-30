@@ -23,6 +23,7 @@ struct Adding {
     name: Name,
     sequence: Sequence,
     object: Box<Object>,
+    model: Option<Arc<AssetManifest>>,
     plan: Plan,
 }
 
@@ -192,14 +193,11 @@ impl<P: PhysicsApi> Runner<P> {
         if let Err(why) = self.register.free(&object.name) {
             return Answer::Refused(why);
         }
-        let model = match &object.model {
-            Some(model) => match self.models.ready(model) {
-                Some(manifest) => Some(manifest),
-                None => return Answer::NotReady(model.clone()),
-            },
-            None => None,
+        let model = match self.ready(&object.model) {
+            Ok(model) => model,
+            Err(answer) => return answer,
         };
-        let plan = match Plan::new(&object, model, self.sea.is_some()) {
+        let plan = match Plan::new(&object, model.as_deref(), self.sea.is_some()) {
             Ok(plan) => plan,
             Err(why) => return Answer::Refused(why),
         };
@@ -208,7 +206,7 @@ impl<P: PhysicsApi> Runner<P> {
         }
         match self.register.bear(&object.name, object.body.pose, self.tick) {
             Ok((name, sequence)) => {
-                self.traffic.adding.push(Adding { answer, name, sequence, object, plan });
+                self.traffic.adding.push(Adding { answer, name, sequence, object, model, plan });
                 Answer::Added(name)
             }
             Err(why) => Answer::Refused(why),
@@ -222,7 +220,7 @@ impl<P: PhysicsApi> Runner<P> {
         let adding = std::mem::take(&mut self.traffic.adding);
         let descs: Vec<BodyDesc> = adding.iter().map(|adding| adding.plan.body.clone()).collect();
         let bodies = self.physics.add_bodies(&descs);
-        for (Adding { answer, name, sequence, object, plan }, body) in adding.into_iter().zip(bodies) {
+        for (Adding { answer, name, sequence, object, model, plan }, body) in adding.into_iter().zip(bodies) {
             let physics = &mut self.physics;
             let with_ladders = body.and_then(|body| {
                 let ladders = object.ladders.iter().try_for_each(|ladder| physics.add_ladder(body, ladder).map(drop));
@@ -232,7 +230,7 @@ impl<P: PhysicsApi> Runner<P> {
             match with_ladders {
                 Ok(body) => {
                     self.list_object(&object, plan, body, sequence, true);
-                    self.note(Change::Came(Arc::new(Born { name, what: Thing::Object(object) })));
+                    self.note(Change::Came(Arc::new(Born { name, model, what: Thing::Object(object) })));
                 }
                 Err(error) => {
                     self.register.remove(sequence, None, object.body.pose, self.tick);
@@ -248,6 +246,10 @@ impl<P: PhysicsApi> Runner<P> {
         if let Err(why) = self.register.free(&person.name) {
             return Ok(Answer::Refused(why));
         }
+        let model = match self.ready(&person.model) {
+            Ok(model) => model,
+            Err(answer) => return Ok(answer),
+        };
         if !self.one_more() {
             return Ok(Answer::Full);
         }
@@ -259,7 +261,7 @@ impl<P: PhysicsApi> Runner<P> {
             self.register.bear(&person.name, standing(&person), self.tick).map_err(SimError::Input)?;
         self.list_person(&person, id, sequence, true);
         self.face(sequence, &person)?;
-        self.note(Change::Came(Arc::new(Born { name, what: Thing::Person(person) })));
+        self.note(Change::Came(Arc::new(Born { name, model, what: Thing::Person(person) })));
         Ok(Answer::Added(name))
     }
 
@@ -267,7 +269,7 @@ impl<P: PhysicsApi> Runner<P> {
     pub(super) fn list_ball(&mut self, body: BodyId, start: Pose) -> Result<(Name, Sequence), SimError> {
         let (name, sequence) = self.register.bear("", start, self.tick).map_err(SimError::Input)?;
         self.register.body(body, sequence, 0);
-        self.note(Change::Came(Arc::new(Born { name, what: Thing::Ball })));
+        self.note(Change::Came(Arc::new(Born { name, what: Thing::Ball, model: None })));
         Ok((name, sequence))
     }
 
@@ -351,15 +353,15 @@ impl<P: PhysicsApi> Runner<P> {
         News::publish(&mut self.frame.news, self.tick, std::mem::take(&mut self.traffic.changes));
     }
 
+    fn ready(&self, model: &Option<String>) -> Result<Option<Arc<AssetManifest>>, Answer> {
+        let Some(model) = model else { return Ok(None) };
+        self.models.ready(model).cloned().map(Some).ok_or(Answer::NotReady(model.clone()))
+    }
+
     /// The model of something that was added.
     pub(super) fn born_model(&self, text: &str) -> Option<&AssetManifest> {
         let name = self.register.at(self.register.find(text)?).name;
-        let model = match &self.frame.news.born(name)?.what {
-            Thing::Object(object) => object.model.as_ref(),
-            Thing::Person(person) => person.model.as_ref(),
-            Thing::Ball => None,
-        };
-        self.models.ready(model?)
+        self.frame.news.born(name)?.model.as_deref()
     }
 
     /// Reads a model, so that things with it can be added later: `<model>.model.ron` beside the scenario. That takes

@@ -101,10 +101,11 @@ fn what_cant_be_added_leaves_no_trace() {
     modelled.model = Some("no-such-ship".into());
     let mut climbed = thing(&sim, "post", DVec3::Y);
     climbed.ladders = vec![LadderDesc { bottom: DVec3::ZERO, top: DVec3::ZERO, facing: DVec3::Z, width: 1.0 }];
-    let events = vec![add(&sim, modelled), add(&sim, climbed)];
+    let stranger = Person { model: Some("no-such-man".into()), ..person(&sim, "stranger", DVec3::Y) };
+    let events = vec![add(&sim, modelled), add(&sim, climbed), add_person(&sim, stranger)];
     let answers = order(&mut sim, events);
     assert!(
-        matches!(&answers[..], [Answer::NotReady(model), Answer::Refused(_)] if model == "no-such-ship"),
+        matches!(&answers[..], [Answer::NotReady(ship), Answer::Refused(_), Answer::NotReady(man)] if ship == "no-such-ship" && man == "no-such-man"),
         "{answers:?}"
     );
     let Since::Changes(news) = sim.frame().since(Some(0)) else { panic!("too late after one step") };
