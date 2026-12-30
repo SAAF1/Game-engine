@@ -15,6 +15,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - **Joints** (`add_joint`): hinge, ball, fixed and rope. [How they work and what they cost](../../docs/specs/JOINTS.md). `JointEnd::both` works out both ends from how the two bodies stand.
   - Two bodies that are joined with `touch: false` pass through each other. Everything else still meets both. At most 4,096 bodies hang together like that, fixed ones included, so make a town of many fixed bodies.
   - Joints go with their bodies. `change_body` keeps them where they are and names those it had to give up. What a cut leaves in the air is up to the caller.
+  - `World::joint(id)` says in `held` how hard a joint with a strength held in the last step in which it was awake. Nothing breaks by itself: that is up to the caller.
   - A light thing that carries a heavy one shakes or stretches. Wheels of 30 kg carried 400 kg here. Beside a chain, put one rope from end to end.
   - What is joined to a body that `move_kinematic` moves never sleeps.
 - `add_where_free` and `add_character_where_free` refuse what would be more than 3 cm deep in something solid, or more than a third of its thinnest side. Meshes and height maps count as ground: they aren't asked themselves, but other things are checked against them.

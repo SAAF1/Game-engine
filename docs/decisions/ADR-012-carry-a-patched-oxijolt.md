@@ -5,7 +5,7 @@
 - **Deciders:** `@saaf1`
 
 ## Summary
-`oxijolt` hides three things that Jolt can do and we need: saving its state as bytes, leaving contacts unmerged, and some of what joints need. We keep a copy of the crate in this repo with about 130 added lines of Rust. With them a saved game goes on exactly as if it had never stopped, crates stop rocking on uneven decks, and things can hang together.
+`oxijolt` hides three things that Jolt can do and we need: saving its state as bytes, leaving contacts unmerged, and some of what joints need. We keep a copy of the crate in this repo with about 360 added lines of Rust, comments included. With them a saved game goes on exactly as if it had never stopped, crates stop rocking on uneven decks, and things can hang together.
 
 ## Context
 **Saving.** Gate 3 asks that 60 s without a break and 30 s + save + new process + 30 s end with the same fingerprint. `oxijolt` 2.0.1 is the newest version. Its saved state only goes back into the world object that made it and can't be turned into bytes. Bodies and speeds can be rebuilt without it. What can't is what resting contacts remember from the last step, sleep timers and what a character touched.
@@ -69,8 +69,9 @@ Designed in [JOINTS.md](../specs/JOINTS.md#9-the-change-to-oxijolt). None of it 
 | Jolt's own list of joints, in its order | Saves can't be exact: Jolt's results depend on that order, and it isn't the order in which they were made |
 | Setting a body's group without waking its surroundings | One door taken off a wall wakes all 300 on it |
 | Asking whether a new shape fits before the joints are taken off | A refused cut would already have changed something. *Added while building, about 25 lines, approved 2026-12-30* |
+| Adding up how hard a joint is pulled in all four rounds of a step | Jolt only knows the last. A rope that stopped 500 kg showed 4,905 N instead of 137,000 N |
 
-Adding up how hard a joint is pulled comes with the second part.
+**The price of the last one:** a step that adds up holds a lock, so making or dropping a world waits for it, in every thread. The first such step after a world was made runs alone, because joltc's list of worlds may grow in it. It must never happen inside a function that such a step calls, or both wait for ever. `eng-physics` has none that does.
 
 ## Revisit if
 `oxijolt` releases all of them, or a new version of Jolt changes what it saves. Or the next speed test on the M1 shows more than the condition above allows.

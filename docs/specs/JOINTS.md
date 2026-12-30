@@ -1,6 +1,6 @@
 # Joints: the design before the code
 
-- **Status:** Third version, 2026-12-30, after a critic tried to break it and [Gemini reviewed it](#what-the-gemini-review-changed). Step 2 of [the build plan](./BREAKING-PLAN.md#2-joints). Part 1 is built, see [what building it changed](#what-building-it-changed).
+- **Status:** Third version, 2026-12-30, after a critic tried to break it and [Gemini reviewed it](#what-the-gemini-review-changed). Step 2 of [the build plan](./BREAKING-PLAN.md#2-joints). Parts 1 and 2 are built, see [what building it changed](#what-building-it-changed).
 - **Approved by `@saaf1`, 2026-12-30:** a third change to `vendor/oxijolt`, described in [part 9](#9-the-change-to-oxijolt). [ADR-012](../decisions/ADR-012-carry-a-patched-oxijolt.md) is brought up to date together with it.
 - **What it rests on:** the code of [things come and go](./COME-AND-GO.md) at `c3053600`, the source of `oxijolt` and Jolt 5.7, the joint ideas (M351 and on) on the branch `claude/world-systems-500-review`, and [measurements](#measured) with a throwaway copy of `eng-physics`. **"Tried" means tried there.** Nothing in `eng-sim` was.
 
@@ -152,7 +152,7 @@ Three small things that the published crate can't do, in one patch of about 200 
 - **Set a body's table without waking its surroundings.** About 10 lines.
 - **Add up what a joint held in all four rounds.** Jolt can call us before each round (a "step listener"). The bodies move as without it, bit for bit. Without joints that have a strength, nothing is called. *Mind the order:* at the first call Jolt still holds the last round of the step before. So we only read from the second call on, and read the fourth round after the step.
 
-*What to write down with it:* all worlds share one list, and a step that adds up must keep it from changing. It holds the lock for reading only, so worlds still step side by side. So **making or dropping a world waits until such steps are over, and must never happen inside a function that such a step calls:** that would wait for ever. The comment at the top of `oxijolt/src/world.rs` says this listener isn't used. It changes with the patch.
+*What to write down with it:* all worlds share one list, and a step that adds up must keep it from changing. The listener looks its world up in that list, and Jolt makes room in a full list (14 worlds, then 28, 56) even for a look. So the first such step after a world was made holds the lock alone. All later ones hold it for reading only, and worlds step side by side. So **making or dropping a world waits until such steps are over, and must never happen inside a function that such a step calls:** that would wait for ever. The comment at the top of `oxijolt/src/world.rs` says this listener isn't used. It changes with the patch.
 
 ### 10. The parts of the code
 | Where | What |
@@ -258,6 +258,13 @@ Land first, then sea. Each is a pull request of its own.
 - Whatever sleeps costs a step nothing: with 1,000 sleeping joints or 10,000 sleeping crates it takes as long as an empty one. Before, 1,000 sleeping crates cost 0.12 ms, because the list of who touches whom was copied and walked every step.
 - **Joints that contradict each other,** such as two drives that work against each other or a loop that can't close, pull harder in every step, in the end beyond all sense. A loaded world wouldn't take back what Jolt keeps of them, so a save then leaves out Jolt's part: it loads, but goes on nearly the same instead of exactly. In the worst case a thing's place is no number any more, and `save` says so. A joint that lets go before that belongs to breaking, in part 3.
 - A joint is refused a thousandth before Jolt's own limit of how far it may sit from a body, or rounding could make a loaded world refuse it.
+
+**Part 2:** `JointState::held` says how hard a joint with a strength held in its last step awake, and is saved.
+- Pushes in opposite directions within a step add up instead of cancelling out, so a joint that rattles feels it.
+- It also says in which direction the joint pushed its second thing, for the fact that says a joint broke.
+- `bend` counts what a hinge's limits hold, but not its grip or drive. A door thrown against its limit can so tear off.
+- Jolt doesn't solve a joint in a round that begins with both its things asleep, and still shows the old pull. Such a round isn't counted.
+- This part of the patch has about 230 lines with comments instead of the 180 or so expected.
 
 ## What the Gemini review changed
 [The review](https://github.com/SAAF1/Game-engine/blob/docs/joints-review/docs/research/joints-review-gemini.md) said: build it after changes. Nine findings.

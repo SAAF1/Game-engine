@@ -705,7 +705,7 @@ impl PhysicsApi for World {
         self.turn_slowly()?;
         self.renew_groups()?;
         self.before_step();
-        let report = self.jolt.step_with_collision_steps(DT as f32, COLLISION_STEPS).map_err(invalid)?;
+        let report = self.step_jolt()?;
         self.arrived = std::mem::take(&mut self.moving);
         self.contacts.update(&mut self.jolt, &self.known.before);
         self.keep_passengers_awake()?;

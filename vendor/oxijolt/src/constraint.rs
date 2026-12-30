@@ -12,6 +12,7 @@
 //! swing axes.
 
 mod coupling;
+mod held;
 mod id;
 mod lever;
 mod linear;
@@ -27,6 +28,7 @@ use std::f32::consts::PI;
 use oxijolt_sys::*;
 
 pub use coupling::{GearConstraintSettings, RackAndPinionConstraintSettings};
+pub use held::HeldImpulse;
 pub use id::{AnyConstraintId, ConstraintId};
 pub use linear::{
     DistanceConstraintSettings, DistanceRange, FixedConstraintSettings, PointConstraintSettings,

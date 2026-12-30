@@ -4,13 +4,14 @@
 //! without moving. Bodies that are joined without touching form a group, with one table that says which pairs pass through
 //! each other. See `docs/specs/JOINTS.md`.
 
+use crate::contacts::COLLISION_STEPS;
 use crate::units::*;
 use crate::world::World;
 use crate::*;
 use oxijolt::{
     AnyConstraintId, CollisionGroup, ConstraintError, ConstraintSpace, DistanceConstraintSettings, DistanceRange,
-    FixedConstraintSettings, GroupFilterTable, GroupFilterTableBuilder, HingeConstraint, HingeConstraintSettings,
-    MotorSettings, MotorState, PointConstraintSettings, SpringSettings,
+    FixedConstraintSettings, GroupFilterTable, GroupFilterTableBuilder, HeldImpulse, HingeConstraint,
+    HingeConstraintSettings, MotorSettings, MotorState, PointConstraintSettings, SpringSettings, StepReport,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
@@ -38,6 +39,7 @@ pub struct Joints {
 struct Joint {
     jolt: AnyConstraintId,
     desc: JointDesc,
+    held: Held,
 }
 
 impl JointDesc {
@@ -451,13 +453,40 @@ impl World {
         Ok(found.into_iter().map(|id| (*id, self.joints.list[id].desc)).collect())
     }
 
+    /// How hard they held, for a save. Those that didn't are left out, and so are numbers that no
+    /// text can hold, or there would be no save at all.
+    pub(crate) fn held(&self) -> BTreeMap<JointId, Held> {
+        let held = self.joints.list.iter().map(|(id, joint)| (*id, joint.held));
+        let finite = |held: &Held| held.pull.is_finite() && held.bend.is_finite() && held.on_second.is_finite();
+        held.filter(|(_, held)| *held != Held::default() && finite(held)).collect()
+    }
+
+    /// Lets Jolt take its step, and takes note of how hard the joints with a strength held.
+    pub(crate) fn step_jolt(&mut self) -> Result<StepReport, PhysicsError> {
+        let mut strong: Vec<_> = self.joints.list.values_mut().filter(|joint| joint.desc.strength.is_some()).collect();
+        let ids: Vec<_> = strong.iter().map(|joint| joint.jolt).collect();
+        let (report, held) = self.jolt.step_adding_up(DT as f32, COLLISION_STEPS, &ids).map_err(invalid)?;
+        for (joint, held) in strong.iter_mut().zip(held) {
+            if let Some(HeldImpulse { position, rotation, on_second }) = held {
+                let mean = |impulse: f32| f64::from(impulse) * KG_PER_UNIT / DT;
+                joint.held =
+                    Held { pull: mean(position), bend: mean(rotation), on_second: DVec3::from(on_second.map(mean)) };
+            }
+        }
+        Ok(report)
+    }
+
     /// Makes the joints of a save again.
-    pub(crate) fn load_joints(&mut self, joints: &[(JointId, JointDesc)]) -> Result<(), PhysicsError> {
+    pub(crate) fn load_joints(
+        &mut self,
+        joints: &[(JointId, JointDesc)],
+        held: &BTreeMap<JointId, Held>,
+    ) -> Result<(), PhysicsError> {
         for (id, desc) in joints {
             check(desc, [self.can_be_pushed(desc.ends[0].body)?, self.can_be_pushed(desc.ends[1].body)?])?;
             self.check_group(desc, None)?;
             let jolt = self.tie(desc)?;
-            self.list_joint(*id, Joint { jolt, desc: *desc });
+            self.list_joint(*id, Joint { jolt, desc: *desc, held: held.get(id).copied().unwrap_or_default() });
         }
         self.renew_groups()?;
         if self.joints_in_order()?.iter().map(|(id, _)| id).ne(joints.iter().map(|(id, _)| id)) {
@@ -472,12 +501,12 @@ impl World {
         self.check_reach(desc)?;
         let jolt = self.tie(desc)?;
         let id = JointId(self.next_id());
-        self.list_joint(id, Joint { jolt, desc: *desc });
+        self.list_joint(id, Joint { jolt, desc: *desc, held: Held::default() });
         Ok(id)
     }
 
     pub(crate) fn hang_on(&mut self, id: JointId, from: BodyId, to: BodyId) -> Result<(), PhysicsError> {
-        let Joint { jolt, mut desc } = *self.joints.list.get(&id).ok_or(PhysicsError::NotFound)?;
+        let Joint { jolt, mut desc, held } = *self.joints.list.get(&id).ok_or(PhysicsError::NotFound)?;
         let end = desc.ends.iter_mut().find(|end| end.body == from).ok_or(PhysicsError::NotFound)?;
         let place = seen_from(&self.body(to)?.pose, &self.body(from)?.pose, &end.place);
         *end = JointEnd { body: to, place };
@@ -487,7 +516,7 @@ impl World {
         let new = self.tie(&desc)?;
         self.untie(jolt)?;
         self.unlist_joint(id);
-        self.list_joint(id, Joint { jolt: new, desc });
+        self.list_joint(id, Joint { jolt: new, desc, held });
         Ok(())
     }
 
@@ -510,11 +539,45 @@ impl World {
     }
 
     pub(crate) fn joint_now(&self, id: JointId) -> Result<JointState, PhysicsError> {
-        let Joint { jolt, desc } = self.joints.list.get(&id).ok_or(PhysicsError::NotFound)?;
+        let Joint { jolt, desc, held } = self.joints.list.get(&id).ok_or(PhysicsError::NotFound)?;
         let open = match jolt.downcast::<HingeConstraint>() {
             Some(hinge) => self.jolt.constraint(hinge).map_err(invalid)?.current_angle().into(),
             None => 0.0,
         };
-        Ok(JointState { desc: *desc, open })
+        Ok(JointState { desc: *desc, open, held: *held })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No text can hold such numbers, and a world without them is better than no save at all.
+    #[test]
+    fn a_save_leaves_out_what_is_not_a_number() {
+        let mut world = World::new();
+        let mut thing = |kind, x| {
+            let desc = BodyDesc {
+                kind,
+                layer: Layer::Prop,
+                shape: Shape::Sphere { radius: 0.2 },
+                pose: Pose { position: DVec3::new(x, 0.0, 0.0), rotation: DQuat::IDENTITY },
+                motion: Motion::default(),
+                mass: 1.0,
+                center_of_mass: None,
+                friction: 0.5,
+                restitution: 0.0,
+                continuous: false,
+            };
+            (world.add_body(&desc).unwrap(), desc.pose)
+        };
+        let ends = JointEnd::both(thing(BodyKind::Static, 0.0), thing(BodyKind::Dynamic, 1.0), DVec3::X, DVec3::X);
+        let strength = Some(Strength { pull: 1.0, bend: None });
+        let id = world.add_joint(&JointDesc { ends, kind: JointKind::Ball, strength, touch: false }).unwrap();
+        for wild in [f64::INFINITY, f64::NAN] {
+            world.joints.list.get_mut(&id).unwrap().held.pull = wild;
+            let loaded = World::load(&world.save().unwrap(), &|_| None).unwrap().world;
+            assert_eq!(loaded.joint(id).unwrap().held, Held::default());
+        }
     }
 }
