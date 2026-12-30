@@ -29,8 +29,8 @@ const WORTH_A_THREAD: usize = 100;
 
 /// [`Sim`] on any physics engine.
 pub struct Runner<P> {
-    /// How each object is driven now, in the scenario's order.
-    driven: Vec<Driven>,
+    /// Of everything with a [`Push`].
+    driven: Listed<Driven>,
     /// What was ordered for the coming step.
     orders: Vec<Event>,
     path: PathBuf,
@@ -45,8 +45,9 @@ pub struct Runner<P> {
     register: Register,
     /// Of every object. One that has vanished keeps its row, as it does in [`Frame::objects`].
     bodies: Listed<BodyId>,
-    /// In scenario order, like the next three.
-    floats: Vec<Option<HullFloat>>,
+    /// Of everything that floats.
+    floats: Listed<Floating>,
+    /// In scenario order, like the next two.
     pub(crate) characters: Vec<CharacterId>,
     pub(crate) inputs: Vec<CharacterInput>,
     pub(crate) facings: Vec<Facing>,
@@ -66,10 +67,6 @@ pub struct Runner<P> {
     fastest_water: f64,
     /// The box around each object's interior mask, in the scenario's order.
     holds: Vec<Option<[Vec3; 2]>>,
-    /// What the sea does to each object.
-    forces: Vec<Vec<ForceAt>>,
-    /// What else pushes each object in this step, except gravity and what it touches.
-    pushes: Vec<Vec<ForceAt>>,
     /// The loose water of each object that has any, in the scenario's order.
     loose: Vec<Option<Holder>>,
     /// What left them.
@@ -101,20 +98,22 @@ impl Turning {
     }
 }
 
-/// What events have changed about an object's [`Push`], and how far it has got.
-#[derive(Clone)]
+/// How an object is pushed, and how far it has got.
 struct Driven {
-    /// Instead of the scenario's.
-    course: Option<Vec<(f64, f64)>>,
+    /// The scenario's, with the course that it was given last.
+    push: Push,
     /// The point that is next.
     next: usize,
     share: f64,
 }
 
-impl Default for Driven {
-    fn default() -> Self {
-        Self { course: None, next: 0, share: 1.0 }
-    }
+struct Floating {
+    float: HullFloat,
+    mass: f64,
+    /// What the sea does to it.
+    forces: Vec<ForceAt>,
+    /// What else pushes it in this step, except gravity and what it touches.
+    pushes: Vec<ForceAt>,
 }
 
 /// One shot, from the start to its first hit.
@@ -166,7 +165,8 @@ impl<P: PhysicsApi> Runner<P> {
         };
         let models = load_models(path, &scenario)?;
 
-        let (mut register, mut bodies, mut floats) = (Register::default(), Listed::default(), Vec::new());
+        let (mut register, mut bodies, mut floats) = (Register::default(), Listed::default(), Listed::default());
+        let mut driven = Listed::default();
         let (mut meetings, mut loose) = (Vec::new(), Vec::new());
         let mut lowest = sea.as_ref().map(|_| 0.0);
         for object in &scenario.objects {
@@ -194,7 +194,13 @@ impl<P: PhysicsApi> Runner<P> {
             let sequence = register.add(&object.name, object.body.pose);
             register.body(body, sequence, 0);
             bodies.add(sequence, body);
-            floats.push(float);
+            if let Some(push) = &object.push {
+                driven.add(sequence, Driven { push: push.clone(), next: 0, share: 1.0 });
+            }
+            if let Some(float) = float {
+                let mass = object.body.mass;
+                floats.add(sequence, Floating { float, mass, forces: Vec::new(), pushes: Vec::new() });
+            }
         }
         let mut characters = Vec::new();
         for Person { name, value, .. } in &scenario.characters {
@@ -232,7 +238,7 @@ impl<P: PhysicsApi> Runner<P> {
         let highest_water = sea.as_ref().map_or(0.0, splash::highest);
         let fastest_water = sea.as_ref().map_or(0.0, splash::fastest);
         let mut runner = Self {
-            driven: Vec::new(),
+            driven,
             orders: Vec::new(),
             path: path.to_owned(),
             scenario,
@@ -257,8 +263,6 @@ impl<P: PhysicsApi> Runner<P> {
             highest_water,
             fastest_water,
             holds,
-            forces: Vec::new(),
-            pushes: Vec::new(),
             loose,
             flying: Vec::new(),
             turning: Vec::new(),
@@ -310,9 +314,9 @@ impl<P: PhysicsApi> Runner<P> {
         &self.inputs
     }
 
-    /// The float data in use, from the scenario or the model, in scenario order.
-    pub fn floats(&self) -> &[Option<HullFloat>] {
-        &self.floats
+    /// The float data an object uses, from the scenario or the model.
+    pub fn float(&self, object: &str) -> Option<&HullFloat> {
+        self.floats.get(self.object(object).ok()?.0).map(|floating| &floating.float)
     }
 
     /// Makes something happen in the coming step, after the scenario's own events: the door for a game that decides as
@@ -337,7 +341,6 @@ impl<P: PhysicsApi> Runner<P> {
     }
 
     fn start_events(&mut self) -> Result<(), SimError> {
-        self.driven.resize_with(self.bodies.values().len(), Driven::default);
         let mut changed = vec![false; self.inputs.len()];
         self.frame.blown.clear();
         // A jump is one push of a button; walking lasts until told otherwise.
@@ -445,12 +448,17 @@ impl<P: PhysicsApi> Runner<P> {
                 });
             }
             Event::Steer { object, course, .. } => {
-                let object = self.object(object)?.0 as usize;
-                self.driven[object] = Driven { course: Some(course.clone()), next: 0, ..self.driven[object] };
+                if let Some(driven) = self.driven.get_mut(self.object(object)?.0) {
+                    driven.next = 0;
+                    if let Some(helm) = &mut driven.push.helm {
+                        helm.course.clone_from(course);
+                    }
+                }
             }
             Event::Drive { object, share, .. } => {
-                let object = self.object(object)?.0 as usize;
-                self.driven[object].share = *share;
+                if let Some(driven) = self.driven.get_mut(self.object(object)?.0) {
+                    driven.share = *share;
+                }
             }
             Event::Turn { objects, about, axis, degrees, takes, .. } => {
                 for name in objects {
@@ -477,8 +485,10 @@ impl<P: PhysicsApi> Runner<P> {
                     self.physics.remove_body(body)?;
                     self.register.remove(object, body, place, self.tick);
                     self.turning.retain(|other| other.object != object);
+                    self.driven.remove(object);
+                    self.floats.remove(object);
                     let object = object as usize;
-                    (self.floats[object], self.loose[object], self.meetings[object]) = (None, None, None);
+                    (self.loose[object], self.meetings[object]) = (None, None);
                     // The sea is wet again where it was dry inside.
                     self.holds[object] = None;
                     self.frame.gone.push(name.clone());
@@ -500,19 +510,17 @@ impl<P: PhysicsApi> Runner<P> {
     }
 
     fn push_objects(&mut self) -> Result<(), SimError> {
-        self.pushes.resize_with(self.bodies.values().len(), Vec::new);
-        let objects = self.scenario.objects.iter().zip(self.bodies.values());
-        let drives = objects.zip(&mut self.driven).zip(&mut self.pushes).zip(self.register.entries());
-        for ((((object, id), driven), pushes), entry) in drives {
-            pushes.clear();
-            let Some(push) = object.push.as_ref().filter(|_| entry.state == State::Solid) else { continue };
-            let state = self.physics.body(*id)?;
+        self.floats.values_mut().iter_mut().for_each(|floating| floating.pushes.clear());
+        let (mut body, mut float) = (0, 0);
+        let mut pushes = Vec::new();
+        for (object, Driven { push, next, share }) in self.driven.iter_mut() {
+            let id = self.bodies.number(&mut body, object)?;
+            let state = self.physics.body(id)?;
             let pose = state.pose;
-            let force =
-                ForceAt { force: pose.rotation * push.force * driven.share, point: pose.point_to_world(push.at) };
+            let force = ForceAt { force: pose.rotation * push.force * *share, point: pose.point_to_world(push.at) };
             pushes.push(force);
             if let Some(helm) = &push.helm {
-                let (course, next) = (driven.course.as_ref().unwrap_or(&helm.course), &mut driven.next);
+                let course = &helm.course;
                 let to = |(x, z): (f64, f64)| DVec3::new(x - pose.position.x, 0.0, z - pose.position.z);
                 let after = (*next + 1) % course.len();
                 let leg = to(course[after]) - to(course[*next]);
@@ -528,7 +536,7 @@ impl<P: PhysicsApi> Runner<P> {
                 // The stern has to go right for the bow to go left.
                 let side = ahead.normalize_or_zero().cross(DVec3::Y);
                 // What isn't driven can't steer, or this force alone would keep it going.
-                let force = side * (off * helm.force).clamp(-helm.most, helm.most) * driven.share;
+                let force = side * (off * helm.force).clamp(-helm.most, helm.most) * *share;
                 pushes.push(ForceAt { force, point: pose.point_to_world(helm.at) });
             }
             for (sails, sail) in push.sails.iter().flat_map(|sails| sails.each.iter().map(move |sail| (sails, sail))) {
@@ -537,7 +545,11 @@ impl<P: PhysicsApi> Runner<P> {
                 let force = -AIR_DENSITY * sails.coefficient * sails.wind * sail.area * moving;
                 pushes.push(ForceAt { force: pose.rotation * force, point });
             }
-            pushes.iter().try_for_each(|force| self.physics.add_force(*id, *force))?;
+            pushes.iter().try_for_each(|force| self.physics.add_force(id, *force))?;
+            if let Some(floating) = self.floats.follow_mut(&mut float, object) {
+                floating.pushes.append(&mut pushes);
+            }
+            pushes.clear();
         }
         Ok(())
     }
@@ -548,16 +560,16 @@ impl<P: PhysicsApi> Runner<P> {
         let Some(ocean) = &self.ocean else { return Ok(()) };
         let (t, buoyancy, ocean) = (self.time(), self.buoyancy, ocean.as_ref());
         let mut hulls = Vec::new();
-        self.forces.resize_with(self.floats.len(), Vec::new);
-        for (i, (float, forces)) in self.floats.iter().zip(&mut self.forces).enumerate() {
-            let Some(float) = float else { continue };
-            let (state, mass) = (self.physics.body(self.bodies.values()[i])?, self.scenario.objects[i].body.mass);
+        let mut body = 0;
+        for (object, Floating { float, mass, forces, pushes }) in self.floats.iter_mut() {
+            let (id, mass) = (self.bodies.number(&mut body, object)?, *mass);
+            let state = self.physics.body(id)?;
             let (pose, center_of_mass, motion) = (state.pose, state.center_of_mass, state.motion);
             let inverse_inertia = match float.slices {
-                Some(_) => self.physics.inverse_inertia(self.bodies.values()[i])?,
+                Some(_) => self.physics.inverse_inertia(id)?,
                 None => DMat3::ZERO,
             };
-            let pushes = &self.pushes[i];
+            let (float, pushes) = (&*float, &*pushes);
             let work = move || {
                 buoyancy(ocean, float, mass, &pose, center_of_mass, &motion, t, forces);
                 if float.slices.is_some() {
@@ -586,23 +598,29 @@ impl<P: PhysicsApi> Runner<P> {
             (1..threads).for_each(|_| drop(scope.spawn(work)));
             work();
         });
-        for (float, (id, forces)) in self.floats.iter().zip(self.bodies.values().iter().zip(&self.forces)) {
-            if float.is_some() {
-                forces.iter().try_for_each(|force| self.physics.add_force(*id, *force))?;
-            }
+        let mut body = 0;
+        for (object, Floating { forces, .. }) in self.floats.iter() {
+            let id = self.bodies.number(&mut body, object)?;
+            forces.iter().try_for_each(|force| self.physics.add_force(id, *force))?;
         }
         Ok(())
     }
 
     /// What the loose water did to each object in the step before. The water around a hull has to know of it too.
     fn weigh_down(&mut self) -> Result<(), SimError> {
+        let mut float = 0;
         for (i, holder) in self.loose.iter().enumerate() {
             let Some(holder) = holder else { continue };
-            if self.scenario.objects[i].body.kind == BodyKind::Dynamic {
-                let pose = self.physics.body(self.bodies.values()[i])?.pose;
-                for force in holder.forces(&pose).into_iter().flatten() {
-                    self.physics.add_force(self.bodies.values()[i], force)?;
-                    self.pushes[i].push(force);
+            let body = self.bodies.values()[i];
+            let state = self.physics.body(body)?;
+            if state.mass.is_none() {
+                continue;
+            }
+            let mut floating = self.floats.follow_mut(&mut float, i as Sequence);
+            for force in holder.forces(&state.pose).into_iter().flatten() {
+                self.physics.add_force(body, force)?;
+                if let Some(floating) = &mut floating {
+                    floating.pushes.push(force);
                 }
             }
         }

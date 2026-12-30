@@ -150,6 +150,10 @@ impl<T> Listed<T> {
         &self.values
     }
 
+    pub fn values_mut(&mut self) -> &mut [T] {
+        &mut self.values
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = (Sequence, &T)> {
         self.sequence.iter().copied().zip(&self.values)
     }
@@ -174,6 +178,14 @@ impl<T> Listed<T> {
 
     pub fn follow_mut(&mut self, last: &mut usize, sequence: Sequence) -> Option<&mut T> {
         self.place(last, sequence).map(|place| &mut self.values[place])
+    }
+
+    /// Of a list of physics numbers.
+    pub fn number(&self, last: &mut usize, sequence: Sequence) -> Result<T, PhysicsError>
+    where
+        T: Copy,
+    {
+        self.follow(last, sequence).copied().ok_or(PhysicsError::NotFound)
     }
 
     fn place(&self, last: &mut usize, sequence: Sequence) -> Option<usize> {

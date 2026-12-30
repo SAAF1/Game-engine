@@ -253,8 +253,8 @@ struct CharacterTrack {
 impl Recorder {
     pub fn new<P: PhysicsApi + Default>(sim: &Runner<P>) -> Self {
         let scenario = sim.scenario();
-        let floats = sim.floats().iter().enumerate().filter_map(|(object, float)| {
-            let calm = float.as_ref()?.waterline(scenario.objects[object].body.mass).map(|line| -line);
+        let floats = scenario.objects.iter().enumerate().filter_map(|(object, Object { name, body, .. })| {
+            let calm = sim.float(name)?.waterline(body.mass).map(|line| -line);
             let start = heel_deg(&sim.frame().objects[object].value);
             Some(FloatTrack {
                 object,

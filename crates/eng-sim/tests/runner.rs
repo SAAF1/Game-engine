@@ -544,8 +544,8 @@ fn the_model_fills_in_what_the_scenario_leaves_out() {
     let boat = &sim.physics().added[0];
     assert!(matches!(boat.shape, Shape::Sphere { radius: 2.0 }));
     assert_eq!(boat.center_of_mass, Some(DVec3::new(0.0, -1.0, 0.5)));
-    assert_eq!(sim.floats()[0].as_ref().unwrap().columns[0].area, 50.0);
-    assert!(sim.floats()[1].is_none());
+    assert_eq!(sim.float(&sim.scenario().objects[0].name).unwrap().columns[0].area, 50.0);
+    assert!(sim.float(&sim.scenario().objects[1].name).is_none());
 
     // Without the check, this boat would load and sink.
     model("floats");
