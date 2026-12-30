@@ -18,6 +18,7 @@ One short spec per milestone, written before its code: scope, gates and open que
 | [`BREAKING.md`](./BREAKING.md): the design of its steps 3 to 5: things snap where they are hit and fall under their own weight | Approved, not begun |
 | [`NEXT-ROUND.md`](./NEXT-ROUND.md): what gets built next, in which order, and the rules for building alone | Proposed |
 | [`MODELS.md`](./MODELS.md): how a wall, a cart and a ship are made out of single pieces | Proposed |
+| [`FROM-A-MODEL.md`](./FROM-A-MODEL.md): how a finished model becomes pieces | Proposed |
 | [`WIND-AND-CLOTH.md`](./WIND-AND-CLOTH.md): wind that pushes, sails that drive, ropes that can be cut | Proposed |
 | [`BATTLE-SPEED.md`](./BATTLE-SPEED.md): where the time goes in a battle of four ships, and how it gets less | Proposed |
 | [`PEOPLE.md`](./PEOPLE.md): people who stumble, fall, get up, hold, carry and swim | Proposed |

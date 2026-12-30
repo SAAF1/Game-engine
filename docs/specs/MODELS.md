@@ -134,5 +134,8 @@ Letters are the parts of Breaking. **Steps 1 to 7 need neither the Mac nor `@saa
 - **The ship looks worse** after two rounds: pieces only round guns and masts.
 - **Never** loosen a check or change its expected answer to get a model through.
 
+## From a finished model
+Reading the shape of a finished model and building pieces to it, and cutting simple lumps roughly: [a page of its own](./FROM-A-MODEL.md), after the steps above. It needs a `stick` whose width and tilt change along its path, and a `lump`. **Build the first of the two in step 7,** as bent planks need it anyway.
+
 ## What waits
-Breaking models that come as one lump, dents and bent car bodies (a car of beams with plates bolted on works), glass, cloth, hollow barrels, simplifying shapes by itself, richer weathering.
+Dents and bent car bodies (a car of beams with plates bolted on works), glass, cloth, hollow barrels, simplifying shapes by itself, richer weathering.
