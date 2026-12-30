@@ -1,12 +1,51 @@
 """python3 -m unittest discover tools/checks"""
 import json
+import os
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 
 import affected
-from affected import NOT_WATER, NOTES, ROOT, WATER_AFTER_ALL, WATER_CRATES, Repo, explain, jobs, names, plan, words
+from affected import NOT_WATER, NOTES, ROOT, WATER_AFTER_ALL, Repo, explain, jobs, names, plan, words
 
 REPO = Repo()
+
+
+# Written out, not taken from the lists in `affected.py`: a wrong change of a list has to fail here.
+ALL_WATER = """
+crates/eng-core/src/lib.rs crates/eng-env/src/lib.rs crates/eng-light/src/lib.rs crates/eng-ocean/src/lib.rs
+crates/eng-assets/src/lib.rs crates/eng-sim/src/fake.rs
+crates/eng-bevy/Cargo.toml crates/eng-bevy/src/water/water.wesl crates/eng-bevy/src/cinema/mod.rs
+crates/eng-bevy/src/surface/new.wesl crates/eng-bevy/src/indoors/new.rs crates/eng-bevy/src/look.rs
+crates/eng-bevy/src/scene.rs crates/eng-bevy/src/lamps.rs crates/eng-bevy/src/capture.rs crates/eng-bevy/src/lib.rs
+crates/eng-bevy/src/new.rs crates/eng-bevy/src/character/common.wesl crates/eng-bevy/src/character/mod.rs
+scenarios/calm.sea.ron scenarios/fake.scenario.ron scenarios/fake-hull.model.ron assets/cooked/test_surface/plank.glb
+""".split()
+FEW_WATER = """
+crates/eng-assets/src/check.rs crates/eng-physics/src/lib.rs crates/eng-sim/src/sim.rs crates/eng-input/src/lib.rs
+crates/eng-bevy/src/character/person.rs crates/eng-bevy/src/skins.rs crates/eng-bevy/src/bench.rs
+crates/eng-bevy/src/bench/bigger.rs crates/eng-bevy/src/bench_physics.rs crates/eng-bevy/src/bin/eng-shot.rs
+crates/eng-bevy/tests/loading.rs sandboxes/portrait/src/main.rs assets/looks/fog.look.ron
+assets/cooked/public_man/public_man.glb tools/external-project/src/main.rs tools/mac-speed-test/new.glb
+""".split()
+TEXT = """
+docs/a.py collab/a.json assets/references/a.png assets/raw/a.png tools/characters/man/paths.py tools/surface-noise/a.py
+tools/battle.py tools/gun_show.py crates/eng-ocean/README.md .github/speed-test.md
+.github/live-scene.txt .github/mac-shot.txt .github/mac-test.txt .github/speed.txt
+.github/workflows/live-scene.yml .github/workflows/mac-shot.yml .github/workflows/mac-test.yml
+.github/workflows/speed-test.yml .github/workflows/speed.yml
+""".split()
+ALL = """
+Cargo.lock Cargo.toml rustfmt.toml .gitignore tools/setup-vm.sh
+.github/workflows/new.yml .github/new.txt brand_new/thing.rs tools/new.sh scenarios/odd.bin
+""".split()
+ALL_AND_WINDOWS = """
+vendor/README.md vendor/oxijolt-sys/build.rs rust-toolchain.toml .cargo/config.toml .gitattributes
+.github/workflows/ci.yml tools/checks/affected.py xtask/Cargo.toml xtask/src/main.rs xtask/src/check.rs
+xtask/src/check/parts.rs
+""".split()
 
 
 def chosen(*files):
@@ -39,49 +78,82 @@ class Levels(unittest.TestCase):
         self.assertNotIn(affected.CANT_PLAY, man["same_scenes"].split())
         self.assertEqual(level("assets/cooked/public_man/public_man.glb"), "few water")
 
-    def test_physics_needs_few_water(self):
-        for crate in ["eng-physics", "eng-sim", "eng-assets"]:
+    def test_levels(self):
+        for expected, files in {"all water": ALL_WATER, "few water": FEW_WATER, "text": TEXT}.items():
+            for file in files:
+                got = chosen(file)
+                self.assertEqual(level(file), expected, file)
+                self.assertEqual(got["windows"], "[]", file)
+                self.assertEqual("few-water" in json.dumps(got), expected == "few water", file)
+                self.assertFalse(plan([file], REPO).everything, file)
+
+    def test_the_simulation_plays_every_scene_and_runs_long(self):
+        for crate in ["eng-core", "eng-ocean", "eng-physics", "eng-sim", "eng-assets"]:
             got = chosen(f"crates/{crate}/src/lib.rs")
-            self.assertEqual(level(f"crates/{crate}/src/lib.rs"), "few water")
-            self.assertEqual((got["soak"], got["long"], got["same"], got["same_scenes"]), ("true", "true", "true", ""))
-            self.assertIn("--few-water", got["linux"])
-            self.assertEqual(got["few_water"], "--few-water")
+            self.assertEqual((got["soak"], got["long"], got["same"], got["same_scenes"]), ("true", "true", "true", ""), crate)
+            self.assertEqual(got["pictures"], "true")
 
-    def test_water_and_what_lights_or_moves_it_needs_all_water(self):
-        files = [f"crates/{crate}/src/lib.rs" for crate in WATER_CRATES] + WATER_AFTER_ALL + [
-            "crates/eng-bevy/src/water/water.wesl", "crates/eng-bevy/src/cinema/mod.rs", "crates/eng-bevy/src/new.rs",
-            "crates/eng-bevy/Cargo.toml", "scenarios/calm.sea.ron", "scenarios/fake.scenario.ron",
-            "scenarios/fake-hull.model.ron", "assets/cooked/test_surface/plank.glb"]
-        for file in files:
-            self.assertEqual(level(file), "all water", file)
-            self.assertNotIn("few-water", json.dumps(chosen(file)), file)
+    def test_scenes_of_the_ships_run_long(self):
+        for file in ["sandboxes/naval/scenarios/new.scenario.ron", "scenarios/broadside.scenario.ron"]:
+            got = chosen(file)
+            self.assertEqual((got["soak"], got["long"]), ("true", "true"), file)
+        got = chosen("sandboxes/naval/tests/gates.rs")
+        self.assertEqual(got["long"], "true")
 
-    def test_the_rest_of_the_graphics_needs_few(self):
-        for file in ["crates/eng-bevy/src/character/person.rs", "sandboxes/portrait/src/main.rs", "assets/looks/fog.look.ron"]:
-            self.assertEqual(level(file), "few water", file)
+    def test_the_makers_of_models_are_tested(self):
+        for file in ["tools/cooker/src/new.mjs", "assets/surfaces/oak/new.png"]:
+            got = chosen(file)
+            self.assertEqual((got["cooker"], got["same"], got["same_scenes"]), ("true", "true", ""), file)
+
+    def test_the_player_of_scenes_and_the_pictures(self):
+        got = chosen("xtask/src/sim/new.rs")
+        self.assertEqual((got["fast"], got["soak"], got["same"]), ("--tests-of xtask", "true", "true"))
+        self.assertEqual(chosen("xtask/src/visual/shot.rs")["pictures"], "true")
+        self.assertIn(level("assets/skies/new.sky.ron"), ["few water", "all water"])
+        self.assertEqual(chosen("assets/CREDITS.md")["fast"], "--tests-of xtask")
 
     def test_the_most_careful_file_decides(self):
         self.assertEqual(level("docs/a.md", "crates/eng-audio/src/lib.rs"), "without Bevy")
         self.assertEqual(level("docs/a.md", "crates/eng-audio/src/lib.rs", "crates/eng-ocean/src/lib.rs"), "all water")
 
-    def test_central_or_unknown_files_run_everything(self):
-        for file in ["Cargo.lock", "Cargo.toml", "vendor/README.md", ".github/workflows/ci.yml", "xtask/src/check/parts.rs",
-                     "tools/checks/affected.py", "brand_new/thing.rs", "tools/new.sh", "scenarios/odd.bin"]:
-            got = chosen("docs/a.md", file)
-            self.assertEqual({got[k] for k in ["soak", "long", "cooker", "pictures", "same"]}, {"true"}, file)
-            self.assertEqual((len(json.loads(got["linux"])), got["few_water"], got["same_scenes"]), (5, "", ""), file)
-        self.assertTrue(plan([], REPO).everything)
+    def runs_everything(self, got, windows, why):
+        self.assertEqual({got[k] for k in ["soak", "long", "cooker", "pictures", "same"]}, {"true"}, why)
+        self.assertEqual((len(json.loads(got["linux"])), got["few_water"], got["same_scenes"]), (5, "", ""), why)
+        self.assertEqual(len(json.loads(got["windows"])), 2 if windows else 0, why)
 
-    def test_windows_waits_unless_it_builds_differently_there(self):
-        for file in ["docs/a.md", "Cargo.lock", "crates/eng-physics/src/lib.rs", "crates/eng-ocean/src/lib.rs", "brand_new/a.rs"]:
-            self.assertEqual(chosen(file)["windows"], "[]", file)
-        for file in affected.WINDOWS:
-            got = chosen("docs/a.md", file + "a" if file.endswith("/") else file)
-            self.assertEqual(len(json.loads(got["windows"])), 2, file)
-        self.assertTrue(plan([], REPO).windows)
-        by_hand = affected.Plan()
-        by_hand.run_everything("asked for")
-        self.assertEqual(len(json.loads(jobs(by_hand, REPO)["windows"])), 2)
+    def test_central_or_unknown_files_run_everything(self):
+        for windows, files in {False: ALL, True: ALL_AND_WINDOWS}.items():
+            for file in files:
+                self.runs_everything(chosen("docs/a.md", file), windows, file)
+        self.runs_everything(chosen(), True, "no file")
+
+    def test_a_name_that_could_add_an_answer_runs_everything(self):
+        for name in ["docs/a\nlinux=[]", "docs/a\r.md", "scenarios/a b.scenario.ron", "scenarios/$(x).scenario.ron", "docs/`a`.md"]:
+            got = plan([name], REPO)
+            self.runs_everything(jobs(got, REPO), True, name)
+            self.assertNotIn(name, explain(got, jobs(got, REPO), 1))
+
+    def answers(self, *arguments, text="", script=ROOT / "tools/checks/affected.py"):
+        """What GitHub gets."""
+        with tempfile.TemporaryDirectory() as folder:
+            file = os.path.join(folder, "answers")
+            subprocess.run([sys.executable, script, *arguments], check=True, capture_output=True,
+                           env={"PATH": os.environ["PATH"], "GITHUB_OUTPUT": file, "PR_TEXT": text})
+            with open(file, encoding="utf-8") as lines:
+                return dict(line.rstrip("\n").split("=", 1) for line in lines)
+
+    def test_any_error_runs_everything(self):
+        self.runs_everything(self.answers("--before", "no-such-commit"), True, "a comparison that fails")
+        self.runs_everything(self.answers("--everything", "a merge"), True, "a merge")
+        self.runs_everything(self.answers("--files", "docs/a.md", text="Check everything"), True, "asked for")
+        self.assertEqual(self.answers("--files", "docs/a.md")["linux"], "[]")
+        with tempfile.TemporaryDirectory() as folder:
+            # A repository that can't be read: no `Cargo.toml` at all.
+            script = os.path.join(folder, "tools/checks/affected.py")
+            os.makedirs(os.path.dirname(script))
+            with open(script, "w", encoding="utf-8") as copy:
+                copy.write((ROOT / "tools/checks/affected.py").read_text())
+            self.runs_everything(self.answers("--files", "docs/a.md", script=script), True, "nothing to read")
 
     def test_own_tests_of_a_crate_concern_nobody_else(self):
         self.assertEqual(chosen("crates/eng-sim/tests/coming.rs")["fast"], "--tests-of eng-sim")
@@ -95,7 +167,9 @@ class UpToDate(unittest.TestCase):
     """These fail when the repository changes in a way the rules don't know yet."""
 
     def test_every_folder_and_file_in_the_rules_exists(self):
-        for path in affected.EVERYTHING + affected.WINDOWS + NOTES + NOT_WATER + WATER_AFTER_ALL + [affected.WATER_CODE, affected.CANT_PLAY]:
+        for path in [
+                *affected.EVERYTHING, *affected.WINDOWS, *NOTES, *NOT_WATER, *WATER_AFTER_ALL, *affected.WATER_FILES,
+                affected.WATER_CODE, affected.CANT_PLAY]:
             self.assertTrue((ROOT / path).exists(), path)
 
     def test_every_file_that_water_reads_is_known_as_water(self):
@@ -114,10 +188,22 @@ class UpToDate(unittest.TestCase):
         self.assertEqual(used, {"common"}, "add it to WATER_AFTER_ALL")
 
     def test_every_file_in_the_repository_has_a_rule(self):
-        import subprocess
         files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")
         unknown = [why for file in files if file for why in plan([file], REPO).everything if "no rule" in why]
         self.assertEqual(unknown, [])
+
+    def test_notes_that_code_reads_count_as_code(self):
+        # `vendor/` reads those of its own project, and only there.
+        files = subprocess.run(["git", "ls-files", *(f"{folder}*.rs" for folder in REPO.folders), ":!vendor"], cwd=ROOT, capture_output=True, text=True, check=True)
+        found = []
+        for file in files.stdout.split():
+            for name in re.findall(r'include_(?:str|bytes)!\(\s*"([^"]+)"', (ROOT / file).read_text()):
+                read = os.path.relpath(((ROOT / file).parent / name).resolve(), ROOT)
+                if read.endswith(".md") or affected.inside(read, NOTES):
+                    found.append(read)
+        self.assertIn("assets/CREDITS.md", found)
+        for file in found:
+            self.assertNotEqual(level(file), "text", file)
 
     def test_the_workflow_uses_every_answer(self):
         text = (ROOT / ".github/workflows/ci.yml").read_text()

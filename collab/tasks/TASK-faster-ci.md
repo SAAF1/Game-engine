@@ -48,7 +48,7 @@ Measured on six full rounds of 2026-12-26:
 
 ## Third round, 2026-12-30: only what a change can affect
 - **Why:** one round took 273 minutes of machines, whatever had changed. A pull request with only text got all of it.
-- **Now:** [`tools/checks`](../../tools/checks/README.md) picks the checks. `@saaf1` said yes to its table. `main` still runs everything.
+- **Now:** [`tools/checks`](../../tools/checks/README.md) picks the checks. `@saaf1` said yes to its table. `main` still runs the rest after merging, often for several merges at once.
 - **Tried on the last 60 merges:** 5 need only the text checks, 5 nothing with Bevy, 12 only quick water, 16 all water, and 22 everything. 15 of the 22 changed `Cargo.lock`.
 - **Tried on all 53 failed jobs so far:** in 52 the failing check would have run. The other was the old fault with crates falling through the ground, met by chance in a pull request about pictures.
 - **Also:** the tests without Bevy no longer run twice on Linux, except on `main`. The ship and shore for `Every scenario ends as on main` are kept between rounds.

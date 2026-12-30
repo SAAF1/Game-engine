@@ -1,5 +1,8 @@
 # Only the checks that a change can affect
-A pull request runs what its files can break. `main` runs everything after each merge, and a check that fails there goes ahead of all other work.
+A pull request runs what its files can break. After merging, `main` runs the rest, and a check that fails there goes ahead of all other work.
+
+- **One round on `main` often covers several merges**, because a newer merge replaces a round that still waits. Its first job lists every commit since the last green round.
+- **"Every scenario ends as on main" never runs on `main`**, because that is what it compares with. If a pull request skips it wrongly, nothing makes up for it.
 
 `@saaf1` approved this on 2026-12-30:
 
@@ -19,6 +22,6 @@ Later that day they were asked "Can I move the sea and Windows tests to after a 
 - **Try it:** `python3 tools/checks/affected.py` for your branch, or with `--files a b` for files you name.
 - **Run everything on a pull request**, Windows too: write `Check everything` on a line of its own in its text, then push.
 - **How it knows:** it reads who uses whom from the `Cargo.toml` files, and which scene or test names a file from the files themselves. The lists at its top hold the rest.
-- **A new folder or kind of file** runs everything, and a test here fails until it has a rule.
+- **A new folder or kind of file, a name with odd characters, or an error** runs everything, and a test here fails until a new folder has a rule.
 - **Quick water pictures** are all drawn water tests except those that take 20 seconds or more, by the table in [`parts.rs`](../../xtask/src/check/parts.rs). The proof that no test was lost counts the ones left out, and allows them only in such a round.
 - **When `main` finds something that a pull request missed**, add the missing link here, with a test. Note it in [the task](../../collab/tasks/TASK-faster-ci.md): after two weeks that list says whether this was a good idea.

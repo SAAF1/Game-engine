@@ -3,7 +3,9 @@
 
   python3 tools/checks/affected.py [--files a b ...]    Without files: everything that differs from origin/main.
 
-When in doubt it says "everything". A wrong answer can only cost a problem time: `main` runs everything after each merge.
+When in doubt it says "everything". `main` runs all but one of the checks after merging, so a wrong answer there costs time.
+A newer merge replaces a round that still waits, so one round often covers several merges. The one is "Every scenario ends as
+on main": it compares with `main`, so a wrong answer about that one isn't made up for later.
 """
 import argparse
 import json
@@ -25,20 +27,24 @@ EVERYTHING = [
 # Only these run Windows before merging: what builds differently there, and what runs the checks.
 WINDOWS = [
     "vendor/", "rust-toolchain.toml", ".cargo/", ".gitattributes", ".github/workflows/ci.yml", "tools/checks/",
-    "xtask/src/check.rs", "xtask/src/check/",
+    "xtask/Cargo.toml", "xtask/src/main.rs", "xtask/src/check.rs", "xtask/src/check/",
 ]
 # No check reads these, apart from the quick ones that always run.
 NOTES = [
-    "docs/", "collab/", ".github/", "assets/references/", "assets/raw/",
+    "docs/", "collab/", "assets/references/", "assets/raw/",
     "tools/characters/", "tools/surface-noise/", "tools/battle.py", "tools/gun_show.py",
+    ".github/live-scene.txt", ".github/mac-shot.txt", ".github/mac-test.txt", ".github/speed.txt",
+    ".github/workflows/live-scene.yml", ".github/workflows/mac-shot.yml", ".github/workflows/mac-test.yml",
+    ".github/workflows/speed-test.yml", ".github/workflows/speed.yml",
 ]
 # Water follows from these, so all of its pictures are drawn again. `eng-light` and `eng-env` light and move it.
 WATER_CRATES = ["eng-core", "eng-ocean", "eng-env", "eng-light"]
+# Water is cut out of hulls with the first, and its tests play scenes with the second.
+WATER_FILES = ["crates/eng-assets/src/lib.rs", "crates/eng-sim/src/fake.rs"]
 # The parts of `eng-bevy` that no water depends on. Everything else there counts as water.
 NOT_WATER = [
     "crates/eng-bevy/src/character/", "crates/eng-bevy/src/skins.rs", "crates/eng-bevy/src/bench.rs",
     "crates/eng-bevy/src/bench/", "crates/eng-bevy/src/bench_physics.rs", "crates/eng-bevy/src/bin/",
-    "crates/eng-bevy/tests/",
 ]
 # Except these two: water is lit by the lamps in them.
 WATER_AFTER_ALL = ["crates/eng-bevy/src/character/common.wesl", "crates/eng-bevy/src/character/mod.rs"]
@@ -151,7 +157,11 @@ def plan(files, repo):
     if not files:
         result.run_everything("no changed file was found")
     for path in files:
-        look_at(path, repo, result)
+        if re.fullmatch(r"[\w./@+-]+", path):
+            look_at(path, repo, result)
+        else:
+            # It could end a line and add another answer, or split a command.
+            result.run_everything("a file with an odd name")
     return result
 
 
@@ -221,7 +231,7 @@ def code(crate, path, repo, to):
     to.soak |= "naval" in all_users
     to.long |= "naval" in all_users
     separate = inside(path, NOT_WATER) and not inside(path, WATER_AFTER_ALL)
-    if crate in WATER_CRATES or crate == "eng-bevy" and not separate:
+    if crate in WATER_CRATES or path in WATER_FILES or crate == "eng-bevy" and not separate:
         to.water.append(path)
 
 
@@ -233,8 +243,9 @@ def water(scenes, repo, to, path):
 
 def jobs(result, repo):
     """What `ci.yml` reads. Every value is text."""
-    slow = sorted(set(result.crates) - repo.fast)
     everything = bool(result.everything)
+    # `repo` is missing if it couldn't be read. Then everything runs.
+    slow = [] if everything else sorted(set(result.crates) - repo.fast)
     drawing = everything or bool(slow) or bool(result.water)
     few = drawing and not everything and not result.water
     part = lambda number, of: {
@@ -287,7 +298,7 @@ def explain(result, chosen, count):
         ("Shaders, pictures and a separate project", chosen["pictures"] == "true", "only when drawing can be affected"),
         ("Every scenario ends as on main", chosen["same"] == "true",
          f"only {len(chosen['same_scenes'].split())} scenes that use what changed" if chosen["same_scenes"] else
-         "when scenes, models or the simulation change"),
+         "when scenes, models or the simulation change. It never runs on `main`"),
         ("Ten minutes of each physics scene", chosen["soak"] == "true", "when the simulation changes"),
         ("Long physics tests", chosen["long"] == "true", "when the simulation changes"),
         ("Windows", False, "after merging, unless `vendor`, the toolchain or the checks themselves change"),
@@ -295,7 +306,8 @@ def explain(result, chosen, count):
     ]
     lines += [f"{count} files changed.", "", "| Check | Runs now | Why |", "|---|---|---|"]
     lines += [f"| {name} | {'yes' if runs else '**skipped**'} | {why} |" for name, runs, why in rows]
-    lines += ["", f"What is skipped here runs on `main` after merging. {BY_HAND}"]
+    lines += ["", "What is skipped here runs on `main` after merging, together with other merges if a round is waiting. Only "
+              f"\"Every scenario ends as on main\" doesn't: it compares with `main`. {BY_HAND}"]
     return "\n".join(lines) + "\n"
 
 
@@ -315,28 +327,37 @@ def asked_for_everything(text):
     return any(line.strip(" .*_`\t\r").lower() == "check everything" for line in text.splitlines())
 
 
+def choose(args):
+    why = args.everything
+    if not why and asked_for_everything(os.environ.get("PR_TEXT", "")):
+        why = "the text of the pull request, which asks for it"
+    if why:
+        repo, files, result = None, [], Plan()
+        result.run_everything(why)
+    else:
+        repo = Repo()
+        base = args.before or subprocess.run(["git", "merge-base", "origin/main", "HEAD"], cwd=ROOT, check=True,
+                                             capture_output=True, text=True).stdout.strip()
+        files = args.files or changed(base)
+        result = plan(files, repo)
+    chosen = jobs(result, repo)
+    return chosen, explain(result, chosen, len(files))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--files", nargs="+", help="pretend that these changed")
     parser.add_argument("--before", help="the commit to compare with. Default: where this branch left origin/main")
     parser.add_argument("--everything", metavar="WHY", help="don't look, run everything")
     args = parser.parse_args()
-    repo, files = Repo(), []
-    result = Plan()
-    if args.everything:
-        result.run_everything(args.everything)
-    elif asked_for_everything(os.environ.get("PR_TEXT", "")):
-        result.run_everything("the text of the pull request, which asks for it")
-    else:
-        try:
-            base = args.before or subprocess.run(["git", "merge-base", "origin/main", "HEAD"], cwd=ROOT, check=True,
-                                                 capture_output=True, text=True).stdout.strip()
-            files = args.files or changed(base)
-            result = plan(files, repo)
-        except (subprocess.CalledProcessError, OSError) as error:
-            result.run_everything(f"a comparison that failed: {error}")
-    chosen = jobs(result, repo)
-    text = explain(result, chosen, len(files))
+    try:
+        chosen, text = choose(args)
+    except Exception as error:  # Whatever it is, the checks must still run.
+        print(f"{type(error).__name__}: {error}", file=sys.stderr)
+        result = Plan()
+        result.run_everything(f"an error here ({type(error).__name__}), see the log of this job")
+        chosen = jobs(result, None)
+        text = explain(result, chosen, 0)
     print(text)
     print("\n".join(f"{key}={value}" for key, value in chosen.items()))
     for variable, content in [("GITHUB_STEP_SUMMARY", text),
