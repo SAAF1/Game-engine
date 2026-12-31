@@ -208,7 +208,9 @@ impl Blow {
     /// How much of it has come through a plane when its tip is so far beyond, m2.
     fn area(&self, behind: f64) -> f64 {
         let thick = self.thick(behind);
-        (self.wide - 2.0 * self.blunt) * thick + PI / 4.0 * thick.min(2.0 * self.blunt).powi(2)
+        let round = thick.min(2.0 * self.blunt);
+        // The straight part, two half circles at its ends, and between those halves whatever is thicker than they are.
+        (self.wide - 2.0 * self.blunt) * thick + PI / 4.0 * round * round + 2.0 * self.blunt * (thick - round)
     }
 
     fn check(&self) -> Result<(), String> {

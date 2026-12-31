@@ -351,20 +351,33 @@ fn what_is_sharper_goes_deeper_at_the_same_length_of_edge() {
             // The same straight length.
             let all = [0.0, 0.0002, 0.0005, 0.002, 0.005, 0.01, 0.015, 0.02, 0.04, 0.08];
             rounder(name, &mut all.iter().map(|blunt| edge(speed, 0.05 + 2.0 * blunt, *blunt)));
-            // The same total width. Behind its tip an edge gets thicker, and from 32 cm on this one is a square block of 8 cm.
-            // Buried deeper than that, only its corners count, and round ones take a little off the block.
+            // The same total width.
             let material = material(name);
-            if deep(&material, edge(speed, 0.08, 0.0)) > 0.3 {
-                continue;
-            }
             rounder(name, &mut (0..=16).map(|part| edge(speed, 0.08, 0.08 / 6.0 * f64::from(part) / 16.0)));
             assert!(deep(&material, edge(speed, 0.08, 0.04)) < deep(&material, edge(speed, 0.08, 0.0)), "{name}");
         }
     }
-    // The same total width, and fast enough to bury it.
-    for speed in [100.0, 300.0] {
-        rounder("oak", &mut (0..=32).map(|part| edge(speed, 0.08, 0.04 * f64::from(part) / 32.0)));
+    // Buried deep, what counts is the hole it makes. That of a ball is round and has pi/4 of the area of a square one, so the
+    // ball goes deeper than the edge of the same total width that goes least deep, but by no more than that.
+    let mut buried = 0;
+    for name in ALL {
+        let material = material(name);
+        for speed in [100.0, 200.0, 400.0, 1000.0] {
+            let of = |blunt: f64| deep(&material, Blow { mass: 5.0, ..edge(speed, 0.08, blunt) });
+            let ball = of(0.04);
+            // Beyond 4 m it is almost through the piece.
+            if (0.16..4.0).contains(&ball) {
+                buried += 1;
+                let least = (0..64).map(|part| of(0.04 * f64::from(part) / 64.0)).fold(f64::INFINITY, f64::min);
+                println!("{name} at {speed} m/s: {ball:.3} m, {:.3} times the least", ball / least);
+                assert!(
+                    ball > least && ball < least * 4.0 / std::f64::consts::PI,
+                    "{name} at {speed} m/s: {ball} {least}"
+                );
+            }
+        }
     }
+    assert!(buried > 15, "{buried}");
 }
 
 /// The next blow starts at the bottom of the last one, so there has to be something left until one gets through.
