@@ -140,7 +140,7 @@ Written and prescreened by Gemini, read on 2026-12-29 and held against our code.
 - **License:** **MIT**.
 
 ## three-waterworks (MIT / Apache-2.0 WebGPU water blueprint)
-- **Where:** <https://github.com/voyager-so/three-waterworks> (from the same team as Physika), read on 2026-12-30 (`README.md`, `docs/PROFILE.md`, `docs/OCEAN.md`; nothing was run).
+- **Where:** <https://github.com/voyager-so/three-waterworks> (from the same team as Physika), read on 2026-12-30 (`README.md`, `docs/PROFILE.md`, `docs/OCEAN.md`; nothing was run). Full assessment, current-water critique, M1 Pro cost estimate, and dynamic scaling plan: [water-revisit-and-three-waterworks.md](./references/water-revisit-and-three-waterworks.md).
 - **What:** a modular Three.js + WebGPU water suite with cleanly documented algorithms and shaders covering `createBluewater` (3×256² spectral FFT bands + matching CPU probe + spray + wave shadows), moving boat wake window & foam history (`docs/WAKE-WINDOW.md`, `docs/FOAM.md`), underwater refraction/sun shafts & split waterline (`docs/DIVE.md`), coastal breaking waves/swash/wet sand/tides (`docs/COAST.md`, `docs/TIDES.md`), and rivers/rapids/waterfalls (`docs/RIVER.md`). Includes square-rigged galleon storm/sunset scenes and a 28-scene benchmark (`docs/PROFILE.md`).
 - **Best use for us:**
   - **When revisiting water ([LATER.md](./LATER.md#water-and-smoke-again-with-a-much-better-model)):** #1 MIT/Apache-2.0 reference blueprint to port into Bevy/WESL instead of inventing spectral waves, foam history, moving wakes, and spray from scratch.
