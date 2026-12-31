@@ -8,20 +8,28 @@
 #   on `main` replaced it. Then the newer one counts.
 # - A milestone is done only after one full green run, Macs included, on its final commit.
 #
-# On a pull request only what the change can affect is checked. @saaf1 approved this on 2026-12-30, see
-# `tools/checks/README.md`. Windows waits until after merging too, unless what differs there changes.
-# - After merging, `main` runs everything except "Every scenario ends as on main", which compares with `main`. A newer
-#   merge replaces a round that still waits, so one round often covers several merges. Its first job lists them.
-# - A check that fails on `main` goes ahead of all other work.
+# Only what a change can affect is checked, before and after merging, and once a day everything. @saaf1 approved this on
+# 2026-12-30, see `tools/checks/README.md`.
+# - After merging, `main` checks what changed since its last green round, Windows and the Mac too if it builds with Bevy.
+#   A newer merge replaces a round that still waits, so one round often covers several merges. Its first job lists them.
+# - Once a day `main` checks everything except "Every scenario ends as on main", which compares with `main`. If only text
+#   changed since the last time that was green, it checks the text.
+# - A check that fails on `main` goes ahead of all other work. After a daily one, run everything again once it is fixed:
+#   `gh api -X POST repos/saaf1/game-engine/actions/workflows/ci.yml/dispatches -f ref=main`.
 name: CI
 on:
   pull_request:
   push:
     branches: [main]
+  # Everything, once a day. Not on the hour, when GitHub is busy.
+  schedule:
+    - cron: "43 6 * * *"
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
+  # The check of everything stands in a line of its own, or a merge could replace it.
+  group: ci-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'everything' || 'changes' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   CARGO_TERM_COLOR: always
@@ -44,6 +52,7 @@ jobs:
       cooker: ${{ steps.plan.outputs.cooker }}
       linux: ${{ steps.plan.outputs.linux }}
       windows: ${{ steps.plan.outputs.windows }}
+      mac: ${{ steps.plan.outputs.mac }}
       few_water: ${{ steps.plan.outputs.few_water }}
       pictures: ${{ steps.plan.outputs.pictures }}
       same: ${{ steps.plan.outputs.same }}
@@ -54,14 +63,39 @@ jobs:
         with:
           fetch-depth: 2
       - run: python3 -m unittest discover tools/checks
+      # Rounds with a Mac that never came aren't green, so what they covered is checked again.
+      - name: Find the last green round
+        id: green
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # After a merge any round on `main` counts. The daily check only counts those that checked everything.
+          KINDS: ${{ github.event_name == 'push' && 'push schedule workflow_dispatch' || 'schedule workflow_dispatch' }}
+        run: |
+          for kind in $KINDS; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=$kind&status=success&per_page=1" \
+              --jq '.workflow_runs[] | "\(.created_at) \(.head_sha)"' || true
+          done | sort | tail -n 1 | cut -d ' ' -f 2 > green.txt
+          green=$(cat green.txt)
+          rm green.txt
+          if [ -n "$green" ] && git fetch --depth 1 origin "$green"; then
+            echo "commit=$green" >> "$GITHUB_OUTPUT"
+          fi
       - id: plan
         env:
           EVENT: ${{ github.event_name }}
           TARGET: ${{ github.base_ref }}
           PR_TEXT: ${{ github.event.pull_request.body }}
+          GREEN: ${{ steps.green.outputs.commit }}
         run: |
-          if [ "$EVENT" != pull_request ]; then
-            python3 tools/checks/affected.py --everything "a merge, after which everything runs"
+          if [ "$EVENT" = workflow_dispatch ]; then
+            python3 tools/checks/affected.py --on-main --everything "somebody asked for it"
+          elif [ "$EVENT" != pull_request ] && [ -z "$GREEN" ]; then
+            python3 tools/checks/affected.py --on-main --everything "no green round to compare with"
+          elif [ "$EVENT" = schedule ]; then
+            python3 tools/checks/affected.py --on-main --daily --before "$GREEN"
+          elif [ "$EVENT" = push ]; then
+            python3 tools/checks/affected.py --on-main --before "$GREEN"
           elif [ "$TARGET" = main ]; then
             python3 tools/checks/affected.py --before HEAD^1
           else
@@ -73,16 +107,15 @@ jobs:
             fi
           fi
       - name: What no green round has covered yet
-        if: github.event_name == 'push'
+        if: steps.green.outputs.commit != ''
         continue-on-error: true
+        timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: repos/${{ github.repository }}
+          GREEN: ${{ steps.green.outputs.commit }}
         run: |
-          green=$(gh api "$REPO/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
-            --jq '.workflow_runs[0].head_sha')
-          echo "## Commits since the last green round, at ${green:0:8}" >> "$GITHUB_STEP_SUMMARY"
-          gh api "$REPO/compare/$green...$GITHUB_SHA" --jq '"\(.total_commits) in all. The list stops at 250.",
+          echo "## Commits since the last green round, at ${GREEN:0:8}" >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/$GITHUB_REPOSITORY/compare/$GREEN...$GITHUB_SHA" --jq '"\(.total_commits) in all. The list stops at 250.",
             "", (.commits[] | "- `\(.sha[:8])` \(.commit.message | split("\n")[0])")' >> "$GITHUB_STEP_SUMMARY"
 
   simulation:
@@ -94,9 +127,9 @@ jobs:
       - uses: actions/checkout@v5
       - run: tools/setup-vm.sh
       - uses: Swatinem/rust-cache@v2
-      # On a pull request the Linux parts below run these tests, if there are any. On `main` they run here too, without
-      # Bevy, as a game without pictures would build them.
-      - run: cargo xtask check ${{ github.event_name == 'pull_request' && needs.plan.outputs.fast || '' }}
+      # The Linux parts below run these tests, if there are any. Once a day they run here too, without Bevy, as a game
+      # without pictures would build them.
+      - run: cargo xtask check ${{ needs.plan.outputs.fast }}
       - name: Lint for playing through speakers, which needs a sound card's library
         if: needs.plan.outputs.speakers == 'true'
         run: cargo clippy --locked --all-targets --package eng-audio --features speakers -- -D warnings
@@ -130,7 +163,7 @@ jobs:
   # Pull requests can read what `main` keeps, but not what other pull requests do.
   models:
     name: Keep the models that some scenes need
-    if: github.event_name == 'push'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -333,7 +366,8 @@ jobs:
   # `mac-shot.yml` reads this job's cache by its name.
   everything:
     name: Everything (macos-15)
-    if: github.event_name == 'push'
+    needs: plan
+    if: needs.plan.outputs.mac == 'true'
     runs-on: macos-15
     timeout-minutes: 120
     steps:
@@ -367,13 +401,13 @@ jobs:
   native-shaders:
     name: Native shader compiler (${{ matrix.os }})
     # Compiles the shaders that `pictures` collects.
-    needs: pictures
+    needs: [plan, pictures]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'push' && '["macos-15", "windows-2025"]' || '["windows-2025"]') }}
+        os: ${{ fromJSON(needs.plan.outputs.mac == 'true' && '["macos-15", "windows-2025"]' || '["windows-2025"]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2

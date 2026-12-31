@@ -159,6 +159,24 @@ class Levels(unittest.TestCase):
     def test_own_tests_of_a_crate_concern_nobody_else(self):
         self.assertEqual(chosen("crates/eng-sim/tests/coming.rs")["fast"], "--tests-of eng-sim")
 
+    def test_after_merging_the_other_systems_check_what_builds_with_bevy(self):
+        after = lambda *files: jobs(plan(list(files), REPO), REPO, on_main=True)
+        engine = after("crates/eng-physics/src/lib.rs")
+        self.assertEqual((engine["mac"], len(json.loads(engine["windows"])), len(json.loads(engine["linux"]))), ("true", 2, 2))
+        self.assertNotIn("few-water", engine["windows"])  # The proof for Windows counts every test there.
+        for file in ["crates/eng-sim/tests/joints.rs", "docs/a.md"]:
+            self.assertEqual((after(file)["mac"], after(file)["windows"]), ("false", "[]"), file)
+            self.assertEqual(after(file)["fast"], chosen(file)["fast"])
+        self.assertEqual((after("Cargo.lock")["mac"], after("Cargo.lock")["fast"]), ("true", ""))
+        self.assertEqual(len(json.loads(after("Cargo.lock")["windows"])), 2)
+        self.assertEqual({chosen(f)["mac"] for f in ["Cargo.lock", "vendor/README.md", "docs/a.md"]}, {"false"})
+
+    def test_once_a_day_everything_unless_only_text_changed(self):
+        for files in [["crates/eng-sim/tests/joints.rs"], ["tools/cooker/new.mjs", "docs/a.md"], ["odd name\nx=1"]]:
+            self.assertTrue(affected.daily(files, REPO).everything, files)
+        for files in [[], ["docs/a.md"], ["docs/a.md", "tools/battle.py"]]:
+            self.assertEqual(jobs(affected.daily(files, REPO), REPO, on_main=True)["fast"], "--only rules", files)
+
     def test_asking_for_everything(self):
         self.assertTrue(affected.asked_for_everything("Some text\n\nCheck everything.\n"))
         self.assertFalse(affected.asked_for_everything("We don't check everything here"))
