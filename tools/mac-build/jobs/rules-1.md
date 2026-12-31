@@ -1,0 +1,1 @@
+Step 1 of docs/specs/GAME-RULES.md, rules can see what players want, and what hit what, with the names that last. Task file: collab/tasks/TASK-build-3-own-ground.md. Only step 1. You hold the pen for the shared files the plan names. Another branch changes sim.rs and lib.rs too, so touch only the lines you need. Old saves must still load.

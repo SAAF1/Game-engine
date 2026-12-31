@@ -10,6 +10,7 @@ wind-a3       main              opus  high   12
 models-2      build/models-1    opus  high   12
 wind-a4b      build/wind-a3     opus  high   12
 breaking-c    build/breaking-b  opus  high   20
-# Spare: these two stand on nothing above, so there is work even if a step gets stuck.
-controls-1    main              opus  high   10
-controls-2    build/controls-1  opus  high   10
+# Spare: these stand on nothing above, so there is work even if a step gets stuck.
+rules-1       main              opus  high   10
+rules-2       build/rules-1     opus  high   10
+controls-1    build/rules-2     opus  high   12
