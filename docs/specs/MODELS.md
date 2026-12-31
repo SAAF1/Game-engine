@@ -48,11 +48,12 @@ With sails and the plain hull underneath she has 277,000 triangles. The next lev
 | `turned`: a profile round an axis | masts, wheels, gun barrels |
 
 - **Three ways to repeat:** `row`, `mirror`, and `courses` for a wall with staggered stones. `courses` gives the wall's outline, openings and corners as text too, because [plaster](./COATS.md#how-a-thick-coat-is-drawn) is made from them. One stretch of plaster is one region.
-- **`of`** is the material that breaks, **`look`** the surface people see. Grain runs along a stick unless the file says otherwise.
+- **`of`** is the material: the one place that says so, for breaking, sound, grip and fire alike, with a word from [`words.ron`](../../assets/materials/words.ron). `cargo xtask check` refuses others. **`look`** is the surface people see. Grain runs along a stick unless the file says otherwise.
 - **`trim`** is for bolts, rings and nail heads: drawn, no solid, goes where its piece goes.
 - **`moves`** makes a piece, with what is fastened only to it, an object of its own on a real joint. The cooker writes one model for each, and the joints as text for the scenario.
 - **Names last:** `floor/3`. Numbers follow the file's order. A saved game needs the model it was made with.
 - **A script may write such a file,** as a ship's curves need. Checks read only the written list.
+- **From list to pieces is a plain function:** text in, bytes out. No files, clock or network inside. So one day a thing could be made while somebody plays. The text stays the only source, never what was made of it.
 
 ## 2. Fastenings are found
 Pieces whose solids are at most **5 mm** apart touch: one number everywhere. The cooker measures the touching face. A text table says what it means:

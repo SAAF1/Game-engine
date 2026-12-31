@@ -1,7 +1,7 @@
 # eng-env
 One field of wind and weather: a pure function of seed, place and time. No pictures, no physics engine, no stored state.
 
-**Making this faster, or building on it:** see the proposed savings in [SAVINGS.md](../../docs/SAVINGS.md). Optional.
+**Making this faster, or building on it:** see the proposed savings in [SAVINGS.md](../../docs/SAVINGS.md). Optional. Weather will change while one plays: [LATER.md](../../docs/LATER.md#rules-that-keep-likely-later-games-possible).
 
 | Need | Use |
 |---|---|

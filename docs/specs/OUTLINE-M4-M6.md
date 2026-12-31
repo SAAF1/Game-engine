@@ -6,7 +6,7 @@
 *Look track. 30 to 40 jobs. After Milestone 2's first slice.*
 
 - **Delivers:** calm to storm in one continuous sea. Sails, flags, ropes and capes that move in the same wind. Rain, wet and drying surfaces, lightning. A ship that sails by her sails.
-- **The sea follows the weather,** still as a pure function of seed and time ([ADR-010](../decisions/ADR-010-keep-multiplayer-possible.md)). Today it is fixed when a scene loads.
+- **The sea follows the weather,** still as a pure function of seed, time and a recorded, saved list of changes ([ADR-010](../decisions/ADR-010-keep-multiplayer-possible.md)). Today it is fixed when a scene loads. **The new water also** draws for more than one view, and water inside hulls can be saved ([weak spots](../LATER.md#known-weak-spots-build-nothing-new-on-these)).
 - **One layer for disturbed water:** a moving grid of real height and foam round ships and splashes, with the same size and rules on every machine and quality step, felt by ships, boats and swimmers. Unlike the waves it has a memory, so it belongs to the simulation and is saved with it. It needs its own ADR first. It replaces the drawn wake. First a small trial: one ship, one grid, one boat in her wake. Estimates only: 5 or 6 jobs on top of the 30 to 40, 1 to 2 ms of one M1 core and 5 MB per 128 m. Worst risk: a ship that feels her own wave.
 - **For any game:** wind, weather, cloth, ropes, wetness. Also `eng-aero`: lift and drag for sails and wings, as a separate crate.
 - **Can be specified now:** the cloth and rope solver, wind on surfaces, wetness rules.
@@ -28,6 +28,7 @@
 - **Smoke starts from** [this design](../SPEED-IDEAS.md), "Round 16 of Gemini", with its one change. Started 2026-12-28, simpler: [the task](../../collab/tasks/TASK-smoke-and-fire.md).
 - **Outside help to try first:** tools for hands, feet and cutting things to pieces, with our verdict on each, in [resources](../RESOURCES.md#notes-by-gemini-skies-ground-people-checking-models-breaking).
 - **For any game:** all of it. A fence, a house and a hull use the same breaking code.
+- **Keep open:** every report can say who or what did it. People who decide know only what they could notice. Battles out of sight can go on as a few numbers for each ship or troop. The full simulation can't be run ahead fast enough for that: one step of a big battle needs 13 to 22 ms, and may take 16.7.
 - **Can be specified now:** the fracture data format, ragdolls, navigation on moving ground as a small test.
 - **Waits for:** final ship models with separate planks and frames, climbing and animation (G4, G5), `@saaf1`'s yes to the first man, and the cost of one person on an M1.
 - **First gates to define:** a broken ship floods and lists as calculated, nothing falls through anything, and 50 people move at the target frame rate on an M1.
@@ -46,7 +47,7 @@
 - **Delivers:** islands and land from height maps, plants, roads and buildings, loading while you move, texture streaming, and a flight test over it.
 - **Waits for:** memory and speed numbers from Milestone 2, and what the next game is. A walking game, a flying game and a racing game need different worlds.
 - **Simpler copies for far away** are judged by how many pixels they are off where they appear, not by their number of triangles ([how](../references/asset-qa-and-weathering.md)).
-- **Decide first:** the largest distance and speed we support, and whether worlds are made by hand, by rules or both.
+- **Decide first:** the largest distance and speed we support, and whether worlds are made by hand, by rules or both. **Also whether players can reshape the land:** dig, blast, build dams. That decides how land is stored, collided with and saved, and is the dearest thing here to add afterwards.
 
 **Proposed savings.** Gemini's ideas for this, to weigh when it is built. Options, not decisions, and none is measured unless it says so. What the numbers mean: [SAVINGS.md](../SAVINGS.md).
 - **Land:** fewer triangles where it is flat or far (E283, F23), drawn and loaded in tiles (E284). Its shape for the physics is built in the background, or loading stops the game (E461, F26).

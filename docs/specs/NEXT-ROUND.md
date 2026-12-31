@@ -44,3 +44,4 @@ All of it is *approved*, except the spare plans. Written and waiting for a yes f
 5. **Each step is its own pull request,** reviewed, merged when green.
 6. **Speed is measured before and after on the same cloud machine,** and is called that. One combined Mac test is prepared for later.
 7. **It ends with** a short plain summary, pictures and clips.
+8. **Two lists in [LATER.md](../LATER.md) hold for every step:** [the rules that keep later games possible](../LATER.md#rules-that-keep-likely-later-games-possible) and [the weak spots nothing new may rely on](../LATER.md#known-weak-spots-build-nothing-new-on-these). Reviewers check both. Nothing on them gets built unless a plan says so.

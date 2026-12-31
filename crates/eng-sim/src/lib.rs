@@ -47,6 +47,9 @@ pub struct Scenario {
     pub seed: u64,
     pub duration: f64,
     /// A `*.sea.ron`. A scene on land leaves it out, and then nothing can float.
+    ///
+    /// **Weak spot:** sea, light and lamps are read once, at the start, and no order changes them. They will change while
+    /// one plays. So don't keep a copy and count on it. See "Known weak spots" in `docs/LATER.md`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sea: Option<PathBuf>,
     pub objects: Vec<Object>,
@@ -255,6 +258,9 @@ pub struct Enclosure {
 /// stronger or weaker, so by the usual `air density / 2 * coefficient * area * speed squared` its force changes by
 /// `air density * coefficient * area * wind * v`, against the movement. Only movement from turning counts, because
 /// [`Push::force`] already holds the steady part.
+///
+/// **Weak spot:** a stand-in for the real wind, for scenes that have it already. New ones ask the weather, see
+/// `docs/specs/WIND-AND-CLOTH.md`, A1 and A2.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Sails {
     /// Speed of the air past the moving object, m/s.
@@ -652,6 +658,9 @@ pub struct Projectile {
 }
 
 /// Which of the things that move. See [`Frame::lost`] and [`Splash::what`].
+///
+/// **Weak spot:** a text can go to another thing once its own is gone. To remember a thing, keep its [`Name`]. New reports
+/// carry a `Name` from the start. See "Known weak spots" in `docs/LATER.md`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Lost {
     Object(String),
@@ -661,6 +670,8 @@ pub enum Lost {
 }
 
 /// A projectile hit during this step. `object` is the scenario name of what it hit.
+///
+/// **Weak spot:** the same as in [`Lost`]: later another thing can be called `object`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Impact {
     pub projectile: u64,
@@ -699,6 +710,8 @@ pub struct Frame {
     /// What they are called for good, in the same order. A text can go to another thing once its own is gone.
     pub names: Vec<Name>,
     /// Each position is at the feet, and -Z is where they look. People stay upright.
+    ///
+    /// **Weak spot:** only their everyday names, which can go to another person. Lasting ones are in [`Sim::register`].
     pub characters: Vec<Named<Pose>>,
     /// How they walk, in the same order.
     pub strides: Vec<Stride>,
