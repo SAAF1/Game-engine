@@ -9,4 +9,5 @@
 - **The key** is kept in memory while the script runs. Commands that Claude starts don't get it. Never put it into this repo or a chat.
 - **What Claude may do there:** change files in its folder, and run the build tools, git and plain file commands without asking. Not: push, `sudo`, downloads by `curl`. These are rules, not a wall, because a build runs programs.
 - **In the desktop app instead:** [`IN-THE-APP.md`](./IN-THE-APP.md). Never both at once.
+- **To watch:** [`watch.py`](./watch.py) in a second window shows each step in plain lines. It only reads.
 - **Stop:** Ctrl-C. Start it again to go on.
