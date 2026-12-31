@@ -1,5 +1,6 @@
 //! Runs a text scenario: ocean, physics and events. No renderer.
 
+pub mod bigger;
 pub mod blows;
 mod camera;
 mod facing;
@@ -10,6 +11,7 @@ mod load;
 mod loose;
 mod metrics;
 mod news;
+mod parts;
 mod players;
 mod register;
 mod sim;
@@ -21,6 +23,7 @@ pub use metrics::{
     ShotsReport, StepTime, play,
 };
 pub use news::{Born, Change, KEPT, News, Since, Thing};
+pub use parts::{Part, Parts};
 pub use players::{Replay, replay};
 pub use register::{Entry, Name, Register, State};
 pub use sim::{Answer, Buoyancy, Flight, Resumed, Runner, Sim, Target};

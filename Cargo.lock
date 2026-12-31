@@ -2834,6 +2834,7 @@ dependencies = [
  "ron",
  "serde",
  "serde_ignored",
+ "serde_json",
  "thiserror 2.0.24",
 ]
 
@@ -6982,6 +6983,7 @@ dependencies = [
  "clap",
  "eng-core",
  "eng-input",
+ "eng-ocean",
  "eng-physics",
  "eng-sim",
  "font8x8",
