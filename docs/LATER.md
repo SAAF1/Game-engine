@@ -18,6 +18,9 @@ Will touch: `docs/specs/SPEC-M5`, `crates/eng-mind/`, `crates/eng-ai/`, `crates/
 - **Things say what can be done with them:** the action, where to stand, where the hands go, how heavy, who has it now. Today only ladders do (`LadderDesc`). Any new thing that people use says it as data, not as code for that one thing.
 - **Nothing waits for a mind.** Without an answer in time a person goes on with what they were doing. Simple rules can always take over.
 - **Nothing assumes that input comes from keys or from one player.** Today `CharacterInput` doesn't, but it knows only walk, jump, stoop and climb.
+- **Emit plain-fact events for big happenings** (breaches, explosions, fallen masts, dropped items, orders), so minds wake on interrupts instead of polling.
+- **Give each mind only what it perceives, never the whole world** — keep a local perception view separate from full simulation truth so bluffing, disguises and imperfect orders stay possible.
+- **Keep smooth knobs on animation, audio and camera** (hesitation/confidence, mood weights) instead of hardcoding binary `if in_combat` switches, so calibrated probabilities can drive body language and pacing later.
 
 **Settle with:** Milestone 5, first on one cannon. Models to try: [`gemini-decision-2` (fast/cheap batched cloud API) & local `Jev-Style-0.8B`](./RESOURCES.md#jev-and-its-open-copies-models-that-only-choose) (see also [Semantic Physics brainstorms](./CONSIDER-LATER.md#5-semantic-physics--decision-model-brainstorms-move-37)). Procedural reaching/gripping from object targets: [Karada Pose](./RESOURCES.md#karada-pose-cc0-biomechanical-pose-solver-and-1972-poses). Far crews stay a few numbers: [three depths](./SPEED-IDEAS.md).
 
