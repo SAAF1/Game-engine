@@ -19,7 +19,7 @@ Will touch: `docs/specs/SPEC-M5`, `crates/eng-mind/`, `crates/eng-ai/`, `crates/
 - **Nothing waits for a mind.** Without an answer in time a person goes on with what they were doing. Simple rules can always take over.
 - **Nothing assumes that input comes from keys or from one player.** Today `CharacterInput` doesn't, but it knows only walk, jump, stoop and climb.
 
-**Settle with:** Milestone 5, first on one cannon. Models to try: [resources](./RESOURCES.md#jev-and-its-open-copies-models-that-only-choose). Procedural reaching/gripping from object targets: [Karada Pose](./RESOURCES.md#karada-pose-cc0-biomechanical-pose-solver-and-1972-poses). Far crews stay a few numbers: [three depths](./SPEED-IDEAS.md).
+**Settle with:** Milestone 5, first on one cannon. Models to try: [`gemini-decision-2` (fast/cheap batched cloud API) & local `Jev-Style-0.8B`](./RESOURCES.md#jev-and-its-open-copies-models-that-only-choose). Procedural reaching/gripping from object targets: [Karada Pose](./RESOURCES.md#karada-pose-cc0-biomechanical-pose-solver-and-1972-poses). Far crews stay a few numbers: [three depths](./SPEED-IDEAS.md).
 
 ## People mixed from a library of parts
 Touches: `tools/characters/`, `crates/eng-bevy/src/character/`, `crates/eng-sim/src/lib.rs`

@@ -52,13 +52,21 @@ Project pages read on 2026-12-27 (and updated 2026-12-30/31), nothing was run. F
 - **[Motion Lab](https://patch.gg/blendi/motion-lab): not read,** our network blocks it. Said to be a dragon with 17 animations for Three.js.
 
 ## Jev and its open copies: models that only choose
-Model pages read on 2026-12-27, nothing was run. For [crews with minds of their own](./LATER.md#sailors-who-decide-for-themselves), Milestone 5.
-- **What:** give it a situation as text and a list of options. It returns how likely each option is, in one go, without writing anything.
-- **The original** isn't open: only through its maker's paid service.
-- **The one to try: [Jev-Style-0.8B-Decision-v3](https://huggingface.co/chaoliangUNSW/Jev-Style-0.8B-Decision-v3).** Apache-2.0, 0.5 to 1.5 GB. Its page gives 1.4 s for ten questions about one long text on an M1 Max, which has a larger graphics chip than the M1 Pro. So a few choices a second at best, on the chip that also draws the picture.
+Model pages read on 2026-12-27 (updated 2026-12-31 with `gemini-decision-2`), nothing was run. For [crews with minds of their own](./LATER.md#sailors-who-decide-for-themselves), Milestone 5.
+- **What:** give it a situation (text, or multimodal context) and a list of options. It returns calibrated probabilities for each option in one pass, without generating output text.
+- **#1 cloud API option: Gemini Decision 2 (`gemini-decision-2`, released Dec 15, 2026).** Available in Google AI Studio (free prototyping tier) and Vertex AI.
+  - **Speed & cost:** **120–170 ms** end-to-end (123 ms median on Artificial Analysis Decision Index, score 79), **$0.10 per 1M input tokens**, **$0 output tokens** (no output or thinking-token fees), and **shared input is billed once per request** even when evaluating up to **1,000 typed questions** (`noul` yes/no, `choice` 2–255 options, `score` 2–255 rubric levels) in a single call. Native multimodal input up to 262K tokens (text, images, audio, video). *(Note: context caching and Batch API are not supported on this model.)*
+  - **Zero M1 Pro overhead:** uses 0% local GPU/RAM, so it never competes with 60 fps rendering on Mac.
+  - **Recommended 3-tier event-driven batched pattern (cuts cost ~100×):**
+    1. **Tier 1 (Local Rust, 0 ms, $0):** instant reflexes, movement, combat execution, and blocking illegal actions.
+    2. **Tier 2 (Event-driven batched `gemini-decision-2`, ~120–170 ms async, ~$0.015–$0.04/hour):** never poll on a timer and never send chat history. Fire only on **meaningful interrupts** (explosion, breach, new order, flank threat, morale shock, goal finished) batched into 1–2s ticks. Send one shared ~200-token battle/scene card (paid once) + tiny ~30-token micro-cards per interrupted NPC (role, health/morale, current job, 4–8 Rust-filtered legal options).
+    3. **Tier 3 (Local rules, 0 ms, $0):** far/background crew and automatic offline fallback.
+  - **Determinism & LAN (`ADR-010`):** sample the returned probability distribution with the simulation's seeded RNG and feed the chosen action through the recorded input door. Replays cost $0 (never re-query); in 2-player LAN only the Host calls the API.
+- **The original Jev** isn't open: only through its maker's paid service.
+- **Offline / local option to try: [Jev-Style-0.8B-Decision-v3](https://huggingface.co/chaoliangUNSW/Jev-Style-0.8B-Decision-v3).** Apache-2.0, 0.5 to 1.5 GB. Its page gives 1.4 s for ten questions about one long text on an M1 Max, which has a larger graphics chip than the M1 Pro. Best for 1 slow high-level Captain/First Mate offline on Mac, or larger crews when hosted on a 32 GB RTX PC.
 - **[OpenJev](https://huggingface.co/openjev/openjev): no.** Non-commercial, and at least 15 GB.
 - **[GARP](https://arxiv.org/html/2611.11064v1):** people in a game engine run by a small local model. It cuts more than 50 possible actions to at most 8 before asking, and picks at random when no answer comes. We'd fall back on rules instead.
-- **First test:** 200 written situations round one cannon. Does it choose better than twenty lines of rules, and how long does it take while a battle is drawn?
+- **First test:** 200 written situations round one cannon. Compare `gemini-decision-2` (batched) vs `Jev-Style-0.8B` vs twenty lines of rules on decision quality, latency, and cost.
 
 ## Notes by Gemini: skies, ground, people, checking models, breaking
 Written and prescreened by Gemini, read on 2026-12-29 and held against our code. We haven't read the sources themselves, so check each license before anything is used.
