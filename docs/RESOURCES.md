@@ -116,6 +116,14 @@ Written and prescreened by Gemini, read on 2026-12-29 and held against our code.
 - **Best use for us:** [Milestone 6](./specs/OUTLINE-M4-M6.md#6-a-world) non-enterable harbor town shopfronts/buildings (50–200 waterfront buildings sharing a handful of ~4 MiB ASTC archetypes) and distant non-enterable ship stern-gallery windows.
 - **Not for:** enterable or destructible ship cabins/holds (M2–M5) — lighting is baked into the atlas (swap/tint for day vs. night) and the room cannot be entered or blown open. Keep the 96³ empty-space SDF skip box if running on M1 Pro.
 
+## openSculpt: headless digital sculpting for organic props and creatures
+- **Where:** <https://github.com/ig-shadow-walker/openSculpt> (from Zetta 3D), read on 2026-12-30 (nothing was run).
+- **What:** a headless C++/WebAssembly sculpting engine (Node 22+, CLI + MCP server + agent skill) that lets an AI combine scripted hard parts and brush sculpting (`steps.json`) into **named, separable closed parts** (e.g., barrel wood, iron hoops, brass tap), run fast quad retopology (400k → 5k quads in ~3 s), unwrap UVs, and export GLB without a GUI.
+- **Best use for us:** the organic/sculpted counterpart to [Bob](#bob-125-mb-mit-parametric-3d-engine-for-blockouts-and-props) — carved ship figureheads and stern ornaments, barrels/chests/lanterns/swords, coastal rocks, and non-human creatures ([characters-and-motion.md, section 3B](./references/characters-and-motion.md#b-organic--sculptural-asset-workflow-high-poly-sculpt--retopobake--pose-sweep-rig-qa)). Fits `AGENTS.md` ("all state is text") and `LATER.md` ("real parts, really joined"), feeding GLBs straight into [`tools/cooker`](../tools/cooker/README.md).
+- **Not for:** human characters (keep [`tools/characters`](../tools/characters/README.md) with ICT-FaceKit + MPFB2) or fast architectural/doorway blockouts (use Bob).
+- **License & risk:** **GPL-3.0-or-later** — same rule as Blender: fine as an **external offline authoring tool** (exported `.glb` models are yours), **never** embed or copy its code into `Game-engine`. Very new open-source release (2026-12-28); test `opensculpt doctor` on Linux first.
+
+
 
 
 
