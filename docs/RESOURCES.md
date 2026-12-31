@@ -39,7 +39,7 @@ Tools and projects from outside that we looked at and don't use yet. Each entry 
 ## Four tools for moving characters
 Project pages read on 2026-12-27, nothing was run. For [animation (G5)](./specs/SPEC-M3-any-game.md#jobs), when it starts.
 - **[Gait Motion](https://github.com/na-bey/gait-motion): the one to try.** Plain Python that makes walking, running and the change between them as BVH files, without recorded people. MIT. It has a skeleton of its own, so its motion must be fitted to our man. No climbing, fighting or rope work. Very new: 2 commits. First test: its walk on our man, beside the walk we have.
-- **[Conceptual Smooth Rigging](https://github.com/gokayfem/conceptual-smooth-rigging): only for the idea.** A hand stays planted while a body vaults over a wall, and checks find skin that bends badly. We need the same for rails and ropes. **No license is shown, so don't use or copy its files.**
+- **[Conceptual Smooth Rigging](https://github.com/gokayfem/conceptual-smooth-rigging): MIT (added 2026-12-30).** A hand stays planted while a body vaults over a wall, and Blender scripts check for skin that collapses or bends badly. Useful for joint-deformation QA in [`tools/characters`](../tools/characters/README.md#checks) (`man.check`) and its contact-first workflow (nail the hardest 4–8 s of rail/rope contact and weight transfer first, then extend outward). Blender-only, so complementary to Neko Animator and Karada Pose.
 - **[Scenario's Blender plugin](https://github.com/scenario-labs/blender-plugin): no.** Needs an account and paid credits, and its page doesn't mention motion.
 - **[Motion Lab](https://patch.gg/blendi/motion-lab): not read,** our network blocks it. Said to be a dragon with 17 animations for Three.js.
 
