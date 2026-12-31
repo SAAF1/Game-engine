@@ -28,16 +28,8 @@ pub enum Part {
 }
 
 impl Part {
-    pub const ALL: [Self; 8] = [
-        Self::Orders,
-        Self::Hulls,
-        Self::Look,
-        Self::Solid,
-        Self::People,
-        Self::Loose,
-        Self::Frame,
-        Self::Splashes,
-    ];
+    pub const ALL: [Self; 8] =
+        [Self::Orders, Self::Hulls, Self::Look, Self::Solid, Self::People, Self::Loose, Self::Frame, Self::Splashes];
 }
 
 impl From<StepPart> for Part {

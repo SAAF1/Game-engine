@@ -75,6 +75,8 @@ impl Scene {
         for object in battle.objects.iter_mut().filter(|object| object.push.is_some()) {
             object.model = Some(ship.display().to_string());
         }
+        // Only pictures need these, and they aren't in the repository.
+        battle.characters.iter_mut().for_each(|person| person.model = None);
         let mut people_each = PEOPLE_EACH;
         if self == Self::Flooded {
             battle.characters.clear();
@@ -158,7 +160,10 @@ fn land() -> String {
     }
     text += "    ],\n    events: [\n";
     for name in &names {
-        let _ = writeln!(text, "        Walk(at: 0.0, character: \"{name}\", input: (walk: (0.0, 0.0, 1.0), jump: false)),");
+        let _ = writeln!(
+            text,
+            "        Walk(at: 0.0, character: \"{name}\", input: (walk: (0.0, 0.0, 1.0), jump: false)),"
+        );
     }
     text += "        Turn(at: 20.0, objects: [\"plate\"], about: (-0.2, 0.0, 0.0), axis: (0.0, 0.0, 1.0), degrees: -60.0, \
              takes: 1.5),\n    ],\n    cameras: [],\n    shots: [],\n)\n";
@@ -252,7 +257,7 @@ fn report(name: &str, measured: &Measured) -> String {
     let _ = writeln!(text, "  {:<40}{step_ms:>8.2} ms, missed by {:.1} %", "whole step", 100.0 * measured.misses());
     let _ = writeln!(text, "  awake: {awake:.0} of {people} people");
     let of: Vec<_> = pieces.iter().map(|(name, count)| format!("{name} {count:.0}")).collect();
-    let all: f64 = pieces.iter().map(|(_, count)| count).sum();
+    let all = pieces.iter().fold(0.0, |all, (_, count)| all + count);
     let of = if of.is_empty() { String::new() } else { format!(" ({})", of.join(", ")) };
     let _ = writeln!(text, "  pieces of water: {all:.0}{of}");
     let _ = writeln!(text, "  questions to the sea: {asked:.0}");
@@ -279,26 +284,39 @@ pub fn run(scenario: Option<PathBuf>) -> Outcome {
             })
             .collect::<Result<_, String>>()?,
     };
-    let play = |load: &Load, watch| {
-        let mut sim = load()?;
+    let count = |sim: &Sim| {
         let steps = STEPS.min((sim.scenario().duration / DT).round() as u64).max(1);
-        measure(&mut sim, steps, FROM.min(steps - 1), watch)
+        (steps, FROM.min(steps - 1))
     };
-    // One after the other, or they would take the cores from each other.
-    let mut timed = Vec::new();
-    for (name, load) in &scenes {
-        let measured = play(load, true)?;
-        println!("{}", report(name, &measured));
-        timed.push(measured);
-    }
-    // Nobody times these, so all at once.
-    let plain: Vec<_> = std::thread::scope(|scope| {
-        let runs: Vec<_> = scenes.iter().map(|(_, load)| scope.spawn(|| play(load, false))).collect();
-        runs.into_iter().map(|run| run.join().expect("a simulation thread panicked")).collect()
+    let played = |load: &Load| {
+        let mut sim = load()?;
+        sim.time_parts();
+        (0..count(&sim).1).try_for_each(|_| sim.step()).map_err(|e| e.to_string())?;
+        Ok::<_, String>(sim)
+    };
+    let plain = |load: &Load| {
+        let mut sim = load()?;
+        let (steps, from) = count(&sim);
+        Ok::<_, String>(measure(&mut sim, steps, from, false)?.fingerprint)
+    };
+    // Nobody times these, so all at once: the way to where the timing begins, and the same runs without the stopwatch.
+    let runs: Vec<_> = std::thread::scope(|scope| {
+        let spawn = |(_, load)| (scope.spawn(move || played(load)), scope.spawn(move || plain(load)));
+        let runs: Vec<_> = scenes.iter().map(|(name, load)| spawn((name, load))).collect();
+        let stopped = "a simulation thread panicked";
+        runs.into_iter().map(|(sim, plain)| (sim.join().expect(stopped), plain.join().expect(stopped))).collect()
     });
+    // One after the other, or they would take the cores from each other.
+    let mut ends = Vec::new();
+    for ((name, _), (sim, plain)) in scenes.iter().zip(runs) {
+        let mut sim = sim?;
+        let (steps, from) = count(&sim);
+        let measured = measure(&mut sim, steps - from, 0, true)?;
+        println!("{}", report(name, &measured));
+        ends.push((name, measured, plain?));
+    }
     let mut problems = Vec::new();
-    for (((name, _), timed), plain) in scenes.iter().zip(&timed).zip(plain) {
-        let plain = plain?.fingerprint;
+    for (name, timed, plain) in ends {
         if plain != timed.fingerprint {
             problems.push(format!("{name}: ends with {plain:016x} without the stopwatch"));
         }
