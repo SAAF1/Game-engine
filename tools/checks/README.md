@@ -1,7 +1,10 @@
 # Only the checks that a change can affect
-A pull request runs what its files can break. After merging, `main` runs the rest, and a check that fails there goes ahead of all other work.
+A pull request runs what its files can break. After merging, `main` runs what can have broken since its last green round, and once a day everything. A check that fails there goes ahead of all other work.
 
 - **One round on `main` often covers several merges**, because a newer merge replaces a round that still waits. Its first job lists every commit since the last green round.
+- **Windows and the Mac** follow after a merge if what changed builds with Bevy, and once a day.
+- **Once a day, everything,** unless only text changed since everything was last green. If it fails, mend it and [run everything again by hand](../../.github/workflows/ci.yml).
+- **What this can miss:** a link between two parts that the rules don't know is found within a day, not within the hour.
 - **"Every scenario ends as on main" never runs on `main`**, because that is what it compares with. If a pull request skips it wrongly, nothing makes up for it.
 
 `@saaf1` approved this on 2026-12-30:
@@ -15,7 +18,7 @@ A pull request runs what its files can break. After merging, `main` runs the res
 | Water, waves, shaders or shared drawing code | All the water tests |
 | Something central, or the tool can't tell | Everything |
 
-Later that day they were asked "Can I move the sea and Windows tests to after a change goes in, and skip the heavy checks for text-only changes?" and answered "The answer is yes". So **Windows runs after merging**. It runs before only when `vendor`, the toolchain or the checks themselves change, because those are what differ there.
+Later that day they were asked "Can I move the sea and Windows tests to after a change goes in, and skip the heavy checks for text-only changes?" and answered "The answer is yes". On the same day, asked "Shall I switch to checking only what each change could affect, plus one full check a day?", they said "Yes". So **Windows runs after merging**. It runs before only when `vendor`, the toolchain or the checks themselves change, because those are what differ there.
 
 [`affected.py`](./affected.py) decides, in the first job of [`ci.yml`](../../.github/workflows/ci.yml). Its page in each run lists what was skipped and why.
 
