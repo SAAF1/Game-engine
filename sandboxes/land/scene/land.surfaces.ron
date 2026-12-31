@@ -1,4 +1,5 @@
 // What each object of land.scenario.ron is made of. land.sounds.ron has the sounds of each material.
+// Weak spot: a list beside the things themselves. Don't start another: see "Known weak spots" in docs/LATER.md.
 {
     "hills": "grass",
     "house": "stone",

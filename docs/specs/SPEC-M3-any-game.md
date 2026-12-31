@@ -39,6 +39,12 @@ Total: about **26 jobs**.
 | 8 | Menus | Every page works with keyboard and gamepad alone, and passes a picture check at 1280 × 800 and 4K |
 | 9 | Milestone 1 still holds | All its gates pass unchanged from `sandboxes/naval/` |
 
+## Keep these open
+For all that is still to be built here, from [LATER.md](../LATER.md#rules-that-keep-likely-later-games-possible):
+- **Animation (G5):** what the simulation hands over is a short list of movements with shares, not one clip.
+- **Sound (G6):** a thing sounds like the material it breaks as. One word for both.
+- **Weather (G9):** built, as a pure function of seed, place and time. A change while one plays becomes one more input, a recorded and saved list of changes. The function stays pure.
+
 ## Open questions
 - **Physics state format:** `oxijolt`'s saved state may only load in the same build. G3 tests that first. If so, a save also stores what is needed to rebuild the bodies.
 - **Sound library:** compare Bevy's own audio with one alternative before writing code.

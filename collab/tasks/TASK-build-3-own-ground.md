@@ -38,6 +38,7 @@ Ask for the pen a part ahead, with a line on which files and how much, and build
 
 ## For all three builders
 - Read first: [how we build](../../docs/specs/HOW-WE-BUILD.md), [the order and the rules for a round alone](../../docs/specs/NEXT-ROUND.md), then only the plan of the row you are on, to the end, and the README of each crate you touch.
+- **Read two short lists in LATER.md:** [what must stay possible](../../docs/LATER.md#rules-that-keep-likely-later-games-possible) and [what nothing new may rely on](../../docs/LATER.md#known-weak-spots-build-nothing-new-on-these). `cargo xtask check` prints which of them your files touch.
 - Branches from `main`, named `build/ground-<part>`. One pull request a part. At most two open, the second standing on the first.
 - **Test here before you push, and push once.** Every push throws away a round that is running. All fixes after a review go in one push. The first check says what your change will run; `Check everything` on its own line in the pull request's text runs it all.
 - Tell the lead in one message when a pull request is ready, with its number, what it does, its measured cost, and its clip or picture. The lead sends a reviewer and merges. Go on at once with the next part.

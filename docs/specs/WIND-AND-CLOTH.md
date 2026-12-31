@@ -8,7 +8,7 @@
 
 A cloth is two things:
 
-- **For the simulation, a few numbers:** size, weight, ties, how far let out (0 to 1), pole angle, holes, wet, burnt. No moving cloth is stored, so replays stay exact and saves small.
+- **For the simulation, a few numbers:** size, weight, ties, how far let out (0 to 1), pole angle, holes, and a list of what is on it, such as water or soot, each with its amount. No moving cloth is stored, so replays stay exact and saves small.
 - **For the eye, a net of points** that hangs, fills and flaps. The simulation never reads it. People walk through cloth.
 
 Flag, tent, kite and sail differ only in their numbers.
@@ -51,6 +51,7 @@ The card is already the limit: four ships in a storm ran at 49 FPS on the Mac. S
 **Judging.** Before any code, a second agent writes the expected numbers in a separate file, without seeing the builder's work. The builder may not edit it. Never widen the gap to pass. Every step also needs the same replay twice, the same end after a save halfway, and old scenes ending the same.
 
 ### A1. One wind that pushes (needs nothing)
+- **Ask anew in every step** what the wind is here and now. Nothing keeps a wind from the start, because weather will change while one plays ([rule 5 there](../LATER.md#rules-that-keep-likely-later-games-possible)). `Push::sails` with its fixed wind stays for old scenes only.
 - **Done when:** a crate slides, and a cart tips, at the wind worked out by hand (within 5%). A light ball never passes wind speed. 10,000 resting crates cost the same as 10, within noise. Rain, smoke and clouds ask the same wind, and a scene without weather gives the same pictures as before.
 - **Clip:** a yard as the wind rises.
 
