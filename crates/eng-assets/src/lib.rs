@@ -2,8 +2,10 @@
 
 mod check;
 mod ground;
+mod pieces;
 
 pub use ground::GroundFile;
+pub use pieces::{Fastening, HeldBy, Piece, PieceList};
 
 use eng_core::*;
 use eng_ocean::*;

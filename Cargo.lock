@@ -2716,6 +2716,7 @@ dependencies = [
  "image",
  "ron",
  "serde",
+ "serde_ignored",
  "serde_json",
  "thiserror 2.0.24",
 ]

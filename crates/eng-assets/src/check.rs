@@ -4,9 +4,9 @@ use crate::*;
 use std::collections::{HashMap, HashSet};
 use std::path::Component;
 
-type Check = Result<(), String>;
+pub(crate) type Check = Result<(), String>;
 
-fn ensure(good: bool, problem: impl FnOnce() -> String) -> Check {
+pub(crate) fn ensure(good: bool, problem: impl FnOnce() -> String) -> Check {
     if good { Ok(()) } else { Err(problem()) }
 }
 
@@ -111,14 +111,14 @@ pub(crate) fn inside(field: &str, path: &Path) -> Check {
     })
 }
 
-fn check_pose(pose: &Pose, place: &str) -> Check {
+pub(crate) fn check_pose(pose: &Pose, place: &str) -> Check {
     ensure(pose.position.is_finite(), || format!("{place}: position isn't finite"))?;
     ensure((pose.rotation.length() - 1.0).abs() < 1e-3, || {
         format!("{place}: rotation {:?} doesn't have length 1; write it as (x, y, z, w)", pose.rotation.to_array())
     })
 }
 
-fn check_shape(shape: &Shape, place: &str) -> Check {
+pub(crate) fn check_shape(shape: &Shape, place: &str) -> Check {
     let size = |name: &str, value: f32| {
         ensure(value.is_finite() && value > 0.0, || format!("{place}: {name} is {value}; it must be above 0"))
     };
