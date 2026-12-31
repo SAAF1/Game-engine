@@ -1,6 +1,6 @@
 # Build plan: a faster simulation for big battles
 
-- **Status:** Steps 1 to 4 approved by `@saaf1`, 2026-12-30. Step 5 is reading only and step 6 waits: both need their own yes. Nothing built.
+- **Status:** Steps 1 to 4 approved by `@saaf1`, 2026-12-30. Step 5 is reading only and step 6 waits: both need their own yes. **Step 1 is built,** the others aren't.
 - **Built for:** agents without a Mac and without `@saaf1`'s eye. A machine alone can judge steps 1 to 4, and step 5 needs a second agent too.
 
 ## In short
@@ -42,6 +42,29 @@ The server drifts by up to 20%, so let runs take turns.
 - **Scenes:** the battle, everyone awake, four flooded ships (16,900 pieces each), and one without any sea: 1,000 people walking on land beside a wall that falls.
 - **Gain:** none, but all other steps need it. Results stay the same.
 - **A machine judges:** two runs give the same fingerprint, and the parts add up to the step within 5%.
+- **Built.** The command plays each scene for 1,500 steps, once with the stopwatch and once without, and fails if the two ends differ or the parts miss the step by over 5%. It takes about two minutes. The scenes are in [`parts.rs`](../../xtask/src/sim/parts.rs), and `cargo xtask sim <scenario> --parts` takes any other.
+
+**Before steps 2 to 4,** mean of the last 300 of 1,500 steps, in ms. Measured on a Mac on 2026-12-31 while other work ran on it too, so measure the version before once more beside any new one:
+
+| Part | Battle | Everyone awake | Flooded | On land |
+|---|---|---|---|---|
+| Loose water | 5.98 | 6.60 | 10.66 | 0 |
+| Sea pushing on the hulls | 1.67 | 1.70 | 1.70 | 0 |
+| Physics: people moving | 0.51 | 35.71 | 0 | 3.37 |
+| Physics: people looking around | 0.24 | 0.97 | 0.01 | 0.31 |
+| Physics: Jolt | 0.18 | 5.74 | 0.03 | 1.42 |
+| Who falls into the sea or stands in water | 0.97 | 2.08 | 0.05 | 0 |
+| Facings and the list for the picture | 0.29 | 0.89 | 0 | 0.20 |
+| **Whole step** | **9.9** | **53.7** | **12.5** | **5.3** |
+| Whole step in a second run | 10.0 | 53.0 | 12.7 | 5.3 |
+| Awake | 6 of 3,200 | 3,200 | nobody aboard | 1,000 |
+| Pieces of water | 17,227 | 18,169 | 78,367 | 0 |
+| Questions to the sea | 2,596 | 2,709 | 2,469 | 0 |
+
+- The flooded ships begin with 16,900 pieces each. The storm adds to that: the fullest has 25,700 at the end.
+- Everyone awake walks at 5 cm a second, so they stay about where they are.
+- Compare fingerprints only on the same machine.
+- There is no switch for the number of threads yet. Steps 3 and 4 need one, to be judged with 1, 2, 4 and 8.
 
 ### 2. Small savings with the same results
 - **Build:**

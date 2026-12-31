@@ -72,7 +72,8 @@ fn the_fingerprint_sees_places_turns_and_speeds() {
     let usual = print("parts_usual", &|_| {});
     assert_eq!(usual, print("parts_again", &|_| {}));
     // Before any step, so that one difference can't show through another.
-    let changes: [(&str, &dyn Fn(&mut Scenario)); 5] = [
+    type Change<'a> = (&'a str, &'a dyn Fn(&mut Scenario));
+    let changes: [Change; 5] = [
         ("parts_place", &|scene| scene.objects[1].body.pose.position.x += 1e-6),
         ("parts_turn", &|scene| scene.objects[1].body.pose.rotation = DQuat::from_rotation_y(1e-3)),
         ("parts_speed", &|scene| scene.objects[2].body.motion.linear.x = 1e-3),

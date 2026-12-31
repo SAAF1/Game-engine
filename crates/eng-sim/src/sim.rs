@@ -389,25 +389,25 @@ impl<P: PhysicsApi> Runner<P> {
         let mut sum = Sum::default();
         sum.whole(self.tick);
         for (object, id) in self.bodies.iter().filter(|(object, _)| self.register.is_solid(*object)) {
-            sum.whole(object.into());
+            sum.whole(object);
             sum.body(&self.physics.body(*id)?);
         }
         let people = self.characters.iter().zip(self.facings.values());
         for ((who, id), facing) in people.filter(|((who, _), _)| self.register.is_solid(*who)) {
             let person = self.physics.character(*id)?;
-            sum.whole(who.into());
+            sum.whole(who);
             sum.numbers(&person.position.to_array());
             sum.numbers(&person.velocity.to_array());
             sum.numbers(&facing.rotation().to_array());
         }
         for (ball, flight) in self.flights.iter() {
             if let Some(body) = flight.body {
-                sum.whole(ball.into());
+                sum.whole(ball);
                 sum.body(&self.physics.body(body)?);
             }
         }
         for (object, holder) in self.loose.iter() {
-            sum.whole(object.into());
+            sum.whole(object);
             sum.whole(holder.tank.check());
         }
         for water in &self.flying {
