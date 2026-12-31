@@ -18,9 +18,8 @@ A wall, a cart, a shed and a boat are made of single pieces that know what holds
 - [ ] **The rough cut**
 - [ ] **Models 7:** an open boat, and the check "too weak" with the sum from Breaking e
 - [ ] **From a finished model:** the open boat, then the house. Each is melted into a skin and read back, so the right answer is known
+- [ ] **Coats 3,** after Breaking part g: thick plaster [from a photo](../../docs/specs/COATS.md#how-a-thick-coat-is-drawn), not cut as real shape
 - [ ] Spare time: the mould on another thing, then the big test
-
-**Coats step 3, plaster, is on hold.** Look at the note at the top of [Coats](../../docs/specs/COATS.md) when you get there. If it still says so, go on.
 
 ## Known facts
 - **These are test pieces.** The wall, cart, shed and boat prove that one way of building works for very different things. Plain is right. If a piece takes longer than the part it proves, take a simpler piece.

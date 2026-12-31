@@ -67,7 +67,7 @@ From [its answer](https://github.com/SAAF1/Game-engine/blob/docs/efficiency-500/
 
 | Idea | How it was built | Below deck | Deck at night | Verdict |
 |---|---|---|---|---|
-| Fewer dots (first half of E378) | `--share 0.5625`: 32% of the dots are drawn instead of 44%, then joined over time as before | **5.4 / 4.4** | **5.1 / 6.3** | **Works.** Edges of steps and wet patches a little rougher. Ropes go jagged, so it stays off until `@saaf1` has decided |
+| Fewer dots (first half of E378) | `--share 0.5625`: 32% of the dots are drawn instead of 44%, then joined over time as before | **5.4 / 4.4** | **5.1 / 6.3** | **Works.** Edges of steps and wet patches a little rougher. Ropes go jagged, so it stays an option and not the default (`@saaf1`, 2026-12-30) |
 | Room light worked out for fewer dots (no number) | `--saving rooms`: one dot of nine instead of one of four. Neighbours are used only at the same depth and facing the same way, or light leaks round edges | 0.7 / 0.5 | **-2.0** / 0.0 | Not worth it. Room light still costs 6.5 ms below deck and 4.4 at night, so the cost isn't mainly in the number of dots |
 | Lamps' shadows kept longer (E068) | `--saving lamps`: drawn again only when something near moved 4 cm, or `area_changed()` is called | 0.9 / 0.4 | 0.9 / 1.9 | Small. Shadows while something moves nearby were not looked at |
 
