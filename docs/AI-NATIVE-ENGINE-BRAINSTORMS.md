@@ -50,3 +50,12 @@ Just as **code** became a master primitive for AI because it is composable, veri
 - **Self-Evolving / Darwinian Worlds:** Rival fleets, monsters, and towns adapt their designs and tactics across weeks so the game never gets "solved."
 - **Playable "What-If" Reality:** Causally real 3D historical/scientific/dramatic simulations where any human idea triggers real physical and social ripple effects.
 
+---
+
+## 5. Keeping All 7 Doors Open *(Zero-Cost Habits — Not Extra Scope)*
+None of the ideas above need to be built now, and Saturday's approved plan ([`NEXT-ROUND.md`](./specs/NEXT-ROUND.md)) stays unchanged. Four tiny habits (also recorded in [`LATER.md`](./LATER.md#sailors-who-decide-for-themselves)) keep all 7 primitives easy to add later:
+1. **Stable entity IDs + unified `spawn` path:** Avoid fixed startup array slots so dynamic spawning, hot-reload, and Live World Patches don't require a rewrite.
+2. **In-memory `snapshot()/restore()` separate from disk I/O (`G3`):** ~10 lines of separation unlocks 3-second mid-battle rewind debugging, off-screen fast-forward, and timeline forks.
+3. **Optional `cause` / `actor_id` on major simulation events:** 8 bytes per event unlocks the Causality Ledger (mysteries, folklore, grudges, courts-martial).
+4. **Per-camera/listener visual & audio overrides + smooth blend knobs:** Avoid global single-player singletons and binary `if in_combat` switches so Subjective Perception Lenses, Film Director pacing, and hesitation body language plug in cleanly.
+
