@@ -136,6 +136,10 @@ impl Default for Eye {
 pub struct ActiveCamera(pub String);
 
 /// Marks the Bevy camera that shows what [`Eye`] sees.
+///
+/// **Weak spot:** water, smoke and screen effects expect exactly one of these. With two, some stop and some follow only
+/// the first. That will change, for split screen and for people who see different things. So nothing new may count on one: take the view as an
+/// input and keep what is remembered for each view. See "Known weak spots" in `docs/LATER.md`.
 #[derive(Component)]
 pub struct SceneCamera;
 

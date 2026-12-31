@@ -56,7 +56,7 @@ I ran a throwaway test of limp bodies with our joints: 1 to 200 men on a floor, 
 
 **Our man today** (m). On flat ground a foot slides 1.8 cm between heel touch and toe lift. Starting or stopping makes the feet jump 21 cm in one picture. On stairs the whole man jumps 11 cm up at every stair, and his foot is right within 1 cm only 23% of the time going up, never going down.
 
-**The rough pose is a stored table, not a rule.** By rule, parts were up to 87 cm off. Stored from the clips, 8 moments of the walk and 1 of each other clip, 14 parts, the worst was 4.8 cm (m). It stands upright like the picture, with A1's feet and hips. It doesn't lean like the solid body, which on a 15 degree floor puts the head 42 cm off (w). The simulation must know which clip he is in. A test compares the pose with the drawn man in every clip, on stairs and on the rolling floor: at most 10 cm. A2 starts with that.
+**The rough pose is a stored table, not a rule.** By rule, parts were up to 87 cm off. Stored from the clips, 8 moments of the walk and 1 of each other clip, 14 parts, the worst was 4.8 cm (m). It stands upright like the picture, with A1's feet and hips. It doesn't lean like the solid body, which on a 15 degree floor puts the head 42 cm off (w). The simulation must know which movements he is in: **a short list, each with its share and its moment,** because walking turns into running or stumbling by degrees. Not one clip, and not a fixed two ([why](../LATER.md#rules-that-keep-likely-later-games-possible)). A test compares the pose with the drawn man in every clip, on stairs and on the rolling floor: at most 10 cm. A2 starts with that.
 
 ---
 

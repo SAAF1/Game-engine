@@ -1,10 +1,39 @@
 # Wishes for later
 
-What `@saaf1` wants one day and nobody builds now. Work done today must not make it impossible, or needlessly hard. **If your work touches one, keep to its "Keep to this" part. Don't build the wish.** If you can't keep to it, ask `@saaf1` first.
+What `@saaf1` wants one day and nobody builds now, and [weak spots](#known-weak-spots-build-nothing-new-on-these) that nothing new should rely on. Work done today must not make a wish impossible, or needlessly hard. **If your work touches one, keep to its "Keep to this" part. Don't build the wish.** If you can't keep to it, ask `@saaf1` first.
 
 **How nobody forgets:** `cargo xtask check` reads this file. It prints each wish whose files your branch changes. It fails when a file named here has moved, when the README of a crate or tool named here doesn't link to this page, or when the spec of Milestone 4 or later doesn't.
 
 **A new wish:** add a section. `Touches:` lists files or folders that exist, `Will touch:` the ones that don't yet. A wish that is built, or dropped by `@saaf1`, leaves this page.
+
+## Rules that keep likely later games possible
+Touches: `crates/eng-sim/src/lib.rs`, `crates/eng-sim/src/joints.rs`, `crates/eng-sim/src/players.rs`, `crates/eng-sim/src/sim.rs`, `crates/eng-env/src/climate.rs`, `crates/eng-audio/src/foley.rs`, `crates/eng-bevy/src/character/moves.rs`, `assets/materials/`
+Will touch: `crates/eng-rules/`, `crates/eng-mind/`, `crates/eng-ai/`, `docs/specs/SPEC-M4`, `docs/specs/SPEC-M5`, `docs/specs/SPEC-M6`
+
+**Likely later** (`@saaf1`, 2026-12-31): people and game masters played by AI models, a world that changes while one plays, several players or views that each see something else, a world that remembers who did what, far battles that go on as numbers. **None of it is planned or gets built now.** These rules only keep it from being shut out. New code follows them. Old code changes only when someone works there anyway.
+
+1. **One word says what a thing is made of.** A thing names its material once, such as `oak`. Breaking, sound, grip and fire look that word up. No system starts a list of its own, except for exceptions. The words are in [`assets/materials/words.ron`](../assets/materials/words.ron), and `cargo xtask check` refuses any other. What lies *on* a thing is a list of [coats](./specs/COATS.md), never one field for a coat or fixed fields such as `wet` and `burnt`.
+2. **There is room for an answer from outside.** What a model, a server or another computer says is an input like a key press. It carries the step in which it counts, a fixed order among those of that step, for whom it is, its kind and the value finally chosen. It is recorded, and a replay never asks again. So whatever takes inputs takes **one struct** that can grow, as `Rules::step` in [Game rules](./specs/GAME-RULES.md) does.
+3. **A report can say who or what did it,** as an optional lasting `Name`: what broke, who was hit, what was dropped. Leave it empty if nobody knows. New reports and orders name things by `Name` or `Whom`, never by text alone.
+4. **A body's pose is a mix:** a short list of movements, each with its share. Never "the clip he is in", and never exactly two.
+5. **Weather, sea and light can change while one plays.** The answer follows from the seed, the place, the time **and a list of changes,** each with its step, what it turns into and how long that takes. The list is recorded and saved, so the same list gives the same answer, as [ADR-010](./decisions/ADR-010-keep-multiplayer-possible.md) asks. Ask for the wind or the sea anew in every step. Never keep an answer from the start.
+6. **A new kind of thing can come, change, go and be saved while one plays.** If it can't, it is refused aloud, with its name. Never only at the start and never in silence.
+
+**And minds never get the whole simulation,** only what that person could notice. Otherwise nobody can be fooled. More: [people who decide](#sailors-who-decide-for-themselves).
+
+## Known weak spots: build nothing new on these
+Touches: `crates/eng-sim/src/lib.rs`, `crates/eng-sim/src/loose.rs`, `crates/eng-sim/src/sim/save.rs`, `crates/eng-bevy/src/scene.rs`, `crates/eng-bevy/src/lamps.rs`, `crates/eng-bevy/src/water/`, `crates/eng-bevy/src/smoke/`, `crates/eng-bevy/src/cinema/`, `crates/eng-audio/src/foley.rs`, `sandboxes/land/scene/land.surfaces.ron`
+
+They work today, and we know that they will change. Don't rebuild them early. Only don't let anything new depend on them. The same note stands in the code at each place. Whoever mends one takes it off this list and out of the code.
+
+| Weak spot | Why it will change | Do this instead | Changes with |
+|---|---|---|---|
+| **One main view.** Water, smoke and screen effects expect a single `SceneCamera`. With two, some stop and some follow only the first | Split screen, or two people who see different things | Give new effects their view as an input and keep what they remember for each view. No new `.single()` on a camera | The new water, Milestone 4 |
+| **Everyday names in reports.** `Impact::object`, `Lost`, `Splash::what`, and people in `Frame::characters` | A text can go to another thing once its own is gone, so the blame lands on the wrong one | `Name`, from `Frame::names` or the register. `Whom::Named` in orders | [Rules, step 1](./specs/GAME-RULES.md) adds the names to impacts and people. The rest when someone works there |
+| **Sea, lamps, light and weather are read once, at the start.** No order changes them | A game master makes a storm, somebody blows out a lamp | Don't copy `Scenario::sea`, `lamps` or `light` at the start and count on it. Ask when you need it | Sea and weather: Milestone 4. Lamps: no plan yet |
+| **Water inside a hull can't be saved** (`Loose`) | A sinking ship has to be in a save | Say so aloud. Tests around it replay from the start. Keep all that is new about it in one place | The new water, Milestone 4. [More](#saving-during-a-big-battle-and-with-water-aboard) |
+| **Sails push with a wind written in the scenario** (`Push::sails`, `Sails::wind`), not with the weather | It stands in for the real wind | Ask the one wind of [Wind](./specs/WIND-AND-CLOTH.md) A1. No new scene with `sails` in it | Wind A1 and A2, in the next round |
+| **Sound has a list of its own of what things are made of** (`*.surfaces.ron`, `Foley::made_of`) | Two lists drift apart: a thing breaks as oak and sounds as stone | Take the material from the thing (rule 1 above). A line in such a file only for an exception | [Sound, step 4](./specs/SOUND-AND-CONTROLS.md#4-hearing-moves-into-the-engine) |
 
 ## Sailors who decide for themselves
 Touches: `crates/eng-physics/src/lib.rs`, `crates/eng-physics/src/character.rs`, `crates/eng-sim/src/lib.rs`, `crates/eng-sim/src/players.rs`, `crates/eng-input/src/`

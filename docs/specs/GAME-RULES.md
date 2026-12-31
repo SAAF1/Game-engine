@@ -12,7 +12,7 @@ Orders, recording and replay exist. Missing are a common wrapper, a save that al
 
 ## Rules
 1. **A wrapper, not a part of `Sim`.** A game without rules uses plain `Sim` and pays nothing.
-2. **A crate of its own,** `crates/eng-rules`, without Bevy. No step changes `sim.rs`, `lib.rs` or `save.rs` in `eng-sim`.
+2. **A crate of its own,** `crates/eng-rules`, without Bevy. No step changes `sim.rs`, `lib.rs` or `save.rs` in `eng-sim`, except that step 1 adds names to what `Frame` reports.
 3. **Nothing hidden.** Only simulated time, and seeds that are saved. No clock, no files while running.
 4. **Never one player.**
 5. **Things go by their lasting `Name`** or the scenario's text, never by a place in a list.
@@ -26,13 +26,14 @@ Orders, recording and replay exist. Missing are a common wrapper, a save that al
 - **Build,** read-only, on `Runner`:
   - For a player's number: whom they move, and their command for the coming step. An old command is carried on as in `Runner::record`: held keys stay, single presses are over.
   - The `Name` of a body, and the body of a `Name`. Without them rules can't say which thing hit which.
-- **Files:** `crates/eng-sim/src/players.rs`, `tests/players.rs`. Ask whoever has the pen for `eng-sim`.
-- **Size:** about 40 lines and 80 of tests.
-- **Done when:** one press is seen in exactly one step, a held key in all, two players never mix, nothing is seen before the first command, and one given for step 0 is seen in step 0, also after saving and loading. A ball that hits a wall is found by both names.
+  - **The lasting `Name` in the reports** that have only an everyday name or a number today: in `Impact` for the ball and for what it hit, and in `Frame` for people, in the order of `characters`. A text can go to another thing once its own is gone. The old fields stay, and nothing else about the reports changes.
+- **Files:** `crates/eng-sim/src/players.rs`, `tests/players.rs`, and for the names `lib.rs`, `sim.rs` and `fake.rs`. Ask whoever has the pen for `eng-sim`.
+- **Size:** about 70 lines and 110 of tests.
+- **Done when:** one press is seen in exactly one step, a held key in all, two players never mix, nothing is seen before the first command, and one given for step 0 is seen in step 0, also after saving and loading. A ball that hits a wall is found by both names, also when an earlier thing had the wall's everyday name. Old scenes end the same.
 
 ### 2. The wrapper
 - **Build:**
-  - The trait `Rules`. `load` takes the game's own file and only reads. It gives back the scenario's path, every file it read, the rules, the players' names and the models as data. `step` reads `&Sim` and the answers to its own last orders, and fills two lists: orders, and `told`. Its state can be written as text.
+  - The trait `Rules`. `load` takes the game's own file and only reads. It gives back the scenario's path, every file it read, the rules, the players' names and the models as data. `step` takes **one struct** with what it may read, `&Sim` and the answers to its own last orders, and fills two lists: orders, and `told`. One struct, so that answers from outside, such as from an AI model, can be added later without touching every game ([rule 2 there](../LATER.md#rules-that-keep-likely-later-games-possible)). Don't build those now. Its state can be written as text.
   - `told` is what the game wants to say in this step: a text, for one player or all, perhaps with a place. Score, message, a sound, "game over", "start again". It changes nothing in the world and isn't saved. Showing it comes later.
   - `Ruled<R>` asks, orders, records, steps and reads the answers. Its functions: `command`, `order`, `record_to`, `step`, `told`, `missed`, `save`, `resume`, and for reading `sim` and `recording`. **It alone records.** A recording may begin after a load.
   - `NoRules` comes with the crate, for a plain scenario. It starts from a scenario's path and the players' names, and the scenario may be short. [Playing in the window](./SOUND-AND-CONTROLS.md) always drives a `Ruled`, so there is one way in for commands.

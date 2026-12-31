@@ -1,0 +1,9 @@
+// Every word for what a thing is made of: the names of the `*.material.ron` files beside this one, and the kinds below.
+// Breaking needs the exact material ("oak"). Sound and grip often need only its kind ("wood").
+// `cargo xtask check` refuses a word that is neither. A new material needs a file, and its name in its kind's list.
+{
+    "wood": ["oak", "pine", "elm"],
+    "metal": ["mild-steel"],
+    // Only walked on and heard so far. Nothing breaks it, so it has no numbers.
+    "grass": [],
+}
