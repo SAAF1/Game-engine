@@ -130,6 +130,16 @@ Written and prescreened by Gemini, read on 2026-12-29 and held against our code.
 - **Not for:** human characters (keep [`tools/characters`](../tools/characters/README.md) with ICT-FaceKit + MPFB2) or fast architectural/doorway blockouts (use Bob).
 - **License & risk:** **GPL-3.0-or-later** — same rule as Blender: fine as an **external offline authoring tool** (exported `.glb` models are yours), **never** embed or copy its code into `Game-engine`. Very new open-source release (2026-12-28); test `opensculpt doctor` on Linux first.
 
+## Realistic (cherry-pick MIT visual-QA & blind-review scripts only)
+- **Where:** <https://github.com/Haoming9527/realistic> (`skills/realistic/scripts/`), read on 2026-12-30 (nothing was run).
+- **What is applicable (cherry-pick only):** standalone MIT Python QA scripts to inspect or borrow when upgrading `cargo xtask compare` or [`tools/cooker`](../tools/cooker/README.md):
+  - `scripts/blind_review/` (`packets.py`, `reports.py`, `history.py`, `validation.py`) — prompt-blind reviewer packets and regression history.
+  - `scripts/compare_views.py` & `scripts/media/continuity.py` — multi-view reflection-slide checks (catches painted-on specular) and frame-to-frame flicker/continuity checks.
+  - `scripts/repeats.py`, `scripts/geometry_check.py`, `scripts/sightline.py` — automated visible texture-tiling detection, geometry sanity, and sightline checks.
+- **What is NOT applicable:** do **not** install the full `realistic` agent skill into `Game-engine`. It is built for Blender, Three.js, Godot, and Unreal (not Bevy 0.20) and would bloat agent context with irrelevant engine boilerplate that overlaps our own `xtask shot`/`compare` pipeline.
+- **License:** **MIT**.
+
+
 
 
 
