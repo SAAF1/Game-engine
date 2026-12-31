@@ -3,9 +3,9 @@
 
   python3 tools/checks/affected.py [--files a b ...]    Without files: everything that differs from origin/main.
 
-When in doubt it says "everything". `main` runs all but one of the checks after merging, so a wrong answer there costs time.
-A newer merge replaces a round that still waits, so one round often covers several merges. The one is "Every scenario ends as
-on main": it compares with `main`, so a wrong answer about that one isn't made up for later.
+When in doubt it says "everything". After merging, `main` checks what changed since its last green round, and once a day
+everything. So a wrong answer here is found within a day. Only "Every scenario ends as on main" isn't made up for later: it
+compares with `main`.
 """
 import argparse
 import json
@@ -244,24 +244,27 @@ def water(scenes, repo, to, path):
         to.water.append(path)
 
 
-def jobs(result, repo):
+def jobs(result, repo, on_main=False):
     """What `ci.yml` reads. Every value is text."""
     everything = bool(result.everything)
     # `repo` is missing if it couldn't be read. Then everything runs.
     slow = [] if everything else sorted(set(result.crates) - repo.fast)
     drawing = everything or bool(slow) or bool(result.water)
     few = drawing and not everything and not result.water
-    part = lambda number, of: {
-        "name": f"part {number} of {of}", "report": str(number),
-        "args": f"--all --part {number}/{of}" + (" --few-water" if few else ""),
+    part = lambda number, of, more="": {
+        "name": f"part {number} of {of}", "report": str(number), "args": f"--all --part {number}/{of}{more}",
     }
     # Without Bevy, the tests of the affected crates on one machine.
     some = f"--tests-of {','.join(sorted(result.crates))}" if result.crates else ""
     of = FEW_LINUX_PARTS if few else LINUX_PARTS
-    linux = [part(n, of) for n in range(1, of + 1)] if drawing else []
-    windows = [part(n, WINDOWS_PARTS) for n in range(1, WINDOWS_PARTS + 1)] if result.windows else []
+    linux = [part(n, of, " --few-water" if few else "") for n in range(1, of + 1)] if drawing else []
+    # Before merging they only delay. Code that no picture depends on waits for the daily check there.
+    other_systems = on_main and drawing
+    windows = [part(n, WINDOWS_PARTS) for n in range(1, WINDOWS_PARTS + 1)] if result.windows or other_systems else []
     # The Linux parts run every test, so here the lint without Bevy is enough.
     fast = "--only lint" if drawing else some or "--only rules"
+    if everything and on_main:
+        fast = ""  # Once a day also without Bevy, as a game without pictures would build them.
     same = everything or result.same_all or bool(result.same)
     only = [] if everything or result.same_all else sorted(s for s in result.same - {CANT_PLAY} if (repo.root / s).is_file())
     if same and not everything and not result.same_all and not only:
@@ -275,6 +278,7 @@ def jobs(result, repo):
         "cooker": yes(everything or result.cooker),
         "linux": json.dumps(linux),
         "windows": json.dumps(windows),
+        "mac": yes(other_systems or on_main and result.pictures),  # It compiles the shaders and packs the game.
         "few_water": "--few-water" if few else "",
         "pictures": yes(drawing or result.pictures),
         "same": yes(same),
@@ -282,14 +286,16 @@ def jobs(result, repo):
     }
 
 
-def explain(result, chosen, count):
+def explain(result, chosen, count, on_main=False):
     """For people, in Markdown."""
     lines = ["## What this change can affect", ""]
     if result.everything:
         lines += [f"**Everything runs**, because of {short(result.everything)}. " +
-                  ("Nothing is skipped." if result.windows else f"Only Windows waits until after merging. {BY_HAND}")]
+                  ("Nothing is skipped." if on_main else "Only the Mac waits until after merging." if result.windows else
+                   f"Only Windows and the Mac wait until after merging. {BY_HAND}")]
         return "\n".join(lines) + "\n"
     drawing = chosen["linux"] != "[]"
+    same = chosen["same"] == "true" and not on_main
     rows = [
         ("Rules: format, private men, game words, shaders, vendored code, notes for later", True, "always"),
         ("Tests without Bevy", bool(result.crates),
@@ -299,18 +305,19 @@ def explain(result, chosen, count):
         ("Slow water pictures", bool(result.water),
          short(result.water) if result.water else "no water, waves, light or shared drawing code changed"),
         ("Shaders, pictures and a separate project", chosen["pictures"] == "true", "only when drawing can be affected"),
-        ("Every scenario ends as on main", chosen["same"] == "true",
-         f"only {len(chosen['same_scenes'].split())} scenes that use what changed" if chosen["same_scenes"] else
+        ("Every scenario ends as on main", same,
+         f"only {len(chosen['same_scenes'].split())} scenes that use what changed" if same and chosen["same_scenes"] else
          "when scenes, models or the simulation change. It never runs on `main`"),
         ("Ten minutes of each physics scene", chosen["soak"] == "true", "when the simulation changes"),
         ("Long physics tests", chosen["long"] == "true", "when the simulation changes"),
-        ("Windows", False, "after merging, unless `vendor`, the toolchain or the checks themselves change"),
+        ("Windows", chosen["windows"] != "[]", "after merging, when tests with Bevy run, and once a day"),
+        ("Mac", chosen["mac"] == "true", "after merging, when tests with Bevy or pictures run, and once a day"),
         ("Tests of the cooker", chosen["cooker"] == "true", "when models, surfaces or the cooker change"),
     ]
     lines += [f"{count} files changed.", "", "| Check | Runs now | Why |", "|---|---|---|"]
     lines += [f"| {name} | {'yes' if runs else '**skipped**'} | {why} |" for name, runs, why in rows]
-    lines += ["", "What is skipped here runs on `main` after merging, together with other merges if a round is waiting. Only "
-              f"\"Every scenario ends as on main\" doesn't: it compares with `main`. {BY_HAND}"]
+    lines += ["", "What is skipped here runs in the check of everything, once a day on `main`. Only \"Every scenario ends as on "
+              "main\" doesn't: it compares with `main`." + ("" if on_main else f" {BY_HAND}")]
     return "\n".join(lines) + "\n"
 
 
@@ -345,10 +352,24 @@ def choose(args):
         result.run_everything(why)
     else:
         repo = Repo()
+        if args.before == "":
+            raise ValueError("no commit to compare with")  # Not the same as leaving it out.
         files = args.files or changed(args.before or left_main())
-        result = plan(files, repo)
-    chosen = jobs(result, repo)
-    return chosen, explain(result, chosen, len(files))
+        if args.daily:
+            result = daily(files, repo)
+        else:
+            result = plan(files, repo)
+    chosen = jobs(result, repo, args.on_main)
+    return chosen, explain(result, chosen, len(files), args.on_main)
+
+
+def daily(files, repo):
+    """Everything, unless only text changed since the last time everything was green."""
+    if not files or jobs(plan(files, repo), repo) == jobs(Plan(), repo):
+        return Plan()
+    result = Plan()
+    result.run_everything("the check of everything once a day")
+    return result
 
 
 def main():
@@ -356,6 +377,8 @@ def main():
     parser.add_argument("--files", nargs="+", help="pretend that these changed")
     parser.add_argument("--before", help="the commit to compare with. Default: where this branch left origin/main")
     parser.add_argument("--everything", metavar="WHY", help="don't look, run everything")
+    parser.add_argument("--on-main", action="store_true", help="after merging: Windows and the Mac too")
+    parser.add_argument("--daily", action="store_true", help="everything, unless only text changed")
     args = parser.parse_args()
     try:
         chosen, text = choose(args)
@@ -363,8 +386,8 @@ def main():
         print(f"{type(error).__name__}: {error}", file=sys.stderr)
         result = Plan()
         result.run_everything(f"an error here ({type(error).__name__}), see the log of this job")
-        chosen = jobs(result, None)
-        text = explain(result, chosen, 0)
+        chosen = jobs(result, None, args.on_main)
+        text = explain(result, chosen, 0, args.on_main)
     print(text)
     print("\n".join(f"{key}={value}" for key, value in chosen.items()))
     for variable, content in [("GITHUB_STEP_SUMMARY", text),

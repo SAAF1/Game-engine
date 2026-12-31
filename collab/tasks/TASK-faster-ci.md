@@ -46,6 +46,15 @@ Measured on six full rounds of 2026-12-26:
 - **`Simulation (fast)`** came to its limit of 30 minutes, so the long tests of `eng-physics` and `naval` and the tests of the cooker are a job of their own: 13 jobs for each pull request. They took 13 and 18 minutes.
 - **If `pictures` takes 40 minutes instead of 19**, look for "No cache found" in its log. It builds Bevy itself until a round on `main` has filled its cache.
 
+## Next: build once and share it
+Asked for by `@saaf1` on 2026-12-30, at the top of the list.
+
+- **Why:** each of the five Linux machines builds the same tests for 8 to 11 minutes before it runs any, and the two Windows machines 13 to 16.
+- **Try:** one machine builds the test programs and hands them on, the others only run them. `cargo test --no-run` names the programs. Three of `eng-bevy` alone are 1 GB unpacked, so measure packing, sending and unpacking first.
+- **It counts only if** a round gets shorter from start to end, not just cheaper: the others wait while the first one builds. Then fewer, better filled machines may be enough.
+- **Also look at:** Bevy linked once for each test program, and `debug` information that nobody reads in a check.
+- **Must stay:** every test runs, and "No test was left out" proves it. Two tries, then leave it.
+
 ## Third round, 2026-12-30: only what a change can affect
 - **Why:** one round took 273 minutes of machines, whatever had changed. A pull request with only text got all of it.
 - **Now:** [`tools/checks`](../../tools/checks/README.md) picks the checks. `@saaf1` said yes to its table. `main` still runs the rest after merging, often for several merges at once.
@@ -53,6 +62,8 @@ Measured on six full rounds of 2026-12-26:
 - **Tried on all 53 failed jobs so far:** in 52 the failing check would have run. The other was the old fault with crates falling through the ground, met by chance in a pull request about pictures.
 - **Also:** the tests without Bevy no longer run twice on Linux, except on `main`. The ship and shore for `Every scenario ends as on main` are kept between rounds.
 - **Windows** runs after merging, unless `vendor`, the toolchain or the checks themselves change. `@saaf1` said yes to this too.
+
+- **After merging too,** since the evening of 2026-12-30: `main` checks what changed since its last green round, and once a day everything. `@saaf1` said yes. Before, the files of [#174](https://github.com/SAAF1/Game-engine/pull/174) were checked twice, exactly the same, and [#173](https://github.com/SAAF1/Game-engine/pull/173), one file of tests, started all 15 jobs.
 
 **What `main` found that a pull request had skipped** (look again on 2027-01-13):
 
