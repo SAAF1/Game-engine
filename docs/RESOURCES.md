@@ -110,6 +110,13 @@ Written and prescreened by Gemini, read on 2026-12-29 and held against our code.
 - **Not for:** characters/rigged humanoids (our [`tools/characters`](../tools/characters/README.md) is far better), organic/curved hero assets, or baked-normal/AO hero ships.
 - **License:** **MIT**.
 
+## Multi-view depth interior mapping (shopfront parallax in ~4 MiB)
+- **Where:** depth-based view synthesis diagram (*"Shopfront parallax in 3.95 MiB"*, inspired by Andrew DiZenzo's clip), reviewed on 2026-12-30 (no public repo/code; pure algorithm reference).
+- **What:** a light-field upgrade to classic box interior mapping. Bakes a 5×5 grid of RGB + axial depth views (480×384 each, compressed to 3.95 MiB with ASTC 6×6 RGB + 8×8 depth) through one window pane. At runtime on a single quad, picks the 4 bracketing views per pixel, marches to the first surface (48 steps + 6 bisections, or accelerated by a baked 96³ empty-space distance field), and blends the 4 views weighted by depth visibility — giving real 3D foreground-over-background parallax (hanging lanterns, beams, shelves) with zero interior meshes.
+- **Best use for us:** [Milestone 6](./specs/OUTLINE-M4-M6.md#6-a-world) non-enterable harbor town shopfronts/buildings (50–200 waterfront buildings sharing a handful of ~4 MiB ASTC archetypes) and distant non-enterable ship stern-gallery windows.
+- **Not for:** enterable or destructible ship cabins/holds (M2–M5) — lighting is baked into the atlas (swap/tint for day vs. night) and the room cannot be entered or blown open. Keep the 96³ empty-space SDF skip box if running on M1 Pro.
+
+
 
 
 
