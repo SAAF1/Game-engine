@@ -22,13 +22,16 @@ From the 100 rounds of checks since 27 December and the lead's own log of three 
 |---|---|---|
 | One changed line in `eng-bevy`, until `eng-shot` runs | 144 s, because all 60,000 lines are built again | **Build with `CARGO_INCREMENTAL=1`:** 27 to 53 s, tried with a small new function. It takes about 1.5 GB and one slower first build. Not for measuring speed, because the program can come out slower |
 | First build on a new machine | 11 minutes for `eng-shot` alone | Builders keep their machines |
-| Rounds thrown away | 35 of the 100, after 10.7 hours of running in all. Nearly always a newer push replaced them | **One push for each part, one for all fixes.** Before a push: format, lint and the tests of what you touched |
+| Rounds thrown away | 35 of the 100, after 10.7 hours of running in all. Nearly always a newer push replaced them | **Push as often as you like before the pull request is open:** that starts no checks and keeps the work safe. Once it is open, one push for all fixes. Before opening it: format, lint and the tests of what you touched |
 | Rounds that failed on `main` | 3 of the 10 that ran to the end, each time only because GitHub's Mac never came | Start the failed job again. It is no fault of the code |
 | Watching something that runs | 13 hours of the lead's 76, in 305 separate looks | Run it in the background and do the next thing. Never `sleep` in front of it |
 | Very big pull requests | #157 and #162 were open 5½ and 4½ hours. Parts of joints and breaking took about 2 | Small parts, as below |
-| Building the same thing on each machine | 8 to 16 minutes on each of seven | [Build once and share it](../../collab/tasks/TASK-faster-ci.md#next-build-once-and-share-it), first in the next round |
+| Building the same thing on each machine | 8 to 16 minutes on each of seven | Leave it. [Sharing one build](../../collab/tasks/TASK-faster-ci.md#later-perhaps-build-once-and-share-it) saves machines, not time |
 
-**Not decided yet:** splitting `eng-bevy` into smaller crates, so that a change of the light doesn't build the water again, and deleting the old deck water, about 7,000 lines and their tests.
+**Looked at again on 2026-12-31 and left alone:**
+- **Splitting `eng-bevy` into smaller crates.** Water, light, surfaces and scenes use each other in circles, so it would mean rebuilding how they fit together. The setting above already gives most of the gain.
+- **Deleting the old deck water for speed.** Only about 1,500 lines are truly replaced, not 7,000. The new water uses parts of the rest, and the old still draws where the new has nothing recorded. It is tidying, for a quiet day.
+- **A new thread for the lead at the start of a round.** The scheduled messages, the Mac's list of jobs and the approvals all belong to the old one. Instead the lead builds nothing itself: builders and reviewers work in fresh threads and send back short reports.
 
 ## Who does what
 Three builders, each a thread with its own machine and its own files, and one lead.
@@ -47,7 +50,7 @@ Three builders, each a thread with its own machine and its own files, and one le
 ## How one part goes through
 1. A second agent writes the expected answers and tests first, while the builder finishes the part before.
 2. The builder builds, and runs only the tests of the crates it touched, plus lint. Slow ones run side by side.
-3. It pushes once and opens the pull request. GitHub's checks and a fresh reviewer start **at the same time.**
+3. It opens the pull request when the part is finished. GitHub's checks and a fresh reviewer start **at the same time.**
 4. The builder goes on **at once** with the next part, on a branch that stands on this one. At most two are open per builder.
 5. All fixes go in **one** push, after the review is in.
 6. Green and reviewed: the lead merges. Parts that stand on each other are merged with a merge commit, not squashed, so the next one has no false conflicts.
