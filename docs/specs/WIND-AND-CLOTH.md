@@ -8,7 +8,7 @@
 
 A cloth is two things:
 
-- **For the simulation, a few numbers:** size, weight, ties, how far let out (0 to 1), pole angle, holes, wet, burnt. No moving cloth is stored, so replays stay exact and saves small.
+- **For the simulation, a few numbers:** size, weight, ties, how far let out (0 to 1), pole angle, holes, and a list of what is on it, such as water or soot, each with its amount. No moving cloth is stored, so replays stay exact and saves small.
 - **For the eye, a net of points** that hangs, fills and flaps. The simulation never reads it. People walk through cloth.
 
 Flag, tent, kite and sail differ only in their numbers.

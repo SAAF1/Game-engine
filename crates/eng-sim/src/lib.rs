@@ -710,6 +710,8 @@ pub struct Frame {
     /// What they are called for good, in the same order. A text can go to another thing once its own is gone.
     pub names: Vec<Name>,
     /// Each position is at the feet, and -Z is where they look. People stay upright.
+    ///
+    /// **Weak spot:** only their everyday names, which can go to another person. Lasting ones are in [`Sim::register`].
     pub characters: Vec<Named<Pose>>,
     /// How they walk, in the same order.
     pub strides: Vec<Stride>,

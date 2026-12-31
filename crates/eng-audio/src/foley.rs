@@ -97,7 +97,7 @@ impl Foley {
     /// Says what a body is made of. Refuses a material that the bank never mentions, because that is a typing mistake.
     ///
     /// **Weak spot:** callers have lists of their own for this (`*.surfaces.ron`), beside the material that a thing breaks
-    /// as. Take the thing's own material where it has one. See "Known weak spots" in `docs/LATER.md`.
+    /// as. Don't start another such list. See "Known weak spots" in `docs/LATER.md`.
     pub fn made_of(&mut self, body: BodyId, material: &str) -> Result<(), AudioError> {
         if !self.known.iter().any(|known| known == material) {
             return Err(AudioError::Invalid(format!("the sounds never mention the material `{material}`")));

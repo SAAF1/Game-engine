@@ -17,7 +17,7 @@ struct Sounds {
     #[serde(default)]
     impacts: Vec<Pair>,
     #[serde(default)]
-    steps: Steps,
+    steps: Option<Steps>,
 }
 
 #[derive(Deserialize)]
@@ -25,7 +25,7 @@ struct Pair {
     between: (String, String),
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Deserialize)]
 struct Steps {
     on: BTreeMap<String, String>,
 }
@@ -88,8 +88,11 @@ fn known<'a>(materials: impl Iterator<Item = &'a str>, kinds: &str) -> Result<(B
 /// The words for materials in a bank of sounds, a list of what things are made of, or a model made of pieces.
 fn used(name: &str, text: &str) -> Result<BTreeSet<String>, String> {
     if name.ends_with(".sounds.ron") {
-        let Sounds { impacts, steps } = ron::from_str(text).map_err(|error| error.to_string())?;
-        Ok(impacts.into_iter().flat_map(|pair| [pair.between.0, pair.between.1]).chain(steps.on.into_keys()).collect())
+        // As `eng-audio` reads them.
+        let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+        let Sounds { impacts, steps } = options.from_str(text).map_err(|error| error.to_string())?;
+        let steps = steps.into_iter().flat_map(|steps| steps.on.into_keys());
+        Ok(impacts.into_iter().flat_map(|pair| [pair.between.0, pair.between.1]).chain(steps).collect())
     } else if name.ends_with(".surfaces.ron") {
         let things: BTreeMap<String, String> = ron::from_str(text).map_err(|error| error.to_string())?;
         Ok(things.into_values().collect())
@@ -139,6 +142,8 @@ mod tests {
         let sounds = r#"(voices: 3, impacts: [(between: ("wood", "tin"), sound: "clank")],
             steps: (stride_m: 0.7, on: {"moss": "step"}, other: "step"), sounds: {"step": (length: 1)})"#;
         assert_eq!(join(&used("a.sounds.ron", sounds).unwrap()), "moss, tin, wood");
+        assert_eq!(join(&used("a.sounds.ron", r#"(steps: Some((on: {"moss": "step"})))"#).unwrap()), "moss");
+        assert_eq!(join(&used("a.sounds.ron", "(steps: None)").unwrap()), "");
         assert_eq!(join(&used("a.surfaces.ron", r#"{ "left crate": "wod" }"#).unwrap()), "wod");
         let model = r#"{ "name": "cart", "pieces": { "beam": { "of": "oak" }, "floor": { "of": "pine", "row": {} } },
             "groups": [ { "skin": { "of": "elm" } } ] }"#;

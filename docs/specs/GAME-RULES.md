@@ -26,10 +26,10 @@ Orders, recording and replay exist. Missing are a common wrapper, a save that al
 - **Build,** read-only, on `Runner`:
   - For a player's number: whom they move, and their command for the coming step. An old command is carried on as in `Runner::record`: held keys stay, single presses are over.
   - The `Name` of a body, and the body of a `Name`. Without them rules can't say which thing hit which.
-  - **The lasting `Name` in the reports** that have only an everyday name or a number today: in `Impact` for the ball and for what it hit, and in `Frame` for people, in the order of `characters`. A text can go to another thing once its own is gone. The old fields stay, and nothing else about the reports changes.
-- **Files:** `crates/eng-sim/src/players.rs`, `tests/players.rs`, and for the names `lib.rs`, `sim.rs` and `fake.rs`. Ask whoever has the pen for `eng-sim`.
-- **Size:** about 70 lines and 110 of tests.
-- **Done when:** one press is seen in exactly one step, a held key in all, two players never mix, nothing is seen before the first command, and one given for step 0 is seen in step 0, also after saving and loading. A ball that hits a wall is found by both names, also when an earlier thing had the wall's everyday name. Old scenes end the same.
+  - **The lasting `Name` in the reports** that have only an everyday name or a number today: in `Impact` for the ball and for what it hit, and in `Frame` for people, in the order of `characters`. A text can go to another thing once its own is gone. The old fields stay, and nothing else about the reports changes. `Frame` is part of every saved game, so the new fields are optional when read. After loading an older save, people's names are filled in from the register (`know_again` in `coming.rs`), or the two lists would fall out of step.
+- **Files:** `crates/eng-sim/src/players.rs`, `tests/players.rs`, and for the names `lib.rs`, `sim.rs`, `sim/coming.rs`, `fake.rs`, `tests/saving.rs` and `crates/eng-bevy/src/play.rs`, which builds both. Ask whoever has the pen for `eng-sim`.
+- **Size:** about 90 lines and 130 of tests.
+- **Done when:** one press is seen in exactly one step, a held key in all, two players never mix, nothing is seen before the first command, and one given for step 0 is seen in step 0, also after saving and loading. A ball that hits a wall is found by both names, also when an earlier thing had the wall's everyday name. An older save with people and an impact in it still loads, and its people's names stand in the right order. Old scenes end the same.
 
 ### 2. The wrapper
 - **Build:**

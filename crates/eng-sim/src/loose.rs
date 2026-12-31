@@ -56,7 +56,7 @@ const MOST_CELLS: usize = 4_000_000;
 /// Loose water in an [`crate::Object`]. Its collision shape holds the water, to half a cell. With an interior mask in its
 /// model the water has the room in the mask and above it. Without one it has all the room above the shape.
 ///
-/// **Weak spot:** this water can't be saved, so a save of whatever holds it is refused. New state of the water belongs in
+/// **Weak spot:** this water can't be saved, so with any of it the whole save is refused. New state of the water belongs in
 /// one place with the rest of it. See "Known weak spots" in `docs/LATER.md`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

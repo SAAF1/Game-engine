@@ -10,7 +10,7 @@ This directory stages shared testbed models, textures, motion clips, and visual 
 | `cooked/` | Engine-ready outputs produced by `tools/cooker`: `.glb`s Bevy 0.20.1 can load (no meshopt or quantization extensions), LOD0/1/2 chains, textures, `CoACD` compound convex hulls, Voronoi fracture graphs |
 | `skies/` | Scanned skies from [`tools/sky-cooker`](../tools/sky-cooker/README.md) |
 | `looks/` | How a scene is filmed: sky, exposure, film, and what each quality step pays for |
-| `materials/` | What things are made of, as real values: weight, strength, toughness, stiffness, how it fails. Read by [`eng_sim::blows`](../crates/eng-sim/README.md). [`words.ron`](./materials/words.ron) lists every word for a material that any file may use |
+| `materials/` | What things are made of, as real values: weight, strength, toughness, stiffness, how it fails. Read by [`eng_sim::blows`](../crates/eng-sim/README.md). [`words.ron`](./materials/words.ron) lists their kinds, such as `wood`. A file may name a material or a kind, nothing else |
 | `references/` | Look-dev reference images, material calibration charts, and golden Mesa Lavapipe PNG screenshots for visual regression checks |
 
 ## Source Formats the Cooker Accepts (see [`ADR-001`](../docs/decisions/ADR-001-bevy-and-portable-sim-crates.md))
