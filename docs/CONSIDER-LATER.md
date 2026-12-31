@@ -59,6 +59,13 @@ Uses the same continuous quality knobs and deterministic world (`ADR-009`), unlo
 - **50 Parallel "What-If" Futures (War-Gaming Advisors):** Use 1,000-question single-pass calls so a First Mate or advisor tests 15 tactical options against enemy psychology and crew stress in 120 ms and gives real tactical intuition.
 - **Zero-Softlock Continuity Guardian:** A lightweight background watcher spots broken physics states (key lost overboard, jammed door) and improvises an in-world recovery instead of soft-locking or popping `MISSION FAILED`.
 - **Engine Self-Critic (`cargo xtask shot` + Multimodal Rubric):** Use `gemini-decision-2` calibrated rubric scoring (`score` 2–255) on headless screenshots during overnight builds to flag visual, animation, or physics defects automatically for pennies.
+- **No-HP-Bar Surrender & Turning Points:** Battles end when a crew/captain realizes they've lost (striking colors, parleys, desperate sabotage) rather than grinding every entity to 0 HP.
+- **Living Doctrine & Mentorship:** An AI protégé/First Mate builds a short doctrine card by observing *your* playstyle and applies it when commanding another ship or taking the helm.
+- **First-Contact & Broken-Language Physical Acting:** Communicate with factions who don't share your language purely via physical actions, props, gestures, and vocal tone judged multimodally.
+- **Post-Battle Court-Martial (Recorded Physics Morality):** An admiral panel judges your actual recorded physical actions (`ADR-010`) after a battle rather than `[Good]/[Evil]` dialogue buttons.
+- **Living Architecture:** Give a haunted house, dungeon, or cursed ship a decision brain whose actions are doors, lights, creaks, and fog reacting to player gaze and hesitation.
+- **Rumor-Driven Economies & Bank Runs:** Port merchants and smugglers react to news/blockades/rumors so gameplay moves markets organically.
+- **Overnight Synthetic Playtest Swarm:** Run dozens of distinct AI player personalities headless at 10× speed overnight to catch exploits, balance issues, and dead-ends before humans play.
 
 **Keeping the door open *(no rewrite needed today)*:**
 1. **Emit structured physical events** (explosion, breach, mast fall, item dropped, order given) — already started for hits in [`LATER.md`](./LATER.md#bodies-that-are-really-hurt).
