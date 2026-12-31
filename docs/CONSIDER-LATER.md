@@ -52,4 +52,17 @@ Uses the same continuous quality knobs and deterministic world (`ADR-009`), unlo
 - **Zero-UI Intention Prediction:** Infer obvious human intent from physical context (+ optional voice) so deep sims don't require 45 keybinds and nested radial menus.
 - **Multiplayer "Trojan Horse" Crews:** In 2-player LAN, Host-run AI officers have private loyalties and ambitions — letting a rival player secretly bribe or turn your quartermaster mid-match.
 - **Death of Quest Logs & Dialogue Trees:** Give factions, towns, and a background Pacing Director lightweight decision brains so world politics and story pressure emerge without authored branching trees.
+- **Visual Camouflage, Decoys & Physical Acting:** Feed an enemy lookout a low-res snapshot from his own telescope/view so fake gunports, broomstick-and-coat decoys, and real physical disguises fool (or fail to fool) what the AI actually *sees*.
+- **Playing Inside Probability Space ("Read the Room"):** Surface calibrated probabilities as a live playable mechanic (e.g., sensing a bosun at 53% loyal / 47% mutinous) where physical posture, actions, and voice shift the tipping point in real time.
+- **"Reverse Games" (Living Machine Without You):** A 100-man ship sails, argues, fights, wins, or sinks autonomously — letting the player play a stowaway, spy, doctor, or powder monkey subtly nudging a living organism instead of triggering scripted cutscenes.
+- **The 12-Person Jury / Emergent Politics:** Run a 12-person jury, war council, or mutiny vote in a single 120 ms call where every member votes independently from their own biases, grudges, and past history with the player.
+- **50 Parallel "What-If" Futures (War-Gaming Advisors):** Use 1,000-question single-pass calls so a First Mate or advisor tests 15 tactical options against enemy psychology and crew stress in 120 ms and gives real tactical intuition.
+- **Zero-Softlock Continuity Guardian:** A lightweight background watcher spots broken physics states (key lost overboard, jammed door) and improvises an in-world recovery instead of soft-locking or popping `MISSION FAILED`.
+- **Engine Self-Critic (`cargo xtask shot` + Multimodal Rubric):** Use `gemini-decision-2` calibrated rubric scoring (`score` 2–255) on headless screenshots during overnight builds to flag visual, animation, or physics defects automatically for pennies.
+
+**Keeping the door open *(no rewrite needed today)*:**
+1. **Emit structured physical events** (explosion, breach, mast fall, item dropped, order given) — already started for hits in [`LATER.md`](./LATER.md#bodies-that-are-really-hurt).
+2. **Separate "what an NPC perceives" from God's-eye world truth** — pass a limited local view to minds so bluffing, disguises, and broken-telephone orders actually work.
+3. **Keep blendable knobs on animation, audio, and camera** (hesitation/confidence float, mood weights, optional perception override) instead of hardcoding binary `if in_combat` switches.
+4. **Keep `eng-mind` async and outside `eng-sim`** — all decisions enter through the recorded input door ([`ADR-010`](./decisions/ADR-010-keep-multiplayer-possible.md)).
 
