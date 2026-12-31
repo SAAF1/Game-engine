@@ -18,7 +18,7 @@ pub struct Args {
     /// One part of the work, such as 2/3, to share it between machines. Only the first part does more than tests.
     #[arg(long)]
     part: Option<parts::Part>,
-    /// Leave out the slow pictures of water. For parts of a change that can't touch water. `--joined` needs it too then.
+    /// Leave out the slow pictures of water. For a change that doesn't draw water. `--joined` needs it too then.
     #[arg(long)]
     few_water: bool,
     /// Only check that the parts, which report in this folder, ran every test once.

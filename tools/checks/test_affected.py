@@ -19,8 +19,7 @@ crates/eng-core/src/lib.rs crates/eng-env/src/lib.rs crates/eng-light/src/lib.rs
 crates/eng-assets/src/lib.rs crates/eng-sim/src/fake.rs
 crates/eng-bevy/Cargo.toml crates/eng-bevy/src/water/water.wesl crates/eng-bevy/src/cinema/mod.rs
 crates/eng-bevy/src/surface/new.wesl crates/eng-bevy/src/indoors/new.rs crates/eng-bevy/src/look.rs
-crates/eng-bevy/src/scene.rs crates/eng-bevy/src/lamps.rs crates/eng-bevy/src/capture.rs crates/eng-bevy/src/lib.rs
-crates/eng-bevy/src/new.rs crates/eng-bevy/src/character/common.wesl crates/eng-bevy/src/character/mod.rs
+crates/eng-bevy/src/shaders.rs crates/eng-bevy/src/new.wesl crates/eng-bevy/src/character/common.wesl
 scenarios/calm.sea.ron scenarios/fake.scenario.ron scenarios/fake-hull.model.ron assets/cooked/test_surface/plank.glb
 """.split()
 FEW_WATER = """
@@ -29,6 +28,11 @@ crates/eng-bevy/src/character/person.rs crates/eng-bevy/src/skins.rs crates/eng-
 crates/eng-bevy/src/bench/bigger.rs crates/eng-bevy/src/bench_physics.rs crates/eng-bevy/src/bin/eng-shot.rs
 crates/eng-bevy/tests/loading.rs sandboxes/portrait/src/main.rs assets/looks/fog.look.ron
 assets/cooked/public_man/public_man.glb tools/external-project/src/main.rs tools/mac-speed-test/new.glb
+""".split()
+# Quick water pictures before merging, all of them after.
+WATER_LATER = """
+crates/eng-bevy/src/scene.rs crates/eng-bevy/src/lamps.rs crates/eng-bevy/src/capture.rs crates/eng-bevy/src/lib.rs
+crates/eng-bevy/src/models.rs crates/eng-bevy/src/new.rs crates/eng-bevy/src/character/mod.rs
 """.split()
 TEXT = """
 docs/a.py collab/a.json assets/references/a.png assets/raw/a.png tools/characters/man/paths.py tools/surface-noise/a.py
@@ -79,13 +83,24 @@ class Levels(unittest.TestCase):
         self.assertEqual(level("assets/cooked/public_man/public_man.glb"), "few water")
 
     def test_levels(self):
-        for expected, files in {"all water": ALL_WATER, "few water": FEW_WATER, "text": TEXT}.items():
+        for expected, files in {"all water": ALL_WATER, "few water": FEW_WATER + WATER_LATER, "text": TEXT}.items():
             for file in files:
                 got = chosen(file)
                 self.assertEqual(level(file), expected, file)
                 self.assertEqual(got["windows"], "[]", file)
                 self.assertEqual("few-water" in json.dumps(got), expected == "few water", file)
                 self.assertFalse(plan([file], REPO).everything, file)
+
+    def test_slow_water_waits_for_the_merge_unless_the_change_draws_water(self):
+        for files, before, after in [(WATER_LATER, 2, 5), (FEW_WATER, 2, 2), (ALL_WATER, 5, 5)]:
+            for file in files:
+                result = plan([file], REPO)
+                for on_main, parts in [(False, before), (True, after)]:
+                    got = jobs(result, REPO, on_main)
+                    self.assertEqual((len(json.loads(got["linux"])), got["few_water"] == ""), (parts, parts == 5), (file, on_main))
+        text = explain(plan(["crates/eng-bevy/src/models.rs"], REPO), chosen("crates/eng-bevy/src/models.rs"), 1)
+        self.assertIn("| Slow water pictures | **skipped** | after merging, because of", text)
+        self.assertEqual(level("crates/eng-bevy/src/models.rs", "crates/eng-bevy/src/water/water.wesl"), "all water")
 
     def test_the_simulation_plays_every_scene_and_runs_long(self):
         for crate in ["eng-core", "eng-ocean", "eng-physics", "eng-sim", "eng-assets"]:
@@ -190,7 +205,7 @@ class UpToDate(unittest.TestCase):
 
     def test_every_folder_and_file_in_the_rules_exists(self):
         for path in [
-                *affected.EVERYTHING, *affected.WINDOWS, *NOTES, *NOT_WATER, *WATER_AFTER_ALL, *affected.WATER_FILES,
+                *affected.EVERYTHING, *affected.WINDOWS, *NOTES, *NOT_WATER, *WATER_AFTER_ALL, *affected.WATER_FILES, *affected.DRAWS_WATER,
                 affected.WATER_CODE, affected.CANT_PLAY]:
             self.assertTrue((ROOT / path).exists(), path)
 
