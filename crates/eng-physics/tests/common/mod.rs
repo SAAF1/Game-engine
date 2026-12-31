@@ -179,3 +179,29 @@ pub fn many<T: Send>(count: u64, job: impl Fn(u64) -> T + Sync) -> Vec<T> {
     done.sort_by_key(|(case, _)| *case);
     done.into_iter().map(|(_, result)| result).collect()
 }
+
+/// A hinge that nothing holds or turns.
+pub const DOOR: JointKind = JointKind::Hinge { limits: None, grip: 0.0, drive: Drive::Off, effort: 0.0 };
+
+pub fn v(x: f64, y: f64, z: f64) -> DVec3 {
+    DVec3::new(x, y, z)
+}
+
+pub fn loose(shape: Shape, pose: Pose, mass: f64) -> BodyDesc {
+    body(BodyKind::Dynamic, Layer::Prop, shape, pose, mass)
+}
+
+pub fn run(world: &mut World, steps: u32) {
+    (0..steps).for_each(|_| world.step().unwrap());
+}
+
+/// Joins two bodies as they stand, at a place in the world. Hinges stand upright.
+pub fn joint_at(world: &World, [a, b]: [BodyId; 2], at: DVec3, axis: DVec3, kind: JointKind) -> JointDesc {
+    let [first, second] = [a, b].map(|id| world.body(id).unwrap().pose);
+    let ends = JointEnd::both((a, first), (b, second), first.point_to_local(at), first.rotation.inverse() * axis);
+    JointDesc { ends, kind, strength: None, touch: matches!(kind, JointKind::Rope { .. }) }
+}
+
+pub fn asleep(world: &World, id: BodyId) -> bool {
+    world.body(id).unwrap().asleep
+}

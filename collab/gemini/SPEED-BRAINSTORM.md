@@ -6,6 +6,8 @@ We have a long list of sensible ideas. Together they might take us from 20 pictu
 
 **Nine of your ten ideas may fail. We need two or three that are huge.** A strange idea that could give 30x beats a safe one that gives 1.3x. We check, measure and build whatever survives, so being wrong costs us little. Being timid costs us the big win.
 
+**Before you send an idea, read [what we already tried](../../docs/research/efficiency-500-sorted.md#measured-since)**, how we built it and what it gave. Don't send those again, unless you can say why it would come out differently.
+
 ## Newest questions, 2026-12-27, 18:40 UTC (round 14)
 Round 13 was useful. What we took and left is under "Thirteenth round" in [SPEED-IDEAS.md](../../docs/SPEED-IDEAS.md). Your smoke in two drifting layers was the best of it. Don't send those again.
 

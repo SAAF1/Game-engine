@@ -39,6 +39,9 @@ fn behind_fog(color: vec4<f32>, world: vec3<f32>) -> vec4<f32> {
     return color;
 }
 
+/// The haze leaves out less than this too, see `haze.rs`.
+const LEAST: f32 = 2e-4;
+
 /// `color` is premultiplied and covers `color.a` of a picture that has its haze and fog already.
 fn through_air(air: Air, color: vec4<f32>, world: vec3<f32>) -> vec4<f32> {
     if air.density <= 0.0 {
@@ -46,8 +49,11 @@ fn through_air(air: Air, color: vec4<f32>, world: vec3<f32>) -> vec4<f32> {
     }
     let away = world - view.world_position;
     let left = light_left(air, away);
+    if 1.0 - left < LEAST {
+        return behind_fog(color, world);
+    }
     var sunny = 1.0;
-    if lights.n_directional_lights > 0u {
+    if lights.n_directional_lights > 0u && any(air.glow > vec3(0.0)) {
         // The pass looks at six places.
         sunny = 0.5 * (cloud_shade(0u, view.world_position + 0.25 * away) + cloud_shade(0u, view.world_position + 0.75 * away));
     }

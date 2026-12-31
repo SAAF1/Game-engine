@@ -41,6 +41,9 @@ pub struct Args {
     /// Only the ship and shore at sunset, to look around in. Needs what `collab/tasks/TASK-live-scene.md` makes in `out/`
     #[arg(long, conflicts_with = "speed_test")]
     live: bool,
+    /// With the compiler's strongest settings. Takes much longer to build
+    #[arg(long)]
+    dist: bool,
 }
 
 /// What goes along to look around in, and the folders of `out/` with its models.
@@ -87,13 +90,15 @@ pub fn run(args: Args) -> Outcome {
         .output()
         .map_err(io)?;
     let commit = String::from_utf8_lossy(&commit.stdout).trim().to_owned();
+    let profile = if args.dist { "dist" } else { "release" };
     start(
-        cargo(&["build", "--locked", "--release", "-p", "eng-bevy", "--bin", "eng-view"]).env("ENG_COMMIT", &commit),
+        cargo(&["build", "--locked", "--profile", profile, "-p", "eng-bevy", "--bin", "eng-view"])
+            .env("ENG_COMMIT", &commit),
     )?;
 
     let program = format!("eng-view{}", std::env::consts::EXE_SUFFIX);
     let target = std::env::var_os("CARGO_TARGET_DIR").map_or(root.join("target"), Into::into);
-    let built = target.join("release").join(&program);
+    let built = target.join(profile).join(&program);
     let bytes = std::fs::read(&built).map_err(|e| format!("{}: {e}", built.display()))?;
     let found = tools_in(&bytes);
     if !found.is_empty() {

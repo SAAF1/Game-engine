@@ -15,7 +15,7 @@ pub use wet::{MakeWet, PlacesSeen};
 use crate::{
     cinema::{Rain, Roofs, follow_roofs},
     indoors::seen::worked_out,
-    models::SceneStatus,
+    models::{Arrivals, SceneStatus},
     smoke::{FLASHES, add_flashes},
 };
 use bevy::{
@@ -71,6 +71,8 @@ pub(crate) enum RoomWork {
     All,
     /// All of it for each dot, instead of looking up what `indoors/seen.rs` found.
     EachDot,
+    /// Looking it up where it was found for one dot of nine, instead of one of four.
+    Ninth,
 }
 
 pub struct SurfacePlugin;
@@ -224,8 +226,11 @@ impl MaterialExtension for Surface {
             }
             let solid =
                 key.mesh_key.intersection(MeshPipelineKey::BLEND_RESERVED_BITS) == MeshPipelineKey::BLEND_OPAQUE;
-            if solid && worked_out(key.mesh_key) && key.bind_group_data.rooms == RoomWork::All {
+            if solid && worked_out(key.mesh_key) && key.bind_group_data.rooms != RoomWork::EachDot {
                 fragment.shader_defs.push("SEEN_ROOMS".into());
+                if key.bind_group_data.rooms == RoomWork::Ninth {
+                    fragment.shader_defs.push("NINTH_OF_ROOMS".into());
+                }
             }
         }
         Ok(())
@@ -252,7 +257,7 @@ fn dress(
     (mut made, mut meshes): (ResMut<Made>, ResMut<Assets<Mesh>>),
     (noise, rooms): (Res<SurfaceNoise>, Res<RoomWork>),
     (blocks, places, roofs): (Res<noise::Blocks>, Res<WetPlaces>, Option<Res<Roofs>>),
-    (mut status, soaked): (ResMut<SceneStatus>, Res<Soaked>),
+    (mut status, mut arrivals, soaked): (ResMut<SceneStatus>, ResMut<Arrivals>, Res<Soaked>),
     mut commands: Commands,
 ) {
     let mut cloth = Vec::new();
@@ -261,7 +266,7 @@ fn dress(
             Ok(Some(look)) => look,
             Ok(None) => continue,
             Err(error) => {
-                *status = SceneStatus::Failed(format!("a model's surface settings can't be read: {error}"));
+                arrivals.fail(&mut status, format!("a model's surface settings can't be read: {error}"));
                 continue;
             }
         };

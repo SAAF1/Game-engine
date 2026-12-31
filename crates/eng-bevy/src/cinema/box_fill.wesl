@@ -2,7 +2,7 @@
 // Bevy's lights and shadows.
 
 import super::air::{Air, sunlit};
-import super::fog::{Box, CELLS, TILES, UNKNOWN, ahead_at, chance, fog_at, in_box, through_fog};
+import super::fog::{Box, CELLS, TILES, UNKNOWN, ahead_at, chance, fog_at, in_box, over_fog, through_fog};
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
 import bevy_pbr::{
     render::mesh_view_bindings::{clustered_lights, lights, view},
@@ -10,7 +10,7 @@ import bevy_pbr::{
     render::shadow_sampling::{sample_shadow_cubemap_hardware, sample_shadow_map_hardware},
     render::shadows::{cloud_shade, get_cascade_index, world_to_directional_light_local},
 };
-@if(IRRADIANCE_VOLUME) import bevy_pbr::light_probe::irradiance_volume::{from_outdoors, irradiance_volume_light, past_walls};
+@if(IRRADIANCE_VOLUME) import bevy_pbr::light_probe::irradiance_volume::{light_in_air, past_walls};
 @if(IRRADIANCE_VOLUME)
 import bevy_pbr::render::clustered_forward::{
     fragment_cluster_index, unpack_clusterable_object_index_ranges, view_z_to_z_slice,
@@ -52,26 +52,17 @@ fn past_lamp(number: u32, from_lamp: vec3<f32>) -> f32 {
     return sample_shadow_cubemap_hardware(from_lamp * vec3(1.0, 1.0, -1.0), zw.x / zw.y, number);
 }
 
-/// What comes from sky and rooms, half from above and half from below: fog is lit from all sides.
-fn all_around(at: vec3<f32>, uv: vec2<f32>, far: f32) -> vec3<f32> {
-    let up = vec3(0.0, 1.0, 0.0);
+/// What comes from sky and rooms, half from above and half from below: fog is lit from all sides. And the share of the open
+/// that gets there.
+fn all_around(at: vec3<f32>, uv: vec2<f32>, far: f32) -> vec4<f32> {
     @if(IRRADIANCE_VOLUME) {
         let cell = vec3(vec2<u32>(uv * vec2<f32>(lights.cluster_dimensions.xy)),
             view_z_to_z_slice(lights.cluster_factors.zw, lights.cluster_dimensions.z, -far, false));
         var ranges = unpack_clusterable_object_index_ranges(fragment_cluster_index(cell, lights.cluster_dimensions));
-        return 0.5 * (irradiance_volume_light(at, up, &ranges) + irradiance_volume_light(at, -up, &ranges));
+        return light_in_air(at, &ranges);
     }
     @if(!IRRADIANCE_VOLUME)
-    return 0.5 * (open_sky(up) + open_sky(-up));
-}
-
-/// The share of the open that gets to where `all_around` looked last. Air has no side, so whichever way is most open.
-@if(IRRADIANCE_VOLUME)
-fn openness() -> f32 {
-    let x = vec3(1.0, 0.0, 0.0);
-    let z = vec3(0.0, 0.0, 1.0);
-    let beside = max(max(from_outdoors(x), from_outdoors(-x)), max(from_outdoors(z), from_outdoors(-z)));
-    return max(beside, from_outdoors(vec3(0.0, 1.0, 0.0)));
+    return vec4(0.5 * (open_sky(vec3(0.0, 1.0, 0.0)) + open_sky(vec3(0.0, -1.0, 0.0))), 1.0);
 }
 
 /// The light a metre of air sends to the camera, and how much it takes away: less than zero in rooms, where no flash gets to.
@@ -90,25 +81,29 @@ fn fill(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     }
     let start = ahead_at(f32(slice) / f32(CELLS.z));
     let end = ahead_at(f32(slice + 1u) / f32(CELLS.z));
+    let ray = box.ahead + box.right * (2.0 * uv.x - 1.0) + box.up * (1.0 - 2.0 * uv.y);
+    // Above all fog there is nothing to look up.
+    if over_fog(box.fog, box.eye.y + ray.y * start, box.eye.y + ray.y * end) {
+        return vec4(0.0);
+    }
     // Behind a wall in the middle of the cell there may be other light.
     let code = textureLoad(depth, vec2<i32>(uv * view.main_pass_viewport.zw + view.main_pass_viewport.xy), 0);
     let solid = view.clip_from_view[3][2] / max(code, 1e-9);
     var far = mix(start, select(end, solid, solid > start && solid < end), part.z);
-    let ray = box.ahead + box.right * (2.0 * uv.x - 1.0) + box.up * (1.0 - 2.0 * uv.y);
     var at = box.eye + ray * far;
     var fog = fog_at(box.fog, at) * vec2(in_box(far), 1.0);
     if fog.x <= 0.0 {
         return vec4(0.0);
     }
-    var light = vec3(0.0);
+    var around = vec4(0.0);
     var open = 1.0;
     @if(IRRADIANCE_VOLUME) {
         // Seen from a room, nothing of the air behind its wall may show. But where the wall is seen from the side, the cells
         // behind it lie beside others that do show, and are smoothed into them. So they get what is before the wall.
         if far > solid {
             let before = max(solid - 0.1, 0.0);
-            light = all_around(box.eye + ray * before, uv, before);
-            open = openness();
+            around = all_around(box.eye + ray * before, uv, before);
+            open = around.a;
             if open < 0.5 {
                 far = before;
                 at = box.eye + ray * far;
@@ -117,8 +112,8 @@ fn fill(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             }
         }
         if far <= solid || open < 0.0 {
-            light = all_around(at, uv, far);
-            open = openness();
+            around = all_around(at, uv, far);
+            open = around.a;
         }
         fog.x *= open;
         if fog.x <= 0.0 {
@@ -126,8 +121,9 @@ fn fill(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         }
     }
     @if(!IRRADIANCE_VOLUME) {
-        light = all_around(at, uv, far);
+        around = all_around(at, uv, far);
     }
+    var light = around.rgb;
     if box.sun > 0.0 && lights.n_directional_lights > 0u {
         let sun = &lights.directional_lights[0];
         let towards = (*sun).direction_to_light.xyz;

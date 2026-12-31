@@ -36,7 +36,9 @@ struct Beams {
 
 /// Metres, thinning out towards the end. Farther air is left to the haze: more of it only washes out sky and sea.
 const REACH: f32 = 35.0;
-const STEPS: i32 = 16;
+/// For all of `REACH`. A shorter way needs fewer: indoors a wall is never far.
+const STEPS: f32 = 16.0;
+const FEWEST: f32 = 6.0;
 
 /// The dot of the whole picture that one of the small one stands for.
 fn stands_for(texel: vec2<i32>) -> vec2<i32> {
@@ -159,9 +161,10 @@ fn shine(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
 fn in_sunlight(way: vec3<f32>, slant: f32, end: f32, jitter: f32) -> vec3<f32> {
     var sum = 0.0;
     var before = 0.0;
-    for (var i = 0; i < STEPS; i++) {
+    let steps = clamp(ceil(STEPS * sqrt(end / REACH)), FEWEST, STEPS);
+    for (var i = 1.0; i <= steps; i += 1.0) {
         // Shorter ones first: beams close by are the sharpest.
-        let part = f32(i + 1) / f32(STEPS);
+        let part = i / steps;
         let next = end * part * sqrt(part);
         let far = mix(before, next, jitter);
         let at = view.world_position + way * far;

@@ -2,25 +2,32 @@
 
 use crate::{
     character::Person,
-    models::{Model, SceneStatus, Slice},
+    models::{Late, Model, SceneStatus, Slice},
+    ropes::{Ropes, place_ropes},
     shapes,
     walls::{self, Hides, Hulls},
 };
+use bevy::ecs::system::SystemParam;
 use bevy::image::{CompressedImageFormatSupport, CompressedImageFormats};
-use bevy::platform::collections::HashMap;
+use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use eng_assets::AssetManifest;
 use eng_core::{DQuat, DVec3, Pose};
 use eng_ocean::SeaState;
 use eng_physics::{Layer, Shape};
-use eng_sim::{Follow, Frame, Paint, Scenario, SimApi};
+use eng_sim::{Born, Change, Follow, Frame, Name, Object, Paint, Scenario, SimApi, Since};
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 /// What doesn't change while a scenario plays. Insert it before the app starts.
 #[derive(Resource)]
 pub struct SceneData {
     pub scenario: Scenario,
+    /// Its file.
+    path: PathBuf,
     /// `None` for a scene on land.
     pub sea: Option<SeaState>,
     /// Manifests by object name.
@@ -66,7 +73,11 @@ impl SceneData {
                 models.insert(thing.clone(), manifest.clone());
             }
         }
-        Ok(Self { scenario, sea: sim.sea().cloned(), models, files, stand_ins })
+        Ok(Self { scenario, path: path.to_owned(), sea: sim.sea().cloned(), models, files, stand_ins })
+    }
+
+    fn manifest_file(&self, model: &str) -> PathBuf {
+        Scenario::beside(&self.path, format!("{model}.model.ron"))
     }
 
     pub(crate) fn report_stand_ins(&self) {
@@ -146,13 +157,22 @@ impl Plugin for ScenePlugin {
             .init_resource::<Origin>()
             .init_resource::<Eye>()
             .init_resource::<Balls>()
+            .init_resource::<Ropes>()
             .configure_sets(Update, (SceneSet::Camera, SceneSet::Draw).chain())
+            .add_systems(PreStartup, |mut commands: Commands| commands.init_resource::<Plain>())
             .add_systems(Startup, spawn_scene.run_if(resource_exists::<SceneData>))
+            .add_systems(
+                Update,
+                (come_and_go, relieve)
+                    .run_if(resource_exists::<SceneData>)
+                    .after(SceneSet::Camera)
+                    .before(SceneSet::Draw),
+            )
             .add_systems(
                 Update,
                 (
                     (follow.run_if(resource_exists::<SceneData>), place_camera).chain().in_set(SceneSet::Camera),
-                    (place_things, place_balls).in_set(SceneSet::Draw),
+                    (place_things, place_balls, place_ropes).in_set(SceneSet::Draw),
                 ),
             );
     }
@@ -170,7 +190,7 @@ pub(crate) enum Thing {
     Character(String),
 }
 
-#[cfg(feature = "dev")]
+#[cfg(any(test, feature = "dev"))]
 impl Thing {
     pub(crate) fn name(&self) -> &str {
         let (Thing::Object(name) | Thing::Character(name)) = self;
@@ -178,85 +198,306 @@ impl Thing {
     }
 }
 
+/// The balls that are drawn.
 #[derive(Resource, Default)]
-struct Balls {
-    look: Option<(Handle<Mesh>, Handle<StandardMaterial>)>,
-    drawn: HashMap<u64, Entity>,
+struct Balls(HashMap<u64, Entity>);
+
+/// What things without a model are drawn with.
+#[derive(Resource)]
+struct Plain {
+    hull: Handle<StandardMaterial>,
+    prop: Handle<StandardMaterial>,
+    person: Handle<StandardMaterial>,
+    iron: Handle<StandardMaterial>,
+    ball: Handle<Mesh>,
 }
 
-#[allow(clippy::too_many_arguments)]
-fn spawn_scene(
-    mut commands: Commands,
-    data: Res<SceneData>,
-    assets: Res<AssetServer>,
-    textures: Option<Res<CompressedImageFormatSupport>>,
-    mut status: ResMut<SceneStatus>,
-    mut balls: ResMut<Balls>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
-    let mut paint = |r, g, b| {
-        materials.add(StandardMaterial { base_color: Color::srgb(r, g, b), perceptual_roughness: 0.85, ..default() })
-    };
-    let (hull, prop, person) = (paint(0.62, 0.47, 0.32), paint(0.75, 0.6, 0.4), paint(0.8, 0.3, 0.25));
-    let iron = paint(0.08, 0.08, 0.09);
+impl FromWorld for Plain {
+    fn from_world(world: &mut World) -> Self {
+        let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
+        let mut paint = |r, g, b| {
+            materials.add(StandardMaterial {
+                base_color: Color::srgb(r, g, b),
+                perceptual_roughness: 0.85,
+                ..default()
+            })
+        };
+        let (hull, prop, person) = (paint(0.62, 0.47, 0.32), paint(0.75, 0.6, 0.4), paint(0.8, 0.3, 0.25));
+        let iron = paint(0.08, 0.08, 0.09);
+        Self { hull, prop, person, iron, ball: world.resource_mut::<Assets<Mesh>>().add(Sphere::new(1.0)) }
+    }
+}
 
-    // PCs read BC textures and Macs ASTC. Without graphics, as in tests, it doesn't matter.
-    let bc = textures.as_ref().is_none_or(|t| t.0.contains(CompressedImageFormats::BC));
-    for object in &data.scenario.objects {
-        let thing =
-            commands.spawn((Thing::Object(object.name.clone()), Transform::default(), Visibility::default())).id();
-        if let Some(file) = data.files.get(&object.name) {
-            let manifest = &data.models[&object.name];
-            let model = Scenario::beside(file, manifest.gltf_for(bc));
-            commands.spawn((Model::load(&assets, &model, manifest.lods.clone()), ChildOf(thing)));
-            continue;
+/// Drawn until the [`Late`] model beside it can be.
+#[derive(Component)]
+struct StandsIn;
+
+/// A part of a collision shape that is drawn.
+#[derive(Component)]
+struct Part;
+
+/// Puts things and people into the scene.
+#[derive(SystemParam)]
+struct Painter<'w, 's> {
+    commands: Commands<'w, 's>,
+    assets: Res<'w, AssetServer>,
+    textures: Option<Res<'w, CompressedImageFormatSupport>>,
+    plain: Res<'w, Plain>,
+    meshes: ResMut<'w, Assets<Mesh>>,
+    materials: ResMut<'w, Assets<StandardMaterial>>,
+}
+
+impl Painter<'_, '_> {
+    /// PCs read BC textures and Macs ASTC. Without graphics, as in tests, it doesn't matter.
+    fn gltf(&self, file: &Path, manifest: &AssetManifest) -> PathBuf {
+        let bc = self.textures.as_ref().is_none_or(|t| t.0.contains(CompressedImageFormats::BC));
+        Scenario::beside(file, manifest.gltf_for(bc))
+    }
+
+    /// `model` is its manifest and where that lies, if it can be drawn. Nothing waits for one that is `late`.
+    fn object(&mut self, object: &Object, model: Option<(&AssetManifest, &Path)>, late: bool) -> Entity {
+        let thing = (Thing::Object(object.name.clone()), Transform::default(), Visibility::default());
+        let thing = self.commands.spawn(thing).id();
+        if let Some((manifest, file)) = model {
+            let model = Model::load(&self.assets, &self.gltf(file, manifest), manifest.lods.clone());
+            self.commands.spawn((model, ChildOf(thing))).insert_if(Late, || late);
         }
+        thing
+    }
+
+    /// Draws the collision shape of an object, and returns what of it can't be drawn.
+    fn shape(
+        &mut self,
+        object: &Object,
+        manifest: Option<&AssetManifest>,
+        thing: Entity,
+    ) -> (Vec<Entity>, Vec<String>) {
         let shape = match &object.body.shape {
-            Shape::FromModel => {
-                data.models.get(&object.name).and_then(|m| m.colliders.as_ref()).unwrap_or(&Shape::FromModel)
-            }
+            Shape::FromModel => manifest.and_then(|m| m.colliders.as_ref()).unwrap_or(&Shape::FromModel),
             shape => shape,
         };
         let own = object.paint.map(|Paint { color: [r, g, b], roughness, metallic }| {
             let base_color = Color::srgb(r, g, b);
-            materials.add(StandardMaterial { base_color, perceptual_roughness: roughness, metallic, ..default() })
+            self.materials.add(StandardMaterial { base_color, perceptual_roughness: roughness, metallic, ..default() })
         });
-        let look = own.as_ref().unwrap_or(if object.body.layer == Layer::Hull { &hull } else { &prop });
+        let plain = if object.body.layer == Layer::Hull { &self.plain.hull } else { &self.plain.prop };
+        let look = own.unwrap_or_else(|| plain.clone());
         let (parts, problems) = shapes::meshes(shape);
-        for (mesh, at) in parts {
-            commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(look.clone()), at, ChildOf(thing)));
-        }
-        for problem in problems {
-            *status = SceneStatus::Failed(format!("part of `{}`: {problem}", object.name));
-        }
+        let parts = parts.into_iter().map(|(mesh, at)| {
+            let part = (Mesh3d(self.meshes.add(mesh)), MeshMaterial3d(look.clone()), at, Part, ChildOf(thing));
+            self.commands.spawn(part).id()
+        });
+        let parts = parts.collect();
+        (parts, problems.into_iter().map(|problem| format!("part of `{}`: {problem}", object.name)).collect())
     }
 
-    for character in &data.scenario.characters {
-        if let Some(file) = data.files.get(&character.name) {
-            let thing = commands
-                .spawn((Thing::Character(character.name.clone()), Transform::default(), Visibility::default()))
-                .id();
-            let manifest = &data.models[&character.name];
-            let model = Scenario::beside(file, manifest.gltf_for(bc));
-            commands.spawn((
-                Model::load_person(&assets, &model, manifest.lods.clone()),
-                Person(character.name.clone()),
-                ChildOf(thing),
-            ));
-            continue;
+    fn person(&mut self, person: &eng_sim::Person, model: Option<(&AssetManifest, &Path)>, late: bool) -> Entity {
+        let thing = (Thing::Character(person.name.clone()), Transform::default(), Visibility::default());
+        let thing = self.commands.spawn(thing).id();
+        if let Some((manifest, file)) = model {
+            let model = Model::load_person(&self.assets, &self.gltf(file, manifest), manifest.lods.clone());
+            let person = Person(person.name.clone());
+            self.commands.spawn((model, person, ChildOf(thing))).insert_if(Late, || late);
         }
-        let body = character.value;
+        thing
+    }
+
+    fn capsule(&mut self, person: &eng_sim::Person, thing: Entity) -> Entity {
+        let body = person.value;
         let middle = (body.height - 2.0 * body.radius) as f32;
-        let mesh = meshes.add(Capsule3d::new(body.radius as f32, middle));
+        let mesh = self.meshes.add(Capsule3d::new(body.radius as f32, middle));
         // A character's position is at the feet.
         let up = Transform::from_xyz(0.0, body.height as f32 / 2.0, 0.0);
-        commands
-            .spawn((Thing::Character(character.name.clone()), Transform::default(), Visibility::default()))
-            .with_child((Mesh3d(mesh), MeshMaterial3d(person.clone()), up));
+        self.commands.spawn((Mesh3d(mesh), MeshMaterial3d(self.plain.person.clone()), up, ChildOf(thing))).id()
     }
 
-    balls.look = Some((meshes.add(Sphere::new(1.0)), iron));
+    /// Something that came while the scene ran. Nothing waits for its model.
+    fn born(&mut self, data: &SceneData, born: &Born) -> Option<Entity> {
+        let manifest = born.model.as_deref();
+        let model = |model: &Option<String>| {
+            let file = data.manifest_file(model.as_ref()?);
+            Some((manifest?, file)).filter(|(manifest, file)| Scenario::beside(file, &manifest.gltf_path).is_file())
+        };
+        let (thing, stand_ins, drawn) = match &born.what {
+            eng_sim::Thing::Object(object) => {
+                let model = model(&object.model);
+                let thing = self.object(object, model.as_ref().map(|(manifest, file)| (*manifest, &**file)), true);
+                let (parts, problems) = self.shape(object, manifest, thing);
+                problems.iter().for_each(|problem| warn!("{problem}"));
+                (thing, parts, model.is_some())
+            }
+            eng_sim::Thing::Person(person) => {
+                let model = model(&person.model);
+                let thing = self.person(person, model.as_ref().map(|(manifest, file)| (*manifest, &**file)), true);
+                (thing, vec![self.capsule(person, thing)], model.is_some())
+            }
+            // See `place_balls`.
+            eng_sim::Thing::Ball => return None,
+        };
+        if drawn {
+            for part in stand_ins {
+                self.commands.entity(part).insert(StandsIn);
+            }
+        }
+        Some(thing)
+    }
+}
+
+fn spawn_scene(mut painter: Painter, data: Res<SceneData>, mut status: ResMut<SceneStatus>) {
+    let SceneData { scenario, models, files, .. } = &*data;
+    let model = |name: &String| Some((models.get(name)?, files.get(name)?.as_path()));
+    for object in &scenario.objects {
+        let drawn = model(&object.name);
+        let thing = painter.object(object, drawn, false);
+        if drawn.is_none() {
+            let (_, problems) = painter.shape(object, models.get(&object.name), thing);
+            if let Some(problem) = problems.into_iter().next_back() {
+                *status = SceneStatus::Failed(problem);
+            }
+        }
+    }
+    for person in &scenario.characters {
+        let drawn = model(&person.name);
+        let thing = painter.person(person, drawn, false);
+        if drawn.is_none() {
+            painter.capsule(person, thing);
+        }
+    }
+}
+
+/// The pictures that [`come_and_go`] made or changed, and after what.
+#[derive(Default)]
+struct Drawn {
+    born: HashMap<Name, (Entity, Arc<Born>)>,
+    /// Of the scenario's things, those with another body.
+    changed: HashMap<Name, Arc<Born>>,
+}
+
+type Pictures<'w, 's> = (
+    Query<'w, 's, (Entity, &'static Thing, Option<&'static Children>)>,
+    Query<'w, 's, (), With<Model>>,
+    Query<'w, 's, (), With<Part>>,
+);
+
+/// Draws an object's new shape in place of the old one. Marks on it stay. One with a model keeps that.
+fn redraw(painter: &mut Painter, data: &SceneData, (things, models, parts): &Pictures, born: &Born) {
+    let eng_sim::Thing::Object(object) = &born.what else { return };
+    let one = things.iter().find(|(_, thing, _)| matches!(thing, Thing::Object(name) if *name == object.name));
+    let Some((thing, _, children)) = one else { return };
+    let children = || children.into_iter().flatten().copied();
+    if children().any(|child| models.contains(child)) {
+        return;
+    }
+    children().filter(|child| parts.contains(*child)).for_each(|part| painter.commands.entity(part).despawn());
+    let manifest = born.model.as_deref().or_else(|| data.models.get(&object.name));
+    let (_, problems) = painter.shape(object, manifest, thing);
+    problems.iter().for_each(|problem| warn!("{problem}"));
+}
+
+/// Draws what comes while the scene runs, takes away what goes, and draws anew what has another body. What the scenario
+/// itself has is only hidden when it goes, and so is all that is put away: it may come back, with the marks on it.
+fn come_and_go(
+    mut painter: Painter,
+    (data, frame): (Res<SceneData>, Res<CurrentFrame>),
+    pictures: Pictures,
+    mut read: Local<Option<u64>>,
+    mut drawn: Local<Drawn>,
+) {
+    let Drawn { born: drawn, changed: others } = &mut *drawn;
+    let come = |painter: &mut Painter, drawn: &mut HashMap<_, _>, born: &Arc<Born>| {
+        if let Some(entity) = painter.born(&data, born) {
+            drawn.insert(born.name, (entity, born.clone()));
+        }
+    };
+    match frame.0.since(*read) {
+        Since::Changes(changes) => {
+            // Only the last body of each is drawn, and at once if it came just now.
+            let last: HashMap<Name, &Arc<Born>> = changes
+                .iter()
+                .filter_map(|change| if let Change::Changed(born) = change { Some((born.name, born)) } else { None })
+                .collect();
+            let mut new = HashSet::new();
+            for change in changes {
+                match change {
+                    Change::Came(born) => {
+                        new.insert(born.name);
+                        come(&mut painter, drawn, last.get(&born.name).copied().unwrap_or(born));
+                    }
+                    Change::Went(name) => {
+                        if let Some((entity, _)) = drawn.remove(name) {
+                            painter.commands.entity(entity).despawn();
+                        }
+                    }
+                    Change::Changed(born) if Arc::ptr_eq(born, last[&born.name]) && !new.contains(&born.name) => {
+                        redraw(&mut painter, &data, &pictures, born);
+                        match drawn.get_mut(&born.name) {
+                            Some((_, before)) => *before = born.clone(),
+                            None => drop(others.insert(born.name, born.clone())),
+                        }
+                    }
+                    // Hidden while the frame doesn't have it, see `place_things`.
+                    Change::Changed(_) | Change::Away(_) | Change::Back(_) => {}
+                }
+            }
+        }
+        // Also after starting again, when another thing may have the same name.
+        Since::All { there, .. } => {
+            let there: HashMap<Name, &Arc<Born>> = there.iter().map(|born| (born.name, born)).collect();
+            drawn.retain(|name, (entity, before)| {
+                let now = there.get(name).copied();
+                if now.is_some_and(|now| Arc::ptr_eq(now, before)) {
+                    return true;
+                }
+                let alike = now.filter(|now| match (&now.what, &before.what) {
+                    (eng_sim::Thing::Object(a), eng_sim::Thing::Object(b)) => {
+                        (&a.name, &a.model) == (&b.name, &b.model)
+                    }
+                    _ => false,
+                });
+                if let Some(now) = alike {
+                    redraw(&mut painter, &data, &pictures, now);
+                    *before = now.clone();
+                } else {
+                    painter.commands.entity(*entity).despawn();
+                }
+                alike.is_some()
+            });
+            others.retain(|name, _| {
+                let changed = there.contains_key(name);
+                if !changed && let Some(object) = data.scenario.objects.iter().find(|o| Name::made(&o.name) == *name) {
+                    let what = eng_sim::Thing::Object(Box::new(object.clone()));
+                    redraw(&mut painter, &data, &pictures, &Born { name: *name, what, model: None, source: None });
+                }
+                changed
+            });
+            let (mut new, made): (Vec<_>, Vec<_>) = there.into_values().partition(|born| born.name.is_born());
+            for born in made {
+                if others.get(&born.name).is_none_or(|before| !Arc::ptr_eq(before, born)) {
+                    redraw(&mut painter, &data, &pictures, born);
+                    others.insert(born.name, born.clone());
+                }
+            }
+            new.retain(|born| !drawn.contains_key(&born.name));
+            new.sort_unstable_by_key(|born| born.name);
+            new.into_iter().for_each(|born| come(&mut painter, drawn, born));
+        }
+    }
+    *read = Some(frame.0.step);
+}
+
+/// Takes away what stands in for a model in the picture in which that is first drawn.
+fn relieve(
+    mut commands: Commands,
+    stand_ins: Query<(Entity, &ChildOf), With<StandsIn>>,
+    things: Query<&Children>,
+    models: Query<(&Model, Has<Late>)>,
+) {
+    for (stand_in, above) in &stand_ins {
+        let beside = things.get(above.parent()).into_iter().flatten();
+        if beside.filter_map(|child| models.get(*child).ok()).any(|(model, late)| !late && model.finest().is_some()) {
+            commands.entity(stand_in).despawn();
+        }
+    }
 }
 
 fn follow(data: Res<SceneData>, frame: Res<CurrentFrame>, active: Option<Res<ActiveCamera>>, mut eye: ResMut<Eye>) {
@@ -401,13 +642,18 @@ pub(crate) fn place_things(
         let shines = shadows.clone().next().is_some() || lamps.clone().next().is_some();
         (inside || shines) && !walls::hidden(&mut around, feet, turned, *eye, inside, (shadows, lamps))
     };
+    let gone: HashSet<&String> = frame.0.gone.iter().collect();
     for (thing, mut transform, mut shown, left_out) in &mut things {
         let (now, person) = match thing {
             Thing::Object(name) => (objects.get(name), false),
             Thing::Character(name) => (people.get(name), true),
         };
-        let Some(now) = now else { continue };
-        let gone = matches!(thing, Thing::Object(name) if frame.0.gone.contains(name));
+        // Someone who has left. A thing that has gone is still in the list, unless it came while the scene ran.
+        let Some(now) = now else {
+            shown.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        let gone = matches!(thing, Thing::Object(name) if gone.contains(name));
         let place = to_render(now.position, &origin);
         let too_far = || *crowd == Crowd::OnlyNear && eye.is_some_and(|eye| far(eye, place));
         if left_out || gone || person && (!seen(place, now.rotation.as_quat()) || too_far()) {
@@ -420,8 +666,15 @@ pub(crate) fn place_things(
     }
 }
 
-fn place_balls(mut commands: Commands, frame: Res<CurrentFrame>, origin: Res<Origin>, mut balls: ResMut<Balls>) {
-    let Balls { look: Some((mesh, material)), drawn, .. } = &mut *balls else { return };
+fn place_balls(
+    mut commands: Commands,
+    frame: Res<CurrentFrame>,
+    origin: Res<Origin>,
+    mut balls: ResMut<Balls>,
+    plain: Option<Res<Plain>>,
+) {
+    let Some(plain) = plain else { return };
+    let drawn = &mut balls.0;
     drawn.retain(|id, entity| {
         let alive = frame.0.projectiles.iter().any(|p| p.id == *id);
         if !alive {
@@ -437,7 +690,7 @@ fn place_balls(mut commands: Commands, frame: Res<CurrentFrame>, origin: Res<Ori
                 commands.entity(*entity).insert(at);
             }
             None => {
-                let entity = commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), at)).id();
+                let entity = commands.spawn((Mesh3d(plain.ball.clone()), MeshMaterial3d(plain.iron.clone()), at)).id();
                 drawn.insert(ball.id, entity);
             }
         }
@@ -477,6 +730,153 @@ mod tests {
             (eye.position.x, eye.fov_deg)
         };
         assert_eq!((at(0.0), at(1.0), at(9.0)), ((0.0, 40.0), (5.0, 50.0), (10.0, 60.0)));
+    }
+
+    /// Draws what comes and goes in this run, but nothing else.
+    fn painted(sim: &eng_sim::Sim, file: &Path) -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default())).init_asset::<Mesh>().init_asset::<StandardMaterial>();
+        app.insert_resource(SceneData::new(sim, file, true).unwrap());
+        app.init_resource::<SceneStatus>().init_resource::<Crowd>().init_resource::<Origin>().init_resource::<Plain>();
+        app.add_systems(Startup, spawn_scene).add_systems(Update, (come_and_go, relieve, place_things).chain());
+        app
+    }
+
+    #[test]
+    fn what_comes_is_drawn_and_what_goes_isnt() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/land.scenario.ron");
+        let load = || eng_sim::Sim::load(&file).unwrap();
+        let mut sim = load();
+        let mut app = painted(&sim, &file);
+        let mut shown = |sim: &eng_sim::Sim| {
+            app.insert_resource(CurrentFrame(sim.frame().clone()));
+            app.update();
+            // Bevy frees a mesh in the picture after the last one that used it.
+            app.update();
+            let world = app.world_mut();
+            let mut things = world.query::<(&Thing, &Visibility, &Children)>();
+            let shown = things.iter(world).filter(|(_, shown, _)| **shown != Visibility::Hidden);
+            let mut names: Vec<String> = shown.map(|(thing, ..)| thing.name().to_owned()).collect();
+            names.sort();
+            (names.join(" "), world.resource::<Assets<Mesh>>().len(), things.iter(world).count())
+        };
+        let before = shown(&sim);
+        assert_eq!(before.0, "crate dropped field walker");
+        let scene = sim.scenario().clone();
+        let add = |sim: &eng_sim::Sim, name: &str| {
+            let mut object = Object { name: name.into(), ..scene.objects[1].clone() };
+            object.body.pose.position.x += 5.0 * name.len() as f64;
+            eng_sim::Event::Add { at: sim.time(), object: object.into(), joints: Vec::new() }
+        };
+        let vanish = |sim: &eng_sim::Sim, name: &str| eng_sim::Event::Vanish {
+            at: sim.time(),
+            object: name.into(),
+            drop: false,
+        };
+        let order = |sim: &mut eng_sim::Sim, events: Vec<eng_sim::Event>| {
+            events.into_iter().for_each(|event| sim.order(event).unwrap());
+            sim.step().unwrap();
+        };
+        let mut guest = eng_sim::Person { name: "guest".into(), ..scene.characters[0].clone() };
+        guest.value.position.x -= 5.0;
+        let guest = eng_sim::Event::AddPerson { at: sim.time(), person: guest.into() };
+        let events = vec![add(&sim, "barrel"), guest];
+        order(&mut sim, events);
+        assert_eq!(shown(&sim).0, "barrel crate dropped field guest walker");
+        // Another one of the same name, in a step that no picture shows.
+        let events = vec![vanish(&sim, "barrel"), vanish(&sim, "walker"), add(&sim, "barrel"), add(&sim, "box")];
+        order(&mut sim, events);
+        (0..5).for_each(|_| sim.step().unwrap());
+        assert_eq!(shown(&sim).0, "barrel box crate dropped field guest");
+        // Later than the short lists reach.
+        let events = vec![vanish(&sim, "box"), vanish(&sim, "crate"), vanish(&sim, "guest")];
+        order(&mut sim, events);
+        (0..50).for_each(|_| sim.step().unwrap());
+        assert_eq!(shown(&sim).0, "barrel dropped field");
+        let events = vec![vanish(&sim, "barrel")];
+        order(&mut sim, events);
+        // Nothing is left over, but for what the scenario has itself.
+        let after = shown(&sim);
+        assert_eq!((after.0.as_str(), after.1, after.2), ("dropped field", before.1, before.2));
+        // From the beginning.
+        assert_eq!(shown(&load()), before);
+    }
+
+    /// The children of a thing that aren't parts of its shape, those that are, and whether it is shown.
+    fn picture(app: &mut App, sim: &eng_sim::Sim, name: &str) -> (usize, Vec<Entity>, bool) {
+        app.insert_resource(CurrentFrame(sim.frame().clone()));
+        app.update();
+        let world = app.world_mut();
+        let mut things = world.query::<(&Thing, &Visibility, &Children)>();
+        let (_, shown, children) = things.iter(world).find(|(thing, ..)| thing.name() == name).unwrap();
+        let (parts, others): (Vec<_>, Vec<_>) = children.iter().partition(|child| world.get::<Part>(*child).is_some());
+        (others.len(), parts, *shown != Visibility::Hidden)
+    }
+
+    #[test]
+    fn a_mark_stays_on_what_is_put_away_or_gets_another_body() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/land.scenario.ron");
+        let load = || eng_sim::Sim::load(&file).unwrap();
+        let mut sim = load();
+        let mut app = painted(&sim, &file);
+        app.add_plugins(crate::marks::MarkPlugin);
+        let mut barrel = Object { name: "barrel".into(), ..sim.scenario().objects[1].clone() };
+        barrel.body.pose.position.x += 20.0;
+        sim.order(eng_sim::Event::Add { at: sim.time(), object: barrel.into(), joints: Vec::new() }).unwrap();
+        sim.step().unwrap();
+        app.insert_resource(CurrentFrame(sim.frame().clone()));
+        app.update();
+        // One of the scenario's, and one that came.
+        let names = ["crate", "barrel"];
+        let hit = |name: &str| Hit {
+            time: 0.0,
+            object: name.into(),
+            point: DVec3::Z * 0.5,
+            normal: DVec3::Z,
+            path: DVec3::NEG_Z,
+            radius: 0.1,
+        };
+        app.insert_resource(Hits(names.map(hit).into()));
+        let steps =
+            |sim: &mut eng_sim::Sim, late: bool| (0..if late { 40 } else { 1 }).for_each(|_| sim.step().unwrap());
+        // A picture may also come later than the short lists reach.
+        for late in [false, true] {
+            for name in names {
+                let (marks, before, shown) = picture(&mut app, &sim, name);
+                assert_eq!((marks, before.len(), shown), (1, before.len().max(1), true), "{name}");
+                sim.order(eng_sim::Event::Away { at: sim.time(), object: name.into(), holder: None, place: None })
+                    .unwrap();
+                steps(&mut sim, late);
+                assert_eq!(picture(&mut app, &sim, name), (1, before.clone(), false), "{name}");
+                let place = Pose { position: DVec3::new(0.0, 9.0, 30.0), ..Default::default() };
+                let (at, object) = (sim.time(), name.into());
+                sim.order(eng_sim::Event::Back { at, object, place: Some(place), motion: None }).unwrap();
+                steps(&mut sim, late);
+                assert_eq!(picture(&mut app, &sim, name), (1, before.clone(), true), "{name}");
+
+                let half = |x| (Pose { position: DVec3::X * x, ..Default::default() }, Shape::Sphere { radius: 0.3 });
+                let shape = Shape::Compound { parts: vec![half(-0.5), half(0.0), half(0.5)] };
+                let (float, lost_ladders, pieces) = (None, Vec::new(), Vec::new());
+                let (center_of_mass, lost_joints) = (None, Vec::new());
+                let to =
+                    eng_sim::NewBody { shape, mass: 20.0, center_of_mass, float, lost_ladders, lost_joints, pieces };
+                sim.order(eng_sim::Event::Change { at: sim.time(), object: name.into(), to: to.into() }).unwrap();
+                steps(&mut sim, late);
+                let (marks, parts, shown) = picture(&mut app, &sim, name);
+                assert_eq!((marks, parts.len(), shown), (1, 3, true), "{name}");
+                assert!(before.iter().all(|part| !parts.contains(part)));
+                sim.order(eng_sim::Event::Away { at: sim.time(), object: name.into(), holder: None, place: None })
+                    .unwrap();
+                steps(&mut sim, late);
+                let place = Pose { position: DVec3::new(40.0, 1.0, name.len() as f64 * 5.0), ..Default::default() };
+                let (at, object) = (sim.time(), name.into());
+                sim.order(eng_sim::Event::Back { at, object, place: Some(place), motion: None }).unwrap();
+                steps(&mut sim, late);
+            }
+        }
+        // From the beginning everything has its first body again.
+        let (_, parts, _) = picture(&mut app, &load(), "crate");
+        assert_eq!(parts.len(), 1);
     }
 
     #[test]

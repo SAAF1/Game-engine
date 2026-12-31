@@ -40,6 +40,8 @@ const TILT: f64 = 1e-3;
 const SQUARE: f64 = 2.0;
 /// Something that covers more squares than this isn't sorted.
 const MOST_SQUARES: f64 = 1000.0;
+/// From the first square to the last if there is none.
+const NOWHERE: [(i32, i32); 2] = [(i32::MAX, i32::MAX), (i32::MIN, i32::MIN)];
 
 /// How someone rests. Where they stand is in their [`Footing`].
 pub struct Rest {
@@ -112,6 +114,8 @@ struct Around {
     loose: Vec<Thing>,
     /// Which loose things are over each square of the ground.
     squares: HashMap<(i32, i32), Vec<usize>>,
+    /// The lowest and highest of those squares. Most people are outside, and looking a square up takes longer.
+    span: [(i32, i32); 2],
     /// Loose things that are over too many of them.
     wide: Vec<usize>,
     /// What isn't loose, unless it moves along with the ground.
@@ -141,7 +145,8 @@ impl Around {
                 moving.insert(body.jolt, thing);
             }
         }
-        let mut around = Self { ground, loose, squares: HashMap::new(), wide: Vec::new(), moving, ignore };
+        let mut around =
+            Self { ground, loose, squares: HashMap::new(), span: NOWHERE, wide: Vec::new(), moving, ignore };
         around.sort(tallest);
         Some(around)
     }
@@ -159,8 +164,11 @@ impl Around {
                 self.wide.push(i);
                 continue;
             }
-            for x in low.x as i32..=high.x as i32 {
-                for z in low.z as i32..=high.z as i32 {
+            let (low, high) = ((low.x as i32, low.z as i32), (high.x as i32, high.z as i32));
+            let [from, to] = self.span;
+            self.span = [(from.0.min(low.0), from.1.min(low.1)), (to.0.max(high.0), to.1.max(high.1))];
+            for x in low.0..=high.0 {
+                for z in low.1..=high.1 {
                     self.squares.entry((x, z)).or_default().push(i);
                 }
             }
@@ -169,10 +177,19 @@ impl Around {
 
     fn loose_near(&self, line: [DVec3; 2], radius: f64, braced: bool) -> bool {
         let square = (line[0] / SQUARE).floor();
-        let here = self.squares.get(&(square.x as i32, square.z as i32));
+        let (x, z) = (square.x as i32, square.z as i32);
+        let [from, to] = self.span;
+        let within = (from.0..=to.0).contains(&x) && (from.1..=to.1).contains(&z);
+        let here = within.then(|| self.squares.get(&(x, z))).flatten();
         let mut things = here.into_iter().flatten().chain(&self.wide).map(|i| &self.loose[*i]);
         things.any(|thing| thing.is_near(line, radius + reach(thing, braced)))
     }
+}
+
+/// The box in which something new matters to someone who rests with their feet here. It is turned any way they lean.
+pub fn surroundings(feet: DVec3, height: f64) -> (DVec3, DVec3) {
+    let reach = DVec3::splat(height + CLEAR);
+    (feet - reach, feet + reach)
 }
 
 /// How close a loose thing may come to someone whose solid body isn't in the world, metres.
@@ -344,7 +361,7 @@ impl Character {
             }
         }
         let up = self.up(world);
-        let steepest = f64::from(world.character(self.jolt).map_err(invalid)?.cos_max_slope_angle());
+        let steepest = self.steepest;
         let feet = footing.feet(&ground.pose, up, self.radius);
         let speed = ground.motion.at(feet, ground.center);
         let tilted = (ground.pose.rotation * rest.up).distance(up) > TILT;

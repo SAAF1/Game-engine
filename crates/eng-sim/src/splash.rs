@@ -5,6 +5,7 @@ use crate::{Lost, Splash};
 use eng_core::*;
 use eng_ocean::{SeaState, WaterSurface};
 use eng_physics::{BodyDesc, BodyKind, CharacterDesc, Shape};
+use serde::{Deserialize, Serialize};
 
 /// Slower than this is a dip, not a splash, m/s.
 const SLOWEST: f64 = 0.5;
@@ -43,7 +44,8 @@ pub(crate) struct Water<'a, F: Fn(DVec3) -> bool> {
 }
 
 /// How one thing meets the water.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Meeting {
     /// The box around it, in its own space.
     low: DVec3,
@@ -75,6 +77,18 @@ impl Meeting {
         let r = person.radius;
         let (low, high) = (DVec3::new(-r, 0.0, -r), DVec3::new(r, person.height, r));
         Self::new(low, high, false, person.mass)
+    }
+
+    /// The same thing somewhere else, where it hasn't been looked at yet.
+    pub fn restart(&mut self) {
+        (self.wet, self.clear, self.asked, self.flooded) = (false, 0.0, 0.0, false);
+    }
+
+    /// It has another body from now on, in the same place.
+    pub fn reshape(&mut self, body: &BodyDesc) {
+        if let Some(new) = Self::of(body) {
+            *self = Self { wet: self.wet, flooded: self.flooded, ..new };
+        }
     }
 
     fn new(low: DVec3, high: DVec3, round: bool, mass: f64) -> Self {

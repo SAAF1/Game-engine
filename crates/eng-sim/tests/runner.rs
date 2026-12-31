@@ -191,9 +191,62 @@ fn an_order_that_makes_no_sense_is_refused() {
     let steer = |at, object: &str| Event::Steer { at, object: object.into(), course: vec![(0.0, 0.0)] };
     let late = sim.order(steer(1.0, "raft")).unwrap_err().to_string();
     assert!(late.contains("step 60 can't be given in step 0"), "{late}");
-    let unknown = sim.order(steer(0.0, "boat")).unwrap_err().to_string();
-    assert!(unknown.contains("boat"), "{unknown}");
+    let nowhere = Event::Steer { at: 0.0, object: "raft".into(), course: Vec::new() };
+    let nowhere = sim.order(nowhere).unwrap_err().to_string();
+    assert!(nowhere.contains("at least one point"), "{nowhere}");
     sim.order(steer(0.0, "raft")).unwrap();
+}
+
+/// A game can't know what has gone a moment ago, so an order that comes too late is no mistake.
+#[test]
+fn an_order_that_cant_be_done_is_answered_and_the_run_goes_on() {
+    fn all<P: PhysicsApi + Default>(sim: &mut Runner<P>) -> Vec<Answer> {
+        let at = sim.time();
+        let steer = |object: &str| Event::Steer { at, object: object.into(), course: vec![(0.0, 0.0)] };
+        let launch = |offset, target: Option<&str>| {
+            let (from, speed, radius, mass) = ("shelf".to_string(), 9.0, 0.1, 1.0);
+            match target {
+                None => Event::Launch { at, from, offset, direction: DVec3::Y, speed, radius, mass },
+                Some(target) => {
+                    let (target, point) = (target.into(), offset);
+                    Event::LaunchAt { at, from, offset, target, point, speed, radius, mass }
+                }
+            }
+        };
+        let turn = |object: &str| {
+            let (about, axis, degrees, takes) = (DVec3::ZERO, DVec3::Y, 9.0, 1.0);
+            Event::Turn { at, objects: vec![object.into()], about, axis, degrees, takes }
+        };
+        let (clear, vanish) = (DVec3::Y * 3.0, Event::Vanish { at, object: "shelf".into(), drop: false });
+        let orders = [
+            steer("nobody"),
+            Event::Walk { at, character: "nobody".into(), input: CharacterInput::default() },
+            turn("nobody"),
+            turn("ball"),
+            steer("ball"),
+            Event::Drive { at, object: "ball".into(), share: 0.0 },
+            launch(clear, Some("nobody")),
+            vanish.clone(),
+            launch(clear, None),
+            vanish,
+        ];
+        orders.into_iter().for_each(|order| sim.order(order).unwrap());
+        sim.step().unwrap();
+        sim.answers().to_vec()
+    }
+    let doors = scenario("doors.scenario.ron");
+    let mut real = Sim::load(&doors).unwrap();
+    for answers in [all(&mut real), all(&mut Runner::<FakeWorld>::load(&doors).unwrap())] {
+        use Answer::{Done, Gone, Refused};
+        let [Gone, Gone, Gone, Refused(turn), Refused(steer), Refused(drive), Gone, Done, Gone, Gone] = &answers[..]
+        else {
+            panic!("{answers:?}")
+        };
+        assert!(turn.contains("Kinematic") && steer.contains("helm") && drive.contains("push"), "{answers:?}");
+    }
+    assert_eq!(real.frame().gone, ["shelf"]);
+    real.step().unwrap();
+    assert_eq!(real.answers(), [], "each step has its own");
 }
 
 #[test]
@@ -273,9 +326,12 @@ impl PhysicsApi for TestWorld {
         self.added.push(desc.clone());
         Ok(id)
     }
-    fn remove_body(&mut self, id: BodyId) -> Result<(), PhysicsError> {
+    fn remove_body(&mut self, id: BodyId) -> Result<Vec<JointId>, PhysicsError> {
         self.bodies.retain(|b| b.0 != id);
         self.inner.remove_body(id)
+    }
+    fn change_body(&mut self, id: BodyId, new: &NewShape, pieces: &[BodyId]) -> Result<Changed, PhysicsError> {
+        self.inner.change_body(id, new, pieces)
     }
     fn body(&self, id: BodyId) -> Result<BodyState, PhysicsError> {
         self.inner.body(id)
@@ -311,14 +367,38 @@ impl PhysicsApi for TestWorld {
         let hit = (0.0..=1.0).contains(&share) && !ignore.contains(&body);
         hit.then_some(RayHit { body, point, normal: DVec3::Z, distance: from.distance(point) })
     }
+    fn add_joint(&mut self, desc: &JointDesc) -> Result<JointId, PhysicsError> {
+        self.inner.add_joint(desc)
+    }
+    fn remove_joint(&mut self, id: JointId) -> Result<(), PhysicsError> {
+        self.inner.remove_joint(id)
+    }
+    fn move_joint(&mut self, id: JointId, from: BodyId, to: BodyId) -> Result<(), PhysicsError> {
+        self.inner.move_joint(id, from, to)
+    }
+    fn work_joint(&mut self, id: JointId, work: &JointWork) -> Result<(), PhysicsError> {
+        self.inner.work_joint(id, work)
+    }
+    fn joint(&self, id: JointId) -> Result<JointState, PhysicsError> {
+        self.inner.joint(id)
+    }
+    fn joints_moved(&self) -> &[JointId] {
+        self.inner.joints_moved()
+    }
     fn add_ladder(&mut self, body: BodyId, desc: &LadderDesc) -> Result<LadderId, PhysicsError> {
         self.inner.add_ladder(body, desc)
     }
     fn remove_ladder(&mut self, id: LadderId) -> Result<(), PhysicsError> {
         self.inner.remove_ladder(id)
     }
+    fn move_ladder(&mut self, id: LadderId, to: BodyId) -> Result<(), PhysicsError> {
+        self.inner.move_ladder(id, to)
+    }
     fn add_character(&mut self, desc: &CharacterDesc) -> Result<CharacterId, PhysicsError> {
         self.inner.add_character(desc)
+    }
+    fn add_character_where_free(&mut self, desc: &CharacterDesc, velocity: DVec3) -> Result<CharacterId, PhysicsError> {
+        self.inner.add_character_where_free(desc, velocity)
     }
     fn remove_character(&mut self, id: CharacterId) -> Result<(), PhysicsError> {
         self.inner.remove_character(id)
@@ -544,8 +624,8 @@ fn the_model_fills_in_what_the_scenario_leaves_out() {
     let boat = &sim.physics().added[0];
     assert!(matches!(boat.shape, Shape::Sphere { radius: 2.0 }));
     assert_eq!(boat.center_of_mass, Some(DVec3::new(0.0, -1.0, 0.5)));
-    assert_eq!(sim.floats()[0].as_ref().unwrap().columns[0].area, 50.0);
-    assert!(sim.floats()[1].is_none());
+    assert_eq!(sim.float(&sim.scenario().objects[0].name).unwrap().columns[0].area, 50.0);
+    assert!(sim.float(&sim.scenario().objects[1].name).is_none());
 
     // Without the check, this boat would load and sink.
     model("floats");
@@ -646,6 +726,7 @@ fn smoke_comes_out_once_and_moves_with_its_source() {
     let [one] = blown[..] else { panic!("{blown:?}") };
     assert!((one.time - 0.5).abs() < 0.02 && (one.direction.length() - 1.0).abs() < 1e-9, "{one:?}");
     let raft = sim.frame().objects.iter().find(|o| o.name == "raft").unwrap().value;
+    assert_eq!(sim.frame().object(one.from.0).unwrap().name, "raft");
     assert!(one.place.distance(raft.point_to_world(DVec3::new(0.0, 1.5, -2.0))) < 2.0, "{one:?}");
 }
 

@@ -1,0 +1,6 @@
+{ "name": "stone arch on two piers", "stands": "fixed",
+  "sheets": { "ring": { "sections": [ { "at": 0, "arc": [2.0, 0, 180], "centre": [0, 2] }, { "at": 0.9, "arc": [2.0, 0, 180], "centre": [0, 2] } ] },
+    "left": { "flat": [[-2.5, 0, 0], [-2.0, 0, 0], 2.0], "in": [0, 0, 1] }, "right": { "flat": [[2.0, 0, 0], [2.5, 0, 0], 2.0], "in": [0, 0, 1] } },
+  "parts": [
+    { "name": "pier stones", "on": ["left", "right"], "along": "u", "wide": 0.4, "thick": 0.9, "of": "stone", "joined": "mortar" },
+    { "name": "arch stones", "on": "ring", "along": "v", "wide": 0.45, "long": 0.4, "shift": 0.5, "step": 0.41, "depth": -0.5, "thick": 0.5, "of": "stone", "joined": "mortar" } ] }

@@ -188,6 +188,34 @@ Vetted on 2026-12-31 (READMEs and `Cargo.toml` read; nothing was run). Cross-lin
 - **[`bevy_metalfx` (`mistakeknot/ushas`)](https://github.com/mistakeknot/ushas) (Apache-2.0):** #1 upscaler for Apple Silicon. Built specifically for **Bevy 0.20**, supports MetalFX Temporal upscaling (0.41× frame time under heavy load) and experimental **`MetalFxAdaptiveConfig`** dynamic resolution scaling. **Borrow:** Temporal upscaler + adaptive resolution config. **Ignore:** experimental frame interpolation unless timed alone on M1 Pro (adds latency and smears rigging).
 - **[`fidelityfx-rs`](https://github.com/Traverse-Research/fidelityfx-rs) (MIT):** clean Rust `ffx-api` bindings for AMD FidelityFX SDK v2.3 (Windows/Linux FSR upscaling alongside Bevy's built-in `dlss_wgpu` for NVIDIA). Low-level bindings only — needs a Bevy render-graph hook when we add non-Apple desktop upscaling.
 
+## GPU crowd rendering, active ragdolls & motion matching (`M5` & `SPEED-IDEAS`)
+Vetted on 2026-12-31 (`Cargo.toml`, READMEs, and licenses read; nothing was run). Covers the runtime/crowd/physics gaps left open by our kinematic clip tools.
+- **[`bevy_open_vat`](https://github.com/hk416/bevy_open_vat) (MIT / Apache-2.0):** #1 performance win for 400+ crew battles. Native **Bevy 0.20.1** Vertex Animation Texture (VAT) GPU instancing built on `StandardMaterial` (supports shadows, normal maps, **motion vectors for TAA/MetalFX**, clip crossfades, auto bounds expansion, and automatic `Rgba16Unorm` VRAM halving). **Borrow:** distant/mid-range crew beyond ~10–15 m (estimated **8–12 ms GPU + 20–30 ms CPU saved** in 400-man battles; directly implements [SPEED-IDEAS Round 3 #1](./SPEED-IDEAS.md#third-round-geminis-big-swings)). **Ignore:** for nearby hero sailors who need live IK/ropes/grips.
+- **[`active-ragdoll-rs`](https://github.com/bhubbard/active-ragdoll-rs) (MIT / Apache-2.0):** pure-Rust PD-controller active ragdolls + balance recovery with **zero Bevy dependency** (only `glam`; Rapier optional). **Borrow:** PD-motor & balance-recovery math wired to Jolt for [PEOPLE.md](./specs/PEOPLE.md) Part B flinching/stumbling/hit reactions (~0.2–0.5 ms CPU for 5–15 nearby hit characters). **Ignore:** Rapier feature flag. (See also [`bevy-ragdoll`](https://github.com/sagan-software/bevy-ragdoll) Apache-2.0 for Bevy ECS wiring ideas.)
+
+## Plane-cut fracture, persistent damage maps & CSG (`M5` / `LATER.md`)
+Vetted on 2026-12-31 (`Cargo.toml`, READMEs, and licenses read; nothing was run). Complements `Physika` PR 143 (Voronoi) and `MapSynth` (interior wood grain).
+- **[`bevy_carnage`](https://github.com/dark-incorporated/bevy_carnage) (Apache-2.0):** Bevy runtime mesh fracture using **WESL shaders**: recursively plane-cuts meshes into **watertight-capped chunks**, plus includes **`wetmap`** (persistent wetness/blood/scorch state maps) and **`WoundSite`**. **Borrow:** watertight cap generation for chopping planks/masts and `wetmap`/`WoundSite` for [LATER.md](./LATER.md#bodies-that-are-really-hurt) (~0.1–0.3 ms GPU). **Ignore:** gore/viscera specifics if not needed by a game.
+- **[`csgrs`](https://github.com/timschmidt/csgrs) (MIT, ★276):** exact geometric CSG booleans in pure Rust. **Borrow:** offline or localized notch/hole cutting on planks/beams when plane-cuts aren't enough. **Ignore:** CAD/CAM export paths.
+
+## GPU particles, 6-way smoke & volumetric clouds (`SPEED-IDEAS` & `M5`)
+Vetted on 2026-12-31 (`Cargo.toml`, READMEs, and licenses read; nothing was run).
+- **[`bevy_hanabi`](https://github.com/djeedai/bevy_hanabi) (MIT / Apache-2.0, ★1,469):** #1 GPU compute particle system for **Bevy 0.20.0**. Draws tens of thousands of rain drops, wave spray, embers, and wood splinters in **one draw call** (~0.05 ms CPU, ~0.3–1.0 ms GPU — directly cuts the **3–4 ms** we currently pay for full-screen drizzle + CPU spray cards in [SPEED-IDEAS.md](./SPEED-IDEAS.md#where-the-time-goes)).
+- **[`Unity-URP-SmokeLighting`](https://github.com/peeweek/Unity-URP-SmokeLighting) (MIT, ★266):** clean **6-way smoke lightmap** (RLT + BBF) shader reference. **Borrow:** the 6-way directional lighting math ported to WESL so cannon smoke is lit by sun + gun flashes without looking like flat cotton ([LATER.md](./LATER.md#water-and-smoke-again-with-a-much-better-model)). **Ignore:** Unity URP/VFX Graph scaffolding.
+- **[`bevy-volumetric-clouds`](https://github.com/evroon/bevy-volumetric-clouds) (MIT, ★90):** Horizon Zero Dawn volumetric clouds **pinned to Bevy 0.20.1**. **Borrow:** ready-made benchmark baseline when revisiting [evolving clouds](./LATER.md#clouds-that-slowly-change-shape) (must still beat painted clouds in a blind test and fit M1 Pro budget).
+
+## Asset cooker: automatic LODs & pure-Rust GPU texture codecs (`tools/cooker`)
+Vetted on 2026-12-31 (`Cargo.toml`, READMEs, and licenses read; nothing was run). Closes the cooker's missing auto-LOD gap ([SPEED-IDEAS.md](./SPEED-IDEAS.md#2-people-tiny-shadow-models-coarser-far-bodies-58-ms)).
+- **[`meshoptimizer-rs`](https://github.com/Tavrin/meshoptimizer-rs) (MIT)** / **[`meshopt-rs`](https://github.com/gwihlidal/meshopt-rs) (MIT / Apache-2.0, ★228):** pure safe Rust port of `meshoptimizer` 1.3 (byte-identical, no C++ toolchain) or official C++ FFI to [`zeux/meshoptimizer`](https://github.com/zeux/meshoptimizer). **Borrow:** QEM LOD simplification, vertex-cache optimization, overdraw reduction, and meshlet building in [`tools/cooker`](../tools/cooker/README.md) (estimated **2–6 ms GPU saved** in crowded battles).
+- **[`imgio`](https://github.com/qbart/imgio) (Apache-2.0):** pure-Rust GPU texture codecs (**BC1–BC7, ASTC, Basis Universal / KTX2**). **Borrow:** drop-in pure-Rust ASTC (Mac) + BC7 (PC) encoder if we move texture compression out of Node into a Rust cooker step (4–6× less VRAM).
+
+## Large-world terrain clipmaps, WFC towns & LAN/rollback networking (`M6` & `ADR-010`)
+Vetted on 2026-12-31 (`Cargo.toml`, READMEs, and licenses read; nothing was run).
+- **[`bevy-clipmap`](https://github.com/kirillsurkov/bevy-clipmap) (MIT, ★50):** GPU geometry clipmaps for large heightmap worlds in Bevy ([Milestone 6](./specs/OUTLINE-M4-M6.md#6-a-world)).
+- **[`ghx_proc_gen`](https://github.com/Henauxg/ghx_proc_gen) (MIT / Apache-2.0, ★188)** + **[`bevy_procedural_tilemaps`](https://github.com/jamesfebin/bevy_procedural_tilemaps) (Apache-2.0, Bevy 0.20):** 2D/3D Wave Function Collapse / Model Synthesis for modular harbor towns and buildings (M6).
+- **[`lightyear`](https://github.com/cBournhonesque/lightyear) (MIT / Apache-2.0, ★1,276):** #1 Bevy multiplayer + deterministic rollback + snapshot replication library when we ever enable LAN/online play under [ADR-010](./decisions/ADR-010-keep-multiplayer-possible.md).
+
+
 
 
 

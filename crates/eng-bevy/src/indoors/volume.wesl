@@ -2,7 +2,7 @@
 // volume a dot is in, and this reads it the way `eng-light` packed it: first which rooms the dot belongs to, then only
 // the light points of those rooms. Nothing leaks through a wall, however thin. Whatever is in no volume gets the sky.
 //
-// That is much work for each dot. So `seen.wesl` does it once for four of them, before the picture is drawn, and what is
+// That is much work for each dot. So `seen.wesl` does it once for four or nine of them, before the picture is drawn, and what is
 // drawn with `SEEN_ROOMS` only looks that up: see the second half.
 
 import package::light_probe::{light_probe_iterator_new, light_probe_iterator_next};
@@ -12,6 +12,7 @@ import package::render::shadows::shade_around;
 import package::render::mesh_view_bindings::{globals, lights, view};
 import package::render::view_transformations::{depth_ndc_to_view_z, ndc_to_frag_coord, position_world_to_ndc, position_world_to_view};
 @if(DEPTH_PREPASS) import package::render::mesh_view_bindings::depth_prepass_texture;
+@if(SEEN_ROOMS && NINTH_OF_ROOMS) import package::render::mesh_view_bindings::normal_prepass_texture;
 @if(SEEN_ROOMS) import package::render::mesh_view_bindings::{view_transmission_sampler, view_transmission_texture};
 @if(SEEN_ROOMS) import eng_bevy::cinema::fog::SEEN_BELOW;
 import package::render::utils::interleaved_gradient_noise;
@@ -68,25 +69,42 @@ fn open_sky(N: vec3<f32>) -> vec3<f32> {
 /// The light in rooms was worked out in full sun. This takes away the sun's part of it as far as clouds do. How much is
 /// the sun's, the light points don't know. Indoors it is about the share that comes in from outside, and in the open what
 /// is more than the sky alone gives.
-fn under_clouds(light: vec3<f32>, world_position: vec3<f32>, N: vec3<f32>) -> vec3<f32> {
-    if (lights.n_directional_lights == 0u) {
-        return light;
-    }
-    let shade = shade_around(0u, world_position);
-    if (shade >= 1.0) {
-        return light;
-    }
+///
+/// `sky` is what the sky gives from the same side, and `above` what it gives from straight above.
+fn under_clouds(light: vec3<f32>, shade: f32, sky: vec3<f32>, above: vec3<f32>) -> vec3<f32> {
     let weights = vec3(0.2126, 0.7152, 0.0722);
     let sun = lights.directional_lights[0].color.rgb * (max(lights.directional_lights[0].direction_to_light.y, 0.0) / 3.14159265);
-    let share = dot(sun, weights) / max(dot(sun + open_sky(vec3(0.0, 1.0, 0.0)), weights), 1e-3);
-    let sky = open_sky(N);
+    let share = dot(sun, weights) / max(dot(sun + above, weights), 1e-3);
     let open = saturate(dot(light, weights) / max(dot(sky, weights), 1e-3));
     return light - (1.0 - shade) * mix(share * light, max(light - sky, vec3(0.0)), open);
+}
+
+/// How much of the sun clouds let through around here.
+fn shade_here(world_position: vec3<f32>) -> f32 {
+    if (lights.n_directional_lights == 0u) {
+        return 1.0;
+    }
+    return shade_around(0u, world_position);
 }
 
 /// Below the first share nothing gets in, from the second on all of it. The light points are too coarse to say through which
 /// chink light comes, and a flash is so strong that a hundredth of it would show.
 const CHINK: vec2<f32> = vec2(0.02, 0.3);
+
+/// How many dots of the picture there are each way for one that `seen.wesl` works out, and which of them that is. Where
+/// there are three it is the middle one.
+@if(NINTH_OF_ROOMS) const APART: i32 = 3;
+@if(!NINTH_OF_ROOMS) const APART: i32 = 2;
+const FIRST: i32 = APART / 3;
+
+fn seen_size(whole: vec2<i32>) -> vec2<i32> {
+    return (whole + APART - 1) / APART;
+}
+
+/// The dot of the picture that stands for this one of the small picture.
+fn seen_there(small: vec2<i32>, whole: vec2<i32>) -> vec2<i32> {
+    return min(small * APART + FIRST, whole - 1);
+}
 
 }
 
@@ -241,8 +259,11 @@ fn from_outdoors(way: vec3<f32>) -> f32 {
             out_between(spot.which, vec3(across.z, spot.at.yw)),
         ), spot.share);
     }
-    let open = dot(out, toward * toward);
-    return mix(1.0, open * smoothstep(CHINK.x, CHINK.y, open), spot.weight);
+    return let_in(dot(out, toward * toward), spot.weight);
+}
+
+fn let_in(open: f32, weight: f32) -> f32 {
+    return mix(1.0, open * smoothstep(CHINK.x, CHINK.y, open), weight);
 }
 
 /// How much of the place that was lit last is in a room.
@@ -257,7 +278,9 @@ const SOFT_REACH: f32 = 2.0;
 const SOFT_DEPTH: f32 = 0.5;
 /// How wide a window is as seen from the middle of a room: the tangent of half of it.
 const SOFT_WIDTH: f32 = 0.35;
-const SOFT_STEPS: u32 = 6;
+const SOFT_STEPS: u32 = 4;
+/// Ways that each worked out dot looks. With one alone the back edges of ladder steps flickered.
+const SOFT_RAYS: u32 = 3;
 /// How many dots of the picture lie between two that are worked out. The noise is told, or it would see only every other one
 /// of its own dots and draw lines.
 var<private> apart: f32 = 1.0;
@@ -267,34 +290,41 @@ var<private> apart: f32 = 1.0;
 fn taken_close_by(world_position: vec3<f32>, N: vec3<f32>, way: vec3<f32>) -> f32 {
     @if(DEPTH_PREPASS) {
         let from_camera = -position_world_to_view(world_position).z;
-        // The dots that are worked out are the even ones.
+        // Only some dots are worked out, see `APART`.
         let here = floor(ndc_to_frag_coord(position_world_to_ndc(world_position).xy));
         let chance = interleaved_gradient_noise(here / apart, globals.frame_count);
         let other = interleaved_gradient_noise(here / apart + vec2(37.0, 17.0), globals.frame_count);
         let side = normalize(select(cross(way, vec3(0.0, 1.0, 0.0)), cross(way, vec3(1.0, 0.0, 0.0)), abs(way.y) > 0.9));
-        let angle = 6.2831853 * chance;
-        let along = normalize(way + (side * cos(angle) + cross(side, way) * sin(angle)) * (SOFT_WIDTH * sqrt(other)));
-        if (dot(along, N) <= 0.0) {
-            return 0.0;
-        }
+        let size = vec2<i32>(view.viewport.zw);
         // Clear of the surface itself, whose depth is known to a dot. In the camera's space a straight way stays straight.
         let start = view.clip_from_world * vec4(world_position + N * (0.004 + 0.004 * from_camera), 1.0);
-        let ahead = view.clip_from_world * vec4(along * SOFT_REACH, 0.0);
-        let size = vec2<i32>(view.viewport.zw);
-        for (var k = 0u; k < SOFT_STEPS; k += 1u) {
-            let far = (f32(k) + fract(chance + other)) / f32(SOFT_STEPS);
-            let clip = start + ahead * (far * far);
-            let ndc = clip.xyz / clip.w;
-            let dot = vec2<i32>(ndc_to_frag_coord(ndc.xy));
-            if (clip.w <= 0.0 || any(dot < vec2(0)) || any(dot >= size)) {
-                break;
+        var taken = 0.0;
+        // Spread evenly, or an edge flickers where one alone now hits and now doesn't.
+        for (var ray = 0u; ray < SOFT_RAYS; ray += 1u) {
+            let turn = (f32(ray) + chance) / f32(SOFT_RAYS);
+            let angle = 6.2831853 * turn;
+            let wide = fract(other + 0.618034 * f32(ray));
+            let along = normalize(way + (side * cos(angle) + cross(side, way) * sin(angle)) * (SOFT_WIDTH * sqrt(wide)));
+            if (dot(along, N) <= 0.0) {
+                continue;
             }
-            let behind = depth_ndc_to_view_z(textureLoad(depth_prepass_texture, dot + vec2<i32>(view.viewport.xy), 0)) - depth_ndc_to_view_z(ndc.z);
-            if (behind > 0.0 && behind < SOFT_DEPTH) {
-                return 1.0 - far * far * far * far;
+            let ahead = view.clip_from_world * vec4(along * SOFT_REACH, 0.0);
+            var hit = 0.0;
+            for (var k = 0u; k < SOFT_STEPS; k += 1u) {
+                let far = (f32(k) + fract(chance + wide)) / f32(SOFT_STEPS);
+                let clip = start + ahead * (far * far);
+                let ndc = clip.xyz / clip.w;
+                let at = vec2<i32>(ndc_to_frag_coord(ndc.xy));
+                if (hit <= 0.0 && clip.w > 0.0 && all(at >= vec2(0)) && all(at < size)) {
+                    let behind = depth_ndc_to_view_z(textureLoad(depth_prepass_texture, at + vec2<i32>(view.viewport.xy), 0)) - depth_ndc_to_view_z(ndc.z);
+                    if (behind > 0.0 && behind < SOFT_DEPTH) {
+                        hit = 1.0 - far * far * far * far;
+                    }
+                }
             }
+            taken += hit;
         }
-        return 0.0;
+        return taken / f32(SOFT_RAYS);
     }
     @if(!DEPTH_PREPASS)
     return 0.0;
@@ -314,19 +344,42 @@ fn irradiance_volume_light(
     let near = from_sides(spot, low);
     var light = near * (toward * toward);
     let sky = open_sky(N);
-    // In the open the sun throws its own shadows, and the rest comes from everywhere. Only indoors is there more to find.
-    let weights = vec3(0.2126, 0.7152, 0.0722);
-    let indoors = 1.0 - smoothstep(0.35, 0.6, spot.intensity * dot(light, weights) / max(dot(sky, weights), 1e-3));
+    let indoors = is_indoors(light * spot.intensity, sky);
     if (indoors > 0.0) {
-        // What one side gets more than the other comes from somewhere: a window, a door. The rest comes from all around.
-        let more = near - from_sides(spot, 1.0 - low);
-        let aimed = clamp(more * abs(toward), vec3(0.0), light);
-        let aim = (weights * more) * (1.0 - 2.0 * low);
-        if (aimed.g > 0.02 * light.g) {
-            light -= aimed * (indoors * taken_close_by(world_position, N, normalize(aim * spot.turned)));
-        }
+        light -= indoors * less_close_by(near, from_sides(spot, 1.0 - low), light, toward, world_position, N);
     }
-    return mix(sky, under_clouds(light * spot.intensity, world_position, N), spot.weight);
+    light *= spot.intensity;
+    let shade = shade_here(world_position);
+    if (shade < 1.0) {
+        light = under_clouds(light, shade, sky, open_sky(vec3(0.0, 1.0, 0.0)));
+    }
+    return mix(sky, light, spot.weight);
+}
+
+/// In the open the sun throws its own shadows, and the rest comes from everywhere. Only indoors is there more to find.
+fn is_indoors(light: vec3<f32>, sky: vec3<f32>) -> f32 {
+    let weights = vec3(0.2126, 0.7152, 0.0722);
+    return 1.0 - smoothstep(0.35, 0.6, dot(light, weights) / max(dot(sky, weights), 1e-3));
+}
+
+/// What something close by takes of `light`, which `near` gives, the sides that a surface faces. `far` is that from the
+/// opposite ones.
+fn less_close_by(
+    near: mat3x3<f32>,
+    far: mat3x3<f32>,
+    light: vec3<f32>,
+    toward: vec3<f32>,
+    world_position: vec3<f32>,
+    N: vec3<f32>,
+) -> vec3<f32> {
+    // What one side gets more than the other comes from somewhere: a window, a door. The rest comes from all around.
+    let more = near - far;
+    let aimed = clamp(more * abs(toward), vec3(0.0), light);
+    if (aimed.g <= 0.02 * light.g) {
+        return vec3(0.0);
+    }
+    let aim = (vec3(0.2126, 0.7152, 0.0722) * more) * select(vec3(1.0), vec3(-1.0), toward < vec3(0.0));
+    return aimed * taken_close_by(world_position, N, normalize(aim * last_spot.turned));
 }
 
 /// The light from the three sides that count for a surface at a place that is seen: those it faces, and across it those
@@ -346,6 +399,66 @@ fn whole_between(which: i32, at: vec3<f32>) -> vec4<f32> {
     return textureSampleLevel(irradiance_volume, irradiance_volume_sampler, at, 0.0);
 }
 
+/// All six sides at once: from low x, y and z, and from high.
+struct Sides {
+    low: mat3x4<f32>,
+    high: mat3x4<f32>,
+}
+
+fn all_sides(spot: Spot) -> Sides {
+    return Sides(
+        mat3x4<f32>(from_side(spot, 0.0), from_side(spot, 2.0), from_side(spot, 4.0)),
+        mat3x4<f32>(from_side(spot, 1.0), from_side(spot, 3.0), from_side(spot, 5.0)),
+    );
+}
+
+/// The three sides that something turned `toward` faces.
+fn facing(sides: Sides, toward: vec3<f32>) -> mat3x4<f32> {
+    return mat3x4<f32>(
+        select(sides.low[0], sides.high[0], toward.x < 0.0),
+        select(sides.low[1], sides.high[1], toward.y < 0.0),
+        select(sides.low[2], sides.high[2], toward.z < 0.0),
+    );
+}
+
+fn colors(sides: mat3x4<f32>) -> mat3x3<f32> {
+    return mat3x3<f32>(sides[0].rgb, sides[1].rgb, sides[2].rgb);
+}
+
+/// What air gets, half from above and half from below, and with it the share of the open that gets there. Air has no side, so
+/// whichever way is most open.
+fn light_in_air(
+    world_position: vec3<f32>,
+    clusterable_object_index_ranges: ptr<function, ClusterableObjectIndexRanges>,
+) -> vec4<f32> {
+    let up = vec3(0.0, 1.0, 0.0);
+    let spot = spot_at(world_position, up, clusterable_object_index_ranges);
+    let above = open_sky(up);
+    let below = open_sky(-up);
+    if (spot.weight <= 0.0) {
+        return vec4(0.5 * (above + below), 1.0);
+    }
+    let sides = all_sides(spot);
+    let toward = spot.turned * up;
+    let of_it = toward * toward;
+    var from_above = facing(sides, toward) * of_it;
+    var from_below = facing(sides, -toward) * of_it;
+    var open = from_above.a;
+    for (var i = 0; i < 3; i += 2) {
+        let beside = spot.turned[i];
+        open = max(open, (facing(sides, beside) * (beside * beside)).a);
+        open = max(open, (facing(sides, -beside) * (beside * beside)).a);
+    }
+    from_above *= spot.intensity;
+    from_below *= spot.intensity;
+    let shade = shade_here(world_position);
+    if (shade < 1.0) {
+        from_above = vec4(under_clouds(from_above.rgb, shade, above, above), 0.0);
+        from_below = vec4(under_clouds(from_below.rgb, shade, below, above), 0.0);
+    }
+    return vec4(0.5 * mix(above + below, from_above.rgb + from_below.rgb, spot.weight), let_in(open, spot.weight));
+}
+
 /// One of the six sides.
 fn from_side(spot: Spot, side: f32) -> vec4<f32> {
     let across = side * spot.side + spot.at.x;
@@ -362,14 +475,30 @@ fn see(
     clusterable_object_index_ranges: ptr<function, ClusterableObjectIndexRanges>,
 ) -> Seen {
     var seen: Seen;
-    apart = 2.0;
-    let whole = irradiance_volume_light(world_position, N, clusterable_object_index_ranges);
-    let spot = last_spot;
+    apart = f32(APART);
+    let spot = spot_at(world_position, N, clusterable_object_index_ranges);
     if (spot.weight <= 0.0) {
         return seen;
     }
     let toward = spot.turned * N;
     let away = spot.turned * reflect(normalize(world_position - view.world_position), N);
+    let sides = all_sides(spot);
+    // What clouds and things close by leave of it.
+    let near = colors(facing(sides, toward));
+    let plain = near * (toward * toward);
+    let sky = open_sky(N);
+    var light = plain;
+    let indoors = is_indoors(plain * spot.intensity, sky);
+    if (indoors > 0.0) {
+        light -= indoors * less_close_by(near, colors(facing(sides, -toward)), plain, toward, world_position, N);
+    }
+    light *= spot.intensity;
+    let shade = shade_here(world_position);
+    if (shade < 1.0) {
+        light = under_clouds(light, shade, sky, open_sky(vec3(0.0, 1.0, 0.0)));
+    }
+    let left = saturate(light / max(plain * spot.intensity, vec3(1e-9))) * (spot.intensity * view.exposure);
+
     let up = max(toward, vec3(0.0));
     let down = max(-toward, vec3(0.0));
     let up_there = max(away, vec3(0.0));
@@ -377,13 +506,9 @@ fn see(
     let high = up * up + 0.3 * up_there * up_there;
     let low = down * down + 0.3 * down_there * down_there;
     let much = low / max(high + low, vec3(1e-6));
-    let x = mix(from_side(spot, 0.0), from_side(spot, 1.0), much.x);
-    let y = mix(from_side(spot, 2.0), from_side(spot, 3.0), much.y);
-    let z = mix(from_side(spot, 4.0), from_side(spot, 5.0), much.z);
-    // What clouds and things close by leave of it.
-    let plain = room_light(world_position, N, N, clusterable_object_index_ranges).rgb / spot.weight;
-    let sky = open_sky(N) * (1.0 - spot.weight);
-    let left = saturate((whole - sky) / max(plain * spot.weight, vec3(1e-9))) * (spot.intensity * view.exposure);
+    let x = mix(sides.low[0], sides.high[0], much.x);
+    let y = mix(sides.low[1], sides.high[1], much.y);
+    let z = mix(sides.low[2], sides.high[2], much.z);
     seen.light = mat3x3<f32>(x.rgb * left, y.rgb * left, z.rgb * left);
     seen.open = vec3(x.a, y.a, z.a);
     seen.rooms = vec3(spot.rooms, spot.share);
@@ -396,7 +521,11 @@ fn see(
 }
 
 fn less_clouds(light: vec3<f32>, world_position: vec3<f32>, way: vec3<f32>) -> vec3<f32> {
-    return under_clouds(light, world_position, way);
+    let shade = shade_here(world_position);
+    if (shade >= 1.0) {
+        return light;
+    }
+    return under_clouds(light, shade, open_sky(way), open_sky(vec3(0.0, 1.0, 0.0)));
 }
 
 }
@@ -418,6 +547,8 @@ struct Seen {
 
 /// How far from the plane of the surface, as a share of the distance, something still counts as the same surface.
 const SAME: f32 = 0.02;
+/// One that faces another way counts as this much further off.
+@if(NINTH_OF_ROOMS) const ROUND_AN_EDGE: f32 = 0.1;
 
 fn seen_at(at: vec2<f32>, size: vec2<f32>, which: f32) -> vec4<f32> {
     let place = vec2(which * size.x, f32(SEEN_BELOW)) + clamp(at, vec2(0.5), size - 0.5);
@@ -435,11 +566,11 @@ fn spot_at(
     }
     known = true;
     let whole = vec2<i32>(view.main_pass_viewport.zw);
-    let size = vec2<f32>((whole + 1) / 2);
+    let size = vec2<f32>(seen_size(whole));
     let clip = view.clip_from_world * vec4(world_position, 1.0);
     let ndc = clip.xyz / clip.w;
     let dot_at = clamp(vec2<i32>((ndc.xy * vec2(0.5, -0.5) + 0.5) * view.main_pass_viewport.zw), vec2(0), whole - 1);
-    let first = dot_at / 2;
+    let first = max(dot_at - FIRST, vec2(0)) / APART;
     // On a plane the code for the distance changes evenly over the picture.
     let faces = (view.view_from_world * vec4(N, 0.0)).xyz;
     let across = faces.xy / vec2(view.clip_from_view[0][0], view.clip_from_view[1][1]);
@@ -451,24 +582,29 @@ fn spot_at(
     var least = 1e9;
     var all_same = true;
     var shares = vec4(0.0);
-    let between = 0.5 * vec2<f32>(dot_at - 2 * first);
+    let between = max(vec2<f32>(dot_at - FIRST - APART * first) / f32(APART), vec2(0.0));
     for (var i = 0; i < 4; i += 1) {
         let one = vec2(i & 1, i >> 1u);
-        let half_at = min(first + one, vec2<i32>(size) - 1);
-        let there = half_at * 2;
+        let small_at = min(first + one, vec2<i32>(size) - 1);
+        let there = seen_there(small_at, whole);
         let code = textureLoad(depth_prepass_texture, to_dots + there, 0);
         let plane = ndc.z * (1.0 + dot(slope, vec2<f32>(there - dot_at)) / select(here_faces, 1e-4, abs(here_faces) < 1e-4));
-        let off = abs(code - plane) / ndc.z;
-        // One that an even dot doesn't need doesn't matter.
+        var off = abs(code - plane) / ndc.z;
+        // The dots lie so far apart that one round an edge may be close to the plane, and yet be lit from another side.
+        @if(NINTH_OF_ROOMS) {
+            let faces_there = textureLoad(normal_prepass_texture, to_dots + there, 0).xyz * 2.0 - 1.0;
+            off += select(ROUND_AN_EDGE, 0.0, dot(faces_there, N) > 0.7);
+        }
+        // One that this dot doesn't need doesn't matter.
         let share = mix(1.0 - between, between, vec2<f32>(one));
         all_same = all_same && (off < SAME || share.x * share.y <= 0.0);
         shares[i] = select(0.0, share.x * share.y, off < SAME);
         if (off < least) {
             least = off;
-            best = half_at;
+            best = small_at;
         }
     }
-    let at = select(vec2<f32>(best) + 0.5, 0.5 * vec2<f32>(dot_at) + 0.5, all_same);
+    let at = select(vec2<f32>(best) + 0.5, vec2<f32>(first) + between + 0.5, all_same);
     var x = seen_at(at, size, 0.0);
     var y = seen_at(at, size, 1.0);
     var z = seen_at(at, size, 2.0);

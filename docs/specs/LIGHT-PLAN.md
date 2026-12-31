@@ -86,6 +86,13 @@ At most **2 ms of the card's time** in a full battle at 60, and that is not ther
 
 What isn't paid for that way is switched off in the largest battles until it is.
 
+**Proposed savings.** Gemini's ideas for this, to weigh when it is built. Options, not decisions, and none is measured unless it says so. What the numbers mean: [SAVINGS.md](../SAVINGS.md).
+- **Pays for the light:** don't draw what walls hide (E267). For the sea it is [built and parked](../SAVINGS.md#ships-land-and-walls). Rooms can say what is hidden (F27).
+- **Cheaper to read:** 2 looks instead of 6 (E084), corner shading at half size (E054), sun shadows worked out once per dot (E053).
+- **Cheaper to keep up:** light stored by where it comes from follows a rolling ship at once (E051), the last bounces by formula (E063), walls sorted once (E066, built; E067), fixed lanterns remember where their light reaches (E068, [tried, small gain](../research/efficiency-500-sorted.md#the-speed-round-job-109)).
+- **For later steps:** light redone only near a new hole (E074), rooms and openings worked out when the model is prepared (F36), soft light from windows as real areas (E095), soft darkness between ships side by side (E099), a map of distances to walls for everything (E086).
+- **The same rooms** can serve sound (E495) and people finding their way (F22).
+
 ## First trial: two rooms on land
 A small house in `sandboxes/land`. No ship. One room with a window, a red wall and a door; behind a 2 cm wall a second room without a window. A matt ball and a chrome ball in each, because leaks and glow show on them first.
 - **Pictures:** door shut, half open, open. Sun low and high. A hole knocked in the wall. The house tilting. A lamp carried through at night (step 2).

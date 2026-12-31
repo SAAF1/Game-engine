@@ -1,6 +1,8 @@
 # eng-ocean
 Waves (`WaterSurface`) and `buoyancy`, as pure math. Knows nothing about physics engines or rendering.
 
+**Making this faster, or building on it:** see the proposed savings in [SAVINGS.md](../../docs/SAVINGS.md). Optional.
+
 | Need | Use |
 |---|---|
 | Read and check a sea file | `SeaState::from_ron` |

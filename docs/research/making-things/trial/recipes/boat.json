@@ -1,0 +1,21 @@
+{ "name": "rowing boat, clinker, 4.2 m", "stands": "loose",
+  "expect": { "kg": [80, 190], "size": [1.6, 1.0, 4.4] },
+  "sheets": {
+    "hull": { "mirror": "x", "sections": [
+      { "at": 0.0, "points": [[0.02, 0.10, -2.02], [0.02, 0.35, -2.14], [0.02, 0.80, -2.18]] },
+      { "at": 0.5, "points": [[0.02, 0.05, -1.6], [0.12, 0.14, -1.6], [0.27, 0.40, -1.6], [0.38, 0.72, -1.6]] },
+      { "at": 1.2, "points": [[0.02, 0.05, -0.9], [0.30, 0.10, -0.9], [0.53, 0.28, -0.9], [0.67, 0.64, -0.9]] },
+      { "at": 2.1, "points": [[0.02, 0.05, 0.0], [0.42, 0.08, 0.0], [0.67, 0.24, 0.0], [0.77, 0.60, 0.0]] },
+      { "at": 3.2, "points": [[0.02, 0.05, 1.1], [0.36, 0.10, 1.1], [0.60, 0.28, 1.1], [0.70, 0.62, 1.1]] },
+      { "at": 4.1, "points": [[0.02, 0.08, 2.0], [0.20, 0.16, 2.0], [0.42, 0.36, 2.0], [0.52, 0.70, 2.0]] } ] },
+    "stern": { "slice": { "of": "hull", "at": 4.06, "behind": "planks" }, "in": [0, 0, -1] },
+    "seats": { "slice": { "of": "hull", "level": 0.42, "behind": "ribs", "from": [0.7, 3.8] } } },
+  "parts": [
+    { "name": "keel", "edge": ["hull", "v0"], "move": [0, -0.02, 0], "wide": 0.04, "thick": 0.09, "of": "oak" },
+    { "name": "stem", "edge": ["hull", "u0"], "move": [0, 0, -0.02], "wide": 0.04, "thick": 0.07, "of": "oak" },
+    { "name": "planks", "on": "hull", "along": "u", "wide": 0.13, "lap": 0.02, "thick": 0.012, "of": "larch",
+      "joined": "copper rivets", "closed": true },
+    { "name": "ribs", "on": "hull", "along": "v", "every": 0.22, "from": 0.35, "to": 3.95, "wide": 0.025, "thick": 0.018,
+      "behind": "planks", "of": "ash", "joined": "copper rivets" },
+    { "name": "transom", "on": "stern", "along": "v", "wide": 0.16, "thick": 0.025, "of": "oak", "joined": "screws" },
+    { "name": "seats", "on": "seats", "along": "v", "at": [0.5, 1.5, 2.5], "wide": 0.22, "thick": 0.025, "of": "larch", "joined": "screws" } ] }

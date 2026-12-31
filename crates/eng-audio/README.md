@@ -1,6 +1,8 @@
 # eng-audio
 Turns what happens in a simulation into sound around a listener. No Bevy, no pictures, no game words. Why it mixes by itself: [ADR-011](../../docs/decisions/ADR-011-sound.md).
 
+**Making this faster, or building on it:** see the proposed savings in [SAVINGS.md](../../docs/SAVINGS.md). Optional.
+
 | Need | Use |
 |---|---|
 | Read and check a sound file | `Bank::load`; [`banks/plain.sounds.ron`](./banks/plain.sounds.ron) is a small set to start from |
@@ -54,7 +56,7 @@ cargo bench -p eng-audio
 Worst first for a game:
 1. **Nobody has judged by ear yet.** The tests measure levels and places, not whether wood sounds like wood.
 2. **Speakers have never been tried.** `cargo xtask check --all` builds that code, but no machine here has a sound card. When a card goes away, `step` should return an error within about a second.
-3. **A sound stays where it began.** Things that keep sounding while they move, such as engines, a fire on a cart or a voice, aren't supported.
+3. **A sound stays where it began.** Things that keep sounding while they move, such as engines, a fire on a cart or a voice, aren't supported. Before you change how sounds start or end, read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
 4. **No long music.** WAV only, held in memory.
 5. **No echo.** A cave sounds like a field.
 6. **Left and right only.** Ahead, behind and above sound the same.

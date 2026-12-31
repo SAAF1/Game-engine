@@ -6,14 +6,14 @@ use oxijolt::{BroadPhaseLayer, CollisionLayers, ObjectLayer};
 const STILL: BroadPhaseLayer = BroadPhaseLayer::NON_MOVING;
 const MOVING: BroadPhaseLayer = BroadPhaseLayer::MOVING;
 
-const ALL: [Layer; 6] = [Layer::World, Layer::Hull, Layer::Prop, Layer::Projectile, Layer::Debris, Layer::Sensor];
+pub const ALL: [Layer; 6] = [Layer::World, Layer::Hull, Layer::Prop, Layer::Projectile, Layer::Debris, Layer::Sensor];
 
 /// Solid things that people stand on and rays hit.
 pub const SOLID: [Layer; 3] = [Layer::World, Layer::Hull, Layer::Prop];
 
 /// Balls and splinters pass through each other, and splinters through other splinters: nobody
 /// would see the difference, and a broadside makes hundreds. Sensors notice what moves about.
-fn collide(a: Layer, b: Layer) -> bool {
+pub fn collide(a: Layer, b: Layer) -> bool {
     use Layer::*;
     match (a, b) {
         (World, World) | (Sensor, Sensor) => false,

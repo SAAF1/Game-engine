@@ -1,0 +1,9 @@
+// Seasoned oak. Crushed deep, not the first yield of 7.4 MPa.
+(
+    density: 720, // kg/m3
+    strength: (crushing: 18, bending: 100), // MPa
+    toughness: (along: 350, across: 12000), // J/m2
+    stiffness: 11.3, // GPa
+    fails: Splits,
+    inside: (color: (0.68, 0.52, 0.34), roughness: 0.78),
+)

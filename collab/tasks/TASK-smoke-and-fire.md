@@ -14,7 +14,7 @@ In the [plan of round 26](../../docs/research/round26/3-plan.md): soft puffs fro
 1. Done: one gun by day and at night with a fire behind it. `@saaf1`: looks like smoke.
 2. Done: films on the Mac of one ship's guns, one by one and all at once, by day, at sunset, at night and in a storm (`scenarios/gun_show*.scenario.ron`, pictures on branch `mac/speed-results`). `@saaf1`: "looks pretty solid in the test", and "I'm also eager to move on from the smoke."
 3. Not needed: smoke cost 4.08 ms in a battle of four ships with 48 guns, now 1.53 ms (job 93, 1.50 to 1.53). The limit is 1.5. The puffs of one cloud are now shaded as one ball instead of each by every other one.
-4. Other recipes, a shadow on ship and sea: later. With a better model, see [LATER](../../docs/LATER.md).
+4. Other recipes, a shadow on ship and sea: later. With a better model, see [LATER](../../docs/LATER.md). **Proposed savings, options only:** the shadow of smoke on ship and sea comes nearly free with E203 and E239. The rest is in [SAVINGS.md](../../docs/SAVINGS.md#smoke-flashes-and-sparks).
 
 Still to see: at low sun from the front a bit like cotton in the first seconds, no shadow or reflection on sea and ship, the streak of a real gun is longer and narrower.
 

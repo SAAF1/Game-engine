@@ -29,7 +29,13 @@ fn lead(
     mut people: Query<(Entity, &Person, Option<&mut Moves>, Has<Looks>)>,
 ) {
     let strides: HashMap<_, _> = frame.0.characters.iter().map(|c| &c.name).zip(&frame.0.strides).collect();
-    let all = || data.iter().flat_map(|data| &data.scenario.characters);
+    let added = || {
+        frame.0.there().iter().filter_map(|born| match &born.what {
+            eng_sim::Thing::Person(person) => Some(person),
+            _ => None,
+        })
+    };
+    let all = || data.iter().flat_map(|data| &data.scenario.characters).chain(added());
     let stands: HashMap<_, _> = all().filter_map(|c| Some((&c.name, c.stands.as_deref()?))).collect();
     for (entity, person, old, one_of_many) in &mut people {
         let stride = strides.get(&person.0).copied().copied().unwrap_or_default();

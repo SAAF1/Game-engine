@@ -1,3 +1,74 @@
+diff --git a/src/body/properties.rs b/src/body/properties.rs
+index 84384e9..b1d3b46 100644
+--- a/src/body/properties.rs
++++ b/src/body/properties.rs
+@@ -365,6 +365,23 @@ impl BodyMut<'_> {
+         Ok(())
+     }
+ 
++    /// Not in the published crate: [`set_collision_group`](Self::set_collision_group) that wakes
++    /// nobody. Whoever calls it has to wake two bodies that collided and no longer do, or one of
++    /// them stays asleep in the air.
++    pub fn set_collision_group_quietly(
++        &mut self,
++        group: Option<&CollisionGroup>,
++    ) -> Result<(), BodyError> {
++        let id = self.inner.id;
++        if self.world.is_ragdoll_body(id) {
++            return Err(BodyError::OwnedByRagdoll(id));
++        }
++        let value = group.map_or(NO_COLLISION_GROUP, CollisionGroup::to_jph);
++        // SAFETY: as in `set_collision_group`.
++        unsafe { JPH_BodyInterface_SetCollisionGroup(self.interface(), id.raw, &value) };
++        Ok(())
++    }
++
+     /// Makes the body a sensor or a solid body again (Jolt `Body::SetIsSensor`). A sensor
+     /// detects other bodies without a collision response ([docs/events.md#sensors]).
+     ///
+diff --git a/src/body/structure.rs b/src/body/structure.rs
+index bf08278..5b4ea20 100644
+--- a/src/body/structure.rs
++++ b/src/body/structure.rs
+@@ -275,6 +275,21 @@ impl BodyMut<'_> {
+         self.check_shape_change(shape, mass).map(|_| ())
+     }
+ 
++    /// Not in the published crate: [`check_shape`](Self::check_shape) as it will answer once the
++    /// constraints of this body are gone, to decide before taking them off.
++    pub fn check_shape_without_constraints(
++        &self,
++        shape: &Shape,
++        mass: Option<f32>,
++    ) -> Result<(), BodyError> {
++        match self.world.check_not_owned(self.inner.id) {
++            // It is asked last, so no character, vehicle or ragdoll holds the body.
++            Ok(()) | Err(BodyError::UsedByConstraint(_)) => {}
++            Err(error) => return Err(error),
++        }
++        self.check_unowned_shape_change(shape, mass).map(|_| ())
++    }
++
+     /// Gives the body a new shape as [`set_shape`](Self::set_shape) does, but wakes only the
+     /// neighbours near `regions`, boxes `(min, max)` in world space (metres).
+     ///
+@@ -384,6 +399,16 @@ impl BodyMut<'_> {
+         mass: Option<f32>,
+     ) -> Result<(ShapeChange, Option<JPH_MassProperties>), BodyError> {
+         self.check_shape_owner()?;
++        self.check_unowned_shape_change(shape, mass)
++    }
++
++    /// Not in the published crate: the part of `check_shape_change` that doesn't ask who uses the
++    /// body.
++    fn check_unowned_shape_change(
++        &self,
++        shape: &Shape,
++        mass: Option<f32>,
++    ) -> Result<(ShapeChange, Option<JPH_MassProperties>), BodyError> {
+         self.reject_soft_body()?;
+         if let Some(mass) = mass {
+             require(is_mass(mass), MASS_RULE)?;
 diff --git a/src/body.rs b/src/body.rs
 index e149fca..f543106 100644
 --- a/src/body.rs
@@ -64,7 +135,401 @@ index 4de10f8..848c4b2 100644
  /// A Jolt state recorder (`StateRecorderImpl`), owned whole by its owner.
  impl JoltObject for JPH_StateRecorder {
      unsafe fn destroy(ptr: *mut Self) {
-diff --git a/src/state/portable.rs b/src/state/portable.rs
+diff --git b/src/constraint/held.rs b/src/constraint/held.rs
+new file mode 100644
+index 00000000..a6a2b914
+--- /dev/null
++++ b/src/constraint/held.rs
+@@ -0,0 +1,304 @@
++//! What constraints held over a whole step: their impulses added up over its collision steps.
++//!
++//! Jolt keeps only those of the last collision step. So this lets joltc's step listener call back
++//! before each one. At that moment Jolt still has the impulses of the collision step before, so
++//! nothing is read in the first call, and the last collision step is read after the update.
++
++use std::os::raw::c_void;
++use std::ptr::NonNull;
++use std::sync::Once;
++
++use oxijolt_sys::*;
++
++use super::{AnyConstraintId, ConstraintType};
++use crate::world::{hold_joltc_globals, joltc_globals_have_room, JoltcGlobals};
++use crate::{PhysicsWorld, StepError, StepReport};
++
++/// Not in the published crate. How hard a constraint held during one step: the lengths of its impulses, added up over the
++/// collision steps in which Jolt solved it. Divide by the whole step's time for a mean force or
++/// torque. Pushes in opposite directions don't cancel.
++#[derive(Clone, Copy, Debug, Default, PartialEq)]
++pub struct HeldImpulse {
++    /// N·s, of what keeps the two points together.
++    pub position: f32,
++    /// N·m·s, of what keeps the two bodies turned alike and of a hinge's limits. Motors and
++    /// friction don't count. 0 for points and distances.
++    pub rotation: f32,
++    /// N·s, the same as `position` but added up as arrows in the world: what pushed the second body.
++    /// Here opposite directions do cancel. 0 for distances, whose direction is that of their line.
++    pub on_second: [f32; 3],
++}
++
++/// One constraint that is added up. It lives as long as the step.
++struct Watched {
++    constraint: *mut JPH_Constraint,
++    kind: ConstraintType,
++    /// Whether Jolt solves it in the collision step that runs now. If not, it still has old
++    /// impulses.
++    active: bool,
++    held: Option<HeldImpulse>,
++}
++
++/// All that are added up in one step.
++struct Watch {
++    list: Vec<Watched>,
++    /// Jolt's list of awake bodies when each was asked last whether Jolt solves it. While that
++    /// stays the same, so do the answers.
++    awake: Vec<JPH_BodyID>,
++}
++
++impl Watch {
++    /// # Safety
++    /// Only in a step listener of the world that the constraints belong to.
++    unsafe fn before_collision_step(&mut self, system: *mut JPH_PhysicsSystem, first: bool) {
++        // SAFETY: the world is borrowed mutably, so its constraints stay. Listeners run before Jolt
++        // looks for active constraints and after the collision step before is over. They may wake
++        // bodies, and all locks are held for them. Nobody else changes the list of awake bodies
++        // meanwhile, and it isn't kept.
++        unsafe {
++            if !first {
++                self.list.iter_mut().for_each(|one| one.add());
++            }
++            let bodies = JPH_PhysicsSystem_GetBodyInterfaceNoLock(system);
++            loop {
++                let count = JPH_PhysicsSystem_GetNumActiveBodies(system, JPH_BodyType_Rigid);
++                let awake = JPH_PhysicsSystem_GetActiveBodiesUnsafe(system, JPH_BodyType_Rigid);
++                let awake = match count {
++                    0 => &[],
++                    _ => std::slice::from_raw_parts(awake, count as usize),
++                };
++                if self.awake == awake {
++                    break;
++                }
++                self.awake = awake.to_vec();
++                self.list.iter_mut().for_each(|one| one.begin());
++                self.list.iter().for_each(|one| one.wake(bodies));
++            }
++        }
++    }
++}
++
++impl Watched {
++    /// Wakes the one body if the other is awake. Call it after `begin`.
++    ///
++    /// # Safety
++    /// Only in a step listener of the world that both the constraint and `bodies` belong to.
++    unsafe fn wake(&self, bodies: *mut JPH_BodyInterface) {
++        // SAFETY: all kinds that are watched hold two bodies, which live as long as the constraint.
++        unsafe {
++            if !self.active {
++                return;
++            }
++            let both = [
++                JPH_TwoBodyConstraint_GetBody1(self.constraint.cast()),
++                JPH_TwoBodyConstraint_GetBody2(self.constraint.cast()),
++            ];
++            let asleep = |body: &*mut JPH_Body| JPH_Body_IsDynamic(*body) && !JPH_Body_IsActive(*body);
++            if let Some(body) = both.into_iter().find(asleep) {
++                JPH_BodyInterface_ActivateBody(bodies, JPH_Body_GetID(body));
++            }
++        }
++    }
++
++    /// # Safety
++    /// The constraint is live, and Jolt neither solves constraints nor changes bodies meanwhile.
++    unsafe fn begin(&mut self) {
++        // SAFETY: see above.
++        self.active = unsafe { JPH_Constraint_IsActive(self.constraint) };
++    }
++
++    /// # Safety
++    /// As [`begin`](Self::begin).
++    unsafe fn add(&mut self) {
++        if !self.active {
++            return;
++        }
++        let long = |v: JPH_Vec3| (v.x * v.x + v.y * v.y + v.z * v.z).sqrt();
++        let mut a = JPH_Vec3 {
++            x: 0.0,
++            y: 0.0,
++            z: 0.0,
++        };
++        let mut b = a;
++        // SAFETY: see above. The handle has the type of its kind (joltc casts the most derived
++        // object), and the results are live locals with room for what joltc writes.
++        let (position, rotation) = unsafe {
++            match self.kind {
++                ConstraintType::Hinge => {
++                    let hinge = self.constraint.cast();
++                    let mut across = [0.0; 2];
++                    JPH_HingeConstraint_GetTotalLambdaPosition(hinge, &mut a);
++                    JPH_HingeConstraint_GetTotalLambdaRotation(hinge, across.as_mut_ptr());
++                    let limits = JPH_HingeConstraint_GetTotalLambdaRotationLimits(hinge);
++                    b = JPH_Vec3 {
++                        x: across[0],
++                        y: across[1],
++                        z: limits,
++                    };
++                    (long(a), long(b))
++                }
++                ConstraintType::Fixed => {
++                    JPH_FixedConstraint_GetTotalLambdaPosition(self.constraint.cast(), &mut a);
++                    JPH_FixedConstraint_GetTotalLambdaRotation(self.constraint.cast(), &mut b);
++                    (long(a), long(b))
++                }
++                ConstraintType::Point => {
++                    JPH_PointConstraint_GetTotalLambdaPosition(self.constraint.cast(), &mut a);
++                    (long(a), 0.0)
++                }
++                ConstraintType::Distance => {
++                    let pull =
++                        JPH_DistanceConstraint_GetTotalLambdaPosition(self.constraint.cast());
++                    (pull.abs(), 0.0)
++                }
++                // `step_adding_up` refuses all others.
++                _ => (0.0, 0.0),
++            }
++        };
++        let held = self.held.get_or_insert_default();
++        held.position += position;
++        held.rotation += rotation;
++        for (sum, more) in held.on_second.iter_mut().zip([a.x, a.y, a.z]) {
++            *sum += more;
++        }
++    }
++}
++
++/// Runs on one of the job system's threads, once before each collision step, never twice at the
++/// same time: Jolt begins a collision step only when the one before is over.
++unsafe extern "C" fn before_collision_step(
++    watched: *mut c_void,
++    context: *const JPH_PhysicsStepListenerContext,
++) {
++    // joltc has just looked up the system for `context`.
++    joltc_globals_have_room();
++    // SAFETY: `step_adding_up` hands over its watch and doesn't touch it until the update returned.
++    // This is the listener of its world.
++    unsafe {
++        let (system, first) = ((*context).physicsSystem, (*context).isFirstStep != 0);
++        (*watched.cast::<Watch>()).before_collision_step(system, first);
++    }
++}
++
++/// joltc's step listener while it is registered. It finds the system in joltc's global map, so the
++/// map must not change meanwhile.
++struct Listening {
++    listener: NonNull<JPH_PhysicsStepListener>,
++    system: *mut JPH_PhysicsSystem,
++    _globals: JoltcGlobals,
++}
++
++impl Listening {
++    /// # Safety
++    /// The system must outlive this, and the watch must stay where it is.
++    unsafe fn new(system: *mut JPH_PhysicsSystem, watched: *mut Watch) -> Option<Self> {
++        static PROCS: JPH_PhysicsStepListener_Procs = JPH_PhysicsStepListener_Procs {
++            OnStep: Some(before_collision_step),
++        };
++        static SET: Once = Once::new();
++        // SAFETY: joltc keeps the pointer for good, and `PROCS` is static. `Once` keeps other
++        // threads from reading it before it is there.
++        SET.call_once(|| unsafe { JPH_PhysicsStepListener_SetProcs(&PROCS) });
++        let globals = hold_joltc_globals();
++        // SAFETY: it only keeps the pointer.
++        let listener = NonNull::new(unsafe { JPH_PhysicsStepListener_Create(watched.cast()) })?;
++        // SAFETY: both are live and no step runs.
++        unsafe { JPH_PhysicsSystem_AddStepListener(system, listener.as_ptr()) };
++        Some(Self {
++            listener,
++            system,
++            _globals: globals,
++        })
++    }
++}
++
++impl Drop for Listening {
++    fn drop(&mut self) {
++        // SAFETY: added in `new`, and the step is over.
++        unsafe {
++            JPH_PhysicsSystem_RemoveStepListener(self.system, self.listener.as_ptr());
++            JPH_PhysicsStepListener_Destroy(self.listener.as_ptr());
++        }
++    }
++}
++
++impl PhysicsWorld {
++    /// Not in the published crate:
++    /// [`step_with_collision_steps`](Self::step_with_collision_steps) that also says how hard these
++    /// fixed, point, hinge and distance constraints held, added up over all collision steps.
++    /// `None` for one that Jolt didn't solve, because both its bodies slept or it is disabled.
++    ///
++    /// The bodies move exactly as without it, but for one thing: whatever such constraints hold
++    /// together wakes together, before the next collision step. By itself Jolt wakes only one
++    /// constraint further in each, and the rest of a row hangs on nothing meanwhile. If there is
++    /// nothing to add up, it is the same call.
++    ///
++    /// Until it returns, no world can be made or dropped in any thread. Those that try wait. The
++    /// first such step after a world was made also waits for all others like it, and they for it. So
++    /// **never make or drop a world inside a function that such a step calls** (event and vehicle
++    /// callbacks, a caller's job system), nor wait there for a thread that does, nor step another
++    /// world like this there: it would wait for ever.
++    ///
++    /// # Errors
++    /// As `step_with_collision_steps`, and [`StepError::InvalidValue`] for a constraint that isn't
++    /// in this world or is of another kind. On `Err` nothing happens.
++    pub fn step_adding_up(
++        &mut self,
++        delta_time: f32,
++        collision_steps: u32,
++        constraints: &[AnyConstraintId],
++    ) -> Result<(StepReport, Vec<Option<HeldImpulse>>), StepError> {
++        let mut watched = Vec::with_capacity(constraints.len());
++        // Mostly the ids come in the order in which the world keeps them. Then this walks along
++        // instead of searching for each.
++        let mut along = self.constraints.range(0..);
++        for id in constraints {
++            let entry = match along.next() {
++                Some((raw, entry)) if *raw == id.raw && id.world == self.tag => entry,
++                _ => {
++                    along = self.constraints.range(id.raw.saturating_add(1)..);
++                    self.constraint_entry(*id).map_err(|_| {
++                        StepError::InvalidValue("a constraint to add up isn't in this world")
++                    })?
++                }
++            };
++            if !matches!(
++                entry.kind,
++                ConstraintType::Fixed
++                    | ConstraintType::Point
++                    | ConstraintType::Hinge
++                    | ConstraintType::Distance
++            ) {
++                return Err(StepError::InvalidValue(
++                    "this kind of constraint can't be added up",
++                ));
++            }
++            watched.push(Watched {
++                constraint: entry.constraint.as_ptr(),
++                kind: entry.kind,
++                active: false,
++                held: None,
++            });
++        }
++        // With a listener Jolt simulates even if everything sleeps, so it gets none then.
++        if watched.is_empty() || !self.simulates() {
++            let report = self.step_with_collision_steps(delta_time, collision_steps)?;
++            return Ok((report, vec![None; constraints.len()]));
++        }
++        let mut watch = Watch {
++            list: watched,
++            awake: Vec::new(),
++        };
++        // SAFETY: the world outlives the step, and nobody else uses the watch until it is over.
++        let listening = unsafe { Listening::new(self.system.as_ptr(), &raw mut watch) }.ok_or(
++            StepError::InvalidValue("joltc has no memory for a step listener"),
++        )?;
++        let report = self.step_with_collision_steps(delta_time, collision_steps)?;
++        drop(listening);
++        for one in &mut watch.list {
++            // SAFETY: the step is over and the world is still borrowed mutably.
++            unsafe { one.add() };
++        }
++        Ok((report, watch.list.into_iter().map(|one| one.held).collect()))
++    }
++}
+diff --git a/src/constraint/world.rs b/src/constraint/world.rs
+index 1260c93..de51918 100644
+--- a/src/constraint/world.rs
++++ b/src/constraint/world.rs
+@@ -1,6 +1,6 @@
+ //! Constraints owned by a [`PhysicsWorld`]: the world's registry, and read and write views.
+ 
+-use std::collections::BTreeSet;
++use std::collections::{BTreeMap, BTreeSet};
+ use std::hash::Hash;
+ use std::ptr::NonNull;
+ 
+@@ -773,6 +773,36 @@ impl PhysicsWorld {
+             })
+     }
+ 
++    /// Not in the published crate: the ids of the world's constraints in the order of Jolt's own
++    /// list, which is the order it solves and saves them in. Removing one moves the last one to
++    /// its place, so this isn't the creation order. `None` if Jolt holds one that has no id here,
++    /// such as a ragdoll's.
++    pub fn constraint_ids_in_jolt_order(&self) -> Option<Vec<AnyConstraintId>> {
++        // SAFETY: the system belongs to this live world; the getter only reads.
++        let count = unsafe { JPH_PhysicsSystem_GetNumConstraints(self.system.as_ptr()) };
++        let mut list = vec![std::ptr::null(); count as usize];
++        // SAFETY: as above; `list` has room for `count` pointers, and nothing adds a constraint
++        // while the world is borrowed.
++        unsafe {
++            JPH_PhysicsSystem_GetConstraints(self.system.as_ptr(), list.as_mut_ptr(), count);
++        }
++        let known: BTreeMap<_, _> = self
++            .constraints
++            .iter()
++            .map(|(&raw, entry)| (entry.constraint.as_ptr().cast_const(), (raw, entry.kind)))
++            .collect();
++        list.iter()
++            .map(|constraint| {
++                let &(raw, kind) = known.get(constraint)?;
++                Some(AnyConstraintId {
++                    raw,
++                    world: self.tag,
++                    kind,
++                })
++            })
++            .collect()
++    }
++
+     /// The ids of the constraints that use `body`, in id order.
+     pub fn constraints_of_body(&self, body: BodyId) -> impl Iterator<Item = AnyConstraintId> + '_ {
+         let raws = if body.world == self.tag {
+diff --git a/src/constraint.rs b/src/constraint.rs
+index f70fff4..0e039cb 100644
+--- a/src/constraint.rs
++++ b/src/constraint.rs
+@@ -12,6 +12,7 @@
+ //! swing axes.
+ 
+ mod coupling;
++mod held;
+ mod id;
+ mod lever;
+ mod linear;
+@@ -27,6 +28,7 @@ use std::f32::consts::PI;
+ use oxijolt_sys::*;
+ 
+ pub use coupling::{GearConstraintSettings, RackAndPinionConstraintSettings};
++pub use held::HeldImpulse;
+ pub use id::{AnyConstraintId, ConstraintId};
+ pub use linear::{
+     DistanceConstraintSettings, DistanceRange, FixedConstraintSettings, PointConstraintSettings,
+diff --git a/src/lib.rs b/src/lib.rs
+index 3720b0c..37bee62 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -219,8 +219,8 @@ pub use constraint::{
+     AnyConstraintId, ConeConstraint, ConeConstraintSettings, ConstraintId, ConstraintKind,
+     ConstraintMut, ConstraintRef, ConstraintSettings, ConstraintSpace, ConstraintType,
+     DistanceConstraint, DistanceConstraintSettings, DistanceRange, FixedConstraint,
+-    FixedConstraintSettings, GearConstraint, GearConstraintSettings, HermitePath, HermitePathPoint,
+-    HingeConstraint, HingeConstraintSettings, MotorSettings, MotorState, PathConstraint,
++    FixedConstraintSettings, GearConstraint, GearConstraintSettings, HeldImpulse, HermitePath,
++    HermitePathPoint, HingeConstraint, HingeConstraintSettings, MotorSettings, MotorState, PathConstraint,
+     PathConstraintSettings, PathRotationConstraint, PointConstraint, PointConstraintSettings,
+     PulleyConstraint, PulleyConstraintSettings, PulleyLength, RackAndPinionConstraint,
+     RackAndPinionConstraintSettings, SixDofAxis, SixDofConstraint, SixDofConstraintAxis,
+diff --git b/src/state/portable.rs b/src/state/portable.rs
 new file mode 100644
 index 0000000..3176ae4
 --- /dev/null
@@ -116,3 +581,112 @@ index 46b65a6..f009a7a 100644
  mod record;
  mod selection;
  
+diff --git a/src/world.rs b/src/world.rs
+index cbc9667..ba1e874 100644
+--- a/src/world.rs
++++ b/src/world.rs
+@@ -5,10 +5,14 @@
+ //! joltc keeps a global map of physics systems that creating and destroying a system writes
+ //! without synchronisation, so both run under one process-wide lock here. Stepping uses the
+ //! world's own temp allocator and job system and needs no global lock, so independent worlds
+-//! step in parallel. The joltc functions that read that global map (joltc's own step listener,
+-//! `JPH_PhysicsStepListener_Create`) or use joltc's shared temp allocator
+-//! (`JPH_PhysicsSystem_Update` and joltc's own character updates) are not used here; wrapping
+-//! them requires revisiting this lock. Vehicles are Jolt's own step listeners: they get the
++//! step in parallel. Only joltc's own step listener (`JPH_PhysicsStepListener_Create`) looks
++//! something up in that map during a step, with an operator that makes room in a full map before it
++//! looks. So [`PhysicsWorld::step_adding_up`], which uses it, holds the lock alone in the first such
++//! step after a world was created. From then on there is room, the operator only reads, and such
++//! steps hold the lock for reading and run in parallel. Creating and destroying a world waits for
++//! them and must never happen inside a callback of one. The joltc functions that use joltc's shared temp
++//! allocator (`JPH_PhysicsSystem_Update` and joltc's own character updates) are not used here;
++//! wrapping them requires revisiting this lock. Vehicles are Jolt's own step listeners: they get the
+ //! system from the step context and touch no joltc global, so worlds with vehicles still step
+ //! in parallel. Characters are updated with
+ //! the world's own temp allocator through the `oxijolt-sys` extension
+@@ -24,8 +28,8 @@ use std::collections::{BTreeMap, BTreeSet};
+ use std::fmt;
+ use std::num::NonZeroU64;
+ use std::ptr::NonNull;
+-use std::sync::atomic::{AtomicU64, Ordering};
+-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
++use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
++use std::sync::{Arc, OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+ 
+ use oxijolt_sys::*;
+ 
+@@ -63,11 +67,49 @@ pub(crate) fn ensure_initialized() -> bool {
+ 
+ /// Serialises `JPH_PhysicsSystem_Create` and `JPH_PhysicsSystem_Destroy`, which write joltc's
+ /// unsynchronised global map of physics systems.
+-fn lock_joltc_globals() -> MutexGuard<'static, ()> {
+-    static GLOBALS: Mutex<()> = Mutex::new(());
+-    GLOBALS.lock().unwrap_or_else(PoisonError::into_inner)
++fn lock_joltc_globals() -> RwLockWriteGuard<'static, ()> {
++    GLOBALS.write().unwrap_or_else(PoisonError::into_inner)
+ }
+ 
++/// The lock on that map during a step in which joltc's step listener looks something up in it.
++pub(crate) enum JoltcGlobals {
++    Shared {
++        _lock: RwLockReadGuard<'static, ()>,
++    },
++    Alone {
++        _lock: RwLockWriteGuard<'static, ()>,
++    },
++}
++
++/// Keeps that map as it is for such a step. joltc looks up with `map[key]`, and Jolt's
++/// `HashTable::InsertKey` grows or tidies a full table before it finds that the key is there. Only
++/// a new system fills the table, so the first lookup after one needs the lock alone. The listener
++/// then calls [`joltc_globals_have_room`].
++pub(crate) fn hold_joltc_globals() -> JoltcGlobals {
++    loop {
++        let lock = GLOBALS.read().unwrap_or_else(PoisonError::into_inner);
++        if HAVE_ROOM.load(Ordering::Relaxed) {
++            return JoltcGlobals::Shared { _lock: lock };
++        }
++        drop(lock);
++        let lock = lock_joltc_globals();
++        // Another step may have made room meanwhile. Then this one needn't keep others waiting.
++        if !HAVE_ROOM.load(Ordering::Relaxed) {
++            return JoltcGlobals::Alone { _lock: lock };
++        }
++    }
++}
++
++/// To be called right after such a lookup, not after such a step: a step may do without one.
++pub(crate) fn joltc_globals_have_room() {
++    HAVE_ROOM.store(true, Ordering::Relaxed);
++}
++
++static GLOBALS: RwLock<()> = RwLock::new(());
++/// Whether a lookup in the map leaves it as it is. It only changes while `GLOBALS` is held alone,
++/// and that lock also orders it between threads.
++static HAVE_ROOM: AtomicBool = AtomicBool::new(false);
++
+ /// A world's temp allocator, owned by the world.
+ impl JoltObject for JPH_TempAllocator {
+     unsafe fn destroy(ptr: *mut Self) {
+@@ -436,6 +478,7 @@ impl PhysicsWorld {
+         };
+         let system = {
+             let _globals = lock_joltc_globals();
++            HAVE_ROOM.store(false, Ordering::Relaxed);
+             // SAFETY: Jolt is initialised, the globals lock is held, and the three tables are
+             // live and consistent. On success the system owns the tables and the handle owns the
+             // system.
+@@ -777,9 +820,10 @@ impl PhysicsWorld {
+ impl PhysicsWorld {
+     /// Whether the next update runs Jolt's simulation pass, which consumes contact-cache
+     /// invalidations; otherwise it returns early (`PhysicsSystem.cpp:188-207`). It mirrors Jolt's
+-    /// check: some rigid or soft body awake, or a step listener registered, and the vehicles are
+-    /// the only step listeners this crate registers.
+-    fn simulates(&self) -> bool {
++    /// check: some rigid or soft body awake, or a step listener registered. The vehicles are the
++    /// only step listeners this crate registers for good; `step_adding_up` registers its own only
++    /// when this is true already.
++    pub(crate) fn simulates(&self) -> bool {
+         // SAFETY: the system is live and borrowed mutably; the getters count under Jolt's own
+         // lock.
+         let active = unsafe {

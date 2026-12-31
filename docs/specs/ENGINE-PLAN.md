@@ -45,6 +45,8 @@ Where each one stands, so that this plan isn't mistaken for all of the work. "Wo
 | **Speed** | Measured on the real Mac. | 60 FPS with thousands of people. |
 
 ## The bricks, in order
+How bricks 1 to 5 get built: [the build plan](./BREAKING-PLAN.md).
+
 `@saaf1` asked why rules came first. They don't have to: nothing in bricks 1 to 5 needs them. Each uses the ones before it. Each is useful alone, so stopping after any of them wastes nothing.
 
 ### 1. Things come and go
@@ -71,6 +73,7 @@ A blow weakens the parts and bonds it reaches. What is no longer held by anythin
 - **Before it starts,** the cooker checks every model: no part inside out, no part hanging in the air, no gap where two should meet ([how](../references/asset-qa-and-weathering.md)). Otherwise a model's fault looks like a fault in breaking.
 - **First, by parts:** things break along the parts they were built from. What has no parts, such as a stone block, can be cut beforehand, perhaps with [Physika](../RESOURCES.md#notes-by-gemini-skies-ground-people-checking-models-breaking). **Later, if wanted:** cuts of any depth inside one part.
 - **Proof, on land first:** a wall loses the stones that were hit and then what they carried. A tree falls the way it was cut. **Then** a mast, with no new code.
+- **Proposed savings,** options only: things in groups of parts, so that a hit rebuilds one group (E412, F17; answers question 1 [below](#not-sure-yet)). A graph of what holds what (F12; question 2). Untouched things stay one piece (F11). Do E254 first: today every hit searches all triangles. What the numbers mean: [SAVINGS.md](../SAVINGS.md).
 
 ### 5. What follows from it
 A hole is an opening: people, balls, light and water go through it. Lost weight moves the balance. The thing sails, drives or flies worse because its parts are gone, not because a rule says so.
@@ -89,14 +92,23 @@ Connect the sound, control and weather crates to the window. They are built and 
 People who take hold of things, carry, use, swim and fall limp (ragdolls are brick 2). Fire and heat that spread by material. Wind that pushes everything, cloth. Larger worlds.
 
 ## Rules for the work
-1. **The proof on land comes first**, in one small scene without water. The ship is the second customer. Both use the same code, or the brick isn't done.
+0. **Free until used, and useful at sea first.** `@saaf1`, 2026-12-30: a gigantic ship may be made by hand from single pieces of wood that can really break, but nobody pays for that until something touches it. And what the sailing game can use comes before what only other games want, built so that any game can have it. What *only* a ship can use, such as building the whole ship from pieces, comes last.
+1. **The proof on land comes first**, in one small scene without water. The ship is the second customer. Both use the same code, or the brick isn't done. **Test for a plan:** walk a castle siege, a modern town, one hero on foot and a flying game through it. Where one needs changed code instead of a new text file, the plan is too narrow.
 2. **A page before code:** the text a person would write, the facts, the orders, what is saved, what it costs, what could go wrong.
 3. **Smallest trial first.** If it doesn't convince after one round, stop and show it. No effect gets days.
 4. **80 to 90% of the value for 10% of the cost.** Believable beats exact.
 5. **Every brick keeps** saving, replay, two players and the frame rate.
 
 ## Not sure yet
-1. **Changing a body's shape while it runs.** How long does the physics take to rebuild a body of 200, 1,000 or 5,000 parts when a few break off? Measure before designing brick 4. If it is slow: group parts, or do it over several steps.
+1. **Changing a body's shape while it runs: fast enough.** Tried on 2026-12-30 with a throwaway program on a cloud computer, one body in groups of 64 boxes, five taken away at a time:
+
+   | Parts | Rebuild the shape | Give it to the body | The step after |
+   |---|---|---|---|
+   | 5,000 | 0.3 ms | 0.2 ms | 0.3 ms |
+   | 20,000 | 1.2 ms | 0.9 ms | 1.1 ms |
+   | 60,000 | 3.8 ms | 2.8 ms | 3.0 ms |
+
+   Without groups, 20,000 parts take 6 ms to rebuild. A resting body costs 0.01 ms, whatever it is made of. **Not in it:** finding what lost its hold, loose pieces, drawing. **Still in the way:** a new shape makes older saved states of the world useless, and a moving body with a joint can't change shape.
 2. **What stands on what.** A wall must fall when its foot is gone, without working out real forces. Is "connected to the ground, and not carrying too much" enough?
 3. **The detailed ship's collision shape is slabs, not planks.** Which parts should a model keep apart, and who marks them: the model's maker or a tool?
 4. **Exact replays** with things that come, go and break in the same step.

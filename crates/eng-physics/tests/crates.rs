@@ -243,3 +243,19 @@ fn ships_aground_fall_asleep() {
     let awake = ids.iter().filter(|id| !world.body(**id).unwrap().asleep).count();
     assert_eq!(awake, 0, "of {} are still awake", ids.len());
 }
+
+/// Of boxes with their sides in line, Jolt at times says how far they reach sideways.
+#[test]
+fn a_crate_that_just_lies_there_is_never_metres_deep() {
+    let mut world = World::new();
+    world.add_body(&body(BodyKind::Static, Layer::World, cuboid(60.0, 1.0, 60.0), at(0.0, -1.0, 0.0), 0.0)).unwrap();
+    let places = (0..40).flat_map(|x| (0..60).map(move |z| (f64::from(x) * 1.25 - 5.0, f64::from(z) * 1.25 - 24.0)));
+    let crates: Vec<_> =
+        places.map(|(x, z)| body(BodyKind::Dynamic, Layer::Prop, cuboid(0.4, 0.4, 0.4), at(x, 0.4, z), 20.0)).collect();
+    world.add_bodies(&crates);
+    for _ in 0..20 {
+        world.step().unwrap();
+        let deepest = world.contacts().iter().map(|c| c.depth).fold(0.0, f64::max);
+        assert!(world.contacts().len() >= crates.len() && deepest < 0.01, "{deepest} m");
+    }
+}

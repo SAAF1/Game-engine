@@ -23,3 +23,5 @@ Others that have to stop at walls ask here too, instead of finding out for thems
 `Solver::cracks` checks a model: it looks around from everywhere indoors and names the gaps narrower than 8 cm that lead out. `eng-shot` does that with everything that has rooms, and warns. Direct sun never gets in through such a gap: it is so bright that a strip of it would colour the whole room.
 
 **Before you change how light is kept inside walls:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
+
+**Making this faster, or building on it:** see the proposed savings in [SAVINGS.md](../../docs/SAVINGS.md). Optional.

@@ -3,6 +3,8 @@ Turns source models into files Bevy 0.20.1 loads, and checks that nothing was lo
 
 **Before you change how models are split into parts:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
 
+**Making this faster, or building on it:** see the proposed savings in [SAVINGS.md](../../docs/SAVINGS.md). Optional.
+
 ```sh
 npm ci --prefix tools/cooker                                    # once
 node tools/cooker/cook.mjs ship.glb.gz sailor.cook.json --out out/cooked
@@ -113,7 +115,7 @@ cargo run -p cooker-load-check -- poses x.model.ron x.poses.json   # x.poses.jso
 cargo run -p cooker-load-check -- draw x.model.ron --eye 1,1.5,-3 --at 0,1,0 --lod 1 --clip walk --time 0.3
 ```
 
-Ideas for faster AI iteration here (persistent check/preview process, floating/gap numbers before rendering, co-located asset rules): [fast AI feedback loops](../../docs/references/fast-ai-feedback-loops.md).
+Ideas for faster AI iteration here (persistent check/preview process, floating/gap numbers before rendering, co-located asset rules): [fast AI feedback loops](../../docs/references/fast-ai-feedback-loops.md). For automatic LOD generation, vertex-cache optimization, and pure-Rust ASTC/BC7/KTX2 encoding: [`meshoptimizer-rs` + `imgio`](../../docs/RESOURCES.md#asset-cooker-automatic-lods--pure-rust-gpu-texture-codecs-toolscooker).
 
 ## Test models
 - `make-character.mjs`: 32 joints, 2 animations, 30 face shapes, 3 detail levels, 5 textures, meshopt and quantization.

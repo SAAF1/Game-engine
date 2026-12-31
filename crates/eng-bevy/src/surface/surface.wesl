@@ -132,11 +132,13 @@ fn roofed(here: vec3<f32>) -> f32 {
     return most;
 }
 
+/// Only the light of an overcast sky comes straight down.
+fn lit_from_above() -> bool {
+    return lights.n_directional_lights > 0u && lights.directional_lights[0].direction_to_light.y >= 0.999;
+}
+
 /// What the light from straight above adds, exactly as Bevy worked it out.
 fn from_above(pbr: PbrInput) -> vec3<f32> {
-    if lights.n_directional_lights == 0u || lights.directional_lights[0].direction_to_light.y < 0.999 {
-        return vec3(0.0);
-    }
     let material = pbr.material;
     let towards = max(dot(pbr.N, pbr.V), 0.0001);
     var input: pbr_lighting::LightingInput;
@@ -157,6 +159,12 @@ fn from_above(pbr: PbrInput) -> vec3<f32> {
 
 /// How much corners darken sunlight: 0 not at all, 1 fully.
 const CORNERS_IN_SUN: f32 = 0.7;
+
+/// Faces less steep than this, from 0 to 1, count as level: about 5 degrees. What runs down them would be lost in rounding.
+const LEVEL: f32 = 0.004;
+
+/// Metres to a pixel from which on the finest lumps are all alike.
+const EVEN_GRAIN: f32 = 0.17;
 
 /// Smooth noise from 0 to 1, with lumps about one unit wide.
 fn noise(p: vec3<f32>) -> f32 {
@@ -218,9 +226,16 @@ fn rough_noise(p: vec3<f32>, pixel: f32) -> f32 {
 
 /// Creases in cloth: sharp ridges between soft hollows, longer from top to bottom.
 fn folds(p: vec3<f32>, pixel: f32) -> f32 {
+    // From here on both kinds count for nothing.
+    if pixel >= 0.4 {
+        return 0.0;
+    }
     let bent = p + 0.35 * noise(p * 0.8);
     let long = 1.0 - abs(2.0 * noise(bent * vec3(2.1, 0.8, 2.1)) - 1.0);
-    let short = 1.0 - abs(2.0 * noise(bent.zxy * vec3(4.7, 4.7, 2.6) + 9.0) - 1.0);
+    var short = 0.0;
+    if pixel < 0.2 {
+        short = 1.0 - abs(2.0 * noise(bent.zxy * vec3(4.7, 4.7, 2.6) + 9.0) - 1.0);
+    }
     return long * long * (1.0 - smoothstep(0.1, 0.4, pixel)) + 0.4 * short * short * (1.0 - smoothstep(0.05, 0.2, pixel));
 }
 
@@ -305,7 +320,11 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
 
     let broad = rough_noise(at * 0.9 + 3.1, pixel * 0.9);
     let patches = rough_noise(at * 5.0, pixel * 5.0);
-    let grain = rough_noise(at * 38.0, pixel * 38.0);
+    // This far away it is even, see the test in `noise.rs`.
+    var grain = 0.5;
+    if pixel < EVEN_GRAIN {
+        grain = rough_noise(at * 38.0, pixel * 38.0);
+    }
 
     var color = pbr.material.base_color.rgb;
     var rough = pbr.material.perceptual_roughness;
@@ -354,7 +373,10 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
     // Wear follows edges, plank ends and places that hands and ropes reach. Some stretches are far gone and others
     // sound, and the scan's own light and dark breaks up the outline. Away from edges only a few areas have chipped.
     let light = dot(pbr.material.base_color.rgb, vec3(0.3, 0.6, 0.1));
-    let sound = rough_noise(at * vec3(1.7, 2.6, 1.7) + 40.0, pixel * 2.2) + (fract(piece * 3.7) - 0.5) * 0.25;
+    var sound = 0.5;
+    if terms.wear > 0.0 {
+        sound = rough_noise(at * vec3(1.7, 2.6, 1.7) + 40.0, pixel * 2.2) + (fract(piece * 3.7) - 0.5) * 0.25;
+    }
     let reach = edge * 0.75 + smoothstep(0.62, 0.8, sound) * 0.22;
     let worn = reach + (sound - 0.5) * 1.1 + (chips - 0.5) * 1.1 + (terms.wear - 0.5) * 0.6 - 0.56;
     let wear = smoothstep(0.0, 0.1 + 0.1 * broad, worn) * saturate(terms.wear * 2.0) * (1.0 - corner);
@@ -366,8 +388,8 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
     // Sun, spray and rubbing ropes strip dark tar and paint from the upright sides of ships and sheds in long patches,
     // some planks before others. In between it has run and stayed thick.
     let dark = 1.0 - smoothstep(0.07, 0.2, light);
-    if repeat > 0.0 && dark > 0.0 {
-        let side = dark * (1.0 - abs(up)) * (1.0 - corner);
+    let side = dark * (1.0 - abs(up)) * (1.0 - corner);
+    if repeat > 0.0 && side > LEVEL {
         let stripped = rough_noise(at * vec3(0.4, 0.9, 0.4) + 80.0, pixel * 0.9) + 0.35 * (chips - 0.5) + 0.25 * tone;
         let bare = smoothstep(0.44, 0.68, stripped) * side * saturate(2.4 * terms.wear);
         // Old tar is dull, or low sun would shine on it in one even color.
@@ -378,7 +400,11 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
 
     // Dirt lies in corners, and water carries it down upright faces in runs of different lengths.
     let steep = 1.0 - abs(up);
-    let run = rough_noise(vec3(at.x * 14.0, at.y * 0.9 + 7.0 * piece, at.z * 14.0), pixel * 14.0);
+    // It only counts as much as a face is steep.
+    var run = 0.5;
+    if steep > LEVEL {
+        run = rough_noise(vec3(at.x * 14.0, at.y * 0.9 + 7.0 * piece, at.z * 14.0), pixel * 14.0);
+    }
     let runs = smoothstep(0.55, 0.8, run + (broad - 0.5) * 0.5) * steep;
     let dirt = saturate(terms.grime * (corner * 1.3 * (1.0 - ground) + smoothstep(0.55, 0.85, broad) * 0.35 + runs * 0.8));
     color = mix(color, color * vec3(0.3, 0.26, 0.21) + vec3(0.006, 0.005, 0.003), dirt);
@@ -539,7 +565,7 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr);
     out.color += vec4(lit_by_flashes(pbr), 0.0);
-    if places[1].z > 0.0 && pbr.N.y > 0.0 && pbr.material.diffuse_transmission <= 0.0 {
+    if places[1].z > 0.0 && lit_from_above() && pbr.N.y > 0.0 && pbr.material.diffuse_transmission <= 0.0 {
         let kept = roofed(in.world_position.xyz);
         if kept > 0.0 {
             out.color = vec4(max(out.color.rgb - kept * from_above(pbr), vec3(0.0)), out.color.a);

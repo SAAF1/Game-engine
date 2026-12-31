@@ -275,6 +275,21 @@ impl BodyMut<'_> {
         self.check_shape_change(shape, mass).map(|_| ())
     }
 
+    /// Not in the published crate: [`check_shape`](Self::check_shape) as it will answer once the
+    /// constraints of this body are gone, to decide before taking them off.
+    pub fn check_shape_without_constraints(
+        &self,
+        shape: &Shape,
+        mass: Option<f32>,
+    ) -> Result<(), BodyError> {
+        match self.world.check_not_owned(self.inner.id) {
+            // It is asked last, so no character, vehicle or ragdoll holds the body.
+            Ok(()) | Err(BodyError::UsedByConstraint(_)) => {}
+            Err(error) => return Err(error),
+        }
+        self.check_unowned_shape_change(shape, mass).map(|_| ())
+    }
+
     /// Gives the body a new shape as [`set_shape`](Self::set_shape) does, but wakes only the
     /// neighbours near `regions`, boxes `(min, max)` in world space (metres).
     ///
@@ -384,6 +399,16 @@ impl BodyMut<'_> {
         mass: Option<f32>,
     ) -> Result<(ShapeChange, Option<JPH_MassProperties>), BodyError> {
         self.check_shape_owner()?;
+        self.check_unowned_shape_change(shape, mass)
+    }
+
+    /// Not in the published crate: the part of `check_shape_change` that doesn't ask who uses the
+    /// body.
+    fn check_unowned_shape_change(
+        &self,
+        shape: &Shape,
+        mass: Option<f32>,
+    ) -> Result<(ShapeChange, Option<JPH_MassProperties>), BodyError> {
         self.reject_soft_body()?;
         if let Some(mass) = mass {
             require(is_mass(mass), MASS_RULE)?;

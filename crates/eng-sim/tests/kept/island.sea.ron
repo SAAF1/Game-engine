@@ -1,0 +1,5 @@
+// For the tests in `saving.rs` alone. Changing it makes the kept save and recording useless.
+(waves: [
+    (amplitude: 0.5, wavelength: 40.0, heading_deg: 143.0, steepness: 0.4, phase: 0.0),
+    (amplitude: 0.2, wavelength: 17.0, heading_deg: 80.0, steepness: 0.3, phase: 1.3),
+])

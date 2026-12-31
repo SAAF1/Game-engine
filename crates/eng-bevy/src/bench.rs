@@ -11,7 +11,7 @@ mod slow;
 use crate::{
     gputime::{Faults, GpuTimePlugin, GpuTimes, PARTS, Times},
     look::{Look, Quality},
-    models::SceneStatus,
+    models::{Arrivals, SceneStatus},
     scene::{ActiveCamera, SceneCamera, SceneData, SceneSet},
     shaders::{ShaderProblems, WatchShaders},
     stats::{LastStats, MainThread, RenderThread, Stats},
@@ -510,7 +510,7 @@ fn measure(
     mut bench: ResMut<Bench>,
     time: Res<Time<Real>>,
     data: Res<SceneData>,
-    status: Res<SceneStatus>,
+    (status, arrivals): (Res<SceneStatus>, Res<Arrivals>),
     stats: Res<LastStats>,
     gpu: Res<GpuTimes>,
     diagnostics: Res<DiagnosticsStore>,
@@ -528,14 +528,15 @@ fn measure(
     // Also while loading, because Bevy forgets a message nobody reads.
     let occluded = occluded.read().last().map(|now| now.occluded);
     let hidden = bench.watch.look(shown.0.load(Ordering::Relaxed), occluded, time.delta_secs());
-    match &*status {
-        SceneStatus::Ready => {}
+    let problem = match &*status {
+        SceneStatus::Ready => arrivals.problem.as_ref(),
         SceneStatus::Loading => return,
-        SceneStatus::Failed(problem) => {
-            eprintln!("the scene can't be drawn: {problem}");
-            exit.write(AppExit::error());
-            return;
-        }
+        SceneStatus::Failed(problem) => Some(problem),
+    };
+    if let Some(problem) = problem {
+        eprintln!("the scene can't be drawn: {problem}");
+        exit.write(AppExit::error());
+        return;
     }
     let (window, on) = *window;
     bench.running += time.delta_secs();

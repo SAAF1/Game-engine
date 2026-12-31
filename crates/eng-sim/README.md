@@ -3,6 +3,8 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 
 **Before you change how people move, act, look or get hurt, or how things are hit and break:** read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
 
+**Making this faster, or building on it:** see the proposed savings in [SAVINGS.md](../../docs/SAVINGS.md). Optional.
+
 - `Sim` is ocean and physics together: `Runner<World>`. `Runner::with` takes any other physics, ocean and buoyancy.
 - `play` runs a scenario and returns a `Report`: every number gates 4, 6, 7 and 8 need, explained in [`metrics.rs`](./src/metrics.rs). `cargo xtask sim <scenario>` prints it.
 - The limits, scenes and hulls of Milestone 1's gates live in [`sandboxes/naval`](../../sandboxes/naval/README.md). `cargo test -p naval` tests them. Nothing in here knows about ships.
@@ -20,7 +22,37 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
   - `Sim::loose` shows it, `Runner::pour` puts more in. What leaves is in `Sim::flying`, in the world, until it meets the sea. Then it is there once more with `landed`. It flies through everything else, and nobody draws it yet.
 - A model called `x` is read from `x.model.ron` beside the scenario file.
 
+**Names:** `Sim::register` says what exists and what has gone. Every object and person has a `Name` made from its text, which is never used again, and a sequence number: objects as in the file, then people. The simulation's own lists go by sequence and hold only what they are about. Look a name up where it comes in, never in a loop over a crowd: [`register.rs`](./src/register.rs), [the design](../../docs/specs/COME-AND-GO.md).
+
+**Coming and going:** the orders `Add`, `AddPerson`, `Vanish`, `Away`, `Back` and `Change` work in a scenario's `events` and live through `Runner::order`. A step carries out its orders in turn, at its start.
+- `Runner::answers` says what became of each: done, gone, full, not now and so on. `Refused` is for what is wrong whenever it is asked. That alone stops a scenario. Nothing is added or brought back where it would stick in something solid. Announce a model first with `Runner::announce`, or the answer is `NotReady`.
+- What the scenario itself has keeps its place in `Frame::objects` when it goes or is away, and `Frame::gone` names it. Everything born vanishes without a trace, so its place in a list says nothing.
+- Whoever follows along asks `Frame::since` with the last step it read: the changes in order, or the whole list if that was too long ago. A `Born` brings its model along.
+- `Vanish` takes a text or a `Name`. The name is safer for what is born, as another of the same text may be there by then, and a ball has nothing else. When a spent ball goes is up to the game: physics has room for 10,240 bodies in all.
+- `Away` takes the body and leaves the name, which costs nothing per step. A `holder` carries it along, and `Back` lets it go there, thrown if you say so. What a thing holds vanishes with it, unless `drop` is set.
+- `Change` gives an object another body in place, with the pieces that came off and the ladders that go along. [What is worked out again and what stays](../../docs/specs/COME-AND-GO.md#how-hard-it-is).
+
+**Joints:** a scenario's `joints`, and the orders `Join` and `Work`, hold two objects together: a hinge, a ball, fixed or a rope. `Add` can bring joints along. [How it works](../../docs/specs/JOINTS.md), and one of each in [`yard.scenario.ron`](../../scenarios/yard.scenario.ron).
+- A joint has a name like a thing, and `Vanish` takes it off. It waits while one of its two is away. In a `Change`, each piece names the joints that go along with it, and `lost_joints` those that go.
+- `Frame::joints` lists those that hold, `Frame::strained` how far open each is and how hard it held, in the same order. One with a `strength` breaks when it had to hold more. `Frame::broken` tells once of each that went without being asked: where, which way it was pulled and why.
+- A joint that was just made, and all that hangs together with it, [bears more for 1.5 s](../../docs/specs/JOINTS.md#what-building-it-changed).
+- Careful with `Turn` and `Move` on what joints hold: a post that is turned against two hinges with limits can blow a run up.
+- Two joints that contradict each other are a mistake in the scene, and nothing catches it: [a known limit](../../docs/specs/JOINTS.md#what-building-it-changed).
+
+**Blows:** [`blows`](./src/blows.rs) says what one blow does to one piece: how deep, stuck, bounced or through, how fast it goes on, how far it split. Nothing in a scene uses it yet.
+- `Struck::strike` for one piece, `strike_all` for one behind another. A blow is a mass, a velocity, a width, how blunt it is and which way its edge lies.
+- A material is a [text file](../../assets/materials). A new one needs no code. What a thing is filled with, such as sand in a sack, is a material of its own. Bending strength and stiffness are there for what is bent; no blow reads them.
+- Four kinds of failing have a few numbers of their own, held against [answers written before the code](../../docs/research/breaking/expected-blows.md). Never add a number for one material.
+- It takes 2 to 8 µs for a piece.
+- What it can't do yet stands in [steps c and d](../../docs/specs/BREAKING.md#the-order-and-when-each-is-done).
+
 **Players:** `Runner::set_players` gives people to players by name, and `Runner::command` takes what they want in the coming step ([`eng-input`](../eng-input/README.md)), live or from a file. `replay` plays a whole recording and compares the fingerprint; so does `cargo xtask sim <scenario> --replay <recording>`. A yaw of 0 is ahead on what a player stands on. It turns along with that, and stepping onto something else doesn't make the view jump: `Runner::ahead` gives it for the camera. A person's `speed` is how fast a player makes them walk, and an object's `ladders` are where people can climb it.
+
+**Joining:** the order `Play` gives a player a person, another person, or none, at any time. Whoever is put away keeps their player.
+
+**Saving:** `Sim::save` gives a text, `Sim::resume` goes on from it with the same scenario and models, bit for bit if `exact` is true. Loose water can't be saved yet: the error names what holds it. What a game's own rules remember, it keeps beside the save. A new field of `Runner` has to be dealt with in [`save.rs`](./src/sim/save.rs).
+
+**Recording:** call `Runner::record` before each step. It writes orders, players and commands. `Replay` gives them again, from the start or from a save. It announces models itself, so don't do that before. A recording of another scenario or other players is refused at once.
 
 **Cameras** stand still or follow a `path`. Ask `Camera::view` where one is.
 

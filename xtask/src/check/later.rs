@@ -1,5 +1,5 @@
 //! Reminds whoever changes a file of the wishes in `docs/LATER.md` that depend on it. Nobody rereads old notes, so
-//! the notes have to come by themselves. Fails when a reminder has lost its way: a file that moved, or a missing link.
+//! the notes have to come by themselves. The same for the proposals in `docs/SAVINGS.md`. Fails when a reminder has lost its way: a file that moved, or a missing link.
 
 use crate::Outcome;
 use std::path::Path;
@@ -7,6 +7,7 @@ use std::process::Command;
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 const PAGE: &str = "LATER.md";
+const SAVINGS: &str = "SAVINGS.md";
 
 #[derive(Debug, Default, PartialEq)]
 struct Wish {
@@ -20,30 +21,39 @@ struct Wish {
 pub fn check() -> Outcome {
     let root = Path::new(ROOT);
     let read = |name: &str| std::fs::read_to_string(root.join(name)).unwrap_or_default();
-    let wishes = wishes(&read("docs/LATER.md"))?;
+    let later = wishes(PAGE, &read("docs/LATER.md"))?;
+    let savings = wishes(SAVINGS, &read("docs/SAVINGS.md"))?;
     let specs: Vec<String> = std::fs::read_dir(root.join("docs/specs"))
         .map_err(|error| format!("docs/specs: {error}"))?
         .flatten()
         .map(|file| format!("docs/specs/{}", file.file_name().to_string_lossy()))
         .collect();
-    let problems = problems(&wishes, &specs, |name| root.join(name).exists(), read);
+    let exists = |name: &str| root.join(name).exists();
+    let mut problems = problems_on(PAGE, &later, &specs, exists, read);
+    problems.extend(problems_on(SAVINGS, &savings, &[], exists, read));
     if problems.is_empty() { Ok(()) } else { Err(problems.join("\n")) }
 }
 
 /// Comes last, where it is read.
 pub fn remind() {
-    let page = std::fs::read_to_string(Path::new(ROOT).join("docs/LATER.md")).unwrap_or_default();
+    let read = |name: &str| {
+        let page = std::fs::read_to_string(Path::new(ROOT).join("docs").join(name)).unwrap_or_default();
+        wishes(name, &page).unwrap_or_default()
+    };
     match changed() {
         Some(changed) => {
-            for (title, file) in reminders(&wishes(&page).unwrap_or_default(), &changed) {
+            for (title, file) in reminders(&read(PAGE), &changed) {
                 println!("READ docs/{PAGE}, \"{title}\": you changed {file}. Don't build it, keep it possible");
+            }
+            if let Some(line) = proposals(&read(SAVINGS), &changed) {
+                println!("{line}");
             }
         }
         None => println!("no origin/main here, so no reminders from docs/{PAGE}"),
     }
 }
 
-fn wishes(page: &str) -> Result<Vec<Wish>, String> {
+fn wishes(name: &str, page: &str) -> Result<Vec<Wish>, String> {
     let names = |list: &str| list.split('`').skip(1).step_by(2).map(str::to_owned).collect();
     let mut all: Vec<Wish> = Vec::new();
     for line in page.lines() {
@@ -58,15 +68,16 @@ fn wishes(page: &str) -> Result<Vec<Wish>, String> {
         }
     }
     if all.is_empty() {
-        return Err(format!("docs/{PAGE} is missing or has no wishes"));
+        return Err(format!("docs/{name} is missing or has no sections"));
     }
     match all.iter().find(|wish| wish.touches.is_empty() && wish.will_touch.is_empty()) {
-        Some(wish) => Err(format!("docs/{PAGE}: \"{}\" names no files, so nobody would be reminded of it", wish.title)),
+        Some(wish) => Err(format!("docs/{name}: \"{}\" names no files, so nobody would be reminded of it", wish.title)),
         None => Ok(all),
     }
 }
 
-fn problems(
+fn problems_on(
+    page: &str,
     wishes: &[Wish],
     specs: &[String],
     exists: impl Fn(&str) -> bool,
@@ -78,7 +89,7 @@ fn problems(
         for name in &wish.touches {
             if !exists(name) {
                 problems
-                    .push(format!("docs/{PAGE}: \"{}\" names {name}, which isn't there. Where did it go?", wish.title));
+                    .push(format!("docs/{page}: \"{}\" names {name}, which isn't there. Where did it go?", wish.title));
             }
             let parts: Vec<&str> = name.split('/').collect();
             if let ["crates" | "tools", home, _, ..] = parts[..] {
@@ -89,9 +100,12 @@ fn problems(
     must_link.sort();
     must_link.dedup();
     for name in must_link {
-        if !read(&name).contains(PAGE) {
-            problems
-                .push(format!("{name} must link to docs/{PAGE}, and what it plans must keep those wishes possible"));
+        if !read(&name).contains(page) {
+            problems.push(if page == PAGE {
+                format!("{name} must link to docs/{PAGE}, and what it plans must keep those wishes possible")
+            } else {
+                format!("{name} must link to docs/{page}")
+            });
         }
     }
     problems
@@ -113,6 +127,14 @@ fn reminders<'a>(wishes: &'a [Wish], changed: &'a [String]) -> Vec<(&'a str, &'a
         .iter()
         .filter_map(|wish| changed.iter().find(|file| hit(wish, file)).map(|file| (&*wish.title, file.as_str())))
         .collect()
+}
+
+/// One line, because it is only an offer.
+fn proposals(savings: &[Wish], changed: &[String]) -> Option<String> {
+    let titles: Vec<String> = reminders(savings, changed).iter().map(|(title, _)| format!("\"{title}\"")).collect();
+    (!titles.is_empty()).then(|| {
+        format!("Optional: docs/{SAVINGS} proposes ways to make what you changed faster: {}", titles.join(", "))
+    })
 }
 
 /// Files that differ from where this branch left `main`, saved in git or not.
@@ -139,7 +161,7 @@ mod tests {
 
     #[test]
     fn a_change_brings_up_its_wishes_once() {
-        let wishes = wishes(EXAMPLE).unwrap();
+        let wishes = wishes("x.md", EXAMPLE).unwrap();
         let about = |changed: &[&str]| {
             reminders(&wishes, &names(changed)).iter().map(|(title, _)| title.to_string()).collect::<Vec<_>>()
         };
@@ -150,10 +172,11 @@ mod tests {
 
     #[test]
     fn a_lost_file_and_a_missing_link_are_found() {
-        let wishes = wishes(EXAMPLE).unwrap();
+        let wishes = wishes("x.md", EXAMPLE).unwrap();
         let specs = names(&["docs/specs/SPEC-M3-now.md", "docs/specs/SPEC-M12-then.md"]);
-        assert!(problems(&wishes, &specs, |_| true, |_| "see ../docs/LATER.md".into()).is_empty());
-        let found = problems(
+        assert!(problems_on(PAGE, &wishes, &specs, |_| true, |_| "see ../docs/LATER.md".into()).is_empty());
+        let found = problems_on(
+            PAGE,
             &wishes,
             &specs,
             |name| name != "docs/x.md",
@@ -168,8 +191,16 @@ mod tests {
     }
 
     #[test]
+    fn savings_are_offered_in_one_line() {
+        let savings = wishes("x.md", EXAMPLE).unwrap();
+        let line = proposals(&savings, &names(&["tools/b/c.py", "docs/x.md"])).unwrap();
+        assert!(line.starts_with("Optional") && line.ends_with("\"Fly\", \"Swim\""), "{line}");
+        assert_eq!(proposals(&savings, &names(&["README.md"])), None);
+    }
+
+    #[test]
     fn a_wish_without_files_is_refused() {
-        assert!(super::wishes("## Fly\nSome day.\n").is_err());
-        assert!(super::wishes("").is_err());
+        assert!(super::wishes("x.md", "## Fly\nSome day.\n").is_err());
+        assert!(super::wishes("x.md", "").is_err());
     }
 }

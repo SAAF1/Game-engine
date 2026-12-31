@@ -1,8 +1,11 @@
 //! Reading scenario files. Every error names the file, the line and what was expected.
 
+use crate::joints::not_on;
 use crate::*;
 use ron::value::RawValue;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+const NO_SEA: &str = "it has `float`, but the scenario has no `sea`; add one, or leave `float` out";
 
 impl Scenario {
     /// Reads a `*.scenario.ron` and checks that its contents make sense.
@@ -45,6 +48,19 @@ impl Scenario {
         let characters: Vec<&str> = self.characters.iter().map(|c| c.name.as_str()).collect();
         let cameras: Vec<&str> = self.cameras.iter().map(|c| c.name.as_str()).collect();
 
+        let joints: Vec<&str> = self.joints.iter().map(|j| j.name.as_str()).collect();
+        let mut names = HashMap::new();
+        let lists = [("objects", &objects), ("characters", &characters), ("joints", &joints)];
+        let all =
+            lists.into_iter().flat_map(|(list, names)| names.iter().enumerate().map(move |(i, n)| ((list, i), n)));
+        for ((list, i), text) in all {
+            let other = *names.entry(Name::made(text)).or_insert(*text);
+            if other != *text {
+                let message = format!("`{text}` and `{other}` get the same number as a name; call one something else");
+                say(Place::Item(list, i), "name", message);
+            }
+        }
+
         for (i, object) in self.objects.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("objects", i), field, message);
             if objects[..i].contains(&objects[i]) {
@@ -52,30 +68,37 @@ impl Scenario {
             }
             object.check(&mut |field, message| say(field, format!("object `{}`: {message}", object.name)));
             if object.float.is_some() && self.sea.is_none() {
-                let message = "it has `float`, but the scenario has no `sea`; add one, or leave `float` out";
-                say("float", format!("object `{}`: {message}", object.name));
+                say("float", format!("object `{}`: {NO_SEA}", object.name));
             }
         }
 
-        for (i, Person { name, value, speed, .. }) in self.characters.iter().enumerate() {
+        for (i, person) in self.characters.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("characters", i), field, message);
             if characters[..i].contains(&characters[i]) || objects.contains(&characters[i]) {
-                say("name", format!("something is already called `{name}`; names must differ"));
+                say("name", format!("something is already called `{}`; names must differ", person.name));
             }
-            if !value.position.is_finite() {
-                say("position", format!("character `{name}`: `position` must be finite numbers"));
+            person.check(&mut say);
+        }
+
+        for (i, joint) in self.joints.iter().enumerate() {
+            let mut say = |field, message| say(Place::Item("joints", i), field, message);
+            if joints[..i].iter().chain(&objects).chain(&characters).any(|name| *name == joint.name) {
+                say("name", format!("something is already called `{}`; names must differ", joint.name));
             }
-            for (field, number) in [("radius", value.radius), ("mass", value.mass)] {
-                if !positive(number) {
-                    say(field, format!("character `{name}`: `{field}` must be more than 0, not {number}"));
+            let mut loose = [true; 2];
+            for ((field, whom), loose) in [("a", &joint.a), ("b", &joint.b)].into_iter().zip(&mut loose) {
+                match whom {
+                    Whom::Called(name) => match self.objects.iter().find(|object| object.name == *name) {
+                        Some(object) => *loose = object.body.kind == BodyKind::Dynamic,
+                        None => say(field, missing("object", name, &objects)),
+                    },
+                    Whom::Named(name) if !objects.iter().any(|text| Name::made(text) == *name) => {
+                        say(field, format!("no object has the name {name:?}"));
+                    }
+                    Whom::Named(_) => {}
                 }
             }
-            if !(0.0..=100.0).contains(speed) {
-                say("speed", format!("character `{name}`: `speed` must be 0 to 100 m/s"));
-            }
-            if !(value.height.is_finite() && value.height >= 2.0 * value.radius) {
-                say("height", format!("character `{name}`: `height` must be at least twice the radius"));
-            }
+            joint.check(loose, &mut say);
         }
 
         for (i, lamp) in self.lamps.iter().enumerate() {
@@ -113,9 +136,11 @@ impl Scenario {
             let fine = (0.0..=self.duration).contains(&at);
             (!fine).then(|| format!("`at` must be between 0 and `duration` ({}), not {at}", self.duration))
         };
+        let known = Known::of(self);
         for (i, event) in self.events.iter().enumerate() {
             let mut say = |field, message| say(Place::Item("events", i), field, message);
             self.check_event(event, &mut say);
+            known.check(event, &mut say);
         }
 
         for (i, camera) in self.cameras.iter().enumerate() {
@@ -168,10 +193,18 @@ impl Scenario {
         }
     }
 
-    /// What is wrong with an event, also with one that isn't in the scenario.
+    fn check_new(&self, object: &Object, say: &mut dyn FnMut(&'static str, String)) {
+        if object.name.is_empty() {
+            say("name", "what is added needs a `name`".into());
+        }
+        object.check(&mut |field, message| say(field, format!("object `{}`: {message}", object.name)));
+        if object.float.is_some() && self.sea.is_none() {
+            say("float", format!("object `{}`: {NO_SEA}", object.name));
+        }
+    }
+
+    /// What is wrong with an event, also with one that isn't in the scenario, whatever it is about.
     pub(crate) fn check_event(&self, event: &Event, say: &mut dyn FnMut(&'static str, String)) {
-        let objects: Vec<&str> = self.objects.iter().map(|o| o.name.as_str()).collect();
-        let characters: Vec<&str> = self.characters.iter().map(|c| c.name.as_str()).collect();
         // An event happens in the step that starts at its time, and no step starts at the very end.
         let last = (self.duration / DT).round() - 1.0;
         let has_step = |at: f64| {
@@ -181,21 +214,15 @@ impl Scenario {
             })
         };
         match event {
-            Event::Walk { at, character, input } => {
+            Event::Walk { at, input, .. } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
-                if !characters.contains(&character.as_str()) {
-                    say("character", missing("character", character, &characters));
-                }
                 if !input.walk.is_finite() {
                     say("walk", "`walk` must be finite numbers".into());
                 }
             }
-            Event::Launch { at, from, offset, speed, radius, mass, .. }
-            | Event::LaunchAt { at, from, offset, speed, radius, mass, .. } => {
+            Event::Launch { at, offset, speed, radius, mass, .. }
+            | Event::LaunchAt { at, offset, speed, radius, mass, .. } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
-                if !objects.contains(&from.as_str()) {
-                    say("from", missing("object", from, &objects));
-                }
                 if !offset.is_finite() {
                     say("offset", "`offset` must be finite numbers".into());
                 }
@@ -205,11 +232,8 @@ impl Scenario {
                     }
                 }
             }
-            Event::Smoke { at, from, offset, smoke, .. } => {
+            Event::Smoke { at, offset, smoke, .. } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
-                if !objects.contains(&from.as_str()) {
-                    say("from", missing("object", from, &objects));
-                }
                 if !offset.is_finite() {
                     say("offset", "`offset` must be finite numbers".into());
                 }
@@ -227,41 +251,20 @@ impl Scenario {
                     say("color", format!("`color` must be shares from 0 to 1, not {:?}", smoke.color));
                 }
             }
-            Event::Steer { at, object, course } => {
+            Event::Steer { at, course, .. } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
-                let steered = self.objects.iter().find(|o| o.name == *object);
-                if steered.is_none() {
-                    say("object", missing("object", object, &objects));
-                } else if steered.is_some_and(|o| o.push.as_ref().is_none_or(|push| push.helm.is_none())) {
-                    say("object", format!("`{object}` has no `helm` in its `push`, so it can't steer"));
-                }
                 if course.is_empty() || !course.iter().all(|(x, z)| x.is_finite() && z.is_finite()) {
                     say("course", "`course` needs at least one point, in finite numbers".into());
                 }
             }
-            Event::Drive { at, object, share } => {
+            Event::Drive { at, share, .. } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
-                let driven = self.objects.iter().find(|o| o.name == *object);
-                if driven.is_none() {
-                    say("object", missing("object", object, &objects));
-                } else if driven.is_some_and(|o| o.push.is_none()) {
-                    say("object", format!("`{object}` has no `push`"));
-                }
                 if !share.is_finite() {
                     say("share", format!("`share` must be a number, not {share}"));
                 }
             }
-            Event::Turn { at, objects: turned, about, axis, degrees, takes } => {
+            Event::Turn { at, about, axis, degrees, takes, .. } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
-                for name in turned {
-                    match self.objects.iter().find(|o| o.name == *name) {
-                        None => say("objects", missing("object", name, &objects)),
-                        Some(o) if o.body.kind != eng_physics::BodyKind::Kinematic => {
-                            say("objects", format!("`{name}` must be `Kinematic` to be turned"));
-                        }
-                        Some(_) => {}
-                    }
-                }
                 if !about.is_finite() || !degrees.is_finite() {
                     say("about", "`about` and `degrees` must be finite numbers".into());
                 }
@@ -272,19 +275,67 @@ impl Scenario {
                     say("takes", format!("`takes` must be more than 0, not {takes}"));
                 }
             }
-            Event::Vanish { at, object } => {
+            Event::Vanish { at, .. } | Event::Play { at, .. } => has_step(*at).into_iter().for_each(|m| say("at", m)),
+            Event::Away { at, place, .. } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
-                if !objects.contains(&object.as_str()) {
-                    say("object", missing("object", object, &objects));
+                place.iter().for_each(|place| check_place(place, say));
+            }
+            Event::Back { at, place, motion, .. } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                place.iter().for_each(|place| check_place(place, say));
+                if motion.is_some_and(|motion| !(motion.linear.is_finite() && motion.angular.is_finite())) {
+                    say("motion", "`motion` must be finite numbers".into());
                 }
+            }
+            // Whether the shape suits what it is for is only known by then.
+            Event::Change { at, to, .. } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                if let Some(float) = &to.float {
+                    check_float(float).unwrap_or_else(|message| say("columns", message));
+                    if self.sea.is_none() {
+                        say("float", NO_SEA.into());
+                    }
+                }
+                to.pieces.iter().for_each(|piece| self.check_new(&piece.object, say));
+            }
+            Event::Add { at, object, joints } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                self.check_new(object, say);
+                for joint in joints {
+                    joint.check([true; 2], say);
+                    let is_it = |whom: &Whom| matches!(whom, Whom::Called(text) if *text == object.name);
+                    if is_it(&joint.a) == is_it(&joint.b) {
+                        say("joints", not_on(joint, &object.name));
+                    }
+                }
+            }
+            // Whether one of its two can be pushed is only known by then.
+            Event::Join { at, joint } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                joint.check([true; 2], say);
+            }
+            Event::Work { at, drive, effort, grip, .. } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                for (field, number) in [("effort", effort), ("grip", grip)] {
+                    if number.is_some_and(|number| !(number >= 0.0 && number.is_finite())) {
+                        say(field, format!("`{field}` must be at least 0"));
+                    }
+                }
+                if drive.is_some_and(|drive| !drive.is_finite()) {
+                    say("drive", "`drive` must be a finite number".into());
+                }
+            }
+            Event::AddPerson { at, person } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                if person.name.is_empty() {
+                    say("name", "whoever is added needs a `name`".into());
+                }
+                person.check(say);
             }
         }
         match event {
             Event::Launch { direction, .. } | Event::Smoke { direction, .. } if direction.try_normalize().is_none() => {
                 say("direction", "`direction` needs a length, such as (0.0, 0.0, -1.0)".into());
-            }
-            Event::LaunchAt { target, .. } if !objects.contains(&target.as_str()) => {
-                say("target", missing("object", target, &objects));
             }
             Event::LaunchAt { from, target, .. } if from == target => {
                 say("target", format!("`{from}` can't launch at itself"));
@@ -297,18 +348,218 @@ impl Scenario {
     }
 }
 
-impl Object {
+/// Whatever a scenario has at any time. Several can have one name, one after the other.
+struct Known<'a> {
+    objects: HashMap<&'a str, Vec<&'a Object>>,
+    people: HashSet<&'a str>,
+    joints: HashSet<&'a str>,
+    /// In the order of the file.
+    object_names: Vec<&'a str>,
+    person_names: Vec<&'a str>,
+    joint_names: Vec<&'a str>,
+    /// What the scenario starts with.
+    made: HashSet<&'a str>,
+}
+
+impl<'a> Known<'a> {
+    fn of(scenario: &'a Scenario) -> Self {
+        let added = scenario.events.iter().flat_map(new_objects);
+        let came = scenario
+            .events
+            .iter()
+            .filter_map(|e| if let Event::AddPerson { person, .. } = e { Some(&**person) } else { None });
+        let joined = scenario.events.iter().flat_map(new_joints);
+        let joint_names: Vec<&str> = scenario.joints.iter().chain(joined).map(|joint| &*joint.name).collect();
+        let mut known = Self {
+            objects: HashMap::new(),
+            people: HashSet::new(),
+            joints: joint_names.iter().copied().collect(),
+            object_names: Vec::new(),
+            person_names: Vec::new(),
+            joint_names,
+            made: scenario
+                .objects
+                .iter()
+                .map(|o| &*o.name)
+                .chain(scenario.characters.iter().map(|c| &*c.name))
+                .collect(),
+        };
+        for object in scenario.objects.iter().chain(added) {
+            let same = known.objects.entry(&object.name).or_default();
+            if same.is_empty() {
+                known.object_names.push(&object.name);
+            }
+            same.push(object);
+        }
+        for person in scenario.characters.iter().chain(came) {
+            if known.people.insert(&person.name) {
+                known.person_names.push(&person.name);
+            }
+        }
+        known
+    }
+
+    /// What is wrong with whom an event is about. Only for the scenario's own: an order can come too late.
+    fn check(&self, event: &Event, say: &mut dyn FnMut(&'static str, String)) {
+        let object =
+            |name: &String| self.objects.get(name.as_str()).ok_or_else(|| missing("object", name, &self.object_names));
+        // Whether any that is ever called this is so, for it can't be known here which one is there by then.
+        let any = |name: &String, so: &dyn Fn(&Object) -> bool| object(name).map(|all| all.iter().any(|o| so(o)));
+        let mut need = |field, name| {
+            let _ = object(name).map_err(|message| say(field, message));
+        };
+        match event {
+            Event::Walk { character, .. } => {
+                if !self.people.contains(character.as_str()) {
+                    say("character", missing("character", character, &self.person_names));
+                }
+            }
+            Event::Launch { from, .. } | Event::Smoke { from, .. } => need("from", from),
+            Event::LaunchAt { from, target, .. } => {
+                need("from", from);
+                need("target", target);
+            }
+            Event::Steer { object: name, .. } => {
+                match any(name, &|o| o.push.as_ref().is_some_and(|push| push.helm.is_some())) {
+                    Ok(true) => {}
+                    Ok(false) => say("object", no_helm(name)),
+                    Err(message) => say("object", message),
+                }
+            }
+            Event::Drive { object: name, .. } => match any(name, &|o| o.push.is_some()) {
+                Ok(true) => {}
+                Ok(false) => say("object", no_push(name)),
+                Err(message) => say("object", message),
+            },
+            Event::Turn { objects, .. } => {
+                for name in objects {
+                    match any(name, &|o| o.body.kind == BodyKind::Kinematic) {
+                        Ok(true) => {}
+                        Ok(false) => say("objects", format!("`{name}` must be `Kinematic` to be turned")),
+                        Err(message) => say("objects", message),
+                    }
+                }
+            }
+            Event::Vanish { object: Whom::Called(name), .. } if self.joints.contains(name.as_str()) => {}
+            Event::Vanish { object, .. } | Event::Back { object, .. } => self.check_whom("object", object, say),
+            Event::Away { object, holder, .. } => {
+                self.check_whom("object", object, say);
+                holder.iter().for_each(|holder| self.check_whom("holder", holder, say));
+            }
+            Event::Change { object, to, .. } => {
+                if let Whom::Called(name) = object {
+                    need("object", name);
+                }
+                to.pieces.iter().for_each(|piece| self.is_free(&piece.object.name, say));
+                for joint in to.lost_joints.iter().chain(to.pieces.iter().flat_map(|piece| &piece.joints)) {
+                    self.check_joint("joints", joint, say);
+                }
+            }
+            Event::Play { person, .. } => {
+                if let Some(Whom::Called(name)) = person
+                    && !self.people.contains(name.as_str())
+                {
+                    say("person", missing("character", name, &self.person_names));
+                }
+            }
+            Event::Add { object, joints, .. } => {
+                self.is_free(&object.name, say);
+                joints.iter().for_each(|joint| self.check_new_joint(joint, say));
+            }
+            Event::Join { joint, .. } => self.check_new_joint(joint, say),
+            Event::Work { joint, .. } => self.check_joint("joint", joint, say),
+            Event::AddPerson { person, .. } => self.is_free(&person.name, say),
+        }
+    }
+
+    /// Whether the bearer of a number is there is only known by then.
+    fn check_whom(&self, field: &'static str, whom: &Whom, say: &mut dyn FnMut(&'static str, String)) {
+        let Whom::Called(name) = whom else { return };
+        if !self.people.contains(name.as_str()) && !self.objects.contains_key(name.as_str()) {
+            say(field, missing("object", name, &self.object_names));
+        }
+    }
+
+    fn check_joint(&self, field: &'static str, whom: &Whom, say: &mut dyn FnMut(&'static str, String)) {
+        if let Whom::Called(name) = whom
+            && !self.joints.contains(name.as_str())
+        {
+            say(field, missing("joint", name, &self.joint_names));
+        }
+    }
+
+    fn check_new_joint(&self, joint: &Joint, say: &mut dyn FnMut(&'static str, String)) {
+        self.is_free(&joint.name, say);
+        for (field, whom) in [("a", &joint.a), ("b", &joint.b)] {
+            if let Whom::Called(name) = whom
+                && !self.objects.contains_key(name.as_str())
+            {
+                say(field, missing("object", name, &self.object_names));
+            }
+        }
+    }
+
+    fn is_free(&self, name: &str, say: &mut dyn FnMut(&'static str, String)) {
+        if self.made.contains(name) {
+            say("name", format!("the scenario starts with something called `{name}`, which keeps that name for good"));
+        }
+    }
+}
+
+impl Person {
     fn check(&self, say: &mut dyn FnMut(&'static str, String)) {
+        let Self { name, value, speed, .. } = self;
+        if !value.position.is_finite() {
+            say("position", format!("character `{name}`: `position` must be finite numbers"));
+        }
+        for (field, number) in [("radius", value.radius), ("mass", value.mass)] {
+            if !positive(number) {
+                say(field, format!("character `{name}`: `{field}` must be more than 0, not {number}"));
+            }
+        }
+        if !(0.0..=100.0).contains(speed) {
+            say("speed", format!("character `{name}`: `speed` must be 0 to 100 m/s"));
+        }
+        if !(value.height.is_finite() && value.height >= 2.0 * value.radius) {
+            say("height", format!("character `{name}`: `height` must be at least twice the radius"));
+        }
+    }
+}
+
+fn check_place(pose: &Pose, say: &mut dyn FnMut(&'static str, String)) {
+    if !pose.position.is_finite() {
+        say("position", "`position` must be finite numbers".into());
+    }
+    if !(0.999..1.001).contains(&pose.rotation.length()) {
+        say(
+            "rotation",
+            "`rotation` must be a quaternion (x, y, z, w) of length 1; (0.0, 0.0, 0.0, 1.0) is upright".into(),
+        );
+    }
+}
+
+/// Objects that an event brings into the world.
+fn new_objects(event: &Event) -> impl Iterator<Item = &Object> {
+    let (added, pieces) = match event {
+        Event::Add { object, .. } => (Some(&**object), &[][..]),
+        Event::Change { to, .. } => (None, &to.pieces[..]),
+        _ => (None, &[][..]),
+    };
+    added.into_iter().chain(pieces.iter().map(|piece| &piece.object))
+}
+
+fn new_joints(event: &Event) -> &[Joint] {
+    match event {
+        Event::Add { joints, .. } => joints,
+        Event::Join { joint, .. } => std::slice::from_ref(joint),
+        _ => &[],
+    }
+}
+
+impl Object {
+    pub(crate) fn check(&self, say: &mut dyn FnMut(&'static str, String)) {
         let body = &self.body;
-        if !body.pose.position.is_finite() {
-            say("position", "`position` must be finite numbers".into());
-        }
-        if !(0.999..1.001).contains(&body.pose.rotation.length()) {
-            say(
-                "rotation",
-                "`rotation` must be a quaternion (x, y, z, w) of length 1; (0.0, 0.0, 0.0, 1.0) is upright".into(),
-            );
-        }
+        check_place(&body.pose, say);
         if !(body.motion.linear.is_finite() && body.motion.angular.is_finite()) {
             say("motion", "`motion` must be finite numbers".into());
         }
@@ -415,12 +666,21 @@ pub(crate) fn check_float(float: &HullFloat) -> Result<(), String> {
 }
 
 /// Why a [`Event::LaunchAt`] has no direction.
-pub(crate) fn no_aim(path: &Path, number: usize, at: f64, target: &str) -> SimError {
-    let message = format!(
-        "event {number} (counting from 0, at {at} s): there is no direction to `{target}`, because its `point` is where \
-         the ball starts, or too far away"
-    );
-    SimError::Scenario { path: path.to_owned(), message }
+pub(crate) fn no_aim(target: &str) -> String {
+    format!("there is no direction to `{target}`, because its `point` is where the ball starts, or too far away")
+}
+
+pub(crate) fn no_helm(object: &str) -> String {
+    format!("`{object}` has no `helm` in its `push`, so it can't steer")
+}
+
+pub(crate) fn no_push(object: &str) -> String {
+    format!("`{object}` has no `push`")
+}
+
+/// One of the scenario's own events that can't happen.
+pub(crate) fn bad_event(path: &Path, number: usize, at: f64, why: &str) -> SimError {
+    SimError::Scenario { path: path.to_owned(), message: format!("event {number} (counting from 0, at {at} s): {why}") }
 }
 
 fn positive(number: f64) -> bool {
@@ -468,6 +728,8 @@ struct Layout<'a> {
     objects: Vec<&'a RawValue>,
     #[serde(borrow)]
     characters: Vec<&'a RawValue>,
+    #[serde(default, borrow)]
+    joints: Vec<&'a RawValue>,
     #[serde(borrow)]
     events: Vec<&'a RawValue>,
     #[serde(borrow)]
@@ -485,6 +747,7 @@ impl<'a> Layout<'a> {
         let items = match list {
             "objects" => &self.objects,
             "characters" => &self.characters,
+            "joints" => &self.joints,
             "events" => &self.events,
             "cameras" => &self.cameras,
             _ => &self.shots,
@@ -565,26 +828,96 @@ pub(crate) fn read_ron<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T,
     Ok(value)
 }
 
-/// The manifests a scenario's objects and people use, by their names.
-pub(crate) fn load_models(path: &Path, scenario: &Scenario) -> Result<BTreeMap<String, AssetManifest>, SimError> {
-    let mut models = BTreeMap::new();
-    let objects = scenario.objects.iter().map(|o| (&o.name, &o.model));
-    for (name, model) in objects.chain(scenario.characters.iter().map(|c| (&c.name, &c.model))) {
-        if let Some(model) = model {
-            let file = Scenario::beside(path, format!("{model}.model.ron"));
-            if !file.exists() {
-                let message = "no such model. Models that aren't in the repo have to be made first: the notes at the \
-                               top of the scenario, or tools/cooker/README.md, say how";
-                return Err(SimError::Scenario { path: file, message: message.into() });
+/// Everything known about the models in use. A file is read once, however many use it.
+#[derive(Default)]
+pub(crate) struct Models {
+    /// By what they are the model of, in the scenario from the start.
+    of: BTreeMap<String, Arc<AssetManifest>>,
+    /// By their own names. Whatever is added has to find its model here, for a file takes too long to read then.
+    ready: BTreeMap<String, Arc<AssetManifest>>,
+    /// Those that a game announced and the scenario doesn't use, with the step in which it did.
+    pub announced: BTreeMap<String, u64>,
+}
+
+impl Models {
+    /// All that a scenario uses, also for what it adds later.
+    pub fn load(path: &Path, scenario: &Scenario) -> Result<Self, SimError> {
+        let mut models = Self::default();
+        let objects = scenario.objects.iter().map(|o| (&o.name, &o.model));
+        for (name, model) in objects.chain(scenario.characters.iter().map(|c| (&c.name, &c.model))) {
+            if let Some(model) = model {
+                let manifest = models.announce(path, model)?;
+                models.of.insert(name.clone(), manifest);
             }
-            // Finds misspelt fields, which `AssetManifest::load` would skip: a hull without `float` just sinks.
-            read_ron::<AssetManifest>(&file)?;
-            let manifest =
-                AssetManifest::load(&file).map_err(|e| SimError::Scenario { path: e.path, message: e.message })?;
-            models.insert(name.clone(), manifest);
         }
+        for model in added(scenario) {
+            models.announce(path, model)?;
+        }
+        Ok(models)
     }
-    Ok(models)
+
+    /// Reads `<model>.model.ron` beside the scenario, unless that was done before.
+    pub fn announce(&mut self, path: &Path, model: &str) -> Result<Arc<AssetManifest>, SimError> {
+        if let Some(manifest) = self.ready.get(model) {
+            return Ok(manifest.clone());
+        }
+        let file = Scenario::beside(path, format!("{model}.model.ron"));
+        if !file.exists() {
+            let message = "no such model. Models that aren't in the repo have to be made first: the notes at the \
+                           top of the scenario, or tools/cooker/README.md, say how";
+            return Err(SimError::Scenario { path: file, message: message.into() });
+        }
+        // Finds misspelt fields, which `AssetManifest::load` would skip: a hull without `float` just sinks.
+        read_ron::<AssetManifest>(&file)?;
+        let manifest =
+            AssetManifest::load(&file).map_err(|e| SimError::Scenario { path: e.path, message: e.message })?;
+        let manifest = Arc::new(manifest);
+        self.ready.insert(model.to_owned(), manifest.clone());
+        Ok(manifest)
+    }
+
+    /// Changes with anything in its file. `None` if it isn't ready.
+    pub fn hash(&self, model: &str) -> Option<String> {
+        Some(hash(&**self.ready(model)?))
+    }
+
+    pub fn ready(&self, model: &str) -> Option<&Arc<AssetManifest>> {
+        self.ready.get(model)
+    }
+
+    pub fn of(&self, name: &str) -> Option<&AssetManifest> {
+        self.shared(name).map(|manifest| &**manifest)
+    }
+
+    pub fn shared(&self, name: &str) -> Option<&Arc<AssetManifest>> {
+        self.of.get(name)
+    }
+
+    /// All that changes how a scenario plays, each under a name of its own.
+    pub fn all<'a>(&'a self, scenario: &'a Scenario) -> BTreeMap<String, &'a AssetManifest> {
+        let of = self.of.iter().map(|(name, manifest)| (name.clone(), &**manifest));
+        let added = added(scenario).filter_map(|model| Some((format!("{model}.model.ron"), &**self.ready(model)?)));
+        of.chain(added).collect()
+    }
+}
+
+/// Changes with anything in it.
+pub(crate) fn hash(what: &impl Serialize) -> String {
+    let text = ron::to_string(what).expect("what was read can be written");
+    format!("{:016x}", checksum(&text))
+}
+
+/// FNV-1a. It finds changes and damage, not tampering.
+pub(crate) fn checksum(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// The models of what a scenario adds later.
+fn added(scenario: &Scenario) -> impl Iterator<Item = &String> {
+    scenario.events.iter().flat_map(|event| {
+        let person = if let Event::AddPerson { person, .. } = event { person.model.as_ref() } else { None };
+        new_objects(event).filter_map(|object| object.model.as_ref()).chain(person)
+    })
 }
 
 #[cfg(test)]
@@ -647,6 +980,19 @@ mod tests {
         }
         let lamp: Lamp = ron::from_str("(name: \"mast\", position: (0.0, 3.0, 0.0), lumens: 90.0)").unwrap();
         assert_eq!(lamp.burns, [Light::Night], "a day must not change");
+    }
+
+    #[test]
+    fn two_names_with_the_same_number_are_refused() {
+        // They were searched for. It hardly ever happens by itself.
+        let (one, other) = ("4U7i08rF-Nb", "9axNL61Lzza");
+        let path = std::env::temp_dir().join(format!("eng-sim-{}-names.scenario.ron", std::process::id()));
+        let text = RAFT.replace("\"raft\"", &format!("\"{one}\"")).replace("\"crate\"", &format!("\"{other}\""));
+        std::fs::write(&path, text).unwrap();
+        let error = Scenario::load(&path).err().map(|error| error.to_string());
+        std::fs::remove_file(&path).unwrap();
+        let error = error.expect("they were accepted");
+        assert!(error.contains(one) && error.contains(other) && error.contains("the same number"), "{error}");
     }
 
     #[test]

@@ -55,11 +55,11 @@ impl Scene {
 
     /// In the order they were added.
     fn people(&self) -> Vec<CharacterId> {
-        (0..200).map(CharacterId).filter(|id| self.world.character(*id).is_ok()).collect()
+        (0..2000).map(CharacterId).filter(|id| self.world.character(*id).is_ok()).collect()
     }
 
     fn bodies(&self) -> Vec<BodyId> {
-        (0..200).map(BodyId).filter(|id| self.world.body(*id).is_ok()).collect()
+        (0..2000).map(BodyId).filter(|id| self.world.body(*id).is_ok()).collect()
     }
 
     fn step(&mut self) {
@@ -167,6 +167,39 @@ fn a_loaded_world_goes_on_like_the_one_that_was_saved() {
             }
             assert!(!exact || scene.all() == other.all(), "{name}: not the same after {second} s");
         }
+    }
+}
+
+/// Also what no step has seen yet, and the places in Jolt that are free again.
+#[test]
+fn many_that_come_and_go_together_are_saved_too() {
+    let mut scene = Scene::new(false);
+    let row = |z: f64| -> Vec<_> {
+        (0..100).map(|i| crate_at(DVec3::new(f64::from(i % 10) - 5.0, 2.0 + f64::from(i / 10), z))).collect()
+    };
+    let mut before = Vec::new();
+    for round in 0..4 {
+        let came: Vec<_> =
+            scene.world.add_bodies(&row(7.0 - f64::from(round))).into_iter().map(Result::unwrap).collect();
+        // Not in the order in which they came.
+        before.reverse();
+        scene.world.remove_bodies(&before).unwrap();
+        before = came.into_iter().filter(|id| id.0 % 3 != 0).collect();
+        if round < 3 {
+            (0..40).for_each(|_| scene.world.step().unwrap());
+        }
+    }
+    let (mut other, exact) = Scene::load(&scene.world.save().unwrap(), false, scene.tick);
+    assert!(exact);
+    for step in 0..300 {
+        assert!(scene.all() == other.all(), "not the same after {step} steps");
+        if step % 100 == 50 {
+            for scene in [&mut scene, &mut other] {
+                assert!(scene.world.add_bodies(&row(0.0)).iter().all(Result::is_ok));
+            }
+        }
+        scene.world.step().unwrap();
+        other.world.step().unwrap();
     }
 }
 
@@ -298,7 +331,7 @@ fn bad_files_are_refused() {
     refused("hello\nworld", "isn't a save");
     refused(&text[..text.len() / 2], "damaged");
     refused(&text.replacen("20.0", "21.0", 1), "damaged");
-    refused(&text.replacen("save 2 ", "save 3 ", 1), "version 3");
+    refused(&text.replacen("save 2 ", "save 4 ", 1), "version 4");
     refused(&mend(&text.replacen("mass: 20.0", "mass: NaN", 1)), "NaN");
     refused(&mend(&text.replacen("mass: 20.0", "mass: -20.0", 1)), "mass");
     refused(&mend(&text.replacen("next_id: ", "next_id: 1, was: ", 1)), "was");
@@ -578,7 +611,7 @@ fn loading_after_many_volleys() {
         let shot = |i: i32| ball(DVec3::new(f64::from(i), 50.0, 0.0), DVec3::ZERO);
         let balls: Vec<_> = (0..1000).map(|i| world.add_body(&shot(i)).unwrap()).collect();
         world.step().unwrap();
-        balls.into_iter().for_each(|id| world.remove_body(id).unwrap());
+        balls.into_iter().for_each(|id| drop(world.remove_body(id).unwrap()));
     }
     let text = world.save().unwrap();
     let start = std::time::Instant::now();

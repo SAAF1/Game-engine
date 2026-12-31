@@ -1,0 +1,13 @@
+{ "name": "wooden ship, shape read from a finished model", "stands": "loose",
+  "sheets": {
+    "hull": { "mirror": "x", "sections": "FROM THE MOULD", "openings": {
+        "ports aft": { "along": [5.2, 6.0], "up": [1.65, 2.15], "count": 3, "every": 3.0 }, "ports fore": { "along": [15.3, 16.1], "up": [1.65, 2.15], "count": 3, "every": 3.0 } } },
+    "deck": { "slice": { "of": "hull", "level": 1.1, "behind": "inner planks", "from": [1, 27] } } },
+  "parts": [
+    { "name": "keel", "edge": ["hull", "v0"], "move": [0, -0.17, 0], "wide": 0.3, "thick": 0.3, "of": "elm", "joined": "bolts" },
+    { "name": "port frames", "on": "hull", "round": "all", "sides": "full", "wide": 0.2, "depth": 0.08, "thick": 0.22, "of": "oak", "joined": "bolts" },
+    { "name": "ribs", "on": "hull", "along": "v", "every": 0.61, "wide": 0.28, "long": 3, "depth": 0.08, "thick": 0.22, "of": "oak", "joined": "bolts" },
+    { "name": "planks", "on": "hull", "along": "u", "wide": 0.25, "long": 7.3, "ends_on": "ribs", "apart": [1.52, 1.22, 0.1], "thick": 0.08, "depth": 0, "of": "oak", "joined": "treenails", "closed": true },
+    { "name": "inner planks", "on": "hull", "along": "u", "wide": 0.3, "long": 7.3, "ends_on": "ribs", "apart": [1.52, 1.22, 0.1], "thick": 0.06, "behind": "ribs", "of": "oak", "joined": "treenails" },
+    { "name": "beams", "on": "deck", "along": "v", "every": 1.22, "wide": 0.25, "thick": 0.25, "of": "oak", "joined": "knees" },
+    { "name": "deck planks", "on": "deck", "along": "u", "wide": 0.2, "long": 7.3, "ends_on": "beams", "apart": [1.2, 1.2], "thick": 0.06, "before": "beams", "of": "pine", "joined": "treenails", "closed": true } ] }

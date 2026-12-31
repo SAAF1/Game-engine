@@ -1,6 +1,6 @@
 //! Constraints owned by a [`PhysicsWorld`]: the world's registry, and read and write views.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
 use std::ptr::NonNull;
 
@@ -771,6 +771,36 @@ impl PhysicsWorld {
                 world: self.tag,
                 kind: entry.kind,
             })
+    }
+
+    /// Not in the published crate: the ids of the world's constraints in the order of Jolt's own
+    /// list, which is the order it solves and saves them in. Removing one moves the last one to
+    /// its place, so this isn't the creation order. `None` if Jolt holds one that has no id here,
+    /// such as a ragdoll's.
+    pub fn constraint_ids_in_jolt_order(&self) -> Option<Vec<AnyConstraintId>> {
+        // SAFETY: the system belongs to this live world; the getter only reads.
+        let count = unsafe { JPH_PhysicsSystem_GetNumConstraints(self.system.as_ptr()) };
+        let mut list = vec![std::ptr::null(); count as usize];
+        // SAFETY: as above; `list` has room for `count` pointers, and nothing adds a constraint
+        // while the world is borrowed.
+        unsafe {
+            JPH_PhysicsSystem_GetConstraints(self.system.as_ptr(), list.as_mut_ptr(), count);
+        }
+        let known: BTreeMap<_, _> = self
+            .constraints
+            .iter()
+            .map(|(&raw, entry)| (entry.constraint.as_ptr().cast_const(), (raw, entry.kind)))
+            .collect();
+        list.iter()
+            .map(|constraint| {
+                let &(raw, kind) = known.get(constraint)?;
+                Some(AnyConstraintId {
+                    raw,
+                    world: self.tag,
+                    kind,
+                })
+            })
+            .collect()
     }
 
     /// The ids of the constraints that use `body`, in id order.
