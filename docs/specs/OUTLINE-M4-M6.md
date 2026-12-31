@@ -9,7 +9,7 @@
 - **The sea follows the weather,** still as a pure function of seed and time ([ADR-010](../decisions/ADR-010-keep-multiplayer-possible.md)). Today it is fixed when a scene loads.
 - **One layer for disturbed water:** a moving grid of real height and foam round ships and splashes, with the same size and rules on every machine and quality step, felt by ships, boats and swimmers. Unlike the waves it has a memory, so it belongs to the simulation and is saved with it. It needs its own ADR first. It replaces the drawn wake. First a small trial: one ship, one grid, one boat in her wake. Estimates only: 5 or 6 jobs on top of the 30 to 40, 1 to 2 ms of one M1 core and 5 MB per 128 m. Worst risk: a ship that feels her own wave.
 - **For any game:** wind, weather, cloth, ropes, wetness. Also `eng-aero`: lift and drag for sails and wings, as a separate crate.
-- **Can be specified now:** the cloth and rope solver, wind on surfaces, wetness rules.
+- **Can be specified now:** the cloth and rope solver (pure-Rust XPBD/VBD options: [`phyz` + `rapier-cloth-core`](../RESOURCES.md#xpbd-cloth-sails--stiff-ropes-m4)), wind on surfaces, wetness rules.
 - **Waits for:** the spectral sea (L7), clouds (L9), wind core (G9), and frame budgets measured on real machines.
 - **First gates to define:** no cloth passes through a mast or a body, a sailed ship reaches the speed theory predicts within 10%, and storm pictures pass the same blind look as Milestone 2.
 
@@ -18,7 +18,7 @@
 
 - **Delivers:** wood, stone and masts that break where they are hit, splinters, smoke and fire. Gun flashes that light ship, sea and smoke, and smoke that is lit from inside. Ragdolls. People who find their way over decks, ladders and streets, and dozens of them at once.
 - **Smoke starts from** [this design](../SPEED-IDEAS.md), "Round 16 of Gemini", with its one change. Started 2026-12-28, simpler: [the task](../../collab/tasks/TASK-smoke-and-fire.md).
-- **Outside help to try first:** tools for hands, feet and cutting things to pieces, with our verdict on each, in [resources](../RESOURCES.md#notes-by-gemini-skies-ground-people-checking-models-breaking) and [Karada Pose](../RESOURCES.md#karada-pose-cc0-biomechanical-pose-solver-and-1972-poses) (CC0 biomechanical pose solver for reaching, gripping and rolling-deck balance).
+- **Outside help to try first:** tools for hands, feet and cutting things to pieces, with our verdict on each, in [resources](../RESOURCES.md#notes-by-gemini-skies-ground-people-checking-models-breaking), [Karada Pose](../RESOURCES.md#karada-pose-cc0-biomechanical-pose-solver-and-1972-poses) (CC0 biomechanical pose solver for reaching, gripping and rolling-deck balance), and moving-deck navmesh/crowds ([`rerecast` + `landmass` + `bevy-flock-core`](../RESOURCES.md#moving-ship-navmesh--crowd-avoidance-m5--m6)).
 - **For any game:** all of it. A fence, a house and a hull use the same breaking code.
 - **Can be specified now:** the fracture data format, ragdolls, navigation on moving ground as a small test.
 - **Waits for:** final ship models with separate planks and frames, climbing and animation (G4, G5), `@saaf1`'s yes to the first man, and the cost of one person on an M1.
@@ -27,7 +27,7 @@
 ## 6. A world
 *Both tracks. 40 to 60 jobs. Last on purpose.*
 
-- **Delivers:** islands and land from height maps, plants, roads and buildings (for non-enterable town windows / shopfronts without interior meshes, see [multi-view depth interior mapping](../RESOURCES.md#multi-view-depth-interior-mapping-shopfront-parallax-in-4-mib); for breaking shore waves, tides, wet sand and rivers, see [three-waterworks](../RESOURCES.md#three-waterworks-mit--apache-20-webgpu-water-blueprint)), loading while you move, texture streaming, and a flight test over it.
+- **Delivers:** islands and land from height maps, plants (procedural flora/LODs/impostors & Bevy 0.20 Metal grass: [`sylva` + `bevy-grass` + `boimp`](../RESOURCES.md#procedural-flora-grass--octahedral-impostors-m6--g8)), roads and buildings (for non-enterable town windows / shopfronts without interior meshes, see [multi-view depth interior mapping](../RESOURCES.md#multi-view-depth-interior-mapping-shopfront-parallax-in-4-mib); for breaking shore waves, tides, wet sand and rivers, see [three-waterworks](../RESOURCES.md#three-waterworks-mit--apache-20-webgpu-water-blueprint)), loading while you move, texture streaming, and a flight test over it.
 - **Waits for:** memory and speed numbers from Milestone 2, and what the next game is. A walking game, a flying game and a racing game need different worlds.
 - **Simpler copies for far away** are judged by how many pixels they are off where they appear, not by their number of triangles ([how](../references/asset-qa-and-weathering.md)).
 - **Decide first:** the largest distance and speed we support, and whether worlds are made by hand, by rules or both.

@@ -151,6 +151,44 @@ Written and prescreened by Gemini, read on 2026-12-29 and held against our code.
 - **Not for now:** do not reopen water work until we choose to revisit it per `LATER.md`; TypeScript/Three.js code must be ported to Bevy/WESL, not dropped in.
 - **License:** **MIT / Apache-2.0** (dual-licensed, same as Rust/Bevy).
 
+## Spatial audio runtime & occlusion (`G6 Sound`)
+Vetted on 2026-12-31 (READMEs, `Cargo.toml`, and licenses read; nothing was run). For [G6 Sound](./specs/SPEC-M3-any-game.md#jobs) (`crates/eng-audio`).
+- **[`Firewheel`](https://github.com/BillyDM/firewheel) + [`bevy_seedling`](https://github.com/CorvusPrudens/bevy_seedling) (MIT / Apache-2.0):** #1 audio runtime. Native **Bevy 0.20.0**, pure Rust, lock-free real-time audio graph with buses, effects, Symphonia decoding, `bevy_diagnostic` profiling, and built-in `firewheel-ircam-hrtf`. **Borrow:** core mixing graph, buses, and Bevy 0.20 integration. **Ignore:** web-audio nightly backend unless we target browsers.
+- **[`audionimbus`](https://github.com/MaxenceMaire/audionimbus) (MIT / Apache-2.0):** #1 acoustic geometry layer. Safe Rust wrapper over Steam Audio with `auto-install`, HRTF, wall/hatch occlusion, transmission, and room reverb. **Borrow:** pair with `Firewheel`/`bevy_seedling` for true geometry-based muffling below deck and across rooms.
+- **[`bevy_siren`](https://github.com/dark-incorporated/bevy_siren) (Apache-2.0):** Bevy 0.20 reference for data-driven cue tables, bus ducking, voice budgets, and playback logs. **Borrow:** the text-first cue/ducking/voice-budget pattern for `eng-audio` (aligns with `AGENTS.md` Rule 4).
+- **[`bevy_sonus`](https://github.com/zem-invictus/bevy_sonus) (MIT / Apache-2.0):** lightweight 5-ray cross occlusion + 3-band crossover material presets (Wood, Stone, Concrete, Glass, Metal). **Borrow:** only the lightweight ray/3-band filter math if we want a pure-Rust fallback without Steam Audio. **Ignore:** its Bevy 0.19/`rodio` runtime.
+
+## XPBD cloth, sails & stiff ropes (`M4`)
+Vetted on 2026-12-31 (READMEs and `Cargo.toml` read; nothing was run). For [Milestone 4](./specs/OUTLINE-M4-M6.md#4-living-wind-and-sea).
+- **[`phyz`](https://github.com/muni-works/phyz) (MIT):** #1 pure-Rust solver for sails and stiff rigging. Zero Bevy dependency (fits `AGENTS.md` Rule 2) and includes both `phyz-xpbd` (cloth/cables) and `phyz-vbd` (Vertex Block Descent for high-stiffness tension without rubbery stretching). **Borrow:** XPBD/VBD constraint solvers for `eng-sim` sails and ropes. **Ignore:** differentiable physics / ML autograd layers.
+- **[`rapier-cloth`](https://github.com/botrail/rapier-cloth) (`rapier-cloth-core`, MIT):** clean, engine-independent CPU XPBD cloth + implicit shell solver. **Borrow:** `rapier-cloth-core` as a lightweight backup cloth solver. **Ignore:** the Rapier-specific collision wrapper (we use Jolt).
+- **[`bevy_spring_bones`](https://github.com/dark-incorporated/bevy_spring_bones) (Apache-2.0):** Bevy glTF Verlet spring bones. **Borrow:** cheap visual-only secondary motion for character coats, hair, and capes. **Ignore:** for sails or load-bearing ropes that must feed forces back into Jolt.
+
+## Moving-ship navmesh & crowd avoidance (`M5` & `M6`)
+Vetted on 2026-12-31 (READMEs and `Cargo.toml` read; nothing was run). For [Milestone 5](./specs/OUTLINE-M4-M6.md#5-breaking-things-and-crew) and [Milestone 6](./specs/OUTLINE-M4-M6.md#6-a-world).
+- **[`rerecast`](https://github.com/janhohenheim/rerecast) + [`landmass`](https://github.com/andriyDev/landmass) (MIT / Apache-2.0):** #1 for moving ships. Rust port of Recast (`rerecast`) paired with `landmass` (`landmass_rerecast`), which natively supports **moving navmesh islands** (rolling/pitching decks), off-mesh links (ladders, stairs, boarding planks), and local avoidance.
+- **[`vleue_navigator`](https://github.com/vleue/vleue_navigator) (MIT / Apache-2.0):** native **Bevy 0.20** Polyanya exact navmesh (★508). **Borrow:** fast static land/harbor town pathfinding (M6). **Ignore:** for moving multi-deck ships (use `landmass`).
+- **[`bevy-flock`](https://github.com/greysquirr3l/bevy-flock) (`bevy-flock-core`, MIT / Apache-2.0):** deterministic crowd sim with spatial index, steering, cognition, and 738 unit tests — and **`bevy-flock-core` has zero Bevy dependency** (fits Rule 2). **Borrow:** core crowd steering/spatial index for large harbor crowds. **Ignore:** `bevy-flock-anim` (we own our animation layer).
+- **[`navmesh-rs`](https://github.com/Tavrin/navmesh-rs) (Apache-2.0):** pure-Rust Recast + Detour + `CrowdWorld` with budgeted tile rebuilds and zero Bevy dependency. **Borrow:** pure-Rust fallback if `eng-sim` needs everything in one engine-free crate.
+
+## Procedural flora, grass & octahedral impostors (`M6` & `G8`)
+Vetted on 2026-12-31 (READMEs and `Cargo.toml` read; nothing was run). For [G8 Land scene](./specs/SPEC-M3-any-game.md#jobs) and [Milestone 6](./specs/OUTLINE-M4-M6.md#6-a-world).
+- **[`sylva`](https://github.com/rje/sylva) (Apache-2.0):** #1 procedural trees, shrubs, and flora generator. Pure Rust (no C/C++), **533 species as commented TOML text recipes** (matches `AGENTS.md` Rule 4), deterministic per seed, **verified on Bevy 0.20.1**, includes an AI agent guide (`docs/agents.md`), and exports glTF + **LOD0–LOD3 + impostors + collision + wind data + KTX2 textures**. **Borrow:** CLI/recipe pipeline feeding `tools/cooker`. **Ignore:** OpenUSD and Unreal Nanite Foliage paths.
+- **[`bevy-grass`](https://github.com/GEMI/bevy-grass) (MIT):** #1 ground foliage. Native **Bevy 0.20.6**, compute-shader grass tested on **macOS Metal** + Vulkan + WebGPU, 36 biome presets (including `DUNE_MARRAM`, `REED_MARSH`, `WILDFLOWER_MEADOW`), wind sway, character trampling, lit by Bevy PBR. **Borrow:** grass renderer and biome presets. **Ignore:** Rapier/Avian hooks (feed our Jolt character positions).
+- **[`boimp`](https://github.com/robtfm/boimp) (Apache-2.0):** Bevy octahedral impostor runtime shader (pairs with `sylva`'s baked impostors for distant forests).
+
+## Lightweight CPU lip-sync (`Post-M2` / `M5`)
+Vetted on 2026-12-31 (READMEs and licenses read; nothing was run). Cross-linked from [characters-and-motion.md](./references/characters-and-motion.md#2-close-up-faces-facial-mocap--character-shaders-post-m2--workshop-v2).
+- **[`rhubarb-lip-sync`](https://github.com/DanielSWolf/rhubarb-lip-sync) (MIT):** #1 for offline baked dialogue (★2,984). C++ CLI turning voice WAV + optional script into 9 Preston Blair mouth-shape timestamps (JSON) at build time — zero runtime CPU cost, maps cleanly onto our ICT-FaceKit blendshapes.
+- **[`uLipSync`](https://github.com/hecomi/uLipSync) (MIT):** #1 algorithm for real-time CPU lip-sync (★1,745). Pure MFCC spectral matching with **zero ML model weights**. **Borrow:** ~200 lines of MFCC-to-viseme math ported to Rust for live/TTS crew speech. **Ignore:** Unity Burst/Job System wrapper.
+- **[`LAM_Audio2Expression`](https://github.com/aigc3d/LAM_Audio2Expression) + [`avatar-lipsync-1-onnx`](https://github.com/enconvo/avatar-lipsync-1-onnx) (Apache-2.0):** optional hero close-up upgrade producing full 52 ARKit blendshapes from audio via ONNX when 9 mouth shapes aren't enough.
+
+## Bevy 0.20 upscaling & dynamic resolution (`M1 Pro` + Desktop)
+Vetted on 2026-12-31 (READMEs and `Cargo.toml` read; nothing was run). Cross-linked from [SPEED-IDEAS.md](./SPEED-IDEAS.md#1-draw-fewer-pixels-enlarge-over-time-1221-ms).
+- **[`bevy_metalfx` (`mistakeknot/ushas`)](https://github.com/mistakeknot/ushas) (Apache-2.0):** #1 upscaler for Apple Silicon. Built specifically for **Bevy 0.20**, supports MetalFX Temporal upscaling (0.41× frame time under heavy load) and experimental **`MetalFxAdaptiveConfig`** dynamic resolution scaling. **Borrow:** Temporal upscaler + adaptive resolution config. **Ignore:** experimental frame interpolation unless timed alone on M1 Pro (adds latency and smears rigging).
+- **[`fidelityfx-rs`](https://github.com/Traverse-Research/fidelityfx-rs) (MIT):** clean Rust `ffx-api` bindings for AMD FidelityFX SDK v2.3 (Windows/Linux FSR upscaling alongside Bevy's built-in `dlss_wgpu` for NVIDIA). Low-level bindings only — needs a Bevy render-graph hook when we add non-Apple desktop upscaling.
+
+
 
 
 
