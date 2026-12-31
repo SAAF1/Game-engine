@@ -22,7 +22,7 @@ From the 100 rounds of checks since 27 December and the lead's own log of three 
 |---|---|---|
 | One changed line in `eng-bevy`, until `eng-shot` runs | 144 s, because all 60,000 lines are built again | **Build with `CARGO_INCREMENTAL=1`:** 27 to 53 s, tried with a small new function. It takes about 1.5 GB and one slower first build. Not for measuring speed, because the program can come out slower |
 | First build on a new machine | 11 minutes for `eng-shot` alone | Builders keep their machines |
-| Rounds thrown away | 35 of the 100, after 10½ hours of running in all. Nearly always a newer push replaced them | **One push for each part, one for all fixes.** Before a push: format, lint and the tests of what you touched |
+| Rounds thrown away | 35 of the 100, after 10.7 hours of running in all. Nearly always a newer push replaced them | **One push for each part, one for all fixes.** Before a push: format, lint and the tests of what you touched |
 | Rounds that failed on `main` | 3 of the 10 that ran to the end, each time only because GitHub's Mac never came | Start the failed job again. It is no fault of the code |
 | Watching something that runs | 13 hours of the lead's 76, in 305 separate looks | Run it in the background and do the next thing. Never `sleep` in front of it |
 | Very big pull requests | #157 and #162 were open 5½ and 4½ hours. Parts of joints and breaking took about 2 | Small parts, as below |
@@ -55,7 +55,7 @@ Three builders, each a thread with its own machine and its own files, and one le
 
 ## Checks
 - **What a change can affect decides what runs, before and after merging,** and once a day `main` checks everything ([approved](../../tools/checks/README.md)). The lead looks at that one every day. A pull request can ask for everything with a line that says `Check everything`.
-- **GitHub runs about 20 of our jobs at once,** and one round is 12. With four rounds open on 2026-12-30, jobs already stood in line. So small parts that stand on each other share one pull request, and the lead lets the round run first that others wait for.
+- **GitHub runs about 20 of our jobs at once,** and one full round of a pull request is 13. With four rounds open on 2026-12-30, jobs already stood in line. So small parts that stand on each other share one pull request, and the lead lets the round run first that others wait for.
 - **Same scenes, same ends:** `cargo xtask same` for every change of the simulation, 30 seconds a scene on GitHub, the whole length once before the last part of a plan.
 - **No new test tools** unless a plan names one. A test that takes over a minute needs a reason.
 - **Documents go together** in one pull request at the end of a stretch. They only start the quick text checks.
