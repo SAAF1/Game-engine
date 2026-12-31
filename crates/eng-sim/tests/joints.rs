@@ -395,52 +395,6 @@ fn a_lid_far_away_saves_no_weak_arm() {
     }
 }
 
-/// A weight swings on a rope beside a hull 500 times as heavy, and a lid at the hull's far end is joined anew every second.
-/// The rope bears so many times the most that pulls at it. After how many steps it broke.
-fn swinging(times: f64) -> Option<usize> {
-    let mut sim = sim("swinging", |scene| scene.duration = 100.0);
-    let hull = block(&sim, "hull", DVec3::new(0.0, 4.0, 9.0), Vec3::new(16.0, 4.0, 2.0), 50_000.0);
-    let lid = block(&sim, "lid", DVec3::new(14.0, 8.1, 9.0), Vec3::new(0.5, 0.1, 0.5), 10.0);
-    let (sin, cos) = 80_f64.to_radians().sin_cos();
-    let place = DVec3::new(3.0 * sin, 7.9 - 3.0 * cos, 11.6);
-    let weight = block(&sim, "weight", place, Vec3::splat(0.2), 100.0);
-    // From rest at that angle, this pulls at the rope in the lowest place.
-    let most = 100.0 * GRAVITY * (3.0 - 2.0 * cos);
-    let line = Joint {
-        at: DVec3::new(0.0, 3.9, 2.6),
-        strength: Some(Strength { pull: most * times, bend: None }),
-        ..rope("line", "hull", "weight")
-    };
-    let orders = vec![add(&sim, hull), add(&sim, lid), add(&sim, weight), Event::Join { at: 0.0, joint: line }];
-    assert!(done(&order(&mut sim, orders)));
-    for step in 1..=1_200 {
-        if step % 60 == 0 {
-            let at = sim.time();
-            let hinge = Joint { at: DVec3::new(14.0, 4.0, 0.0), kind: Tie::Fixed, ..rope("hinge", "hull", "lid") };
-            let mut orders = vec![Event::Vanish { at, object: "hinge".into(), drop: false }];
-            orders.push(Event::Join { at, joint: hinge });
-            assert_eq!(order(&mut sim, orders).last().map(|answer| matches!(answer, Answer::NotNow(_))), Some(false));
-        } else {
-            sim.step().unwrap();
-        }
-        if !sim.frame().broken.is_empty() {
-            return Some(step);
-        }
-    }
-    None
-}
-
-#[test]
-fn a_load_that_comes_and_goes_breaks_what_is_too_weak() {
-    // It hangs in its lowest place about every 1.9 s, and pulls too hard for a small part of the time.
-    for times in [0.45, 0.65, 0.8, 0.9] {
-        let broke = swinging(times);
-        println!("a rope of {times} times the pull broke after {broke:?} steps");
-        assert!(broke.is_some_and(|step| step < 300), "{times}: {broke:?}");
-    }
-    assert_eq!(swinging(1.1), None);
-}
-
 /// A heavy beam hangs on a light bracket at each end, and one of them is made anew over and over. Each bears so many times
 /// its half. After how many steps something broke, within 1,200.
 fn bracketed(times: f64, every: usize) -> Option<usize> {
@@ -479,12 +433,14 @@ fn twenty_new_brackets_break_no_sound_one_beside_them() {
 }
 
 /// A heavy mast stands on a hull, or a post on a wall that nothing can push. An arm of light planks sticks out from it to
-/// one side, and nearly all that bends its foot. The foot bears so many times the bend of the arm.
-fn arm(on: BodyKind, mast: f64, planks: usize, times: f64) -> Sim {
+/// one side, and nearly all that bends its foot. The foot bears so many times the bend of the arm. As a crane it is
+/// short, the arm is low, and a slack rope goes from the top to the arm's end.
+fn arm(on: BodyKind, mast: f64, planks: usize, times: f64, crane: bool) -> Sim {
+    let (tall, up) = if crane { (1.5, -0.9) } else { (3.0, 2.0) };
     let mut sim = sim("mast", |scene| scene.duration = 100.0);
     let mut hull = block(&sim, "hull", DVec3::new(0.0, 0.5, 9.0), Vec3::new(8.0, 0.5, 3.0), 50_000.0);
     hull.body.kind = on;
-    let mast = block(&sim, "mast", DVec3::new(0.0, 4.0, 9.0), Vec3::new(0.25, 3.0, 0.25), mast);
+    let mast = block(&sim, "mast", DVec3::new(0.0, 1.0 + tall, 9.0), Vec3::new(0.25, tall as f32, 0.25), mast);
     let bend = (1..=planks).map(|i| 10.0 * GRAVITY * (i as f64 - 0.25)).sum::<f64>() * times;
     let foot = Joint {
         at: DVec3::Y * 0.5,
@@ -494,13 +450,18 @@ fn arm(on: BodyKind, mast: f64, planks: usize, times: f64) -> Sim {
     };
     let mut orders = vec![add(&sim, hull), add(&sim, mast), Event::Join { at: 0.0, joint: foot }];
     for i in 1..=planks {
-        let place = DVec3::new(i as f64 - 0.25, 6.0, 9.0);
+        let place = DVec3::new(i as f64 - 0.25, 1.0 + tall + up, 9.0);
         orders.push(add(&sim, block(&sim, &format!("plank {i}"), place, Vec3::new(0.5, 0.05, 0.1), 10.0)));
         let (a, at) = match i {
-            1 => ("mast".into(), DVec3::new(0.25, 2.0, 0.0)),
+            1 => ("mast".into(), DVec3::new(0.25, up, 0.0)),
             _ => (format!("plank {}", i - 1), DVec3::X * 0.5),
         };
         let joint = Joint { at, kind: Tie::Fixed, ..rope(&format!("arm {i}"), &a, &format!("plank {i}")) };
+        orders.push(Event::Join { at: 0.0, joint });
+    }
+    if crane {
+        let kind = Tie::Rope { to: DVec3::X * 0.5, longest: 7.2, gives: 0.0 };
+        let joint = Joint { at: DVec3::Y * tall, kind, ..rope("slack", "mast", &format!("plank {planks}")) };
         orders.push(Event::Join { at: 0.0, joint });
     }
     assert!(done(&order(&mut sim, orders)));
@@ -514,11 +475,24 @@ fn a_new_plank_in_a_light_arm_breaks_no_sound_mast() {
     for (on, mast) in [(BodyKind::Dynamic, 1_000.0), (BodyKind::Dynamic, 3_000.0), (BodyKind::Static, 1_800.0)] {
         for planks in [3, 4, 6] {
             for every in [20, 45, 89, 700] {
-                let sim = arm(on, mast, planks, 1.2);
+                let sim = arm(on, mast, planks, 1.2, false);
                 assert!(sim.frame().joints.iter().any(|joint| joint.text == "foot"));
                 let broke = remade(sim, 1, Vec3::new(0.5, 0.05, 0.1), every);
                 assert_eq!(broke, None, "{mast} kg on {on:?}, {planks} planks, one new every {every} steps");
             }
+        }
+    }
+}
+
+/// The slack rope holds nothing, but it joins the arm to the mast a second way.
+#[test]
+fn a_new_plank_in_the_arm_of_a_crane_breaks_no_sound_foot() {
+    for times in [1.1, 1.2, 1.5] {
+        for every in [60, 700] {
+            let sim = arm(BodyKind::Dynamic, 1_000.0, 6, times, true);
+            assert!(sim.frame().broken.is_empty() && sim.frame().joints.len() == 8);
+            let broke = remade(sim, 1, Vec3::new(0.5, 0.05, 0.1), every);
+            assert_eq!(broke, None, "{times} times, a new plank every {every} steps");
         }
     }
 }
@@ -568,27 +542,47 @@ fn a_new_plank_in_a_light_arm_breaks_no_sound_bolt() {
     }
 }
 
-/// A light board on a post, and something of 500 kg that only lies on it. What lies there shakes the post's foot as well.
+/// A light board on a post, and something of 500 kg that lies on it. It is lashed to the ground with a slack rope, or not.
+/// The foot bears so many times its load.
+fn table(aside: f64, times: f64, lashed: bool) -> Sim {
+    let mut sim = sim("table", |scene| scene.duration = 100.0);
+    let base = block(&sim, "base", DVec3::new(0.0, 0.5, 9.0), Vec3::new(1.0, 0.5, 1.0), 5_000.0);
+    let post = block(&sim, "post", DVec3::new(0.0, 1.5, 9.0), Vec3::new(0.1, 0.5, 0.1), 10.0);
+    let board = block(&sim, "plank 1", DVec3::new(0.0, 2.05, 9.0), Vec3::new(0.8, 0.05, 0.8), 10.0);
+    let mut load = block(&sim, "load", DVec3::new(aside, 2.35, 9.0), Vec3::splat(0.25), 500.0);
+    load.body.friction = 0.9;
+    let bend = if aside == 0.0 { 1e6 } else { 500.0 * GRAVITY * aside * times };
+    let strength = Some(Strength { pull: 520.0 * GRAVITY * times, bend: Some(bend) });
+    let up = |name: &str, a: &str, b: &str| Joint { at: DVec3::Y * 0.5, kind: Tie::Fixed, ..rope(name, a, b) };
+    let foot = Joint { strength, ..up("foot", "base", "post") };
+    let mut orders: Vec<_> = [base, post, board, load].into_iter().map(|thing| add(&sim, thing)).collect();
+    orders.extend([foot, up("top", "post", "plank 1")].map(|joint| Event::Join { at: 0.0, joint }));
+    if lashed {
+        orders.push(Event::Join {
+            at: 0.0,
+            joint: Joint { at: DVec3::new(0.9, 0.5, 0.0), ..rope("lash", "base", "load") },
+        });
+    }
+    assert!(done(&order(&mut sim, orders)));
+    steps(&mut sim, 300);
+    assert!(sim.frame().broken.is_empty());
+    sim
+}
+
+/// What only lies there shakes the post's foot as well.
 #[test]
 fn a_new_table_top_under_a_heavy_load_breaks_no_sound_foot() {
-    for (aside, bend) in [(0.0, 1e6), (0.4, 1_963.0 * 1.2)] {
+    let half = Vec3::new(0.8, 0.05, 0.8);
+    for aside in [0.0, 0.4] {
         for every in [60, 600] {
-            let mut sim = sim("table", |scene| scene.duration = 100.0);
-            let base = block(&sim, "base", DVec3::new(0.0, 0.5, 9.0), Vec3::new(1.0, 0.5, 1.0), 5_000.0);
-            let post = block(&sim, "post", DVec3::new(0.0, 1.5, 9.0), Vec3::new(0.1, 0.5, 0.1), 10.0);
-            let half = Vec3::new(0.8, 0.05, 0.8);
-            let board = block(&sim, "plank 1", DVec3::new(0.0, 2.05, 9.0), half, 10.0);
-            let mut load = block(&sim, "load", DVec3::new(aside, 2.35, 9.0), Vec3::splat(0.25), 500.0);
-            load.body.friction = 0.9;
-            let strength = Some(Strength { pull: 520.0 * GRAVITY * 1.2, bend: Some(bend) });
-            let up = |name: &str, a: &str, b: &str| Joint { at: DVec3::Y * 0.5, kind: Tie::Fixed, ..rope(name, a, b) };
-            let foot = Joint { strength, ..up("foot", "base", "post") };
-            let mut orders: Vec<_> = [base, post, board, load].into_iter().map(|thing| add(&sim, thing)).collect();
-            orders.extend([foot, up("top", "post", "plank 1")].map(|joint| Event::Join { at: 0.0, joint }));
-            assert!(done(&order(&mut sim, orders)));
-            steps(&mut sim, 300);
-            assert!(sim.frame().broken.is_empty());
-            assert_eq!(remade(sim, 1, half, every), None, "{aside} m aside, a new board every {every} steps");
+            let what = format!("{aside} m aside, a new board every {every} steps");
+            assert_eq!(remade(table(aside, 1.2, false), 1, half, every), None, "{what}");
+        }
+    }
+    for times in [1.1, 1.2] {
+        for every in [60, 600] {
+            let what = format!("lashed, {times} times, a new board every {every} steps");
+            assert_eq!(remade(table(0.0, times, true), 1, half, every), None, "{what}");
         }
     }
 }

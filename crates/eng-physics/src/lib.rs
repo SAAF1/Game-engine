@@ -264,7 +264,7 @@ pub struct JointState {
     /// How far a hinge is turned, radians. 0 for all others.
     pub open: f64,
     pub held: Held,
-    /// It was made a short while ago, or one was that can shake it. Until the load is shared out, it may read more
+    /// It was made a short while ago, or one was that hangs together with it. Until the load is shared out, it may read more
     /// than twice what it will hold in the end. No more once it was over its strength for 90 steps more than not, however
     /// often it or another is made again.
     pub settling: bool,
