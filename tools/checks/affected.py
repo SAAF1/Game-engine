@@ -185,6 +185,9 @@ def look_at(path, repo, to):
         # The detailed ship and the shore are made with these.
         to.add(["xtask"], path)
         to.cooker = to.same_all = True
+    elif path.startswith("assets/materials/"):
+        # Values that the simulation reckons with, as if they stood in its code.
+        code("eng-sim", path, repo, to)
     elif path.startswith(("assets/looks/", "assets/skies/")):
         to.add(["eng-bevy", "xtask"], path)
         water(repo.named_by(path), repo, to, path)

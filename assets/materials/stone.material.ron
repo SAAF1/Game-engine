@@ -1,0 +1,9 @@
+// Hard limestone. Bent, it cracks at a tenth of what crushes it.
+(
+    density: 2500, // kg/m3
+    strength: (crushing: 80, bending: 10), // MPa
+    toughness: (along: 60, across: 60), // J/m2
+    stiffness: 50, // GPa
+    fails: Shatters,
+    inside: (color: (0.72, 0.69, 0.62), roughness: 0.95),
+)
