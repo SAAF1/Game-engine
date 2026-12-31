@@ -147,6 +147,7 @@ class Levels(unittest.TestCase):
         self.runs_everything(self.answers("--before", "no-such-commit"), True, "a comparison that fails")
         self.runs_everything(self.answers("--everything", "a merge"), True, "a merge")
         self.runs_everything(self.answers("--files", "docs/a.md", text="Check everything"), True, "asked for")
+        self.runs_everything(self.answers("--on-main", "--daily", "--before", ""), True, "nothing to compare with")
         self.assertEqual(self.answers("--files", "docs/a.md")["linux"], "[]")
         with tempfile.TemporaryDirectory() as folder:
             # A repository that can't be read: no `Cargo.toml` at all.
@@ -169,6 +170,8 @@ class Levels(unittest.TestCase):
             self.assertEqual(after(file)["fast"], chosen(file)["fast"])
         self.assertEqual((after("Cargo.lock")["mac"], after("Cargo.lock")["fast"]), ("true", ""))
         self.assertEqual(len(json.loads(after("Cargo.lock")["windows"])), 2)
+        # The Mac also packs the game and compiles the shaders.
+        self.assertEqual(after("xtask/src/visual/package.rs")["mac"], "true")
         self.assertEqual({chosen(f)["mac"] for f in ["Cargo.lock", "vendor/README.md", "docs/a.md"]}, {"false"})
 
     def test_once_a_day_everything_unless_only_text_changed(self):

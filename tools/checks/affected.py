@@ -278,7 +278,7 @@ def jobs(result, repo, on_main=False):
         "cooker": yes(everything or result.cooker),
         "linux": json.dumps(linux),
         "windows": json.dumps(windows),
-        "mac": yes(other_systems),
+        "mac": yes(other_systems or on_main and result.pictures),  # It compiles the shaders and packs the game.
         "few_water": "--few-water" if few else "",
         "pictures": yes(drawing or result.pictures),
         "same": yes(same),
@@ -311,7 +311,7 @@ def explain(result, chosen, count, on_main=False):
         ("Ten minutes of each physics scene", chosen["soak"] == "true", "when the simulation changes"),
         ("Long physics tests", chosen["long"] == "true", "when the simulation changes"),
         ("Windows", chosen["windows"] != "[]", "after merging, when tests with Bevy run, and once a day"),
-        ("Mac", chosen["mac"] == "true", "after merging, when tests with Bevy run, and once a day"),
+        ("Mac", chosen["mac"] == "true", "after merging, when tests with Bevy or pictures run, and once a day"),
         ("Tests of the cooker", chosen["cooker"] == "true", "when models, surfaces or the cooker change"),
     ]
     lines += [f"{count} files changed.", "", "| Check | Runs now | Why |", "|---|---|---|"]
@@ -352,6 +352,8 @@ def choose(args):
         result.run_everything(why)
     else:
         repo = Repo()
+        if args.before == "":
+            raise ValueError("no commit to compare with")  # Not the same as leaving it out.
         files = args.files or changed(args.before or left_main())
         if args.daily:
             result = daily(files, repo)
