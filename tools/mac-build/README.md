@@ -8,4 +8,5 @@
 - **Everything stays in `~/ship-speed-hour/build`,** except Claude Code itself, which the script installs only after a yes. Deleting the folder removes the rest.
 - **The key** is kept in memory while the script runs. Commands that Claude starts don't get it. Never put it into this repo or a chat.
 - **What Claude may do there:** change files in its folder, and run the build tools, git and plain file commands without asking. Not: push, `sudo`, downloads by `curl`. These are rules, not a wall, because a build runs programs.
+- **In the desktop app instead:** [`IN-THE-APP.md`](./IN-THE-APP.md). Never both at once.
 - **Stop:** Ctrl-C. Start it again to go on.
