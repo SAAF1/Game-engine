@@ -2,13 +2,13 @@
 
 - **Status:** Proposed outlines. Each gets a full spec when what it waits for is known. Planning them in detail now would be guessing.
 
-## Recommended post-Saturday order (`@saaf1`, 2026-12-31)
-Nothing below is cut — this only **pulls forward the highest-value engine work** after [NEXT-ROUND.md](./NEXT-ROUND.md) finishes, and defers high-effort / lower-urgency items until after Milestone 5:
+## A possible order after the next round
+**A suggestion by Gemini, 2026-12-31. Not approved: nothing here may be built because it stands here.** `@saaf1` decides after [NEXT-ROUND.md](./NEXT-ROUND.md). Nothing below is cut. It would pull forward the engine work with the highest value, and leave costly or less urgent things until after Milestone 5:
 
 1. **M1 Pro 60 FPS pass + M2 visual sign-off:** MetalFX (`bevy_metalfx`) + sharp ropes + dynamic resolution, GPU rain/spray (`bevy_hanabi`), leaner sea/shadow shading, cooker auto-LODs (`meshoptimizer-rs`), bounced room light (`L5`), and Part B visual polish for cloth & people. *(Defer M2 "Later" extras — volumetric clouds `L9`, Solari ray tracing, close-up talking faces — until after M4/M5.)*
 2. **Finish Milestone 3 ("Any game" playable build):** `G5 Animation` (`Neko Animator` + `Handcraft` + `Karada Pose`), `G7 Menus & settings`, `G8 Land scene`, and `G10 Proof`.
 3. **Optional 2-player LAN (`lightyear`):** Host/client over a home network using [ADR-010](../decisions/ADR-010-keep-multiplayer-possible.md) (~10–15 jobs; can run right after M3).
-4. **Milestone 5 — Full battles, breaking & crew:** Full breaking & flooding + 6-way smoke (`Unity-URP-SmokeLighting`) + moving-deck navigation (`rerecast` + `landmass`) + rule-based crew AI + `bevy_open_vat` GPU crowds. *(Uses Saturday's basic wind/sail physics; keep LLM crew minds `Jev`/`GARP`, full 3,000-piece hand-built hero ships, and full `MACHINES.md` gears/engines deferred until after core M5 works.)*
+4. **Milestone 5 — Full battles, breaking & crew:** Full breaking & flooding + 6-way smoke (`Unity-URP-SmokeLighting`) + moving-deck navigation (`rerecast` + `landmass`) + rule-based crew AI + `bevy_open_vat` GPU crowds. *(Uses the basic wind and sail physics of the next round; keep LLM crew minds `Jev`/`GARP`, full 3,000-piece hand-built hero ships, and full `MACHINES.md` gears/engines deferred until after core M5 works.)*
 5. **Milestone 4 — Living wind, weather & deep sailing:** Live calm-to-storm sea transitions + deep `eng-aero` tacking/wing aerodynamics + rain/wetness/drying & lightning polish. *(Keep the disturbed-ocean ripple grid in the roadmap, deferred to step 6.)*
 6. **Milestone 6 ("A world") & deferred items:** Streaming open worlds, floating origin, forests/towns, disturbed-ocean ripple grid, LLM crew minds, and water/smoke v2.
 

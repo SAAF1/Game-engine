@@ -18,11 +18,9 @@ Will touch: `docs/specs/SPEC-M5`, `crates/eng-mind/`, `crates/eng-ai/`, `crates/
 - **Things say what can be done with them:** the action, where to stand, where the hands go, how heavy, who has it now. Today only ladders do (`LadderDesc`). Any new thing that people use says it as data, not as code for that one thing.
 - **Nothing waits for a mind.** Without an answer in time a person goes on with what they were doing. Simple rules can always take over.
 - **Nothing assumes that input comes from keys or from one player.** Today `CharacterInput` doesn't, but it knows only walk, jump, stoop and climb.
-- **Emit plain-fact events with an optional `cause` / `actor_id`** for big happenings (breaches, explosions, fallen masts, dropped items, orders), so minds wake on interrupts and the world keeps a Causality Ledger.
+- **Reports of big happenings** (breaches, explosions, fallen masts, dropped items, orders) wake a mind, and can say who did it: [rule 3](#rules-that-keep-likely-later-games-possible).
 - **Give each mind only what it perceives, never the whole world** — keep a local perception view separate from full simulation truth so bluffing, disguises and imperfect orders stay possible.
 - **Keep smooth knobs on animation, audio and camera** (hesitation/confidence, mood weights) instead of hardcoding binary `if in_combat` switches, and attach visual/audio overrides **per-camera/listener** (not a global single-player singleton), so calibrated probabilities and subjective perception lenses stay possible.
-- **Use stable entity IDs (not startup array slots)** and route startup loading through the same `spawn` path runtime will use, so dynamic spawning and Live World Patches don't require a rewrite.
-- **Separate in-memory `snapshot()/restore()` bytes from disk save/load**, so rewind debugging, fast-forward worlds and timeline forks stay free.
 
 **Settle with:** Milestone 5, first on one cannon. Models to try: [`gemini-decision-2` (fast/cheap batched cloud API) & local `Jev-Style-0.8B`](./RESOURCES.md#jev-and-its-open-copies-models-that-only-choose) (see also [Semantic Physics brainstorms](./CONSIDER-LATER.md#5-semantic-physics--decision-model-brainstorms-move-37) and [AI-native engine brainstorms](./AI-NATIVE-ENGINE-BRAINSTORMS.md)). Procedural reaching/gripping from object targets: [Karada Pose](./RESOURCES.md#karada-pose-cc0-biomechanical-pose-solver-and-1972-poses). Far crews stay a few numbers: [three depths](./SPEED-IDEAS.md).
 

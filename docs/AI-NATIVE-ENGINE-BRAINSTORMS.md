@@ -36,7 +36,7 @@ Just as **code** became a master primitive for AI because it is composable, veri
 2. **Affordance DNA:** Every object carries a compact plain-text identity card (material, weight, flammability, mount points, allowed verbs) so AI builders and in-game minds understand *what things are for* without hardcoded scripts.
 3. **The Causality Ledger:** A lightweight, queryable stream of structured events (*who did what to whom, where, with what result*) so the world remembers its own history (mysteries, folklore, grudges, zero-softlock recovery).
 4. **Subjective Perception Lenses:** Strictly separate **Objective Simulation State** from **Perceptual Views** so every camera, player, and AI mind sees only what it observes, believes, or specializes in (bluffing, camouflage, fog-of-war maps, dual-reality co-op).
-5. **Branchable, Fast-Forwardable Time:** Deterministic snapshots, 1,000× headless fast-forward, and parallel timeline forks (`ADR-010`) — unlocking 3-second mid-battle debugging, overnight playtest swarms, off-screen living worlds, and AI look-ahead.
+5. **Branchable, Fast-Forwardable Time:** Deterministic snapshots and forks (`ADR-010`) — unlocking replays from the middle of a battle and overnight playtests. **The full simulation can't be fast-forwarded far:** one step of a big battle needs 13 to 22 ms on our machines, about as long as it lasts. Off-screen living worlds and AI look-ahead therefore need their own coarse model, a few numbers for each ship or troop.
 6. **Parametric DNA:** Treat text recipes + seeds (`Sculta`, `Bob`, `sylva`, procedural hulls/faces) as native runtime/cooker DNA instead of frozen triangle blobs — unlocking tiny downloads, effortless AI edits, and Darwinian mutation.
 7. **The Multimodal Bus:** Treat voice audio, camera snapshots, sketches, and 3D gestures as first-class inputs/outputs through the same recorded door as button presses.
 
@@ -52,10 +52,9 @@ Just as **code** became a master primitive for AI because it is composable, veri
 
 ---
 
-## 5. Keeping All 7 Doors Open *(Zero-Cost Habits — Not Extra Scope)*
-None of the ideas above need to be built now, and Saturday's approved plan ([`NEXT-ROUND.md`](./specs/NEXT-ROUND.md)) stays unchanged. Four tiny habits (also recorded in [`LATER.md`](./LATER.md#sailors-who-decide-for-themselves)) keep all 7 primitives easy to add later:
-1. **Stable entity IDs + unified `spawn` path:** Avoid fixed startup array slots so dynamic spawning, hot-reload, and Live World Patches don't require a rewrite.
-2. **In-memory `snapshot()/restore()` separate from disk I/O (`G3`):** ~10 lines of separation unlocks 3-second mid-battle rewind debugging, off-screen fast-forward, and timeline forks.
-3. **Optional `cause` / `actor_id` on major simulation events:** 8 bytes per event unlocks the Causality Ledger (mysteries, folklore, grudges, courts-martial).
-4. **Per-camera/listener visual & audio overrides + smooth blend knobs:** Avoid global single-player singletons and binary `if in_combat` switches so Subjective Perception Lenses, Film Director pacing, and hesitation body language plug in cleanly.
+## 5. Keeping the Doors Open
+None of the ideas above gets built now, and the approved plan ([`NEXT-ROUND.md`](./specs/NEXT-ROUND.md)) stays unchanged. What today's work must respect so that they stay possible is in one place: [the rules in `LATER.md`](./LATER.md#rules-that-keep-likely-later-games-possible), next to [the known weak spots](./LATER.md#known-weak-spots-build-nothing-new-on-these) that nothing new should rely on.
 
+Two of the foundations are already there:
+- **Lasting names, and things that come and go while one plays:** `Name`, `Event::Add` and `Vanish` in [`eng-sim`](../crates/eng-sim/README.md). Lamps, sea and weather can't change yet.
+- **Saving in memory, without a file:** `Runner::save` and `Sim::resume`. It isn't free: a big battle takes about a third of a second, so not in every step.
