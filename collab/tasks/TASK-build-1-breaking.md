@@ -11,7 +11,7 @@
 Things break where they are hit and fall under their own weight, for any game and not only at sea. The plan: [Breaking](../../docs/specs/BREAKING.md).
 
 ## In this order
-- [ ] **0. A small fault in joints first:** [a load above the strength less than half of the time never breaks the joint](../../docs/specs/JOINTS.md#left-for-breaking). The test that shows it comes before the fix: a weight that swings on a rope while lids are joined elsewhere every second. Breaking builds on the same patience
+- [x] **0. A small fault in joints first** (#173)**:** tried twice, left as [a known limit](../../docs/specs/JOINTS.md#left-for-breaking). Both rules broke sound joints. Tests for those cases are kept
 - [x] **a. Materials and blows** (#174)**.** One plank alone, outside the engine, first. The depths to hit are in the plan, from trials of 1834
 - [ ] **b. Pieces and what holds them.** `eng-physics` keeps the shape of each part, and a contact says which part was hit. The list of pieces is agreed with builder 2 before you start: they write the types and an example file, and that is merged alone
 - [ ] **c. Snapping and marks**
