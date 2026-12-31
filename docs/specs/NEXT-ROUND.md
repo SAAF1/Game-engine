@@ -9,8 +9,6 @@ Light went well alone, because every picture could be held against an exact answ
 ## The order
 Three builders side by side: [how we build](./HOW-WE-BUILD.md). When one is stuck, that builder takes the next approved row.
 
-**First of all,** asked for by `@saaf1` on 2026-12-30: build the code once and share it between the machines that check it ([task](../../collab/tasks/TASK-faster-ci.md#next-build-once-and-share-it)). Builder 3 does it before row 1. It touches no engine file.
-
 | | Builder 1: things that break | Builder 2: models | Builder 3: on its own ground |
 |---|---|---|---|
 | 1 | [Joints](./JOINTS.md), five parts: **in `main`** | [Models made of pieces](./MODELS.md), steps 1 to 3: a wall, fastenings and checks, the picture | [Faster big battles](./BATTLE-SPEED.md), step 1: the stopwatch. [Sound](./SOUND-AND-CONTROLS.md) steps 3, 4 and 5a: every clip after this has sound |

@@ -46,8 +46,11 @@ Measured on six full rounds of 2026-12-26:
 - **`Simulation (fast)`** came to its limit of 30 minutes, so the long tests of `eng-physics` and `naval` and the tests of the cooker are a job of their own: 13 jobs for each pull request. They took 13 and 18 minutes.
 - **If `pictures` takes 40 minutes instead of 19**, look for "No cache found" in its log. It builds Bevy itself until a round on `main` has filled its cache.
 
-## Next: build once and share it
-Asked for by `@saaf1` on 2026-12-30, at the top of the list.
+## Later, perhaps: build once and share it
+Asked for by `@saaf1` on 2026-12-30, at the top of the list. Moved down on 2026-12-31, after they asked for a second look.
+
+- **Why it moved:** all machines build at the same time and are done after 11 to 13 minutes. With one build the others would wait just as long and then fetch it. The round of 2026-12-31 took 37 minutes, 24 of them tests on its slowest machine, and 84% of the time in those tests went into pictures of the sea. So a round gets shorter by running fewer of those where they can't fail, not by sharing.
+- **It is worth another look** if jobs stand in line for machines.
 
 - **Why:** each of the five Linux machines builds the same tests for 8 to 11 minutes before it runs any, and the two Windows machines 13 to 16.
 - **Try:** one machine builds the test programs and hands them on, the others only run them. `cargo test --no-run` names the programs. Three of `eng-bevy` alone are 1 GB unpacked, so measure packing, sending and unpacking first.
