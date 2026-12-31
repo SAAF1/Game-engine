@@ -50,11 +50,11 @@ What it *does* to a thing has a place in the file too, and stays unused until a 
 **A photo, a list of hits, and an edge that only looks thick.** No plaster is ever cut. [Tried outside the engine](https://github.com/SAAF1/Game-engine/blob/claude/relaxed-mccarthy-flg182/docs/pictures/2026-12-30-plaster/plaster-trick.jpg) with `plastered_wall` and `stone_brick_wall_001` from Poly Haven (free, CC0). `assets/surfaces` has no plaster yet.
 1. **Unhurt, a stretch is one flat plastered face.** The cooker makes it from the wall's outline and closes corners and windows. It lies at the stones' own surface, so nothing jumps when it is swapped. Its bumps are only light.
 2. **A hit swaps every stretch the flake reaches** for its [real stones](./MODELS.md#4-kept-apart-drawn-as-fast). Holes through the wall are real, because stones are missing.
-3. **The surface shader lays the plaster on those stones,** in the wall's own space and not each stone's, and leaves it out round the hits. The photo's height makes the rim ragged. Within about 5 m a few steps into the depth (parallax) and a dark lip make it look 2 cm thick; further off one step does.
+3. **The surface shader lays the plaster on those stones,** in the wall's own space and not each stone's, and leaves it out round the hits. The photo's height makes the rim ragged. Within about 5 m, five steps into the depth (parallax) and a dark lip make it look 2 cm thick; further off one step does.
 4. **Plaster is drawn only on stones that this body still has.** So a falling piece takes its own along and none hangs in the air.
 5. **A few loose flakes and dust** fall, drawn only.
 
-**The list of hits:** place, radius and a seed, at most 32 bytes each, worked out from the blows that Breaking keeps, so loading gives the same hole. Plaster goes 1.3 to 1.8 times as wide as what was knocked out. A graze is a small entry of its own. **The list belongs to the wall, not to the stone,** or plaster would heal when that stone falls, and a piece that comes away takes a copy along. At most 32 for a stretch, then the nearest one grows. A loose stone loses its coat and keeps a stain of its color. **The list of wet spots in `surface.wesl` can't be used as it is:** it is one for the whole scene, in places of the world. Its way of working can.
+**The list of hits:** place, radius and a seed, at most 32 bytes each, worked out from the blows that Breaking keeps, so loading gives the same hole. Plaster goes 1.3 to 1.8 times as wide as what was knocked out. A graze is a small entry of its own. **The list belongs to the wall, not to the stone,** or plaster would heal when that stone falls, and a piece that comes away takes a copy along. At most 32 for a stretch, then the nearest one grows. A loose stone loses its coat and keeps a stain of its color. **The list of wet spots in `surface.wesl` can't be used as it is:** it is one for the whole scene, in places of the world. Copy how it sorts spots into a grid, so that a dot far from any hit costs nothing.
 
 **Known limit:** along the wall, under about 15 degrees, the edge is flat. Seen steeply it can look stepped.
 
@@ -85,7 +85,7 @@ Each is tried on a stone wall, a plank wall and a steel plate, none of them on a
 3. Six blows (middle, corner, window edge, two that overlap, a border, a graze): no plaster in the air, and the rim goes on round the corner, into the window and over the border.
 4. Plaster is gone all round to 5 cm from the hole, and on half of it to 15 cm.
 5. Saved and loaded: same picture. A second blow covers nothing up again, also when a grazed stone falls.
-6. No triangle beyond those of the stones, and under 0.1 ms beside the frame for a hit. Old scenes are not slower. What it costs the graphics card is measured on the Mac.
+6. No triangle beyond those of the stones, and a hit takes the processor under 0.1 ms. Old scenes are not slower. What the plaster costs the graphics card in every picture is a second number, measured on the Mac.
 7. An agent that didn't build it looks from 2 m, straight on and from 30 degrees, beside a photo of real broken plaster: does the edge look thick, and does it go round the corner? Yes to both.
 
 **Two tries each.** If the edge still looks bad from 2 m after that, leave out the depth and keep the ragged rim with its dark lip.
