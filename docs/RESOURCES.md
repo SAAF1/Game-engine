@@ -110,10 +110,17 @@ Written and prescreened by Gemini, read on 2026-12-29 and held against our code.
 - **Not for:** locomotion cycles or combat timing on its own — it solves single poses, not rhythm/momentum. Needs a small mapping from its 17-joint core rig to our 60-joint skeleton.
 - **License:** **CC0 1.0** (public domain — code, poses, hand shapes, and MakeHuman bodies; provenance tracked in `data/sources.json`). Safe to port to Rust or reuse data in public `SAAF1/Game-engine` and commercial games.
 
+## Sculta: pure-Rust MIT B-rep 3D modeling engine for AI agents
+- **Where:** <https://github.com/wrong-nebula/sculta> (★42,937, `npx -y sculta-3d`, CLI + MCP server), read on 2026-12-31 (nothing was run).
+- **What:** a lightweight (<9 MB native / 3 MB WASM) pure-Rust **B-rep** (exact CAD-grade) modeling engine built for AI agents — no Blender and no GPU needed. Uses short pipe scripts with named edge selection (`top_rim`, `vertical`), auto-rolls back failed steps with clear error messages, checks every result for gaps/broken edges, renders quad-view previews, and exports **GLB, STL, STEP, and OBJ**. (Benchmarked 95.5% 3-try pass rate vs. 79.1% for Blender Python, 3.5× fewer tokens.)
+- **Best use for us:** crisp hard-surface mechanical & architectural pieces — cannons, wheels, hinges, pulleys, lanterns, gun carriages, buildings, and quick test pieces for [G8 Land scene](./specs/SPEC-M3-any-game.md#jobs) or [MODELS.md](./specs/MODELS.md) without spinning up Blender. Stronger than [Bob](#bob-125-mb-mit-parametric-3d-engine-for-blockouts-and-props) on exact bevels/holes/mechanical parts.
+- **Not for:** human characters/faces (keep [`tools/characters`](../tools/characters/README.md)) or organic sculpted creatures/figureheads (use [openSculpt](#opensculpt-headless-digital-sculpting-for-organic-props-and-creatures) or Blender).
+- **License:** **MIT**.
+
 ## Bob: 1.25 MB MIT parametric 3D engine for blockouts and props
 - **Where:** <https://github.com/Bndrwe/bob> and Bevy 0.20.1 verification demo <https://github.com/foxzool/bevy-bob-skinned-demo>, read on 2026-12-30 (nothing was run).
 - **What:** a single 1.25 MB zero-dependency native binary driven by compact `.pipe` text scripts. Rebuilds a parametric room/prop in ~6 ms after a 1-line diff (e.g. moving a door), verifies watertightness (`boundary_edges: 0`, `non_manifold_edges: 0`) and topology (`genus`) via `bob eval --scene --full --json`, and exports GLB. Concrete off-the-shelf match for [fast AI 3D feedback loops](./references/fast-ai-feedback-loops.md).
-- **Best use for us:** greybox buildings and interiors (e.g. [G8 Land scene](./specs/SPEC-M3-any-game.md#jobs)), lighting/audio test rooms, doorway/clearance scale checks, and simple watertight hard-surface props feeding [`tools/cooker`](../tools/cooker/README.md).
+- **Best use for us:** greybox buildings and interiors (e.g. [G8 Land scene](./specs/SPEC-M3-any-game.md#jobs)), lighting/audio test rooms, doorway/clearance scale checks, and simple watertight hard-surface props feeding [`tools/cooker`](../tools/cooker/README.md) (see also [Sculta](#sculta-pure-rust-mit-b-rep-3d-modeling-engine-for-ai-agents) for pure-Rust B-rep mechanical parts).
 - **Watch out for:** exported GLBs omit `TEXCOORD_0` UVs and keep one primitive per part — run Bob's bundled `tools/glb_uv.py` (box projection) + `tools/glb_merge.py` when textures or merged draw calls are needed; pass `--scene` for multi-part static exports; scripts are Z-up (export Y-up facing `+Z`); avoid tight `remesh()` voxel steps (4x build-time cliff).
 - **Not for:** characters/rigged humanoids (our [`tools/characters`](../tools/characters/README.md) is far better), organic/curved hero assets, or baked-normal/AO hero ships.
 - **License:** **MIT**.
