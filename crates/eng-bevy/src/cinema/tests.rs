@@ -52,11 +52,18 @@ fn view(app: &mut App, target: &Handle<Image>, look: Vec3) -> Picture {
 fn view_from(app: &mut App, target: &Handle<Image>, position: DVec3, look: Vec3) -> Picture {
     let turn = Transform::default().looking_to(look, Vec3::Y).rotation.as_dquat();
     *app.world_mut().resource_mut::<Eye>() = Eye { position, rotation: turn, fov_deg: 60.0 };
-    (0..4).for_each(|_| update(app));
-    // Beside other tests a shader can take longer to load than that.
+    // Beside other tests a shader can take some frames to load, and what it draws is missing from them. Smoothing would
+    // carry that into the picture: start afresh until four frames in a row were whole.
     let asked = Instant::now();
-    while !app.world().resource::<ShaderProblems>().list().is_empty() && asked.elapsed() < Duration::from_secs(60) {
+    let mut whole = 0;
+    while whole < 4 {
         update(app);
+        if app.world().resource::<ShaderProblems>().list().is_empty() || asked.elapsed() > Duration::from_secs(60) {
+            whole += 1;
+        } else {
+            whole = 0;
+            app.world_mut().resource_mut::<Origin>().set_changed();
+        }
     }
     let picture = Arc::new(Mutex::new(None));
     let into = picture.clone();
