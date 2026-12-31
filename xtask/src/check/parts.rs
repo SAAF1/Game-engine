@@ -122,7 +122,7 @@ const WINDOWS: &[(&str, u32)] = &[
     ("waves_3", 31),
     ("waves_4", 31),
 ];
-/// Pictures of water that take at least this many seconds are left out when a change can't touch water.
+/// Pictures of water that take at least this many seconds are left out when a change doesn't draw water.
 const SLOW_WATER: u32 = 20;
 /// What the first machine does besides the tests that can be given away: lint and all other tests.
 const FIRST_SECONDS: u32 = if cfg!(windows) { 650 } else { 240 };
@@ -158,7 +158,7 @@ struct Report {
     listed: Vec<String>,
     /// The ones this machine had to run.
     given: Vec<String>,
-    /// The slow pictures of water that no machine had to run, because the change can't touch water. Sorted.
+    /// The slow pictures of water that no machine had to run, because the change doesn't draw water. Sorted.
     skipped: Vec<String>,
     /// How many the test programs say they ran.
     ran: usize,
@@ -180,7 +180,7 @@ pub fn run(test: &[&str], part: Part, few_water: bool) -> Outcome {
     let given = shares.swap_remove(part.number - 1);
     println!("part {} of {}: {} of {} tests", part.number, part.of, given.len(), listed.len());
     for name in &skipped {
-        println!("LEFT OUT, no water changed: {name}");
+        println!("LEFT OUT, slow and not needed before merging: {name}");
     }
 
     let mut command = [test, &["--", "--exact"]].concat();

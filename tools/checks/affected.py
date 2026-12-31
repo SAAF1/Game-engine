@@ -46,14 +46,14 @@ NOT_WATER = [
     "crates/eng-bevy/src/character/", "crates/eng-bevy/src/skins.rs", "crates/eng-bevy/src/bench.rs",
     "crates/eng-bevy/src/bench/", "crates/eng-bevy/src/bench_physics.rs", "crates/eng-bevy/src/bin/",
 ]
-# The parts that do draw it, and every shader. The rest of `eng-bevy` only leads there: its slow pictures wait until after
-# merging, and the quick ones run at once.
+# Except these two: water is lit by the lamps in them.
+WATER_AFTER_ALL = ["crates/eng-bevy/src/character/common.wesl", "crates/eng-bevy/src/character/mod.rs"]
+# The parts that do draw it, and every shader outside `NOT_WATER`. The rest of `eng-bevy` only leads there: its
+# slow pictures wait until after merging, and the quick ones run at once.
 DRAWS_WATER = [
     "crates/eng-bevy/src/water/", "crates/eng-bevy/src/cinema/", "crates/eng-bevy/src/surface/", "crates/eng-bevy/src/indoors/",
     "crates/eng-bevy/src/shaders.rs", "crates/eng-bevy/src/look.rs", "crates/eng-bevy/Cargo.toml",
 ]
-# Except these two: water is lit by the lamps in them.
-WATER_AFTER_ALL = ["crates/eng-bevy/src/character/common.wesl", "crates/eng-bevy/src/character/mod.rs"]
 # Tests that draw the water, and the files they name.
 WATER_CODE = "crates/eng-bevy/src/water"
 # It names a model that moved away, so no version can play it.
