@@ -15,10 +15,11 @@ A pull request runs what its files can break. After merging, `main` runs what ca
 | A 3D object | Does it load, is it valid, do the scenes using it still work |
 | Sound or a tool | Its own tests, plus anything built on it |
 | Physics | Physics, ships and scenes, plus a few quick water pictures |
-| Water, waves, shaders or shared drawing code | All the water tests |
+| Water, waves, shaders or code that draws water | All the water tests |
+| Other drawing code, such as loading models | The quick water pictures. The slow ones **after merging** |
 | Something central, or the tool can't tell | Everything |
 
-Later that day they were asked "Can I move the sea and Windows tests to after a change goes in, and skip the heavy checks for text-only changes?" and answered "The answer is yes". On the same day, asked "Shall I switch to checking only what each change could affect, plus one full check a day?", they said "Yes". So **Windows runs after merging**. It runs before only when `vendor`, the toolchain or the checks themselves change, because those are what differ there.
+Later that day they were asked "Can I move the sea and Windows tests to after a change goes in, and skip the heavy checks for text-only changes?" and answered "The answer is yes". On the same day, asked "Shall I switch to checking only what each change could affect, plus one full check a day?", they said "Yes". So **Windows runs after merging**, and since 2026-12-31 also the slow water pictures of changes that only lead to the water (`DRAWS_WATER` lists the code that draws it). It runs before only when `vendor`, the toolchain or the checks themselves change, because those are what differ there.
 
 [`affected.py`](./affected.py) decides, in the first job of [`ci.yml`](../../.github/workflows/ci.yml). Its page in each run lists what was skipped and why.
 

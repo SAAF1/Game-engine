@@ -46,6 +46,12 @@ NOT_WATER = [
     "crates/eng-bevy/src/character/", "crates/eng-bevy/src/skins.rs", "crates/eng-bevy/src/bench.rs",
     "crates/eng-bevy/src/bench/", "crates/eng-bevy/src/bench_physics.rs", "crates/eng-bevy/src/bin/",
 ]
+# The parts that do draw it, and every shader. The rest of `eng-bevy` only leads there: its slow pictures wait until after
+# merging, and the quick ones run at once.
+DRAWS_WATER = [
+    "crates/eng-bevy/src/water/", "crates/eng-bevy/src/cinema/", "crates/eng-bevy/src/surface/", "crates/eng-bevy/src/indoors/",
+    "crates/eng-bevy/src/shaders.rs", "crates/eng-bevy/src/look.rs", "crates/eng-bevy/Cargo.toml",
+]
 # Except these two: water is lit by the lamps in them.
 WATER_AFTER_ALL = ["crates/eng-bevy/src/character/common.wesl", "crates/eng-bevy/src/character/mod.rs"]
 # Tests that draw the water, and the files they name.
@@ -137,6 +143,7 @@ class Plan:
     def __init__(self):
         self.everything = []  # Why.
         self.water = []
+        self.water_later = []  # After merging is soon enough.
         self.crates = {}  # Whose tests run, and the file that asks for it.
         self.windows = False
         self.pictures = self.soak = self.long = self.cooker = self.speakers = False
@@ -234,8 +241,11 @@ def code(crate, path, repo, to):
     to.soak |= "naval" in all_users
     to.long |= "naval" in all_users
     separate = inside(path, NOT_WATER) and not inside(path, WATER_AFTER_ALL)
-    if crate in WATER_CRATES or path in WATER_FILES or crate == "eng-bevy" and not separate:
+    if crate in WATER_CRATES or path in WATER_FILES:
         to.water.append(path)
+    elif crate == "eng-bevy" and not separate:
+        draws = inside(path, DRAWS_WATER) or path.endswith(".wesl")
+        (to.water if draws else to.water_later).append(path)
 
 
 def water(scenes, repo, to, path):
@@ -244,13 +254,19 @@ def water(scenes, repo, to, path):
         to.water.append(path)
 
 
+def slow_water(result, on_main):
+    """The files that ask for the slow pictures of water in this round."""
+    return result.water + (result.water_later if on_main else [])
+
+
 def jobs(result, repo, on_main=False):
     """What `ci.yml` reads. Every value is text."""
     everything = bool(result.everything)
+    water = slow_water(result, on_main)
     # `repo` is missing if it couldn't be read. Then everything runs.
     slow = [] if everything else sorted(set(result.crates) - repo.fast)
-    drawing = everything or bool(slow) or bool(result.water)
-    few = drawing and not everything and not result.water
+    drawing = everything or bool(slow) or bool(water)
+    few = drawing and not everything and not water
     part = lambda number, of, more="": {
         "name": f"part {number} of {of}", "report": str(number), "args": f"--all --part {number}/{of}{more}",
     }
@@ -296,14 +312,16 @@ def explain(result, chosen, count, on_main=False):
         return "\n".join(lines) + "\n"
     drawing = chosen["linux"] != "[]"
     same = chosen["same"] == "true" and not on_main
+    water = slow_water(result, on_main)
+    no_water = (f"after merging, because of {short(result.water_later)}" if result.water_later else
+                "no water, waves, light or shared drawing code changed")
     rows = [
         ("Rules: format, private men, game words, shaders, vendored code, notes for later", True, "always"),
         ("Tests without Bevy", bool(result.crates),
          "part of the full set below" if drawing else ", ".join(sorted(result.crates)) or "no such code changed"),
         ("Tests with Bevy", drawing, "" if drawing else "nothing that draws can be affected"),
         ("Quick water pictures", drawing, "" if drawing else "nothing that draws can be affected"),
-        ("Slow water pictures", bool(result.water),
-         short(result.water) if result.water else "no water, waves, light or shared drawing code changed"),
+        ("Slow water pictures", bool(water), short(water) if water else no_water),
         ("Shaders, pictures and a separate project", chosen["pictures"] == "true", "only when drawing can be affected"),
         ("Every scenario ends as on main", same,
          f"only {len(chosen['same_scenes'].split())} scenes that use what changed" if same and chosen["same_scenes"] else
