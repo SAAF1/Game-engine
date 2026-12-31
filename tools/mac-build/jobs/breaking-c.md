@@ -1,0 +1,3 @@
+Part c of docs/specs/BREAKING.md, snapping and marks: rules 2, 3 and 7 to 9 for one plank. Task file: collab/tasks/TASK-build-1-breaking.md, with its known facts. Parts a and b are on the branch you start from. The plan's table says when it is done and which known limits of the blows belong here. Two honest tries at each of those limits, then write it down as known. Not letting go (c2), no wall, nothing drawn in eng-bevy.
+
+You hold the pen for sim.rs, lib.rs and save.rs in eng-sim. vendor/oxijolt may not be changed. A few old scenes checked with cargo xtask same --before the commit you started from, 30 seconds each, must end as before.

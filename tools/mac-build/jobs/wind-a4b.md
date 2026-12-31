@@ -1,0 +1,1 @@
+Step A4b of docs/specs/WIND-AND-CLOTH.md, thin things that hang, lie and whip: ropes, cables, chains, strips, one way for all, from text. Task file: collab/tasks/TASK-build-3-own-ground.md. The net from A3 and its crate are on the branch you start from. Only the solver and its tests in that crate: no picture (A4), nothing in eng-sim or eng-physics.

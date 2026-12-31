@@ -7,3 +7,6 @@ breaking-b    build/models-seam opus  high   22
 models-1      build/models-seam opus  high   14
 sound-5a      build/sound-3-4   opus  high   12
 wind-a3       main              opus  high   12
+models-2      build/models-1    opus  high   12
+wind-a4b      build/wind-a3     opus  high   12
+breaking-c    build/breaking-b  opus  high   20

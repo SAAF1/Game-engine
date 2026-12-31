@@ -1,0 +1,1 @@
+Step 2 of docs/specs/MODELS.md, fastenings and checks: parts 2 and 3 of the plan. Task file: collab/tasks/TASK-build-2-models.md. Step 1 is on the branch you start from. Every check gets a small broken model that must be refused for that reason. "Already too weak" waits for Breaking e. Only the cooker: don't change eng-physics or eng-sim. No picture in the engine, that is step 3.
