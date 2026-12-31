@@ -23,7 +23,9 @@ echo $$ > "$work/pid"
 trap 'trap - EXIT INT TERM; rm -f "$work/pid"; kill 0' EXIT INT TERM
 
 # Tools. Rust, CMake and Node live inside the folder.
-export PATH="$base/cargo/bin:$base/python/bin:$base/node/bin:$HOME/.local/bin:$PATH"
+export PATH="$base/cargo/bin:$base/python/bin:$base/node/bin:$HOME/.local/bin:$PATH:$work/tools/gh_2.89.0_macOS_arm64/bin"
+# Git must never ask for a password in the middle of the work.
+export GIT_TERMINAL_PROMPT=0
 [ -d "$base/rustup" ] && export RUSTUP_HOME=$base/rustup CARGO_HOME=$base/cargo
 for tool in git cargo python3 cmake; do command -v $tool > /dev/null || stop "$tool is missing. Tell Claude in the chat."; done
 if ! command -v claude > /dev/null; then
@@ -56,6 +58,7 @@ lanes="a b"
 
 # The project. Pushed with the sign-in that already pushes the speed results.
 [ -d "$base/results-repo" ] && url=$(git -C "$base/results-repo" remote get-url origin)
+[ -d "$source" ] || say_it "downloading the project, 2 GB, this shows nothing for a while"
 [ -d "$source" ] || git clone -q "$url" "$source" || stop "the project could not be downloaded."
 for what in name email; do
   value=$(git -C "$base/results-repo" config "user.$what" 2> /dev/null || git config "user.$what")
@@ -64,15 +67,46 @@ for what in name email; do
 done
 fetch() { git -C "$source" fetch -q origin '+refs/heads/main:refs/remotes/origin/main' "+refs/heads/$home:refs/remotes/origin/$home"; }
 fetch || stop "GitHub can't be reached."
-git -C "$source" push -q --dry-run origin origin/main:refs/heads/build/try 2> /dev/null || stop "this Mac may not push to the project. Tell Claude in the chat."
+can_push() { git -C "$source" push -q --dry-run origin origin/main:refs/heads/build/try > /dev/null 2>&1; }
+use_gh() { # Only for this copy of the project: the Mac's own git settings stay as they are.
+  git -C "$source" config --unset-all credential.https://github.com.helper
+  git -C "$source" config --add credential.https://github.com.helper ""
+  git -C "$source" config --add credential.https://github.com.helper "!'$(command -v gh)' auth git-credential"
+}
+[ -d "$work/gh" ] && export GH_CONFIG_DIR=$work/gh
+if ! can_push && command -v gh > /dev/null && gh auth token > /dev/null 2>&1; then use_gh; fi
+if ! can_push; then
+  export GH_CONFIG_DIR=$work/gh
+  if ! command -v gh > /dev/null; then
+    say_it "getting GitHub's sign-in tool, into the folder only"
+    name=gh_2.89.0_macOS_arm64
+    curl -fsSL "https://github.com/cli/cli/releases/download/v2.89.0/$name.zip" -o "$work/gh.zip" || stop "GitHub's sign-in tool could not be downloaded."
+    echo "2423d02ec0a2094898c378703a1b28a5846c08700f87461363857cb8cb3fda94  $work/gh.zip" | shasum -a 256 -c - > /dev/null || stop "the download of GitHub's sign-in tool is damaged."
+    mkdir -p "$work/tools" && unzip -qo "$work/gh.zip" -d "$work/tools" && export PATH="$work/tools/$name/bin:$PATH" && rm "$work/gh.zip"
+  fi
+  if ! gh auth token > /dev/null 2>&1; then
+    echo
+    echo "This Mac has to sign in to GitHub once, so that it can save the work there."
+    echo "Press Enter at each question. Your browser opens. The code below is already copied: paste it there, then click Authorize."
+    echo
+    GIT_CONFIG_GLOBAL=$work/gh-git-settings gh auth login --hostname github.com --git-protocol https --web --clipboard < /dev/tty || stop "the sign-in to GitHub didn't work."
+  fi
+  use_gh
+  can_push || stop "that GitHub account may not save to this project. Sign in as the project's owner, or tell Claude in the chat."
+fi
+say_it "GitHub works"
 
 # The key: typed here, kept in memory only, never in a file, a log or a command line.
 unset ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL CLAUDE_CODE_OAUTH_TOKEN CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_FOUNDRY
-if [ -z "${ANTHROPIC_API_KEY:-}" ]; then
-  printf 'Paste the key and press Enter. Nothing will show while you paste: '
+for try in 1 2 3 4 5; do
+  case ${ANTHROPIC_API_KEY:-} in sk-ant-*) break ;; esac
+  [ $try = 1 ] || echo "That wasn't a Claude key. Those start with sk-ant-"
+  [ $try = 5 ] && stop "no key."
+  echo
+  printf 'Now the Claude key, the one that starts with sk-ant-. Paste it and press Enter. Nothing will show while you paste: '
   read -rs ANTHROPIC_API_KEY < /dev/tty; echo
-fi
-case $ANTHROPIC_API_KEY in sk-ant-*) ;; *) stop "that doesn't look like a key. It starts with sk-ant-" ;; esac
+  ANTHROPIC_API_KEY=$(printf %s "$ANTHROPIC_API_KEY" | tr -d '[:space:]')
+done
 export ANTHROPIC_API_KEY
 # Its own settings folder: no sign-in of a subscription, no mail or other connections of the owner.
 export CLAUDE_CONFIG_DIR=$work/claude
