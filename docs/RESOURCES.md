@@ -30,6 +30,13 @@ Tools and projects from outside that we looked at and don't use yet. Each entry 
   - **Separate layers + dynamic ducking:** keep rain, wind, thunder and impacts on separate layers, and dip ambient wind/rain slightly before a thunderclap or blast so transients punch through.
   - **Waterline transition (~8 cm):** crossfade surface vs. underwater ambience + low-pass muffle over a narrow band around ear height, with dedicated dive-under and surface-break clips.
 
+## SFX Kit (CC0 UI, starter foley & agent-native sound metadata)
+- **Where:** <https://github.com/wyzowl/sfx-kit> (320 WAVs, 48 kHz 24-bit, 67 MB), read on 2026-12-30.
+- **What:** original CC0 sound effects (36 interface clicks/toggles, 28 notifications, 12 impacts, 12 mechanical latches/locks, 12 wood/glass/fabric foley, bells, coins, hits/booms) paired with `sounds.json` (`use_for`, `avoid_for`, exact `sync.at` impact timestamp, matched loudness, `under_voiceover_db`) and `analysis.json`.
+- **Best use for us:** [G7 Menus and settings](./specs/SPEC-M3-any-game.md#jobs) UI sounds, [G6 Sound](./specs/SPEC-M3-any-game.md#jobs) starter test clips for spatial placement and wall muffling, and `sounds.json` (`sync.at` + loudness metadata) as a clean text-first schema reference for `crates/eng-audio`.
+- **Not for:** realistic ocean/ship/footstep/cannon/weather foley (still need dedicated foley or generated dry mono clips).
+- **License:** **CC0 1.0** (safe to commit directly into public `SAAF1/Game-engine` and commercial games).
+
 ## Poly Haven's finished models
 - **Where:** <https://polyhaven.com/models>, 522 models on 2026-12-26, all [CC0](https://polyhaven.com/license). We already use its skies and surfaces.
 - **What fits us:** `ship_pinnace`, `dutch_ship_large_01`, `dutch_ship_large_02`, `dutch_ship_medium`, `cannon_01`, `coast_rocks_01` to `05`, `coast_land_rocks_02` to `04`, `coastal_cliff_01` to `04`, `modular_wooden_pier`, barrels, crates, lanterns, buckets, a treasure chest, grass and shrubs.
