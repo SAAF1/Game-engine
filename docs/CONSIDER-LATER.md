@@ -37,6 +37,8 @@ Uses the same continuous quality knobs and deterministic world (`ADR-009`), unlo
 ---
 
 ## 5. Semantic Physics & Decision-Model Brainstorms *(Move 37)*
+> **Not build orders:** Everything in this section is an unscheduled creative brainstorm to think on when designing future games or engine hooks. **Do not implement any of these** unless `@saaf1` explicitly promotes one into a milestone spec or game-repo plan.
+
 **Core premise:** Treat a fast, calibrated-probability, multimodal decision model (`gemini-decision-2`: ~120–170 ms, $0 output, up to 1,000 parallel questions on one shared context) as a **second physics engine** alongside Jolt — **Physical Physics** (forces, collisions, wood breaking) + **Semantic Physics** (what an action *means* to thinking minds). Built as **one tiny engine primitive (`eng-mind` Decision Bus)** that sends a compact scene card + typed questions asynchronously, samples calibrated probabilities with seeded RNG, and feeds actions through the recorded input door ([`ADR-010`](./decisions/ADR-010-keep-multiplayer-possible.md)).
 
 - **Player-Invented Tactics & Living Referee:** Instead of pre-coding every trick, a Semantic Referee turns raw physical stunts (barricading a hatch with crates, shooting a cliff to trigger a rockslide, tossing rum overboard to distract starving enemies) into game meaning on the fly.
@@ -66,6 +68,15 @@ Uses the same continuous quality knobs and deterministic world (`ADR-009`), unlo
 - **Living Architecture:** Give a haunted house, dungeon, or cursed ship a decision brain whose actions are doors, lights, creaks, and fog reacting to player gaze and hesitation.
 - **Rumor-Driven Economies & Bank Runs:** Port merchants and smugglers react to news/blockades/rumors so gameplay moves markets organically.
 - **Overnight Synthetic Playtest Swarm:** Run dozens of distinct AI player personalities headless at 10× speed overnight to catch exploits, balance issues, and dead-ends before humans play.
+- **Semantic Hardware LOD (Story-Importance GPU/CPU Budget):** Allocate full physics, cloth, and facial detail by *semantic importance* (`0.0–1.0`) rather than raw meters from camera (e.g., high detail on the sailor holding a lit match near powder 40 m away, cheap VATs on idle clutter 5 m behind you).
+- **Universal "Improv Physics" (Uncoded Object Properties):** When a player combines any Object A + Object B + Action, score continuous physical properties (*smothers fire, reflects sunlight, floats, muffles sound, jams a door*) in 120 ms and feed them straight into existing engine systems — no 10,000 hardcoded item recipes.
+- **Subjective Dual-Reality Co-op:** In 2-player LAN (`ADR-010`), one objective physics world renders two different subjective realities per player's character expertise or mental state (e.g., shipwright sees hairline hull cracks; paranoid smuggler hears whispers and sees hidden panels), forcing real-life player communication.
+- **The "Schrödinger World" (On-Observation Collapse):** Leave unobserved rooms/outcomes in superposition until the millisecond you open the door, collapsing into the tightest dramatic/logical fit consistent with every clue already observed.
+- **Zero-Dialogue "Pixar Empathy":** Ban AI-generated chat text completely and use zero-output decision probabilities exclusively to drive silent, physical body language (gaze, spacing, hesitation, sharing props) — zero chatbot slop.
+- **Controls That Fight Back:** Place a calibrated obedience-vs-terror layer between controller inputs and a mount/crewman/panicked body so steering becomes a living relationship of trust rather than a robotic forklift.
+- **Split-Second "Bullet-Time of Thought":** On a sudden shock (cannonball through the wall), run one 1,000-question batched call across everyone in the room so 30 people execute 30 distinct, deeply human involuntary micro-reflexes simultaneously.
+- **Live Acoustic Lie Detector:** Feed live voice-chat audio directly to the multimodal decision model so listening NPCs detect pauses, rushing, pitch shifts, and factual contradictions in real time.
+- **Playable Metaphor & Dream Logic:** Evaluate poetic/metaphorical rules you cannot write in Rust `if` statements (*"anything you refuse to look at grows larger"*, *"gravity gets heavier when you act selfishly"*) and drive real physics/shaders from the probabilities.
 
 **Keeping the door open *(no rewrite needed today)*:**
 1. **Emit structured physical events** (explosion, breach, mast fall, item dropped, order given) — already started for hits in [`LATER.md`](./LATER.md#bodies-that-are-really-hurt).
