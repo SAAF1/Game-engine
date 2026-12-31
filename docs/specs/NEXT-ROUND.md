@@ -16,7 +16,7 @@ Three builders side by side: [how we build](./HOW-WE-BUILD.md). When one is stuc
 | 3 | Breaking d and e: a wall on land, then its weight | [Coats](./COATS.md) steps 1 and 2, on the wall, planks and a steel plate. Then the [rough cut](./FROM-A-MODEL.md) | [People](./PEOPLE.md) A1: feet. Its small first pull request, the footprints, needs the pen |
 | 4 | Breaking f and g on land: a mast, and holes in the shed | Models, step 7: an open boat, and the check "too weak" with the sum from Breaking e | [Rules](./GAME-RULES.md) steps 1 to 3, then wind A1, A2, A5. Rules 1 and wind need the pen |
 | 5 | Breaking g and h on the open boat: holes, and the sea comes in. Battle speed, steps 2 and 3. Then a mast on a ship | [From a finished model](./FROM-A-MODEL.md): the open boat, then the house | Wind A6: ropes and ties. Then people A2 and A5: pushes, holding |
-| 6 | Wind A7 and A8: sails are cut, torn and burnt, the rig comes down | Coats step 3: thick coats (**on hold**, see the note in [Coats](./COATS.md); otherwise take spare time) | Rules step 4, then controls and sound in the window |
+| 6 | Wind A7 and A8: sails are cut, torn and burnt, the rig comes down | [Coats](./COATS.md) step 3: thick coats, from a photo | Rules step 4, then controls and sound in the window |
 | 7 | Reading only: may people walk on several cores (battle speed, step 5)? | Spare time: the mould's step D, then the big test, our ship. If the mould fails twice on her, park it: no laying her by hand | People A3, A6, A4, A7: limp, carrying, getting up, water |
 
 **After row 7:** a rope that winds in and out with limited strength, [machines](./MACHINES.md) M2 and M3 only. Builder 1, or whoever is free and has the pen.
