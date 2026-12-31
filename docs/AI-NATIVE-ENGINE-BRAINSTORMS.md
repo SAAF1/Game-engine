@@ -26,3 +26,27 @@
 10. **"Token Budget" as a First-Class Engineering Metric:** Treat *tokens required for an AI to safely understand and edit a crate* as a hard budget right next to `16.6 ms` frame time — small public APIs (~150 lines in `lib.rs`), zero hidden global state, strict module boundaries.
 11. **Automatic "Film Dailies" on Every PR:** Auto-generate a 3-second synced side-by-side Before/After video (`ADR-010`) plus 3 plain-English numbers (*"bow pitch −18%, spray +30%, GPU −2.1 ms"*) on every behavior/physics/visual PR so the creator directs like a Film Director without reading Rust diffs.
 12. **The "Zero-GUI Editor" (Chat + Click-to-Inspect):** Skip building a 10 GB Unreal-style GUI editor. Pair a tiny live preview window (click any object to copy its ID & coordinates) with chat, parametric text, and visual tournaments — the conversation *is* the editor.
+
+---
+
+## 3. The 7 Master Primitives *(Small Foundations, Infinite Unlocks)*
+Just as **code** became a master primitive for AI because it is composable, verifiable, and inspectable, a 3D engine stripped to first principles is a **Causality Machine** built on 7 small primitives:
+
+1. **The Live World Patch:** Every change to the world (dev, player, or live AI) is a small, validated, reversible text patch (`add/edit/remove` entities, terrain, weather, rules, goals) — unlocking hot-reload, modding, and worlds that reshape mid-play.
+2. **Affordance DNA:** Every object carries a compact plain-text identity card (material, weight, flammability, mount points, allowed verbs) so AI builders and in-game minds understand *what things are for* without hardcoded scripts.
+3. **The Causality Ledger:** A lightweight, queryable stream of structured events (*who did what to whom, where, with what result*) so the world remembers its own history (mysteries, folklore, grudges, zero-softlock recovery).
+4. **Subjective Perception Lenses:** Strictly separate **Objective Simulation State** from **Perceptual Views** so every camera, player, and AI mind sees only what it observes, believes, or specializes in (bluffing, camouflage, fog-of-war maps, dual-reality co-op).
+5. **Branchable, Fast-Forwardable Time:** Deterministic snapshots, 1,000× headless fast-forward, and parallel timeline forks (`ADR-010`) — unlocking 3-second mid-battle debugging, overnight playtest swarms, off-screen living worlds, and AI look-ahead.
+6. **Parametric DNA:** Treat text recipes + seeds (`Sculta`, `Bob`, `sylva`, procedural hulls/faces) as native runtime/cooker DNA instead of frozen triangle blobs — unlocking tiny downloads, effortless AI edits, and Darwinian mutation.
+7. **The Multimodal Bus:** Treat voice audio, camera snapshots, sketches, and 3D gestures as first-class inputs/outputs through the same recorded door as button presses.
+
+---
+
+## 4. New AI-Era Game Types *(Beyond 1990s Genres)*
+- **3D "Backyard Make-Believe" (Co-Creation):** Playing and building blur together — players invent twists mid-session and Live World Patches + Parametric DNA mutate the 3D world in seconds.
+- **1-of-1 "Living Novels":** Start from a World Seed instead of a fixed campaign; the world's factions, rumors, and conflicts reshape organically around whatever life the player chooses.
+- **Games of *Human* Skills (Not Reflexes/Spreadsheets):** Leadership under crisis, espionage & bluffing, true investigation of fallible witnesses, and mentorship of AI protégés.
+- **Ambient "Living Terrariums":** Photorealistic 3D harbors or colonies running quietly (or fast-forwarding while away) where autonomous minds live and make history.
+- **Self-Evolving / Darwinian Worlds:** Rival fleets, monsters, and towns adapt their designs and tactics across weeks so the game never gets "solved."
+- **Playable "What-If" Reality:** Causally real 3D historical/scientific/dramatic simulations where any human idea triggers real physical and social ripple effects.
+
