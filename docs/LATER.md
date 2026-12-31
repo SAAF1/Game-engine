@@ -97,6 +97,8 @@ Touches: `crates/eng-bevy/src/water/`, `crates/eng-bevy/src/smoke/`
 **Known weak spots to start from:** white clumps and a dry strip beside the hatch in the water aboard, painted foam, too many glints in calm light; smoke lit from the front by a low sun looks like cotton, and it leaves no shadow or reflection on sea and ship.
 
 **Two small things to try first,** from a look at [Intertidal](https://github.com/jeantimex/intertidal) (2026-12-29, not tried yet, and no code of theirs is needed). Darker hollows in all foam, the way breaking crests have them (`heap` in `water.wesl`), against foam that looks painted. A cap on how bright the sun's sparkle gets on the open sea, as the water aboard has. The four tweaks of pull request 144 aren't worth doing: lace, streaks and tilted foam are there already, and surface tension can't be seen.
+
+**First blueprint to read when revisiting water:** [three-waterworks](./RESOURCES.md#three-waterworks-mit--apache-20-webgpu-water-blueprint) (MIT / Apache-2.0 — spectral `Bluewater` + CPU probe, moving wake window, foam history, spray, underwater split waterline, and coastal breaking waves; tier down for M1 Pro).
 - **Huge battle (3,200 men), `@saaf1`'s idea:** not everything about the men has to be worked out at the moment of drawing. First have the test write down per step how long people, hulls, loose water and Jolt take and how many people are awake. Only if people lead: work out those far away or below deck less often, carried along with their deck in between, or spread them over several cores. Runs must stay repeatable.
 
 ## Clouds that slowly change shape

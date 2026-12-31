@@ -27,7 +27,7 @@
 ## 6. A world
 *Both tracks. 40 to 60 jobs. Last on purpose.*
 
-- **Delivers:** islands and land from height maps, plants, roads and buildings (for non-enterable town windows / shopfronts without interior meshes, see [multi-view depth interior mapping](../RESOURCES.md#multi-view-depth-interior-mapping-shopfront-parallax-in-4-mib)), loading while you move, texture streaming, and a flight test over it.
+- **Delivers:** islands and land from height maps, plants, roads and buildings (for non-enterable town windows / shopfronts without interior meshes, see [multi-view depth interior mapping](../RESOURCES.md#multi-view-depth-interior-mapping-shopfront-parallax-in-4-mib); for breaking shore waves, tides, wet sand and rivers, see [three-waterworks](../RESOURCES.md#three-waterworks-mit--apache-20-webgpu-water-blueprint)), loading while you move, texture streaming, and a flight test over it.
 - **Waits for:** memory and speed numbers from Milestone 2, and what the next game is. A walking game, a flying game and a racing game need different worlds.
 - **Simpler copies for far away** are judged by how many pixels they are off where they appear, not by their number of triangles ([how](../references/asset-qa-and-weathering.md)).
 - **Decide first:** the largest distance and speed we support, and whether worlds are made by hand, by rules or both.
@@ -46,5 +46,5 @@ From [Gemini's round 15](https://github.com/SAAF1/Game-engine/blob/gemini/round-
 | A hull stays dry inside for ever, in the picture and in the physics. | Milestone 5: a ship that floods |
 | No ropes or joints in `eng-physics`: nothing moors, lashes, tows or grapples. | Milestone 4: sails and rigging |
 | The game's speakers, controls and wind exist as crates, but `eng-bevy` uses none of them yet, and a sound can't move with a ship. | The first playable build |
-| Under water there is no fog, muffled sound or waterline across the lens. | With the ocean, or when someone can fall in |
+| Under water there is no fog, muffled sound or waterline across the lens (reference for underwater/split-waterline: [three-waterworks](../RESOURCES.md#three-waterworks-mit--apache-20-webgpu-water-blueprint); audio ~8 cm crossfade: [3D soundscapes](../RESOURCES.md#3d-soundscapes--closed-loop-audio-qa-openai-audio-blog)). | With the ocean, or when someone can fall in |
 | Saving works for the physics only, not for the whole scene with its scars and wet decks. | Milestone 6 |

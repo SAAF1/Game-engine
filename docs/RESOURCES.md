@@ -139,6 +139,18 @@ Written and prescreened by Gemini, read on 2026-12-29 and held against our code.
 - **What is NOT applicable:** do **not** install the full `realistic` agent skill into `Game-engine`. It is built for Blender, Three.js, Godot, and Unreal (not Bevy 0.20) and would bloat agent context with irrelevant engine boilerplate that overlaps our own `xtask shot`/`compare` pipeline.
 - **License:** **MIT**.
 
+## three-waterworks (MIT / Apache-2.0 WebGPU water blueprint)
+- **Where:** <https://github.com/voyager-so/three-waterworks> (from the same team as Physika), read on 2026-12-30 (`README.md`, `docs/PROFILE.md`, `docs/OCEAN.md`; nothing was run).
+- **What:** a modular Three.js + WebGPU water suite with cleanly documented algorithms and shaders covering `createBluewater` (3×256² spectral FFT bands + matching CPU probe + spray + wave shadows), moving boat wake window & foam history (`docs/WAKE-WINDOW.md`, `docs/FOAM.md`), underwater refraction/sun shafts & split waterline (`docs/DIVE.md`), coastal breaking waves/swash/wet sand/tides (`docs/COAST.md`, `docs/TIDES.md`), and rivers/rapids/waterfalls (`docs/RIVER.md`). Includes square-rigged galleon storm/sunset scenes and a 28-scene benchmark (`docs/PROFILE.md`).
+- **Best use for us:**
+  - **When revisiting water ([LATER.md](./LATER.md#water-and-smoke-again-with-a-much-better-model)):** #1 MIT/Apache-2.0 reference blueprint to port into Bevy/WESL instead of inventing spectral waves, foam history, moving wakes, and spray from scratch.
+  - **Underwater & split waterline ([OUTLINE-M4-M6.md](./specs/OUTLINE-M4-M6.md#holes-found)):** `docs/DIVE.md` directly addresses our open hole (*"no fog, muffled sound or waterline across the lens"*).
+  - **Milestone 6 coasts, beaches & rivers ([OUTLINE-M4-M6.md](./specs/OUTLINE-M4-M6.md#6-a-world)):** `docs/COAST.md`, `docs/TIDES.md`, `docs/RIVER.md`.
+- **Performance warning for M1 Pro:** `galleon` at 1080p High measures **7.64 ms p50 / 14.70 ms p95 on an Apple M5 Max** (Chrome WebGPU). Running "whole hog" on an M1 Pro at 1440p would be ~30–45 ms — way over budget. Decouple sea state from quality tier (smaller FFT bands, half-res/off planar reflections, no wave shadows on M1 Pro; full tier for desktop GPUs).
+- **Not for now:** do not reopen water work until we choose to revisit it per `LATER.md`; TypeScript/Three.js code must be ported to Bevy/WESL, not dropped in.
+- **License:** **MIT / Apache-2.0** (dual-licensed, same as Rust/Bevy).
+
+
 
 
 

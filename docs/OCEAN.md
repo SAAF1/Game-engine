@@ -1,6 +1,6 @@
 # The ocean, all of it
 
-`@saaf1`, 2026-12-27: "We're generally trying to solve ocean. That's our job now, ocean writ large." The storm battle is the hardest test, not the goal. Speed ideas are in [SPEED-IDEAS.md](SPEED-IDEAS.md), the jobs in [TASK-night-water](../collab/tasks/TASK-night-water.md).
+`@saaf1`, 2026-12-27: "We're generally trying to solve ocean. That's our job now, ocean writ large." The storm battle is the hardest test, not the goal. Speed ideas are in [SPEED-IDEAS.md](SPEED-IDEAS.md), the jobs in [TASK-night-water](../collab/tasks/TASK-night-water.md), and the #1 outside WebGPU blueprint to study when revisiting water is [three-waterworks](RESOURCES.md#three-waterworks-mit--apache-20-webgpu-water-blueprint) (MIT / Apache-2.0).
 
 **Rule:** a change to the sea is shown in every sea it touches, not only in the storm, and is never better in one by being worse in another. AI-made target pictures, for look and not for sizes: `docs/research/speed-brainstorm/photos` on the branch `gemini/speed-brainstorm` (P1 to P16 below).
 
