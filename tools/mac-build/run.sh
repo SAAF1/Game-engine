@@ -41,10 +41,18 @@ if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); proce
   echo "3c50870c74752340f1413be9b5005f1b1d71dbbe8e1a890a9425568614a75b5b  $work/node.tar.gz" | shasum -a 256 -c - > /dev/null || stop "the Node download is damaged."
   mkdir -p "$base/node" && tar -xzf "$work/node.tar.gz" -C "$base/node" --strip-components 1 && rm "$work/node.tar.gz"
 fi
-free=$(df -Pk "$base" | awk 'NR == 2 {print int($4 / 1048576)}')
+free_gb() { df -Pk "$base" | awk 'NR == 2 {print int($4 / 1048576)}'; }
+free=$(free_gb)
+# What the speed tests built. Cargo marks such folders, and the next speed test builds it again.
+if [ "$free" -lt 50 ] && [ -f "$base/target/CACHEDIR.TAG" ]; then
+  echo "$free GB are free on this Mac. The last speed test left $(du -sh "$base/target" | awk '{print $1}') of build leftovers that nobody needs any more."
+  printf 'Delete them? Nothing of yours is in there. [y/N] '
+  read -r yes < /dev/tty
+  if [ "$yes" = y ] || [ "$yes" = Y ]; then rm -rf "$base/target"; free=$(free_gb); echo "Now $free GB are free."; fi
+fi
 lanes="a b"
-[ "$free" -ge 50 ] || lanes=a
-[ "$free" -ge 25 ] || stop "only $free GB are free on this Mac, and it needs 25."
+[ "$free" -ge 45 ] || lanes=a
+[ "$free" -ge 20 ] || stop "only $free GB are free on this Mac, and it needs 20."
 
 # The project. Pushed with the sign-in that already pushes the speed results.
 [ -d "$base/results-repo" ] && url=$(git -C "$base/results-repo" remote get-url origin)
@@ -72,6 +80,8 @@ export CLAUDE_CONFIG_DIR=$work/claude
 export CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1
 export BASH_DEFAULT_TIMEOUT_MS=1800000 BASH_MAX_TIMEOUT_MS=3600000 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=3600000
 export CARGO_INCREMENTAL=1 CARGO_BUILD_JOBS=4
+# Quicker second builds take many GB more.
+[ "$free" -ge 45 ] || export CARGO_INCREMENTAL=0
 
 allowed="Read,Edit,Write,Glob,Grep,Agent"
 for word in cargo node npm python3 cd ls cat head tail sed awk grep find sort uniq wc cut tr diff echo printf test mkdir touch cp mv sleep date which time xargs \
@@ -142,6 +152,8 @@ run_job() {
   if git -C "$source" show-ref -q --verify "refs/heads/build/$name"; then git -C "$folder" checkout -q "build/$name"
   else git -C "$folder" checkout -q --no-track -b "build/$name" "$from"; fi || { say_it "$name: could not start"; return; }
   export CARGO_TARGET_DIR=$work/target-$lane
+  # The Mac must not run full: this worker's own build output goes, and is built again.
+  [ "$(free_gb)" -ge 10 ] || rm -rf "$CARGO_TARGET_DIR"
   say_it "$name: building"; report "$name: building"
   { cat <<TEXT
 You are a builder of this project, alone on the owner's Mac. Nobody can answer questions. AGENTS.md holds, except for the end of a session: DON'T push and don't open a pull request. A script does that when you are done. Commit on the current branch, often, in small steps. If it already has commits beyond $from, an earlier run was cut off: look at them and go on from there.
@@ -247,6 +259,10 @@ echo
 say_it "IT WORKS. Leave this window open, the lid open and the charger in. You can go on using the Mac."
 say_it "It stops by itself before \$$most. To stop it now: Ctrl-C."
 report "started, $(echo $lanes | wc -w | tr -d ' ') workers, $free GB free"
+# Never fill the owner's disk.
+( while sleep 20; do
+    if [ "$(free_gb)" -lt 5 ]; then say_it "STOPPED: this Mac is nearly full. What was built is kept. Tell Claude in the chat."; kill $$; fi
+  done ) &
 pids=
 for one in $lanes; do lane "$one" & pids="$pids $!"; sleep 5; done
 wait $pids
