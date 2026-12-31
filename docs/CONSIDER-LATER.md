@@ -1,6 +1,6 @@
 # Consider Later Roadmap (Hazy / Unscheduled)
 
-- **Status:** Unscheduled brainstorm (`@saaf1`, 2026-12-31). **Not an approved build spec** — nothing here is started until promoted to a spec or game-repo plan. For active architectural guardrails ("Keep to this"), see [`LATER.md`](./LATER.md).
+- **Status:** Unscheduled brainstorm (`@saaf1`, 2026-12-31). **Not an approved build spec** — nothing here is started until promoted to a spec or game-repo plan. For active architectural guardrails ("Keep to this"), see [`LATER.md`](./LATER.md). For AI-native engine & agent-workflow brainstorms, see [`AI-NATIVE-ENGINE-BRAINSTORMS.md`](./AI-NATIVE-ENGINE-BRAINSTORMS.md).
 - **Context:** Tailored around `@saaf1`'s **16" M1 Pro MacBook Pro** (60 FPS baseline) paired with a high-end **Windows PC (RTX 3070 Ti–4080, 32 GB DDR5)** for local play, Ultra visuals, and offline asset generation.
 
 ---
