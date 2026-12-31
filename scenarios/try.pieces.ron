@@ -1,0 +1,5 @@
+// Left over from trying out `cargo xtask check`. Not in git. Delete it.
+(
+    pieces: [(name: "a", of: "oak", solid: [((position: (0, 0, 0), rotation: (0, 0, 0, 1)), Box(half: (1, 1, 1)))])],
+    fastenings: [],
+)
