@@ -67,6 +67,7 @@ Model pages read on 2026-12-27 (updated 2026-12-31 with `gemini-decision-2`), no
 - **[OpenJev](https://huggingface.co/openjev/openjev): no.** Non-commercial, and at least 15 GB.
 - **[GARP](https://arxiv.org/html/2611.11064v1):** people in a game engine run by a small local model. It cuts more than 50 possible actions to at most 8 before asking, and picks at random when no answer comes. We'd fall back on rules instead.
 - **First test:** 200 written situations round one cannon. Compare `gemini-decision-2` (batched) vs `Jev-Style-0.8B` vs twenty lines of rules on decision quality, latency, and cost.
+- **Bigger picture / engine-wide unlocks:** see [Semantic Physics & Decision-Model Brainstorms](./CONSIDER-LATER.md#5-semantic-physics--decision-model-brainstorms-move-37).
 
 ## Notes by Gemini: skies, ground, people, checking models, breaking
 Written and prescreened by Gemini, read on 2026-12-29 and held against our code. We haven't read the sources themselves, so check each license before anything is used.
