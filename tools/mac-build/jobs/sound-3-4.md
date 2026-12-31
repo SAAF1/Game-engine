@@ -1,0 +1,1 @@
+Steps 3 and 4 of docs/specs/SOUND-AND-CONTROLS.md: far sounds come later and big things sound big, then hearing moves into the engine. Task file: collab/tasks/TASK-build-3-own-ground.md. Commit step 3 finished and tested before you start step 4. Its rules and what the reviews found are in the plan.

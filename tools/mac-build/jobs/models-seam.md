@@ -1,0 +1,3 @@
+Part 0 of collab/tasks/TASK-build-2-models.md: the seam between models and breaking. Plan: docs/specs/MODELS.md, parts 1 and 2. Also read "What a model has to bring" and step b in docs/specs/BREAKING.md, because that is who uses it.
+
+Only the types of a piece and of a fastening, in Rust, in the Bevy-free crate where they fit best, reading them from text with clear errors, and one small example file of a few pieces and fastenings written by hand. Enough for Breaking b to build against, no more: no cooker code, no physics, no picture. Materials are words from assets/materials/words.ron. Keep it small: a few hundred lines with tests. Say in the crate's README what the types promise.

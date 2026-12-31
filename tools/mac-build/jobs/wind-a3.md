@@ -1,0 +1,1 @@
+Step A3 of docs/specs/WIND-AND-CLOTH.md, the net: the solver alone, in a new crate without Bevy. Task file: collab/tasks/TASK-build-3-own-ground.md. Only A3: no picture, no wind from the scene, nothing in eng-sim. The numbers to reach are in the plan.

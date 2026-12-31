@@ -1,0 +1,1 @@
+Step 1 of docs/specs/BATTLE-SPEED.md, a stopwatch and four fixed scenes. Task file: collab/tasks/TASK-build-3-own-ground.md. Only step 1: measure, make nothing faster. The results of every scene must stay the same with and without the stopwatch.

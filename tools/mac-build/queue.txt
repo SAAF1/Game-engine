@@ -1,0 +1,9 @@
+# What the Mac builds, in this order. README.md explains it. A line saying only "stop" ends the run.
+# name        from              model effort limit
+models-seam   main              opus  high   10
+battle-1      main              opus  high   10
+sound-3-4     main              opus  high   14
+breaking-b    build/models-seam opus  high   22
+models-1      build/models-seam opus  high   14
+sound-5a      build/sound-3-4   opus  high   12
+wind-a3       main              opus  high   12
