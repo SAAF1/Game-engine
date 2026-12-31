@@ -31,8 +31,9 @@ struct Steps {
     on: BTreeMap<String, String>,
 }
 
-/// The parts of a `*.pieces.ron` that name materials.
+/// The parts of a `*.pieces.ron` that name materials. A file may begin with the name that `eng-assets` gives the list.
 #[derive(Deserialize)]
+#[serde(rename = "PieceList")]
 struct Pieces {
     pieces: Vec<Piece>,
 }
@@ -170,6 +171,8 @@ mod tests {
         assert_eq!(join(&used("a.build.json", model).unwrap()), "elm, oak, pine");
         let list = r#"(pieces: [(name: "rib", of: "oak", solid: []), (name: "rock", of: "stone")], fastenings: [])"#;
         assert_eq!(join(&used("a.pieces.ron", list).unwrap()), "oak, stone");
+        // The engine's reader takes a file that begins with the name of the list too.
+        assert_eq!(join(&used("a.pieces.ron", &format!("PieceList{list}")).unwrap()), "oak, stone");
         assert!(used("a.surfaces.ron", "{").is_err());
     }
 }
