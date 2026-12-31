@@ -1,0 +1,1 @@
+Step 1 of docs/specs/SOUND-AND-CONTROLS.md, keys become commands. Task file: collab/tasks/TASK-build-3-own-ground.md. Only step 1. Nobody can press keys here, so the tests send them. Another branch works on sound in videos (step 5a) in eng-bevy: keep your changes to Cargo.toml and lib.rs there small.
