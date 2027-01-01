@@ -5447,6 +5447,7 @@ dependencies = [
  "clap",
  "eng-core",
  "eng-physics",
+ "eng-rules",
  "eng-sim",
  "ron",
  "serde",

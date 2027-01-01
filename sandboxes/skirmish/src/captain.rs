@@ -1,6 +1,7 @@
 //! Who decides where a ship goes and whom she fights. The rest of the crate does it, or refuses.
 
 use eng_core::*;
+use serde::{Deserialize, Serialize};
 
 /// What everybody can see of a ship.
 #[derive(Clone, Copy, Debug)]
@@ -26,7 +27,7 @@ pub struct View<'a> {
 }
 
 /// What a captain wants. It holds until they want something else.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Wish {
     /// Where to sail, level.
     pub way: DVec3,
@@ -37,12 +38,13 @@ pub struct Wish {
 }
 
 /// A few rules, a model or a player: whatever answers this can command a ship. It is asked twice a second.
+/// What it remembers is saved with the battle.
 pub trait Captain: Send {
     fn decide(&mut self, view: &View) -> Wish;
 }
 
 /// Lays her side against the nearest enemy, at a good range, and stays clear of everybody.
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct Plain {
     target: Option<usize>,
 }
