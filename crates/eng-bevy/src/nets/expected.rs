@@ -1,17 +1,23 @@
 //! What a drawn net has to look like, written before it was built. Needs a GPU or Lavapipe.
 
 use super::*;
-use crate::{bevy_plugins, shaders::*};
+use crate::{
+    bevy_plugins,
+    models::{Arrivals, SceneStatus},
+    shaders::*,
+    surface::{SurfaceMaterial, SurfacePlugin},
+};
 use bevy::{
     app::ScheduleRunnerPlugin,
-    camera::{Hdr, RenderTarget},
+    camera::{Hdr, RenderTarget, visibility::NoFrustumCulling},
     core_pipeline::{
         prepass::{MotionVectorPrepass, ViewPrepassTextures},
         tonemapping::Tonemapping,
     },
+    gltf::GltfMaterialExtras,
     light::{CascadeShadowConfigBuilder, GlobalAmbientLight},
     log::LogPlugin,
-    math::{DMat3, DQuat, DVec2},
+    math::{DMat3, DMat4, DQuat, DVec2},
     render::{
         RenderApp, RenderPlugin,
         pipelined_rendering::PipelinedRenderingPlugin,
@@ -89,6 +95,10 @@ struct Room {
 
 impl Room {
     fn new() -> Self {
+        Self::with(|_| ())
+    }
+
+    fn with(add: fn(&mut App)) -> Self {
         let mut app = App::new();
         app.add_plugins((
             bevy_plugins()
@@ -101,6 +111,7 @@ impl Room {
             WatchShaders,
             NetPlugin,
         ));
+        add(&mut app);
         app.init_resource::<Origin>().insert_resource(GlobalAmbientLight { brightness: 200.0, ..default() });
         // Redder across and greener down, so that a cloth hung the wrong way round shows.
         let colors = (0..64 * 64).flat_map(|i| [60 + i % 64 * 3, 60 + i / 64 * 3, 90, 255]).map(|c| c as u8).collect();
@@ -148,8 +159,11 @@ impl Room {
     }
 
     fn net(&mut self, places: &[DVec3]) -> Entity {
-        let net = DrawnNet::new(POINTS, places.to_vec()).expect("these are good numbers");
-        self.app.world_mut().spawn((net, MeshMaterial3d(self.cloth.clone()))).id()
+        self.net_of(POINTS, places, MeshMaterial3d(self.cloth.clone()))
+    }
+
+    fn net_of(&mut self, points: [usize; 2], places: &[DVec3], material: impl Bundle) -> Entity {
+        self.app.world_mut().spawn((net_of(points, places), material)).id()
     }
 
     fn show(&mut self, net: Entity, places: &[DVec3]) {
@@ -162,18 +176,32 @@ impl Room {
 
     /// The same sheet as an ordinary model.
     fn model(&mut self, places: &[DVec3], normals: &[DVec3]) -> Entity {
+        self.model_of(POINTS, triangles(POINTS), places, normals)
+    }
+
+    fn model_of(
+        &mut self,
+        points: [usize; 2],
+        triangles: impl Iterator<Item = [usize; 3]>,
+        places: &[DVec3],
+        normals: &[DVec3],
+    ) -> Entity {
         let world = self.app.world_mut();
         let origin = world.resource::<Origin>();
-        let places: Vec<Vec3> = places.iter().map(|&place| to_render(place, origin)).collect();
-        let normals: Vec<Vec3> = normals.iter().map(|normal| normal.as_vec3()).collect();
-        let uvs: Vec<[f32; 2]> = share().map(|(u, v)| [u as f32, v as f32]).collect();
-        let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, places)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-            .with_inserted_indices(Indices::U32(triangles().flatten().map(|i| i as u32).collect()));
+        let places = places.iter().map(|&place| to_render(place, origin)).collect();
+        let mut mesh = mesh_of(points, triangles, places, normals);
+        // Bevy lights the back of a model wrongly if it has tangents but no normal map.
+        let cloth = world.resource::<Assets<StandardMaterial>>().get(&self.cloth).unwrap();
+        if cloth.normal_map_texture.is_some() {
+            mesh.generate_tangents().unwrap();
+        }
         let mesh = world.resource_mut::<Assets<Mesh>>().add(mesh);
         world.spawn((Mesh3d(mesh), MeshMaterial3d(self.cloth.clone()))).id()
+    }
+
+    fn change_cloth(&mut self, change: impl FnOnce(&mut StandardMaterial)) {
+        let mut materials = self.app.world_mut().resource_mut::<Assets<StandardMaterial>>();
+        change(&mut materials.get_mut(&self.cloth).unwrap());
     }
 
     /// One picture, drawn to the end.
@@ -263,21 +291,19 @@ impl Room {
 }
 
 /// How far across and down each point is, from 0 to 1.
-fn share() -> impl Iterator<Item = (f64, f64)> {
-    let [across, down] = POINTS;
+fn share([across, down]: [usize; 2]) -> impl Iterator<Item = (f64, f64)> {
     (0..across * down)
         .map(move |i| ((i % across) as f64 / (across - 1) as f64, (i / across) as f64 / (down - 1) as f64))
 }
 
 /// The points of each triangle, cut as [`DrawnNet`] says.
-fn triangles() -> impl Iterator<Item = [usize; 3]> {
-    let [across, down] = POINTS;
+fn triangles([across, down]: [usize; 2]) -> impl Iterator<Item = [usize; 3]> {
     let corners = (0..down - 1).flat_map(move |d| (0..across - 1).map(move |a| d * across + a));
     corners.flat_map(move |i| [[i, i + 1, i + across], [i + 1, i + across + 1, i + across]])
 }
 
-/// A sheet of 3 x 2.4 m with a belly, bent and tilted, above the ground. Its points, and how it faces there, by formula.
-fn sheet() -> (Vec<DVec3>, Vec<DVec3>) {
+/// A sheet of 3 x 2.4 m with a belly, bent and tilted, above the ground. Its points and how it faces there, by formula.
+fn sheet(points: [usize; 2]) -> (Vec<DVec3>, Vec<DVec3>) {
     let tilt = DMat3::from_rotation_y(0.3) * DMat3::from_rotation_x(0.25) * DMat3::from_rotation_z(0.1);
     let point = |(u, v): (f64, f64)| {
         let x = 3.0 * (u - 0.5);
@@ -287,7 +313,7 @@ fn sheet() -> (Vec<DVec3>, Vec<DVec3>) {
         let down = DVec3::new(0.0, -2.4, 0.35 * PI * su * cv);
         (tilt * place + DVec3::Y * 2.2, (tilt * across.cross(down)).normalize())
     };
-    share().map(point).unzip()
+    share(points).map(point).unzip()
 }
 
 /// The sheet shifted, with a wave running through it up and down and one to the side, `time` pictures on.
@@ -297,17 +323,37 @@ fn waving(time: f64) -> Vec<DVec3> {
         let deep = 0.12 * (TAU * (1.5 * u - 0.12 * time)).sin();
         place + DVec3::new(side, 0.0, deep) + DVec3::new(0.06, 0.04, 0.03) * time
     };
-    sheet().0.into_iter().zip(share()).map(wave).collect()
+    sheet(POINTS).0.into_iter().zip(share(POINTS)).map(wave).collect()
+}
+
+fn net_of(points: [usize; 2], places: &[DVec3]) -> DrawnNet {
+    DrawnNet::new(points, places.to_vec()).expect("these are good numbers")
+}
+
+fn mesh_of(
+    points: [usize; 2],
+    triangles: impl Iterator<Item = [usize; 3]>,
+    places: Vec<Vec3>,
+    normals: &[DVec3],
+) -> Mesh {
+    let normals: Vec<Vec3> = normals.iter().map(|normal| normal.as_vec3()).collect();
+    let uvs: Vec<[f32; 2]> = share(points).map(|(u, v)| [u as f32, v as f32]).collect();
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, places)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+        .with_inserted_indices(Indices::U32(triangles.flatten().map(|i| i as u32).collect()))
 }
 
 fn moved(places: &[DVec3], by: DVec3) -> Vec<DVec3> {
     places.iter().map(|place| place + by).collect()
 }
 
-/// For each dot, if the net covers it: how far ahead it is, and how far what is there came since the picture before.
-fn covered(now: (&[DVec3], Look), before: (&[DVec3], Look)) -> Vec<Option<(f64, DVec2)>> {
+/// For each dot, if a net of so many points covers it: how far ahead it is, and how far what is there came since the
+/// picture before.
+fn covered(points: [usize; 2], now: (&[DVec3], Look), before: (&[DVec3], Look)) -> Vec<Option<(f64, DVec2)>> {
     let mut dots = vec![None; SIZE.element_product() as usize];
-    for corners in triangles() {
+    for corners in triangles(points) {
         let [a, b, c] = corners.map(|i| now.1.dot(now.0[i]));
         let whole = (b.0 - a.0).perp_dot(c.0 - a.0);
         let low = a.0.min(b.0).min(c.0).max(DVec2::ZERO).as_uvec2();
@@ -345,12 +391,35 @@ fn same(what: &str, a: &Picture, b: &Picture) {
     assert!(dots <= ROUNDED && mean < 0.001, "{what}: {dots} dots differ, {mean} on average");
 }
 
+/// A picture proves nothing unless it shows both the sheet and its shadow on the ground, where the sheet doesn't hide
+/// it. Checked against where both must be.
+#[track_caller]
+fn shown(what: &str, places: &[DVec3], (look, sun): (Look, Vec3), empty: &Picture, with: &Picture) {
+    let sun = sun.as_dvec3();
+    let on_ground: Vec<DVec3> = places.iter().map(|place| place - sun * (place.y / sun.y)).collect();
+    let [sheet, shadow] = [places, &on_ground].map(|places| covered(POINTS, (places, look), (places, look)));
+    let dark = empty.iter().zip(with).map(|(empty, with)| empty.x - with.x > 0.1);
+    let (mut cloth, mut expected, mut found, mut wrong) = (0, 0, 0, 0);
+    for ((sheet, shadow), dark) in sheet.iter().zip(&shadow).zip(dark) {
+        if sheet.is_some() {
+            cloth += 1;
+            continue;
+        }
+        expected += usize::from(shadow.is_some());
+        found += usize::from(dark);
+        wrong += usize::from(shadow.is_some() != dark);
+    }
+    println!("{what}: {cloth} dots of cloth, {found} of shadow beside it, should be {expected}, {wrong} misplaced");
+    assert!(cloth > 5000 && expected > 300, "{what}: {cloth} dots of cloth, {expected} of shadow are too few");
+    assert!(wrong < expected / 5, "{what}: {found} dots of shadow, should be {expected}, {wrong} misplaced");
+}
+
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn a_still_net_looks_like_an_ordinary_model() {
     let _alone = alone();
     let mut room = Room::new();
-    let (places, normals) = sheet();
+    let (places, normals) = sheet(POINTS);
     let (from_front, from_behind) = (Vec3::new(-0.4, -1.0, 0.7), Vec3::new(0.5, -1.0, -0.7));
     for (what, look, sun) in [
         ("lit front", FRONT, from_front),
@@ -366,13 +435,7 @@ fn a_still_net_looks_like_an_ordinary_model() {
         room.despawn(model);
         let net = room.net(&places);
         let found = room.picture();
-        // The picture has to show both the sheet and its shadow on the ground, or it proves nothing.
-        let sheet = covered((&places, look), (&places, look));
-        let beside = empty.iter().zip(&expected).zip(&sheet).filter(|(_, sheet)| sheet.is_none());
-        let shadow = beside.filter(|((empty, with), _)| empty.x - with.x > 0.1).count();
-        let sheet = sheet.iter().flatten().count();
-        println!("{what}: {sheet} dots of cloth, {shadow} of shadow on the ground");
-        assert!(sheet > 5000 && shadow > 300, "{what}: {sheet} dots of cloth, {shadow} of shadow");
+        shown(what, &places, (look, sun), &empty, &expected);
         same(what, &found, &expected);
 
         // And a net 5 cm away is told apart.
@@ -383,26 +446,28 @@ fn a_still_net_looks_like_an_ordinary_model() {
     }
 }
 
-#[test]
-#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
-fn motion_is_right_within_half_a_dot() {
-    let _alone = alone();
-    let mut room = Room::new();
-    let net = room.net(&waving(0.0));
+/// Whether what `put` puts there moves in the picture as `places` says, and rests when it rests.
+fn moves(
+    room: &mut Room,
+    what: &str,
+    points: [usize; 2],
+    places: impl Fn(f64) -> Vec<DVec3>,
+    put: impl Fn(&mut Room, f64),
+) {
     for (camera, step) in [("still", DVec3::ZERO), ("moving", DVec3::new(0.05, 0.02, -0.04))] {
         // It moves and turns: where it looks moves another way.
         let look = |time: f64| Look { eye: FRONT.eye + step * time, at: FRONT.at - step * 0.5 * time };
         room.look(look(0.0));
-        room.show(net, &waving(0.0));
+        put(room, 0.0);
         room.settle();
         for time in 1..=5 {
             let time = f64::from(time);
-            let (now, before) = (waving(time), waving(time - 1.0));
+            let (now, before) = (places(time), places(time - 1.0));
             room.look(look(time));
-            room.show(net, &now);
+            put(room, time);
             room.draw();
             let found = room.motion();
-            let expected = covered((&now, look(time)), (&before, look(time - 1.0)));
+            let expected = covered(points, (&now, look(time)), (&before, look(time - 1.0)));
             let (mut dots, mut worst, mut least, mut most) = (0, 0f64, DVec2::INFINITY, DVec2::NEG_INFINITY);
             for (x, y) in (1..SIZE.y - 1).flat_map(|y| (1..SIZE.x - 1).map(move |x| (x, y))) {
                 let at = |x: u32, y: u32| expected[(y * SIZE.x + x) as usize];
@@ -416,30 +481,39 @@ fn motion_is_right_within_half_a_dot() {
                 worst = if wrong.is_nan() { f64::INFINITY } else { worst.max(wrong) };
                 (dots, least, most) = (dots + 1, least.min(motion), most.max(motion));
             }
-            println!("{camera} camera, picture {time}: {dots} dots, from {least:.1} to {most:.1}, {worst:.3} off");
-            assert!(dots > 4000, "only {dots} dots show the net");
+            println!("{what}, {camera} camera, picture {time}: {dots} dots, {least:.1} to {most:.1}, {worst:.3} off");
+            assert!(dots > 4000, "only {dots} dots show {what}");
             assert!((most - least).max_element() > 3.0, "every dot moves alike, which proves too little");
-            assert!(worst <= 0.5, "{camera} camera, picture {time}: {worst} dots off");
+            assert!(worst <= 0.5, "{what}, {camera} camera, picture {time}: {worst} dots off");
         }
     }
 
     // It stops: told so, or simply told nothing more.
     for told in [true, false] {
         room.look(FRONT);
-        room.show(net, &waving(0.0));
+        put(room, 0.0);
         room.settle();
-        room.show(net, &waving(1.0));
+        put(room, 1.0);
         room.draw();
-        assert!(fastest(&mut room) > 3.0, "the net should be moving");
+        assert!(fastest(room) > 3.0, "{what} should be moving");
         for picture in 1..=3 {
             if told {
-                room.show(net, &waving(1.0));
+                put(room, 1.0);
             }
             room.draw();
-            let fastest = fastest(&mut room);
-            assert!(fastest < 0.05, "told {told}: {picture} after it stopped, the net still moves {fastest} dots");
+            let fastest = fastest(room);
+            assert!(fastest < 0.05, "told {told}: {picture} after it stopped, {what} still moves {fastest} dots");
         }
     }
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn motion_is_right_within_half_a_dot() {
+    let _alone = alone();
+    let mut room = Room::new();
+    let net = room.net(&waving(0.0));
+    moves(&mut room, "a net", POINTS, waving, |room, time| room.show(net, &waving(time)));
 }
 
 /// The fastest dot of the last picture.
@@ -454,7 +528,7 @@ fn fastest(room: &mut Room) -> f64 {
 fn a_new_net_starts_without_motion() {
     let _alone = alone();
     let mut room = Room::new();
-    let places = sheet().0;
+    let places = sheet(POINTS).0;
     let empty = room.picture();
     let mut old: Vec<Entity> = Vec::new();
     for (what, side, take_old) in [
@@ -481,7 +555,7 @@ fn a_new_net_starts_without_motion() {
 fn a_net_leaves_nothing_behind() {
     let _alone = alone();
     let mut room = Room::new();
-    let places = sheet().0;
+    let places = sheet(POINTS).0;
     let empty = room.picture();
     let count = |room: &Room| room.app.world().entities().count_spawned();
     let before = count(&room);
@@ -506,7 +580,7 @@ fn bad_numbers_are_refused() {
         assert!(DrawnNet::new(points, vec![DVec3::ZERO; places]).is_none(), "{points:?} with {places} places");
     }
     assert!(DrawnNet::new([usize::MAX, 2], Vec::new()).is_none());
-    let places = sheet().0;
+    let places = sheet(POINTS).0;
     let mut net = DrawnNet::new(POINTS, places.clone()).unwrap();
     assert_eq!(net.places(), places);
     net.show(&places[1..]);
@@ -523,7 +597,7 @@ fn bad_numbers_are_refused() {
 fn a_net_far_away_looks_the_same() {
     let _alone = alone();
     let mut room = Room::new();
-    let places = sheet().0;
+    let places = sheet(POINTS).0;
     let net = room.net(&places);
     let near = room.picture();
     let far = DVec3::new(87_000.0, 0.0, -123_000.0);
@@ -555,7 +629,7 @@ fn a_net_far_away_looks_the_same() {
 fn a_net_that_went_far_is_still_drawn() {
     let _alone = alone();
     let mut room = Room::new();
-    let (places, normals) = sheet();
+    let (places, normals) = sheet(POINTS);
     let empty = room.picture();
     let net = room.net(&places);
     room.picture();
@@ -574,4 +648,325 @@ fn a_net_that_went_far_is_still_drawn() {
         room.despawn(model);
         room.app.world_mut().entity_mut(net).insert(Visibility::Inherited);
     }
+}
+
+/// A room with the engine's own surface material, and the cloth made of it.
+fn room_with_surface() -> (Room, MeshMaterial3d<SurfaceMaterial>) {
+    const LOOK: &str = r#"{"surface": {"variation": 0.3, "wear": 0.4, "wearColor": [0.4, 0.3, 0.2], "grime": 0.3,
+        "soak": 0.5, "patina": 0.0, "patinaColor": [0, 0, 0], "translucent": 0, "grain": [0, 0], "untile": false}}"#;
+    let mut room = Room::with(|app| {
+        app.init_resource::<SceneStatus>().init_resource::<Arrivals>().add_plugins(SurfacePlugin);
+    });
+    // As models get it: from the words that the cooker leaves in them.
+    let part = (MeshMaterial3d(room.cloth.clone()), GltfMaterialExtras { value: LOOK.into() });
+    let part = room.app.world_mut().spawn(part).id();
+    room.draw();
+    let surface = room.app.world().get::<MeshMaterial3d<SurfaceMaterial>>(part).expect("it gets the surface").clone();
+    room.despawn(part);
+    (room, surface)
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_net_with_our_own_surface_moves_right() {
+    let _alone = alone();
+    let (mut room, surface) = room_with_surface();
+    let places = sheet(POINTS).0;
+    let net = room.net_of(POINTS, &places, surface);
+    room.settle();
+    let resting = fastest(&mut room);
+    println!("at rest, a net with our surface moves {resting} dots");
+    assert!(resting < 0.05, "at rest, a net with our surface moves {resting} dots");
+    moves(&mut room, "a net with our surface", POINTS, waving, |room, time| room.show(net, &waving(time)));
+}
+
+/// A body of bones one above the other, each point hanging on the two nearest.
+struct Person;
+
+impl Person {
+    const POINTS: [usize; 2] = [25, 17];
+    const BONES: usize = 4;
+
+    /// Where the points are before the bones move them, and how they face: a round body of 2.4 m, 2.2 m wide.
+    fn body() -> (Vec<DVec3>, Vec<DVec3>) {
+        let point = |(u, v): (f64, f64)| {
+            let out = DVec3::new((TAU * u).sin(), 0.0, -(TAU * u).cos());
+            (out * 1.1 + DVec3::Y * 2.4 * (1.0 - v), out)
+        };
+        share(Self::POINTS).map(point).unzip()
+    }
+
+    /// Where bone `i` was when the body was hung on it: turned and not at zero.
+    fn hung(i: usize) -> DMat4 {
+        let turn = DQuat::from_euler(EulerRot::XYZ, 0.4, 0.7 * i as f64, -0.3);
+        DMat4::from_rotation_translation(turn, DVec3::new(0.1, 0.8 * i as f64, -0.2))
+    }
+
+    fn bone(i: usize, time: f64) -> DMat4 {
+        let i = i as f64;
+        let turn = DQuat::from_euler(EulerRot::XYZ, 0.1 * (time + i).sin(), 0.12 * time, 0.12 * (0.9 * time - i).sin());
+        let to = DVec3::new(0.06 * time + 0.1 * (time + 0.8 * i).sin(), 0.6 + 0.02 * time, 0.05 * time);
+        DMat4::from_rotation_translation(turn, to) * Self::hung(i as usize)
+    }
+
+    /// Two bones with how much each counts.
+    fn hangs_on(place: DVec3) -> [(usize, f64); 2] {
+        let along = place.y / 0.8;
+        let low = (along as usize).min(Self::BONES - 2);
+        let more = along - low as f64;
+        [(low, 1.0 - more), (low + 1, more)]
+    }
+
+    fn places(time: f64) -> Vec<DVec3> {
+        let to: Vec<DMat4> = (0..Self::BONES).map(|i| Self::bone(i, time) * Self::hung(i).inverse()).collect();
+        let place = |place: DVec3| -> DVec3 {
+            Self::hangs_on(place).into_iter().map(|(bone, part)| to[bone].transform_point3(place) * part).sum()
+        };
+        Self::body().0.into_iter().map(place).collect()
+    }
+
+    /// Returns its bones.
+    fn spawn(room: &mut Room, material: impl Bundle) -> Vec<Entity> {
+        let (places, normals) = Self::body();
+        let on: Vec<[(usize, f64); 2]> = places.iter().map(|&place| Self::hangs_on(place)).collect();
+        let bones: Vec<[u16; 4]> = on.iter().map(|[a, b]| [a.0 as u16, b.0 as u16, 0, 0]).collect();
+        let parts: Vec<[f32; 4]> = on.iter().map(|[a, b]| [a.1 as f32, b.1 as f32, 0.0, 0.0]).collect();
+        let places = places.iter().map(|place| place.as_vec3()).collect();
+        let mesh = mesh_of(Self::POINTS, triangles(Self::POINTS), places, &normals)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_INDEX, VertexAttributeValues::Uint16x4(bones))
+            .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, parts);
+        let world = room.app.world_mut();
+        let mesh = world.resource_mut::<Assets<Mesh>>().add(mesh);
+        let hung: Vec<Mat4> = (0..Self::BONES).map(|i| Self::hung(i).inverse().as_mat4()).collect();
+        let inverse_bindposes = world.resource_mut::<Assets<SkinnedMeshInverseBindposes>>().add(hung);
+        let joints: Vec<Entity> = (0..Self::BONES).map(|_| world.spawn(Transform::default()).id()).collect();
+        world.spawn((
+            Mesh3d(mesh),
+            material,
+            SkinnedMesh { inverse_bindposes, joints: joints.clone() },
+            NoFrustumCulling,
+        ));
+        Self::put(room, &joints, 0.0);
+        joints
+    }
+
+    fn put(room: &mut Room, bones: &[Entity], time: f64) {
+        for (i, &bone) in bones.iter().enumerate() {
+            let at = Transform::from_matrix(Self::bone(i, time).as_mat4());
+            room.app.world_mut().entity_mut(bone).insert(at);
+        }
+    }
+}
+
+/// People hang on bones as nets do. With Bevy's own material first, which shows that the numbers here are right.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_person_with_our_own_surface_moves_right() {
+    let _alone = alone();
+    let (mut room, surface) = room_with_surface();
+    for ours in [false, true] {
+        let (what, bones) = if ours {
+            ("a person with our surface", Person::spawn(&mut room, surface.clone()))
+        } else {
+            let plain = MeshMaterial3d(room.cloth.clone());
+            ("a person with Bevy's material", Person::spawn(&mut room, plain))
+        };
+        room.settle();
+        let resting = fastest(&mut room);
+        println!("at rest, {what} moves {resting} dots");
+        assert!(resting < 0.05, "at rest, {what} moves {resting} dots");
+        moves(&mut room, what, Person::POINTS, Person::places, |room, time| Person::put(room, &bones, time));
+        let world = room.app.world_mut();
+        let body = world.query_filtered::<Entity, With<SkinnedMesh>>().single(world).unwrap();
+        room.despawn(body);
+        bones.into_iter().for_each(|bone| room.despawn(bone));
+    }
+}
+
+/// Bumps up to 0.4 radians steep, other ones across than down, or none at all.
+fn normal_map(room: &mut Room, steep: f64) -> Handle<Image> {
+    let dot = |i: u32| {
+        let at = DVec2::new(f64::from(i % 64), f64::from(i / 64)) / 64.0 * TAU;
+        let tilt = DVec2::new((3.0 * at.x + at.y).sin() + 0.5, (2.0 * at.y + 0.7).cos() - 0.3) * steep / 1.5;
+        let normal = (tilt.extend(1.0).normalize() * 127.5 + 127.5).round();
+        [normal.x as u8, normal.y as u8, normal.z as u8, 255]
+    };
+    let size = Extent3d { width: 64, height: 64, depth_or_array_layers: 1 };
+    let dots = (0..64 * 64).flat_map(dot).collect();
+    let map = Image::new(size, TextureDimension::D2, dots, TextureFormat::Rgba8Unorm, RenderAssetUsages::default());
+    room.app.world_mut().resource_mut::<Assets<Image>>().add(map)
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_normal_map_looks_as_on_an_ordinary_model() {
+    let _alone = alone();
+    let mut room = Room::new();
+    let (places, normals) = sheet(POINTS);
+    let (bumpy, flat) = (normal_map(&mut room, 0.4), normal_map(&mut room, 0.0));
+    let (from_front, from_behind) = (Vec3::new(-0.4, -1.0, 0.7), Vec3::new(0.5, -1.0, -0.7));
+    for (what, look, sun) in [
+        ("lit front", FRONT, from_front),
+        ("lit back", BEHIND, from_behind),
+        ("dark front", FRONT, from_behind),
+        ("dark back", BEHIND, from_front),
+    ] {
+        room.look(look);
+        room.shine(sun);
+        // With any normal map, Bevy puts the sunny back of an ordinary model in its own shadow: it looks for the shadow
+        // a little way off the front. A net may do the same, but without shadows the back shows its bumps too.
+        for shadows in [true, false] {
+            let what = format!("{what}, {}", if shadows { "shadows" } else { "no shadows" });
+            room.app.world_mut().get_mut::<DirectionalLight>(room.sun).unwrap().shadow_maps_enabled = shadows;
+            let net = room.net(&places);
+            let plain = room.picture();
+
+            // The net is there already when its material gets the map.
+            room.change_cloth(|cloth| cloth.normal_map_texture = Some(bumpy.clone()));
+            let added = room.picture();
+            room.despawn(net);
+            let model = room.model(&places, &normals);
+            let expected = room.picture();
+            room.despawn(model);
+            let (bumps, _) = different(&expected, &plain);
+            println!("{what}: the bumps change {bumps} dots");
+            // In the dark only the sky's even light falls on it, which shows no bumps.
+            assert!(bumps > 1000 || what.starts_with("dark"), "{what}: the bumps change only {bumps} dots");
+            same(&format!("{what}, map added"), &added, &expected);
+
+            // A net that comes when the map is there.
+            let net = room.net(&places);
+            same(&format!("{what}, map from the start"), &room.picture(), &expected);
+            room.change_cloth(|cloth| cloth.normal_map_texture = Some(flat.clone()));
+            let found = room.picture();
+            if !shadows {
+                same(&format!("{what}, flat map"), &found, &plain);
+            }
+            room.change_cloth(|cloth| cloth.normal_map_texture = None);
+            same(&format!("{what}, map taken away"), &room.picture(), &plain);
+            room.despawn(net);
+        }
+    }
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_net_can_change_its_grid() {
+    let _alone = alone();
+    let mut room = Room::new();
+    let mut before = POINTS;
+    let net = room.net(&sheet(before).0);
+    room.settle();
+    for (what, points) in [
+        ("more points", [25, 21]),
+        ("as many in another shape", [21, 25]),
+        ("fewer points", [13, 11]),
+        ("back", POINTS),
+    ] {
+        println!("{what}: from {before:?} to {points:?}");
+        let (places, normals) = sheet(points);
+        room.app.world_mut().entity_mut(net).insert(net_of(points, &places));
+        // The sheet is where it was, and only cut more or less finely.
+        for picture in 1..=4 {
+            room.draw();
+            let fastest = fastest(&mut room);
+            println!("{what}: {fastest} dots of motion in picture {picture}");
+            assert!(fastest <= 0.5, "{what}: a resting net moves {fastest} dots in picture {picture}");
+        }
+        let found = room.picture();
+        room.app.world_mut().entity_mut(net).insert(Visibility::Hidden);
+        let model = room.model_of(points, triangles(points), &places, &normals);
+        let expected = room.picture();
+        room.despawn(model);
+        room.app.world_mut().entity_mut(net).insert(Visibility::Inherited);
+        same(what, &found, &expected);
+        room.settle();
+        before = points;
+    }
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn cells_are_cut_along_the_right_diagonal() {
+    let _alone = alone();
+    let mut room = Room::new();
+    // How such steep bumps face is a matter of taste, so only the colours and the shadow count here.
+    room.change_cloth(|cloth| cloth.unlit = true);
+    let points = [4, 3];
+    // The two triangles of a cell come as documented: one with its first corner, one with its last.
+    let other = |[a, b, c]: [usize; 3]| if b == a + 1 { [a, b, c + 1] } else { [a - 1, b, c] };
+    let places: Vec<DVec3> = share(points)
+        .enumerate()
+        .map(|(i, (u, v))| {
+            let up = if (i % points[0] + i / points[0]) % 2 == 0 { 0.3 } else { -0.3 };
+            DVec3::new(3.0 * (u - 0.5), 3.3 - 2.2 * v, up)
+        })
+        .collect();
+    let normals = vec![DVec3::NEG_Z; places.len()];
+    for (what, look) in [("front", FRONT), ("back", BEHIND)] {
+        room.look(look);
+        let net = room.net_of(points, &places, MeshMaterial3d(room.cloth.clone()));
+        let found = room.picture();
+        room.despawn(net);
+        let right = room.model_of(points, triangles(points), &places, &normals);
+        let expected = room.picture();
+        room.despawn(right);
+        let wrong = room.model_of(points, triangles(points).map(other), &places, &normals);
+        let (dots, _) = different(&room.picture(), &expected);
+        room.despawn(wrong);
+        println!("{what}: cut the other way, {dots} dots differ");
+        assert!(dots > 20 * ROUNDED, "{what}: cut the other way, only {dots} dots differ");
+        same(what, &found, &expected);
+    }
+}
+
+/// Its places are in the world, whatever it is a child of.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_parent_moves_no_net() {
+    let _alone = alone();
+    let mut room = Room::new();
+    let (places, normals) = sheet(POINTS);
+    let empty = room.picture();
+    let model = room.model(&places, &normals);
+    let expected = room.picture();
+    room.despawn(model);
+    shown("the model", &places, (FRONT, Vec3::new(-0.4, -1.0, 0.7)), &empty, &expected);
+
+    let turned = Quat::from_euler(EulerRot::XYZ, 0.5, 2.0, -0.8);
+    let (near, behind) = (Vec3::new(1.0, 2.0, 3.0), Vec3::new(20.0, 5.0, -300.0));
+    let at = |place| Transform::from_translation(place).with_rotation(turned).with_scale(Vec3::new(1.5, 0.6, 2.0));
+    let parent = room.app.world_mut().spawn((at(near), Visibility::default())).id();
+    let net = room.net(&places);
+    room.app.world_mut().entity_mut(net).insert(ChildOf(parent));
+    same("a parent in view", &room.picture(), &expected);
+    for (what, to) in [
+        ("moved out of view", at(behind)),
+        ("moved back", at(near)),
+        ("turned", Transform::from_translation(near)),
+        ("moved a little", Transform::from_xyz(1.2, 2.0, 3.0)),
+    ] {
+        room.app.world_mut().entity_mut(parent).insert(to);
+        for picture in 1..=3 {
+            room.draw();
+            let fastest = fastest(&mut room);
+            println!("{what}: {fastest} dots of motion in picture {picture}");
+            assert!(fastest < 0.05, "{what}: only the parent moved, but the net moves {fastest} dots in {picture}");
+        }
+        same(what, &room.picture(), &expected);
+    }
+
+    room.app.world_mut().entity_mut(parent).insert(Visibility::Hidden);
+    same("a hidden parent", &room.picture(), &empty);
+    room.app.world_mut().entity_mut(parent).insert(Visibility::Inherited);
+    same("shown again", &room.picture(), &expected);
+
+    // One that is a child from the start, and whose parent was never in view.
+    room.despawn(parent);
+    let parent = room.app.world_mut().spawn((at(behind), Visibility::default())).id();
+    let material = MeshMaterial3d(room.cloth.clone());
+    room.net_of(POINTS, &places, (material, ChildOf(parent)));
+    same("a parent never in view", &room.picture(), &expected);
+    room.despawn(parent);
+    same("after both", &room.picture(), &empty);
 }

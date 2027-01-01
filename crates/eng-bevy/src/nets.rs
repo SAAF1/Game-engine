@@ -4,10 +4,16 @@
 //! Each point is a bone of Bevy's own skinning, turned the way the net faces there. Bevy keeps the bones of the last
 //! picture too, and every shader that can draw a person can draw a net.
 
-use crate::scene::{Origin, to_render};
+use crate::{
+    scene::{Origin, to_render},
+    surface::SurfaceMaterial,
+};
 use bevy::{
     asset::RenderAssetUsages,
-    camera::{primitives::Aabb, visibility::NoAutoAabb},
+    camera::{
+        primitives::Aabb,
+        visibility::{NoAutoAabb, VisibilitySystems},
+    },
     mesh::{
         Indices, PrimitiveTopology, VertexAttributeValues,
         skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
@@ -28,6 +34,8 @@ use eng_core::DVec3;
 /// Point `(a, d)`, across and down, is number `d * points[0] + a`, as in `eng-cloth`. The front is where
 /// `(next point across - point) x (next point down - point)` points to. Every cell is cut from the corner `(a + 1, d)`
 /// to `(a, d + 1)`. The texture goes from 0 to 1 across and down.
+///
+/// The places are in the world, whatever the net is a child of.
 #[derive(Component, Clone, Debug)]
 #[require(Transform, Visibility)]
 pub struct DrawnNet {
@@ -59,7 +67,13 @@ impl DrawnNet {
 
 /// The bones of a net. They aren't its children: nothing but [`place`] moves them.
 #[derive(Component)]
-struct Bones(Vec<Entity>);
+struct Bones {
+    list: Vec<Entity>,
+    /// The middle of the net, from the render origin.
+    middle: Vec3,
+    /// Whether the mesh has tangents, see [`flat`].
+    mapped: bool,
+}
 
 pub struct NetPlugin;
 
@@ -67,7 +81,11 @@ impl Plugin for NetPlugin {
     fn build(&self, app: &mut App) {
         app.add_observer(hang)
             .add_observer(take_down)
-            .add_systems(PostUpdate, place.before(TransformSystems::Propagate));
+            .add_systems(PostUpdate, (place, map).before(TransformSystems::Propagate))
+            .add_systems(
+                PostUpdate,
+                stand.after(TransformSystems::Propagate).before(VisibilitySystems::CheckVisibility),
+            );
         let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
         render
             .init_resource::<Counts>()
@@ -77,8 +95,8 @@ impl Plugin for NetPlugin {
 }
 
 /// The flat net: every point has one vertex, which hangs on its bone alone.
-/// It has no tangents: with them Bevy lights the back of a material without a normal map like its front.
-fn flat(points: [usize; 2]) -> Mesh {
+/// A normal map (`mapped`) needs tangents. Without one they must be missing, or Bevy lights the back like the front.
+fn flat(points: [usize; 2], mapped: bool) -> Mesh {
     let [across, down] = points;
     let count = across * down;
     let uvs: Vec<[f32; 2]> = (0..count)
@@ -90,13 +108,17 @@ fn flat(points: [usize; 2]) -> Mesh {
         .map(|i| i as u32)
         .collect();
     let bones = (0..count).map(|i| [i as u16, 0, 0, 0]).collect();
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+    let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0_f32; 3]; count])
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0_f32, 0.0, 1.0]; count])
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
         .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_INDEX, VertexAttributeValues::Uint16x4(bones))
         .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, vec![[1.0_f32, 0.0, 0.0, 0.0]; count])
-        .with_inserted_indices(Indices::U32(corners))
+        .with_inserted_indices(Indices::U32(corners));
+    if mapped {
+        mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, vec![[1.0_f32, 0.0, 0.0, 1.0]; count]);
+    }
+    mesh
 }
 
 fn hang(
@@ -108,48 +130,68 @@ fn hang(
 ) {
     let Ok((net, old)) = nets.get(added.entity) else { return };
     let count = net.places.len();
-    for &bone in old.iter().flat_map(|old| &old.0) {
+    for &bone in old.iter().flat_map(|old| &old.list) {
         commands.entity(bone).despawn();
     }
     let joints: Vec<Entity> = (0..count).map(|_| commands.spawn(GlobalTransform::IDENTITY).id()).collect();
     commands.entity(added.entity).insert((
-        Mesh3d(meshes.add(flat(net.points))),
+        Mesh3d(meshes.add(flat(net.points, false))),
         SkinnedMesh { inverse_bindposes: poses.add(vec![Mat4::IDENTITY; count]), joints: joints.clone() },
         (Aabb::default(), NoAutoAabb),
-        Bones(joints),
+        Bones { list: joints, middle: Vec3::ZERO, mapped: false },
     ));
 }
 
 fn take_down(gone: On<Remove<DrawnNet>>, bones: Query<&Bones>, mut commands: Commands) {
-    for &bone in bones.get(gone.entity).iter().flat_map(|bones| &bones.0) {
+    for &bone in bones.get(gone.entity).iter().flat_map(|bones| &bones.list) {
         commands.entity(bone).try_despawn();
     }
     commands.entity(gone.entity).try_remove::<(Mesh3d, SkinnedMesh, Aabb, NoAutoAabb, Bones)>();
 }
 
-/// How many bones each net has, in the part of Bevy that draws.
+type Look<'a> = (Option<&'a MeshMaterial3d<StandardMaterial>>, Option<&'a MeshMaterial3d<SurfaceMaterial>>);
+
+/// Gives a net tangents as long as its material has a normal map.
+fn map(
+    mut nets: Query<(&DrawnNet, &mut Bones, &mut Mesh3d, Look)>,
+    (plain, surfaces): (Res<Assets<StandardMaterial>>, Option<Res<Assets<SurfaceMaterial>>>),
+    mut meshes: ResMut<Assets<Mesh>>,
+) {
+    for (net, mut bones, mut mesh, (ours, surface)) in &mut nets {
+        let surface = || surfaces.as_ref()?.get(surface?).map(|surface| &surface.base);
+        let Some(material) = ours.and_then(|ours| plain.get(ours)).or_else(surface) else { continue };
+        let mapped = material.normal_map_texture.is_some();
+        if mapped != bones.mapped {
+            bones.bypass_change_detection().mapped = mapped;
+            mesh.0 = meshes.add(flat(net.points, mapped));
+        }
+    }
+}
+
+/// The bones of each net in the part of Bevy that draws: the first, which no two nets share, and how many.
 #[derive(Resource, Default)]
-struct Counts(Vec<(MainEntity, usize)>);
+struct Counts(Vec<(MainEntity, Entity, usize)>);
 
 fn count(mut counts: ResMut<Counts>, nets: Extract<Query<(Entity, &Bones)>>) {
     counts.0.clear();
-    counts.0.extend(nets.iter().map(|(net, bones)| (net.into(), bones.0.len())));
+    counts.0.extend(nets.iter().map(|(net, bones)| (net.into(), bones.list[0], bones.list.len())));
 }
 
 /// A net that comes into the picture gets a free place among Bevy's bones, and in the last picture another net may have
-/// stood there. So a net that has just come gets its own bones as the last picture's too: it counts as standing still.
+/// stood there. So a net that has just come, or come anew with other bones, gets its own bones as the last picture's
+/// too: it counts as standing still.
 fn start_still(
     counts: Res<Counts>,
     skins: Res<SkinUniforms>,
     queue: Res<RenderQueue>,
-    mut before: Local<MainEntityHashMap<u32>>,
+    mut before: Local<MainEntityHashMap<(u32, Entity)>>,
 ) {
     let mut now = MainEntityHashMap::default();
-    for &(net, count) in &counts.0 {
+    for &(net, bone, count) in &counts.0 {
         let Some(first) = skins.skin_index(net) else { continue };
-        now.insert(net, first);
+        now.insert(net, (first, bone));
         let start = first as usize;
-        if before.get(&net) != Some(&first)
+        if before.get(&net) != Some(&(first, bone))
             && let Some(bones) = skins.current_staging_buffer.get(start..start + count)
         {
             let bytes: Vec<u8> = bones.iter().flat_map(Mat4::to_cols_array).flat_map(f32::to_ne_bytes).collect();
@@ -175,25 +217,31 @@ fn turn(net: &DrawnNet, i: usize) -> Quat {
 
 fn place(
     origin: Res<Origin>,
-    mut nets: Query<(Ref<DrawnNet>, Ref<Bones>, &mut Transform, &mut Aabb)>,
+    mut nets: Query<(Ref<DrawnNet>, &mut Bones, &mut Aabb)>,
     mut bones: Query<&mut GlobalTransform>,
 ) {
-    for (net, list, mut at, mut bounds) in &mut nets {
-        if !(net.is_changed() || list.is_changed() || origin.is_changed()) {
+    for (net, mut own, mut bounds) in &mut nets {
+        if !(net.is_changed() || own.is_changed() || origin.is_changed()) {
             continue;
         }
         let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
-        for (i, &bone) in list.0.iter().enumerate() {
+        for (i, &bone) in own.list.iter().enumerate() {
             let here = to_render(net.places[i], &origin);
             (low, high) = (low.min(here), high.max(here));
             if let Ok(mut bone) = bones.get_mut(bone) {
                 *bone = Transform::from_translation(here).with_rotation(turn(&net, i)).into();
             }
         }
-        // Skinning ignores where the net itself stands. What sorts, culls and lights things asks for it.
         let middle = (low + high) / 2.0;
-        *at = Transform::from_translation(middle);
+        own.bypass_change_detection().middle = middle;
         *bounds = Aabb::from_min_max(low - middle, high - middle);
+    }
+}
+
+/// Skinning ignores where the net itself stands. What sorts, culls and lights things asks for it, whatever its parent.
+fn stand(mut nets: Query<(&Bones, &mut GlobalTransform)>) {
+    for (bones, mut at) in &mut nets {
+        at.set_if_neq(Transform::from_translation(bones.middle).into());
     }
 }
 

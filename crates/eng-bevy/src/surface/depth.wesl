@@ -40,9 +40,14 @@ fn vertex(packed: Vertex) -> VertexOutput {
     out.uv_b = vertex.uv_b;
 @if(VERTEX_COLORS)
     out.color = vertex.color;
-@if(MOTION_VECTOR_PREPASS)
-    out.previous_world_position = mesh_functions::mesh_position_local_to_world(
-        mesh_functions::get_previous_world_from_local(packed.instance_index), vec4(vertex.position, 1.0)) + more;
+@if(MOTION_VECTOR_PREPASS) {
+@if(SKINNED && HAS_PREVIOUS_SKIN)
+    let before = skinning::skin_prev_model(vertex.joint_indices, vertex.joint_weights, packed.instance_index);
+@else
+    let before = mesh_functions::get_previous_world_from_local(packed.instance_index);
+    out.previous_world_position =
+        mesh_functions::mesh_position_local_to_world(before, vec4(vertex.position, 1.0)) + more;
+}
 @if(VERTEX_OUTPUT_INSTANCE_INDEX)
     out.instance_index = packed.instance_index;
 @if(VISIBILITY_RANGE_DITHER)

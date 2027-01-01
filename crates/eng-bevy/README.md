@@ -64,7 +64,9 @@ The folder holds a `*.sounds.ron`, and maybe a `*.surfaces.ron` (what each objec
 ## Nets
 Give an entity a `DrawnNet` and a material. Whenever its points have moved, call `show`. Where they are comes from [`eng-cloth`](../eng-cloth/README.md) or anywhere else.
 
-Each point is a bone of Bevy's skinning, turned the way the net faces there. So every material, shadow and smoothing that works for people works for a net. It has two sides, so its material needs `double_sided` and no `cull_mode`. It has no tangents, so a normal map on it does nothing yet. A net of N points costs N bones of the same room that people share.
+Each point is a bone of Bevy's skinning, turned the way the net faces there. So every material, shadow and smoothing that works for people works for a net. It has two sides, so its material needs `double_sided` and no `cull_mode`. A normal map works with `StandardMaterial` and `SurfaceMaterial`; on any other material a net has no tangents. The places are in the world, whatever the net is a child of. A net of N points costs N bones of the same room that people share.
+
+Moving nets cost the main thread 2.4 ms for 50 and 11.9 ms for 500, against 1.3 with none (m).
 
 `cargo run --release -p eng-bevy --example nets -- <folder>` films a strip against the exact curve, and a flag, each beside an ordinary model of its shape. Nothing in a scene is drawn this way yet.
 
