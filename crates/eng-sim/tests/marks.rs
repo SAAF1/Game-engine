@@ -72,9 +72,10 @@ fn of_very_many_bits_the_smallest_go() {
     steps(&mut sim, 300);
     let bits = |sim: &Sim| sim.frame().there().iter().filter(|born| born.source == Some(it())).count();
     println!("{} bits from {} breaks", bits(&sim), sim.breaks(it()).len());
-    // Each break tidies up. What still moves may stay a little longer.
+    // What still moves may stay a little longer.
     assert!((200..=204).contains(&bits(&sim)), "{} bits", bits(&sim));
     strike(&mut sim, DVec3::new(0.0, 0.5, 0.015), ball(300.0));
+    steps(&mut sim, 60);
     assert!((200..=204).contains(&bits(&sim)), "{} bits", bits(&sim));
     // It is known that they are gone.
     let gone = sim.openings(it()).iter().filter(|hole| sim.holder_of(hole.piece).is_none()).count();
@@ -179,4 +180,58 @@ fn what_a_blow_costs() {
     took("nothing", None);
     took("a mark", Some(ball(5.0)));
     took("a hole", Some(ball(300.0)));
+}
+
+/// The next blow starts at the bottom of the last one, strip by strip: beside a deep notch the wood is still whole.
+#[test]
+fn beside_a_deep_notch_a_blow_goes_no_deeper_than_into_fresh_wood() {
+    let blade = |speed: f64| Blow { mass: 0.8, wide: 0.08, blunt: 0.0005, edge: DVec3::X, ..ball(speed) };
+    let board = PieceName { made_in: it(), piece: 0, stretch: 0 };
+    let at = |x: f64| DVec3::new(x, 1.0, 0.015);
+    let mut fresh = fence("fresh", 1, BodyKind::Static, 0.0);
+    strike(&mut fresh, at(0.05), blade(6.0));
+    let most = fresh.scars(board)[0].deep.into_iter().fold(0.0, f64::max);
+    let mut sim = fence("beside", 1, BodyKind::Static, 0.0);
+    (0..12).for_each(|_| assert!(!strike(&mut sim, at(0.0), blade(6.0)).snaps));
+    let before = sim.scars(board)[0].deep;
+    assert!(before.iter().filter(|deep| **deep > 2.0 * most).count() >= 3, "{before:?}, fresh {most}");
+    strike(&mut sim, at(0.05), blade(6.0));
+    let after = sim.scars(board)[0].deep;
+    println!("fresh {most}, before {before:?}, after {after:?}");
+    // With half of its edge in the air, the other half goes up to twice as deep.
+    assert!(before.iter().zip(after).all(|(before, after)| after >= *before));
+    let new: Vec<_> = before.iter().zip(after).filter(|(before, after)| **before == 0.0 && *after > 0.0).collect();
+    assert!(!new.is_empty() && new.iter().all(|(_, after)| *after <= 2.1 * most), "{before:?} {after:?}, fresh {most}");
+}
+
+/// All at once, and nothing breaks afterwards: those that come to rest go all the same.
+#[test]
+fn bits_of_one_volley_go_once_they_lie_still() {
+    let mut sim = fence("volley", 130, BodyKind::Static, 0.0);
+    let (at, blow) = (sim.time(), ball(150.0));
+    let places = (0..130).flat_map(|i| [1.7, 1.4].map(|y| DVec3::new(f64::from(i) * 0.2, y, 0.015)));
+    let volley = places.map(|place| Event::Strike { at, object: "it".into(), place, blow, by: None });
+    order(&mut sim, volley.collect());
+    let bits = |sim: &Sim| sim.frame().there().iter().filter(|born| born.source == Some(it())).count();
+    steps(&mut sim, 5);
+    assert!(bits(&sim) > 250, "{} bits", bits(&sim));
+    steps(&mut sim, 900);
+    assert!((195..=204).contains(&bits(&sim)), "{} bits", bits(&sim));
+}
+
+/// 3 kg behind a tip of 1 cm: by hand it takes some 40 J to get through an inch of oak, and this has 216.
+#[test]
+fn a_heavy_pick_is_no_long_shaft() {
+    let read = |name: &str| {
+        let text = std::fs::read_to_string(format!("{MATERIALS}/{name}.material.ron")).unwrap();
+        eng_sim::blows::Material::read(&text).unwrap()
+    };
+    let pick = Blow { mass: 3.0, wide: 0.01, blunt: 0.005, ..ball(12.0) };
+    let strike = |name: &str, thick: f64| {
+        let (face, grain) = (DVec3::Z, DVec3::Y);
+        eng_sim::blows::Struck { material: &read(name), face, thick, grain, long: 2.0 }.strike(&pick).unwrap()
+    };
+    let (oak, sand) = (strike("oak", 0.025), strike("sand", 3.0));
+    assert!(oak.end == End::Through && oak.taken < 80.0, "{oak:?}");
+    assert!(sand.depth > 0.3, "{sand:?}");
 }

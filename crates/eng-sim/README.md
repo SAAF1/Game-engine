@@ -55,9 +55,9 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 - A break is a short note, `Snapped`. `Frame::snapped` has those of the step, `Runner::breaks` all of them, `Runner::openings` the holes. The picture is to be made from the note alone. Nobody draws it yet.
 - The solids are cut flat and square. The slant and the splinters are only for who draws them.
 - A save holds the notes and the scars, and cuts again when loaded.
-- Over 200 bits lie about: then the smallest that lie still go.
+- At most about 200 bits lie about. Twice a second the smallest that lie still go.
 - 2,000 boards (Mac): a mark adds 0.02 ms to its step, a hole 1.1.
-- Not yet: a blow on the end of a stick leaves no mark, a load doesn't help to snap it, and nothing strikes two pieces at once.
+- Not yet: what is less than twice as long as it is wide never breaks, such as a square pane of glass. A blow on the end of a stick leaves no mark, a load doesn't help to snap it, and nothing strikes two pieces at once.
 
 **Blows:** [`blows`](./src/blows.rs) says what one blow does to one piece: how deep, stuck, bounced or through, how fast it goes on, how far it split.
 - `Struck::strike` for one piece, `strike_held` for one that is held and can be bent, `strike_all` for one behind another. A blow is a mass, a velocity, a width, how blunt it is and which way its edge lies.

@@ -235,6 +235,8 @@ const RUBS: f64 = 0.3;
 const LAST: f64 = 0.1;
 /// kg/m3. Nobody says how long a striker is. It is at least as long as if it were of iron.
 const HEAVY: f64 = 7850.0;
+/// A shaft is at most so many times as long as it is wide, if it were of iron. An arrow comes to 8, a bullet to 3.
+const SHAFT: f64 = 20.0;
 /// The sides of a hole press on what follows the tip, and rub: by so many times the push that made the hole. Set so that an
 /// arrow stays in a board of an inch.
 const GRIPS: f64 = 0.12;
@@ -268,10 +270,11 @@ impl Blow {
         (self.wide - 2.0 * self.blunt) * thick + PI / 4.0 * round * round + 2.0 * self.blunt * (thick - round)
     }
 
-    /// How long it is at least, as so many times its width. Nothing flat is long
-    /// by this, for its edge is as long as it is wide.
-    fn slender(&self) -> f64 {
-        self.mass / (HEAVY * PI / 4.0 * self.wide.powi(3))
+    /// How long it is at least, as so many times its width. Nothing flat is long by this, for its edge is as long as it is
+    /// wide. `None` if it would be far too long: then most of its weight is no shaft, but something thick or an arm behind
+    /// its tip.
+    fn slender(&self) -> Option<f64> {
+        Some(self.mass / (HEAVY * PI / 4.0 * self.wide.powi(3))).filter(|long| *long <= SHAFT)
     }
 
     pub(crate) fn check(&self) -> Result<(), String> {
@@ -312,7 +315,8 @@ impl Struck<'_> {
         // Something round is through when its widest part is.
         let end = far + blow.blunt;
         let (mut tip, mut energy, mut peak) = (0.0, energy, 0.0_f64);
-        let tumbles = if *fails == Fails::Tears { ACROSS * (blow.slender() - SLENDER).max(0.0) } else { 0.0 };
+        let tumbles =
+            if *fails == Fails::Tears { ACROSS * (blow.slender().unwrap_or(0.0) - SLENDER).max(0.0) } else { 0.0 };
         // What it meets with its tip there, N.
         let force = |tip: f64| {
             let thick = blow.thick(tip);
@@ -355,7 +359,7 @@ impl Struck<'_> {
             tip += step;
         }
         // What is long still has to come through behind its tip, and the sides of the hole hold on to it.
-        let behind = (blow.slender() - 1.0).max(0.0) * blow.wide - far;
+        let behind = (blow.slender().unwrap_or(0.0) - 1.0).max(0.0) * blow.wide - far;
         let rubs = GRIPS * push * PI * blow.wide * far * behind.max(0.0);
         if rubs >= energy {
             return Dug { depth: (1.0 - 0.01 * LAST) * self.thick, left: None, peak };

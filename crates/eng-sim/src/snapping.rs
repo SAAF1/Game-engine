@@ -636,19 +636,23 @@ impl Whole {
         squares / STRIPS as f64 * self.strips(unit, along, 3 - way).iter().sum::<f64>() / STRIPS as f64
     }
 
-    /// What a blow meets there: how deep it is already where the blow comes in, and how deep from behind, m, on average
-    /// over its strips, and where the scar is that it goes on with. `strips` says how much of each it covers.
-    pub fn notch(&self, unit: u32, along: f64, face: DVec3, strips: &[f64; STRIPS]) -> (f64, f64, Option<f64>) {
-        let covers: f64 = strips.iter().sum();
-        let deep = |scar: &Scar| scar.deep.iter().zip(strips).map(|(deep, share)| deep * share).sum::<f64>() / covers;
-        let (mut before, mut behind, mut at) = (0.0_f64, 0.0_f64, None);
+    /// What a blow meets there: how deep each strip is already where the blow comes in, and how deep from behind, m, and
+    /// where the scar is that it goes on with.
+    pub fn notch(&self, unit: u32, along: f64, face: DVec3) -> ([f64; STRIPS], [f64; STRIPS], Option<f64>) {
+        let (mut before, mut behind, mut at) = ([0.0_f64; STRIPS], [0.0_f64; STRIPS], None);
+        let deeper = |all: &mut [f64; STRIPS], scar: &Scar| {
+            all.iter_mut().zip(scar.deep).for_each(|(all, deep)| *all = all.max(deep));
+        };
         for scar in self.scars.get(&unit).into_iter().flatten() {
             if (scar.along - along).abs() > scar.open() {
                 continue;
             }
             match scar.face.dot(face) {
-                same if same > 0.5 => (before, at) = (before.max(deep(scar)), Some(scar.along)),
-                same if same < -0.5 => behind = behind.max(deep(scar)),
+                same if same > 0.5 => {
+                    deeper(&mut before, scar);
+                    at = Some(scar.along);
+                }
+                same if same < -0.5 => deeper(&mut behind, scar),
                 _ => {}
             }
         }

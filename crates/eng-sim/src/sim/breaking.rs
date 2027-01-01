@@ -17,6 +17,8 @@ const LOOSE: usize = 256;
 /// So many bits that were knocked out of something may lie about. Then the smallest that lies still goes, or has fallen
 /// out of the world.
 const BITS: usize = 200;
+/// How many steps lie between two looks for that: half a second.
+const TIDIES: u64 = 30;
 /// What moves no faster than this lies still, m/s.
 const STILL: f64 = 0.05;
 /// What a blow leaves must be at least so deep to count, m.
@@ -184,19 +186,31 @@ impl<P: PhysicsApi> Runner<P> {
         let lies = blow.edge.normalize_or_zero().dot(stick.axes[across]).abs();
         let half = (blow.wide / 2.0 - blow.blunt).max(0.0) * lies + blow.blunt.max(5e-4);
         let (begins, ends) = ((at[across] - half).max(0.0), (at[across] + half).min(wide));
-        let met = (blow.wide * ((ends - begins) / (2.0 * half)).min(1.0)).max(1e-3);
-        let meets = Blow { wide: met, blunt: blow.blunt.min(met / 2.0), ..blow };
         let strips = covered(begins, ends, wide);
-        let (before, behind, scar) = whole.notch(unit, at[0], face, &strips);
+        let (before, behind, scar) = whole.notch(unit, at[0], face);
         let along = scar.unwrap_or(at[0]);
-        let left = thick - before - behind;
-        if left < MARK {
+        // An edge is straight. It rests on the strip that is the least deep, and goes on from there. Where nothing is left it
+        // meets nothing, and a strip that it hardly touches doesn't count.
+        let most = strips.iter().copied().fold(0.0, f64::max).min(0.5);
+        let ground = behind.map(|behind| thick - behind);
+        let meets: Vec<_> =
+            (0..strips.len()).filter(|i| strips[*i] >= most && ground[*i] - before[*i] >= MARK).collect();
+        let share = meets.iter().map(|i| strips[*i]).sum::<f64>() / strips.iter().sum::<f64>();
+        let begin = meets.iter().map(|i| before[*i]).fold(f64::INFINITY, f64::min);
+        let left = meets.iter().map(|i| ground[*i]).fold(0.0, f64::max) - begin;
+        // What lies beside a hole counts only if there is one.
+        let gone = (0..strips.len()).any(|i| strips[i] >= most && !meets.contains(&i));
+        let share = if gone { share } else { 1.0 };
+        let met = (blow.wide * ((ends - begins) / (2.0 * half)).min(1.0) * share).max(1e-3);
+        let meets = (!meets.is_empty()).then_some(meets);
+        let Some(strikes) = meets else {
             // There is a hole already.
             let (end, velocity) = (End::Through, blow.velocity);
             let nothing =
                 Outcome { end, depth: 0.0, front: 0.0, back: 0.0, split: 0.0, velocity, taken: 0.0, snaps: false };
             return Ok(Answer::Struck(nothing));
-        }
+        };
+        let meets = Blow { wide: met, blunt: blow.blunt.min(met / 2.0), ..blow };
         let fixed = self.is_fixed(thing);
         let hold = whole
             .holds(unit)
@@ -215,9 +229,10 @@ impl<P: PhysicsApi> Runner<P> {
         let Some(whole) = self.wholes.get_mut(&made_in) else { return Ok(Answer::Gone) };
         let cut = outcome.end == End::Through && !bent;
         if outcome.depth >= MARK && !bent {
-            let deep = if cut { thick - behind } else { before + outcome.depth };
-            let most = strips.iter().copied().fold(0.0, f64::max).min(0.5);
-            let deep = strips.map(|share| if share >= most { deep } else { 0.0 });
+            let mut deep = [0.0; 8];
+            for i in strikes {
+                deep[i] = if cut { ground[i] } else { (begin + outcome.depth).min(ground[i]) };
+            }
             whole.mark(unit, Scar { along, face, deep });
         }
         // What is as thick as a ball takes a piece out of it, a blade only parts it.
@@ -419,7 +434,6 @@ impl<P: PhysicsApi> Runner<P> {
     /// Lets fall apart whoever's turn it is. Whatever finds no room for all that comes off it waits on.
     pub(super) fn fall_apart(&mut self) -> Result<(), SimError> {
         let mut work = 0;
-        let broke = !self.frame.snapped.is_empty();
         for thing in std::mem::take(&mut self.waiting) {
             if self.register.is_gone(thing) {
                 continue;
@@ -434,7 +448,9 @@ impl<P: PhysicsApi> Runner<P> {
         if !self.shoves.is_empty() {
             self.push_struck()?;
         }
-        if broke { self.tidy() } else { Ok(()) }
+        // Bits come to rest some time after they were knocked out, so this looks now and then. It goes by the step, so a
+        // loaded run looks in the same ones.
+        if self.made_of.len() > BITS && self.tick.is_multiple_of(TIDIES) { self.tidy() } else { Ok(()) }
     }
 
     /// Gives a thing the body of what still hangs together, and the rest bodies of their own, as many as there is room for.
