@@ -27,6 +27,8 @@ const CABLE: Kind =
     (r#"(of: "mild-steel", thick: 0.012, filled: 1.0, strand: 0.0008, rub: 0.5)"#, 7850.0, 100.0, 10.0, 29.0);
 const CHAIN: Kind =
     (r#"(of: "mild-steel", thick: 0.0113, filled: 1.783, strand: 0.0, rub: 0.5)"#, 7850.0, 60.0, 5.0, 15.5);
+/// The fastest of all at rule 10's speed.
+const TENT: Kind = (r#"(of: "nylon", thick: 0.004, filled: 1.0, strand: 0.0002, rub: 0.5)"#, 1380.0, 3.0, 6.0, 78.6);
 const KINDS: [Kind; 3] = [HEMP, CABLE, CHAIN];
 
 fn line(kind: Kind) -> Line {
@@ -63,7 +65,12 @@ fn hanging(kind: Kind, wide: f64, held: &[usize]) -> Rope {
 
 /// Held at the first point, and the last one springs back.
 fn torn(kind: Kind, points: usize) -> Rope {
-    let start = nearly_straight(kind.3, points);
+    torn_from(kind, points, 1.0)
+}
+
+/// The same with bends so many times as big.
+fn torn_from(kind: Kind, points: usize, bends: f64) -> Rope {
+    let start = bent(kind.3, points, bends);
     let mut rope = rope_of(kind, points, &[0], |i| start[i]);
     rope.spring_back(points - 1, kind.4);
     rope
@@ -83,11 +90,16 @@ fn steps(seconds: f64) -> usize {
 
 /// Nearly straight along x from (0, 0, 0), with a small sag and small bends. Every piece has its own length exactly.
 fn nearly_straight(length: f64, points: usize) -> Vec<DVec3> {
+    bent(length, points, 1.0)
+}
+
+fn bent(length: f64, points: usize, bends: f64) -> Vec<DVec3> {
     let piece = length / (points - 1) as f64;
     let mut places = vec![DVec3::ZERO];
     for i in 1..points {
         let s = (i as f64 - 0.5) / (points - 1) as f64;
         let (rise, side) = (0.05 * (13.0 * s).sin() - 0.08 * (1.0 - 2.0 * s), 0.05 * (9.0 * s + 1.0).sin());
+        let (rise, side) = (bends * rise, bends * side);
         places.push(places[i - 1] + piece * DVec3::new(rise.cos() * side.cos(), rise.sin(), rise.cos() * side.sin()));
     }
     places
@@ -382,11 +394,77 @@ fn many_points_and_a_fast_whip_stretch_it_no_more() {
     }
 }
 
-/// Still for an instant is not at rest: let fall from level, and a small swing. It may only rest when it hangs straight
+/// How a line whips hangs on its first small bends, so each is torn from eight shapes.
+const BENDS: [f64; 8] = [0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8];
+
+/// What is stopped at speed u stretches by u / c, c being the speed of sound in it: 1,225 m/s in hemp and 1,474 in nylon.
+/// At rule 10's speed that is 5.3 %, just what it bore before it parted. The crack of the tip makes more of it: up to
+/// 7.3 % in a fine sum of springs and masses as stiff as the real stuff. 20 % is chosen here, to leave the solver room.
+#[test]
+fn a_line_of_many_points_stretches_little_as_it_whips() {
+    for kind in [HEMP, TENT] {
+        for around in [&AIR, &NOTHING] {
+            for bends in BENDS {
+                let mut rope = torn_from(kind, 128, bends);
+                for now in 0..steps(2.0) {
+                    rope.step(around);
+                    let long = stretch(rope.places(), kind.3 / 127.0);
+                    assert!(long < 0.2, "{}, bends {bends}, step {now}: stretched by {long:.2}", kind.0);
+                }
+            }
+        }
+    }
+}
+
+/// A whip cracks: as less and less of it still flies, what is left gets faster. In the same fine
+/// sum with 64 points, the end gets 2.0 times (hemp) and 1.7 times (nylon) as fast as it was sent, as the mean of these
+/// shapes. The solver's bigger steps lose much of that. Chosen here: a quarter of hemp's gain must stay.
+#[test]
+fn the_tip_of_a_whip_gets_faster() {
+    for kind in [HEMP, TENT] {
+        for around in [&AIR, &NOTHING] {
+            let top = |bends: f64| {
+                let mut rope = torn_from(kind, 64, bends);
+                let speed = |_| {
+                    let before = rope.places()[63];
+                    rope.step(around);
+                    before.distance(rope.places()[63]) / DT
+                };
+                (0..steps(1.0)).map(speed).fold(0.0, f64::max)
+            };
+            let gain = BENDS.into_iter().map(top).sum::<f64>() / BENDS.len() as f64 / kind.4;
+            assert!(gain > 1.25, "{}: the tip gets only {gain:.2} times as fast", kind.0);
+        }
+    }
+}
+
+/// Just steep enough to slide: friction 0.5 holds up to 26.6 degrees. It starts so slowly that it needs some steps to
+/// reach 1 cm/s: 7 at 27 degrees, 2 at 28. Still it must go g (sin - 0.5 cos) t^2 / 2, as any block does.
+#[test]
+fn on_a_slope_just_too_steep_it_slides() {
+    for (kind, degrees) in all(&[27.0f64, 28.0]) {
+        let lean = degrees.to_radians();
+        let (up, down) = (DVec3::Y.rotate_z(lean), -DVec3::X.rotate_z(lean));
+        let floor = |at: DVec3| Some(Floor { place: at - up * at.dot(up), up, speed: DVec3::ZERO });
+        for along in [DVec3::Z, down] {
+            let start = |i: usize| up * 0.5 * line(kind).thick + along * piece(kind) * i as f64;
+            let mut rope = rope_of(kind, POINTS, &[], start);
+            run(&mut rope, &Around { floor: Some(&floor), ..AIR }, 1.0);
+            let right = 0.5 * GRAVITY * (lean.sin() - 0.5 * lean.cos());
+            for (i, place) in rope.places().iter().enumerate() {
+                let slid = (*place - start(i)).dot(down);
+                let off = (slid / right - 1.0).abs();
+                assert!(off < 0.1, "{}, {degrees} degrees: point {i} slid {slid:.4} m, not {right:.4}", kind.0);
+            }
+        }
+    }
+}
+
+/// Still for an instant is not at rest: let fall from level, and small swings. It may only rest when it hangs straight
 /// down within 2 % of its length. Leaning more, it would be faster than 5 cm/s after a quarter of a second.
 #[test]
 fn it_rests_only_where_it_can_stay() {
-    for (kind, lean) in all(&[0.05, std::f64::consts::FRAC_PI_2]) {
+    for (kind, lean) in all(&[0.03, 0.05, std::f64::consts::FRAC_PI_2]) {
         let mut rope = straight(kind, DVec3::new(lean.sin(), -lean.cos(), 0.0), &[0]);
         for now in 0..steps(20.0) {
             rope.step(&AIR);

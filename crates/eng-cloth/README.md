@@ -48,7 +48,7 @@ Ropes, by `tests/thin.rs` and `tests/taut.rs`, also written beforehand by other 
 |---|---|---|
 | How far a hanging rope, cable or chain is off the book's curve | 3 % of its length | 0.1 % |
 | Energy after the tear | Never more than it got and its fall brings | 91 to 98 % of it after one step, then less |
-| Worst stretch, 10 to 400 points on 1 to 10 m | Half its length | 2 %, and 5 % for 400 points on 1 m of chain |
+| Worst stretch, 10 to 400 points on 1 to 10 m | Half its length | 2 % up to 64 points, 5 % with more |
 | Ties 0 to 5 % further apart than it is long | No more stretch than that, at rest after 2 s | 0.05 % more, 1.1 to 1.9 s |
 | A stiff line held like a shelf, against the sum for a beam | | Sinks 1.3 times as far with 10 points, 1.1 with 20, 1.0 with 64 |
 | Slower than 5 cm/s, never touching anything | After 12 s | After 7.5 to 11.6 s |
@@ -64,6 +64,7 @@ Ropes, by `tests/thin.rs` and `tests/taut.rs`, also written beforehand by other 
 - Cloth slides on poles without rubbing, and passes through itself and through people.
 - A flag that hangs perfectly flat in a perfectly even wind stays flat, as the sums say. Any gust starts it.
 - The air taken along is heavy in all directions, also edge on, where real cloth slips through.
+- **A whip cracks too softly.** Towards its thin end the speed grows 1.5 times for hemp; a sum with very small steps gives 2.0. Nothing is tuned to hide it.
 - **A rope's brake is chosen, not real** (`WASTED`, `MOST_WASTED`, `STICKS`): with air and bending alone, 4.6 m of hemp still swings at 7 m/s after 10 s and at 0.7 after two minutes. The brake ends the slow swinging and takes at most 1.8 m/s from the whip in a second. Nobody has measured a real one well.
 - A rope stretches only as its ties ask, and by nothing if a pole pushes a tight one aside. It rubs on no pole. It passes through other ropes. Cloth doesn't lie on a floor yet, only ropes do.
 - A rope looks at three of its points in each step while it rests. So a 60-point one may notice after 20 steps that the floor under one point has gone.
