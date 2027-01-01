@@ -19,6 +19,7 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 | `scene` | Entities, cameras, `Origin`, marks where something was hit |
 | `walls` | Which people the planks of a ship hide, so that they rest until a hatch, a gun port or the camera shows them |
 | `skins` | Gives each mesh of a man only the bones that it hangs on |
+| `nets` | Cloth and other nets of points that move, with shadow and motion. [Below](#nets) |
 | `play` | Steps a simulation and blends between steps |
 | `models` | glTF files, detail levels, and `SceneStatus`: when everything has loaded |
 | `holes` | Pieces that are gone from a model. [Below](#pieces-that-are-gone) |
@@ -69,6 +70,15 @@ The folder holds a `*.sounds.ron`, and maybe a `*.surfaces.ron` (what each objec
 - Not with `--fake`, which has no physics to hear.
 - While its last picture shows, a film is silent: nothing after that moment is played.
 - `cargo test -p eng-bevy --test heard` measures time, side and walls without drawing. With `-- --ignored` it does so again from finished videos, which takes a graphics card, `ffmpeg` and a few minutes.
+
+## Nets
+Give an entity a `DrawnNet` and a material. Whenever its points have moved, call `show`. Where they are comes from [`eng-cloth`](../eng-cloth/README.md) or anywhere else.
+
+Each point is a bone of Bevy's skinning, turned the way the net faces there. So every material, shadow and smoothing that works for people works for a net. It has two sides, so its material needs `double_sided` and no `cull_mode`. A normal map works with `StandardMaterial` and `SurfaceMaterial`; on any other material a net has no tangents. The places are in the world, whatever the net is a child of. A net of N points costs N bones of the same room that people share.
+
+Moving nets cost the main thread 2.4 ms for 50 and 11.9 ms for 500, against 1.3 with none (m).
+
+`cargo run --release -p eng-bevy --example nets -- <folder>` films a strip against the exact curve, and a flag, each beside an ordinary model of its shape. Nothing in a scene is drawn this way yet.
 
 ## Ropes
 Every rope among a scenario's `joints` is drawn in the curve it hangs in (`ropes.rs`), straight when it is tight, and gone in the step it breaks.

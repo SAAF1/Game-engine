@@ -2746,6 +2746,7 @@ dependencies = [
  "core-graphics",
  "eng-assets",
  "eng-audio",
+ "eng-cloth",
  "eng-core",
  "eng-env",
  "eng-light",
