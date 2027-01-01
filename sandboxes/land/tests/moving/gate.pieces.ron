@@ -1,0 +1,11 @@
+// Written by tools/cooker. Change the .build.json it comes from, not this file.
+(
+    pieces: [
+        (name: "post/0", of: "stone", solid: [((position: (-0.9, 0.75, 0.0), rotation: (-0.707107, 0.0, 0.0, 0.707107)), Box(half: (0.15, 0.15, 0.75)))], grain: Some((0.0, 1.0, 0.0))),
+        (name: "post/1", of: "stone", solid: [((position: (0.9, 0.75, 0.0), rotation: (-0.707107, 0.0, 0.0, 0.707107)), Box(half: (0.15, 0.15, 0.75)))], grain: Some((0.0, 1.0, 0.0))),
+    ],
+    fastenings: [
+        (a: "post/0", b: "ground", by: "mortar", at: (-0.9, 0.0, 0.0), toward: (0.0, -1.0, 0.0), area: 0.09, pull: 7200.0, slide: 9900.0),
+        (a: "post/1", b: "ground", by: "mortar", at: (0.9, 0.0, 0.0), toward: (0.0, -1.0, 0.0), area: 0.09, pull: 7200.0, slide: 9900.0),
+    ],
+)
