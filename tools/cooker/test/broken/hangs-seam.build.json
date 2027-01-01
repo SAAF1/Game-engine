@@ -1,0 +1,4 @@
+{ "name": "hangs-seam", "stands": "ground", "pieces": {
+  "beam": {"stick":[[0,0.05,-0.1],[0,0.05,0.1]],"wide":0.2,"thick":0.1,"of":"oak","look":"spar"},
+  "floor": {"stick":[[-1,0.12,0],[1,0.12,0]],"wide":0.2,"thick":0.04,"of":"oak","look":"spar","row":{"count":2,"step":[0,0,0.2]}}
+} }
