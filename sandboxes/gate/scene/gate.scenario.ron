@@ -15,6 +15,7 @@
         (name: "ann", value: (height: 1.7, radius: 0.3, mass: 65.0, position: (2.5, 0.05, 1.0))),
         (name: "ben", value: (height: 1.85, radius: 0.3, mass: 85.0, position: (6.0, 0.05, -3.0))),
     ],
+    shots: [],
     events: [],
     cameras: [
         (name: "gate", follow: World, position: (5.5, 3.0, 4.5), look_at: (0.8, 0.8, -3.5), fov_deg: 50.0),
