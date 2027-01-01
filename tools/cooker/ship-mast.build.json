@@ -6,7 +6,6 @@
     "lower": { "turned": [[0, 0.2205], [4, 0.21], [8.6, 0.1806], [9.9, 0.147]], "at": [0, 1.4, 3.5], "along": [0, 1, 0], "of": "pine", "look": "spar/mast", "grain": [0, 1, 0], "moves": "free", "trim": [{ "turned": [[0, 0.2226], [0.07, 0.2205]], "at": [0, 3, 3.5], "along": [0, 1, 0], "look": "iron", "row": { "count": 5, "step": [0, 1.5, 0] } }, { "turned": [[0, 0.399], [0.12, 0.3675], [0.24, 0.2415]], "at": [0, 1.5, 3.5], "along": [0, 1, 0], "look": "painted/lime" }] },
     "trestle": { "stick": [[0.242, 9.80625, 2.7], [0.242, 9.80625, 4.25]], "wide": 0.12, "thick": 0.1325, "of": "oak", "look": "tarred", "mirror": "x" },
     "crosstree": { "stick": [[-1.15, 9.925, 3.05], [1.15, 9.925, 3.05]], "wide": 0.11, "thick": 0.105, "of": "oak", "look": "tarred", "row": { "count": 2, "step": [0, 0, 0.9] } },
-    "fid": { "stick": [[-0.302, 9.925, 3.1975], [0.302, 9.925, 3.1975]], "wide": 0.185, "thick": 0.105, "of": "mild-steel", "look": "iron" },
     "plank middle": { "stick": [[0, 10, 2.55], [0, 10, 3.05]], "wide": 0.2546, "thick": 0.045, "of": "oak", "look": "deck" },
     "plank behind": { "stick": [[0, 10, 3.731], [0, 10, 4.25]], "wide": 0.2546, "thick": 0.045, "of": "oak", "look": "deck" },
     "plank 1": { "stick": [[0.2556, 10, 2.5738], [0.2556, 10, 4.25]], "wide": 0.2546, "thick": 0.045, "of": "oak", "look": "deck", "mirror": "x" },

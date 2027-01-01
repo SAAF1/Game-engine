@@ -96,7 +96,7 @@ writeFileSync(join(out, 'sheet.scenario.ron'), `#![enable(implicit_some)]
 (seed: 1, duration: 1.0, sea: None, characters: [], events: [], light: Morning,
  objects: [
 ${shown.flatMap((all, k) => all.map(([each, file, at]) => `   (name: "${each}", body: ${body('Box(half: (0.1, 0.1, 0.1))', add([k * WAY, 0, 0], at))}, float: None, model: "${file}"),`)).join('\n')}
-   (name: "floor", body: ${body(`Box(half: (${number(WAY * 4)}, 0.25, ${number(WAY * 2)}))`, [WAY * 2, floor, 0])}, float: None, model: None, paint: (color: (0.55, 0.6, 0.68), roughness: 1.0, metallic: 0.0)),
+   (name: "floor", body: ${body(`Box(half: (${number(Math.min(WAY * 4, 2000))}, 0.25, ${number(WAY * 2)}))`, [WAY * 2, floor, 0])}, float: None, model: None, paint: (color: (0.55, 0.6, 0.68), roughness: 1.0, metallic: 0.0)),
  ],
  cameras: [
 ${views.map(([view, p, to, fov]) => `   (name: "${view.replaceAll(' ', '_')}", follow: World, position: ${place(p)}, look_at: ${place(to)}, fov_deg: ${fov.toFixed(1)}),`).join('\n')}
