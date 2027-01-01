@@ -11,6 +11,8 @@ use eng_physics::*;
 use eng_sim::blows::Blow;
 use eng_sim::*;
 use serde::Deserialize;
+use std::collections::BTreeSet;
+use std::fmt::Write;
 use std::path::Path;
 use walls::*;
 
@@ -189,4 +191,67 @@ fn a_ball_goes_through_a_wall() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Planks side by side on two beams 2 m apart, each nailed to both.
+fn floor() -> String {
+    let (mut pieces, mut nails) = (String::new(), String::new());
+    for i in 0..20 {
+        let x = (f64::from(i) - 9.5) * 0.152;
+        let solid = format!("((position: ({x}, 1.0, 0), rotation: (0, 0, 0, 1)), Box(half: (0.075, 0.0125, 1.05)))");
+        writeln!(pieces, "(name: \"plank/{i}\", of: \"pine\", solid: [{solid}], grain: Some((0, 0, 1))),").unwrap();
+        for z in [-1.0, 1.0] {
+            let face = format!("at: ({x}, 0.9875, {z}), toward: (0, -1, 0), area: 0.01, pull: 1000, slide: 1000");
+            writeln!(nails, "(a: \"plank/{i}\", b: \"ground\", by: \"nails\", {face}),").unwrap();
+        }
+    }
+    format!("(pieces: [{pieces}], fastenings: [{nails}])")
+}
+
+/// 200 kg, 1 m wide, from 3 m above what it falls on.
+#[test]
+fn a_crate_falls_on_a_wall_and_through_a_floor() {
+    let wall = Wall::brick(1);
+    let top = (wall.high / 0.075).round() * 0.075 - JOINT;
+    let fell = |test: &str, list: &str, top: f64, z: f64| {
+        let mut sim = stand_with(&format!("crate-{test}"), list, PLACE, |scene| {
+            let mut falls = Object { name: "falls".into(), ..scene.objects[1].clone() };
+            falls.body.shape = Shape::Box { half: Vec3::splat(0.5) };
+            falls.body.mass = 200.0;
+            falls.body.pose = Pose { position: PLACE.position + DVec3::new(0.0, top + 3.5, z), ..PLACE };
+            scene.objects.push(falls);
+        });
+        steps(&mut sim, 180);
+        let holes = sim.openings(it());
+        (sim, holes)
+    };
+    let (sim, holes) = fell("wall", &wall.list(1.0), top, -wall.stone.z / 2.0);
+    let rows: BTreeSet<_> = holes.iter().map(|hole| ((top - hole.place.y) / 0.075).round() as i64).collect();
+    println!("wall: {} out in rows {rows:?}", holes.len());
+    assert!(rows.iter().all(|row| *row < 2) && !is_swept_away(&sim), "{rows:?}");
+    assert!(state(&sim, "falls").pose.position.y > top + 0.4, "the wall was crushed");
+
+    let (sim, _) = fell("floor", &floor(), 1.0125, 0.0);
+    let broke: BTreeSet<_> = sim.breaks(it()).iter().map(|one| one.piece.piece).collect();
+    let lies = state(&sim, "falls").pose.position.y;
+    println!("floor: {broke:?} broke, the crate lies at {lies}");
+    assert!((7..=8).contains(&broke.len()) && lies < 0.9, "{broke:?}, {lies}");
+}
+
+/// The two rows of section 4 that the list of numbers leaves out. Both are known misses: every leaf takes from the ball
+/// what the answers allow, and nothing makes a thick wall harder than its leaves one after the other. Expected are at most
+/// 206 m/s behind 33 cm of brick and 23 m/s in 60 cm of stone. No more than today may be left, and a hit ends the miss.
+#[test]
+fn thick_walls_slow_a_ball_less_than_expected() {
+    for (wall, expected, known) in [(Wall::brick(3), 206.0, 217.0), (Wall { leaves: 3, ..Wall::stone() }, 23.0, 69.5)] {
+        let mut sim = stand(&format!("thick-{}", wall.of), &wall.list(1.0), PLACE);
+        shoot(&mut sim, DVec3::new(0.0, 1.5, 3.0), DVec3::NEG_Z * 320.0);
+        steps(&mut sim, 8);
+        let before = ball_at(&sim);
+        steps(&mut sim, 1);
+        let after = ((before.z - ball_at(&sim).z) / DT).max(0.0);
+        println!("{} {:.2} thick: {after:.1} m/s left, {} out", wall.of, wall.stone.z * 3.0, out(&sim).len());
+        assert!(after > expected, "{after}: no longer a miss, so ask for at most {expected}");
+        assert!(after < known, "{after}: worse than before");
+    }
 }
