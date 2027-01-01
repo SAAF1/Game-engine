@@ -5,11 +5,15 @@ use clap::Parser;
 use eng_bevy::{
     bench::{Benchmark, Costs, Part, Upscaler, begin, finished, loose, pace::Pace},
     bench_physics,
+    controls::{Controls, Steered, usual_keys},
     options::SceneOptions,
-    view::{CONTROLS, ViewSettings, view},
+    replayed::Replayed,
+    view::{CONTROLS, Through, ViewSettings, view},
     water::beads,
 };
-use eng_sim::{Sim, SimApi, bigger::Bigger, fake::FakeSim};
+use eng_input::PlayerId;
+use eng_rules::{NoRules, Ruled};
+use eng_sim::{Sim, SimApi, SimError, bigger::Bigger, fake::FakeSim};
 use std::{
     path::{Path, PathBuf},
     time::Duration,
@@ -80,6 +84,15 @@ struct Args {
     /// Stops to step through with the space bar while looking around: a `*.tour.ron`.
     #[arg(long, requires = "around")]
     tour: Option<PathBuf>,
+    /// Play this person of the scenario, seen through their eyes. With keys and mouse
+    #[arg(long, conflicts_with_all = ["benchmark", "around", "from", "camera", "fake"])]
+    play: Option<String>,
+    /// Record that into this file: every 10 s, and when the window closes
+    #[arg(long, requires = "play")]
+    record: Option<PathBuf>,
+    /// See such a recording again, through the same eyes. Closes at its end
+    #[arg(long, conflicts_with_all = ["play", "benchmark", "around", "from", "camera", "fake"])]
+    replay: Option<PathBuf>,
     /// Open on a Mac's built-in screen, even if another one is the main one. `--benchmark` always does.
     #[arg(long)]
     own_screen: bool,
@@ -129,6 +142,9 @@ fn main() -> AppExit {
         in_line,
         from,
         camera,
+        play,
+        record,
+        replay,
         own_screen,
     } = Args::parse();
     if upscaler == Upscaler::Metalfx {
@@ -179,6 +195,7 @@ fn main() -> AppExit {
                     in_line,
                     own_screen,
                     capped,
+                    through: None,
                 })
             }
             Err(error) => {
@@ -187,7 +204,47 @@ fn main() -> AppExit {
             }
         };
     }
-    open(ViewSettings { scene, start: None, from, camera, benchmark, around, tour, in_line, own_screen, capped })
+    let settings = ViewSettings {
+        scene,
+        start: None,
+        from,
+        camera,
+        benchmark,
+        around,
+        tour,
+        in_line,
+        own_screen,
+        capped,
+        through: None,
+    };
+    let done = match (play, replay) {
+        (Some(person), _) => steer(settings, person, record.as_deref()),
+        (None, Some(recording)) => again(settings, &recording),
+        (None, None) => return open(settings),
+    };
+    done.unwrap_or_else(|problem| {
+        eprintln!("{problem}");
+        AppExit::error()
+    })
+}
+
+fn steer(mut settings: ViewSettings, person: String, record: Option<&Path>) -> Result<AppExit, String> {
+    let failed = |problem: SimError| problem.to_string();
+    let (controls, player) = (Controls::default(), PlayerId(0));
+    let ruled = Ruled::<NoRules>::plain(&settings.scene.scenario, &[person]).map_err(failed)?;
+    let mut steered = Steered::new(ruled, usual_keys(false), controls.clone());
+    if let Some(file) = record {
+        steered.record(file).map_err(failed)?;
+    }
+    settings.through = Some(Through::Play(steered.eyes(player).map_err(failed)?, controls));
+    view(steered, settings)
+}
+
+fn again(mut settings: ViewSettings, recording: &Path) -> Result<AppExit, String> {
+    let failed = |problem: SimError| problem.to_string();
+    let replayed = Replayed::open(&settings.scene.scenario, recording).map_err(failed)?;
+    settings.through = Some(Through::Replay(replayed.eyes(PlayerId(0)).map_err(failed)?, replayed.seconds()));
+    view(replayed, settings)
 }
 
 fn measure_processor(scenario: &Path, report: &Path) -> AppExit {

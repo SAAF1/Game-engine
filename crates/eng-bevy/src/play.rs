@@ -348,6 +348,10 @@ pub struct PlayAgain {
     pub now: bool,
 }
 
+/// Stops at this many seconds and closes the program, such as at the end of a replay.
+#[derive(Resource)]
+pub struct Until(pub f64);
+
 #[derive(Resource)]
 struct Playing<S: Send + 'static> {
     /// A `Mutex` only so the simulation doesn't have to be `Sync`.
@@ -397,7 +401,7 @@ fn advance<S: SimApi + Send + 'static>(
     mut frame: ResMut<CurrentFrame>,
     mut hits: ResMut<Hits>,
     mut trails: ResMut<Trails>,
-    status: Res<SceneStatus>,
+    (status, until): (Res<SceneStatus>, Option<Res<Until>>),
     mut exit: MessageWriter<AppExit>,
 ) {
     match &*status {
@@ -414,6 +418,11 @@ fn advance<S: SimApi + Send + 'static>(
     let player = player.get_mut().expect("nothing panics while holding this");
     *waiting += time.delta_secs_f64().min(LONGEST_CATCH_UP);
     while *waiting >= DT {
+        if until.as_ref().is_some_and(|until| player.sim().frame().time > until.0 - DT / 2.0) {
+            exit.write(AppExit::Success);
+            *waiting = DT;
+            break;
+        }
         *waiting -= DT;
         if let Err(problem) = player.step(&mut hits) {
             error!("simulation failed at {:.3} s: {problem}", player.sim().frame().time);

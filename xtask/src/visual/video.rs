@@ -8,9 +8,12 @@ pub struct Args {
     #[command(flatten)]
     scene: Scene,
     /// Name of a camera in the scenario
-    #[arg(long)]
-    camera: String,
-    /// The whole scenario if left out
+    #[arg(long, required_unless_present = "replay")]
+    camera: Option<String>,
+    /// Film this recording of `cargo xtask view --record` instead, through the eyes of whoever was played.
+    #[arg(long, conflicts_with_all = ["camera", "sounds", "fake"], value_parser = |file: &str| absolute(file).map(|full| full.display().to_string()))]
+    replay: Option<String>,
+    /// The whole scenario or recording if left out
     #[arg(long)]
     seconds: Option<f64>,
     #[arg(long, default_value_t = 30)]
@@ -34,7 +37,12 @@ pub fn run(args: Args) -> Outcome {
     }
     let (fps, seconds) = (args.fps.to_string(), args.seconds.map(|s| s.to_string()));
     let mut extra = args.scene.options();
-    extra.extend(["--film", &args.camera, "--fps", &fps]);
+    extra.extend(["--fps", &fps]);
+    for (option, value) in [("--film", &args.camera), ("--replay", &args.replay)] {
+        if let Some(value) = value {
+            extra.extend([option, value]);
+        }
+    }
     if let Some(seconds) = &seconds {
         extra.extend(["--seconds", seconds]);
     }

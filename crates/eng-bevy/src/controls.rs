@@ -1,6 +1,10 @@
 //! Keys, mouse and gamepads become commands. The window puts what happens into [`Controls`], and [`Steered`] takes it out
 //! before each step. Every player has a device, a command and a look of their own.
 
+use crate::{
+    eyes::{Eyes, Past, look_now},
+    replayed::Kept,
+};
 use bevy::{
     input::{
         ButtonState, InputSystems,
@@ -116,7 +120,7 @@ impl Controls {
     }
 
     /// Only how far each mouse has moved since the last step.
-    fn moved(&self) -> BTreeMap<Device, DeviceInput> {
+    pub(crate) fn moved(&self) -> BTreeMap<Device, DeviceInput> {
         let only = |held: &Held| DeviceInput { look_delta: held.moved, ..default() };
         self.held().iter().map(|(device, held)| (*device, only(held))).collect()
     }
@@ -126,17 +130,21 @@ impl Controls {
 ///
 /// It has to play in line: in [`crate::ahead`] a key would act up to six steps late. It records nothing itself, see
 /// [`Ruled::record_to`].
-pub struct Steered<R> {
+pub struct Steered<R: Rules> {
     ruled: Ruled<R>,
     mapper: Mapper,
     controls: Controls,
+    past: Past,
+    kept: Option<Kept>,
 }
 
 impl<R: Rules> Steered<R> {
     /// Bindings for a player who isn't there are left out.
     pub fn new(ruled: Ruled<R>, mut mapping: Mapping, controls: Controls) -> Self {
         mapping.bindings.retain(|binding| ruled.sim().wanted(binding.player).is_some());
-        Self { ruled, mapper: Mapper::new(mapping), controls }
+        let (mapper, past) = (Mapper::new(mapping), Past::default());
+        past.keep(ruled.sim(), Some((mapper.clone(), controls.clone())));
+        Self { ruled, mapper, controls, past, kept: None }
     }
 
     pub fn ruled(&self) -> &Ruled<R> {
@@ -151,9 +159,46 @@ impl<R: Rules> Steered<R> {
     /// Where a player looks right now, for their picture: as in the last step, and then whatever the mouse has moved since.
     /// `None` if they have no device here.
     pub fn look(&self, player: PlayerId) -> Option<Look> {
-        // Asked as if it were a step, so that the picture can't turn another way than the step will.
-        let commands = self.mapper.clone().sample(0, &self.controls.moved());
-        commands.into_iter().find(|command| command.player == player).map(|command| command.look)
+        look_now(&self.mapper, &self.controls, player)
+    }
+
+    /// What a player sees, for the camera.
+    pub fn eyes(&self, player: PlayerId) -> Result<Eyes, SimError> {
+        self.past.eyes(self.ruled.sim(), player)
+    }
+
+    /// Records into this file from the first step on: every 10 s of play, when a step fails, and with its fingerprint when
+    /// this is dropped. It takes the place of any other recording.
+    pub fn record(&mut self, file: &Path) -> Result<(), SimError> {
+        let sim = self.ruled.sim();
+        if sim.tick() != 0 {
+            return Err(SimError::Input("a recording has to begin with the first step".into()));
+        }
+        let kept = Kept::new(file, sim)?;
+        // Not the name of the file: its folder can hold somebody's name.
+        let recording = self.ruled.new_recording("played")?;
+        self.ruled.record_to(recording)?;
+        self.kept = Some(kept);
+        Ok(())
+    }
+
+    /// The last writing of a recording.
+    fn close(&mut self, well: bool) {
+        let recording = self.ruled.recording().filter(|recording| recording.steps() > 0);
+        if let Some((kept, recording)) = self.kept.take().zip(recording) {
+            kept.close(self.ruled.sim(), recording.clone(), well);
+        }
+    }
+
+    fn try_step(&mut self) -> Result<(), SimError> {
+        let commands = self.mapper.sample(self.ruled.sim().tick(), &self.controls.take());
+        self.ruled.command(&commands)?;
+        self.ruled.step()?;
+        self.past.keep(self.ruled.sim(), Some((self.mapper.clone(), self.controls.clone())));
+        match (&mut self.kept, self.ruled.recording()) {
+            (Some(kept), Some(recording)) => kept.step(self.ruled.sim(), recording),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -164,9 +209,11 @@ impl<R: Rules> SimApi for Steered<R> {
     }
 
     fn step(&mut self) -> Result<(), SimError> {
-        let commands = self.mapper.sample(self.ruled.sim().tick(), &self.controls.take());
-        self.ruled.command(&commands)?;
-        self.ruled.step()
+        let done = self.try_step();
+        if done.is_err() {
+            self.close(false);
+        }
+        done
     }
 
     fn scenario(&self) -> &Scenario {
@@ -199,6 +246,12 @@ impl<R: Rules> SimApi for Steered<R> {
 
     fn flying(&self) -> &[Flying] {
         self.ruled.flying()
+    }
+}
+
+impl<R: Rules> Drop for Steered<R> {
+    fn drop(&mut self) {
+        self.close(!std::thread::panicking());
     }
 }
 

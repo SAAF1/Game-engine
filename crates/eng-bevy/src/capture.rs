@@ -4,6 +4,7 @@ use crate::{
     bevy_plugins,
     cinema::{Cinema, DrawnShare, LastSteps, OverheadLight, Rain},
     engine_plugins,
+    eyes::Eyes,
     indoors::IndoorLight,
     look::{Look, Quality, Without},
     models::{Arrivals, CameraCut, SceneStatus},
@@ -78,6 +79,8 @@ pub struct CaptureSettings {
     pub saving: Vec<Saving>,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
     pub camera: Option<String>,
+    /// Look through these, whatever a picture says.
+    pub eyes: Option<Eyes>,
     /// Draw a collision shape where a model file is missing, instead of failing.
     pub allow_stand_ins: bool,
     /// Then stay open and take pictures on request. See [`crate::studio`].
@@ -113,6 +116,7 @@ impl Default for CaptureSettings {
             last_steps: LastSteps::default(),
             saving: Vec::new(),
             camera: None,
+            eyes: None,
             allow_stand_ins: false,
             #[cfg(feature = "dev")]
             studio: false,
@@ -140,14 +144,16 @@ pub enum From {
     /// A camera of the scenario, by name.
     Camera(String),
     Eye(Eye),
+    /// Those of [`CaptureSettings::eyes`].
+    Eyes,
 }
 
 /// Every picture of a film that starts at `start`, `film_00000.png` onwards.
-pub fn film(camera: &str, fps: u32, start: f64, seconds: f64) -> Vec<Take> {
+pub fn film(from: &From, fps: u32, start: f64, seconds: f64) -> Vec<Take> {
     (0..(seconds * fps as f64).round() as u32)
         .map(|i| Take {
             at: start + i as f64 / fps as f64,
-            from: From::Camera(camera.into()),
+            from: from.clone(),
             file: format!("film_{i:05}.png"),
         })
         .collect()
@@ -364,6 +370,9 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         app.add_plugins((crate::studio::Studio::<S>::new(path), server));
     }
     save(&mut app, &settings.saving);
+    if let Some(eyes) = settings.eyes.clone() {
+        app.insert_resource(eyes);
+    }
     app.insert_resource(data)
         .insert_resource(look)
         .insert_resource(Wetness(settings.wetness))
@@ -509,6 +518,7 @@ fn direct<S: SimApi + Send + Sync + 'static>(
                     commands.remove_resource::<ActiveCamera>();
                     *eye = *fixed;
                 }
+                From::Eyes => commands.remove_resource::<ActiveCamera>(),
             }
             director.last = Some(take.from.clone());
             if !filming {
@@ -553,6 +563,7 @@ fn direct<S: SimApi + Send + Sync + 'static>(
         camera: match take.from {
             From::Camera(name) => name,
             From::Eye(_) => "free".into(),
+            From::Eyes => "eyes".into(),
         },
         time: frame.0.time,
         still_frames: director.run_up.saturating_sub((frame.0.time / DT).round() as u32),

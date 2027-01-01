@@ -20,6 +20,7 @@ pub mod cinema;
 pub mod controls;
 pub mod draws;
 mod drops;
+pub mod eyes;
 pub mod gputime;
 pub mod heard;
 pub mod indoors;
@@ -32,6 +33,7 @@ pub mod orbit;
 pub mod play;
 #[cfg(feature = "dev")]
 pub mod remote;
+pub mod replayed;
 pub mod reuse;
 mod ropes;
 pub mod saving;

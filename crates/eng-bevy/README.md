@@ -20,7 +20,9 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 | `walls` | Which people the planks of a ship hide, so that they rest until a hatch, a gun port or the camera shows them |
 | `skins` | Gives each mesh of a man only the bones that it hangs on |
 | `play` | Steps a simulation and blends between steps |
-| `controls` | Keys, mouse and gamepads become commands of people, whatever the picture rate. Nothing in the window uses it yet |
+| `controls` | Keys, mouse and gamepads become commands of people, whatever the picture rate. [Below](#playing-and-filming-it) |
+| `eyes` | Where a player's eyes are in every picture |
+| `replayed` | Writes what a player did to a file, and plays such a file again |
 | `models` | glTF files, detail levels, and `SceneStatus`: when everything has loaded |
 | `look` | Sun, sky, haze, exposure and the quality presets |
 | `lamps` | Lights with a glass that glows, from the `lamps` of a scenario. [Below](#lamps) |
@@ -48,6 +50,17 @@ With `hangs` a lamp stays upright on a rope of so many metres while the ship hee
 `shadows: true` draws whatever is within `reach` again in up to six directions: on the deck of the detailed ship, 92,000 triangles a picture. To keep it at that, lamps
 draw the coarsest detail only, and nothing for parts with more than 5,000 triangles or parts that every detail level shares (`lamplit` in `models.rs`). Quality `low` has no lamp shadows.
 Shadows of lamps and the light in rooms are remembered. Whatever breaks a wall, adds a thing or takes one away calls [`area_changed`](./src/changed.rs).
+
+## Playing, and filming it
+```sh
+cargo xtask view scenarios/yard.scenario.ron --play walker --record /tmp/walk.ron    # keys and mouse, seen through the walker's eyes
+cargo xtask view scenarios/yard.scenario.ron --replay /tmp/walk.ron                  # again
+cargo xtask video scenarios/yard.scenario.ron --replay /tmp/walk.ron                 # as a film
+```
+- The file is written every 10 s and when the window closes. One that is finished ends with a fingerprint, and a replay that doesn't end the same is an error.
+- A recording belongs to its scenario. Where somebody stands or looks comes from the simulation, so nothing of the camera is in the file.
+- The player's own body isn't drawn, and so casts no shadow. What the camera sees is as steep as the head is turned: it doesn't bob.
+- Whoever is played stops doing what the scenario tells them.
 
 ## Sound in videos
 ```sh

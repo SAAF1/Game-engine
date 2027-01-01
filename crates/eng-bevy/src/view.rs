@@ -5,13 +5,15 @@ use crate::{
     bench::Benchmark,
     bevy_plugins,
     cinema::{DrawnShare, MostDots, Rain},
+    controls::{Controls, ControlsPlugin},
     engine_plugins,
+    eyes::Eyes,
     look::Look,
     models::CameraCut,
     one_sky,
     options::{SceneOptions, cinema},
     orbit::OrbitPlugin,
-    play::{PlayAgain, PlayPlugin},
+    play::{PlayAgain, PlayPlugin, Until},
     saving::save,
     scene::*,
     show::{self, Tour},
@@ -37,6 +39,9 @@ use std::path::PathBuf;
 pub const CONTROLS: &str = "Tab: next camera of the scenario. Or fly: W A S D, Q E for down and up,
 Shift for faster, scroll to change speed, hold the right mouse button to look around. Escape: quit.";
 
+/// For whoever plays somebody.
+pub const PLAYING: &str = "W A S D: walk. Mouse: look around. Space: jump. C: crouch. Escape: quit.";
+
 pub struct ViewSettings {
     pub scene: SceneOptions,
     /// Start at this time and place, instead of at the first camera.
@@ -56,6 +61,16 @@ pub struct ViewSettings {
     pub own_screen: bool,
     /// See [`MostDots`]. Always on in a plain window.
     pub capped: bool,
+    /// Instead of looking on. Then it always plays in line.
+    pub through: Option<Through>,
+}
+
+/// Seeing it as somebody in the scenario does.
+pub enum Through {
+    /// Somebody plays them, see [`crate::controls::Steered`].
+    Play(Eyes, Controls),
+    /// A replay so many seconds long.
+    Replay(Eyes, f64),
 }
 
 /// The middle of the screen that is built into this computer, if it is on and known, and how many pixels one of its
@@ -122,8 +137,19 @@ fn go(
 
 /// Opens a window and plays `sim`, which was loaded from the scenario in `settings`.
 pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Result<AppExit, String> {
-    let ViewSettings { scene, start, from, camera, benchmark, around, tour, in_line, own_screen: own, capped } =
-        settings;
+    let ViewSettings {
+        scene,
+        start,
+        from,
+        camera,
+        benchmark,
+        around,
+        tour,
+        in_line,
+        own_screen: own,
+        capped,
+        through,
+    } = settings;
     let path = &scene.scenario;
     let mut data = SceneData::new(&sim, path, scene.allow_stand_ins())?;
     if let Some(name) = camera {
@@ -205,7 +231,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         }
         (None, None) => {}
     }
-    if in_line {
+    if in_line || through.is_some() {
         app.add_plugins(PlayPlugin::new(sim, time).map_err(|e| e.to_string())?);
     } else {
         app.add_plugins(PlayPlugin::of(Ahead::new(sim).player(), time).map_err(|e| e.to_string())?);
@@ -220,10 +246,23 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
             app.insert_resource(WinitSettings::continuous()).add_plugins(benchmark);
         }
         None if around => println!("{}", show::KEYS.join("\n")),
+        None if through.is_some() => {
+            app.add_systems(Update, leave);
+        }
         None => {
             println!("{CONTROLS}");
             app.add_systems(Update, (next_camera, fly).chain().before(SceneSet::Camera));
         }
+    }
+    match through {
+        Some(Through::Play(eyes, controls)) => {
+            println!("{PLAYING}");
+            app.insert_resource(eyes).add_plugins(ControlsPlugin(controls)).add_systems(Update, hold_mouse);
+        }
+        Some(Through::Replay(eyes, seconds)) => {
+            app.insert_resource(eyes).insert_resource(Until(seconds));
+        }
+        None => {}
     }
     #[cfg(feature = "dev")]
     app.register_type::<Eye>()
@@ -238,6 +277,24 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         Err(problem) => eprintln!("no remote access: {problem}"),
     }
     Ok(app.run())
+}
+
+fn leave(keys: Res<ButtonInput<KeyCode>>, mut exit: MessageWriter<AppExit>) {
+    if keys.just_pressed(KeyCode::Escape) {
+        exit.write(AppExit::Success);
+    }
+}
+
+/// While the window is the one in use, the mouse only turns the view.
+fn hold_mouse(window: Single<(&Window, &mut CursorOptions), With<PrimaryWindow>>) {
+    let (window, mut cursor) = window.into_inner();
+    let (shown, held) = match window.focused {
+        true => (false, CursorGrabMode::Locked),
+        false => (true, CursorGrabMode::None),
+    };
+    if cursor.visible != shown || cursor.grab_mode != held {
+        (cursor.visible, cursor.grab_mode) = (shown, held);
+    }
 }
 
 fn begin_with(cameras: &mut Vec<eng_sim::Camera>, name: &str, alone: bool) -> Result<(), String> {

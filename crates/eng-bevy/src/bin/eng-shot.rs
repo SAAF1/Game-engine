@@ -5,12 +5,15 @@ use clap::Parser;
 use eng_audio::Sounds;
 use eng_bevy::{
     capture::{CaptureSettings, From, Take, capture, film},
+    eyes::Eyes,
     heard::Heard,
     options::SceneOptions,
+    replayed::Replayed,
     shifted::Shifted,
     snapshot::Snapshot,
 };
 use eng_core::DVec3;
+use eng_input::PlayerId;
 use eng_sim::{Sim, SimApi, fake::FakeSim};
 use std::path::{Path, PathBuf};
 
@@ -52,11 +55,16 @@ struct Args {
     /// Hear it with the ears of this person, who looks the way the camera does. Otherwise the ears are at the camera.
     #[arg(long, requires = "sounds")]
     ears: Option<String>,
+    /// Film this recording of `eng-view --record` instead, through the eyes of whoever was played.
+    #[arg(long, conflicts_with_all = ["film", "sounds", "fake", "studio", "camera"])]
+    replay: Option<PathBuf>,
     /// Draw nothing yet. Stay open and take pictures when `cargo xtask snap` asks.
     #[arg(long)]
     studio: bool,
     #[arg(skip)]
     take: Option<Take>,
+    #[arg(skip)]
+    eyes: Option<Eyes>,
 }
 
 fn main() -> AppExit {
@@ -73,10 +81,11 @@ fn main() -> AppExit {
             args.take = Some(Take { at: snapshot.time, from: From::Eye(snapshot.eye), file: "reopened.png".into() });
         }
     }
-    let done = match args.sounds.clone() {
-        Some(sounds) => with_sound(args, &sounds),
-        None if args.scene.fake => load::<FakeSim>(&args).map(|sim| run(sim, args)),
-        None => load::<Sim>(&args).map(|sim| run(sim, args)),
+    let done = match (args.sounds.clone(), args.replay.clone()) {
+        (Some(sounds), _) => with_sound(args, &sounds),
+        (_, Some(recording)) => again(args, &recording),
+        _ if args.scene.fake => load::<FakeSim>(&args).map(|sim| run(sim, args)),
+        _ => load::<Sim>(&args).map(|sim| run(sim, args)),
     };
     done.unwrap_or_else(|problem| {
         eprintln!("{problem}");
@@ -88,7 +97,9 @@ impl Args {
     /// Every picture of the film, if one was asked for, in a scenario so many seconds long.
     fn film(&self, duration: f64) -> Option<Vec<Take>> {
         let seconds = self.seconds.unwrap_or(duration - self.start);
-        self.film.as_ref().map(|camera| film(camera, self.fps, self.start, seconds))
+        let camera = self.film.clone().map(From::Camera);
+        let from = camera.or(self.eyes.is_some().then_some(From::Eyes))?;
+        Some(film(&from, self.fps, self.start, seconds))
     }
 }
 
@@ -114,7 +125,20 @@ fn with_sound(args: Args, folder: &Path) -> Result<AppExit, String> {
 }
 
 fn run<S: SimApi + Send + Sync + 'static>(sim: S, args: Args) -> AppExit {
-    let filming = args.film(sim.scenario().duration);
+    let duration = sim.scenario().duration;
+    play(sim, duration, args)
+}
+
+/// Films a recording from its beginning to its end.
+fn again(mut args: Args, recording: &Path) -> Result<AppExit, String> {
+    let replayed = Replayed::open(&args.scene.scenario, recording).map_err(|e| e.to_string())?;
+    args.eyes = Some(replayed.eyes(PlayerId(0)).map_err(|e| e.to_string())?);
+    let seconds = replayed.seconds();
+    Ok(play(replayed, seconds, args))
+}
+
+fn play<S: SimApi + Send + Sync + 'static>(sim: S, seconds: f64, args: Args) -> AppExit {
+    let filming = args.film(seconds);
     let settings = CaptureSettings {
         out: args.out,
         width: args.width,
@@ -137,6 +161,7 @@ fn run<S: SimApi + Send + Sync + 'static>(sim: S, args: Args) -> AppExit {
         last_steps: args.scene.last_steps,
         saving: args.scene.saving.clone(),
         camera: args.camera,
+        eyes: args.eyes,
         allow_stand_ins: args.scene.allow_stand_ins(),
         studio: args.studio,
         takes: filming.or(args.take.map(|take| vec![take])).or(args.studio.then(Vec::new)),

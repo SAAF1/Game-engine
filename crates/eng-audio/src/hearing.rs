@@ -7,8 +7,8 @@ use eng_sim::{Change, Frame, Name, Scenario, Sim, SimApi, Since};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// From the ground up to the ears, as a share of someone's height.
-const EARS: f64 = 0.94;
+/// From the ground up to the ears and the eyes, as a share of someone's height.
+pub const EARS: f64 = 0.94;
 /// How wide a head is in the wind, metres.
 const HEAD: f64 = 0.2;
 /// Ground further below a listener than this doesn't slow the wind, metres.
