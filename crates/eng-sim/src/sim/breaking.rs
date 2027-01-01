@@ -14,7 +14,8 @@ const WORK: usize = 4096;
 /// How much comes off one thing in a step. The work for each grows with how many there are.
 const LOOSE: usize = 256;
 
-/// So many bits that were knocked out of something may lie about. Then the smallest that lies still goes.
+/// So many bits that were knocked out of something may lie about. Then the smallest that lies still goes, or has fallen
+/// out of the world.
 const BITS: usize = 200;
 /// What moves no faster than this lies still, m/s.
 const STILL: f64 = 0.05;
@@ -329,16 +330,18 @@ impl<P: PhysicsApi> Runner<P> {
             };
             let Shape::Parts(parts) = &object.body.shape else { continue };
             let name = self.register.at(*thing).name;
-            if name != made_of.made_in && whole.units(parts).all(|unit| whole.is_stretch(unit)) {
+            if name != made_of.made_in && whole.is_bit(parts) {
                 bits.push((object.body.mass, name));
             }
         }
         let mut over = bits.len().saturating_sub(BITS);
         bits.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         for (_, name) in bits {
-            let body = self.register.listed(&Whom::Named(name)).and_then(|thing| self.bodies.get(thing).copied());
-            let Some(body) = body.filter(|_| over > 0) else { continue };
-            if self.physics.body(body).is_ok_and(|state| state.motion.linear.length() <= STILL) {
+            let Some(thing) = self.register.listed(&Whom::Named(name)).filter(|_| over > 0) else { continue };
+            let Some(body) = self.bodies.get(thing) else { continue };
+            // What fell out of the world never lies still.
+            let still = |state: BodyState| state.motion.linear.length() <= STILL || self.lost.contains(&thing);
+            if self.physics.body(*body).is_ok_and(still) {
                 self.vanish(&Whom::Named(name), true)?;
                 over -= 1;
             }

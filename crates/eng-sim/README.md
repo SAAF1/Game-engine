@@ -44,14 +44,24 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 - Every fastening holds both ways, also one that only lies there: a stone with nothing below it stays up while a plank lies on it that rests elsewhere. Falling by weight (part e) has to see to that.
 - **One big thing falls apart in a step,** more only while all of them have no more than 4,096 solids. `Runner::waiting` lists the others, and a save holds them. At most 256 things come off one in a step, and never more than physics has room for (10,240 bodies in all). The rest follow in later steps.
 - Physics moves nothing above 10,000 tonnes or below 10 grams. Such a thing is refused by name when it is made. What comes off something fixed moves as if it weighed just that.
-- A piece keeps its name, `PieceName`, for good: where it was made and its number there. `Runner::holder_of` says which thing has it now, and `Impact::piece` which one a ball struck. `Stretches` gives the numbers for a piece that breaks in two. Nothing does that yet.
+- A piece keeps its name, `PieceName`, for good: where it was made and its number there. `Runner::holder_of` says which thing has it now, and `Impact::piece` which one a ball struck. What a piece breaks into is a stretch of it, with a number that is never used again.
 - Ladders and joints go along with the piece that is nearest to them.
 - 20,000 pieces cost a step nothing more than a plain shape of as many parts. A cut adds 1.7 ms to a step if the thing is fixed, 2.7 if it isn't (Mac). Once cut, a save holds which pieces are where, never their shapes.
 - Not yet: `Change` refuses such a thing, and a list that the scenario doesn't use can't be added while it runs (`NotReady`).
 
-**Blows:** [`blows`](./src/blows.rs) says what one blow does to one piece: how deep, stuck, bounced or through, how fast it goes on, how far it split. Nothing in a scene uses it yet.
-- `Struck::strike` for one piece, `strike_all` for one behind another. A blow is a mass, a velocity, a width, how blunt it is and which way its edge lies.
-- A material is a [text file](../../assets/materials). A new one needs no code. What a thing is filled with, such as sand in a sack, is a material of its own. Bending strength and stiffness are there for what is bent; no blow reads them.
+**Snapping:** the order `Strike` gives one blow to the piece nearest to a place, all in the thing's own space. `Answer::Struck` says how the striker goes on. Whoever swings, throws or drops something gives this order; a ball from `Launch` doesn't yet.
+- It leaves a `Scar`: at most four a piece, each with its depth in 8 strips across. The next blow there starts at its bottom. `Runner::left` is the share of the section that is still there.
+- A piece at least twice as long as it is wide snaps when less than 12% is left, or when the blow bends it further than the rest bears. It is held where its fastenings are. A blade parts it, something thick takes a bit out.
+- A break is a short note, `Snapped`. `Frame::snapped` has those of the step, `Runner::breaks` all of them, `Runner::openings` the holes. The picture is to be made from the note alone. Nobody draws it yet.
+- The solids are cut flat and square. The slant and the splinters are only for who draws them.
+- A save holds the notes and the scars, and cuts again when loaded.
+- Over 200 bits lie about: then the smallest that lie still go.
+- 2,000 boards (Mac): a mark adds 0.02 ms to its step, a hole 1.1.
+- Not yet: a blow on the end of a stick leaves no mark, a load doesn't help to snap it, and nothing strikes two pieces at once.
+
+**Blows:** [`blows`](./src/blows.rs) says what one blow does to one piece: how deep, stuck, bounced or through, how fast it goes on, how far it split.
+- `Struck::strike` for one piece, `strike_held` for one that is held and can be bent, `strike_all` for one behind another. A blow is a mass, a velocity, a width, how blunt it is and which way its edge lies.
+- A material is a [text file](../../assets/materials). A new one needs no code. What a thing is filled with, such as sand in a sack, is a material of its own. Bending strength and stiffness count only for what is held.
 - Four kinds of failing have a few numbers of their own, held against [answers written before the code](../../docs/research/breaking/expected-blows.md). Never add a number for one material.
 - It takes 2 to 8 µs for a piece.
 - What it can't do yet stands in [steps c and d](../../docs/specs/BREAKING.md#the-order-and-when-each-is-done).

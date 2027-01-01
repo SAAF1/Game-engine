@@ -344,10 +344,6 @@ impl Whole {
         self.stretch(unit).map_or(unit, |stretch| stretch.piece)
     }
 
-    pub fn is_stretch(&self, unit: u32) -> bool {
-        unit as usize >= self.first_stretch()
-    }
-
     pub fn name(&self, unit: u32) -> PieceName {
         let (piece, stretch) = self.stretch(unit).map_or((unit, 0), |stretch| (stretch.piece, stretch.number));
         PieceName { made_in: self.made_in, piece, stretch }
@@ -404,11 +400,6 @@ impl Whole {
         self.solids_of(unit).next().is_some_and(|part| there.has(part))
     }
 
-    /// The pieces and stretches of a thing, in order.
-    pub fn units<'a>(&'a self, there: &'a Parts) -> impl Iterator<Item = u32> + 'a {
-        (0..(self.first_stretch() + self.stretches.len()) as u32).filter(|unit| self.has(there, *unit))
-    }
-
     /// The shape of these.
     pub fn shape(&self, units: &[u32]) -> Parts {
         self.parts.only(&units.iter().flat_map(|unit| self.solids_of(*unit)).collect::<Vec<_>>())
@@ -421,12 +412,25 @@ impl Whole {
 
     /// A thing's shape with what is left of each piece that broke since it was made.
     pub fn now(&self, there: &Parts) -> Parts {
-        if self.stretches.is_empty() {
+        let stretches = (self.first_stretch() as u32..).zip(&self.stretches);
+        let broken = stretches.filter(|(_, stretch)| stretch.into.is_some()).map(|(unit, _)| unit);
+        let broken = self.broken.keys().copied().chain(broken).filter(|unit| self.has(there, *unit));
+        let (mut gone, mut left) = (BTreeSet::new(), Vec::new());
+        for unit in broken {
+            gone.extend(self.solids_of(unit));
+            self.left_of(unit, &mut left);
+        }
+        if gone.is_empty() {
             return there.clone();
         }
-        let mut left = Vec::new();
-        self.units(there).for_each(|unit| self.left_of(unit, &mut left));
-        self.shape(&left)
+        let stays = there.numbers().filter(|part| !gone.contains(part));
+        self.parts.only(&stays.chain(left.into_iter().flat_map(|unit| self.solids_of(unit))).collect::<Vec<_>>())
+    }
+
+    /// Whether all of it was knocked out of something: not one whole piece is in it.
+    pub fn is_bit(&self, there: &Parts) -> bool {
+        // The solids of what broke come after all others.
+        there.numbers().next().is_some_and(|part| self.kit.piece_of(part).is_none())
     }
 
     pub fn weight(&self, unit: u32) -> (f64, DVec3) {

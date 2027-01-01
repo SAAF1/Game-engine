@@ -32,6 +32,13 @@ A thing is one solid body and a list of which piece holds which. A blow writes d
 - Rule 5.1 takes every fastening as a hold, also one that only lies there. So a stone without anything below it can hang under a plank that lies on it. Part e has to look which way a face bears.
 - Stretches have their numbers, but nothing uses them yet.
 
+**Built in step c:** [snapping](../../crates/eng-sim/README.md) in `eng-sim`, as an order that any cause can give, against [answers written first](../../crates/eng-sim/tests/snapping.rs). What that showed:
+- An axe cuts a stick of 8 by 8 cm where it is struck. A plank 20 cm wide needs blows that walk across it: at one place 40 blows leave half.
+- A chopped stick snaps before the blade is through, because the blow bends it. That needs a light striker to set the heavy stick moving, or it snaps far too early.
+- The known limits of the blows pass [their tests](../../crates/eng-sim/tests/blow_limits.rs): a pebble breaks a pane, a football comes back from canvas, an arrow stays in an inch of wood, a bullet goes 15 to 45 cm into sand, and speed changes smoothly with the angle. The values for glass, arrows and bullets are from memory.
+- **Two numbers are set to fit:** how hard a hole grips what follows the tip, by the arrow, and how much a bullet slows when it turns over, by sand.
+- **A striker's length is a guess,** as nobody says it: at least as long as if it were of iron.
+
 ### 2. A hit that doesn't break it leaves a mark that counts
 Up to four scars a piece, and how much of its thickness is left along its length. The next blow starts at the bottom of the last one. When too little is left for what it carries, it snaps there.
 

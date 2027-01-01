@@ -17,8 +17,8 @@ pub struct Material {
     pub strength: Strength,
     /// What it takes to tear it apart, J per m2 of new crack. Along the grain it only splits, across it fibres tear.
     pub toughness: Grain,
-    /// How hard it is to bend or stretch along the grain, GPa: Young's modulus. No blow asks for it; what is bent by a load
-    /// springs back with it.
+    /// How hard it is to bend or stretch along the grain, GPa: Young's modulus. It says how much a held piece takes before a
+    /// blow breaks it, and how fast it springs back.
     pub stiffness: f64,
     pub fails: Fails,
     pub inside: Inside,
@@ -31,7 +31,7 @@ pub struct Strength {
     /// Pushed aside by a blow, deep inside and across the grain, MPa.
     pub crushing: f64,
     /// Bent, with the grain running from end to end, MPa. What is too limp to bend is pulled, and a heap holds nothing.
-    /// No blow asks for it; what is bent by a load snaps at it.
+    /// What is held snaps at it.
     pub bending: f64,
 }
 
@@ -157,6 +157,8 @@ pub enum End {
     Bounced,
     Stuck,
     Through,
+    /// It went along under the face and came out again on the same side.
+    Ploughed,
 }
 
 /// What became of both.
@@ -233,6 +235,9 @@ const RUBS: f64 = 0.3;
 const LAST: f64 = 0.1;
 /// kg/m3. Nobody says how long a striker is. It is at least as long as if it were of iron.
 const HEAVY: f64 = 7850.0;
+/// The sides of a hole press on what follows the tip, and rub: by so many times the push that made the hole. Set so that an
+/// arrow stays in a board of an inch.
+const GRIPS: f64 = 0.12;
 /// What is more slender than so many times its width turns over in something loose, and then meets it with its side. It has
 /// begun to after the first number of widths, and lies across after both.
 const SLENDER: f64 = 1.7;
@@ -263,10 +268,10 @@ impl Blow {
         (self.wide - 2.0 * self.blunt) * thick + PI / 4.0 * round * round + 2.0 * self.blunt * (thick - round)
     }
 
-    /// How long it is at least, as so many times its width. Only what is round follows its tip as a shaft.
+    /// How long it is at least, as so many times its width. Nothing flat is long
+    /// by this, for its edge is as long as it is wide.
     fn slender(&self) -> f64 {
-        let round = (4.0 * self.blunt / self.wide - 1.0).clamp(0.0, 1.0);
-        round * self.mass / (HEAVY * PI / 4.0 * self.wide.powi(3))
+        self.mass / (HEAVY * PI / 4.0 * self.wide.powi(3))
     }
 
     pub(crate) fn check(&self) -> Result<(), String> {
@@ -351,7 +356,7 @@ impl Struck<'_> {
         }
         // What is long still has to come through behind its tip, and the sides of the hole hold on to it.
         let behind = (blow.slender() - 1.0).max(0.0) * blow.wide - far;
-        let rubs = RUBS * OPENED * push * PI * blow.wide * far * behind.max(0.0);
+        let rubs = GRIPS * push * PI * blow.wide * far * behind.max(0.0);
         if rubs >= energy {
             return Dug { depth: (1.0 - 0.01 * LAST) * self.thick, left: None, peak };
         }
@@ -412,12 +417,16 @@ impl Struck<'_> {
         let into = self.face.normalize() * blow.velocity.dot(self.face.normalize());
         let through = outcome.end == End::Through;
         let hole = if through { (outcome.front / bending.wide).min(1.0) } else { 0.0 };
-        let reach = if through {
-            let takes = 2.0 * self.thick / (into.length() * (1.0 + outcome.velocity.length() / speed));
-            let sound = (self.material.stiffness * 1e9 / self.material.density).sqrt();
-            (1.8 * sound * self.thick * takes).sqrt()
+        let limp = self.material.fails == Fails::Tears;
+        let (strength, stiff) = (self.material.strength.bending * 1e6, self.material.stiffness * 1e9);
+        // How much of its length has moved by the time the blow is over.
+        let takes = 2.0 * outcome.depth / (into.length() * (1.0 + outcome.velocity.length() / speed));
+        let reach = if limp {
+            // That of a sheet, when it has stretched as far as it can.
+            let wave = (strength / self.material.density).sqrt();
+            bending.long * 2.0 * wave * (strength / (2.0 * stiff)).sqrt() / into.length()
         } else {
-            f64::INFINITY
+            (1.8 * (stiff / self.material.density).sqrt() * bending.thick * takes).sqrt()
         };
         let on = |outcome: &mut Outcome, taken: f64| {
             outcome.velocity = blow.velocity * (1.0 - taken / came).max(0.0).sqrt();
@@ -430,9 +439,10 @@ impl Struck<'_> {
             return Ok((outcome, false));
         };
         if through {
-            let limp = self.material.fails == Fails::Tears;
-            // It gives way until the push is as big as it takes to get through.
-            let part = (peak / push).min(1.0);
+            // It gives way until the push is as big as it takes to get through. A limp sheet lies around what strikes it, so it
+            // tears all around that.
+            let needs = if limp { PI * blow.wide * self.thick * strength } else { peak };
+            let part = (needs / push).min(1.0);
             let gives = stored * if limp { part.powf(4.0 / 3.0) } else { part * part };
             if came < outcome.taken + gives {
                 outcome.back = 0.0;
@@ -454,13 +464,20 @@ impl Struck<'_> {
             }
             return Ok((outcome, false));
         }
-        // Until the push is as big as that, it only crushes, and less and less deep for a smaller push.
+        // Either all of it bends, or only as much as has moved by then. It has to be set moving, and a light striker can't give
+        // much of its energy to something heavy. Until the push is as big as that, it crushes.
         let square = 0.5 * blow.mass * into.length_squared();
-        let crushed = square * (push / peak).powi(2);
-        if peak >= push && square >= crushed + stored {
+        let snaps = [f64::INFINITY, reach].into_iter().find_map(|reach| {
+            let (push, stored) = self.breaks(bending, reach)?;
+            let moves = 0.5 * self.material.density * bending.wide * bending.thick * bending.long.min(reach);
+            let crushed = square * (push / peak).powi(2);
+            let needs = crushed + stored * (1.0 + moves / blow.mass);
+            (peak >= push && square >= needs).then_some((push, needs))
+        });
+        if let Some((push, needs)) = snaps.filter(|_| !limp) {
             outcome.snaps = true;
             outcome.depth *= push / peak;
-            let taken = crushed + stored + tears;
+            let taken = needs + tears;
             if taken < came {
                 (outcome.end, outcome.depth) = (End::Through, self.thick);
                 outcome.back = outcome.front.max(blow.wide);
@@ -509,17 +526,26 @@ impl Struck<'_> {
         let square = into.abs();
         let Dug { depth, left, peak } = self.dig(blow, &way, along, 0.5 * blow.mass * square * square, 1.0);
         let held = way.holds.0 * blow.wide + way.holds.1 * blow.blunt;
-        if left.is_none() && depth < held {
-            let springs = (way.spring * square.sqrt() * square.sqrt().sqrt()).min(0.9 * square) * (1.0 - depth / held);
-            let beside = blow.velocity - face * into;
+        // On its way in and out it ploughs a furrow: with the front of the part that is below the face, half as big as what it
+        // stands on when it is in up to its middle.
+        let beside = blow.velocity - face * into;
+        let ploughs = |springs: f64| {
             let rubbed = (RUBS * (square + springs)).min(beside.length());
-            // On its way in and out it ploughs a furrow: with the front of the part that is below the face, half as big as
-            // what it stands on once it is in up to its middle.
-            let front = 0.5 * (2.0 * depth / blow.thick(depth).max(1e-9)).min(1.0);
+            let front = (depth / blow.thick(depth).max(1e-9)).min(1.0);
             let ploughed = peak * front * 2.0 * depth * beside.length() / square;
             let on = (beside.length() - rubbed).powi(2) - 2.0 * ploughed / blow.mass;
-            let velocity = beside.normalize_or_zero() * on.max(0.0).sqrt() - face * into.signum() * springs;
+            beside.normalize_or_zero() * on.max(0.0).sqrt()
+        };
+        if left.is_none() && depth < held {
+            let springs = (way.spring * square.sqrt() * square.sqrt().sqrt()).min(0.9 * square) * (1.0 - depth / held);
+            let velocity = ploughs(springs) - face * into.signum() * springs;
             let mut outcome = outcome(End::Bounced, depth, velocity, 0.0);
+            outcome.split = split(outcome.taken);
+            return Ok((outcome, peak));
+        }
+        let on = ploughs(0.0);
+        if left.is_none() && on != DVec3::ZERO {
+            let mut outcome = outcome(End::Ploughed, depth, on, 0.0);
             outcome.split = split(outcome.taken);
             return Ok((outcome, peak));
         }

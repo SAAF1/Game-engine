@@ -1,0 +1,148 @@
+//! More about sticks that snap, by the builder: many bits, what moves, and what a blow costs.
+
+mod common;
+
+use common::*;
+use eng_core::*;
+use eng_physics::*;
+use eng_sim::blows::{Blow, End, Outcome};
+use eng_sim::*;
+use std::path::Path;
+use std::time::Instant;
+
+const MATERIALS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/materials");
+
+/// A fence of oak boards that stand side by side, each 2 m high, 20 cm wide and 3 cm thick. Nails hold every board to the
+/// ground at its lower end and to the next one halfway up.
+fn fence(test: &str, boards: usize, kind: BodyKind, height: f64) -> Sim {
+    let (mut pieces, mut nails) = (String::new(), String::new());
+    for i in 0..boards {
+        let x = i as f64 * 0.2;
+        let solid = format!("((position: ({x}, 1, 0), rotation: (0, 0, 0, 1)), Box(half: (0.1, 1, 0.015)))");
+        pieces += &format!("(name: \"b/{i}\", of: \"oak\", solid: [{solid}], grain: Some((0, 1, 0))),");
+        let mut nail = |b: &str, at: DVec3, way: &str| {
+            let face = format!("at: ({}, {}, 0), toward: {way}, area: 0.01, pull: 1000, slide: 1000", at.x, at.y);
+            nails.push_str(&format!("(a: \"b/{i}\", b: {b:?}, by: \"nail\", {face}),"));
+        };
+        nail("ground", DVec3::new(x, 0.0, 0.0), "(0, -1, 0)");
+        if i > 0 {
+            nail(&format!("b/{}", i - 1), DVec3::new(x - 0.1, 1.0, 0.0), "(-1, 0, 0)");
+        }
+    }
+    let list = format!("marks-{test}");
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{list}.pieces.ron"));
+    std::fs::write(path, format!("(pieces: [{pieces}], fastenings: [{nails}])")).unwrap();
+    sim(&list, |scene| {
+        scene.characters.clear();
+        scene.duration = 1e4;
+        scene.materials = Some(MATERIALS.into());
+        let mut it = Object { name: "it".into(), pieces: Some(list.clone()), ..scene.objects[1].clone() };
+        (it.body.kind, it.body.shape, it.body.mass) = (kind, Shape::FromModel, 0.0);
+        it.body.pose.position = DVec3::new(0.0, height, 10.0);
+        scene.objects.push(it);
+    })
+}
+
+fn ball(speed: f64) -> Blow {
+    Blow { velocity: DVec3::NEG_Z * speed, mass: 5.0, wide: 0.112, blunt: 0.056, edge: DVec3::ZERO }
+}
+
+fn strike(sim: &mut Sim, place: DVec3, blow: Blow) -> Outcome {
+    let event = Event::Strike { at: sim.time(), object: "it".into(), place, blow, by: None };
+    let answer = order(sim, vec![event]).remove(0);
+    if let Answer::Struck(outcome) = answer { outcome } else { panic!("{answer:?}") }
+}
+
+fn it() -> Name {
+    Name::made("it")
+}
+
+/// Rule 7: about 200 bits may lie about. Above that, the smallest that lie still go.
+#[test]
+fn of_very_many_bits_the_smallest_go() {
+    let mut sim = fence("bits", 120, BodyKind::Static, 0.0);
+    // Two holes in each board, and the last of it stands.
+    for i in 0..120 {
+        let x = i as f64 * 0.2;
+        for y in [1.7, 1.4] {
+            assert!(strike(&mut sim, DVec3::new(x, y, 0.015), ball(300.0)).snaps, "board {i} at {y}");
+        }
+        steps(&mut sim, 2);
+    }
+    steps(&mut sim, 300);
+    let bits = |sim: &Sim| sim.frame().there().iter().filter(|born| born.source == Some(it())).count();
+    println!("{} bits from {} breaks", bits(&sim), sim.breaks(it()).len());
+    // Each break tidies up. What still moves may stay a little longer.
+    assert!((200..=204).contains(&bits(&sim)), "{} bits", bits(&sim));
+    strike(&mut sim, DVec3::new(0.0, 0.5, 0.015), ball(300.0));
+    assert!((200..=204).contains(&bits(&sim)), "{} bits", bits(&sim));
+    // It is known that they are gone.
+    let gone = sim.openings(it()).iter().filter(|hole| sim.holder_of(hole.piece).is_none()).count();
+    assert!(gone > 0 && gone + bits(&sim) >= sim.openings(it()).len());
+}
+
+/// Something that isn't fixed gets the push that the ball lost.
+#[test]
+fn what_is_struck_is_pushed() {
+    let mut sim = fence("pushed", 5, BodyKind::Dynamic, 30.0);
+    let outcome = strike(&mut sim, DVec3::new(0.4, 1.0, 0.015), ball(20.0));
+    assert!(!outcome.snaps && outcome.end != End::Through, "{outcome:?}");
+    let it = sim.physics().body(sim.bodies()[3]).unwrap();
+    let right = 5.0 * (outcome.velocity.z + 20.0) / it.mass.unwrap();
+    assert!((it.motion.linear.z + right).abs() < 0.02 * right, "{:?}, not {right}", it.motion);
+}
+
+/// A scenario may hold it as text, and a blow on the end of a board leaves no mark.
+#[test]
+fn a_blow_is_plain_text() {
+    let mut sim = fence("text", 2, BodyKind::Static, 0.0);
+    let text = "Strike(at: 0, object: \"it\", place: (0, 2, 0), blow: (velocity: (0, -5, 0), mass: 2, wide: 0.05, blunt: 0.025))";
+    let event: Event = ron::from_str(text).unwrap();
+    let answers = order(&mut sim, vec![event]);
+    assert!(matches!(answers[..], [Answer::Struck(Outcome { snaps: false, .. })]), "{answers:?}");
+    assert!((0..2).all(|piece| sim.scars(PieceName { made_in: it(), piece, stretch: 0 }).is_empty()));
+}
+
+/// Several blows in one step, also to what has just broken, are one rebuild.
+#[test]
+fn blows_of_one_step_are_one_change() {
+    let mut sim = fence("once", 3, BodyKind::Static, 0.0);
+    let blows = [1.7, 1.3, 0.6].map(|y| Event::Strike {
+        at: sim.time(),
+        object: "it".into(),
+        place: DVec3::new(0.2, y, 0.015),
+        blow: ball(300.0),
+        by: None,
+    });
+    order(&mut sim, blows.to_vec());
+    let Since::Changes(news) = sim.frame().since(Some(0)) else { panic!("no news") };
+    assert_eq!(news.iter().filter(|change| matches!(change, Change::Changed(_))).count(), 1);
+    assert_eq!((sim.breaks(it()).len(), sim.frame().snapped.len()), (6, 6));
+    // The top end, three bits, and what was between the upper two. The nail halfway up holds the next, and the lowest stands.
+    assert_eq!(sim.frame().there().iter().filter(|born| born.source == Some(it())).count(), 5);
+}
+
+/// Not a limit, only the number: a cloud machine may be slow.
+#[test]
+fn what_a_blow_costs() {
+    let mut sim = fence("cost", 2000, BodyKind::Static, 0.0);
+    steps(&mut sim, 30);
+    let mut took = |what: &str, blow: Option<Blow>| {
+        let mut all: Vec<f64> = (0..20)
+            .map(|i| {
+                let place = DVec3::new(f64::from(i) * 2.0 + 1.0, 1.5, 0.015);
+                let blow =
+                    blow.map(|blow| Event::Strike { at: sim.time(), object: "it".into(), place, blow, by: None });
+                blow.into_iter().for_each(|blow| sim.order(blow).unwrap());
+                let begins = Instant::now();
+                sim.step().unwrap();
+                begins.elapsed().as_secs_f64() * 1e3
+            })
+            .collect();
+        all.sort_by(f64::total_cmp);
+        println!("2,000 boards, {what}: {:.3} ms a step", all[10]);
+    };
+    took("nothing", None);
+    took("a mark", Some(ball(5.0)));
+    took("a hole", Some(ball(300.0)));
+}
