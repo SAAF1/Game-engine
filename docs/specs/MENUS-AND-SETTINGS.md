@@ -14,9 +14,11 @@ Every game needs a pause menu, a settings page (video quality, audio volumes, lo
 
 ## Open-source check (vetted 2027-01-01)
 - **Bevy 0.20.1 (`bevy_ui_render`, `bevy_input_focus`):** already in `Cargo.lock`, switched on in M1 with compile + startup cost measured.
+- **`bevy_ui_widgets` (Bevy 0.20.1): use it.** Buttons, sliders, checkboxes, lists and scrollbars without a look; `MenuTheme` gives the look. Switched on and measured in M1 with the rest. Its widgets listen to the keyboard only, so gamepad confirm and slider steps are wired in M2.
+- **`bevy_feathers`: refused.** Its own notes say it is for editors and "deliberately not intended" for a game's menus.
 - **`leafwing-input-manager` / `bevy_enhanced_input`:** skipped — `eng-input` already owns `Mapping` (`AGENTS.md` Rule 9).
 - **Font:** bundle one permissively licensed font (e.g., Inter or Liberation Sans, SIL OFL 1.1) and record its source and license in `assets/CREDITS.md` before committing (`AGENTS.md` Rule 8).
-- **UI sounds:** CC0 starter clicks/toggles vetted in [`SFX Kit`](../RESOURCES.md#sfx-kit-cc0-ui-starter-foley--agent-native-sound-metadata).
+- **UI sounds:** CC0 starter clicks/toggles vetted in [`SFX Kit`](https://github.com/SAAF1/Game-engine/blob/docs/r3v-resource/docs/RESOURCES.md).
 
 ## Rules
 1. **Text state only — no duplicated fields.**
@@ -40,8 +42,8 @@ Every game needs a pause menu, a settings page (video quality, audio volumes, lo
 
 | Step | Files | Size | Done when |
 |---|---|---|---|
-| **M1. Enable `bevy_ui_render` + `bevy_input_focus`, font, `UserSettings` & `MenuTheme` RON** *(lead hands off `lib.rs`/`Cargo.toml`)* | `Cargo.toml`, `crates/eng-bevy/Cargo.toml`, `crates/eng-bevy/src/lib.rs`, `assets/CREDITS.md` + font, new `crates/eng-bevy/src/ui/{mod.rs, settings.rs, theme.rs}` | ~260 lines | `bevy_ui_render` + `bevy_input_focus` enabled; **clean compile time and app startup time measured before and after** and recorded in PR; **existing pictures unchanged**; `UserSettings` & `MenuTheme` round-trip RON, refuse unknown fields, fall back safely on missing file |
-| **M2. Standalone menu shell & keyboard/gamepad focus nav** *(waits for M1)* | `crates/eng-bevy/src/lib.rs`, `crates/eng-bevy/src/ui/{focus.rs, pages.rs}` | ~280 lines | Headless test opens Pause & Settings pages on a targeted camera (`UiTargetCamera`), visits every widget with keyboard-only and gamepad-only inputs, activates Resume/Settings/Quit without a mouse, and verifies `MenuOwner(PlayerId)` ignores a second player's device |
+| **M1. Enable `bevy_ui_render` + `bevy_input_focus` + `bevy_ui_widgets`, font, `UserSettings` & `MenuTheme` RON** *(lead hands off `lib.rs`/`Cargo.toml`)* | `Cargo.toml`, `crates/eng-bevy/Cargo.toml`, `crates/eng-bevy/src/lib.rs`, `assets/CREDITS.md` + font, new `crates/eng-bevy/src/ui/{mod.rs, settings.rs, theme.rs}` | ~260 lines | `bevy_ui_render` + `bevy_input_focus` + `bevy_ui_widgets` enabled; **clean compile time and app startup time measured before and after** and recorded in PR; **existing pictures unchanged**; `UserSettings` & `MenuTheme` round-trip RON, refuse unknown fields, fall back safely on missing file |
+| **M2. Standalone menu shell & keyboard/gamepad focus nav** *(waits for M1)* | `crates/eng-bevy/src/lib.rs`, `crates/eng-bevy/src/ui/{focus.rs, pages.rs}` | ~280 lines | Built from `bevy_ui_widgets`. Headless test opens Pause & Settings pages on a targeted camera (`UiTargetCamera`), visits every widget with keyboard-only and gamepad-only inputs, activates Resume/Settings/Quit without a mouse, and verifies `MenuOwner(PlayerId)` ignores a second player's device |
 | **M3. Hook into window controls, Escape & pause** *(waits for M2 & `SOUND-AND-CONTROLS` 1–2)* | `crates/eng-bevy/src/controls.rs`, `play.rs`, `view.rs` and `show.rs` (where Escape quits today), `ui/mod.rs` | ~220 lines | Opening menu (`Esc` / `Start`) releases held keys/mouse/sticks via the focus-loss rule and blocks gameplay commands for that player; when `menu_stops_world` is `true`, `Steered` takes no step while open; closing resumes with zero replay drift; changing settings never alters a headless physics replay fingerprint |
 | **M4. Live key/gamepad rebinding & audio volumes** *(waits for M3 & `SOUND-AND-CONTROLS` 5b)* | `crates/eng-bevy/src/ui/rebind.rs`, `heard.rs`, small conflict helper in `crates/eng-input/src/mapping.rs` | ~260 lines | Edits full `Mapping` RON (including per-player `LookBinding` sensitivity/stick speed/invert) and applies live via `Mapper::rebind`; conflict detection checks only walking, jump, height, and `actions` (allowing `jump` + `climb.let_go` to share a key); `Esc`/timeout cancels cleanly; volume sliders drive `heard.rs` gains live |
 | **M5. Gate 8 screenshot proof (800p & 4K)** *(waits for M4)* | `xtask` shot hook + tests | ~120 lines | Headless `cargo xtask shot` renders Pause, Settings, and Controls pages at **1280 × 800** and **3840 × 2160**; bounding-box check proves zero overlap or clipping; fresh agent checks legibility |
@@ -52,7 +54,7 @@ Every game needs a pause menu, a settings page (video quality, audio volumes, lo
 - M1 compile/startup budget: **≤ 10% longer clean compile and ≤ 0.2 s longer startup** (guess; measured in M1).
 
 ## When to stop
-- **M1 stop rule:** If enabling `bevy_ui_render` + `bevy_input_focus` adds **more than 10% to clean compile time or more than 0.2 s to app startup**, stop and report the numbers before M2.
+- **M1 stop rule:** If enabling `bevy_ui_render` + `bevy_input_focus` + `bevy_ui_widgets` adds **more than 10% to clean compile time or more than 0.2 s to app startup**, stop and report the numbers before M2.
 - Two honest tries fail Gate 8 legibility or focus wrapping: park with screenshots.
 
 ## Settled
