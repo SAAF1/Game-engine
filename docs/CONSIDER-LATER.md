@@ -21,8 +21,8 @@
 
 ## 3. Unlocking a High-End RTX PC *(Zero Engine Rewrites)*
 Uses the same continuous quality knobs and deterministic world (`ADR-009`), unlocking an automatic **Ultra PC** tier:
-- **4K 120 FPS with NVIDIA DLSS** (`dlss_wgpu`, built into Bevy).
-- **Hardware Ray Tracing ([`Solari`](./specs/SPEC-M2-one-breathtaking-scene.md#later-only-after-this-passes)):** Real multi-bounce sunlight through open hatches, gun ports, and fresh cannon holes + true wet-deck reflections.
+- **4K 120 FPS with NVIDIA DLSS** (`dlss_wgpu`, built into Bevy; see also [`ThreeRT` `gpu/crates/reconstruction`](./RESOURCES.md#bevy-020-upscaling--dynamic-resolution-m1-pro--desktop) for per-view DLSS/MetalFX/FSR wiring in Rust/`wgpu`).
+- **Hardware Ray Tracing ([`Solari`](./specs/SPEC-M2-one-breathtaking-scene.md#later-only-after-this-passes) + [`ThreeRT` `gpu/crates/rt-scene` & `shaders/`](./RESOURCES.md#bevy-020-upscaling--dynamic-resolution-m1-pro--desktop)):** Real multi-bounce sunlight through open hatches, gun ports, and fresh cannon holes + true wet-deck reflections.
 - **"Whole-Hog" Ocean, Clouds & VFX:** Full-res planar reflections, higher-res FFT bands, wave self-shadowing, underwater caustic shafts ([`three-waterworks`](./RESOURCES.md#three-waterworks-mit--apache-20-webgpu-water-blueprint)), 5–10× more GPU spray/rain/splinters ([`bevy_hanabi`](./RESOURCES.md#gpu-particles-6-way-smoke--volumetric-clouds-speed-ideas--m5)), live evolving 3D clouds ([`bevy-volumetric-clouds`](./RESOURCES.md#gpu-particles-6-way-smoke--volumetric-clouds-speed-ideas--m5)), and 2–4× farther LOD/impostor draw distances.
 - **Free Offline "Asset Factory" (CUDA / OptiX):** Run [`Kimodo`](./references/characters-and-motion.md#1-motion-retargeting-grasping--automated-animation-qa-for-g5-and-m5-crew) locally for bespoke sailing/combat animations, 10–20× faster Blender `OptiX` baking (character heads, 6-way smoke flipbooks, normal/AO maps), and local AI tools (`Marigold`, `LAM_Audio2Expression`) at $0 cloud cost.
 
