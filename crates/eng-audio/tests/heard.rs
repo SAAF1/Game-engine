@@ -16,12 +16,12 @@ const HERE: Listener = Listener { position: DVec3::ZERO, rotation: DQuat::IDENTI
 const CALM: Weather = Weather { wind: 0.0, rain_mm_h: 0.0 };
 
 fn named(id: u64, sound: &str, position: DVec3) -> Event {
-    Event { id, position, kind: Kind::Named { sound: sound.into(), strength: 1.0 }, bodies: vec![] }
+    Event { id, position, kind: Kind::Named { sound: sound.into(), strength: 1.0 }, bodies: vec![], mass: None }
 }
 
 fn impact(id: u64, a: &str, b: &str, impulse: f64) -> Event {
     let kind = Kind::Impact { materials: [a.into(), b.into()], impulse };
-    Event { id, position: DVec3::NEG_Z * 2.0, kind, bodies: vec![] }
+    Event { id, position: DVec3::NEG_Z * 2.0, kind, bodies: vec![], mass: None }
 }
 
 fn listen(events: &[Event], steps: usize, listener: &Listener, weather: &Weather, space: &impl Space) -> Vec<f32> {
@@ -30,6 +30,20 @@ fn listen(events: &[Event], steps: usize, listener: &Listener, weather: &Weather
         player.step(listener, if step == 0 { events } else { &[] }, weather, space).unwrap();
     }
     player.recording().to_vec()
+}
+
+/// Steps that a sound takes from there to a listener who stands still. Nearer than 2 m it comes at once.
+fn late(distance: f64) -> usize {
+    if distance < 2.0 { 0 } else { (distance / (343.0 * DT)).ceil() as usize }
+}
+
+/// The first `steps` in which a sound from straight ahead is heard. Before that there must be silence.
+fn arriving(id: u64, sound: &str, distance: f64, steps: usize) -> Vec<f32> {
+    let event = named(id, sound, DVec3::NEG_Z * distance);
+    let mut heard = listen(&[event], late(distance) + steps, &HERE, &CALM, &Open);
+    let first = heard.split_off(late(distance) * PER_STEP * 2);
+    assert!(heard.iter().all(|v| *v == 0.0), "{sound} from {distance} m comes too early");
+    first
 }
 
 /// Average level of one ear, 0 left, 1 right.
@@ -59,11 +73,18 @@ fn every_event_sounds_within_its_step() {
         while player.playing() > 0 {
             player.step(&HERE, &[], &CALM, &Open).unwrap();
         }
-        let quiet = player.recording().len();
         let turn = id as f64 * 2.4;
         let position = DVec3::new(turn.sin(), 0.2, turn.cos()) * (1.0 + (id % 9) as f64);
-        let event = named(id, &names[id as usize % names.len()], position);
-        player.step(&HERE, &[event], &CALM, &Open).unwrap();
+        let mut events = vec![named(id, &names[id as usize % names.len()], position)];
+        // It is on its way at first.
+        let before = player.recording().len();
+        for _ in 0..late(position.length()) {
+            player.step(&HERE, &std::mem::take(&mut events), &CALM, &Open).unwrap();
+        }
+        let quiet = player.recording().len();
+        // The last one's end comes 4 ms late.
+        assert!(player.recording()[before..].iter().skip(400).all(|v| *v == 0.0), "event {id} comes too early");
+        player.step(&HERE, &events, &CALM, &Open).unwrap();
         let step = &player.recording()[quiet..];
         assert_eq!(step.len(), PER_STEP * 2);
         let loudest = step.iter().fold(0.0f32, |p, v| p.max(v.abs()));
@@ -160,15 +181,14 @@ fn the_same_events_make_the_same_file() {
 
 #[test]
 fn twice_as_far_is_6_db_less() {
-    let at = |distance: f64| level(&listen(&[named(3, "thud", DVec3::NEG_Z * distance)], 25, &HERE, &CALM, &Open), 0);
+    let at = |distance: f64| level(&arriving(3, "thud", distance, 25), 0);
     for (near, far) in [(2.0, 4.0), (4.0, 8.0), (16.0, 32.0)] {
         let less = db(at(near) / at(far));
         println!("{near} m to {far} m: {less:.2} dB less");
         assert!((less - 6.02).abs() < 0.3);
     }
     // Far away, high tones go first.
-    let bright =
-        |distance: f64| brightness(&listen(&[named(3, "blast", DVec3::NEG_Z * distance)], 25, &HERE, &CALM, &Open));
+    let bright = |distance: f64| brightness(&arriving(3, "blast", distance, 25));
     assert!(bright(600.0) < 0.6 * bright(5.0));
 }
 
@@ -265,15 +285,22 @@ fn variations_differ_but_not_much() {
 #[test]
 fn too_many_sounds_keep_the_ones_that_matter() {
     let mut player = Player::record(bank()).unwrap();
-    let crowd: Vec<_> = (0..500).map(|i| named(i, "step", DVec3::NEG_Z * (3.0 + i as f64 / 50.0))).collect();
-    player.step(&HERE, &crowd, &CALM, &Open).unwrap();
-    assert_eq!((player.playing(), player.dropped()), (32, 468));
-    let before = player.recording().len();
+    // All of them arrive in the third step after the blast, and the blast itself in the fourth.
+    let crowd: Vec<_> = (0..500).map(|i| named(i, "step", DVec3::NEG_Z * (3.0 + i as f64 / 200.0))).collect();
     player.step(&HERE, &[named(1000, "blast", DVec3::NEG_Z * 20.0)], &CALM, &Open).unwrap();
+    player.step(&HERE, &[], &CALM, &Open).unwrap();
+    player.step(&HERE, &crowd, &CALM, &Open).unwrap();
+    assert_eq!(player.playing(), 0);
+    let silent = player.recording().len();
+    player.step(&HERE, &[], &CALM, &Open).unwrap();
+    assert_eq!((player.playing(), player.dropped()), (32, 468));
+    let crowd = level(&player.recording()[silent..], 0);
+    let before = player.recording().len();
+    player.step(&HERE, &[], &CALM, &Open).unwrap();
     assert_eq!(player.playing(), 32);
     let loud = level(&player.recording()[before..], 0);
-    println!("after the blast {:.1} dB louder", db(loud / level(&player.recording()[..before], 0)));
-    assert!(loud > 1.2 * level(&player.recording()[..before], 0));
+    println!("after the blast {:.1} dB louder", db(loud / crowd));
+    assert!(loud > 1.2 * crowd);
     for _ in 0..240 {
         player.step(&HERE, &[], &CALM, &Open).unwrap();
     }

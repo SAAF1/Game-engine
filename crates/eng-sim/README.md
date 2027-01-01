@@ -20,11 +20,14 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
   - The water pushes back on the object one step later, so all of it (`most`) may weigh no more than the object.
   - `pump` takes so many litres a second out: `loose: (pump: 50)`. It takes the lowest water first, and none above the lowest opening, where it runs out by itself. It is 0 unless you say so. That water is gone; nobody sees it leave.
   - `Sim::loose` shows it, `Runner::pour` puts more in. What leaves is in `Sim::flying`, in the world, until it meets the sea. Then it is there once more with `landed`. It flies through everything else, and nobody draws it yet.
+- `Sim::time_parts` switches a stopwatch on, and `Sim::parts` then says how long each [part](./src/parts.rs) of the last step took and how many questions the sea was asked. It changes nothing about the run and is off otherwise. `cargo xtask sim --parts` prints it for four fixed scenes.
+- `Sim::fingerprint` is one number for how everything is now, with speeds and loose water. The one in a `Report` is about where things were in every frame.
+- [`bigger`](./src/bigger.rs) writes a heavier copy of a scene: larger floating models, more people on each.
 - A model called `x` is read from `x.model.ron` beside the scenario file.
 
 **Names:** `Sim::register` says what exists and what has gone. Every object and person has a `Name` made from its text, which is never used again, and a sequence number: objects as in the file, then people. The simulation's own lists go by sequence and hold only what they are about. Look a name up where it comes in, never in a loop over a crowd: [`register.rs`](./src/register.rs), [the design](../../docs/specs/COME-AND-GO.md).
 
-**Coming and going:** the orders `Add`, `AddPerson`, `Vanish`, `Away`, `Back` and `Change` work in a scenario's `events` and live through `Runner::order`. A step carries out its orders in turn, at its start.
+**Coming and going:** the orders `Add`, `AddPerson`, `Vanish`, `Away`, `Back`, `Change` and `LetGo` work in a scenario's `events` and live through `Runner::order`. A step carries out its orders in turn, at its start.
 - `Runner::answers` says what became of each: done, gone, full, not now and so on. `Refused` is for what is wrong whenever it is asked. That alone stops a scenario. Nothing is added or brought back where it would stick in something solid. Announce a model first with `Runner::announce`, or the answer is `NotReady`.
 - What the scenario itself has keeps its place in `Frame::objects` when it goes or is away, and `Frame::gone` names it. Everything born vanishes without a trace, so its place in a list says nothing.
 - Whoever follows along asks `Frame::since` with the last step it read: the changes in order, or the whole list if that was too long ago. A `Born` brings its model along.
@@ -39,9 +42,29 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 - Careful with `Turn` and `Move` on what joints hold: a post that is turned against two hinges with limits can blow a run up.
 - Two joints that contradict each other are a mistake in the scene, and nothing catches it: [a known limit](../../docs/specs/JOINTS.md#what-building-it-changed).
 
-**Blows:** [`blows`](./src/blows.rs) says what one blow does to one piece: how deep, stuck, bounced or through, how fast it goes on, how far it split. Nothing in a scene uses it yet.
-- `Struck::strike` for one piece, `strike_all` for one behind another. A blow is a mass, a velocity, a width, how blunt it is and which way its edge lies.
-- A material is a [text file](../../assets/materials). A new one needs no code. What a thing is filled with, such as sand in a sack, is a material of its own. Bending strength and stiffness are there for what is bent; no blow reads them.
+**Things made of pieces:** an object with `pieces: "bench"` is made from `bench.pieces.ron` beside the scenario ([the list](../eng-assets/README.md#pieces-and-what-holds-them)), and the scenario's `materials` names the folder that says what each material weighs. In the file it has `shape: FromModel` and `mass: 0`. Its pieces are its shape and give its mass.
+- The order `LetGo` takes off all that holds some pieces, or what is `between` two. Whatever no longer hangs on is a thing of its own from then on, called after the whole with a number, with the motion it had. What is `Static` keeps what hangs on to the ground, and vanishes if nothing does. Of anything else the heaviest part stays.
+- Every fastening holds both ways, also one that only lies there: a stone with nothing below it stays up while a plank lies on it that rests elsewhere. Falling by weight (part e) has to see to that.
+- **One big thing falls apart in a step,** more only while all of them have no more than 4,096 solids. `Runner::waiting` lists the others, and a save holds them. At most 256 things come off one in a step, and never more than physics has room for (10,240 bodies in all). The rest follow in later steps.
+- Physics moves nothing above 10,000 tonnes or below 10 grams. Such a thing is refused by name when it is made. What comes off something fixed moves as if it weighed just that.
+- A piece keeps its name, `PieceName`, for good: where it was made and its number there. `Runner::holder_of` says which thing has it now, and `Impact::piece` which one a ball struck. What a piece breaks into is a stretch of it, with a number that is never used again.
+- Ladders and joints go along with the piece that is nearest to them.
+- 20,000 pieces cost a step nothing more than a plain shape of as many parts. A cut adds 0.7 ms to a step if the thing is fixed, 0.9 if it isn't (Mac, with little else running). Once cut, a save holds which pieces are where, never their shapes.
+- Not yet: `Change` refuses such a thing, and a list that the scenario doesn't use can't be added while it runs (`NotReady`).
+
+**Snapping:** the order `Strike` gives one blow to the piece nearest to a place, all in the thing's own space. `Answer::Struck` says how the striker goes on. Whoever swings, throws or drops something gives this order; a ball from `Launch` doesn't yet.
+- It leaves a `Scar`: at most four a piece, each with its depth in 8 strips across. The next blow there starts at its bottom. `Runner::left` is the share of the section that is still there.
+- A piece at least twice as long as it is wide snaps when less than 12% is left, or when the blow bends it further than the rest bears. It is held where its fastenings are. A blade parts it, something thick takes a bit out.
+- A break is a short note, `Snapped`. `Frame::snapped` has those of the step, `Runner::breaks` all of them, `Runner::openings` the holes. The picture is to be made from the note alone. Nobody draws it yet.
+- The solids are cut flat and square. The slant and the splinters are only for who draws them.
+- A save holds the notes and the scars, and cuts again when loaded.
+- At most about 200 bits lie about. Twice a second the smallest that lie still go. Still is meant in the world, so on a moving deck none goes yet.
+- 2,000 boards (Mac): a mark adds 0.02 ms to its step, a hole 1.1.
+- Not yet: what is less than twice as long as it is wide never breaks, such as a square pane of glass. A blow on the end of a stick leaves no mark, a load doesn't help to snap it, and nothing strikes two pieces at once.
+
+**Blows:** [`blows`](./src/blows.rs) says what one blow does to one piece: how deep, stuck, bounced or through, how fast it goes on, how far it split.
+- `Struck::strike` for one piece, `strike_held` for one that is held and can be bent, `strike_all` for one behind another. A blow is a mass, a velocity, a width, how blunt it is and which way its edge lies.
+- A material is a [text file](../../assets/materials). A new one needs no code. What a thing is filled with, such as sand in a sack, is a material of its own. Bending strength and stiffness count only for what is held.
 - Four kinds of failing have a few numbers of their own, held against [answers written before the code](../../docs/research/breaking/expected-blows.md). Never add a number for one material.
 - It takes 2 to 8 µs for a piece.
 - What it can't do yet stands in [steps c and d](../../docs/specs/BREAKING.md#the-order-and-when-each-is-done).

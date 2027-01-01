@@ -2716,6 +2716,7 @@ dependencies = [
  "image",
  "ron",
  "serde",
+ "serde_ignored",
  "serde_json",
  "thiserror 2.0.24",
 ]
@@ -2726,7 +2727,9 @@ version = "0.1.0"
 dependencies = [
  "cpal",
  "eng-core",
+ "eng-env",
  "eng-physics",
+ "eng-sim",
  "hound",
  "ron",
  "serde",
@@ -2742,6 +2745,7 @@ dependencies = [
  "clap",
  "core-graphics",
  "eng-assets",
+ "eng-audio",
  "eng-core",
  "eng-env",
  "eng-light",
@@ -2750,6 +2754,7 @@ dependencies = [
  "eng-sim",
  "font8x8",
  "half",
+ "hound",
  "libc",
  "objc2-metal 0.3.2",
  "oxijolt",
@@ -2758,6 +2763,14 @@ dependencies = [
  "serde",
  "serde_json",
  "wgpu",
+]
+
+[[package]]
+name = "eng-cloth"
+version = "0.1.0"
+dependencies = [
+ "eng-core",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -2834,6 +2847,7 @@ dependencies = [
  "ron",
  "serde",
  "serde_ignored",
+ "serde_json",
  "thiserror 2.0.24",
 ]
 
@@ -6982,6 +6996,7 @@ dependencies = [
  "clap",
  "eng-core",
  "eng-input",
+ "eng-ocean",
  "eng-physics",
  "eng-sim",
  "font8x8",

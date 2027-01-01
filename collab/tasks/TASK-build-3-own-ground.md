@@ -11,9 +11,13 @@
 The systems beside breaking: scenes one can hear, wind that pushes, people who stumble and hold on, and a place for a game's own rules. The plans: [Battle speed](../../docs/specs/BATTLE-SPEED.md), [Sound and controls](../../docs/specs/SOUND-AND-CONTROLS.md), [Wind](../../docs/specs/WIND-AND-CLOTH.md), [People](../../docs/specs/PEOPLE.md), [Rules](../../docs/specs/GAME-RULES.md).
 
 ## In this order
-- [ ] **Battle speed 1,** the stopwatch. Builder 1 needs it for steps 2 and 3
-- [ ] **Sound 3, 4 and 5a.** From then on every clip has sound
+- [x] **Battle speed 1,** the stopwatch: `cargo xtask sim --parts`, with [first numbers](../../docs/specs/BATTLE-SPEED.md#1-a-stopwatch-and-four-fixed-scenes). Builder 1 needs it for steps 2 and 3
+- [x] **Sound 3, 4 and 5a.** From then on every clip has sound
+  - [x] 3, far sounds come later and big things sound big, and 4, `Hearing` in `eng-audio`. On `build/sound-3-4`
+  - [x] 5a, sound in videos: `cargo xtask video --sounds <folder>`. On `build/sound-5a`
 - [ ] **Wind A3 and A4,** the net and its picture, in a crate of its own
+  - [x] A3, the net alone: [`eng-cloth`](../../crates/eng-cloth/README.md). On `build/wind-a3`. Its clip, strip against exact curve, isn't made: it comes with the picture
+  - [ ] A4, the net drawn
 - [ ] **Wind A4b,** thin things that hang, lie and whip: ropes, cables, chains, strips. One way for all, from text
 - [ ] **People A1,** feet. The footprints are the small first pull request and need the pen
 - [ ] **Rules 1 to 3.** Step 1 needs the pen
@@ -28,7 +32,7 @@ Ask for the pen a part ahead, with a line on which files and how much, and build
 ## Known facts
 - Only the parts with a right answer: part A of Wind and of People. How cloth and people *look* (part B) isn't approved.
 - What the reviews of [rules](../../docs/research/game-rules-review/README.md) and [sound](../../docs/research/sound-and-controls-review/README.md) found by trying is already in the plans. Read them before changing a number.
-- `eng-bevy` depends on neither `eng-audio` nor `eng-input` today.
+- `eng-bevy` depends on `eng-audio` since Sound 5a, and not yet on `eng-input`.
 - Bevy's own pinned source counts, not memory. `cargo xtask check --all` builds the code for speakers, but no machine here has a sound card.
 - **Pull request 100 isn't in `main`.** For A1, take from it what passes the tests, and write the rest.
 - The crate test in [`character.rs`](../../crates/eng-physics/tests/character.rs) stays as it is. If A2 can't pass it, that is a question for the lead.

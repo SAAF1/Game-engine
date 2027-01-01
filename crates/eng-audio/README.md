@@ -9,7 +9,8 @@ Turns what happens in a simulation into sound around a listener. No Bevy, no pic
 | Sound without a sound card | `Player::record`, then `recording` and `write_wav` |
 | Sound from the speakers | `Player::speakers`, with the feature `speakers` |
 | Say what happened, once per simulation step | `Player::step` with `Event`s, the `Listener` and the `Weather` there |
-| Hits and footsteps of a physics world | `Foley`: say what each body is made of, then `listen` after every physics step |
+| Hear a running `Sim` | `Hearing`: give it the `Sounds` of a folder, then call `step` with `Now::of` after every step of the simulation |
+| Hits and footsteps of any physics world | `Foley`: say what each body is made of, then `listen` after every physics step |
 | Walls and roofs | `Physical` asks any `PhysicsApi` with rays. `Open` has none |
 
 ```sh
@@ -20,7 +21,12 @@ cargo bench -p eng-audio
 
 ## Good to know
 - **Event ids** must be the same in every run and never used twice. They choose the variation, so nothing has to be saved.
-- **Impacts** name two materials and an impulse. Pairs the bank doesn't list use `other_impacts`. They stop getting louder at 10 times the bank's reference impulse, 20 dB above it.
+- **Impacts** name two materials and an impulse. Pairs the bank doesn't list use `other_impacts`. Up to 10 times the bank's reference impulse twice as hard is 6 dB louder, from there to 1000 times each ten times harder is 5 dB louder, and then no more.
+- **Far sounds come later,** at 343 m/s, in the first step in which they have got to where the listener is by then. Nearer than 2 m they come at once. When the listener jumps, more than 5.7 m in a step as at a camera's cut, what has passed the new place already is forgotten. At most 256 are on their way: then the quietest at the listener go, and count in `Player::dropped`. They aren't in a saved game either.
+- **Heavy things sound lower.** `Event::mass` is that of what fell, and `Foley` fills it in. The bank says how strongly (`pitch_falls`, 0 turns it off) and at which mass a sample stays as it is (`pitch_mass_kg`). The mass alone never makes a sample slower than a quarter or faster than one and a half times. The sound's own `pitch_spread` comes on top.
+- **`Hearing`** reads one `*.sounds.ron` and, if there, a `*.surfaces.ron` and a `*.weather.ron`. Things without a material get the bank's ordinary sound, a wrong name is an error, and without weather the air is still.
+  - It follows what comes, goes, is put away or gets another body. Say what something new is made of with `Hearing::made_of` and its lasting `Name`, before the next `Hearing::step`.
+  - It listens as a person, or from a place such as a camera, whose own speed makes no wind.
 - **`Foley`** finds what can be heard in any `PhysicsApi`. Which materials sound how is in the bank, under `impacts` and `steps`.
   - One landing is one thud, however many corners touch and however many planks it lands on: the strongest blow counts. On several materials the blow is shared among them.
   - A hit is as hard as the change of the thing's own speed. Rolling and lying still are silent, and so are falls of a centimetre. What rolls off a kerb of 8 cm or more is heard, except big barrels at walking pace, which need 12 cm. At 6 m/s and more a rolling thing can hop, and then its landing is heard. A ball of 5 cm knocks between planks, because physics rounds their edges.
@@ -43,7 +49,8 @@ cargo bench -p eng-audio
 ## Measured from the recording
 | What | Result |
 |---|---|
-| Heard after its step began | At most 4.1 ms of the 16.7, in 300 events |
+| Heard after the step in which it arrives began | At most 4.1 ms of the 16.7, in 300 events |
+| A bang 171.5 m away | Heard after 30 steps, by someone who flies away at 100 m/s after 42, by someone who comes after 23, give or take one |
 | Straight from one side | 9.5 dB louder in that ear, whichever way the listener faces |
 | Twice as far | 6.0 dB less |
 | Behind a wall, sharp metal sound | 27 dB less, and duller. Behind a post 20 cm wide 4 dB less |
@@ -60,4 +67,3 @@ Worst first for a game:
 4. **No long music.** WAV only, held in memory.
 5. **No echo.** A cave sounds like a field.
 6. **Left and right only.** Ahead, behind and above sound the same.
-7. **Sound arrives at once,** however far away. Real sound takes 3 s per kilometre, which matters for distant blasts and thunder.

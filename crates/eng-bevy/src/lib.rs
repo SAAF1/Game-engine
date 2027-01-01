@@ -2,7 +2,7 @@
 //!
 //! | Module | Lane |
 //! |---|---|
-//! | `scene`, `play`, `changed`, `saving`, `models`, `options`, `shapes`, `shifted`, `snapshot`, `bench`, `studio`, `remote`, `look`, `stats`, `capture`, `view`, `shaders` | Render |
+//! | `scene`, `play`, `changed`, `saving`, `models`, `options`, `shapes`, `shifted`, `snapshot`, `bench`, `studio`, `remote`, `look`, `stats`, `capture`, `heard`, `view`, `shaders` | Render |
 //! | `bench_physics` | Physics |
 //! | `water` | Ocean |
 //! | `cinema` | Sky and camera |
@@ -20,6 +20,7 @@ pub mod cinema;
 pub mod draws;
 mod drops;
 pub mod gputime;
+pub mod heard;
 pub mod indoors;
 mod lamps;
 pub mod look;

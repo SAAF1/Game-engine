@@ -25,7 +25,8 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 | `lamps` | Lights with a glass that glows, from the `lamps` of a scenario. [Below](#lamps) |
 | `cinema` | The new look: scanned skies, smoothing over frames, film. [Below](#the-new-look) |
 | `capture`, `stats`, `view` | Pictures without a window, what they cost, and a window |
-| `bench` | Frame times of every camera, as a text report. `bigger` makes a scene heavier first: own models, larger ones, more people. `pace` only tells how many steps of the screen each picture took |
+| `heard` | Listens to a simulation while it is filmed. [Below](#sound-in-videos) |
+| `bench` | Frame times of every camera, as a text report. `pace` only tells how many steps of the screen each picture took |
 
 `water` belongs to the Ocean lane and `character` to the Characters lane.
 
@@ -46,6 +47,18 @@ With `hangs` a lamp stays upright on a rope of so many metres while the ship hee
 `shadows: true` draws whatever is within `reach` again in up to six directions: on the deck of the detailed ship, 92,000 triangles a picture. To keep it at that, lamps
 draw the coarsest detail only, and nothing for parts with more than 5,000 triangles or parts that every detail level shares (`lamplit` in `models.rs`). Quality `low` has no lamp shadows.
 Shadows of lamps and the light in rooms are remembered. Whatever breaks a wall, adds a thing or takes one away calls [`area_changed`](./src/changed.rs).
+
+## Sound in videos
+```sh
+cargo xtask video sandboxes/land/scene/land.scenario.ron --stand-ins --camera eyes --ears walker --sounds sandboxes/land/scene
+```
+The folder holds a `*.sounds.ron`, and maybe a `*.surfaces.ron` (what each object is made of) and a `*.weather.ron`: see [`eng-audio`](../eng-audio/README.md). Without weather the air is still.
+
+- The ears are at the camera, whose own speed makes no wind, or with `--ears <person>` on that person's head, turned the way the camera looks.
+- `Heard` wraps a `Sim` and listens after each step. It changes nothing: the simulation ends with the same bits. Wrong names are errors before the film begins.
+- Not with `--fake`, which has no physics to hear.
+- While its last picture shows, a film is silent: nothing after that moment is played.
+- `cargo test -p eng-bevy --test heard` measures time, side and walls without drawing. With `-- --ignored` it does so again from finished videos, which takes a graphics card, `ffmpeg` and a few minutes.
 
 ## Ropes
 Every rope among a scenario's `joints` is drawn in the curve it hangs in (`ropes.rs`), straight when it is tight, and gone in the step it breaks.

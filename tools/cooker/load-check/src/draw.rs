@@ -255,8 +255,8 @@ fn outlines(shape: &Shape, at: Transform) -> Vec<(Transform, Mesh)> {
             let corners: Vec<Vec3> = triangles.iter().flatten().map(|i| vertices[*i as usize]).collect();
             vec![(at, faceted(corners))]
         }
-        // `AssetManifest::load` refuses it.
-        Shape::FromModel => Vec::new(),
+        // `AssetManifest::load` refuses them.
+        Shape::Parts(_) | Shape::FromModel => Vec::new(),
     }
 }
 

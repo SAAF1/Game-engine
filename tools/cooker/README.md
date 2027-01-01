@@ -67,6 +67,43 @@ Add a `ship` section and the manifest gets collision shapes, float columns, bala
 
 See the shapes: add `--colliders over` or `--colliders only` to `draw`. Walk and float in her: `crates/eng-assets/tests/ship.rs`, also for private ships.
 
+## Models made of pieces
+A `<name>.build.json` lists single pieces: [the plan](../../docs/specs/MODELS.md). It gives `<name>.pieces.ron`, the [`PieceList`](../../crates/eng-assets/README.md#pieces-and-what-holds-them) that the simulation reads.
+
+```sh
+node tools/cooker/cook.mjs tools/cooker/wall.build.json --out crates/eng-assets/tests
+```
+
+```json
+{ "name": "wall", "stands": "ground", "pieces": {
+  "post":  { "stick": [[0, 0, 2], [0, 1, 2]], "wide": 0.1, "thick": 0.1, "of": "oak", "look": "spar" },
+  "stone": { "courses": { "path": [[-3, 0], [3, 0], [3, 3]], "rows": 8, "stone": [0.6, 0.3], "gap": 0.004,
+                          "openings": [{ "name": "window", "stretch": 0, "from": 2, "to": 3, "rows": [3, 6] }] },
+             "thick": 0.3, "of": "stone", "look": "stone" } } }
+```
+
+Metres, up is +Y, the front looks towards -Z. `stands` is `ground` or `loose`.
+
+| Shape | Says | Solid |
+|---|---|---|
+| `stick` | `[from, to]`, its middle line. `wide` lies level across it, `thick` is the other way: up, for a stick that lies. An upright stick is `wide` along X and `thick` along Z | One box |
+| `block` | Corners `[right, up]` of an outline without dents, in either order, and `thick`. `at` is where `[0, 0]` is, half-way through the thickness. `along` is the way the thickness goes, `[0, 0, 1]` unless you say so, and `right` is what somebody sees who looks against it | One hull |
+| `turned` | `[distance, radius]`, two or more, with growing distance from `at` along `along` | A hull of 16 sides for each stretch |
+| `courses` | A wall with staggered stones, `thick` through | One box a stone |
+
+- **Repeat** a stick, block or turned piece with `row: { count, step }`, `mirror: "x"` (the other side of x = 0; also `y`, `z`), or both: first the row, then all of it again in the mirror.
+- **Names:** `post` if there is one, else `stone/0`, `stone/1` and so on. Pieces stand in the file's order, and stones course by course from the bottom.
+- **`of`** is the exact material, **`look`** the surface people will see. Grain runs along a stick. `grain` says otherwise: a direction, or `null` for none. Other shapes have none unless told.
+- **`courses`:**
+  - `path` is the wall's middle line from above, as `[x, z]`, with right angles only. It stands on y = 0. At a corner the stones of one stretch run through, and in the next course those of the other.
+  - `rows` is how many courses. `stone` is `[length, height]` of a stone. Lengths give a little, so that each stretch is a whole number of half stones.
+  - `gap` is the space between two stones everywhere, above and beside. At most 0.005, as pieces further apart don't touch.
+  - Upright joints are at least a quarter of a stone from those of the next course. At a corner that works best with a wall about half a stone thick; where joints come closer than that quarter, it is refused.
+  - An opening goes `from` and `to` so many metres after the start of its `stretch` of the path, counted from 0, and from course `rows[0]` up to, not with, course `rows[1]`. The stone above it reaches a quarter of a stone past both sides or more.
+- **A mistake is refused with the piece's name,** never mended: an unknown word, a missing or bad number, an outline with a dent, an opening that leaves less than half a stone beside it.
+- **Not yet, and refused aloud:** sticks that bend, walls that close in a ring, `trim`, `moves` and `held`. `fastenings` stays empty until [step 2](../../docs/specs/MODELS.md#the-steps) finds them, and there is no picture before step 3.
+- `build(text)` in [`src/pieces.mjs`](./src/pieces.mjs) does it all: text in, text out, no files.
+
 ## Surfaces
 Materials named `surface:<name>` share the scans of a library instead of carrying their own pictures: see [`assets/surfaces/`](../../assets/surfaces/README.md). A recipe names the library with `surfaces: { from, link }`, and `cook-surfaces.mjs` cooks it.
 

@@ -506,20 +506,25 @@ fn relieve(
 }
 
 fn follow(data: Res<SceneData>, frame: Res<CurrentFrame>, active: Option<Res<ActiveCamera>>, mut eye: ResMut<Eye>) {
-    let Some(view) = active.and_then(|a| data.scenario.cameras.iter().find(|c| c.name == a.0)) else { return };
-    let object = |name: &str| frame.0.objects.iter().find(|o| o.name == name).map(|o| o.value).unwrap_or_default();
-    let (follow, view) = (&view.follow, view.view(frame.0.time));
-    let base = match follow {
+    let Some(camera) = active.and_then(|a| data.scenario.cameras.iter().find(|c| c.name == a.0)) else { return };
+    *eye = seen(camera, &frame.0);
+}
+
+/// Where a camera of the scenario is at the moment of `frame`, and which way it looks.
+pub fn seen(camera: &eng_sim::Camera, frame: &Frame) -> Eye {
+    let object = |name: &str| frame.objects.iter().find(|o| o.name == name).map(|o| o.value).unwrap_or_default();
+    let view = camera.view(frame.time);
+    let base = match &camera.follow {
         Follow::World => Pose::IDENTITY,
         Follow::FollowPosition(name) => Pose { rotation: DQuat::IDENTITY, ..object(name) },
         Follow::FollowPose(name) => object(name),
     };
     let looking = Transform::default().looking_to((view.look_at - view.position).as_vec3(), Vec3::Y);
-    *eye = Eye {
+    Eye {
         position: base.point_to_world(view.position),
         rotation: base.rotation * looking.rotation.as_dquat(),
         fov_deg: view.fov_deg,
-    };
+    }
 }
 
 fn place_camera(

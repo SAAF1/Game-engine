@@ -1,8 +1,10 @@
 //! A whole run as text, to go on with later: everything that the scenario and its models don't say. Every field is named in
 //! [`Runner::save`], so a new one doesn't compile until somebody has decided whether it is saved, worked out anew, or refused.
 
+use super::breaking::{Lost, Shove};
 use super::joints::Kept;
 use super::*;
+use crate::snapping::Marked;
 use eng_physics::Loaded;
 use std::borrow::Cow;
 
@@ -36,6 +38,17 @@ struct Saved<'a> {
     /// Those that are there and those that wait.
     #[serde(default)]
     joints: Cow<'a, BTreeMap<Name, Kept>>,
+    /// What came off something made of pieces, and what lost some of its hold.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    lost_pieces: Vec<Lost>,
+    /// What broke and where it has scars, of everything made of pieces.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    marked: Vec<Marked>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    shoves: Vec<Shove>,
+    /// What hasn't fallen apart yet.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    waiting: Vec<Sequence>,
     characters: Cow<'a, Listed<CharacterId>>,
     inputs: Cow<'a, Listed<CharacterInput>>,
     facings: Cow<'a, Listed<Facing>>,
@@ -74,6 +87,8 @@ impl Sim {
             scenario: _,
             sea: _,
             hash: _,
+            // Whoever times a run that goes on asks for it again.
+            watch: _,
             models,
             ocean: _,
             buoyancy: _,
@@ -83,6 +98,10 @@ impl Sim {
             bodies,
             ladders,
             joints,
+            made_of: _, // See `Self::lost_pieces`.
+            wholes: _,  // See `Self::marked`.
+            shoves,
+            waiting,
             // These four follow from what each object is, see `Self::know_again`.
             about: _,
             floats: _,
@@ -123,6 +142,10 @@ impl Sim {
             bodies: Cow::Borrowed(bodies),
             ladders: Cow::Borrowed(ladders),
             joints: Cow::Borrowed(joints.list()),
+            lost_pieces: self.lost_pieces(),
+            marked: self.marked(),
+            shoves: shoves.clone(),
+            waiting: waiting.clone(),
             characters: Cow::Borrowed(characters),
             inputs: Cow::Borrowed(inputs),
             facings: Cow::Borrowed(facings),
@@ -209,7 +232,10 @@ impl Sim {
         sim.orders = saved.orders.into_owned();
         sim.answers = saved.answers.into_owned();
         sim.frame = saved.frame.into_owned();
+        sim.know_breaks(&saved.lost_pieces, saved.marked).map_err(bad)?;
+        sim.shoves = saved.shoves;
         sim.know_again().map_err(bad)?;
+        sim.know_pieces(saved.lost_pieces, saved.waiting).map_err(bad)?;
         sim.know_joints(saved.joints.into_owned()).map_err(bad)?;
         let ground = |body| sim.shape_of(body);
         let Loaded { world, exact } = World::load(physics, &ground)?;

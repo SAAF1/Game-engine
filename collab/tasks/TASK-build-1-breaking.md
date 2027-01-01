@@ -13,8 +13,9 @@ Things break where they are hit and fall under their own weight, for any game an
 ## In this order
 - [x] **0. A small fault in joints first** (#173)**:** tried twice, left as [a known limit](../../docs/specs/JOINTS.md#left-for-breaking). Both rules broke sound joints. Tests for those cases are kept
 - [x] **a. Materials and blows** (#174)**.** One plank alone, outside the engine, first. The depths to hit are in the plan, from trials of 1834
-- [ ] **b. Pieces and what holds them.** `eng-physics` keeps the shape of each part, and a contact says which part was hit. The list of pieces is agreed with builder 2 before you start: they write the types and an example file, and that is merged alone
-- [ ] **c. Snapping and marks**
+- [x] **b. Pieces and what holds them.** `eng-physics` keeps the shape of each part, and a contact says which part was hit. The list of pieces is agreed with builder 2 before you start: they write the types and an example file, and that is merged alone
+  - [x] A cut out of 20,000 pieces costs clearly less than before (`cost_pieces`, moving: 2.4 to 3.0 ms instead of 3.5 to 4.5 on a slow machine), with the same ends
+- [x] **c. Snapping and marks.** An order, `Strike`. Balls from `Launch` don't break anything yet: that is part d. The five faults of the review are mended, each with a test
 - [ ] **c2. Letting go:** [rule 10](../../docs/specs/BREAKING.md#10-when-something-lets-go), one way for everything that can break. Not a fix for the rope and the shelf in the first film: `@saaf1` doesn't want examples patched one by one. Joints and sticks now, thin things when builder 3 has A4b. What is drawn goes into `eng-bevy`: agree the files with the lead first
 - [ ] **d. The wall on land.** If the wall from builder 2 is late, build one in test code. Never wait for it
 - [ ] **e. Falling by weight.** Film the simple way for `@saaf1`: the wall, the tower, the beam. This was promised

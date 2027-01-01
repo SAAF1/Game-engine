@@ -235,7 +235,10 @@ impl<P: PhysicsApi> Runner<P> {
             Event::LaunchAt { from, target, .. } => text(from).or_else(|| text(target)),
             Event::Turn { objects, .. } => objects.iter().find_map(text),
             Event::Away { object, holder, .. } => whom(object).or_else(|| whom(holder.as_ref()?)),
-            Event::Back { object, .. } | Event::Change { object, .. } => whom(object),
+            Event::Back { object, .. }
+            | Event::Change { object, .. }
+            | Event::LetGo { object, .. }
+            | Event::Strike { object, .. } => whom(object),
             Event::Play { person, .. } => whom(person.as_ref()?),
             Event::Join { joint, .. } => whom(&joint.a).or_else(|| whom(&joint.b)),
             Event::Add { joints, .. } => joints.iter().find_map(|joint| whom(&joint.a).or_else(|| whom(&joint.b))),
@@ -423,6 +426,20 @@ impl<P: PhysicsApi> Runner<P> {
         };
         let lists = to.pieces.iter().map(|piece| &piece.joints).chain([&to.lost_joints]);
         lists.map(|list| list.iter().map(&mut look_up).collect()).collect()
+    }
+
+    /// Where each joint of a thing sits on it, in its own space.
+    pub(super) fn joints_at(&self, thing: Sequence) -> Result<Vec<(Name, DVec3)>, SimError> {
+        let at = |name| {
+            let Kept { ends, hold, .. } = &self.joints.list[&name];
+            let end = usize::from(ends[1] == thing);
+            let place = match hold {
+                Hold::There(id) => self.physics.joint(*id)?.desc.ends[end].place,
+                Hold::Waiting(desc) => desc.ends[end].place,
+            };
+            Ok((name, place.position))
+        };
+        self.joints.on(thing).into_iter().map(at).collect()
     }
 
     /// What joints that go along with a piece are now, because physics may lose them when the body changes.

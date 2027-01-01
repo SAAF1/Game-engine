@@ -3,6 +3,8 @@
   voices: 32,
   impact_reference: 100.0,
   impact_least: 2.0,
+  pitch_falls: 0.15,
+  pitch_mass_kg: 20.0,
   walls: (quieter_db: 14.0, cutoff_hz: 600.0),
   weather: (wind_db: -34.0, rain_db: -32.0),
   other_impacts: "thud",

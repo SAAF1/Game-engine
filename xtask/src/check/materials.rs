@@ -10,6 +10,7 @@ use std::process::Command;
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 const WORDS: &str = "assets/materials/words.ron";
 const MATERIAL: &str = ".material.ron";
+const PIECES: &str = ".pieces.ron";
 
 /// The parts of a `*.sounds.ron` that name materials.
 #[derive(Deserialize)]
@@ -30,6 +31,18 @@ struct Steps {
     on: BTreeMap<String, String>,
 }
 
+/// The parts of a `*.pieces.ron` that name materials. A file may begin with the name that `eng-assets` gives the list.
+#[derive(Deserialize)]
+#[serde(rename = "PieceList")]
+struct Pieces {
+    pieces: Vec<Piece>,
+}
+
+#[derive(Deserialize)]
+struct Piece {
+    of: String,
+}
+
 pub fn check() -> Outcome {
     let root = Path::new(ROOT);
     let read = |name: &str| std::fs::read_to_string(root.join(name)).map_err(|error| format!("{name}: {error}"));
@@ -46,14 +59,19 @@ pub fn check() -> Outcome {
     let files: Vec<&str> = list.split('\0').filter(|name| root.join(name).is_file()).collect();
 
     let materials = files.iter().filter_map(|name| name.strip_prefix("assets/materials/")?.strip_suffix(MATERIAL));
+    let exact: BTreeSet<String> = materials.clone().map(str::to_owned).collect();
     let (known, mut problems) = known(materials, &read(WORDS)?)?;
     // Broken examples in tests are refused by the tests themselves.
     for name in files.iter().filter(|name| !name.split('/').any(|folder| folder == "test" || folder == "tests")) {
-        if [".sounds.ron", ".surfaces.ron", ".build.json"].iter().any(|end| name.ends_with(end)) {
+        if [".sounds.ron", ".surfaces.ron", ".build.json", PIECES].iter().any(|end| name.ends_with(end)) {
             let used = used(name, &read(name)?).map_err(|error| format!("{name}: {error}"))?;
-            problems.extend(used.difference(&known).map(|word| {
-                format!("{name}: nothing in assets/materials is called `{word}`. Known: {}", join(&known))
-            }));
+            // Pieces break, and only an exact material has the numbers for that.
+            let known = if name.ends_with(PIECES) { &exact } else { &known };
+            problems.extend(
+                used.difference(known).map(|word| {
+                    format!("{name}: nothing in assets/materials is called `{word}`. Known: {}", join(known))
+                }),
+            );
         }
     }
     if problems.is_empty() { Ok(()) } else { Err(problems.join("\n")) }
@@ -96,6 +114,9 @@ fn used(name: &str, text: &str) -> Result<BTreeSet<String>, String> {
     } else if name.ends_with(".surfaces.ron") {
         let things: BTreeMap<String, String> = ron::from_str(text).map_err(|error| error.to_string())?;
         Ok(things.into_values().collect())
+    } else if name.ends_with(PIECES) {
+        let Pieces { pieces } = ron::from_str(text).map_err(|error| error.to_string())?;
+        Ok(pieces.into_iter().map(|piece| piece.of).collect())
     } else {
         let model: serde_json::Value = serde_json::from_str(text).map_err(|error| error.to_string())?;
         let mut words = BTreeSet::new();
@@ -148,6 +169,10 @@ mod tests {
         let model = r#"{ "name": "cart", "pieces": { "beam": { "of": "oak" }, "floor": { "of": "pine", "row": {} } },
             "groups": [ { "skin": { "of": "elm" } } ] }"#;
         assert_eq!(join(&used("a.build.json", model).unwrap()), "elm, oak, pine");
+        let list = r#"(pieces: [(name: "rib", of: "oak", solid: []), (name: "rock", of: "stone")], fastenings: [])"#;
+        assert_eq!(join(&used("a.pieces.ron", list).unwrap()), "oak, stone");
+        // The engine's reader takes a file that begins with the name of the list too.
+        assert_eq!(join(&used("a.pieces.ron", &format!("PieceList{list}")).unwrap()), "oak, stone");
         assert!(used("a.surfaces.ron", "{").is_err());
     }
 }

@@ -2,13 +2,14 @@ use crate::character::{Character, Ground, SeenFrom};
 use crate::climbing::Ladder;
 use crate::contacts::{Approach, Before, COLLISION_STEPS, Contacts};
 use crate::joints::Joints;
+use crate::parts::Editor;
 use crate::rest::{self, Grounds, Stood};
 use crate::save::Places;
 use crate::units::*;
 use crate::*;
 use oxijolt::{Activation, BodySettings, EventSettings, MotionQuality, PhysicsWorld, QueryFilter, RayCast};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// How far bodies may overlap at rest, metres. Jolt's own default of 20 mm is visible.
 const PENETRATION_SLOP: f32 = 0.001;
@@ -73,25 +74,64 @@ pub struct Body {
     pub bounds: (DVec3, DVec3),
     /// Its centre of mass as Jolt has it, in its own space.
     pub center: DVec3,
-    /// How hard it is to turn about that, per kg, in its own space. Zero for what can't be pushed. Taken from the shape and
-    /// never from the body where it stands, whose last digits depend on how it is turned: a loaded world has to agree.
-    pub inertia: DMat3,
+    /// How hard it is to turn about that.
+    pub inertia: Inertia,
     /// Whether Jolt may merge its contacts with neighbouring parts. It can't be changed later.
     pub merges: bool,
     /// Whether it would for a new body of this shape.
     pub usual: bool,
     swept: bool,
+    /// Of a flat list, how many parts it has. 0 for anything else.
+    listed: u32,
+    editor: Option<Editor>,
 }
 
 impl Body {
     pub fn new(jolt: oxijolt::BodyId, desc: &BodyDesc, built: &oxijolt::Shape, merges: bool) -> Self {
+        let inertia = Inertia::Known(inertia_per_kg(desc.kind, built));
+        Self::with_inertia(jolt, desc, merges, vec_out(built.center_of_mass()), inertia)
+    }
+
+    /// For whoever has its [`center`](Self::center) and its [`inertia`](Self::inertia) already.
+    fn with_inertia(jolt: oxijolt::BodyId, desc: &BodyDesc, merges: bool, center: DVec3, inertia: Inertia) -> Self {
         let ground = shape::ground_checksum(desc);
         let shape = if ground.is_some() { Shape::FromModel } else { desc.shape.clone() };
         let (size, bounds) = (shape::size(&desc.shape), shape::bounds(&desc.shape));
-        let (center, inertia) = (vec_out(built.center_of_mass()), inertia_per_kg(desc.kind, built));
+        let listed = if let Shape::Compound { parts } = &desc.shape { parts.len() as u32 } else { 0 };
         // Not `desc.clone()`, which would copy a whole map.
         let desc = BodyDesc { shape, ..*desc };
-        Self { jolt, swept: is_swept(&desc), desc, ground, size, bounds, center, inertia, merges, usual: merges }
+        let (swept, editor) = (is_swept(&desc), None);
+        Self { jolt, swept, desc, ground, size, bounds, center, inertia, merges, usual: merges, listed, editor }
+    }
+
+    /// Which of its parts a place in its shape is in, by [`Contact::parts`].
+    pub fn part(&self, raw: u32) -> u32 {
+        match &self.desc.shape {
+            Shape::Parts(parts) => parts.part(raw),
+            _ => parts::child(raw, self.listed).0,
+        }
+    }
+}
+
+/// How hard a body is to turn about its centre of mass, per kg, in its own space. Zero for what can't be pushed. Taken from
+/// the shape and never from the body where it stands, whose last digits depend on how it is turned: a loaded world has to
+/// agree.
+pub enum Inertia {
+    Known(DMat3),
+    /// Jolt adds it up from every single part each time, and only a few joints ever ask. So a cut leaves it to them.
+    Later(oxijolt::Shape, OnceLock<DMat3>),
+}
+
+impl Inertia {
+    fn later(kind: BodyKind, built: oxijolt::Shape) -> Self {
+        if kind == BodyKind::Dynamic { Self::Later(built, OnceLock::new()) } else { Self::Known(DMat3::ZERO) }
+    }
+
+    pub fn per_kg(&self) -> DMat3 {
+        match self {
+            Self::Known(inertia) => *inertia,
+            Self::Later(built, inertia) => *inertia.get_or_init(|| inertia_per_kg(BodyKind::Dynamic, built)),
+        }
     }
 }
 
@@ -107,7 +147,7 @@ fn inertia_per_kg(kind: BodyKind, built: &oxijolt::Shape) -> DMat3 {
 /// Merged, things rock for ever where parts meet at an angle. The ground of a map does without the cure, also with other
 /// parts beside it: it would cost several times as much there.
 pub(crate) fn merges(shape: &Shape, merge_contacts: bool) -> bool {
-    merge_contacts || !matches!(shape, Shape::Compound { .. }) || shape.has_ground()
+    merge_contacts || !matches!(shape, Shape::Compound { .. } | Shape::Parts(_)) || shape.has_ground()
 }
 
 fn is_swept(desc: &BodyDesc) -> bool {
@@ -215,7 +255,8 @@ impl World {
     }
 
     /// Takes note of a body that Jolt has now.
-    pub(crate) fn list(&mut self, id: BodyId, body: Body) {
+    pub(crate) fn list(&mut self, id: BodyId, mut body: Body) {
+        body.editor = Editor::of(&body.desc.shape);
         if body.desc.kind == BodyKind::Kinematic
             || (body.desc.kind == BodyKind::Dynamic && body.desc.layer == Layer::Hull)
         {
@@ -450,13 +491,21 @@ impl PhysicsApi for World {
         let moves = desc.kind != BodyKind::Static;
         let wakes = if moves { Activation::Activate } else { Activation::DontActivate };
         let mass = moves.then_some(mass_in(desc.mass));
-        let built = shape::build(&desc)?;
+        let editor = &mut self.bodies.get_mut(&id).ok_or(PhysicsError::NotFound)?.editor;
+        let built = shape::build_from(&desc, Some(editor))?;
         // Everything that can be refused is looked at before any joint is taken off.
         let farthest = places.iter().map(|(low, high)| low.abs().max(high.abs()).max_element()).fold(0.0, f64::max);
         if farthest.is_nan() || farthest > oxijolt::limits::MAX_POSITION {
             return Err(invalid("its new shape reaches out of the world"));
         }
-        self.jolt.body_mut(jolt).map_err(invalid)?.check_shape_without_constraints(&built, mass).map_err(invalid)?;
+        // With no joints, setting the shape comes first, and that looks at the same things. In a big body it takes long.
+        if !self.joints_on(id).is_empty() {
+            self.jolt
+                .body_mut(jolt)
+                .map_err(invalid)?
+                .check_shape_without_constraints(&built, mass)
+                .map_err(invalid)?;
+        }
         let built_center = vec_out(built.center_of_mass());
         let lost_joints = self.without_joints(id, |world| {
             let mut body = world.jolt.body_mut(jolt).map_err(invalid)?;
@@ -474,12 +523,15 @@ impl PhysicsApi for World {
             }
             // Its joints are made again by these.
             let body = world.bodies.get_mut(&id).ok_or(PhysicsError::NotFound)?;
-            (body.center, body.desc.mass, body.inertia) = (built_center, desc.mass, inertia_per_kg(desc.kind, &built));
+            (body.center, body.desc.mass) = (built_center, desc.mass);
+            body.inertia = Inertia::later(desc.kind, built);
             Ok(())
         })?;
         self.contacts.renew(jolt, &pieces);
         let usual = self::merges(&desc.shape, self.merge_contacts);
-        let body = Body { merges, ..Body::new(jolt, &desc, &built, usual) };
+        let old = self.bodies.get_mut(&id).ok_or(PhysicsError::NotFound)?;
+        let (editor, inertia) = (old.editor.take(), std::mem::replace(&mut old.inertia, Inertia::Known(DMat3::ZERO)));
+        let body = Body { merges, editor, ..Body::with_inertia(jolt, &desc, usual, built_center, inertia) };
         self.known.touched.insert(id);
         if Self::noticed(&body, &place).is_some() {
             self.wake_those_near(id, &places)?;
@@ -715,6 +767,10 @@ impl PhysicsApi for World {
     }
 
     fn step(&mut self) -> Result<(), PhysicsError> {
+        self.step_in_parts(&mut |_| {})
+    }
+
+    fn step_in_parts(&mut self, done: &mut dyn FnMut(StepPart)) -> Result<(), PhysicsError> {
         // Jolt keeps the velocity it used to reach a target, so without this a deck would overshoot.
         for id in std::mem::take(&mut self.arrived) {
             if !self.moving.contains(&id) {
@@ -730,14 +786,16 @@ impl PhysicsApi for World {
         self.settle_together()?;
         let awake = self.wake_together(self.awake())?;
         self.before_step(awake);
+        done(StepPart::Look);
         let report = self.step_jolt()?;
         self.arrived = std::mem::take(&mut self.moving);
-        self.contacts.update(&mut self.jolt, &self.known.before);
+        self.contacts.update(&mut self.jolt, &self.known.before, &self.bodies);
         self.keep_passengers_awake()?;
         if !report.is_complete() {
             return Err(invalid(format!("too many contacts, so some were ignored: {report:?}")));
         }
         self.after_step();
+        done(StepPart::Solid);
         let mut grounds = Grounds::default();
         // Nobody comes to rest between two steps, so this holds until the next one. After an error it stays unknown.
         self.resting = None;
@@ -764,6 +822,7 @@ impl PhysicsApi for World {
         }
         self.resting = Some(resting);
         grounds.press(&mut self.jolt);
+        done(StepPart::People);
         Ok(())
     }
 

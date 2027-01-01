@@ -99,12 +99,29 @@ impl Foley {
     /// **Weak spot:** callers have lists of their own for this (`*.surfaces.ron`), beside the material that a thing breaks
     /// as. Don't start another such list. See "Known weak spots" in `docs/LATER.md`.
     pub fn made_of(&mut self, body: BodyId, material: &str) -> Result<(), AudioError> {
-        if !self.known.iter().any(|known| known == material) {
-            return Err(AudioError::Invalid(format!("the sounds never mention the material `{material}`")));
-        }
+        self.check(material)?;
         self.materials.insert(body, material.into());
         self.loose.entry(body).or_default();
         Ok(())
+    }
+
+    /// Refuses a material that the bank never mentions.
+    pub(crate) fn check(&self, material: &str) -> Result<(), AudioError> {
+        if self.known.iter().any(|known| known == material) {
+            return Ok(());
+        }
+        Err(AudioError::Invalid(format!("the sounds never mention the material `{material}`")))
+    }
+
+    /// How many bodies and people are in any of its lists. Each counts once, for a thing that falls asleep leaves some of
+    /// them.
+    pub(crate) fn remembers(&self) -> usize {
+        let Self { materials, feet, loose, touched, sounded, waiting, steps: _, known: _, now: _, tick: _ } = self;
+        let mut bodies: BTreeSet<BodyId> =
+            materials.keys().chain(loose.keys()).chain(touched.keys()).copied().collect();
+        bodies.extend(sounded.iter().map(|(body, _)| *body));
+        bodies.extend(waiting.iter().flat_map(|hit| [hit.contact.a, hit.contact.b]));
+        bodies.len() + feet.len()
     }
 
     /// Call when a body is gone for good.
@@ -132,8 +149,10 @@ impl Foley {
                 heard.extend(self.footstep(world, *person));
             }
         }
-        let event =
-            |(place, (position, kind, bodies))| Event { id: Event::id(tick, place as u64), position, kind, bodies };
+        let event = |(place, (position, kind, bodies, mass))| {
+            let id = Event::id(tick, place as u64);
+            Event { id, position, kind, bodies, mass }
+        };
         heard.into_iter().enumerate().map(event).collect()
     }
 
@@ -190,7 +209,8 @@ impl Foley {
             let away = if falling == contact.b { contact.normal } else { -contact.normal };
             let position = contact.point + away * (LIFT + contact.depth.max(0.0) / 2.0);
             let kind = Kind::Impact { materials: [self.material(falling), struck], impulse: strength * most / sum };
-            heard.push((position, kind, vec![falling]));
+            let mass = world.body(falling).ok().and_then(|body| body.mass);
+            heard.push((position, kind, vec![falling], mass));
             self.sounded.push((falling, -away));
         }
         // Those that collisions can't move need no watching. Those nobody declared are watched from their first contact.
@@ -225,7 +245,7 @@ impl Foley {
         heard
     }
 
-    fn material(&self, body: BodyId) -> String {
+    pub(crate) fn material(&self, body: BodyId) -> String {
         self.materials.get(&body).cloned().unwrap_or_default()
     }
 
@@ -276,12 +296,12 @@ impl Foley {
         let material = on.and_then(|id| self.materials.get(&id));
         let sound = material.and_then(|m| steps.on.get(m)).unwrap_or(&steps.other).clone();
         let kind = Kind::Named { sound, strength: strength.clamp(0.0, STAMP) };
-        sounds.then(|| (state.position + DVec3::Y * LIFT, kind, vec![]))
+        sounds.then(|| (state.position + DVec3::Y * LIFT, kind, vec![], None))
     }
 }
 
-/// Where, what, and what makes it.
-type Noise = (DVec3, Kind, Vec<BodyId>);
+/// Where, what, what makes it, and the mass of what fell.
+type Noise = (DVec3, Kind, Vec<BodyId>, Option<f64>);
 
 fn same_side(a: DVec3, b: DVec3) -> bool {
     a.dot(b) > 0.7

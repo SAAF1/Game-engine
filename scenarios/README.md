@@ -23,6 +23,7 @@ Text files the simulation plays. The format is in [`eng-sim`](../crates/eng-sim/
 | `target.scenario.ron`, `target_storm.scenario.ron` | The ship of `live_sunset.scenario.ron` in the view of [the target picture](https://github.com/SAAF1/Game-engine/tree/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-sunset-target), in a fresh breeze and in a gale. Needs the live scene's models in `out/` |
 | `seas_calm`, `seas_breeze`, `seas_strong`, `seas_storm` | The same ship and cameras on the open sea in four winds, for showing a change to the sea in all of them |
 | `fake.scenario.ron`, `fake-hull.model.ron` | A stand-in ship, crates, sailor and cannon for work on pictures. Play it with `--fake` |
+| `bench.pieces.ron` | Not a scenario: a garden bench as [a list of pieces and what holds them](../crates/eng-assets/README.md#pieces-and-what-holds-them), by hand |
 | `loose_water.scenario.ron`, `wet_deck.scenario.ron` | The public test ship in a storm, with water aboard that the simulation moves, and with water that is guessed to lie there. For `cargo xtask shaders` |
 
 The `m1` scenes and the gentle sea are written by the tests of [`sandboxes/naval`](../sandboxes/naval/README.md), so don't edit them by hand. The scenes of the physics gates are there too.

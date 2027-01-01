@@ -1,5 +1,6 @@
 //! Turns our shapes into Jolt's.
 
+use crate::parts::Editor;
 use crate::units::*;
 use crate::*;
 use std::collections::HashMap;
@@ -15,12 +16,23 @@ fn depth(shape: &Shape) -> usize {
 }
 
 pub fn build(desc: &BodyDesc) -> Result<oxijolt::Shape, PhysicsError> {
-    let shape = {
-        if depth(&desc.shape) > DEEPEST {
-            return Err(invalid("compound shapes are nested too deep"));
+    build_from(desc, None)
+}
+
+/// With the editor of a big body, which goes if it can't be used any more.
+pub fn build_from(desc: &BodyDesc, editor: Option<&mut Option<Editor>>) -> Result<oxijolt::Shape, PhysicsError> {
+    if depth(&desc.shape) > DEEPEST {
+        return Err(invalid("compound shapes are nested too deep"));
+    }
+    let quick = editor.and_then(|editor| {
+        let Shape::Parts(parts) = &desc.shape else { return None };
+        let shape = editor.as_mut()?.build(parts);
+        if shape.is_none() {
+            *editor = None;
         }
-        convert(&desc.shape, desc.kind)?
-    };
+        shape
+    });
+    let shape = quick.map_or_else(|| convert(&desc.shape, desc.kind), Ok)?;
     let Some(wanted) = desc.center_of_mass else { return Ok(shape) };
     // Jolt works the centre of mass out from the shape, so a ballasted hull needs the difference.
     let offset = wanted - vec_out(shape.center_of_mass());
@@ -78,6 +90,7 @@ pub fn convert(shape: &Shape, kind: BodyKind) -> Result<oxijolt::Shape, PhysicsE
         }
         Shape::Ground(_) if kind != BodyKind::Static => Err(invalid("a height ground is for static bodies only")),
         Shape::Ground(ground) => ground.build(),
+        Shape::Parts(parts) => parts.build(),
         Shape::FromModel => Err(invalid("FromModel must be replaced before physics sees it")),
     }
 }
@@ -99,6 +112,7 @@ pub fn size(shape: &Shape) -> (bool, f64) {
             let highest = ground.heights.iter().fold(0.0f32, |most, h| most.max(h.abs()));
             (false, f64::from((ground.columns + ground.rows) as f32 / 2.0 * ground.spacing + highest))
         }
+        Shape::Parts(parts) => (false, parts.reach()),
         Shape::FromModel => (false, 0.0),
     }
 }
@@ -119,6 +133,7 @@ pub fn bounds(shape: &Shape) -> (DVec3, DVec3) {
             let corners = parts.iter().map(|(pose, part)| placed(pose, bounds(part)));
             return corners.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))).unwrap_or_default();
         }
+        Shape::Parts(parts) => return parts.bounds().unwrap_or_default(),
         Shape::Ground(_) | Shape::FromModel => DVec3::splat(size(shape).1),
     };
     (-half, half)
@@ -134,6 +149,11 @@ pub fn placed(pose: &Pose, (low, high): (DVec3, DVec3)) -> (DVec3, DVec3) {
 
 /// Boxes around every part that only one of two shapes has, in their own space.
 pub fn changed(old: &Shape, new: &Shape) -> Vec<(DVec3, DVec3)> {
+    if let (Shape::Parts(old), Shape::Parts(new)) = (old, new)
+        && old.is_of(new)
+    {
+        return new.changed(old);
+    }
     let (Shape::Compound { parts: old }, Shape::Compound { parts: new }) = (old, new) else {
         return if old == new { Vec::new() } else { vec![bounds(old), bounds(new)] };
     };
@@ -172,15 +192,49 @@ pub fn ground_checksum(desc: &BodyDesc) -> Option<u64> {
     if desc.kind != BodyKind::Static {
         return None;
     }
-    // FNV-1a, with whole numbers instead of bytes.
-    let mut sum = 0xcbf2_9ce4_8422_2325u64;
-    let mut add = |word: u32| sum = (sum ^ u64::from(word)).wrapping_mul(0x0100_0000_01b3);
     let big = matches!(desc.shape, Shape::Mesh { .. }) || desc.shape.has_ground();
-    big.then(|| add_shape(&desc.shape, &mut add))?;
-    Some(sum)
+    let mut sum = Sum::default();
+    big.then(|| add_shape(&desc.shape, &mut |word| sum.add(word)))?;
+    Some(sum.0)
 }
 
-fn add_shape(shape: &Shape, add: &mut impl FnMut(u32)) {
+/// The same for what a save leaves out: that ground, and bodies of many parts, whose full list the game has too.
+pub fn left_out(desc: &BodyDesc) -> Option<u64> {
+    if let Shape::Parts(parts) = &desc.shape { Some(parts.sum()) } else { ground_checksum(desc) }
+}
+
+/// Of a list of parts.
+pub fn checksum(parts: &[(Pose, Shape)]) -> u64 {
+    let mut sum = Sum::default();
+    add_parts(parts, &mut |word| sum.add(word));
+    sum.0
+}
+
+/// FNV-1a, with whole numbers instead of bytes.
+pub struct Sum(pub u64);
+
+impl Default for Sum {
+    fn default() -> Self {
+        Self(0xcbf2_9ce4_8422_2325)
+    }
+}
+
+impl Sum {
+    pub fn add(&mut self, word: u32) {
+        self.0 = (self.0 ^ u64::from(word)).wrapping_mul(0x0100_0000_01b3);
+    }
+}
+
+fn add_parts(parts: &[(Pose, Shape)], add: &mut dyn FnMut(u32)) {
+    add(parts.len() as u32);
+    for (Pose { position, rotation }, part) in parts {
+        let numbers = position.to_array().into_iter().chain(rotation.to_array()).map(f64::to_bits);
+        numbers.for_each(|bits| [bits as u32, (bits >> 32) as u32].into_iter().for_each(&mut *add));
+        add_shape(part, add);
+    }
+}
+
+fn add_shape(shape: &Shape, add: &mut dyn FnMut(u32)) {
     match shape {
         Shape::Mesh { vertices, triangles } => {
             add(vertices.len() as u32);
@@ -193,16 +247,7 @@ fn add_shape(shape: &Shape, add: &mut impl FnMut(u32)) {
             add(ground.spacing.to_bits());
             ground.heights.iter().for_each(|h| add(h.to_bits()));
         }
-        Shape::Compound { parts } => {
-            add(parts.len() as u32);
-            for (Pose { position, rotation }, part) in parts {
-                let numbers = position.to_array().into_iter().chain(rotation.to_array());
-                numbers
-                    .map(f64::to_bits)
-                    .for_each(|bits| [bits as u32, (bits >> 32) as u32].into_iter().for_each(&mut *add));
-                add_shape(part, add);
-            }
-        }
+        Shape::Compound { parts } => add_parts(parts, add),
         // Small ones, as text.
         other => format!("{other:?}").bytes().for_each(|byte| add(byte.into())),
     }

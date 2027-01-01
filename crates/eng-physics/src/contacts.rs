@@ -1,9 +1,10 @@
 //! Turns Jolt's contact events into our list.
 
 use crate::units::*;
+use crate::world::Body;
 use crate::*;
 use oxijolt::{ContactEvent, ContactManifold, ContactPoint, ContactSettings, PhysicsWorld, SubShapeIdPair};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Rounds of collision detection and solving in each `DT`. With one, a crate that falls over at 5 m/s
 /// is 8 cm into the deck before Jolt notices.
@@ -202,7 +203,7 @@ impl Contacts {
         self.sleeping.having(&body).iter().for_each(|pair| self.sleeping.remove(pair));
     }
 
-    pub fn update(&mut self, world: &mut PhysicsWorld, before: &Before) {
+    pub fn update(&mut self, world: &mut PhysicsWorld, before: &Before, bodies: &BTreeMap<BodyId, Body>) {
         // Where each pair is in `found`, and its gap there. A pair comes up once for every collision step.
         let mut seen = HashMap::new();
         let mut found: Vec<Contact> = Vec::new();
@@ -227,7 +228,7 @@ impl Contacts {
             let known = self.touching.contains(&pair) || self.renewed.contains(&sorted(pair.bodies));
             // Jolt also reports bodies that are only near each other, up to 20 mm apart.
             let gap = -f64::from(manifold.penetration_depth);
-            let (closing, stopped) = meeting(world, &manifold, before);
+            let (coming, closing, stopped) = meeting(world, &manifold, before);
             // How fast they came together is only known for the start of the step. If another corner hit first, this
             // one may have come faster, but then the step stopped it.
             let hit = stopped > HIT;
@@ -254,7 +255,8 @@ impl Contacts {
             } else {
                 0.0
             };
-            let Some(new) = contact(world, &manifold, blow, started) else { continue };
+            let speed = if started { coming } else { DVec3::ZERO };
+            let Some(new) = contact(world, &manifold, bodies, blow, speed, started) else { continue };
             match earlier {
                 None => {
                     seen.insert(pair, (found.len(), gap));
@@ -335,8 +337,9 @@ fn is_pushed(world: &PhysicsWorld, manifold: &ContactManifold, before: &Before) 
     })
 }
 
-/// How fast the two bodies approached each other at the contact, and how much of that the step took away, m/s.
-fn meeting(world: &PhysicsWorld, manifold: &ContactManifold, before: &Before) -> (f64, f64) {
+/// How the second body came at the contact as seen from the first, how fast the two approached each other there, and how
+/// much of that the step took away, m/s.
+fn meeting(world: &PhysicsWorld, manifold: &ContactManifold, before: &Before) -> (DVec3, f64, f64) {
     let point = middle(manifold);
     let speeds = |id| {
         let (Some(b), Ok(body)) = (before.get(&id), world.body(id)) else { return [DVec3::ZERO; 2] };
@@ -350,7 +353,7 @@ fn meeting(world: &PhysicsWorld, manifold: &ContactManifold, before: &Before) ->
     };
     let (one, other) = (speeds(manifold.pair.body1), speeds(manifold.pair.body2));
     let [closing, still] = [0, 1].map(|i| (one[i] - other[i]).dot(vec_out(manifold.normal)));
-    (closing, closing - still)
+    (other[0] - one[0], closing, closing - still)
 }
 
 /// The impulse of a new contact along its normal in newton-seconds, as if only these two bodies touched. Jolt
@@ -424,12 +427,27 @@ fn depth(manifold: &ContactManifold) -> f64 {
     if said > seen + SURE && !manifold.points.is_empty() { seen } else { said }
 }
 
-fn contact(world: &PhysicsWorld, manifold: &ContactManifold, impulse: f64, started: bool) -> Option<Contact> {
+/// `speed` is that of the second body as seen from the first.
+fn contact(
+    world: &PhysicsWorld,
+    manifold: &ContactManifold,
+    bodies: &BTreeMap<BodyId, Body>,
+    impulse: f64,
+    speed: DVec3,
+    started: bool,
+) -> Option<Contact> {
     let id = |body| world.body(body).ok().map(|b| BodyId(b.user_data())).filter(|id| id.0 != 0);
     let (a, b) = (id(manifold.pair.body1)?, id(manifold.pair.body2)?);
     let normal = vec_out(manifold.normal);
-    let (a, b, normal) = if a < b { (a, b, normal) } else { (b, a, -normal) };
-    Some(Contact { a, b, point: middle(manifold), normal, depth: depth(manifold), impulse, started })
+    let part = |id, raw: oxijolt::SubShapeId| bodies.get(&id).map_or(0, |body: &Body| body.part(raw.to_raw()));
+    let parts = [part(a, manifold.pair.sub_shape1), part(b, manifold.pair.sub_shape2)];
+    let (point, depth) = (middle(manifold), depth(manifold));
+    Some(if a < b {
+        Contact { a, b, point, normal, depth, impulse, started, parts, speed }
+    } else {
+        let parts = [parts[1], parts[0]];
+        Contact { a: b, b: a, point, normal: -normal, depth, impulse, started, parts, speed: -speed }
+    })
 }
 
 #[cfg(test)]

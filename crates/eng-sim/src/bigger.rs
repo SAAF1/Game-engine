@@ -1,25 +1,23 @@
 //! Makes a scene heavier, to find out what breaks first: every floating thing with a model of its own, larger, and with
 //! more people. Writes ordinary files, so that every program can play the result.
 
+use crate::{Follow, Helm, Loose, Object, Person, Push, Sail, Sails, Scenario};
 use eng_assets::{AssetManifest, Hole, MaskMesh, Socket};
 use eng_core::{DVec3, Motion, Pose};
 use eng_ocean::{FloatColumn, HullFloat, Slices};
 use eng_physics::{BodyDesc, BodyKind, CharacterDesc, LadderDesc, Layer, PhysicsApi, PhysicsError, Shape, World};
-use eng_sim::{Follow, Helm, Loose, Object, Person, Push, Sail, Sails, Scenario};
 use std::path::{Path, PathBuf};
 
-#[derive(clap::Args, Clone, Copy, Debug, PartialEq)]
+/// What to change.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bigger {
-    /// For tests of speed: play a copy of the scenario in which every floating model has files of its own, so that no two
-    /// share meshes, materials or pictures
-    #[arg(long, requires = "benchmark")]
+    /// Every floating model has files of its own, so that no two share meshes, materials or pictures. Always so if anything
+    /// else is changed.
     pub own_models: bool,
-    /// The same, and those models are this many times as large, with everything around them
-    #[arg(long, requires = "benchmark", default_value_t = 1.0)]
+    /// They are this many times as large, with everything around them. 1 leaves them as they are.
     pub stretch: f64,
-    /// The same, with this many people on each. Those who are more than now stand on two floors below the others, for
-    /// which it needs a `--stretch` of at least 1.5
-    #[arg(long, requires = "benchmark", default_value_t = 0)]
+    /// This many people on each. Those who are more than now stand on two floors below the others, for which `stretch` has
+    /// to be at least 1.5. 0 leaves them as they are.
     pub people_each: usize,
 }
 
@@ -107,10 +105,10 @@ impl Bigger {
     }
 }
 
-/// Makes everything a scenario says about a floating thing `by` times as large, but for its place and its model. Names
-/// every field, like [`enlarge`].
+/// Makes everything a scenario says about a floating thing `by` times as large, but for its place, its model and its
+/// pieces. Names every field, like [`enlarge`].
 fn enlarge_object(object: &mut Object, by: f64) {
-    let Object { name: _, body, float, model: _, ladders, push, loose, paint: _ } = object;
+    let Object { name: _, body, float, model: _, ladders, push, loose, paint: _, pieces: _ } = object;
     let (volume, turning) = (by.powi(3), by.powi(4));
     let BodyDesc {
         kind: _,
@@ -337,7 +335,7 @@ fn stretch(shape: &mut Shape, by: f64) {
             pose.position *= by;
             stretch(part, by);
         }),
-        Shape::Ground(_) | Shape::FromModel => {}
+        Shape::Ground(_) | Shape::Parts(_) | Shape::FromModel => {}
     }
 }
 
@@ -378,7 +376,7 @@ fn save(file: &Path, what: &impl serde::Serialize) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eng_sim::SimApi;
+    use crate::SimApi;
 
     /// A `.glb` file with this text and nothing to draw.
     fn glb(text: &str) -> Vec<u8> {
@@ -407,7 +405,7 @@ mod tests {
         let file = temp.join("battle.scenario.ron");
         save(&file, &scene).unwrap();
         let file = Bigger { own_models: true, stretch: 1.78, people_each: 0 }.write(&file).unwrap();
-        let mut sim = eng_sim::Sim::load(&file).unwrap();
+        let mut sim = crate::Sim::load(&file).unwrap();
         std::fs::remove_dir_all(&temp).unwrap();
         let mut most = 0.0_f64;
         for step in 0..3600 {

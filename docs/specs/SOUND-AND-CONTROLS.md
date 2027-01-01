@@ -1,6 +1,6 @@
 # Build plan: sound and controls in the window
 
-- **Status:** Approved by `@saaf1` on 2026-12-30 on condition that it survives a hard review. **Review passed the same day,** after three rounds by agents who didn't write it ([the first](../research/sound-and-controls-review/README.md) found nine faults). Ready to build. Nothing built. From the [breaking plan](./BREAKING-PLAN.md#beside-them-sound-and-controls-in-the-window).
+- **Status:** Approved by `@saaf1` on 2026-12-30 on condition that it survives a hard review. **Review passed the same day,** after three rounds by agents who didn't write it ([the first](../research/sound-and-controls-review/README.md) found nine faults). Steps 3, 4 and 5a are built, the others not yet. From the [breaking plan](./BREAKING-PLAN.md#beside-them-sound-and-controls-in-the-window).
 - **Built for:** agents without a Mac, a person or ears.
 
 ## The idea

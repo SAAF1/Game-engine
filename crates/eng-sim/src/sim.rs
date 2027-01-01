@@ -1,3 +1,4 @@
+mod breaking;
 mod coming;
 mod joints;
 mod save;
@@ -6,10 +7,13 @@ use crate::facing::Facing;
 use crate::flying;
 use crate::loose::Holder;
 use crate::metrics::outline;
+use crate::parts::{Asked, Sum, Watch};
 use crate::players::{self, Player};
 use crate::register::{close_up, open_up};
+use crate::snapping::Whole;
 use crate::splash::Meeting;
 use crate::*;
+use breaking::{MadeOf, Shove};
 use coming::{Traffic, refusal, seen_from};
 use joints::Joints;
 pub use save::Resumed;
@@ -61,6 +65,14 @@ pub struct Runner<P> {
     /// What was born, except balls, and what got another body. Of all others the scenario knows it.
     about: BTreeMap<Sequence, Arc<Born>>,
     joints: Joints,
+    /// Of everything made of pieces.
+    made_of: BTreeMap<Sequence, MadeOf>,
+    /// What those were made from, by the thing that they were made in.
+    wholes: BTreeMap<Name, Whole>,
+    /// What blows gave to pieces that wait for a body of their own.
+    shoves: Vec<Shove>,
+    /// See [`Self::waiting`].
+    waiting: Vec<Sequence>,
     /// Of everything that floats.
     floats: Listed<Floating>,
     /// Of every person, like the next two. All three have the same places.
@@ -96,6 +108,8 @@ pub struct Runner<P> {
     frame: Frame,
     /// Worked out once, as neither the scenario nor its models ever change. See [`Self::scenario_hash`].
     pub(crate) hash: OnceLock<String>,
+    /// See [`Self::time_parts`].
+    watch: Option<Watch>,
 }
 
 /// What became of an order.
@@ -108,6 +122,8 @@ pub enum Answer {
     Joined(Name, Vec<Name>),
     /// It has its new body, and these are the names of its pieces, in their order.
     Changed(Vec<Name>),
+    /// What the blow did, and how the striker goes on, as seen from what it struck.
+    Struck(blows::Outcome),
     /// Something is in the way, physics has no room for more, or too much came and went in this step. It may be asked again.
     Full,
     /// This model wasn't announced, see [`Runner::announce`].
@@ -264,7 +280,7 @@ impl<P: PhysicsApi> Runner<P> {
         ocean: impl FnOnce(SeaState) -> Result<Box<dyn WaterSurface>, OceanError>,
         buoyancy: Buoyancy,
     ) -> Result<Self, SimError> {
-        let scenario = Scenario::load(path)?;
+        let mut scenario = Scenario::load(path)?;
         let (sea, ocean) = match &scenario.sea {
             Some(file) => {
                 let file = Scenario::beside(path, file);
@@ -275,6 +291,7 @@ impl<P: PhysicsApi> Runner<P> {
             None => (None, None),
         };
         let models = Models::load(path, &scenario)?;
+        models.fit_all(path, &mut scenario)?;
         let highest_water = sea.as_ref().map_or(0.0, splash::highest);
         let fastest_water = sea.as_ref().map_or(0.0, splash::fastest);
         Ok(Self {
@@ -295,6 +312,10 @@ impl<P: PhysicsApi> Runner<P> {
             ladders: Listed::default(),
             about: BTreeMap::new(),
             joints: Joints::default(),
+            made_of: BTreeMap::new(),
+            wholes: BTreeMap::new(),
+            shoves: Vec::new(),
+            waiting: Vec::new(),
             floats: Listed::default(),
             characters: Listed::default(),
             inputs: Listed::default(),
@@ -314,6 +335,7 @@ impl<P: PhysicsApi> Runner<P> {
             traffic: Traffic::default(),
             frame: Frame::default(),
             hash: OnceLock::new(),
+            watch: None,
         })
     }
 
@@ -355,6 +377,63 @@ impl<P: PhysicsApi> Runner<P> {
     /// Which place in [`Self::characters`] the scenario's person with this number has. `None` once they have gone.
     pub(crate) fn person(&self, number: usize) -> Option<usize> {
         self.characters.find((self.scenario.objects.len() + number) as Sequence)
+    }
+
+    /// Times the parts of every step from now on, for [`Self::parts`], and counts what the sea is asked. It changes nothing
+    /// about the run, and costs nothing until it is called.
+    pub fn time_parts(&mut self) {
+        if self.watch.is_none() {
+            let count = Arc::default();
+            let counted = |sea| Box::new(Asked { sea, count: Arc::clone(&count) }) as Box<dyn WaterSurface>;
+            self.ocean = self.ocean.take().map(counted);
+            self.watch = Some(Watch::new(count));
+        }
+    }
+
+    /// How long each part of the last step took. `None` before the first one after [`Self::time_parts`].
+    pub fn parts(&self) -> Option<&PartTimes> {
+        self.watch.as_ref()?.last()
+    }
+
+    fn done(&mut self, part: Part) {
+        if let Some(watch) = &mut self.watch {
+            watch.done(part);
+        }
+    }
+
+    /// A number for how everything is now: every place, turn and speed, and every piece of water. Runs that went the same
+    /// have the same one. [`Report::fingerprint`] is about all frames of a run, but leaves speeds and water out.
+    pub fn fingerprint(&self) -> Result<u64, SimError> {
+        let mut sum = Sum::default();
+        sum.whole(self.tick);
+        for (object, id) in self.bodies.iter().filter(|(object, _)| self.register.is_solid(*object)) {
+            sum.whole(object);
+            sum.body(&self.physics.body(*id)?);
+        }
+        let people = self.characters.iter().zip(self.facings.values());
+        for ((who, id), facing) in people.filter(|((who, _), _)| self.register.is_solid(*who)) {
+            let person = self.physics.character(*id)?;
+            sum.whole(who);
+            sum.numbers(&person.position.to_array());
+            sum.numbers(&person.velocity.to_array());
+            sum.numbers(&facing.rotation().to_array());
+        }
+        for (ball, flight) in self.flights.iter() {
+            if let Some(body) = flight.body {
+                sum.whole(ball);
+                sum.body(&self.physics.body(body)?);
+            }
+        }
+        for (object, holder) in self.loose.iter() {
+            sum.whole(object);
+            sum.whole(holder.tank.check());
+        }
+        for water in &self.flying {
+            sum.whole(water.amount.into());
+            sum.numbers(&water.place.to_array());
+            sum.numbers(&water.speed.to_array());
+        }
+        Ok(sum.0)
     }
 
     /// What each character is doing, in the same order.
@@ -399,6 +478,7 @@ impl<P: PhysicsApi> Runner<P> {
     fn start_events(&mut self) -> Result<(), SimError> {
         self.frame.blown.clear();
         self.frame.broken.clear();
+        self.frame.snapped.clear();
         // A jump is one push of a button; walking lasts until told otherwise.
         let jumped = self.inputs.iter_mut().filter_map(|(who, input)| std::mem::take(&mut input.jump).then_some(who));
         let mut changed: BTreeSet<Sequence> = jumped.collect();
@@ -414,6 +494,7 @@ impl<P: PhysicsApi> Runner<P> {
         }
         let orders = std::mem::take(&mut self.orders);
         self.answers = self.carry_out(orders, &mut changed)?;
+        self.fall_apart()?;
         self.close_lists();
         // Physics has forgotten what people who were away were to do.
         changed.append(&mut self.traffic.risen);
@@ -573,6 +654,8 @@ impl<P: PhysicsApi> Runner<P> {
             | Event::Away { .. }
             | Event::Back { .. }
             | Event::Change { .. }
+            | Event::LetGo { .. }
+            | Event::Strike { .. }
             | Event::Join { .. }
             | Event::Work { .. } => {}
         }
@@ -917,9 +1000,9 @@ impl<P: PhysicsApi> Runner<P> {
         self.frame.impacts.clear();
         for contact in self.physics.contacts().iter().filter(|c| c.started) {
             let ball = |id| before.iter().find(|(body, ..)| *body == id);
-            let (Some((_, flight, velocity)), other) = (match ball(contact.a) {
-                Some(found) => (Some(found), contact.b),
-                None => (ball(contact.b), contact.a),
+            let (Some((_, flight, velocity)), other, part) = (match ball(contact.a) {
+                Some(found) => (Some(found), contact.b, contact.parts[1]),
+                None => (ball(contact.b), contact.a, contact.parts[0]),
             }) else {
                 continue;
             };
@@ -944,6 +1027,7 @@ impl<P: PhysicsApi> Runner<P> {
                 point: contact.point,
                 normal,
                 impulse: contact.impulse,
+                piece: self.piece_at(object, part),
             });
         }
     }
@@ -1002,12 +1086,17 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
     }
 
     fn step(&mut self) -> Result<(), SimError> {
+        if let Some(watch) = &mut self.watch {
+            watch.begin();
+        }
         self.start_events()?;
         self.obey()?;
         self.turn_objects()?;
         self.push_objects()?;
         self.weigh_down()?;
+        self.done(Part::Orders);
         self.float_objects()?;
+        self.done(Part::Hulls);
         self.expect_hits()?;
         let mut balls = Vec::new();
         for (i, flight) in self.flights.values().iter().enumerate() {
@@ -1015,10 +1104,16 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
                 balls.push((body, i, self.physics.body(body)?.motion.linear));
             }
         }
-        self.physics.step()?;
+        self.done(Part::Orders);
+        match &mut self.watch {
+            Some(watch) => self.physics.step_in_parts(&mut |part| watch.done(part.into()))?,
+            None => self.physics.step()?,
+        }
         self.count_anew();
         self.tick += 1;
+        self.done(Part::Solid);
         self.run_loose()?;
+        self.done(Part::Loose);
         // Many people stand on the same ship.
         let mut last = None;
         let people = self.characters.iter().zip(self.inputs.values()).zip(self.facings.values_mut());
@@ -1034,7 +1129,13 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         self.find_impacts(&balls);
         self.strain()?;
         self.publish();
-        self.find_splashes()
+        self.done(Part::Frame);
+        self.find_splashes()?;
+        self.done(Part::Splashes);
+        if let Some(watch) = &mut self.watch {
+            watch.end();
+        }
+        Ok(())
     }
 
     fn frame(&self) -> &Frame {

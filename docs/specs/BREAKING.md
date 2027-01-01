@@ -26,6 +26,20 @@ A thing is one solid body and a list of which piece holds which. A blow writes d
 - Cloth never stops a ball. What a sack is filled with does, so that is a material of its own.
 - The tables of 1834 couldn't be opened. Their constants are from memory, and so are most values of the materials.
 
+**Built in step b:** `Shape::Parts` in [`eng-physics`](../../crates/eng-physics/README.md) and [things made of pieces](../../crates/eng-sim/README.md) in `eng-sim`. What that showed:
+- 20,000 boxes on a Mac: a cut takes 0.4 to 0.8 ms in physics for a fixed body, 1.5 to 2.1 for one that moves. Most of the rest of the step goes into finding what still hangs together.
+- Putting the groups together anew each time took 3 to 3.7 ms, as the library counts every part again. So a big body keeps an editor that remembers them.
+- Rule 5.1 takes every fastening as a hold, also one that only lies there. So a stone without anything below it can hang under a plank that lies on it. Part e has to look which way a face bears.
+- Stretches have their numbers, but nothing uses them yet.
+
+**Built in step c:** [snapping](../../crates/eng-sim/README.md) in `eng-sim`, as an order that any cause can give, against [answers written first](../../crates/eng-sim/tests/snapping.rs). What that showed:
+- An axe cuts a stick of 8 by 8 cm where it is struck. A plank 20 cm wide needs blows that walk across it: at one place 40 blows leave half.
+- A chopped stick snaps before the blade is through, because the blow bends it. That needs a light striker to set the heavy stick moving, or it snaps far too early.
+- The known limits of the blows pass [their tests](../../crates/eng-sim/tests/blow_limits.rs), which ask the formula alone: a pebble breaks a pane, a football comes back from canvas, an arrow stays in an inch of wood, a bullet goes 15 to 45 cm into sand, and speed changes smoothly with the angle. The values for glass, arrows and bullets are from memory.
+- **Known limit, a pane in a scene:** there only sticks break, so a square pane never does. Glass needs a kind of break of its own (rule 1).
+- **Two numbers are set to fit:** how hard a hole grips what follows the tip, by the arrow, and how much a bullet slows when it turns over, by sand.
+- **A striker's length is a guess,** as nobody says it: at least as long as if it were of iron. Above 20 times its width, such as a heavy pick with a narrow tip, it counts as no shaft at all: nothing rubs behind its tip, and it doesn't turn over. Better would be a blow that says its length.
+
 ### 2. A hit that doesn't break it leaves a mark that counts
 Up to four scars a piece, and how much of its thickness is left along its length. The next blow starts at the bottom of the last one. When too little is left for what it carries, it snaps there.
 
@@ -59,7 +73,7 @@ They count work, never time on a clock.
 | Hits on one body in one step | All taken together, one rebuild |
 | Bodies rebuilt in one step | One big one. Others wait their turn, a few steps at most |
 | Real chunks knocked out of what was hit | 2 to 4. The rest are drawn splinters and dust. What falls because it lost its hold comes on top, as one body |
-| Loose pieces in the world | About 200. The smallest that lie still go first |
+| Loose pieces in the world | About 200. The smallest that lie still go first. **Not yet on a moving deck:** there nothing counts as still, so nothing goes. Part f needs it |
 | Sweeps in one step | One thing. Others wait their turn |
 
 ### 8. The picture never holds up the simulation
