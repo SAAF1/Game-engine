@@ -1,5 +1,5 @@
 # eng-cloth
-A net of points that hangs, fills and flaps like cloth. **It is for the eye only:** no simulation reads it, and a cloth's push on a ship or a tent comes from elsewhere. It knows nothing of Bevy. Step A3 of [Wind, cloth and rigging](../../docs/specs/WIND-AND-CLOTH.md), which says why it is built this way.
+A net of points that hangs, fills and flaps like cloth, and the same one point wide: ropes, cables, chains. **It is for the eye only:** no simulation reads it, and a cloth's push on a ship or a tent comes from elsewhere. It knows nothing of Bevy. Steps A3 and A4b of [Wind, cloth and rigging](../../docs/specs/WIND-AND-CLOTH.md), which says why they are built this way.
 
 | Need | Use |
 |---|---|
@@ -9,6 +9,12 @@ A net of points that hangs, fills and flaps like cloth. **It is for the eye only
 | One step of 1/60 s | `Net::step` |
 | What acts in this step: gravity, even pressure, the air at each place, poles, rounds | `Around`. Ask for the wind anew in every step |
 | Where the points are | `Net::places` |
+| How a rope, a cable or a chain is made, from a [`*.line.ron`](../../assets/lines/) file | `LineKind::read`, then `line` with the density and stiffness of its material |
+| A line that moves. Hold, let go, step and places are as for a net | `Rope::new` |
+| What it lies on, also a deck that rocks | `Around::floor` |
+| A tight line that was cut: how fast the free end springs back | `Rope::spring_back` |
+| Torn in the middle, it is two | `Rope::tear` |
+| Whether it lies still | `Rope::resting`. It wakes by itself |
 
 ## How it works
 1. Every point goes on as before, pushed by gravity, pressure and the air **as it feels it**, its own motion included.
@@ -17,6 +23,8 @@ A net of points that hangs, fills and flaps like cloth. **It is for the eye only
 4. Points that got into a pole go back out, on the side they came from ([`pole.rs`](./src/pole.rs)). That also has the last word.
 
 Cloth takes air along, which can weigh more than the cloth. It makes a flag beat slower. How much is a chosen number between published ones (`TAKEN_ALONG`), not a measured one.
+
+A rope does the same in another order ([`rope.rs`](./src/rope.rs)): the 8 rounds become 8 small steps of one round each, and more while its end is faster than that can follow. It bends as its strands do, lies on a floor and rubs on it. What makes a rope a chain is only its numbers. Once it lies still it only looks whether the wind, the floor, a pole or a tie has changed.
 
 The same inputs give the same bits. It uses nothing but `+ - * /` and roots.
 
@@ -34,6 +42,17 @@ The same inputs give the same bits. It uses nothing but `+ - * /` and roots.
 | A sail of 19 x 15 points, one core of a Mac that also did other work | 0.15 ms a step in the plan | 0.09 ms |
 | 12 sails | 1.8 ms in the plan | 1.1 ms |
 
+Ropes, by `tests/thin.rs`, also written beforehand by another agent: hemp of 4.6 m torn at 65 m/s, 10 m of steel cable at 29, 5 m of chain at 15.
+
+| What | Wanted | Measured |
+|---|---|---|
+| How far a hanging rope, cable or chain is off the book's curve | 3 % of its length | 0.1 % |
+| Energy after the tear | Never more than it got and its fall brings | 91 to 98 % of it after one step, then less |
+| Worst stretch, 16 points | Half its length | 0.5 %. With 64 points 7 % |
+| Slower than 5 cm/s, hanging free or on the ground | After 12 s | After 7.0 and 3.7 s |
+| 20 torn ropes of 16 points over flat ground, one core in the cloud | 0.07 ms a step for a simpler trial | 0.15 ms |
+| The same at rest | Nothing | 0.001 ms |
+
 ## Limits
 - A flag of 1 m with 19 x 15 points has very light points. In hardly any wind, and from 15 m/s on, 8 rounds are too few: give it 16. `tests/small.rs` holds that.
 - `Sheet::canvas` is one preset for tests. When things in scenes get cloth, its numbers belong to their material in [`assets/materials`](../../assets/materials/), not to a list here.
@@ -42,3 +61,6 @@ The same inputs give the same bits. It uses nothing but `+ - * /` and roots.
 - Cloth slides on poles without rubbing, and passes through itself and through people.
 - A flag that hangs perfectly flat in a perfectly even wind stays flat, as the sums say. Any gust starts it.
 - The air taken along is heavy in all directions, also edge on, where real cloth slips through.
+- How much a rope loses of its motion in itself (`WASTED`, `STICKS`) is chosen, so that it comes to rest in time. Nobody has measured it well.
+- A rope stretches by nothing and rubs on no pole. It passes through other ropes. Cloth doesn't lie on a floor yet, only ropes do.
+- A rope looks at three of its points in each step while it rests. So a 60-point one may notice after 20 steps that the floor under one point has gone.

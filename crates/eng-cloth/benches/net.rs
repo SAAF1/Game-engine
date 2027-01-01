@@ -1,7 +1,7 @@
 //! Times a step of a sail, and prints how true the net is with fewer and more rounds.
 
-use eng_cloth::{Around, Net, Pole, Sheet};
-use eng_core::DVec3;
+use eng_cloth::{Around, Floor, LineKind, Net, Pole, Rope, Sheet};
+use eng_core::{DT, DVec3};
 use std::time::Instant;
 
 const SIZE: [f64; 2] = [10.0, 8.0];
@@ -21,12 +21,41 @@ fn main() {
             println!("ties {apart} m apart, {rounds:2} rounds: arc {arc:+.2} %, hanging chain {chain:+.2} %");
         }
     }
+    ropes();
     fills();
     for size in [[1.0, 0.6], [2.0, 1.2], [3.0, 2.0]] {
         for speed in [1.0, 3.0, 6.0, 10.0, 15.0, 25.0] {
             beats(size, speed);
         }
     }
+}
+
+/// 20 ropes of 16 points torn from a tie 3 m up, over flat ground and in still air.
+fn ropes() {
+    let text = include_str!("../../../assets/lines/hemp-rope.line.ron");
+    let line = LineKind::read(text).expect("a good file").line(1000.0, 1.5);
+    let up = |i: usize| DVec3::new(4.6 * i as f64 / 15.0, 3.0, 0.0);
+    let mut ropes = vec![Rope::new(&line, 4.6, 16, up).expect("a good rope"); 20];
+    for rope in &mut ropes {
+        rope.hold(0, up(0));
+        rope.spring_back(15, 65.3);
+    }
+    let still = |_| DVec3::ZERO;
+    let ground = |p: DVec3| Some(Floor { place: p * DVec3::new(1.0, 0.0, 1.0), up: DVec3::Y, speed: DVec3::ZERO });
+    let around = Around { air: Some(&still), floor: Some(&ground), ..Default::default() };
+    let mut step = || {
+        let started = Instant::now();
+        ropes.iter_mut().for_each(|rope| rope.step(&around));
+        (started.elapsed().as_secs_f64() * 1e3, ropes.iter().all(Rope::resting))
+    };
+    let mut moving: Vec<f64> =
+        (0..3600).map(|_| step()).take_while(|(_, resting)| !resting).map(|(ms, _)| ms).collect();
+    let rest = moving.len() as f64 * DT;
+    let mut resting: Vec<f64> = (0..600).map(|_| step().0).collect();
+    moving.sort_by(f64::total_cmp);
+    resting.sort_by(f64::total_cmp);
+    let (moves, rests) = (moving[moving.len() / 2], resting[300]);
+    println!("20 torn ropes: {moves:.3} ms a step, at rest after {rest:.1} s, then {rests:.4} ms");
 }
 
 /// How much longer the most stretched thread is than in the flat sheet, in %.

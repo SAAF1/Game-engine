@@ -10,9 +10,12 @@ use eng_core::{DT, DVec3};
 const ACROSS: f64 = 1.1;
 /// The same for air that runs along it.
 const ALONG: f64 = 0.02;
-/// A line rubs in itself as it moves. Nobody has good numbers for that. So much of its motion is lost in a second,
-/// measured from what holds it: then a 5 m rope is still within 12 s.
-const WASTED: f64 = 0.6;
+/// A line rubs in itself as it moves. Nobody has good numbers for that, so these are chosen: a 10 m rope is still within
+/// 12 s. So much of its motion is lost in a second, measured from what holds it.
+const WASTED: f64 = 0.5;
+/// And so many m/s in every second, however slow it is, as strands and links stick to each other. It lets a line hang a
+/// hundredth of an arc off the book's curve at most.
+const STICKS: f64 = 0.1;
 /// Small steps in a step, at most.
 const MOST_PARTS: f64 = 64.0;
 /// Slower than this for so many steps, and it rests, m/s.
@@ -236,7 +239,8 @@ impl Rope {
         let wasted = WASTED * time / (1.0 + WASTED * time);
         for i in (0..=last).filter(|&i| light[i] > 0.0) {
             let mut speed = self.speeds[i];
-            speed -= (speed - carried) * wasted;
+            let own = speed - carried;
+            speed -= own * wasted + (own * (1.0 - wasted)).clamp_length_max(STICKS * time);
             self.speeds[i] = speed;
             let Some(air) = around.air else { continue };
             let way = (self.places[(i + 1).min(last)] - self.places[i.saturating_sub(1)]).normalize_or_zero();

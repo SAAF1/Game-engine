@@ -18,7 +18,7 @@ The systems beside breaking: scenes one can hear, wind that pushes, people who s
 - [ ] **Wind A3 and A4,** the net and its picture, in a crate of its own
   - [x] A3, the net alone: [`eng-cloth`](../../crates/eng-cloth/README.md). On `build/wind-a3`. Its clip, strip against exact curve, isn't made: it comes with the picture
   - [ ] A4, the net drawn
-- [ ] **Wind A4b,** thin things that hang, lie and whip: ropes, cables, chains, strips. One way for all, from text
+- [x] **Wind A4b,** thin things that hang, lie and whip: ropes, cables, chains, strips. One way for all, from text. On `build/ground-a4b`. Only the sums: nothing in a scene has one yet, so nothing draws them
 - [ ] **People A1,** feet. The footprints are the small first pull request and need the pen
 - [ ] **Rules 1 to 3.** Step 1 needs the pen
 - [ ] **Wind A1, A2 and A5.** With the pen
