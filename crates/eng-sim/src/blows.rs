@@ -113,6 +113,14 @@ pub struct Blow {
     /// edge, so it never splits.
     #[serde(default)]
     pub edge: DVec3,
+    /// How high its front is, square to its edge, m, if that is flat: the end of a beam, or a whole cart. Never more than
+    /// `wide`. 0 is an edge or a ball.
+    #[serde(default, skip_serializing_if = "is_edge")]
+    pub high: f64,
+}
+
+fn is_edge(high: &f64) -> bool {
+    *high == 0.0
 }
 
 /// The flat part of a piece that was struck.
@@ -264,8 +272,15 @@ impl Blow {
         0.5 * self.mass * self.velocity.length_squared()
     }
 
+    pub(crate) fn is_ball(&self) -> bool {
+        self.high == 0.0 && 2.0 * self.blunt >= self.wide * (1.0 - 1e-9)
+    }
+
     /// How thick it is so far behind its tip.
     pub(crate) fn thick(&self, behind: f64) -> f64 {
+        if self.high > 0.0 {
+            return if behind > 0.0 { self.high } else { 0.0 };
+        }
         let r = self.blunt;
         let round = if behind < r { 2.0 * (behind.max(0.0) * (2.0 * r - behind)).sqrt() } else { 2.0 * r };
         (round + (behind - 0.8 * r).max(0.0) * BEVEL).min(self.wide)
@@ -274,6 +289,9 @@ impl Blow {
     /// How much of it has come through a plane when its tip is so far beyond, m2.
     fn area(&self, behind: f64) -> f64 {
         let thick = self.thick(behind);
+        if self.high > 0.0 {
+            return self.wide * thick;
+        }
         let round = thick.min(2.0 * self.blunt);
         // The straight part, two half circles at its ends, and between those halves whatever is thicker than they are.
         (self.wide - 2.0 * self.blunt) * thick + PI / 4.0 * round * round + 2.0 * self.blunt * (thick - round)
@@ -287,7 +305,7 @@ impl Blow {
     }
 
     pub(crate) fn check(&self) -> Result<(), String> {
-        let Self { velocity, mass, wide, blunt, edge } = *self;
+        let Self { velocity, mass, wide, blunt, edge, high } = *self;
         if !(velocity.is_finite() && edge.is_finite() && mass.is_finite() && wide.is_finite()) {
             return Err("a blow isn't a number".into());
         }
@@ -295,7 +313,10 @@ impl Blow {
         if mass < 0.0 || wide < 1e-4 || !(0.0..=wide / 2.0 * (1.0 + 1e-9)).contains(&blunt) {
             return Err("a blow has a mass, is at least 0.1 mm wide, and at most half as blunt as it is wide".into());
         }
-        if edge.length_squared() < 1e-12 && 2.0 * blunt < wide * (1.0 - 1e-9) {
+        if !(0.0..=wide * (1.0 + 1e-9)).contains(&high) {
+            return Err("the front of a blow is at most as high as it is wide".into());
+        }
+        if edge.length_squared() < 1e-12 && !self.is_ball() {
             return Err("only a ball strikes without saying which way its edge lies".into());
         }
         Ok(())
@@ -462,7 +483,24 @@ impl Struck<'_> {
             outcome.snaps = through && hole > 1.0 - LEAST;
             return Ok((outcome, false));
         };
-        if through {
+        // Either all of it bends, or only as much as has moved by then. It has to be set moving, and a light striker can't give
+        // much of its energy to something heavy. Until the push is as big as that, it crushes.
+        let square = 0.5 * blow.mass * into.length_squared();
+        let snaps = [f64::INFINITY, reach].into_iter().find_map(|reach| {
+            let (push, stored) = self.breaks(bending, reach)?;
+            let moves = 0.5
+                * self.material.density
+                * bending.wide
+                * bending.thick
+                * bending.long.min(reach)
+                * bending.fill.area;
+            let crushed = square * (push / peak).powi(2);
+            let needs = crushed + stored * (1.0 + moves / blow.mass);
+            (peak >= push && square >= needs).then_some((push, needs))
+        });
+        // A flat front presses on so much at once that what it strikes bends long before it is crushed right through.
+        let sooner = blow.high > 0.0 && !limp && snaps.is_some_and(|(_, needs)| needs + tears < outcome.taken);
+        if through && !sooner {
             // It gives way until the push is as big as it takes to get through. A limp sheet lies around what strikes it, so it
             // tears all around that.
             let needs = if limp { PI * blow.wide * self.thick * strength } else { peak };
@@ -488,21 +526,6 @@ impl Struck<'_> {
             }
             return Ok((outcome, false));
         }
-        // Either all of it bends, or only as much as has moved by then. It has to be set moving, and a light striker can't give
-        // much of its energy to something heavy. Until the push is as big as that, it crushes.
-        let square = 0.5 * blow.mass * into.length_squared();
-        let snaps = [f64::INFINITY, reach].into_iter().find_map(|reach| {
-            let (push, stored) = self.breaks(bending, reach)?;
-            let moves = 0.5
-                * self.material.density
-                * bending.wide
-                * bending.thick
-                * bending.long.min(reach)
-                * bending.fill.area;
-            let crushed = square * (push / peak).powi(2);
-            let needs = crushed + stored * (1.0 + moves / blow.mass);
-            (peak >= push && square >= needs).then_some((push, needs))
-        });
         if let Some((push, needs)) = snaps.filter(|_| !limp) {
             outcome.snaps = true;
             outcome.depth *= push / peak;

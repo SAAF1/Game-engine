@@ -140,8 +140,35 @@ fn inertia_per_kg(kind: BodyKind, built: &oxijolt::Shape) -> DMat3 {
         return DMat3::ZERO;
     }
     let whole = built.mass_properties();
-    let [x, y, z] = whole.inertia.map(|row| Vec3::from(row).as_dvec3() / f64::from(whole.mass));
+    let inertia = fattened(built, whole.mass).unwrap_or(whole.inertia);
+    let [x, y, z] = inertia.map(|row| Vec3::from(row).as_dvec3() / f64::from(whole.mass));
     DMat3::from_cols(x, y, z)
+}
+
+/// Jolt takes nothing that turns about its length this much more easily than across it, as it can't work with numbers so far
+/// apart.
+const THINNEST: f64 = 6e-4;
+
+/// The inertia of something so long and thin that Jolt would refuse it, such as a rail 40 times as long as it is thick: as if
+/// it were just as thick as Jolt allows. `None` for all else.
+fn fattened(shape: &oxijolt::Shape, mass: f32) -> Option<[[f32; 3]; 3]> {
+    let own = shape.mass_properties();
+    let by = f64::from(mass) / f64::from(own.mass);
+    let mut inertia = own.inertia.map(|row| row.map(|value| f64::from(value) * by));
+    let [[a, d, e], [_, b, f], [.., c]] = inertia;
+    let size = inertia.iter().flatten().map(|value| value * value).sum::<f64>().sqrt();
+    if [d, e, f] == [0.0; 3] || !(size > 0.0 && size.is_finite()) {
+        return None;
+    }
+    // Nearly the smallest of the three when that is far smaller than the others, and never more than it.
+    let all = a * (b * c - f * f) - d * (d * c - f * e) + e * (d * f - b * e);
+    let least = (all / (a * b - d * d + a * c - e * e + b * c - f * f)).max(0.0);
+    if least >= THINNEST * size {
+        return None;
+    }
+    let more = (THINNEST * size - least).max(f64::from(oxijolt::limits::MIN_PROVIDED_INERTIA) * 2.0);
+    (0..3).for_each(|i| inertia[i][i] += more);
+    Some(inertia.map(|row| row.map(|value| value as f32)))
 }
 
 /// Merged, things rock for ever where parts meet at an angle. The ground of a map does without the cure, also with other
@@ -232,8 +259,12 @@ impl World {
             BodyKind::Dynamic => BodySettings::new_dynamic(),
         };
         if desc.kind != BodyKind::Static {
+            let mass = mass_in(desc.mass);
+            settings = match fattened(&shape, mass).filter(|_| desc.kind == BodyKind::Dynamic) {
+                Some(inertia) => settings.mass_and_inertia(mass, oxijolt::Inertia::Tensor(inertia)),
+                None => settings.mass(mass),
+            };
             settings = settings
-                .mass(mass_in(desc.mass))
                 .linear_velocity(vec_in(desc.motion.linear))
                 .angular_velocity(vec_in(desc.motion.angular));
         }
@@ -277,6 +308,17 @@ impl World {
         self.moving.remove(&id);
         self.arrived.remove(&id);
         self.targets.remove(&id);
+    }
+
+    /// One body of Jolt's takes the place of another. The contacts are left to the caller.
+    fn replace(&mut self, old: oxijolt::BodyId, new: oxijolt::BodyId) -> Result<(), PhysicsError> {
+        self.jolt.remove_body(old).map_err(invalid)?;
+        self.places.left(old);
+        self.places.taken(new);
+        self.known.before.remove(&old);
+        self.seen_from.forget(old);
+        self.ladders.values_mut().filter(|ladder| ladder.body == old).for_each(|ladder| ladder.body = new);
+        Ok(())
     }
 
     /// Jolt decides who sleeps by their speed in the world, so it would stop a crate for a step every
@@ -499,7 +541,8 @@ impl PhysicsApi for World {
             return Err(invalid("its new shape reaches out of the world"));
         }
         // With no joints, setting the shape comes first, and that looks at the same things. In a big body it takes long.
-        if !self.joints_on(id).is_empty() {
+        let thin = mass.is_some_and(|mass| desc.kind == BodyKind::Dynamic && fattened(&built, mass).is_some());
+        if !thin && !self.joints_on(id).is_empty() {
             self.jolt
                 .body_mut(jolt)
                 .map_err(invalid)?
@@ -507,31 +550,46 @@ impl PhysicsApi for World {
                 .map_err(invalid)?;
         }
         let built_center = vec_out(built.center_of_mass());
+        let mut is = jolt;
         let lost_joints = self.without_joints(id, |world| {
-            let mut body = world.jolt.body_mut(jolt).map_err(invalid)?;
-            body.set_shape_waking_in(&built, mass, wakes, &regions).map_err(invalid)?;
+            if thin {
+                // Jolt takes the inertia of such a thing only for a new body.
+                let linear = moving.at(place.point_to_world(built_center), center).clamp_length_max(499.0);
+                let new = BodyDesc { pose: place, motion: Motion { linear, ..moving }, ..desc.clone() };
+                is = Self::create(&mut world.jolt, id, &new, merges)?.0;
+                world.replace(jolt, is)?;
+            }
+            let mut body = world.jolt.body_mut(is).map_err(invalid)?;
+            if !thin {
+                body.set_shape_waking_in(&built, mass, wakes, &regions).map_err(invalid)?;
+            }
             // Jolt moves the centre by the difference of the two, but counts back from the new one, so its place comes out
             // a rounding error off.
             if body.position() != point_in(place.position) {
                 body.set_position(point_in(place.position), Activation::DontActivate).map_err(invalid)?;
             }
             // Jolt counts its speed at the centre of mass, which may now be elsewhere.
-            let new_center = point_out(world.jolt.body(jolt).map_err(invalid)?.center_of_mass_position());
-            if moves && moving.angular != DVec3::ZERO && new_center != center {
+            let new_center = point_out(world.jolt.body(is).map_err(invalid)?.center_of_mass_position());
+            if moves && !thin && moving.angular != DVec3::ZERO && new_center != center {
                 let speed = vec_in(moving.at(new_center, center).clamp_length_max(499.0));
                 world.jolt.body_mut(jolt).map_err(invalid)?.set_linear_velocity(speed).map_err(invalid)?;
             }
             // Its joints are made again by these.
             let body = world.bodies.get_mut(&id).ok_or(PhysicsError::NotFound)?;
-            (body.center, body.desc.mass) = (built_center, desc.mass);
+            (body.jolt, body.center, body.desc.mass) = (is, built_center, desc.mass);
             body.inertia = Inertia::later(desc.kind, built);
             Ok(())
         })?;
-        self.contacts.renew(jolt, &pieces);
+        if is == jolt {
+            self.contacts.renew(jolt, &pieces);
+        } else {
+            self.contacts.renew(jolt, &pieces.iter().copied().chain([is]).collect::<Vec<_>>());
+            self.contacts.forget(jolt);
+        }
         let usual = self::merges(&desc.shape, self.merge_contacts);
         let old = self.bodies.get_mut(&id).ok_or(PhysicsError::NotFound)?;
         let (editor, inertia) = (old.editor.take(), std::mem::replace(&mut old.inertia, Inertia::Known(DMat3::ZERO)));
-        let body = Body { merges, editor, ..Body::with_inertia(jolt, &desc, usual, built_center, inertia) };
+        let body = Body { merges, editor, ..Body::with_inertia(is, &desc, usual, built_center, inertia) };
         self.known.touched.insert(id);
         if Self::noticed(&body, &place).is_some() {
             self.wake_those_near(id, &places)?;

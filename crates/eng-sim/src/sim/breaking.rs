@@ -5,7 +5,7 @@
 use super::*;
 use crate::blows::{Bending, Blow, End, Fails, Outcome, Struck};
 use crate::letting_go::{Member, Stored, Way};
-use crate::snapping::{Apart, Fill, Marked, Whole, covered, is_through};
+use crate::snapping::{Apart, Fill, Flies, Knocked, Marked, Met, Pushed, Whole, covered, is_through};
 use std::collections::btree_map::Entry;
 
 /// A step cuts one thing of any size. More only while all of them together have no more solids than this. It counts work and
@@ -26,6 +26,8 @@ const STILL: f64 = 0.05;
 const FASTEST_TURN: f64 = 47.0;
 /// What a blow leaves must be at least so deep to count, m.
 const MARK: f64 = 1e-4;
+/// So often at most a blow goes on to what still stands, with what the rest left it.
+const ROUNDS: usize = 8;
 
 /// What a thing with [`Object::pieces`] is made from. Which pieces it has is in its shape.
 pub(super) struct MadeOf {
@@ -67,7 +69,7 @@ impl<P: PhysicsApi> Runner<P> {
     }
 
     /// What something made of pieces is made from, and its solids as they are once it has its new body.
-    fn parts_of(&self, thing: Sequence) -> Option<(&MadeOf, &Whole, Parts)> {
+    pub(super) fn parts_of(&self, thing: Sequence) -> Option<(&MadeOf, &Whole, Parts)> {
         let made_of = self.made_of.get(&thing)?;
         let whole = self.wholes.get(&made_of.made_in)?;
         let Shape::Parts(parts) = &self.object_of(thing)?.0.body.shape else { return None };
@@ -164,7 +166,8 @@ impl<P: PhysicsApi> Runner<P> {
         Bend::new(name, stick, whole.reach(unit), stick.place(place)[0], &self.holds_of(thing, unit), material)
     }
 
-    /// One blow to the piece nearest to a place. All of it in the thing's own space.
+    /// One blow to the piece nearest to a place, and to all else that its front meets there. All of it in the thing's own
+    /// space.
     pub(super) fn strike_piece(
         &mut self,
         whom: &Whom,
@@ -173,7 +176,7 @@ impl<P: PhysicsApi> Runner<P> {
         by: Option<Name>,
     ) -> Result<Answer, SimError> {
         let Some(thing) = self.register.listed(whom) else { return Ok(Answer::Gone) };
-        let Some((made_of, whole, parts)) = self.parts_of(thing) else {
+        let Some((_, whole, parts)) = self.parts_of(thing) else {
             return Ok(Answer::Refused(format!("{whom} isn't made of pieces")));
         };
         if let Err(why) = blow.check() {
@@ -185,6 +188,64 @@ impl<P: PhysicsApi> Runner<P> {
         let flies = blow.velocity.normalize_or_zero();
         // A hair further on, so that of two that touch there it is the one that is flown into.
         let Some(unit) = whole.nearest(&parts, place + flies * 1e-3) else { return Ok(Answer::Gone) };
+        let met = whole.meets(&parts, unit, place, blow);
+        let mut all: Option<Outcome> = None;
+        let mut now = blow;
+        let mut units: BTreeSet<u32> = met.iter().map(|met| met.unit).collect();
+        for round in 0..ROUNDS {
+            let Some((_, whole, parts)) = self.parts_of(thing) else { break };
+            let Some(first) = units.get(&unit).or(units.first()).copied() else { break };
+            // What the last round left standing gets all that is left.
+            let mut met = whole.meets(&parts, first, place, now);
+            met.retain(|met| units.contains(&met.unit));
+            let of: f64 = met.iter().map(|met| met.blow.mass).sum();
+            let mut struck = Vec::new();
+            let wider = blow.high > 0.0 || met.len() > 1;
+            for mut met in met {
+                met.blow.mass *= blow.mass / of;
+                struck.extend(self.strike_unit(thing, met, round == 0, wider, by)?);
+            }
+            if struck.is_empty() {
+                break;
+            }
+            let round = self.knock(thing, &struck, &now);
+            let loose = round.is_some();
+            let round = round.unwrap_or_else(|| together(&struck, &now));
+            now.velocity = round.velocity;
+            // What a narrow blow doesn't get through stops it. A flat front takes up all that is left standing.
+            let on = struck.iter().filter(|hit| !hit.whole || blow.high > 0.0);
+            units = on.flat_map(|hit| hit.ahead.iter().copied()).collect();
+            all = Some(all.map_or(round, |all| Outcome {
+                end: round.end,
+                depth: all.depth.max(round.depth),
+                front: all.front.max(round.front),
+                back: all.back.max(round.back),
+                split: all.split.max(round.split),
+                velocity: round.velocity,
+                taken: all.taken + round.taken,
+                snaps: all.snaps || round.snaps,
+            }));
+            if loose || units.is_empty() || now.velocity.dot(flies) <= 0.0 {
+                break;
+            }
+        }
+        Ok(all.map_or(Answer::Gone, Answer::Struck))
+    }
+
+    /// One blow to one piece. What it gives to one that stays whole is left to the caller.
+    /// `wider` says that the striker meets more than this piece.
+    /// What already broke before the striker rather comes off than that it breaks again, so then it doesn't bend.
+    fn strike_unit(
+        &mut self,
+        thing: Sequence,
+        blown: Met,
+        might: bool,
+        wider: bool,
+        by: Option<Name>,
+    ) -> Result<Option<Hit>, SimError> {
+        let Met { unit, place, blow } = blown;
+        let Some((made_of, whole, _)) = self.parts_of(thing) else { return Ok(None) };
+        let flies = blow.velocity.normalize_or_zero();
         let material = whole.kit.material(whole.piece(unit)).clone();
         let of = whole.kit.list.pieces[whole.piece(unit) as usize].of.clone();
         let stick = *whole.kit.stick(whole.piece(unit));
@@ -206,16 +267,17 @@ impl<P: PhysicsApi> Runner<P> {
         let made_in = made_of.made_in;
         if way == 0 {
             // On its end. That leaves no mark yet.
-            let outcome = struck.strike(&blow).map_err(SimError::Input)?;
-            let name = whole.name(unit);
-            self.shove(name, lost_push(&blow, &outcome), place, &blow);
-            return Ok(Answer::Struck(outcome));
+            return Ok(Some(Hit::whole(blown, struck.strike(&blow).map_err(SimError::Input)?)));
         }
 
         // How much of its edge meets the piece, and which strips of that.
         let (across, wide, thick) = (3 - way, high[3 - way], struck.thick);
         let lies = blow.edge.normalize_or_zero().dot(stick.axes[across]).abs();
-        let half = (blow.wide / 2.0 - blow.blunt).max(0.0) * lies + blow.blunt.max(5e-4);
+        let half = if blow.high > 0.0 {
+            (blow.wide * lies + blow.high * (1.0 - lies * lies).max(0.0).sqrt()) / 2.0
+        } else {
+            (blow.wide / 2.0 - blow.blunt).max(0.0) * lies + blow.blunt.max(5e-4)
+        };
         let (begins, ends) = ((at[across] - half).max(0.0), (at[across] + half).min(wide));
         let strips = covered(begins, ends, wide);
         let (before, behind, scar) = whole.notch(unit, at[0], face);
@@ -239,19 +301,31 @@ impl<P: PhysicsApi> Runner<P> {
             let (end, velocity) = (End::Through, blow.velocity);
             let nothing =
                 Outcome { end, depth: 0.0, front: 0.0, back: 0.0, split: 0.0, velocity, taken: 0.0, snaps: false };
-            return Ok(Answer::Struck(nothing));
+            return Ok(Some(Hit::whole(blown, nothing)));
         };
-        let meets = Blow { wide: met, blunt: blow.blunt.min(met / 2.0), ..blow };
-        let bends = bends(whole, unit, way, along, self.holds_of(thing, unit));
+        let mut meets = Blow { wide: met, blunt: blow.blunt.min(met / 2.0), ..blow };
+        if meets.high > met {
+            (meets.wide, meets.high, meets.edge) = (meets.high, met, flies.cross(blow.edge.normalize_or_zero()));
+        }
+        // A flat front presses where it ends, and nothing bends in front of it.
+        let lies = blow.edge.normalize_or_zero().dot(stick.axes[0]).abs();
+        let front = (blow.wide * lies + blow.high * (1.0 - lies * lies).max(0.0).sqrt()) / 2.0;
+        let front = if blow.high > 0.0 { front } else { 0.0 };
+        let bends = bends(whole, unit, way, along, front, self.holds_of(thing, unit));
         let mut bending = Bending { wide, thick, fill: stick.fills[way - 1], ..bends.bending };
-        if !stick.is_long() && material.fails != Fails::Tears {
+        if !might || (!stick.is_long() && material.fails != Fails::Tears) {
             // It can't break in two, so nothing may get through it that way.
             bending.lever = 0.0;
         }
         let (mut outcome, bent) =
             Struck { thick: left, ..struck }.strike_bending(&meets, &bending).map_err(SimError::Input)?;
+        if !might && blow.high > 0.0 && outcome.end == End::Through {
+            // A flat front can't get through the bits of what it broke. It carries them along, if what holds them lets it.
+            let (end, taken) = (End::Stuck, blow.energy());
+            outcome = Outcome { end, depth: 0.0, back: 0.0, velocity: DVec3::ZERO, taken, snaps: false, ..outcome };
+        }
 
-        let Some(whole) = self.wholes.get_mut(&made_in) else { return Ok(Answer::Gone) };
+        let Some(whole) = self.wholes.get_mut(&made_in) else { return Ok(None) };
         let cut = outcome.end == End::Through && !bent;
         if outcome.depth >= MARK && !bent {
             let mut deep = [0.0; 8];
@@ -264,7 +338,14 @@ impl<P: PhysicsApi> Runner<P> {
         // What is as thick as a ball takes a piece out of it, a blade only parts it.
         let torn = Torn { material: &material, left, by_bending: bent };
         let load_and_stored = if outcome.snaps { torn.sets_free(&bending, &outcome) } else { Default::default() };
-        let gap = if cut { meets.thick(left + meets.blunt) * outcome.back / meets.wide } else { 0.0 };
+        let gap = if !cut {
+            0.0
+        } else if blow.is_ball() {
+            // As long as the ball is wide, even where the piece itself isn't, and as much wider as it breaks out behind.
+            blow.wide + (outcome.back - meets.wide).max(0.0)
+        } else {
+            meets.thick(left + meets.blunt) * outcome.back / meets.wide
+        };
         let places = match (outcome.snaps || is_through(whole.left(unit, along)), bent) {
             (false, _) => vec![],
             (true, true) => vec![bends.place],
@@ -307,45 +388,101 @@ impl<P: PhysicsApi> Runner<P> {
         }
         outcome.snaps = !broke.is_empty();
 
-        let push = lost_push(&blow, &outcome);
-        match broke[..] {
-            [] => {
-                let name = whole.name(unit);
-                self.shove(name, push, place, &blow);
+        // If that covers the whole width, and it was only bent, the bits are still in the way.
+        let covers = bent && (wider || blow.wide >= wide);
+        let bits = broke.iter().flat_map(|snapped| snapped.into).filter(|_| covers);
+        let ahead = bits.filter_map(|name| whole.unit(name)).collect();
+        if broke.is_empty() {
+            return Ok(Some(Hit::whole(blown, outcome)));
+        }
+        // The striker drives on before it what was mostly in its way, and nothing holds that any more: the striker has gone
+        // where that was. The rest gets what is left of the push.
+        let mut parts: Vec<u32> = broke.iter().flat_map(|snapped| snapped.into).filter_map(|name| whole.unit(name)).collect();
+        parts.sort_unstable();
+        parts.dedup();
+        let in_way = |unit: &u32| {
+            let (from, to) = whole.reach(*unit);
+            to.min(along + gap / 2.0) - from.max(along - gap / 2.0) > (to - from) / 2.0
+        };
+        let (driven, beside): (Vec<u32>, Vec<u32>) = parts.into_iter().partition(in_way);
+        let mut push = lost_push(&blow, &outcome);
+        let on = Blow { velocity: outcome.velocity, ..blow };
+        let weights: Vec<_> = driven.iter().map(|unit| (whole.name(*unit), whole.weight(*unit))).collect();
+        let most = weights.iter().map(|(_, (mass, _))| mass).sum::<f64>() * on.velocity.length();
+        let gets = if most > 0.0 { (push.length() / most).min(1.0) } else { 0.0 };
+        let mut shoves: Vec<_> =
+            weights.into_iter().map(|(name, (mass, center))| (name, on.velocity * mass * gets, center, on)).collect();
+        push -= shoves.iter().map(|shove| shove.1).sum::<DVec3>();
+        let each = push / beside.len().max(1) as f64;
+        shoves.extend(beside.iter().map(|unit| (whole.name(*unit), each, place, blow)));
+        let holds: Vec<u32> = driven.iter().flat_map(|unit| whole.holds(*unit).to_vec()).collect();
+        for (name, push, place, by) in shoves {
+            self.shove(name, push, place, &by);
+        }
+        if let Some(made_of) = self.made_of.get_mut(&thing) {
+            made_of.lost.extend(holds);
+        }
+        self.wears.insert(made_in);
+        let pose = self.bodies.get(thing).map(|body| self.physics.body(*body)).transpose()?.map(|body| body.pose);
+        let pose = pose.unwrap_or(Pose::IDENTITY);
+        let (load, stored) = load_and_stored;
+        // Two breaks at once share it.
+        let stored = Stored { energy: stored.energy / broke.len() as f64, ..stored };
+        for snapped in broke {
+            let middle = [snapped.along, stick.size[1] / 2.0, stick.size[2] / 2.0];
+            let place = (0..3).map(|i| stick.axes[i] * (stick.low[i] + middle[i])).sum();
+            let (place, direction) = (pose.point_to_world(place), pose.rotation * flies);
+            let of = of.clone();
+            self.frame.snapped.push(SnapReport { snapped, place, direction, by, of, load, stored });
+        }
+        self.waits(thing);
+        Ok(Some(Hit { met: blown, outcome, whole: false, ahead }))
+    }
+
+    /// Gives what was struck and is still whole its push, and knocks it loose if that is enough. Then it says how the
+    /// striker goes on.
+    fn knock(&mut self, thing: Sequence, struck: &[Hit], blow: &Blow) -> Option<Outcome> {
+        let stands: Vec<_> = struck.iter().filter(|hit| hit.whole).collect();
+        let push: DVec3 = stands.iter().map(|hit| lost_push(&hit.met.blow, &hit.outcome)).sum();
+        let way = push.try_normalize()?;
+        let (made_of, whole, parts) = self.parts_of(thing)?;
+        let mass: f64 = stands.iter().map(|hit| hit.met.blow.mass).sum();
+        let after = stands.iter().map(|hit| hit.outcome.velocity.dot(way) * hit.met.blow.mass).sum::<f64>() / mass;
+        let places: Vec<_> = stands.iter().map(|hit| (hit.met.unit, hit.met.place)).collect();
+        let pushed = Pushed { way, mass, before: blow.velocity.dot(way), after };
+        let Knocked { lost, flies } = whole.knock(&parts, self.is_fixed(thing), &made_of.lost, &places, &pushed);
+
+        let mut pushes = Vec::new();
+        let mut outcome = None;
+        if let Some(Flies { units, mass: flying, speed, striker, left }) = flies {
+            let on = Blow { velocity: way * speed, ..*blow };
+            for unit in &units {
+                let (mass, center) = whole.weight(*unit);
+                let place = if units.len() == 1 { places[0].1 } else { center };
+                pushes.push((whole.name(*unit), on.velocity * mass, place, on));
             }
-            [Snapped { into: [low, high], .. }] => {
-                for name in [low, high] {
-                    self.shove(name, push / 2.0, place, &blow);
-                }
+            // What it was torn off gets the rest.
+            let given = push + way * (after - striker) * mass;
+            if let Some((unit, place)) = left {
+                pushes.push((whole.name(unit), given - on.velocity * flying, place, *blow));
             }
-            [Snapped { into: [low, _], .. }, .., Snapped { into: [middle, high], .. }] => {
-                // The striker drives it on before it, so that is as fast as it gets.
-                let (mass, center) = whole.unit(middle).map_or((0.0, place), |unit| whole.weight(unit));
-                let on = Blow { velocity: outcome.velocity, ..blow };
-                let takes = push.clamp_length_max(mass * on.velocity.length());
-                self.shove(middle, takes, center, &on);
-                for name in [low, high] {
-                    self.shove(name, (push - takes) / 2.0, place, &blow);
-                }
+            let mut all = together(struck, blow);
+            all.velocity += way * (striker - after) * mass / struck.iter().map(|hit| hit.met.blow.mass).sum::<f64>();
+            all.taken = (blow.energy() - 0.5 * blow.mass * all.velocity.length_squared()).max(0.0);
+            outcome = Some(all);
+        } else {
+            for Hit { met, outcome, .. } in &stands {
+                pushes.push((whole.name(met.unit), lost_push(&met.blow, outcome), met.place, met.blow));
             }
         }
-        if !broke.is_empty() {
-            self.wears.insert(made_in);
-            let pose = self.bodies.get(thing).map(|body| self.physics.body(*body)).transpose()?.map(|body| body.pose);
-            let pose = pose.unwrap_or(Pose::IDENTITY);
-            let (load, stored) = load_and_stored;
-            // Two breaks at once share it.
-            let stored = Stored { energy: stored.energy / broke.len() as f64, ..stored };
-            for snapped in broke {
-                let middle = [snapped.along, stick.size[1] / 2.0, stick.size[2] / 2.0];
-                let place = (0..3).map(|i| stick.axes[i] * (stick.low[i] + middle[i])).sum();
-                let (place, direction) = (pose.point_to_world(place), pose.rotation * flies);
-                let of = of.clone();
-                self.frame.snapped.push(SnapReport { snapped, place, direction, by, of, load, stored });
-            }
+        for (name, push, place, blow) in pushes {
+            self.shove(name, push, place, &blow);
+        }
+        if !lost.is_empty() {
+            self.made_of.get_mut(&thing)?.lost.extend(lost);
             self.waits(thing);
         }
-        Ok(Answer::Struck(outcome))
+        outcome
     }
 
     fn shove(&mut self, piece: PieceName, push: DVec3, place: DVec3, by: &Blow) {
@@ -786,6 +923,43 @@ fn lost_push(blow: &Blow, outcome: &Outcome) -> DVec3 {
     (blow.velocity - outcome.velocity) * blow.mass
 }
 
+/// How a striker goes on that met several pieces at once, each with a part of it. Its parts hang together.
+fn together(struck: &[Hit], blow: &Blow) -> Outcome {
+    if let [hit] = struck {
+        return hit.outcome;
+    }
+    let most = |of: fn(&Outcome) -> f64| struck.iter().map(|hit| of(&hit.outcome)).fold(0.0, f64::max);
+    let mass: f64 = struck.iter().map(|hit| hit.met.blow.mass).sum();
+    let velocity = struck.iter().map(|hit| hit.outcome.velocity * hit.met.blow.mass).sum::<DVec3>() / mass;
+    let holds = struck.iter().map(|hit| hit.outcome.end).find(|end| *end != End::Through);
+    Outcome {
+        end: holds.unwrap_or(End::Through),
+        depth: most(|outcome| outcome.depth),
+        front: most(|outcome| outcome.front),
+        back: most(|outcome| outcome.back),
+        split: most(|outcome| outcome.split),
+        velocity,
+        taken: (blow.energy() - 0.5 * blow.mass * velocity.length_squared()).max(0.0),
+        snaps: struck.iter().any(|hit| hit.outcome.snaps),
+    }
+}
+
+/// What a blow did to one piece.
+struct Hit {
+    met: Met,
+    outcome: Outcome,
+    whole: bool,
+    /// What of it the striker still has before it.
+    ahead: Vec<u32>,
+}
+
+impl Hit {
+    fn whole(met: Met, outcome: Outcome) -> Self {
+        let ahead = if outcome.end == End::Through { vec![] } else { vec![met.unit] };
+        Self { met, outcome, whole: true, ahead }
+    }
+}
+
 /// How a push at a place bends a piece, and where that would break it.
 struct Bends {
     bending: Bending,
@@ -794,18 +968,20 @@ struct Bends {
     far_side: bool,
 }
 
-/// `along` is where the push is, and `hold` what holds the piece.
-fn bends(whole: &Whole, unit: u32, way: usize, along: f64, hold: Vec<f64>) -> Bends {
+/// `along` is where the push is, `front` how far it reaches to both sides, and `hold` what holds the piece.
+fn bends(whole: &Whole, unit: u32, way: usize, along: f64, front: f64, hold: Vec<f64>) -> Bends {
     let (from, to) = whole.reach(unit);
     let below = hold.iter().copied().filter(|hold| *hold <= along).reduce(f64::max);
     let above = hold.iter().copied().filter(|hold| *hold > along).reduce(f64::min);
+    let arm = |far: f64| (far - front).max(0.0);
+    let lever = |a: f64, b: f64| if front > 0.0 { arm(a) * arm(b) / (arm(a) + arm(b)).max(1e-9) } else { a * b / (a + b) };
     // Held on both sides it bends most at the push. Held by nothing, its own weight holds it back. Held on one side, it
     // bends most where it is held.
     let (ends, most, one) = match (below, above) {
-        (Some(a), Some(b)) => ((a, b), (along - a) * (b - along) / (b - a), None),
-        (None, None) => ((from, to), (along - from) * (to - along) / (2.0 * (to - from)), None),
-        (Some(a), None) => ((a, along), along - a, Some(a)),
-        (None, Some(b)) => ((along, b), b - along, Some(b)),
+        (Some(a), Some(b)) => ((a, b), lever(along - a, b - along), None),
+        (None, None) => ((from, to), lever(along - from, to - along) / 2.0, None),
+        (Some(a), None) => ((a, along), arm(along - a), Some(a)),
+        (None, Some(b)) => ((along, b), arm(b - along), Some(b)),
     };
     let moment = |at: f64| {
         let arm = if one.is_some() || at > along { ends.1 - along } else { along - ends.0 };

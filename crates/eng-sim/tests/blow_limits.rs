@@ -27,7 +27,7 @@ fn piece(material: &Material, thick: f64, long: f64) -> Struck<'_> {
 
 /// Something round that comes straight at the face.
 fn round(mass: f64, wide: f64, speed: f64) -> Blow {
-    Blow { velocity: DVec3::NEG_X * speed, mass, wide, blunt: wide / 2.0, edge: DVec3::Y }
+    Blow { velocity: DVec3::NEG_X * speed, mass, wide, blunt: wide / 2.0, edge: DVec3::Y, high: 0.0 }
 }
 
 /// An effective 2.5 kg at 6 m/s, 45 J. Knuckles are about 8 cm wide.
@@ -69,7 +69,7 @@ fn a_fist_or_one_blow_of_an_axe_does_not_snap_oak() {
     let board = held(&oak, 0.03, 0.2, 0.6, fist());
     assert!(!board.snaps && board.end != End::Through, "{board:?}");
     let velocity = DQuat::from_rotation_y(25.0_f64.to_radians()) * DVec3::NEG_X * 11.2;
-    let axe = Blow { velocity, mass: 0.8, wide: 0.08, blunt: 0.0005, edge: DVec3::Y };
+    let axe = Blow { velocity, mass: 0.8, wide: 0.08, blunt: 0.0005, edge: DVec3::Y, high: 0.0 };
     let stick = held(&oak, 0.08, 0.08, 1.0, axe);
     assert!(!stick.snaps && (0.01..=0.025).contains(&stick.depth), "{stick:?}");
     // Without holds there is nothing to bend.

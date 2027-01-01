@@ -58,7 +58,7 @@ fn strikes(into: &Material, thick: f64, blow: Blow) -> eng_sim::blows::Outcome {
 }
 
 fn ball(mass: f64, across: f64, speed: f64) -> Blow {
-    Blow { velocity: DVec3::Z * speed, mass, wide: across, blunt: across / 2.0, edge: DVec3::ZERO }
+    Blow { velocity: DVec3::Z * speed, mass, wide: across, blunt: across / 2.0, edge: DVec3::ZERO, high: 0.0 }
 }
 
 #[test]
@@ -92,7 +92,7 @@ fn balls_come_out_as_fast_as_expected() {
 fn a_pickaxe_goes_as_deep_as_expected() {
     for Pick { into, least, most } in expected().pickaxe {
         // A point that is 4 mm across and widens by 40 degrees is a centimetre thick once it is 8 mm in.
-        let pick = Blow { velocity: DVec3::Z * 10.0, mass: 2.5, wide: 0.01, blunt: 0.005, edge: DVec3::ZERO };
+        let pick = Blow { velocity: DVec3::Z * 10.0, mass: 2.5, wide: 0.01, blunt: 0.005, edge: DVec3::ZERO, high: 0.0 };
         let depth = strikes(&material(&into), 0.5, pick).depth;
         println!("{into}: {depth:.4} ({least} to {most})");
         assert!((least..=most).contains(&depth), "{into}: {depth}");

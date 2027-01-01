@@ -9,7 +9,11 @@ use eng_assets::{Fastening, HeldBy};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
+mod front;
+mod knocked;
 mod section;
+pub(crate) use front::Met;
+pub(crate) use knocked::{Flies, Knocked, Pushed};
 pub(crate) use section::Fill;
 
 /// Of which kind a break is. Others, such as for glass or sheet metal, get their own.

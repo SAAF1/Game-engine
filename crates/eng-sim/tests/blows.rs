@@ -16,7 +16,7 @@ fn piece(material: &Material, thick: f64) -> Struck<'_> {
 }
 
 fn ball(mass: f64, wide: f64, speed: f64) -> Blow {
-    Blow { velocity: DVec3::NEG_X * speed, mass, wide, blunt: wide / 2.0, edge: DVec3::Y }
+    Blow { velocity: DVec3::NEG_X * speed, mass, wide, blunt: wide / 2.0, edge: DVec3::Y, high: 0.0 }
 }
 
 fn shot(speed: f64) -> Blow {
@@ -25,7 +25,7 @@ fn shot(speed: f64) -> Blow {
 
 fn axe(edge: DVec3, degrees: f64) -> Blow {
     let velocity = DQuat::from_rotation_y(degrees.to_radians()) * DVec3::NEG_X * 11.2;
-    Blow { velocity, mass: 0.8, wide: 0.08, blunt: 0.0005, edge }
+    Blow { velocity, mass: 0.8, wide: 0.08, blunt: 0.0005, edge, high: 0.0 }
 }
 
 /// Its end, how deep in cm, and how fast it goes on.

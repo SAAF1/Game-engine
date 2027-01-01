@@ -1,3 +1,4 @@
+mod balls;
 mod breaking;
 mod coming;
 mod joints;
@@ -13,6 +14,7 @@ use crate::register::{close_up, open_up};
 use crate::snapping::Whole;
 use crate::splash::Meeting;
 use crate::*;
+use balls::Flown;
 use breaking::{MadeOf, Shove};
 use coming::{Traffic, refusal, seen_from};
 use joints::Joints;
@@ -481,7 +483,7 @@ impl<P: PhysicsApi> Runner<P> {
         self.tick as f64 * DT
     }
 
-    fn start_events(&mut self) -> Result<(), SimError> {
+    fn start_events(&mut self) -> Result<Flown, SimError> {
         self.frame.blown.clear();
         self.frame.broken.clear();
         self.frame.snapped.clear();
@@ -500,6 +502,7 @@ impl<P: PhysicsApi> Runner<P> {
         }
         let orders = std::mem::take(&mut self.orders);
         self.answers = self.carry_out(orders, &mut changed)?;
+        let flown = self.fly_through()?;
         self.fall_apart()?;
         self.close_lists();
         self.show_wear();
@@ -512,7 +515,7 @@ impl<P: PhysicsApi> Runner<P> {
                 self.physics.set_character_input(self.characters.number(&mut person, who)?, *input)?;
             }
         }
-        Ok(())
+        Ok(flown)
     }
 
     /// An error is for a fault in here. What can't be done is an answer.
@@ -831,33 +834,35 @@ impl<P: PhysicsApi> Runner<P> {
     /// Follows each ball's ideal path through the coming step, to know where it should hit.
     fn expect_hits(&mut self) -> Result<(), SimError> {
         let balls: Vec<BodyId> = self.flights.values().iter().filter_map(|f| f.body).collect();
-        for i in 0..self.flights.values().len() {
-            let flight = &self.flights.values()[i];
-            // Carries on after the real ball has hit: its front gets there up to a step before its middle would.
-            if flight.expected.is_some() || flight.body.is_none() {
-                continue;
-            }
-            let path = |steps: u64| {
-                let t = steps as f64 * DT;
-                flight.start + flight.velocity * t - DVec3::Y * (0.5 * GRAVITY * t * t)
-            };
-            let (from, to) = (path(self.tick - flight.tick), path(self.tick + 1 - flight.tick));
-            let mut ignore = balls.clone();
-            ignore.extend(self.bodies.get(flight.source));
-            let mut expected = None;
-            // Look a little further than one step, because the target may be coming closer.
-            if let Some(near) = self.physics.cast_ray(from, to + (to - from) * 0.1, &ignore) {
-                // Seen from the moving target, the ball's path ends somewhere slightly different.
-                let state = self.physics.body(near.body)?;
-                let moved = state.motion.at(near.point, state.center_of_mass) * DT;
-                let seen = to - moved;
-                expected = self.physics.cast_ray(from, seen, &ignore).and_then(|hit| {
-                    let point = touch_point(hit.point, hit.normal, (seen - from).normalize(), flight.radius);
-                    self.target(hit.body, point)
-                });
-            }
-            self.flights.values_mut()[i].expected = expected;
+        (0..self.flights.values().len()).try_for_each(|i| self.expect_hit(i, &balls))
+    }
+
+    fn expect_hit(&mut self, i: usize, balls: &[BodyId]) -> Result<(), SimError> {
+        let flight = &self.flights.values()[i];
+        // Carries on after the real ball has hit: its front gets there up to a step before its middle would.
+        if flight.expected.is_some() || flight.body.is_none() {
+            return Ok(());
         }
+        let path = |steps: u64| {
+            let t = steps as f64 * DT;
+            flight.start + flight.velocity * t - DVec3::Y * (0.5 * GRAVITY * t * t)
+        };
+        let (from, to) = (path(self.tick - flight.tick), path(self.tick + 1 - flight.tick));
+        let mut ignore = balls.to_vec();
+        ignore.extend(self.bodies.get(flight.source));
+        let mut expected = None;
+        // Look a little further than one step, because the target may be coming closer.
+        if let Some(near) = self.physics.cast_ray(from, to + (to - from) * 0.1, &ignore) {
+            // Seen from the moving target, the ball's path ends somewhere slightly different.
+            let state = self.physics.body(near.body)?;
+            let moved = state.motion.at(near.point, state.center_of_mass) * DT;
+            let seen = to - moved;
+            expected = self.physics.cast_ray(from, seen, &ignore).and_then(|hit| {
+                let point = touch_point(hit.point, hit.normal, (seen - from).normalize(), flight.radius);
+                self.target(hit.body, point)
+            });
+        }
+        self.flights.values_mut()[i].expected = expected;
         Ok(())
     }
 
@@ -1004,8 +1009,8 @@ impl<P: PhysicsApi> Runner<P> {
 
     /// Turns new contacts of projectiles into impacts. `before` is each flying ball's place in the list and its velocity
     /// before the step.
-    fn find_impacts(&mut self, before: &[(BodyId, usize, DVec3)]) {
-        self.frame.impacts.clear();
+    fn find_impacts(&mut self, before: &[(BodyId, usize, DVec3)], flown: Vec<Impact>) {
+        self.frame.impacts = flown;
         for contact in self.physics.contacts().iter().filter(|c| c.started) {
             let ball = |id| before.iter().find(|(body, ..)| *body == id);
             let (Some((_, flight, velocity)), other, part) = (match ball(contact.a) {
@@ -1097,7 +1102,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         if let Some(watch) = &mut self.watch {
             watch.begin();
         }
-        self.start_events()?;
+        let flown = self.start_events()?;
         self.obey()?;
         self.turn_objects()?;
         self.push_objects()?;
@@ -1117,6 +1122,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
             Some(watch) => self.physics.step_in_parts(&mut |part| watch.done(part.into()))?,
             None => self.physics.step()?,
         }
+        self.catch_up(&flown)?;
         self.count_anew();
         self.tick += 1;
         self.done(Part::Solid);
@@ -1134,7 +1140,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
             players::turn_along(&mut self.players, &self.physics, who, last);
         }
         self.update_frame()?;
-        self.find_impacts(&balls);
+        self.find_impacts(&balls, flown.impacts);
         self.strain()?;
         self.publish();
         self.done(Part::Frame);

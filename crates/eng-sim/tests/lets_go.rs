@@ -309,7 +309,7 @@ fn nothing_flies_out_of_nowhere() {
         let (mut sim, _) = held(&format!("flies-{test}"), 2.0, [0.06, 0.06], mass);
         steps(&mut sim, 600);
         let velocity = DVec3::NEG_Y * 9.0;
-        let blow = Blow { velocity, mass: 12.0, wide: 0.1, blunt: 0.05, edge: DVec3::Z };
+        let blow = Blow { velocity, mass: 12.0, wide: 0.1, blunt: 0.05, edge: DVec3::Z, high: 0.0 };
         let (at, place) = (sim.time(), DVec3::new(0.3, 0.03, 0.0));
         let answer = order(&mut sim, vec![Event::Strike { at, object: "hook".into(), place, blow, by: None }]);
         let frame = sim.frame().clone();
