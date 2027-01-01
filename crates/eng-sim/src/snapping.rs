@@ -181,6 +181,18 @@ fn corners(shape: &Shape) -> Vec<DVec3> {
     }
 }
 
+/// Sorts pieces, each of which is there once and below `all`. Ticking them off on a list of all is quicker, unless they are
+/// few.
+fn put_in_order(pieces: &mut Vec<u32>, all: u32) {
+    if pieces.len() < all as usize / 16 {
+        return pieces.sort_unstable();
+    }
+    let mut among = vec![false; all as usize];
+    pieces.iter().for_each(|piece| among[*piece as usize] = true);
+    pieces.clear();
+    pieces.extend((0..).zip(&among).filter(|(_, among)| **among).map(|(piece, _)| piece));
+}
+
 /// What of a solid lies on the near side of a plane. `None` if nothing worth having does. `axis` has length 1.
 fn cut(pose: &Pose, shape: &Shape, axis: DVec3, at: f64) -> Option<(Pose, Shape)> {
     /// What is thinner isn't worth a solid, m.
@@ -508,14 +520,14 @@ impl Whole {
             for (number, piece) in self.kit.grounded.iter().filter(|(number, _)| holds[*number as usize]) {
                 self.follow(self.unit_at(*piece, *number), &mut open, &holds, &mut stays);
             }
-            stays.sort_unstable();
+            put_in_order(&mut stays, all);
         }
         let mut loose = Vec::new();
         for unit in 0..all {
             let mut group = Vec::new();
             self.follow(unit, &mut open, &holds, &mut group);
             if !group.is_empty() {
-                group.sort_unstable();
+                put_in_order(&mut group, all);
                 loose.push(group);
             }
         }

@@ -9,7 +9,7 @@ use crate::units::*;
 use crate::*;
 use oxijolt::{Activation, BodySettings, EventSettings, MotionQuality, PhysicsWorld, QueryFilter, RayCast};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// How far bodies may overlap at rest, metres. Jolt's own default of 20 mm is visible.
 const PENETRATION_SLOP: f32 = 0.001;
@@ -74,9 +74,8 @@ pub struct Body {
     pub bounds: (DVec3, DVec3),
     /// Its centre of mass as Jolt has it, in its own space.
     pub center: DVec3,
-    /// How hard it is to turn about that, per kg, in its own space. Zero for what can't be pushed. Taken from the shape and
-    /// never from the body where it stands, whose last digits depend on how it is turned: a loaded world has to agree.
-    pub inertia: DMat3,
+    /// How hard it is to turn about that.
+    pub inertia: Inertia,
     /// Whether Jolt may merge its contacts with neighbouring parts. It can't be changed later.
     pub merges: bool,
     /// Whether it would for a new body of this shape.
@@ -89,21 +88,15 @@ pub struct Body {
 
 impl Body {
     pub fn new(jolt: oxijolt::BodyId, desc: &BodyDesc, built: &oxijolt::Shape, merges: bool) -> Self {
-        Self::with_inertia(jolt, desc, built, merges, inertia_per_kg(desc.kind, built))
+        let inertia = Inertia::Known(inertia_per_kg(desc.kind, built));
+        Self::with_inertia(jolt, desc, merges, vec_out(built.center_of_mass()), inertia)
     }
 
-    /// For whoever has its [`inertia`](Self::inertia) already: Jolt adds it up from every single part each time.
-    fn with_inertia(
-        jolt: oxijolt::BodyId,
-        desc: &BodyDesc,
-        built: &oxijolt::Shape,
-        merges: bool,
-        inertia: DMat3,
-    ) -> Self {
+    /// For whoever has its [`center`](Self::center) and its [`inertia`](Self::inertia) already.
+    fn with_inertia(jolt: oxijolt::BodyId, desc: &BodyDesc, merges: bool, center: DVec3, inertia: Inertia) -> Self {
         let ground = shape::ground_checksum(desc);
         let shape = if ground.is_some() { Shape::FromModel } else { desc.shape.clone() };
         let (size, bounds) = (shape::size(&desc.shape), shape::bounds(&desc.shape));
-        let center = vec_out(built.center_of_mass());
         let listed = if let Shape::Compound { parts } = &desc.shape { parts.len() as u32 } else { 0 };
         // Not `desc.clone()`, which would copy a whole map.
         let desc = BodyDesc { shape, ..*desc };
@@ -116,6 +109,28 @@ impl Body {
         match &self.desc.shape {
             Shape::Parts(parts) => parts.part(raw),
             _ => parts::child(raw, self.listed).0,
+        }
+    }
+}
+
+/// How hard a body is to turn about its centre of mass, per kg, in its own space. Zero for what can't be pushed. Taken from
+/// the shape and never from the body where it stands, whose last digits depend on how it is turned: a loaded world has to
+/// agree.
+pub enum Inertia {
+    Known(DMat3),
+    /// Jolt adds it up from every single part each time, and only a few joints ever ask. So a cut leaves it to them.
+    Later(oxijolt::Shape, OnceLock<DMat3>),
+}
+
+impl Inertia {
+    fn later(kind: BodyKind, built: oxijolt::Shape) -> Self {
+        if kind == BodyKind::Dynamic { Self::Later(built, OnceLock::new()) } else { Self::Known(DMat3::ZERO) }
+    }
+
+    pub fn per_kg(&self) -> DMat3 {
+        match self {
+            Self::Known(inertia) => *inertia,
+            Self::Later(built, inertia) => *inertia.get_or_init(|| inertia_per_kg(BodyKind::Dynamic, built)),
         }
     }
 }
@@ -491,7 +506,7 @@ impl PhysicsApi for World {
                 .check_shape_without_constraints(&built, mass)
                 .map_err(invalid)?;
         }
-        let (built_center, inertia) = (vec_out(built.center_of_mass()), inertia_per_kg(desc.kind, &built));
+        let built_center = vec_out(built.center_of_mass());
         let lost_joints = self.without_joints(id, |world| {
             let mut body = world.jolt.body_mut(jolt).map_err(invalid)?;
             body.set_shape_waking_in(&built, mass, wakes, &regions).map_err(invalid)?;
@@ -508,13 +523,15 @@ impl PhysicsApi for World {
             }
             // Its joints are made again by these.
             let body = world.bodies.get_mut(&id).ok_or(PhysicsError::NotFound)?;
-            (body.center, body.desc.mass, body.inertia) = (built_center, desc.mass, inertia);
+            (body.center, body.desc.mass) = (built_center, desc.mass);
+            body.inertia = Inertia::later(desc.kind, built);
             Ok(())
         })?;
         self.contacts.renew(jolt, &pieces);
         let usual = self::merges(&desc.shape, self.merge_contacts);
-        let editor = self.bodies.get_mut(&id).and_then(|body| body.editor.take());
-        let body = Body { merges, editor, ..Body::with_inertia(jolt, &desc, &built, usual, inertia) };
+        let old = self.bodies.get_mut(&id).ok_or(PhysicsError::NotFound)?;
+        let (editor, inertia) = (old.editor.take(), std::mem::replace(&mut old.inertia, Inertia::Known(DMat3::ZERO)));
+        let body = Body { merges, editor, ..Body::with_inertia(jolt, &desc, usual, built_center, inertia) };
         self.known.touched.insert(id);
         if Self::noticed(&body, &place).is_some() {
             self.wake_those_near(id, &places)?;
