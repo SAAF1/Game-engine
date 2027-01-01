@@ -188,7 +188,7 @@ impl<P: PhysicsApi> Runner<P> {
         let flies = blow.velocity.normalize_or_zero();
         // A hair further on, so that of two that touch there it is the one that is flown into.
         let Some(unit) = whole.nearest(&parts, place + flies * 1e-3) else { return Ok(Answer::Gone) };
-        let met = whole.meets(&parts, unit, place, blow);
+        let met = whole.meets(&parts, unit, place, blow, false);
         let mut all: Option<Outcome> = None;
         let mut now = blow;
         let mut units: BTreeSet<u32> = met.iter().map(|met| met.unit).collect();
@@ -197,15 +197,33 @@ impl<P: PhysicsApi> Runner<P> {
             let Some((_, whole, parts)) = self.parts_of(thing) else { break };
             let Some(first) = units.get(&unit).or(units.first()).copied() else { break };
             // What the last round left standing gets all that is left.
-            let mut met = whole.meets(&parts, first, place, now);
+            let mut met = whole.meets(&parts, first, place, now, round > 1);
             met.retain(|met| units.contains(&met.unit));
             let of: f64 = met.iter().map(|met| met.blow.mass).sum();
             let mut struck = Vec::new();
             let wider = blow.high > 0.0 || met.len() > 1;
-            for mut met in met {
-                met.blow.mass *= blow.mass / of;
-                let might = held.contains(&met.unit);
-                struck.extend(self.strike_unit(thing, met, might, wider, by)?);
+            met.iter_mut().for_each(|met| met.blow.mass *= blow.mass / of);
+            // A ball bends only what no part of it gets through. What it breaks that way is still before it.
+            let scars: Vec<_> = met.iter().map(|met| (met.unit, whole.scars.get(&met.unit).cloned())).collect();
+            let made_in = whole.name(first).made_in;
+            let tries = if blow.is_ball() && met.len() > 1 { &[false, true][..] } else { &[true] };
+            for bends in tries {
+                for met in &met {
+                    let might = *bends && held.contains(&met.unit);
+                    struck.extend(self.strike_unit(thing, *met, &blow, might, wider, by)?);
+                }
+                let gets_on = struck.iter().any(|hit| !hit.whole || hit.outcome.end == End::Through);
+                if *bends || gets_on || held.is_empty() {
+                    break;
+                }
+                struck.clear();
+                let Some(whole) = self.wholes.get_mut(&made_in) else { break };
+                for (unit, scars) in scars.clone() {
+                    match scars {
+                        Some(scars) => whole.scars.insert(unit, scars),
+                        None => whole.scars.remove(&unit),
+                    };
+                }
             }
             if struck.is_empty() {
                 break;
@@ -252,12 +270,13 @@ impl<P: PhysicsApi> Runner<P> {
     }
 
     /// One blow to one piece. What it gives to one that stays whole is left to the caller.
-    /// `wider` says that the striker meets more than this piece.
+    /// `all` is the whole striker, and `wider` says that it meets more than this piece.
     /// What already broke before the striker rather comes off than that it breaks again, so then it doesn't bend.
     fn strike_unit(
         &mut self,
         thing: Sequence,
         blown: Met,
+        all: &Blow,
         might: bool,
         wider: bool,
         by: Option<Name>,
@@ -337,7 +356,7 @@ impl<P: PhysicsApi> Runner<P> {
             bending.lever = 0.0;
         }
         let (mut outcome, bent) =
-            Struck { thick: left, ..struck }.strike_bending(&meets, &bending).map_err(SimError::Input)?;
+            Struck { thick: left, ..struck }.strike_bending(&meets, all, &bending).map_err(SimError::Input)?;
         if !might && blow.high > 0.0 && outcome.end == End::Through {
             // A flat front can't get through the bits of what it broke. It carries them along, if what holds them lets it.
             let (end, taken) = (End::Stuck, blow.energy());

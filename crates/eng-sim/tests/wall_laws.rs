@@ -228,7 +228,8 @@ fn what_hung_only_on_a_stone_falls() {
     // After that it brushes the stones below.
     steps(&mut sim, 6);
     let (fell, time) = (first - small(&sim).unwrap().center_of_mass.y, 6.0 * DT);
-    let free = -fast.y * time + GRAVITY * time * time / 2.0;
+    // Physics adds speed first and moves then, four times a step.
+    let free = -fast.y * time + GRAVITY * time * (time + DT / 4.0) / 2.0;
     assert!((fell / free - 1.0).abs() < 0.02, "{fell} m instead of {free}");
 }
 
@@ -320,17 +321,20 @@ fn the_same_everywhere_and_turned() {
     {
         let ends = places.map(|pose| {
             let mut sim = stand(&format!("turned-{i}"), &wall.list(1.0), pose);
-            let speed = if is_car {
-                strike(&mut sim, DVec3::new(0.1, 0.9, 0.0), car(10.0)).velocity
+            // In the step of the blow. What the bits do to each other after that is another matter.
+            if is_car {
+                let speed = strike(&mut sim, DVec3::new(0.1, 0.9, 0.0), car(10.0)).velocity;
+                steps(&mut sim, 1);
+                (speed, holes(&sim))
             } else {
                 shoot(&mut sim, PLACE_OF_BLOW + DVec3::new(0.04, 0.0, 3.0), FAST);
-                steps(&mut sim, 3);
+                steps(&mut sim, 1);
+                let holes = holes(&sim);
+                steps(&mut sim, 2);
                 let before = ball_at(&sim);
                 steps(&mut sim, 1);
-                pose.rotation.inverse() * (ball_at(&sim) - before) / DT
-            };
-            steps(&mut sim, 1);
-            (speed, holes(&sim))
+                (pose.rotation.inverse() * (ball_at(&sim) - before) / DT, holes)
+            }
         });
         for (speed, holes) in &ends {
             println!("{i}: {speed}, {} out", holes.len());
@@ -433,8 +437,8 @@ fn two_blows_of_one_step_are_both_done() {
     assert!(alone.iter().all(|alone| !alone.is_empty() && alone.is_subset(&both)), "{alone:?} and {both:?}");
 }
 
-/// What breaks is the same to the bit. What falls after that is too, but only for walls in the same number: physics works
-/// through what touches by the numbers of the bodies, and one more wall moves those.
+/// What the blow does is the same to the bit. What the bits do to each other after that is too, but only with as many walls:
+/// physics works through what touches by the numbers of the bodies, and one more wall moves those.
 #[test]
 fn a_second_wall_far_away_changes_no_bit() {
     let ends = [None, Some(50.0), Some(500.0)].map(|far| {
@@ -446,11 +450,13 @@ fn a_second_wall_far_away_changes_no_bit() {
             }
         });
         shoot(&mut sim, PLACE_OF_BLOW + DVec3::Z * 3.0, FAST);
+        steps(&mut sim, 1);
+        let blow = (holes(&sim), sim.breaks(it()), ball_at(&sim));
         steps(&mut sim, 200);
         let bits = loose(&sim).into_iter().map(|name| state(&sim, &name)).map(|one| (one.pose, one.motion));
-        (bits.collect::<Vec<_>>(), (holes(&sim), sim.breaks(it())))
+        (bits.collect::<Vec<_>>(), blow, sim.breaks(it()))
     });
-    assert!(!ends[0].0.is_empty());
+    assert!(!ends[0].0.is_empty() && !ends[0].1.0.is_empty());
     assert_eq!(ends[0].1, ends[1].1);
     assert!(ends[1] == ends[2]);
 }

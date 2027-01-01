@@ -72,8 +72,9 @@ fn cart(test: &str, is_front: bool) -> Sim {
     let pose = Pose { position: DVec3::new(-20.0, UP, 10.0), ..PLACE };
     let mut sim = stand_with(&format!("cart-{test}"), &list(is_front), pose, |scene| {
         let motion = Motion { linear: DVec3::X * SPEED, ..Motion::default() };
+        let layer = scene.objects[1].body.layer;
         let it = scene.objects.last_mut().unwrap();
-        (it.body.kind, it.body.layer, it.body.motion) = (BodyKind::Dynamic, scene.objects[1].body.layer, motion);
+        (it.body.kind, it.body.layer, it.body.motion) = (BodyKind::Dynamic, layer, motion);
         for i in 0..4 {
             let place = DVec3::new(if i < 2 { 0.65 } else { -0.65 }, WHEEL - UP, if i % 2 == 0 { 0.55 } else { -0.55 });
             let mut wheel = Object { name: wheel_name(i), ..scene.objects[1].clone() };

@@ -336,7 +336,7 @@ impl Struck<'_> {
 
     /// How far the tip gets on a way that meets so many times the thickness. `along` says how far this is a blade that
     /// splits along the grain.
-    fn dig(&self, blow: &Blow, way: &Way, along: f64, energy: f64, longer: f64) -> Dug {
+    fn dig(&self, blow: &Blow, all: &Blow, way: &Way, along: f64, energy: f64, longer: f64) -> Dug {
         let Material { density, strength, toughness, fails, .. } = self.material;
         let opened = if *fails == Fails::Splits { 1.0 - (1.0 - OPENED) * along } else { 1.0 };
         // Set for hard stone.
@@ -350,7 +350,7 @@ impl Struck<'_> {
         let end = far + blow.blunt;
         let (mut tip, mut energy, mut peak) = (0.0, energy, 0.0_f64);
         let tumbles =
-            if *fails == Fails::Tears { ACROSS * (blow.slender().unwrap_or(0.0) - SLENDER).max(0.0) } else { 0.0 };
+            if *fails == Fails::Tears { ACROSS * (all.slender().unwrap_or(0.0) - SLENDER).max(0.0) } else { 0.0 };
         // What it meets with its tip there, N.
         let force = |tip: f64| {
             let thick = blow.thick(tip);
@@ -393,7 +393,7 @@ impl Struck<'_> {
             tip += step;
         }
         // What is long still has to come through behind its tip, and the sides of the hole hold on to it.
-        let behind = (blow.slender().unwrap_or(0.0) - 1.0).max(0.0) * blow.wide - far;
+        let behind = (all.slender().unwrap_or(0.0) - 1.0).max(0.0) * all.wide - far;
         let rubs = GRIPS * push * PI * blow.wide * far * behind.max(0.0);
         if rubs >= energy {
             return Dug { depth: (1.0 - 0.01 * LAST) * self.thick, left: None, peak };
@@ -403,7 +403,7 @@ impl Struck<'_> {
 
     /// Strikes it once. Nothing holds it, so nothing bends it.
     pub fn strike(&self, blow: &Blow) -> Result<Outcome, String> {
-        Ok(self.crush(blow)?.0)
+        Ok(self.crush(blow, blow)?.0)
     }
 
     /// The same for a piece that something holds. A blow can snap it, and one that is limp can give way and stay whole.
@@ -418,6 +418,7 @@ impl Struck<'_> {
             _ => (a.min(b), a.min(b)),
         };
         let outcome = self.strike_bending(
+            blow,
             blow,
             &Bending { wide: span.wide, thick: self.thick, lever, long, bears: 1.0, fill: Fill::BOX },
         )?;
@@ -448,8 +449,9 @@ impl Struck<'_> {
 
     /// `thick` is what is left at the place of the blow. Also whether it was only bent when it broke, and not cut through: then
     /// it broke at the weakest place.
-    pub(crate) fn strike_bending(&self, blow: &Blow, bending: &Bending) -> Result<(Outcome, bool), String> {
-        let (mut outcome, peak) = self.crush(blow)?;
+    /// `all` is the whole striker, if only a part of it meets this.
+    pub(crate) fn strike_bending(&self, blow: &Blow, all: &Blow, bending: &Bending) -> Result<(Outcome, bool), String> {
+        let (mut outcome, peak) = self.crush(blow, all)?;
         let came = blow.energy();
         let speed = blow.velocity.length();
         if peak <= 0.0 {
@@ -541,8 +543,9 @@ impl Struck<'_> {
         Ok((outcome, outcome.snaps))
     }
 
-    /// What a blow crushes or cuts, and the most it was pushed back with, N.
-    fn crush(&self, blow: &Blow) -> Result<(Outcome, f64), String> {
+    /// What a blow crushes or cuts, and the most it was pushed back with, N. `all` is the whole striker, if only a part of it
+    /// meets this.
+    fn crush(&self, blow: &Blow, all: &Blow) -> Result<(Outcome, f64), String> {
         blow.check()?;
         self.check()?;
         let came = blow.energy();
@@ -576,7 +579,7 @@ impl Struck<'_> {
 
         // With its speed into the face alone: if that doesn't bury it, it is off again.
         let square = into.abs();
-        let Dug { depth, left, peak } = self.dig(blow, &way, along, 0.5 * blow.mass * square * square, 1.0);
+        let Dug { depth, left, peak } = self.dig(blow, all, &way, along, 0.5 * blow.mass * square * square, 1.0);
         let held = way.holds.0 * blow.wide + way.holds.1 * blow.blunt;
         // On its way in and out it ploughs a furrow: with the front of the part that is below the face, half as big as what it
         // stands on when it is in up to its middle.
@@ -601,7 +604,7 @@ impl Struck<'_> {
             outcome.split = split(outcome.taken);
             return Ok((outcome, peak));
         }
-        let Dug { depth, left, peak } = self.dig(blow, &way, along, came, speed / square);
+        let Dug { depth, left, peak } = self.dig(blow, all, &way, along, came, speed / square);
         let outcome = match left {
             None => outcome(End::Stuck, depth, DVec3::ZERO, split(came)),
             Some(left) => {

@@ -24,7 +24,8 @@ pub(crate) struct Met {
 
 impl Whole {
     /// All that a blow meets at once. `first` is the piece nearest to its middle. If that is all, it gets the blow as it is.
-    pub fn meets(&self, there: &Parts, first: u32, place: DVec3, blow: Blow) -> Vec<Met> {
+    /// `again` if the striker has made a hole there before: then a ball is only as wide as what it still has in its way.
+    pub fn meets(&self, there: &Parts, first: u32, place: DVec3, blow: Blow, again: bool) -> Vec<Met> {
         let alone = vec![Met { unit: first, place, blow }];
         let flies = blow.velocity.normalize_or_zero();
         // A ball counts as a square with its area, along the first piece.
@@ -62,7 +63,8 @@ impl Whole {
         let flat = blow.high > 0.0;
         let nearest = met.iter().map(|met| met.enters).filter(|_| flat).reduce(f64::min);
         let begins = met.iter().find(|met| met.unit == first).map(|met| met.enters).or(nearest);
-        let Some(begins) = begins else { return if flat { vec![] } else { alone } };
+        let again = again && blow.is_ball();
+        let Some(begins) = begins else { return if flat || again { vec![] } else { alone } };
         met.retain(|met| (met.enters - begins).abs() <= LEVEL && met.leaves > met.enters);
         // What something else covers isn't met.
         let covered = |one: &Meets| {
@@ -70,14 +72,15 @@ impl Whole {
             met.iter().filter(before).any(|other| passes(one.at, flies, &other.sides).is_some())
         };
         let free: Vec<_> = met.iter().filter(|one| !covered(one)).collect();
-        if free.len() < 2 && !flat {
+        if free.len() < 2 && !flat && !again {
             return alone;
         }
         let all: f64 = free.iter().map(|met| met.area).sum();
+        let whole = if again { wide * high } else { all };
         let share = |met: &&Meets| {
             if blow.is_ball() {
                 // Smaller balls that together weigh as much and cover as much.
-                let (mass, wide) = (blow.mass * met.area / all, blow.wide * (met.area / all).sqrt());
+                let (mass, wide) = (blow.mass * met.area / all, blow.wide * (met.area / whole).sqrt());
                 let blow = Blow { mass, wide, blunt: wide / 2.0, ..blow };
                 return Met { unit: met.unit, place: met.at + flies * met.enters, blow };
             }
