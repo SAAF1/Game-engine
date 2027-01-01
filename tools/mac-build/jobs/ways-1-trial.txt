@@ -1,0 +1,67 @@
+use navmesh_rs::bake::TileKey;
+use navmesh_rs::{bake::*,detour::*,crowd::*,crowd::world::*,*};
+use std::time::Instant;
+type V=[f32;3];
+#[derive(Clone,Copy)] struct B(V,V);
+fn bx(x0:f32,x1:f32,y0:f32,y1:f32,z0:f32,z1:f32)->B{B([(x0+x1)/2.,(y0+y1)/2.,(z0+z1)/2.],[(x1-x0)/2.,(y1-y0)/2.,(z1-z0)/2.])}
+fn rot(p:V,a:f32)->V{let (s,c)=a.sin_cos();[c*p[0]+s*p[2],p[1],-s*p[0]+c*p[2]]}
+fn add(p:V,o:V)->V{[p[0]+o[0],p[1]+o[1],p[2]+o[2]]}
+fn mesh(bs:&[B],a:f32,o:V)->(Vec<f32>,Vec<i32>){let (mut v,mut t)=(vec![],vec![]);for b in bs{let n=(v.len()/3) as i32;for i in 0..8{let s=|k:usize|if i>>k&1==1{1f32}else{-1.};
+ v.extend(add(rot([b.0[0]+s(0)*b.1[0],b.0[1]+s(1)*b.1[1],b.0[2]+s(2)*b.1[2]],a),o));}
+ for f in [[0,4,6],[0,6,2],[1,3,7],[1,7,5],[0,1,5],[0,5,4],[2,6,7],[2,7,3],[0,2,3],[0,3,1],[4,5,7],[4,7,6]]{t.extend(f.map(|k|n+k));}}(v,t)}
+fn cfg(cs:f32,r:f32)->BakeConfig{let mut c=BakeConfig::default();let q=&mut c.recast;q.cs=cs;q.ch=0.05;q.tile_size=(4./cs).round() as i32;q.walkable_slope_angle=50.;q.walkable_height=36;q.walkable_climb=6;q.walkable_radius=(r/cs).ceil() as i32;
+ q.min_region_area=16;q.merge_region_area=400;q.max_edge_len=(12./cs) as i32;q.detail_sample_dist=cs*6.;q.detail_sample_max_error=0.05;c.walkable_height=1.8;c.walkable_radius=r;c.walkable_climb=0.3;c}
+fn bake(v:&[f32],t:&[i32],c:&BakeConfig,g:&GridLayout,keys:Vec<TileKey>)->Vec<TileOutput>{let i=Input::new(v,t);let mut j=BakeJob::new(&i,c,g,keys,JobOptions::default()).unwrap();j.step(&mut Budget::unlimited()).unwrap();let mut o=vec![];while let Some(x)=j.next_ready(){o.push(x)}o}
+fn nav(g:&GridLayout,ts:&[TileOutput])->NavMesh{let mut n=NavMesh::with_limits(&g.nav_mesh_params(1024,4096),Limits::UNLIMITED).unwrap();for t in ts{if let Some(d)=&t.data{n.add_tile(d.clone()).unwrap();}}n}
+fn route(n:&NavMesh,a:V,b:V)->Option<(f32,Vec<V>)>{let f=DefaultFilter::default();let mut q=NavMeshQuery::new(n,4096).ok()?;let e=[0.4,0.5,0.4];let (ra,pa,_)=q.find_nearest_poly(&a,&e,&f).ok()?;let (rb,pb,_)=q.find_nearest_poly(&b,&e,&f).ok()?;
+ let mut p=vec![];q.find_path(ra,rb,&pa,&pb,&f,&mut p,1024).ok()?;if p.last()!=Some(&rb){return None}let mut s=vec![];q.find_straight_path(&pa,&pb,&p,&mut s,256,0).ok()?;let w:Vec<V>=s.iter().map(|x|x.pos).collect();
+ let d=w.windows(2).map(|k|((k[0][0]-k[1][0]).powi(2)+(k[0][2]-k[1][2]).powi(2)).sqrt()).sum();Some((d,w))}
+fn house(door:f32)->Vec<B>{let mut v=vec![bx(-5.,5.,0.,2.7,-4.,-3.7),bx(-5.,5.,0.,2.7,3.7,4.),bx(4.7,5.,0.,2.7,-4.,4.),
+ bx(-5.,-4.7,0.,2.7,-4.,-door/2.),bx(-5.,-4.7,0.,2.7,door/2.,4.),bx(-5.,-4.7,2.1,2.7,-4.,4.),bx(-0.15,0.15,0.,2.7,-3.7,0.6),bx(-0.15,0.15,0.,2.7,0.6+door,2.5),
+ bx(-5.,5.,2.7,2.9,-4.,2.5),bx(-5.,-1.63,2.7,2.9,2.5,4.)];
+ for i in 0..17{let y=2.9*(i+1) as f32/17.;v.push(bx(3.3-4.93*(i+1) as f32/17.,3.3-4.93*i as f32/17.,0.,y,2.6,3.7));}v}
+struct R(u64);impl R{fn n(&mut self)->f32{self.0^=self.0<<13;self.0^=self.0>>7;self.0^=self.0<<17;(self.0>>40) as f32/16777216.}}
+fn main(){
+ let part=std::env::args().nth(1).unwrap_or_default();
+ if part=="doors"{for (cs,rr) in [(0.05f32,0.3f32),(0.05,0.25),(0.0625,0.25),(0.0625,0.3),(0.04,0.28)]{print!("cell {cs} half width {rr}: ");for w in [0.55f32,0.6,0.65,0.7,0.75,0.8,0.9,1.0]{let mut ok=0;for a in 0..8{for o in 0..6{let yaw=a as f32*0.1963;let off=[o as f32*0.017,0.,o as f32*0.023];
+   let b=[bx(-3.,3.,-0.5,0.,-3.,3.),bx(-0.15,0.15,0.,2.5,-3.,-w/2.),bx(-0.15,0.15,0.,2.5,w/2.,3.)];let (v,t)=mesh(&b,yaw,off);let c=cfg(cs,rr);let g=GridLayout::new([-8.,-1.,-8.],4.,4,4,&c).unwrap();let n=nav(&g,&bake(&v,&t,&c,&g,g.keys()));
+   if route(&n,add(rot([-1.,0.,0.],yaw),off),add(rot([1.,0.,0.],yaw),off)).is_some(){ok+=1}}}print!("{w}:{ok} ");}println!();}}
+ if part=="house"{for cs in [0.04f32]{for yaw in [0f32,0.4]{let mut b=house(0.9);b.push(bx(-30.,30.,-0.5,0.,-30.,30.));let (v,t)=mesh(&b,yaw,[0.;3]);let c=cfg(cs,0.28);
+   let gs=GridLayout::new([-8.,-1.,-8.],6.,4,4,&c).unwrap();let s=Instant::now();let ts=bake(&v,&t,&c,&gs,gs.keys());let th=s.elapsed();
+   let g=GridLayout::new([-32.,-1.,-32.],6.,16,16,&c).unwrap();let s=Instant::now();let all=bake(&v,&t,&c,&g,g.keys());let ta=s.elapsed();let n=nav(&g,&all);let s=Instant::now();let mut r=None;for _ in 0..100{r=route(&n,rot([-12.,0.,-6.],yaw),rot([3.,2.9,-2.],yaw));}let tr=s.elapsed()/100;
+   let bytes:usize=all.iter().filter_map(|t|t.data.as_ref()).map(|d|d.len()).sum();let _=ts;
+   println!("cell {cs} turn {yaw}: house 16x16 m {th:.1?}, all 64x64 m {ta:.1?}, {} kB, route {:?} in {tr:.1?}",bytes/1000,r.map(|r|(r.0,r.1.len())));}}}
+ if part=="repair"{for cs in [0.04f32]{let c=cfg(cs,0.28);let g=GridLayout::new([-8.,-1.,-8.],6.,4,4,&c).unwrap();let mut r=R(88172645463325252);let (mut differ,mut tiles,mut moved,mut wrong)=(0,0,0,0);let mut time=std::time::Duration::ZERO;
+   let mut b=house(0.9);b.push(bx(-8.,8.,-0.5,0.,-8.,8.));let fixed=b.len();
+   let (v,t)=mesh(&b,0.,[0.;3]);let mut cur=bake(&v,&t,&c,&g,g.keys());
+   for k in 0..60{ // a crate comes, goes, or a wall goes; half of them exactly on cell edges
+     let snap=|x:f32|if k%2==0{(x/cs).round()*cs}else{x};let (x,z,h)=(snap(r.n()*14.-7.),snap(r.n()*14.-7.),snap(0.3+r.n()*0.5));let old=b.clone();
+     if b.len()>fixed+12{b.remove(fixed+(r.n()*12.) as usize);}else if k%9==4{b[6]=if b[6].0[1]<0.{bx(-0.15,0.15,0.,2.7,-3.7,0.6)}else{bx(-0.15,0.15,-9.,-8.,-3.7,0.6)}}else{b.push(bx(x-h,x+h,0.,0.9,z-h,z+h));}
+     let (v,t)=mesh(&b,0.,[0.;3]);let _=old;
+     let m=2.*c.recast.walkable_radius as f32*cs; let _=m;
+     // tiles whose input changed, by hash of what they read
+     let fresh=bake(&v,&t,&c,&g,g.keys());let keys:Vec<_>=fresh.iter().zip(&cur).filter(|(a,b)|a.input_hash!=b.input_hash).map(|(a,_)|a.key).collect();
+     let s=Instant::now();let re=bake(&v,&t,&c,&g,keys.clone());time+=s.elapsed();tiles+=re.len();
+     for x in re{let i=cur.iter().position(|y|y.key==x.key).unwrap();cur[i]=x;}
+     differ+=cur.iter().zip(&fresh).filter(|(a,b)|a.data!=b.data).count();
+     let (n1,n2)=(nav(&g,&cur),nav(&g,&fresh));for _ in 0..10{let p=[r.n()*15.-7.5,0.,r.n()*15.-7.5];let q=[r.n()*15.-7.5,if r.n()<0.5{2.9}else{0.},r.n()*15.-7.5];moved+=1;if route(&n1,p,q)!=route(&n2,p,q){wrong+=1}}}
+   println!("cell {cs}: 60 changes, {tiles} squares made again ({:.2?} each), {differ} squares differ from a fresh map, {wrong} of {moved} routes",time/tiles as u32);}}
+ if part=="live"{let c=cfg(0.05,0.3);let g=GridLayout::new([-8.,-1.,-8.],6.,4,4,&c).unwrap();let mut r=R(987654321987);let (mut asked,mut wrong,mut other,mut sav)=(0,0,0,0);
+   let mut b=house(0.9);b.push(bx(-8.,8.,-0.5,0.,-8.,8.));let fixed=b.len();let (v,t)=mesh(&b,0.,[0.;3]);let mut cur=bake(&v,&t,&c,&g,g.keys());let mut live=nav(&g,&cur);let mut tl=std::time::Duration::ZERO;
+   for _ in 0..40{if b.len()>fixed+12{b.remove(fixed+(r.n()*12.) as usize);}else{let (x,z,h)=(r.n()*14.-7.,r.n()*14.-7.,0.3+r.n()*0.5);b.push(bx(x-h,x+h,0.,0.9,z-h,z+h));}
+     let (v,t)=mesh(&b,0.,[0.;3]);let fresh=bake(&v,&t,&c,&g,g.keys());let s=Instant::now();
+     for x in &fresh{let i=cur.iter().position(|y|y.key==x.key).unwrap();if cur[i].input_hash!=x.input_hash{if let Some(k)=live.tile_index_at(x.key.x,x.key.z,0){let r=live.tile_ref(k);live.remove_tile(r).unwrap();}if let Some(d)=&x.data{live.add_tile(d.clone()).unwrap();}cur[i]=x.clone();}}tl+=s.elapsed();
+     let n2=nav(&g,&fresh);for _ in 0..100{let p=[r.n()*15.-7.5,0.,r.n()*15.-7.5];let q=[r.n()*15.-7.5,if r.n()<0.5{2.9}else{0.},r.n()*15.-7.5];asked+=1;let (x,y)=(route(&live,p,q),route(&n2,p,q));if x!=y{wrong+=1;match(x,y){(Some(x),Some(y)) if (x.0-y.0).abs()<0.001=>sav+=1,_=>other+=1}}}}
+   println!("map changed in place, 40 changes ({:.2?} to swap squares each): {wrong} of {asked} routes differ from a fresh map ({sav} equally long, {other} not)",tl/40);}
+ if part=="crowd"{let ar:Vec<f32>=std::env::args().skip(2).map(|x|x.parse().unwrap()).collect();let (w,len,mode,both,rad)=(ar[0],ar[1],ar[2] as i32,ar[3]>0.,ar[4]);{{{let c=cfg(0.05,0.3);let g=GridLayout::new([-16.,-1.,-8.],4.,8,4,&c).unwrap();
+   let b=[bx(-15.,15.,-0.5,0.,-7.,7.),bx(-len/2.,len/2.,0.,2.5,-7.,-w/2.),bx(-len/2.,len/2.,0.,2.5,w/2.,7.)];let (v,t)=mesh(&b,0.,[0.;3]);let n=nav(&g,&bake(&v,&t,&c,&g,g.keys()));
+   let run=||{let mut ws=Workspace::new();let mut cr=Crowd::new(&mut ws,&n,128,0.3).unwrap();cr.set_fixes(UpstreamFixes::NEAREST_NEIGHBOURS);let f=DefaultFilter::default();let q=NavMeshQuery::new(&n,512).unwrap();let mut ids=vec![];
+    for i in 0..(if ar.len()>7{ar[7] as usize}else{60}){let side=if both&&i%2==1{1f32}else{-1.};let k=if both{i/2}else{i};let p=[side*(3.+(k/8) as f32*0.9),0.,(k%8) as f32*0.9-3.15+0.01*(k%3) as f32];let mut a=AgentParams::default();a.radius=rad;a.height=1.8;a.max_speed=1.3;a.max_acceleration=6.;a.collision_query_range=3.;a.path_optimization_range=9.;if mode==1{a.avoidance=AvoidanceMode::Orca({let mut o=OrcaParams::default();if ar.len()>5{o.time_horizon_obstacles=ar[5];o.time_horizon=ar[6];}o});}
+     let id=cr.add_agent(&mut ws,&n,p,a).unwrap();let goal=[-side*(4.+(k/8) as f32),0.,(k%8) as f32*0.9-3.15];let (r,gp,_)=q.find_nearest_poly(&goal,&[1.,1.,1.],&f).unwrap();cr.request_move_target(&n,id,r,gp).unwrap();ids.push((id,side));}
+    let mut done=vec![0usize;60];let (mut worst,mut deep)=(0f32,0);let s=Instant::now();let mut h=0u64;
+    for step in 1..=60*90{cr.update(&mut ws,&n,1./60.).unwrap();for (i,(id,side)) in ids.iter().enumerate(){let p=cr.agent(*id).unwrap().npos;h=h.wrapping_mul(31).wrapping_add(p[0].to_bits() as u64^p[2].to_bits() as u64);if done[i]==0&&p[0]*side< -(len/2.+0.3){done[i]=step}}
+     let ps:Vec<V>=ids.iter().map(|x|cr.agent(x.0).unwrap().npos).collect();for i in 0..ps.len(){for j in 0..i{let d=((ps[i][0]-ps[j][0]).powi(2)+(ps[i][2]-ps[j][2]).powi(2)).sqrt();if 2.*rad-d>worst{worst=2.*rad-d}if 2.*rad-d>0.05{deep+=1}}}}
+    (done,worst,deep,s.elapsed(),h)};
+   let a=run();let bb=run();let thru=a.0.iter().filter(|d|**d>0).count();let last=*a.0.iter().max().unwrap() as f32/60.;let first=*a.0.iter().filter(|d|**d>0).min().unwrap_or(&0) as f32/60.;
+   println!("door {w} deep {len} radius {rad} {} {}: {thru} of 60 through, from {first:.1} to {last:.1} s = {:.2} a second; deepest overlap {:.0} cm, pair-steps over 5 cm {}; {:.3} ms a step; twice the same {}",if mode==1{"ORCA   "}else{"sampled"},if both{"both ways"}else{"one way  "},(thru as f32-1.)/(last-first),a.1*100.,a.2,a.3.as_secs_f32()*1000./5400.,a.4==bb.4);}}}}
+}
