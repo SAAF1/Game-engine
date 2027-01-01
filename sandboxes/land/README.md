@@ -19,7 +19,7 @@ The files in [`scene/`](./scene) are the source. Change them by hand; nothing wr
 | `land.sounds.ron` | How hits and footsteps on each material sound |
 | `land.weather.ron` | The wind |
 
-- [`src/lib.rs`](./src/lib.rs) is all a game needs to hear a simulation: `Foley` for hits and footsteps, and the wind past the ears. A name that doesn't exist is refused while loading.
+- [`src/lib.rs`](./src/lib.rs) is all a game needs to hear a simulation: `Hearing` plays hits, footsteps and the wind past the ears. A name that doesn't exist is refused while loading.
 - The camera `eyes` has a path of its own. Change it together with the walk.
 - The tests ask what happens, not where, so most numbers can change freely. They fail when the walk no longer leads over the doorstep into the house.
 - Nothing here uses Bevy. The pictures come from `cargo xtask`, and no water plugin is loaded.

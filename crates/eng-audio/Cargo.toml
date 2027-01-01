@@ -16,7 +16,9 @@ speakers = ["dep:cpal"]
 [dependencies]
 cpal = { workspace = true, optional = true }
 eng-core.workspace = true
+eng-env.workspace = true
 eng-physics.workspace = true
+eng-sim.workspace = true
 hound.workspace = true
 ron.workspace = true
 serde.workspace = true

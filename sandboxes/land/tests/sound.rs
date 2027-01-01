@@ -3,23 +3,30 @@
 
 use eng_audio::*;
 use eng_core::*;
-use eng_physics::{BodyId, PhysicsApi};
+use eng_physics::{BodyId, Contact, PhysicsApi};
 use eng_sim::SimApi;
 use land::*;
 
 /// The softest sound that counts as one, as the average level of a simulation step.
 const AUDIBLE: f64 = 3e-4;
 
-/// What happens in one step: what the walker stands on and how far they walk, and the blows that begin.
+/// What happens in one step: what the walker stands on and how far they walk, and the blows that begin, each with the
+/// steps its sound takes to the walker.
 struct Step {
     on: Option<BodyId>,
     way: f64,
-    hits: Vec<(BodyId, BodyId, f64)>,
+    hits: Vec<(BodyId, BodyId, f64, usize)>,
+}
+
+/// Sound goes 343 m in a second. Nearer than 2 m it comes at once.
+fn late(distance: f64) -> usize {
+    if distance < 2.0 { 0 } else { (distance / (343.0 * DT)).ceil() as usize }
 }
 
 /// The level of each step of the scene with only these sounds and maybe the wind, and what happened.
 fn hear(names: &[&str], wind: bool) -> (Vec<f64>, Vec<Step>, Play) {
-    let mut bank = Bank::load(&folder().join("land.sounds.ron")).unwrap();
+    let mut sounds = Sounds::load(&folder()).unwrap();
+    let bank = &mut sounds.bank;
     for (name, sound) in &mut bank.sounds {
         if !names.contains(&name.as_str()) {
             sound.loudness_db = -80.0;
@@ -28,7 +35,7 @@ fn hear(names: &[&str], wind: bool) -> (Vec<f64>, Vec<Step>, Play) {
     if !wind {
         bank.weather.wind_db = -100.0;
     }
-    let mut play = Play::with(&folder(), bank).unwrap();
+    let mut play = Play::with(&folder(), sounds).unwrap();
     let mut happened = Vec::new();
     let mut last = None;
     for _ in 0..play.steps() {
@@ -37,12 +44,14 @@ fn hear(names: &[&str], wind: bool) -> (Vec<f64>, Vec<Step>, Play) {
         let me = world.character(play.sim.characters()[0]).unwrap();
         let way = last.map_or(DVec3::ZERO, |last| me.position - last);
         last = Some(me.position);
-        let hits = world.contacts().iter().filter(|c| c.started).map(|c| (c.a, c.b, c.impulse)).collect();
+        let ears = me.position + DVec3::Y * 0.94 * me.height;
+        let hit = |c: &Contact| (c.a, c.b, c.impulse, late(c.point.distance(ears)));
+        let hits = world.contacts().iter().filter(|c| c.started).map(hit).collect();
         happened.push(Step { on: me.ground, way: way.x.hypot(way.z), hits });
     }
-    assert_eq!(play.player.dropped(), 0);
+    assert_eq!(play.player().dropped(), 0);
     let level = |s: &[f32]| (s.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / s.len() as f64).sqrt();
-    (play.player.recording().chunks(1600).map(level).collect(), happened, play)
+    (play.player().recording().chunks(1600).map(level).collect(), happened, play)
 }
 
 fn called(play: &Play, name: &str) -> BodyId {
@@ -78,14 +87,19 @@ fn things_that_fall_are_heard_when_they_land() {
     println!("heard at {:?} s", heard.iter().map(|i| (*i as f64 * DT * 100.0).round() / 100.0).collect::<Vec<_>>());
     for name in ["falling crate", "rock", "crate on the hill"] {
         let thing = called(&play, name);
-        let hard = |s: &Step| s.hits.iter().any(|(a, b, blow)| [*a, *b].contains(&thing) && *blow > 20.0);
-        let lands = happened.iter().position(hard).expect("it falls");
-        assert!(heard.iter().any(|i| i.abs_diff(lands) <= 1), "nobody hears the {name} land in step {lands}");
+        let hard = |s: &Step| s.hits.iter().position(|(a, b, blow, _)| [*a, *b].contains(&thing) && *blow > 20.0);
+        let blow = |(step, s): (usize, &Step)| Some((step, s.hits[hard(s)?].3));
+        let (lands, late) = happened.iter().enumerate().find_map(blow).expect("it falls");
+        println!("the {name} lands in step {lands} and is heard {late} later");
+        let due = lands + late;
+        assert!(heard.iter().any(|i| i.abs_diff(due) <= 1), "nobody hears the {name} land in step {due}");
     }
-    // Nothing sounds without a blow.
+    // Nothing sounds without a blow, and that no sooner and at most a step later than sound takes.
     for i in &heard {
-        let near = &happened[i.saturating_sub(1)..=*i];
-        assert!(near.iter().any(|s| s.hits.iter().any(|(_, _, blow)| *blow > 1.0)), "a sound from nowhere, step {i}");
+        let begins = |(step, s): (usize, &Step)| {
+            s.hits.iter().any(|(_, _, blow, late)| *blow > 1.0 && [step + late, step + late + 1].contains(i))
+        };
+        assert!(happened.iter().enumerate().any(begins), "a sound from nowhere, step {i}");
     }
     let (rock, _, _) = hear(&["stone-on-stone"], false);
     assert!(!beginnings(&rock).is_empty(), "the rock and the slab don't sound like stone");

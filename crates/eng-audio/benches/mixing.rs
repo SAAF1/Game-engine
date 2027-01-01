@@ -23,6 +23,7 @@ fn main() {
                         position: DVec3::new((step % 17) as f64 - 8.0, 0.0, -3.0),
                         kind: Kind::Named { sound: "metal-on-metal".into(), strength: 1.0 },
                         bodies: vec![],
+                        mass: None,
                     })
                     .collect();
                 let started = Instant::now();

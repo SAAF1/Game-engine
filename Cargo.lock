@@ -2727,7 +2727,9 @@ version = "0.1.0"
 dependencies = [
  "cpal",
  "eng-core",
+ "eng-env",
  "eng-physics",
+ "eng-sim",
  "hound",
  "ron",
  "serde",
