@@ -165,7 +165,7 @@ function protect(path, source) {
 }
 
 /** Makes the pieces of a `.build.json` and their picture, and writes both into `out`. */
-export async function cookPieces(path, out) {
+export async function cookPieces(path, out, link = '../surfaces') {
   let made, picture, source, pictures;
   try {
     source = readFileSync(path);
@@ -179,7 +179,7 @@ export async function cookPieces(path, out) {
   const reports = [];
   for (const [k, { file, text }] of made.objects.entries()) {
     const each = pictures[k], lods = each.levels.map((nodes, i) => ({ nodes, min_screen_height: each.heights[i] }));
-    reports.push((await cook({ source: path, name: file, surfaces: { from: '.', link: '../surfaces' }, folder: LIBRARY, made: { ...each, lods, text, bytes: source.length } }, out)).report);
+    reports.push((await cook({ source: path, name: file, surfaces: { from: '.', link }, folder: LIBRARY, made: { ...each, lods, text, bytes: source.length } }, out)).report);
   }
   if (made.joints.length) {
     const bodies = made.pieces.map(bodyOf), on = (pick, side) => [0, 1, 2].map((k) => pick(...bodies.map((each) => each[side][k])));

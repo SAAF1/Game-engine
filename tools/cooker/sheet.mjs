@@ -22,7 +22,7 @@ if (!input?.endsWith('.build.json')) {
   process.exit(1);
 }
 const { name } = JSON.parse(readFileSync(input, 'utf8')), out = join(root, 'out/sheet', String(name));
-const made = await cookPieces(input, out), { pieces, fastenings, stands } = made;
+const made = await cookPieces(input, out, '../../surfaces'), { pieces, fastenings, stands } = made;
 const bodies = pieces.map(bodyOf), low = [0, 1, 2].map((k) => Math.min(...bodies.map((b) => b.low[k]))), high = [0, 1, 2].map((k) => Math.max(...bodies.map((b) => b.high[k])));
 const middle = (b) => add(b.low, b.high).map((v) => v / 2), center = middle({ low, high }), size = Math.hypot(...sub(high, low));
 
@@ -68,9 +68,9 @@ const [LIES, HOLDS, EARTH, PIECE] = ['#9aa3ad', '#d03a2b', '#2f6db5', '#f0c030']
 const hangs = fastenings.map(({ a, b, at: face, pull }) => [b === 'ground' ? EARTH : pull > 0 ? HOLDS : LIES, [...stick(at.get(a), face, thin), ...(b === 'ground' ? [] : stick(face, at.get(b), thin))]]);
 await plain('hangs', [...hangs, ...pieces.map((piece) => { const p = at.get(piece.name), r = thin * 2.5; return [PIECE, solidOf({ box: { at: p, half: [r, r, r], turn: [0, 0, 0, 1] } }).faces]; })]);
 
-// The one to leave out: near the middle, with pieces over and beside it.
+// The one to leave out: near the middle, with pieces all round it. More than six are no better: that is a lintel.
 const many = (piece) => fastenings.filter(({ a, b }) => a === piece.name || b === piece.name).length;
-const gone = missing ?? pieces.map((piece, i) => [piece, Math.hypot(...sub(middle(bodies[i]), center)) / size - 0.03 * many(piece)]).sort((a, b) => a[1] - b[1])[0][0].name;
+const gone = missing ?? pieces.map((piece, i) => [piece, Math.hypot(...sub(middle(bodies[i]), center)) / size - 0.1 * Math.min(6, many(piece))]).sort((a, b) => a[1] - b[1])[0][0].name;
 if (!at.has(gone)) throw new Error(`no piece is called \`${gone}\``);
 
 // A scene with all of them, far enough apart that none is in another's picture.
@@ -96,7 +96,7 @@ writeFileSync(join(out, 'sheet.scenario.ron'), `#![enable(implicit_some)]
 (seed: 1, duration: 1.0, sea: None, characters: [], events: [], light: Morning,
  objects: [
 ${shown.flatMap((all, k) => all.map(([each, file, at]) => `   (name: "${each}", body: ${body('Box(half: (0.1, 0.1, 0.1))', add([k * WAY, 0, 0], at))}, float: None, model: "${file}"),`)).join('\n')}
-   (name: "floor", body: ${body(`Box(half: (${number(WAY * 4)}, 0.25, ${number(WAY * 2)}))`, [WAY * 2, floor, 0])}, float: None, model: None, paint: (color: (0.3, 0.33, 0.24), roughness: 1.0, metallic: 0.0)),
+   (name: "floor", body: ${body(`Box(half: (${number(WAY * 4)}, 0.25, ${number(WAY * 2)}))`, [WAY * 2, floor, 0])}, float: None, model: None, paint: (color: (0.55, 0.6, 0.68), roughness: 1.0, metallic: 0.0)),
  ],
  cameras: [
 ${views.map(([view, p, to, fov]) => `   (name: "${view.replaceAll(' ', '_')}", follow: World, position: ${place(p)}, look_at: ${place(to)}, fov_deg: ${fov.toFixed(1)}),`).join('\n')}
@@ -120,9 +120,10 @@ if (times.length) {
 }
 
 // Far ones are enlarged dot by dot, so that one sees what is really drawn.
+const wide = Math.min(size, 8 * Math.hypot(...sub(seen.high, seen.low)));
 const WIDE = 1920, tile = async ([view, from, to, fov], [x, y, w, h]) => {
   const source = join(shots, `${view.replaceAll(' ', '_')}_0.20s.png`), { width, height } = await sharp(source).metadata();
-  const needed = ((size * 1.1) / (2 * Math.tan((fov * Math.PI) / 360) * Math.hypot(...sub(from, to)))) * height, times = Math.max(1, Math.floor(height / needed));
+  const needed = (((view.startsWith('hole') ? wide : size) * 1.1) / (2 * Math.tan((fov * Math.PI) / 360) * Math.hypot(...sub(from, to)))) * height, times = Math.max(1, Math.floor(height / needed));
   const cut = { width: Math.floor(width / times), height: Math.floor(height / times) };
   const label = `${view}${view.startsWith('hole') ? `, without ${gone}` : ''}${times > 1 ? `, ${times} times enlarged` : ''}`;
   const picture = await sharp(source).extract({ ...cut, left: Math.floor((width - cut.width) / 2), top: Math.floor((height - cut.height) / 2) }).resize(w, h, { kernel: times > 1 ? 'nearest' : 'lanczos3', fit: 'cover' }).toBuffer();
