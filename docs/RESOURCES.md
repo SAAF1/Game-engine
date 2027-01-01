@@ -237,6 +237,7 @@ Vetted on 2026-12-31 (`Cargo.toml`, READMEs, and licenses read; nothing was run)
 Vetted on 2026-12-31 (`Cargo.toml`, READMEs, and licenses read; nothing was run).
 - **[`bevy-clipmap`](https://github.com/kirillsurkov/bevy-clipmap) (MIT, ★50):** GPU geometry clipmaps for large heightmap worlds in Bevy ([Milestone 6](./specs/OUTLINE-M4-M6.md#6-a-world)).
 - **[`ghx_proc_gen`](https://github.com/Henauxg/ghx_proc_gen) (MIT / Apache-2.0, ★188)** + **[`bevy_procedural_tilemaps`](https://github.com/jamesfebin/bevy_procedural_tilemaps) (Apache-2.0, Bevy 0.20):** 2D/3D Wave Function Collapse / Model Synthesis for modular harbor towns and buildings (M6).
+- **[`procedural-island-skills`](https://github.com/proyecto26/procedural-island-skills) (MIT, ★37, JS — algorithm reference only):** bit-exact deterministic `(recipe, seed)` generation of eroded islands, rivers/waterfalls/bridges, flattened village lots, and enterable multi-floor timber/brick houses with stairs & rooms. Ignore the Three.js/PixiJS renderer; borrow the layout & erosion algorithms in Rust for [Milestone 6](./specs/OUTLINE-M4-M6.md#6-a-world).
 - **[`lightyear`](https://github.com/cBournhonesque/lightyear) (MIT / Apache-2.0, ★1,276):** #1 Bevy multiplayer + deterministic rollback + snapshot replication library when we ever enable LAN/online play under [ADR-010](./decisions/ADR-010-keep-multiplayer-possible.md).
 
 
