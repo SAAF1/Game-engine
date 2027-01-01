@@ -118,6 +118,12 @@ Saved: breaks, scars, lost fastenings, which stretches each loose body holds, an
 
 So a rope whips, wood jumps and stone just drops, without anybody writing that down for each. Of stiff things one sees the bend and the straightening, not the speed. A tent line and a hinge screw fit as well. The swing came within 7% for five things. The numbers of the materials are round guesses.
 
+**What building it added** (c2, for joints and sticks):
+- **How fast a stick swings** needs to know how much of it moves: a quarter of its mass counts if it is held at one end, half if at both. Of a rope, a third.
+- **A load spread along a stick** goes down 0.64 of the greatest give on average, so that much is stored.
+- **Where a rope parts by itself** is chosen by its name and the step, between a tenth and nine tenths along. One that nobody described parts at its first end, as before.
+- **A load that fades** is followed as it goes. Only what goes at once leaves a swing.
+
 **Proof that it is general:** eight unlike things, chosen after the code is done by an agent that didn't write it. **Only text for each, no new code.** If more than two need code, stop and rethink the rule.
 
 ## What a model has to bring
