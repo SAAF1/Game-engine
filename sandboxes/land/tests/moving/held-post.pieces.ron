@@ -1,0 +1,11 @@
+// Written by tools/cooker. Change the .build.json it comes from, not this file.
+(
+    pieces: [
+        (name: "stone/0", of: "stone", solid: [((position: (2.3, 0.25, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(-0.3, -0.25, -0.3), (0.3, -0.25, -0.3), (0.3, 0.25, -0.3), (-0.3, 0.25, -0.3), (-0.3, -0.25, 0.3), (0.3, -0.25, 0.3), (0.3, 0.25, 0.3), (-0.3, 0.25, 0.3)]))]),
+        (name: "stone/1", of: "stone", solid: [((position: (-2.3, 0.25, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), Hull(points: [(0.3, -0.25, -0.3), (-0.3, -0.25, -0.3), (-0.3, 0.25, -0.3), (0.3, 0.25, -0.3), (0.3, -0.25, 0.3), (-0.3, -0.25, 0.3), (-0.3, 0.25, 0.3), (0.3, 0.25, 0.3)]))]),
+    ],
+    fastenings: [
+        (a: "stone/0", b: "ground", by: "mortar", at: (2.3, 0.0, 0.0), toward: (0.0, -1.0, 0.0), area: 0.36, pull: 28800.0, slide: 39600.0),
+        (a: "stone/1", b: "ground", by: "mortar", at: (-2.3, 0.0, 0.0), toward: (0.0, -1.0, 0.0), area: 0.36, pull: 28800.0, slide: 39600.0),
+    ],
+)

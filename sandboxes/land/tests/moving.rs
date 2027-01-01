@@ -1,5 +1,6 @@
-//! A cart and a gate that the cooker made out of pieces: wheels and hinges are joints, and a board that comes off takes
-//! none of them along. `tests/moving` is what `cook.mjs` writes from `tools/cooker/cart.build.json` and `gate.build.json`.
+//! A cart, a gate and a post that the cooker made out of pieces: wheels and hinges are joints, a board that comes off takes
+//! none of them along, and ropes hold a post that nothing else holds. `tests/moving` is what `cook.mjs` writes from
+//! `cart`, `gate` and `held-post.build.json` in `tools/cooker`.
 
 use eng_core::*;
 use eng_sim::*;
@@ -9,8 +10,13 @@ const SECOND: usize = (1.0 / DT) as usize;
 
 /// The cooked scene with these orders. Its models are left out, as they only change the picture.
 fn scene(name: &str, events: Vec<Event>) -> (Sim, PathBuf) {
+    changed(name, name, |scene| scene.events = events)
+}
+
+/// The cooked scene `name`, changed, in a folder of its own called `into`.
+fn changed(name: &str, into: &str, change: impl FnOnce(&mut Scenario)) -> (Sim, PathBuf) {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/moving");
-    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("moving").join(name);
+    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("moving").join(into);
     std::fs::create_dir_all(&out).unwrap();
     let mut scene = Scenario::load(&folder.join(format!("{name}.scenario.ron"))).unwrap();
     for object in &mut scene.objects {
@@ -21,7 +27,7 @@ fn scene(name: &str, events: Vec<Event>) -> (Sim, PathBuf) {
         }
     }
     scene.materials = Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/materials"));
-    scene.events = events;
+    change(&mut scene);
     let path = out.join("scene.scenario.ron");
     std::fs::write(&path, ron::to_string(&scene).unwrap()).unwrap();
     (Sim::load(&path).unwrap(), path)
@@ -115,4 +121,40 @@ fn a_gate_swings_100_degrees_and_keeps_its_hinges_without_a_board() {
         let open = hinge.open.to_degrees();
         assert!((open - 100.0).abs() < 2.0, "it is {open} degrees open");
     }
+}
+
+/// How far the head of the post is from where it stood, after a shove that turns it about its foot.
+fn shoved(into: &str, shove: DVec3, ropes: impl Fn(&str) -> bool) -> (f64, Sim, PathBuf) {
+    let (mut sim, path) = changed("held-post", into, |scene| {
+        scene.joints.retain(|rope| ropes(&rope.name));
+        let post = scene.objects.iter_mut().find(|object| object.name == "held-post post").unwrap();
+        post.body.motion.angular = shove;
+        post.body.motion.linear = shove.cross(DVec3::Y * 2.0);
+    });
+    let head = |sim: &Sim| {
+        let all = &sim.frame().objects;
+        let post = all.iter().find(|object| &*object.name == "held-post post").unwrap().value;
+        post.position + post.rotation * (DVec3::Y * 4.0)
+    };
+    let before = head(&sim);
+    run(&mut sim, 6 * SECOND);
+    ((head(&sim) - before).length(), sim, path)
+}
+
+#[test]
+fn a_post_stands_by_its_ropes_alone() {
+    for (into, shove) in
+        [("east", -DVec3::Z), ("west", DVec3::Z), ("north", DVec3::X), ("corner", DVec3::new(0.7, 0.0, 0.7))]
+    {
+        let shove = shove * 0.4;
+        let (held, sim, path) = shoved(into, shove, |_| true);
+        assert!(held < 0.1, "{into}: with its ropes the head is {held} m off");
+        assert_eq!(joints(&sim).len(), 4, "{into}: no rope broke");
+        goes_on_the_same(sim, &path, SECOND);
+        let (loose, ..) = shoved(into, shove, |_| false);
+        assert!(loose > 2.0, "{into}: without ropes it falls, but its head is only {loose} m off");
+    }
+    // Only the rope on the far side holds it back.
+    let (one, ..) = shoved("one", -DVec3::Z * 0.4, |rope| rope != "held-post side/1");
+    assert!(one > 2.0, "without the rope that it pulls on it falls, but its head is only {one} m off");
 }
