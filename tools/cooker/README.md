@@ -161,6 +161,24 @@ Kinds such as wood are those of [`words.ron`](../../assets/materials/words.ron).
 
 `cook.mjs` also writes `<name>.scenario.ron` then: all its objects and joints on flat ground, as they are drawn. It runs by itself, and is the text to copy into a scene.
 
+**Loose by itself:** `"moves": "free"` makes a piece, with what is fastened only to it, an object without a hinge, such as a stone that lies there or a mast that only stands. It may stand on the ground: what the table finds there stays in its own list, and its object `stands` on `ground`, else it is `loose`. If nothing would be left that isn't free, the model is refused. Its `origin` is [0, 0, 0].
+
+### Ropes
+`ropes`, beside `pieces`, lists what hangs between two objects, or between one and the ground:
+
+```json
+"ropes": { "stay": { "ends": [["post", [0.05, 3, 0]], ["ground", [2, 0, 0]]], "longest": 3.6, "pull": 12000, "gives": 0.03, "mirror": "x" } }
+```
+
+- **`ends`:** twice a piece, an entry of `pieces` or `ground`, and the place on it. Of an entry it is the piece whose solid is nearest to the place, and the first in the file of two alike. A place may lie in the solid or up to 5 mm from it. Further away is refused, and the message says how far.
+- **`longest`** is in metres. Without it, it is as long as the two places are apart, so it is tight. Shorter than that is refused.
+- **`pull`** in newtons is what tears it; without it nothing does. **`gives`** is by how much of its length it stretches just before, above 0 up to 1. It needs `pull`, and the engine takes 0.03 if it isn't there.
+- **`row` and `mirror`** work on both ends, and names go as for pieces: `stay/0`, `stay/1`.
+- **Both ends on one object is refused** for now, as a rope is a joint between two. That comes with [Breaking](../../docs/specs/BREAKING.md), when a mast can be cut out of a ship.
+- A rope holds nothing up in the eyes of the checks: what hangs only on one counts as in the air. It isn't a piece and weighs nothing. The engine draws it.
+
+In `joints` a rope is `{ name, kind: "rope", a, b, at, to, longest, strength, gives }`: `name` is the model's, a space and its own (`camp stay/0`), `a` and `b` are the objects of the first and second end, or `ground`, `at` is seen from `a` and `to` from `b`, from the ground as in the model. `strength` is `{ pull }`. `strength` and `gives` are left out if the file doesn't say them. Ropes stand after all hinges, in the file's order. In the scenario the ground is the object `the field`.
+
 ### What is refused
 Never mended. A message names the kind of fault, each piece and its place. Only the first kind in this list is told, because others often follow from it.
 
