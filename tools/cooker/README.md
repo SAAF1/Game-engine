@@ -161,7 +161,7 @@ Kinds such as wood are those of [`words.ron`](../../assets/materials/words.ron).
 
 `cook.mjs` also writes `<name>.scenario.ron` then: all its objects and joints on flat ground, as they are drawn. It runs by itself, and is the text to copy into a scene.
 
-**Loose by itself:** `"moves": "free"` makes a piece, with what is fastened only to it, an object without a hinge, such as a stone that lies there or a mast that only stands. It may stand on the ground: what the table finds there stays in its own list, and its object `stands` on `ground`, else it is `loose`. If nothing would be left that isn't free, the model is refused. Its `origin` is [0, 0, 0].
+**Loose by itself:** `"moves": "free"` makes a piece, with what is fastened only to it, an object without a hinge, such as a stone that lies there or a mast that only stands. The piece itself may stand on the ground: what the table finds there stays in its own list, and its object `stands` on `ground`, else it is `loose`. If it touches another piece that stands on the ground, that one stays, and the model is refused until `held` parts them with `nothing`. If nothing would be left that isn't free, the model is refused. Its `origin` is [0, 0, 0].
 
 ### Ropes
 `ropes`, beside `pieces`, lists what hangs between two objects, or between one and the ground:

@@ -13,6 +13,7 @@ const FREE = { free: true, at: [[0, 0, 0]] };
 /** `moves` of one piece, read. `turned` is what its shape says about its own axis, if it has one. */
 export function readMoves(value, turned, outer) {
   if (value === 'free') return FREE;
+  if (!isObject(value)) outer.wrong(`\`moves\` is ${JSON.stringify(value)}; it must be settings in { } or "free"`);
   const read = outer.within('`moves`'), has = (key) => Object.hasOwn(value, key);
   read.keys(value, ['hinge_on', ...(turned ? [] : ['at', 'axis'])], [...(turned ? ['at', 'axis'] : []), 'limits', 'grip', 'strength']);
   const on = read.word(value.hinge_on, 'hinge_on'), axis = has('axis') ? read.direction(value.axis, 'axis') : turned.along;
@@ -91,17 +92,18 @@ export function partObjects({ name, stands, pieces, bodies, fastenings, outer })
     };
     const cure = 'If two of them only stand close, part them with `nothing` in `held`';
     for (const i of queue) for (const j of links[i]) {
-      // What is free may stand on the ground.
-      if (before.has(j) || j === GROUND && pieces[start].moves.free) continue;
+      // What is free may stand on the ground itself. What else stands there stays.
+      if (before.has(j) || j === GROUND && i === start && pieces[start].moves.free) continue;
       before.set(j, i);
-      if (j === GROUND || j === carrier.get(start)) wrong(start, `it can't turn, as what stays holds it: ${told(j)}. ${cure}`);
+      if (j === GROUND || j === carrier.get(start)) wrong(start, `it can't ${pieces[start].moves.free ? 'be free' : 'turn'}, as what stays holds it: ${told(j)}. ${cure}`);
       if (pieces[j].moves) wrong(start, `\`${pieces[j].name}\` moves too, and the two hold each other: ${told(j)}. ${cure}`);
       queue.push(j);
     }
     for (const i of queue) home[i] = k + 1;
     return queue.sort((a, b) => a - b);
   });
-  if (home.every(Boolean)) outer.wrong('nothing stays: every piece goes along with one that is `free`. Something must stay');
+  const free = movers.find((i) => pieces[i].moves.free);
+  if (free !== undefined && home.every(Boolean)) wrong(free, 'it can\'t be `free`, as nothing of the model would stay. Something must');
   // Every hinge must lead to what stays, or is free, in the end.
   movers.forEach((start) => {
     const seen = new Set();
