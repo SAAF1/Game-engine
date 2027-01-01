@@ -155,7 +155,7 @@ Engines, sails, water, rolling wheels, things that slide or creak are silent. [S
 Touches: `crates/eng-audio/src/player.rs`, `crates/eng-audio/src/foley.rs`
 
 ## Small faults the review of pull request 157 found
-Touches: `crates/eng-bevy/src/cinema/join.rs`, `crates/eng-bevy/src/cinema/roofs.rs`, `crates/eng-bevy/src/reuse.rs`, `crates/eng-bevy/src/water/beads/engine.rs`, `crates/eng-light/src/bvh.rs`, `crates/eng-light/src/rooms.rs`
+Touches: `crates/eng-bevy/src/cinema/join.rs`, `crates/eng-bevy/src/cinema/roofs.rs`, `crates/eng-bevy/src/reuse.rs`, `crates/eng-bevy/src/scene.rs`, `crates/eng-bevy/src/water/beads/engine.rs`, `crates/eng-light/src/bvh.rs`, `crates/eng-light/src/rooms.rs`
 
 None shows in a scene we have. Mend one when you work there anyway.
 - **`join.rs`:** with a `DrawnShare` below 1, a camera in a second window gets the size of the first, and one that draws into a picture stays at 16×16. A `SceneCamera` that is only switched off leaves the second camera on.
@@ -164,3 +164,4 @@ None shows in a scene we have. Mend one when you work there anyway.
 - **`bvh.rs`, `rooms.rs`:** a stack of 64 and room numbers up to 65,535 have no check. Far more than any model needs today.
 - **Two cameras with a mirror in the sea** share pipelines made for the first. Different samples per pixel would fail.
 - **Wet wood while a camera is off** (`water/beads/engine.rs`, `show`): the wet marks stay where the ship was when the camera went off, so another camera would see her slide out of them. After a longer pause all wood is dry at once.
+- **`scene.rs` (`place_things`, lines 674–675, noted 2027-01-01):** writes `transform.translation` and `transform.rotation` unconditionally every frame even when unchanged (unlike `Visibility`, which uses `set_if_neq`). Dirtying `Changed<Transform>` forces Bevy to re-propagate child matrices on static buildings and sleeping props; guard with `if transform.translation != place || transform.rotation != rotation` when next editing `scene.rs` (matters once large land worlds / `A-WORLD` have thousands of static props).
