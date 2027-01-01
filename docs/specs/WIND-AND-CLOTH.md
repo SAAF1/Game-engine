@@ -2,7 +2,7 @@
 
 - **Status:** Part A approved by `@saaf1`, 2026-12-30. Part B waits for their eye. Nothing is built.
 
-**Part A** has right answers a test can judge. **Part B** is looks. A comes first and is useful without B. Neither needs the Mac or the owner.
+**Part A** has right answers a test can judge. **Part B** is looks. A comes first and is useful without B. Neither needs the Mac or the owner. Outside pure-Rust XPBD/VBD cloth & rope references for A3/A4: [`phyz` + `rapier-cloth-core`](../RESOURCES.md#xpbd-cloth-sails--stiff-ropes-m4).
 
 ## The idea
 

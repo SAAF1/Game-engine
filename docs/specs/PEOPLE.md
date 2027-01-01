@@ -2,7 +2,7 @@
 
 - **Status:** Part A approved by `@saaf1`, 2026-12-30. Part B waits for their eye. Nothing is built. Checked the same day by really running the tools and measuring our man; the numbers below follow from that.
 
-*Plan, no code. (m) measured, (w) worked out, (g) guess. I read the linked studies only as search summaries. Starts after joints and "Feet" in the [breaking plan](./BREAKING-PLAN.md).*
+*Plan, no code. (m) measured, (w) worked out, (g) guess. I read the linked studies only as search summaries. Starts after joints and "Feet" in the [breaking plan](./BREAKING-PLAN.md). Outside references for Part B looks/IK/flinching and distant crowds: [`Karada Pose`, `active-ragdoll-rs`, `bevy_open_vat`](../RESOURCES.md#gpu-crowd-rendering-active-ragdolls--motion-matching-m5--speed-ideas).*
 
 ## The idea
 

@@ -8,7 +8,7 @@ A model is a **list of pieces in a text file**. An agent writes it, by hand for 
 1. **The picture,** melted together as today, so it draws as fast. Each corner still knows its piece.
 2. **The list:** a simple solid for each piece, and what holds what. Only the simulation reads it.
 
-Nothing in this knows about ships.
+Nothing in this knows about ships. For quick standalone hard-surface/mechanical GLB test pieces without Blender, see [`Sculta`](../RESOURCES.md#sculta-pure-rust-mit-b-rep-3d-modeling-engine-for-ai-agents).
 
 ## What the ship is today
 Counted at the closest detail level:

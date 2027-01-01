@@ -152,8 +152,11 @@ cargo run -p cooker-load-check -- poses x.model.ron x.poses.json   # x.poses.jso
 cargo run -p cooker-load-check -- draw x.model.ron --eye 1,1.5,-3 --at 0,1,0 --lod 1 --clip walk --time 0.3
 ```
 
+Ideas for faster AI iteration here (persistent check/preview process, floating/gap numbers before rendering, co-located asset rules): [fast AI feedback loops](../../docs/references/fast-ai-feedback-loops.md). For automatic LOD generation, vertex-cache optimization, and pure-Rust ASTC/BC7/KTX2 encoding: [`meshoptimizer-rs` + `imgio`](../../docs/RESOURCES.md#asset-cooker-automatic-lods--pure-rust-gpu-texture-codecs-toolscooker).
+
 ## Test models
 - `make-character.mjs`: 32 joints, 2 animations, 30 face shapes, 3 detail levels, 5 textures, meshopt and quantization.
 - `make-ship.mjs`: a 30 m brig with gun ports, two decks, a hatch and a ladder.
+- For new parametric greybox buildings, test rooms or hard-surface props, see [Bob](../../docs/RESOURCES.md#bob-125-mb-mit-parametric-3d-engine-for-blockouts-and-props) (MIT, ~6 ms GLB rebuilds; run its `glb_uv.py` + `glb_merge.py` when UVs/merged primitives are needed). For sculpted/organic multi-part props or creatures (figureheads, barrels, chests, rocks), see [openSculpt](../../docs/RESOURCES.md#opensculpt-headless-digital-sculpting-for-organic-props-and-creatures) (GPL-3.0 offline CLI/MCP tool like Blender; outputs GLBs with UVs).
 
 The cooked results are in `assets/cooked/`. After changing a generator or the cooker, run `npm run commit-assets` here; a test fails if you forget.

@@ -47,8 +47,11 @@ Will touch: `docs/specs/SPEC-M5`, `crates/eng-mind/`, `crates/eng-ai/`, `crates/
 - **Things say what can be done with them:** the action, where to stand, where the hands go, how heavy, who has it now. Today only ladders do (`LadderDesc`). Any new thing that people use says it as data, not as code for that one thing.
 - **Nothing waits for a mind.** Without an answer in time a person goes on with what they were doing. Simple rules can always take over.
 - **Nothing assumes that input comes from keys or from one player.** Today `CharacterInput` doesn't, but it knows only walk, jump, stoop and climb.
+- **Reports of big happenings** (breaches, explosions, fallen masts, dropped items, orders) wake a mind, and can say who did it: [rule 3](#rules-that-keep-likely-later-games-possible).
+- **Give each mind only what it perceives, never the whole world** — keep a local perception view separate from full simulation truth so bluffing, disguises and imperfect orders stay possible.
+- **Keep smooth knobs on animation, audio and camera** (hesitation/confidence, mood weights) instead of hardcoding binary `if in_combat` switches, and attach visual/audio overrides **per-camera/listener** (not a global single-player singleton), so calibrated probabilities and subjective perception lenses stay possible.
 
-**Settle with:** Milestone 5, first on one cannon. Models to try: [resources](./RESOURCES.md#jev-and-its-open-copies-models-that-only-choose). Far crews stay a few numbers: [three depths](./SPEED-IDEAS.md).
+**Settle with:** Milestone 5, first on one cannon. Models to try: [`gemini-decision-2` (fast/cheap batched cloud API) & local `Jev-Style-0.8B`](./RESOURCES.md#jev-and-its-open-copies-models-that-only-choose) (see also [Semantic Physics brainstorms](./CONSIDER-LATER.md#5-semantic-physics--decision-model-brainstorms-move-37) and [AI-native engine brainstorms](./AI-NATIVE-ENGINE-BRAINSTORMS.md)). Procedural reaching/gripping from object targets: [Karada Pose](./RESOURCES.md#karada-pose-cc0-biomechanical-pose-solver-and-1972-poses). Far crews stay a few numbers: [three depths](./SPEED-IDEAS.md).
 
 ## People mixed from a library of parts
 Touches: `tools/characters/`, `crates/eng-bevy/src/character/`, `crates/eng-sim/src/lib.rs`
@@ -68,7 +71,7 @@ Will touch: `crates/eng-bevy/src/animation/`, `docs/specs/SPEC-M5`
 - **Eyes can be sent to any point.** Today `Gaze` has idle glances and a fixed angle.
 - **Room for shapes that follow the load,** such as a tense arm, beside the face's shapes.
 
-**Settle with:** the second person, and [G5 Animation](./specs/SPEC-M3-any-game.md#jobs).
+**Settle with:** the second person, and [G5 Animation](./specs/SPEC-M3-any-game.md#jobs). Runtime pose solver, joint limits, grips and 1,972 size-independent CC0 poses to try first: [Karada Pose](./RESOURCES.md#karada-pose-cc0-biomechanical-pose-solver-and-1972-poses).
 
 ## Bodies that are really hurt
 Touches: `crates/eng-physics/src/lib.rs`, `crates/eng-sim/src/lib.rs`, `crates/eng-sim/src/sim.rs`
@@ -80,7 +83,7 @@ Will touch: `docs/specs/SPEC-M5`
 - **A hit on a person is a plain fact:** which part of the body, where, which way, how hard, from what. The simulation gives it out like its other events. What it means is worked out elsewhere, so it can start as "falls down" and grow.
 - **What it does shows up as numbers that movement and minds already read,** such as strength in the left arm, not as a special animation for each wound.
 
-**Settle with:** Milestone 5. Today balls pass through people.
+**Settle with:** Milestone 5. Today balls pass through people. Persistent wound/wetness surface state reference: [`bevy_carnage` (`wetmap`/`WoundSite`)](./RESOURCES.md#plane-cut-fracture-persistent-damage-maps--csg-m5--latermd).
 
 ## Things that break the way they were hit
 Touches: `crates/eng-physics/src/lib.rs`, `crates/eng-physics/src/contacts.rs`, `crates/eng-sim/src/lib.rs`, `crates/eng-bevy/src/marks.rs`, `tools/cooker/`
@@ -97,7 +100,7 @@ Will touch: `crates/eng-destruction/`, `docs/specs/SPEC-M5`
 - **Work only where something is hit,** and only as finely as anyone can see. Dents and cuts first, pieces that come loose next, a few big ones as real bodies, splinters by formula. Untouched things cost nothing.
 - **What the damage does follows from it:** a hole below the waterline lets water in, a chopped mast falls, a hurt arm is weak.
 
-**Settle with:** the breaking part of Milestone 5. The smallest trial first: one plank, one axe, ten blows. The design: [Breaking](./specs/BREAKING.md). Background: [encyclopedia, chapter 7](./AAA_ENGINE_ENCYCLOPEDIA.md#7-destruction-fracture-cloth-ropes--soft-bodies).
+**Settle with:** the breaking part of Milestone 5. The smallest trial first: one plank, one axe, ten blows. The design: [Breaking](./specs/BREAKING.md). Background: [encyclopedia, chapter 7](./AAA_ENGINE_ENCYCLOPEDIA.md#7-destruction-fracture-cloth-ropes--soft-bodies). Outside cutting/slicing references: [`bevy_carnage` + `csgrs`](./RESOURCES.md#plane-cut-fracture-persistent-damage-maps--csg-m5--latermd).
 
 ## Walls and openings that the simulation knows
 Touches: `crates/eng-sim/src/lib.rs`, `crates/eng-physics/src/lib.rs`, `crates/eng-bevy/src/indoors/mod.rs`, `crates/eng-bevy/src/walls.rs`, `crates/eng-light/src/rooms.rs`, `crates/eng-light/src/lit.rs`
@@ -126,14 +129,19 @@ Touches: `crates/eng-bevy/src/water/`, `crates/eng-bevy/src/smoke/`
 **Known weak spots to start from:** white clumps and a dry strip beside the hatch in the water aboard, painted foam, too many glints in calm light; smoke lit from the front by a low sun looks like cotton, and it leaves no shadow or reflection on sea and ship.
 
 **Two small things to try first,** from a look at [Intertidal](https://github.com/jeantimex/intertidal) (2026-12-29, not tried yet, and no code of theirs is needed). Darker hollows in all foam, the way breaking crests have them (`heap` in `water.wesl`), against foam that looks painted. A cap on how bright the sun's sparkle gets on the open sea, as the water aboard has. The four tweaks of pull request 144 aren't worth doing: lace, streaks and tilted foam are there already, and surface tension can't be seen.
-- **Huge battle (3,200 men), `@saaf1`'s idea:** not everything about the men has to be worked out at the moment of drawing. First have the test write down per step how long people, hulls, loose water and Jolt take and how many people are awake. Only if people lead: work out those far away or below deck less often, carried along with their deck in between, or spread them over several cores. Runs must stay repeatable. Drawing the far ones more cheaply is [measured and parked](./SAVINGS.md#people-as-they-are-drawn). Cheaper steps for them: E402, E406, E411 and E415 in the [sorted list](./research/efficiency-500-sorted.md#physics).
+**First blueprint to read when revisiting water:** [three-waterworks](./RESOURCES.md#three-waterworks-mit--apache-20-webgpu-water-blueprint) (MIT / Apache-2.0 — spectral `Bluewater` + CPU probe, moving wake window, foam history, spray, underwater split waterline, and coastal breaking waves; tier down for M1 Pro) and the full critique of our current water complaints, suspected root causes, and M1 Pro budget in [water-revisit-and-three-waterworks.md](./references/water-revisit-and-three-waterworks.md). For front-lit cotton-looking smoke, see [6-way smoke lightmaps (`Unity-URP-SmokeLighting`)](./RESOURCES.md#gpu-particles-6-way-smoke--volumetric-clouds-speed-ideas--m5).
+
+**Dynamic visual scaling (`@saaf1`'s idea, 2026-12-30 — make Medium feel "whole hog"):** design every expensive visual pass with a continuous `0.0–1.0` quality/fade knob instead of a hard on/off switch, split into two layers:
+1. *Condition-driven (smooth, zero popping):* spend GPU budget where the player can actually see it — e.g. crisp planar ship reflections and fine ripples in calm seas (when spray/rain/foam are cheap), then smoothly fade planar reflections out as wind/chop scrambles them and redirect those 3–4 ms into storm spray, foam, and swells; run underwater shafts/refraction only near/below the waterline.
+2. *Load-driven (absorbs spikes like a ship breaking apart):* track smoothed GPU frame time (15–30 frame window + hysteresis) and gracefully dial continuous knobs first — dynamic resolution scaling (100% → 85–90%, saves 20–30% GPU), reflection scale, spray/splinter spawn rate, and distant crew/shadow update rates (fade over 0.5–1 s, never 1-frame pops). **Guardrails:** never touch physics/simulation (keeps replays/multiplayer deterministic per [ADR-010](./decisions/ADR-010-keep-multiplayer-possible.md)), and keep a `--fixed-quality` flag for benchmarks and `cargo xtask compare`.
+- **Huge battle (3,200 men), `@saaf1`'s idea:** not everything about the men has to be worked out at the moment of drawing. First have the test write down per step how long people, hulls, loose water and Jolt take and how many people are awake. Only if people lead: work out those far away or below deck less often, carried along with their deck in between, or spread them over several cores. Runs must stay repeatable. Drawing the far ones more cheaply is [measured and parked](./SAVINGS.md#people-as-they-are-drawn) (native Bevy 0.20 GPU VAT option: [`bevy_open_vat`](./RESOURCES.md#gpu-crowd-rendering-active-ragdolls--motion-matching-m5--speed-ideas)). Cheaper steps for them: E402, E406, E411 and E415 in the [sorted list](./research/efficiency-500-sorted.md#physics).
 
 ## Clouds that slowly change shape
 Touches: `crates/eng-bevy/src/cinema/`, [SKY-PLAN](./specs/SKY-PLAN.md) step 4
 
 **The wish** (2026-12-29): clouds blow with the wind today, and so do their shadows, but they keep their shape. Real ones change, slowly. `@saaf1`'s idea: because it is so slow, work out only a small part of them in each picture, and the next part in the next.
 
-**Keep to this:** nothing else needs to know how the clouds are made. Everything asks for the light and the shade of the sky (`Daylight`, `cloud_light`). The computed clouds of step 4 looked worse than the photos in a blind test, so they must win one first. Ways to spread the work: E050, E049 and E043 in the [sorted list](./research/efficiency-500-sorted.md#air-haze-fog-clouds-rain).
+**Keep to this:** nothing else needs to know how the clouds are made. Everything asks for the light and the shade of the sky (`Daylight`, `cloud_light`). The computed clouds of step 4 looked worse than the photos in a blind test, so they must win one first. Ways to spread the work: E050, E049 and E043 in the [sorted list](./research/efficiency-500-sorted.md#air-haze-fog-clouds-rain); Bevy 0.20.1 baseline to benchmark: [`bevy-volumetric-clouds`](./RESOURCES.md#gpu-particles-6-way-smoke--volumetric-clouds-speed-ideas--m5).
 
 ## Walls, light, smoke and fog
 Touches: `crates/eng-bevy/src/indoors/`, `crates/eng-bevy/src/smoke/`, `crates/eng-bevy/src/lamps.rs`, `crates/eng-bevy/src/cinema/fog.rs`, `crates/eng-light/src/`

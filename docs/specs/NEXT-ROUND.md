@@ -23,6 +23,8 @@ Three builders side by side: [how we build](./HOW-WE-BUILD.md). When one is stuc
 
 **Spare time, last of all:** battle speed step 4. Drawing holds the picture rate down today, not the simulation, so more cores for one ship's water can wait for the Mac.
 
+**After this round (once the Mac is back):** `@saaf1` decides what comes next. One suggestion, not approved, is [a possible order](./OUTLINE-M4-M6.md#a-possible-order-after-the-next-round) (60 FPS pass → M3 playable → optional LAN → M5 battles & crew → M4 live weather/sailing → M6 & deferred items).
+
 All of it is *approved*, except the spare plans. Written and waiting for a yes from `@saaf1`: the rest of [machines](./MACHINES.md), [explosions](./EXPLOSIONS.md), [fire](./FIRE.md). [A place for a game's rules](./GAME-RULES.md) and [sound and controls](./SOUND-AND-CONTROLS.md) passed their hard review and are approved.
 
 **Why this order** (reviewed twice by Gemini, [first](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/1-problems.md) and [again](https://github.com/SAAF1/Game-engine/blob/docs/build-plan-review/docs/research/build-plan-review/README.md), checked against the plans):

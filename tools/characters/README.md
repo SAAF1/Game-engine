@@ -80,12 +80,13 @@ Brows, hairline and beard start from landmarks of the average head. A man's own 
 - `python -m man.add_hats` adds a hat and a cap for each level, shaped round his own head and hair, with the weave of his trousers and no pictures of their own. `share` under `[many]` says how many men wear each.
 - `python -m man.add_dyes` adds the colours of skin, hair and clothes from `[many]` in the recipe. The engine picks some for each man who shares the model, and colours the same pictures for him, so no two neighbours look alike and none costs more to draw. Of each list at most seven, besides the man as he is.
 
-`<name>.cook.json` beside it is the recipe for [`tools/cooker`](../cooker/README.md). Each hair card carries a number of its own in the alpha of its vertex colour (1 to 0.9), so that the shader can tell cards apart.
+`<name>.cook.json` beside it is the recipe for [`tools/cooker`](../cooker/README.md). Each hair card carries a number of its own in the alpha of its vertex colour (1 to 0.9), so that the shader can tell cards apart. For post-M2 hair/beard improvements (unseen shadow-proxy ribbons for indoor lamps, baked sky-openness macro normals, chest-weighted shoulder hair, scalp-anchored delta skinning), see [Real-Time Hair Lessons](../../docs/references/characters-and-motion.md#2-close-up-faces-facial-mocap--character-shaders-post-m2--workshop-v2).
 
 ## Face shapes
 Each part of a man carries only the shapes that move it, to save memory. Set a shape by name on every part that has it, as `sandboxes/portrait` does.
 
 ## Checks
-- `python -m man.check <built>` measures light left in the skin colour, and how far cloth and skin stretch, and skin comes through cloth, in five plain test poses. With `--clips <file>` it measures a game's movements too.
+- `python -m man.check <built>` measures light left in the skin colour, and how far cloth and skin stretch, and skin comes through cloth, in five plain test poses. With `--clips <file>` it measures a game's movements too. For wider multi-pose QA (1,972 CC0 poses + woman/man body reference), see [Karada Pose](../../docs/RESOURCES.md#karada-pose-cc0-biomechanical-pose-solver-and-1972-poses).
 - `python -m man.preview <built> <out.png>` is a quick look in Cycles. `--pose arms_up` shows a test pose. Judge him in Bevy, with `portrait`.
 - The same recipe gives the same bytes on the same kind of machine.
+- Ideas for faster AI loops (numbers before renders, persistent preview, parametric sweep contact sheets — keeping organic faces/hair/cloth here): [fast AI feedback loops](../../docs/references/fast-ai-feedback-loops.md).

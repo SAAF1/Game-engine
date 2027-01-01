@@ -2,14 +2,24 @@
 
 - **Status:** Proposed outlines. Each gets a full spec when what it waits for is known. Planning them in detail now would be guessing.
 
+## A possible order after the next round
+**A suggestion by Gemini, 2026-12-31. Not approved: nothing here may be built because it stands here.** `@saaf1` decides after [NEXT-ROUND.md](./NEXT-ROUND.md). Nothing below is cut. It would pull forward the engine work with the highest value, and leave costly or less urgent things until after Milestone 5:
+
+1. **M1 Pro 60 FPS pass + M2 visual sign-off:** MetalFX (`bevy_metalfx`) + sharp ropes + dynamic resolution, GPU rain/spray (`bevy_hanabi`), leaner sea/shadow shading, cooker auto-LODs (`meshoptimizer-rs`), bounced room light (`L5`), and Part B visual polish for cloth & people. *(Defer M2 "Later" extras — volumetric clouds `L9`, Solari ray tracing, close-up talking faces — until after M4/M5.)*
+2. **Finish Milestone 3 ("Any game" playable build):** `G5 Animation` (`Neko Animator` + `Handcraft` + `Karada Pose`), `G7 Menus & settings`, `G8 Land scene`, and `G10 Proof`.
+3. **Optional 2-player LAN (`lightyear`):** Host/client over a home network using [ADR-010](../decisions/ADR-010-keep-multiplayer-possible.md) (~10–15 jobs; can run right after M3).
+4. **Milestone 5 — Full battles, breaking & crew:** Full breaking & flooding + 6-way smoke (`Unity-URP-SmokeLighting`) + moving-deck navigation (`rerecast` + `landmass`) + rule-based crew AI + `bevy_open_vat` GPU crowds. *(Uses the basic wind and sail physics of the next round; keep LLM crew minds `Jev`/`GARP`, full 3,000-piece hand-built hero ships, and full `MACHINES.md` gears/engines deferred until after core M5 works.)*
+5. **Milestone 4 — Living wind, weather & deep sailing:** Live calm-to-storm sea transitions + deep `eng-aero` tacking/wing aerodynamics + rain/wetness/drying & lightning polish. *(Keep the disturbed-ocean ripple grid in the roadmap, deferred to step 6.)*
+6. **Milestone 6 ("A world") & deferred items:** Streaming open worlds, floating origin, forests/towns, disturbed-ocean ripple grid, LLM crew minds, and water/smoke v2.
+
 ## 4. Living wind and sea
 *Look track. 30 to 40 jobs. After Milestone 2's first slice.*
 
 - **Delivers:** calm to storm in one continuous sea. Sails, flags, ropes and capes that move in the same wind. Rain, wet and drying surfaces, lightning. A ship that sails by her sails.
 - **The sea follows the weather,** still as a pure function of seed, time and a recorded, saved list of changes ([ADR-010](../decisions/ADR-010-keep-multiplayer-possible.md)). Today it is fixed when a scene loads. **The new water also** draws for more than one view, and water inside hulls can be saved ([weak spots](../LATER.md#known-weak-spots-build-nothing-new-on-these)).
 - **One layer for disturbed water:** a moving grid of real height and foam round ships and splashes, with the same size and rules on every machine and quality step, felt by ships, boats and swimmers. Unlike the waves it has a memory, so it belongs to the simulation and is saved with it. It needs its own ADR first. It replaces the drawn wake. First a small trial: one ship, one grid, one boat in her wake. Estimates only: 5 or 6 jobs on top of the 30 to 40, 1 to 2 ms of one M1 core and 5 MB per 128 m. Worst risk: a ship that feels her own wave.
-- **For any game:** wind, weather, cloth, ropes, wetness. Also `eng-aero`: lift and drag for sails and wings, as a separate crate.
-- **Can be specified now:** the cloth and rope solver, wind on surfaces, wetness rules.
+- **For any game:** wind, weather, cloth, ropes, wetness. Also `eng-aero`: lift and drag for sails and wings, as a separate crate. Emit plain-fact weather/event signals so future minds and directors wake on interrupts instead of polling ([LATER.md](../LATER.md#sailors-who-decide-for-themselves)).
+- **Can be specified now:** the cloth and rope solver (pure-Rust XPBD/VBD options: [`phyz` + `rapier-cloth-core`](../RESOURCES.md#xpbd-cloth-sails--stiff-ropes-m4)), wind on surfaces, wetness rules.
 - **Waits for:** the spectral sea (L7), clouds (L9), wind core (G9), and frame budgets measured on real machines.
 - **First gates to define:** no cloth passes through a mast or a body, a sailed ship reaches the speed theory predicts within 10%, and storm pictures pass the same blind look as Milestone 2.
 
@@ -26,7 +36,8 @@
 
 - **Delivers:** wood, stone and masts that break where they are hit, splinters, smoke and fire. Gun flashes that light ship, sea and smoke, and smoke that is lit from inside. Ragdolls. People who find their way over decks, ladders and streets, and dozens of them at once.
 - **Smoke starts from** [this design](../SPEED-IDEAS.md), "Round 16 of Gemini", with its one change. Started 2026-12-28, simpler: [the task](../../collab/tasks/TASK-smoke-and-fire.md).
-- **Outside help to try first:** tools for hands, feet and cutting things to pieces, with our verdict on each, in [resources](../RESOURCES.md#notes-by-gemini-skies-ground-people-checking-models-breaking).
+- **Outside help to try first:** tools for hands, feet and cutting things to pieces, with our verdict on each, in [resources](../RESOURCES.md#notes-by-gemini-skies-ground-people-checking-models-breaking), [Karada Pose](../RESOURCES.md#karada-pose-cc0-biomechanical-pose-solver-and-1972-poses) (CC0 biomechanical pose solver for reaching, gripping and rolling-deck balance), moving-deck navmesh/crowds ([`rerecast` + `landmass` + `bevy-flock-core`](../RESOURCES.md#moving-ship-navmesh--crowd-avoidance-m5--m6)), GPU crowds & active ragdolls ([`bevy_open_vat` + `active-ragdoll-rs`](../RESOURCES.md#gpu-crowd-rendering-active-ragdolls--motion-matching-m5--speed-ideas)), plane-cut fracture & persistent damage maps ([`bevy_carnage` + `csgrs`](../RESOURCES.md#plane-cut-fracture-persistent-damage-maps--csg-m5--latermd)), and GPU particles / 6-way smoke ([`bevy_hanabi` + `Unity-URP-SmokeLighting`](../RESOURCES.md#gpu-particles-6-way-smoke--volumetric-clouds-speed-ideas--m5)).
+- **Don't close the door on AI minds:** keep `eng-mind` async/outside `eng-sim`, feed choices through the recorded input door, emit plain-fact events (breaches, explosions, fallen masts, orders), and pass each mind only a **local perception view** (never full world truth) so decision models ([`gemini-decision-2`](../RESOURCES.md#jev-and-its-open-copies-models-that-only-choose)) and [Semantic Physics](../CONSIDER-LATER.md#5-semantic-physics--decision-model-brainstorms-move-37) plug in without a rewrite ([LATER.md](../LATER.md#sailors-who-decide-for-themselves)).
 - **For any game:** all of it. A fence, a house and a hull use the same breaking code.
 - **Keep open:** every report can say who or what did it. People who decide know only what they could notice. Battles out of sight can go on as a few numbers for each ship or troop. The full simulation can't be run ahead fast enough for that: one step of a big battle needs 13 to 22 ms, and may take 16.7.
 - **Can be specified now:** the fracture data format, ragdolls, navigation on moving ground as a small test.
@@ -44,7 +55,7 @@
 ## 6. A world
 *Both tracks. 40 to 60 jobs. Last on purpose.*
 
-- **Delivers:** islands and land from height maps, plants, roads and buildings, loading while you move, texture streaming, and a flight test over it.
+- **Delivers:** islands and land from height maps (GPU geometry clipmaps: [`bevy-clipmap`](../RESOURCES.md#large-world-terrain-clipmaps-wfc-towns--lanrollback-networking-m6--adr-010)), plants (procedural flora/LODs/impostors & Bevy 0.20 Metal grass: [`sylva` + `bevy-grass` + `boimp`](../RESOURCES.md#procedural-flora-grass--octahedral-impostors-m6--g8)), roads and buildings (WFC modular towns & deterministic island/river/village/enterable-house layout recipes: [`ghx_proc_gen` + `procedural-island-skills`](../RESOURCES.md#large-world-terrain-clipmaps-wfc-towns--lanrollback-networking-m6--adr-010); non-enterable town windows / shopfronts without interior meshes: [multi-view depth interior mapping](../RESOURCES.md#multi-view-depth-interior-mapping-shopfront-parallax-in-4-mib); breaking shore waves, tides, wet sand and rivers: [three-waterworks](../RESOURCES.md#three-waterworks-mit--apache-20-webgpu-water-blueprint)), loading while you move, texture streaming, and a flight test over it.
 - **Waits for:** memory and speed numbers from Milestone 2, and what the next game is. A walking game, a flying game and a racing game need different worlds.
 - **Simpler copies for far away** are judged by how many pixels they are off where they appear, not by their number of triangles ([how](../references/asset-qa-and-weathering.md)).
 - **Decide first:** the largest distance and speed we support, and whether worlds are made by hand, by rules or both. **Also whether players can reshape the land:** dig, blast, build dams. That decides how land is stored, collided with and saved, and is the dearest thing here to add afterwards.
@@ -71,5 +82,5 @@ From [Gemini's round 15](https://github.com/SAAF1/Game-engine/blob/gemini/round-
 | A hull stays dry inside for ever, in the picture and in the physics. | Milestone 5: a ship that floods |
 | No ropes or joints in `eng-physics`: nothing moors, lashes, tows or grapples. | Milestone 4: sails and rigging |
 | The game's speakers, controls and wind exist as crates, but `eng-bevy` uses none of them yet, and a sound can't move with a ship. | The first playable build |
-| Under water there is no fog, muffled sound or waterline across the lens. | With the ocean, or when someone can fall in |
+| Under water there is no fog, muffled sound or waterline across the lens (reference for underwater/split-waterline: [three-waterworks](../RESOURCES.md#three-waterworks-mit--apache-20-webgpu-water-blueprint); audio ~8 cm crossfade: [3D soundscapes](../RESOURCES.md#3d-soundscapes--closed-loop-audio-qa-openai-audio-blog)). | With the ocean, or when someone can fall in |
 | Saving works for the physics only, not for the whole scene with its scars and wet decks. | Milestone 6 |

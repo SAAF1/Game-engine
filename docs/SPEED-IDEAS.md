@@ -68,7 +68,7 @@ Savings are for each idea **alone, on today's 51 ms**. Together they give less: 
 
 ### 1. Draw fewer pixels, enlarge over time: 12–21 ms
 Draw at two thirds or half the width and height, shift each picture by part of a pixel, and let MetalFX build the full picture from many.
-- **Where:** `Smoothing` in `cinema/mod.rs`, in place of `TemporalAntiAliasing`. The main passes already accept a smaller size (`MainPassResolutionOverride`), and so does the mirror (`copy_resolution` in `water/mirror.rs`). [`bevy_metalfx`](https://docs.rs/bevy_metalfx)† wraps it. wgpu itself has no MetalFX, but its `as_hal` gives access to Metal. Our own enlarger is on `m2/l2-fewer-pixels` as a fallback.
+- **Where:** `Smoothing` in `cinema/mod.rs`, in place of `TemporalAntiAliasing`. The main passes already accept a smaller size (`MainPassResolutionOverride`), and so does the mirror (`copy_resolution` in `water/mirror.rs`). [`bevy_metalfx`](https://github.com/mistakeknot/ushas) (Bevy 0.20, Apache-2.0 — also adds experimental `MetalFxAdaptiveConfig` dynamic resolution; see [RESOURCES.md](./RESOURCES.md#bevy-020-upscaling--dynamic-resolution-m1-pro--desktop)) wraps it. wgpu itself has no MetalFX, but its `as_hal` gives access to Metal. Our own enlarger is on `m2/l2-fewer-pixels` as a fallback.
 - **Works here:** temporal scaling needs [Apple7](https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf), which is the M1 family, and [macOS 13](https://developer.apple.com/documentation/metalfx/mtlfxtemporalscalerdescriptor.md).
 - **Needs:** shifted colour, depth, motion, the right exposure, and a [reactive mask](https://developer.apple.com/videos/play/wwdc2025/211/) for spray, smoke and foam. Run it before glare and tone. Set the texture bias to [log2(drawn / shown) − 1](https://developer.apple.com/videos/play/wwdc2022/10103/). Water now writes alpha 2 to make our smoothing forget faster (`WaterMaterial::specialize`): turn that into the mask.
 - **Number:** two thirds leaves 44% of the pixels: 31 × 0.56 = 17 ms. Half leaves 25%: 23 ms. Minus 1.5 to 3 ms for MetalFX and full-size finishing (*guess*: Apple gives no times for this chip).
@@ -153,7 +153,7 @@ MetalFX makes a picture between two drawn ones.
 | Far rigging as one mesh, or ropes drawn as lines in a shader | Yes. Also protects ropes in idea 1 |
 | Mask for water inside a hull instead of testing triangles per pixel (`is_inside`) | Yes, small. [Crest](https://crest.readthedocs.io/en/4.20.1/user/clipping.html)† cuts water out with simple shapes |
 | Water on deck as a small height map per ship | Yes. The way to afford waves that wash over |
-| Spray and drops moved by the graphics card, in one draw | Yes. Many drops for almost no processor time |
+| Spray and drops moved by the graphics card, in one draw | Yes. Many drops for almost no processor time (native Bevy 0.20 option: [`bevy_hanabi`](./RESOURCES.md#gpu-particles-6-way-smoke--volumetric-clouds-speed-ideas--m5)) |
 | Checkerboard drawing | No. Idea 1 does the same better. It gave [Dark Souls 25%](https://www.slideshare.net/slideshow/checkerboardrendering-in-dark-souls-remastered/148444255)† |
 | Keep last picture's shading and only redo changed parts | Not now. Sea, ship and light all move. Idea 1 already reuses pictures |
 | Shift the last picture with the mouse just before showing it | Interesting against delay from idea 10. Leaves holes at the edges. Hard in Bevy |
@@ -190,7 +190,7 @@ On 27 December the code of `night/speed` (d1fde807) was read with one question: 
 Gemini was asked for [wild ideas](../collab/gemini/SPEED-BRAINSTORM.md) and handed in [twelve](https://github.com/SAAF1/Game-engine/blob/gemini/speed-brainstorm/docs/research/speed-brainstorm/SWINGS.md), read on 2026-12-27. The main sources exist. **Every saving in it is a guess,** many overlap with each other and with what is built, so they must not be added up.
 
 **Tested first, in this order:**
-1. **Men with stored poses.** All poses are worked out at build time and kept in one small texture. All but the nearest men are then drawn together, without bones. It removes three costs at once: the main thread's work on bones (found the same day: about half of 71 ms a picture with 400 men, on a slow machine), the bending of skins, and one draw per mesh. Killed if a man at 12 m looks stiff or jumps when he changes to the full model.
+1. **Men with stored poses.** All poses are worked out at build time and kept in one small texture. All but the nearest men are then drawn together, without bones (native Bevy 0.20.1 VAT plugin: [`bevy_open_vat`](./RESOURCES.md#gpu-crowd-rendering-active-ragdolls--motion-matching-m5--speed-ideas)). It removes three costs at once: the main thread's work on bones (found the same day: about half of 71 ms a picture with 400 men, on a slow machine), the bending of skins, and one draw per mesh. Killed if a man at 12 m looks stiff or jumps when he changes to the full model.
 2. **Ships keep their own shadows.** A hull's shadow on herself changes only as the sun turns, seen from her. Draw it again after a small turn, not in every picture. Sails, men and other ships stay live. First find out, here and without a Mac: after how many degrees does a reused shadow show?
 3. **A storm that hides work.** Haze, rain and smoke decide smoothly how much is spent behind them. First step: the sea ends where haze hides it.
 
