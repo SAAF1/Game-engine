@@ -1,0 +1,54 @@
+#![enable(implicit_some)]
+// Two oak planks, 2.4 m long. An axe goes into one until it snaps there, and the free end falls. The other is held at both
+// ends and breaks at one heavy blow: both stubs stay, with torn ends that fit each other.
+// cargo xtask shot scenarios/chopped.scenario.ron
+(
+    seed: 1,
+    duration: 12.0,
+    materials: "../assets/materials",
+    objects: [
+        (name: "field", body: (kind: Static, layer: World, shape: Box(half: (60.0, 1.0, 60.0)), pose: (position: (0, -1, 0), rotation: (0, 0, 0, 1)), motion: (linear: (0, 0, 0), angular: (0, 0, 0)), mass: 0, friction: 0.8, restitution: 0.0, continuous: false)),
+        (name: "post 0", body: (kind: Static, layer: World, shape: Box(half: (0.06, 0.44, 0.1)), pose: (position: (-1.1, 0.44, 0), rotation: (0, 0, 0, 1)), motion: (linear: (0, 0, 0), angular: (0, 0, 0)), mass: 0, friction: 0.8, restitution: 0.0, continuous: false), paint: (color: (0.45, 0.45, 0.43), roughness: 0.8)),
+        (name: "post 1", body: (kind: Static, layer: World, shape: Box(half: (0.06, 0.44, 0.1)), pose: (position: (-0.45, 0.44, 0), rotation: (0, 0, 0, 1)), motion: (linear: (0, 0, 0), angular: (0, 0, 0)), mass: 0, friction: 0.8, restitution: 0.0, continuous: false), paint: (color: (0.45, 0.45, 0.43), roughness: 0.8)),
+        (name: "post 2", body: (kind: Static, layer: World, shape: Box(half: (0.06, 0.44, 0.1)), pose: (position: (2.0, 0.44, 0), rotation: (0, 0, 0, 1)), motion: (linear: (0, 0, 0), angular: (0, 0, 0)), mass: 0, friction: 0.8, restitution: 0.0, continuous: false), paint: (color: (0.45, 0.45, 0.43), roughness: 0.8)),
+        (name: "post 3", body: (kind: Static, layer: World, shape: Box(half: (0.06, 0.44, 0.1)), pose: (position: (4.2, 0.44, 0), rotation: (0, 0, 0, 1)), motion: (linear: (0, 0, 0), angular: (0, 0, 0)), mass: 0, friction: 0.8, restitution: 0.0, continuous: false), paint: (color: (0.45, 0.45, 0.43), roughness: 0.8)),
+        (name: "chopped", body: (kind: Static, layer: World, shape: FromModel, pose: (position: (0, 0.905, 0), rotation: (0, 0, 0, 1)), motion: (linear: (0, 0, 0), angular: (0, 0, 0)), mass: 0, friction: 0.8, restitution: 0.0, continuous: false), pieces: "plank", paint: (color: (0.36, 0.25, 0.16), roughness: 0.8)),
+        (name: "struck", body: (kind: Static, layer: World, shape: FromModel, pose: (position: (3.1, 0.905, 0), rotation: (0, 0, 0, 1)), motion: (linear: (0, 0, 0), angular: (0, 0, 0)), mass: 0, friction: 0.8, restitution: 0.0, continuous: false), pieces: "plank_held", paint: (color: (0.36, 0.25, 0.16), roughness: 0.8)),
+        (name: "axe", body: (kind: Kinematic, layer: Prop, shape: Compound(parts: [((position: (0, 0, -0.45), rotation: (0, 0, 0, 1)), Box(half: (0.016, 0.02, 0.45))), ((position: (0, 0, 0), rotation: (0, 0, 0, 1)), Hull(points: [(-0.018, 0.07, -0.03), (0.018, 0.07, -0.03), (-0.018, 0.07, 0.03), (0.018, 0.07, 0.03), (0, -0.1, -0.055), (0, -0.1, 0.055)]))]), pose: (position: (0.25, 1.8757, -0.5922), rotation: (-0.57358, 0, 0, 0.81915)), motion: (linear: (0, 0, 0), angular: (0, 0, 0)), mass: 0, friction: 0.8, restitution: 0.0, continuous: false), paint: (color: (0.2, 0.2, 0.22), roughness: 0.8)),
+        (name: "maul", body: (kind: Kinematic, layer: Prop, shape: Compound(parts: [((position: (0, 0, -0.45), rotation: (0, 0, 0, 1)), Box(half: (0.016, 0.02, 0.45))), ((position: (0, 0, 0), rotation: (0, 0, 0, 1)), Box(half: (0.07, 0.1, 0.07)))]), pose: (position: (3.1, 1.8757, -0.5922), rotation: (-0.57358, 0, 0, 0.81915)), motion: (linear: (0, 0, 0), angular: (0, 0, 0)), mass: 0, friction: 0.8, restitution: 0.0, continuous: false), paint: (color: (0.2, 0.2, 0.22), roughness: 0.8)),
+    ],
+    characters: [],
+    events: [
+        Turn(at: 0.720, objects: ["axe"], about: (0.25, 1.03, -0.9), axis: (1, 0, 0), degrees: 70.45, takes: 0.34),
+        Strike(at: 1.000, object: "chopped", place: (0.25, 0.025, 0), blow: (velocity: (-4.733, -10.151, 0), mass: 1.2, wide: 0.11, blunt: 0.0005, edge: (0, 0, 1))),
+        Turn(at: 1.300, objects: ["axe"], about: (0.25, 1.03, -0.9), axis: (1, 0, 0), degrees: -70.45, takes: 0.5),
+        Turn(at: 1.820, objects: ["axe"], about: (0.25, 1.03, -0.9), axis: (1, 0, 0), degrees: 70.89, takes: 0.34),
+        Strike(at: 2.100, object: "chopped", place: (0.25, 0.025, 0), blow: (velocity: (4.733, -10.151, 0), mass: 1.2, wide: 0.11, blunt: 0.0005, edge: (0, 0, 1))),
+        Turn(at: 2.400, objects: ["axe"], about: (0.25, 1.03, -0.9), axis: (1, 0, 0), degrees: -70.89, takes: 0.5),
+        Turn(at: 2.920, objects: ["axe"], about: (0.25, 1.03, -0.9), axis: (1, 0, 0), degrees: 71.34, takes: 0.34),
+        Strike(at: 3.200, object: "chopped", place: (0.25, 0.025, 0), blow: (velocity: (-4.733, -10.151, 0), mass: 1.2, wide: 0.11, blunt: 0.0005, edge: (0, 0, 1))),
+        Turn(at: 3.500, objects: ["axe"], about: (0.25, 1.03, -0.9), axis: (1, 0, 0), degrees: -71.34, takes: 0.5),
+        Turn(at: 4.020, objects: ["axe"], about: (0.25, 1.03, -0.9), axis: (1, 0, 0), degrees: 71.78, takes: 0.34),
+        Strike(at: 4.300, object: "chopped", place: (0.25, 0.025, 0), blow: (velocity: (4.733, -10.151, 0), mass: 1.2, wide: 0.11, blunt: 0.0005, edge: (0, 0, 1))),
+        Turn(at: 4.600, objects: ["axe"], about: (0.25, 1.03, -0.9), axis: (1, 0, 0), degrees: -71.78, takes: 0.5),
+        Turn(at: 5.120, objects: ["axe"], about: (0.25, 1.03, -0.9), axis: (1, 0, 0), degrees: 72.23, takes: 0.34),
+        Strike(at: 5.400, object: "chopped", place: (0.25, 0.025, 0), blow: (velocity: (-4.733, -10.151, 0), mass: 1.2, wide: 0.11, blunt: 0.0005, edge: (0, 0, 1))),
+        Turn(at: 5.700, objects: ["axe"], about: (0.25, 1.03, -0.9), axis: (1, 0, 0), degrees: -72.23, takes: 0.5),
+        Turn(at: 6.220, objects: ["axe"], about: (0.25, 1.03, -0.9), axis: (1, 0, 0), degrees: 72.67, takes: 0.34),
+        Strike(at: 6.500, object: "chopped", place: (0.25, 0.025, 0), blow: (velocity: (4.733, -10.151, 0), mass: 1.2, wide: 0.11, blunt: 0.0005, edge: (0, 0, 1))),
+        Turn(at: 6.800, objects: ["axe"], about: (0.25, 1.03, -0.9), axis: (1, 0, 0), degrees: -72.67, takes: 0.5),
+        Turn(at: 8.720, objects: ["maul"], about: (3.1, 1.03, -0.9), axis: (1, 0, 0), degrees: 73.18, takes: 0.34),
+        Strike(at: 9.000, object: "struck", place: (0.0, 0.025, 0), blow: (velocity: (0, -14, 0), mass: 12, wide: 0.1, blunt: 0.05, edge: (0, 0, 1))),
+        Turn(at: 9.300, objects: ["maul"], about: (3.1, 1.03, -0.9), axis: (1, 0, 0), degrees: -73.18, takes: 0.5),
+    ],
+    cameras: [
+        (name: "axe", follow: World, position: (0.95, 1.5, 1.25), look_at: (0.2, 0.85, 0.0), fov_deg: 50.0),
+        (name: "maul", follow: World, position: (3.75, 1.45, 1.35), look_at: (3.1, 0.85, 0.0), fov_deg: 50.0),
+    ],
+    shots: [
+        (at: 3.9, camera: "axe"),
+        (at: 8.0, camera: "axe"),
+        (at: 10.5, camera: "maul"),
+    ],
+    light: Morning,
+)

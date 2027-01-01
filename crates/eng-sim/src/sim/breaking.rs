@@ -234,6 +234,7 @@ impl<P: PhysicsApi> Runner<P> {
                 deep[i] = if cut { ground[i] } else { (begin + outcome.depth).min(ground[i]) };
             }
             whole.mark(unit, Scar { along, face, deep });
+            self.wears.insert(made_in);
         }
         // What is as thick as a ball takes a piece out of it, a blade only parts it.
         let gap = if cut { meets.thick(left + meets.blunt) * outcome.back / meets.wide } else { 0.0 };
@@ -270,6 +271,7 @@ impl<P: PhysicsApi> Runner<P> {
                 pulled: if bends.far_side { -face } else { face },
                 splinters: (tears * left).min((along - from).min(to - along).max(0.0) / 2.0),
                 seed,
+                notches: [None; 2],
             };
             if let Some([_, above]) = whole.snap(next, snapped).map_err(SimError::Input)? {
                 broke.extend(whole.breaks.last().copied());
@@ -301,6 +303,7 @@ impl<P: PhysicsApi> Runner<P> {
             }
         }
         if !broke.is_empty() {
+            self.wears.insert(made_in);
             let pose = self.bodies.get(thing).map(|body| self.physics.body(*body)).transpose()?.map(|body| body.pose);
             let pose = pose.unwrap_or(Pose::IDENTITY);
             for snapped in broke {
@@ -373,6 +376,28 @@ impl<P: PhysicsApi> Runner<P> {
             }
         }
         self.remove_waiting()
+    }
+
+    /// Tells whoever draws how the pieces look that blows have marked or broken. Only of what has changed.
+    pub(super) fn show_wear(&mut self) {
+        let wears = std::mem::take(&mut self.wears);
+        if wears.is_empty() {
+            return;
+        }
+        let mut all = std::mem::take(&mut self.frame.worn);
+        let worn = Arc::make_mut(&mut all);
+        worn.retain(|name, _| self.register.listed(&Whom::Named(*name)).is_some());
+        for (thing, MadeOf { made_in, .. }) in self.made_of.iter().filter(|(_, made_of)| wears.contains(&made_of.made_in)) {
+            let Some((object, _)) = self.object_of(*thing) else { continue };
+            let (Some(whole), Shape::Parts(there)) = (self.wholes.get(made_in), &object.body.shape) else { continue };
+            let (name, now) = (self.register.at(*thing).name, whole.worn(there));
+            if now.is_empty() {
+                worn.remove(&name);
+            } else if worn.get(&name).is_none_or(|before| **before != now) {
+                worn.insert(name, Arc::new(now));
+            }
+        }
+        self.frame.worn = all;
     }
 
     /// Every break of what was made in this thing, in the order in which they happened.
@@ -470,6 +495,7 @@ impl<P: PhysicsApi> Runner<P> {
         if loose.is_empty() && !broke {
             return Ok(true);
         }
+        let wears = !whole.breaks.is_empty() || !whole.scars.is_empty();
         let all = loose.len() <= room;
         if !all {
             stays.extend(loose.drain(room..).flatten());
@@ -560,6 +586,9 @@ impl<P: PhysicsApi> Runner<P> {
             self.made_of.insert(sequence, MadeOf { made_in, lost });
             // It is no whole of its own.
             self.wholes.remove(&born);
+        }
+        if wears {
+            self.wears.insert(made_in);
         }
         if stays.is_empty() {
             self.vanish(&Whom::Named(name), true)?;
@@ -657,6 +686,8 @@ impl<P: PhysicsApi> Runner<P> {
             return Err("something waits to fall apart that can't".into());
         }
         self.waiting = waiting;
+        self.wears = self.wholes.keys().copied().collect();
+        self.show_wear();
         Ok(())
     }
 }

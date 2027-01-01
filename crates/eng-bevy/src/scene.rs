@@ -168,7 +168,8 @@ impl Plugin for ScenePlugin {
             .add_systems(Startup, spawn_scene.run_if(resource_exists::<SceneData>))
             .add_systems(
                 Update,
-                (come_and_go, relieve)
+                (come_and_go, crate::torn::tear, relieve)
+                    .chain()
                     .run_if(resource_exists::<SceneData>)
                     .after(SceneSet::Camera)
                     .before(SceneSet::Draw),
@@ -241,6 +242,14 @@ struct StandsIn;
 #[derive(Component)]
 struct Part;
 
+/// Which part of a thing made of pieces it is.
+#[derive(Component)]
+pub(crate) struct Solid(pub u32);
+
+/// What the collision shape of a thing is drawn with.
+#[derive(Component)]
+pub(crate) struct Look(pub Handle<StandardMaterial>);
+
 /// Puts things and people into the scene.
 #[derive(SystemParam)]
 struct Painter<'w, 's> {
@@ -248,6 +257,7 @@ struct Painter<'w, 's> {
     assets: Res<'w, AssetServer>,
     textures: Option<Res<'w, CompressedImageFormatSupport>>,
     plain: Res<'w, Plain>,
+    frame: Option<Res<'w, CurrentFrame>>,
     meshes: ResMut<'w, Assets<Mesh>>,
     materials: ResMut<'w, Assets<StandardMaterial>>,
 }
@@ -287,10 +297,21 @@ impl Painter<'_, '_> {
         });
         let plain = if object.body.layer == Layer::Hull { &self.plain.hull } else { &self.plain.prop };
         let look = own.unwrap_or_else(|| plain.clone());
-        let (parts, problems) = shapes::meshes(shape);
-        let parts = parts.into_iter().map(|(mesh, at)| {
+        // See `torn.rs`.
+        let frame = self.frame.as_ref().map(|frame| &frame.0);
+        let worn = frame.filter(|frame| !frame.worn.is_empty()).and_then(|frame| {
+            frame.worn.iter().find(|(name, _)| frame.text(**name) == Some(&object.name)).map(|(_, worn)| worn)
+        });
+        let hidden = |number| worn.is_some_and(|worn| worn.iter().any(|worn| worn.parts.contains(&number)));
+        let (parts, problems) = shapes::numbered(shape, hidden);
+        self.commands.entity(thing).insert(Look(look.clone()));
+        let parts = parts.into_iter().map(|(mesh, at, number)| {
             let part = (Mesh3d(self.meshes.add(mesh)), MeshMaterial3d(look.clone()), at, Part, ChildOf(thing));
-            self.commands.spawn(part).id()
+            let part = self.commands.spawn(part).id();
+            if let Some(number) = number {
+                self.commands.entity(part).insert(Solid(number));
+            }
+            part
         });
         let parts = parts.collect();
         (parts, problems.into_iter().map(|problem| format!("part of `{}`: {problem}", object.name)).collect())

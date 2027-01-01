@@ -31,7 +31,7 @@ pub use players::{Replay, replay};
 pub use register::{Entry, Name, Register, State};
 pub use sim::{Answer, Buoyancy, Flight, Resumed, Runner, Sim, Target};
 
-pub use snapping::{BreakKind, Opening, Scar, SnapReport, Snapped};
+pub use snapping::{BreakKind, Opening, Scar, SnapReport, Snapped, Worn};
 
 pub use eng_assets::Hole;
 pub use flying::Flying;
@@ -798,6 +798,10 @@ pub struct Frame {
     /// Pieces that broke in this step. All there ever were: [`Runner::breaks`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub snapped: Vec<SnapReport>,
+    /// Of each thing, its pieces that have marks or broke, and how to draw them. It is another `Arc` only if one changed, and
+    /// so is each list in it. No save keeps it: it follows from the breaks and the scars.
+    #[serde(skip)]
+    pub worn: Arc<std::collections::BTreeMap<Name, Arc<Vec<Worn>>>>,
 }
 
 impl Frame {

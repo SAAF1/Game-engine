@@ -47,6 +47,7 @@ pub mod stats;
 #[cfg(feature = "dev")]
 pub mod studio;
 pub mod surface;
+pub mod torn;
 pub mod view;
 mod walls;
 pub mod water;

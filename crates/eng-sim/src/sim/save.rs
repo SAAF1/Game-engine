@@ -100,6 +100,7 @@ impl Sim {
             joints,
             made_of: _, // See `Self::lost_pieces`.
             wholes: _,  // See `Self::marked`.
+            wears: _,   // Empty between two steps.
             shoves,
             waiting,
             // These four follow from what each object is, see `Self::know_again`.

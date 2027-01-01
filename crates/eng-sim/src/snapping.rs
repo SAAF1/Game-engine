@@ -35,6 +35,36 @@ pub struct Snapped {
     /// How long they are, m.
     pub splinters: f64,
     pub seed: u64,
+    /// The notches that it broke at, from either side. What blows had cut through already is smooth, and only the rest is
+    /// torn.
+    #[serde(default, skip_serializing_if = "is_torn_only")]
+    pub notches: [Option<Scar>; 2],
+}
+
+fn is_torn_only(notches: &[Option<Scar>; 2]) -> bool {
+    *notches == [None; 2]
+}
+
+/// A piece, or a stretch of one, that blows have left marks on or torn: all that it takes to draw it. In the space of the
+/// thing it is in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Worn {
+    pub piece: PieceName,
+    /// Which solids of the thing's [`Parts`] it is.
+    pub parts: Range<u32>,
+    /// The solids of the whole piece, as it was made.
+    pub made: Arc<Vec<(Pose, Shape)>>,
+    /// Along the piece, then square to it, each with length 1.
+    pub axes: [DVec3; 3],
+    /// Where the whole piece begins on each of them, and how far it goes, m.
+    pub low: [f64; 3],
+    pub size: [f64; 3],
+    /// From where to where this goes, like [`Snapped::along`].
+    pub reach: [f64; 2],
+    /// How it broke at either end, if it did.
+    pub ends: [Option<Snapped>; 2],
+    pub scars: Vec<Scar>,
+    pub inside: blows::Inside,
 }
 
 /// A break in the step in which it happened, see [`Frame::snapped`].
@@ -68,12 +98,12 @@ pub struct Scar {
 }
 
 impl Scar {
-    fn deepest(&self) -> f64 {
+    pub fn deepest(&self) -> f64 {
         self.deep.iter().copied().fold(0.0, f64::max)
     }
 
-    /// How far along the piece it is open to either side.
-    fn open(&self) -> f64 {
+    /// How far along the piece it is open to either side, m.
+    pub fn open(&self) -> f64 {
         0.01 + self.deepest() / 2.0
     }
 }
@@ -593,6 +623,13 @@ impl Whole {
         let begins = [first, first + counts[0]];
         let number = (self.first_stretch() + self.stretches.len()) as u32;
         let scars = self.scars.remove(&unit).unwrap_or_default();
+        let mut notches = scars.iter().filter(|scar| (scar.along - at).abs() <= scar.open()).copied();
+        let first_notch = notches.next();
+        let behind = notches.find(|scar| first_notch.is_some_and(|first| scar.face.dot(first.face) < -0.5));
+        // From a save it has them already.
+        if is_torn_only(&snapped.notches) {
+            snapped.notches = [first_notch, behind];
+        }
         for (i, holds) in [below, above].into_iter().enumerate() {
             let (holds, beside) = holds.into_iter().unzip();
             let solids = begins[i]..begins[i] + counts[i];
@@ -625,6 +662,35 @@ impl Whole {
         snapped.into = names;
         self.breaks.push(snapped);
         Ok(Some(names))
+    }
+
+    /// All in this thing that has marks or broke off something.
+    pub fn worn(&self, there: &Parts) -> Vec<Worn> {
+        let stretches = (self.first_stretch() as u32..).zip(&self.stretches);
+        let left = stretches.filter(|(_, stretch)| stretch.into.is_none()).map(|(unit, _)| unit);
+        let marked = self.scars.keys().copied().filter(|unit| self.stretch(*unit).is_none());
+        let units = marked.chain(left).filter(|unit| self.has(there, *unit));
+        units
+            .map(|unit| {
+                let (piece, (from, to)) = (self.piece(unit), self.reach(unit));
+                let Stick { axes, low, size } = *self.kit.stick(piece);
+                let broke = |at: f64| {
+                    self.breaks.iter().find(|snapped| snapped.piece.piece == piece && snapped.along == at).copied()
+                };
+                Worn {
+                    piece: self.name(unit),
+                    parts: self.solids_of(unit),
+                    made: Arc::new(self.kit.list.pieces[piece as usize].solid.clone()),
+                    axes,
+                    low,
+                    size,
+                    reach: [from, to],
+                    ends: [from, to].map(broke),
+                    scars: self.scars.get(&unit).cloned().unwrap_or_default(),
+                    inside: self.kit.material(piece).inside,
+                }
+            })
+            .collect()
     }
 
     /// The shortest stretch that this breaks into, m.

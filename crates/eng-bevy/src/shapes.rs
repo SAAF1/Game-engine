@@ -6,6 +6,26 @@ use bevy::{
 use eng_core::Pose;
 use eng_physics::{HeightGround, Shape};
 
+/// The same with the number of each part, for what is made of [`Shape::Parts`], but without those that `hidden` names.
+pub(crate) fn numbered(
+    shape: &Shape,
+    hidden: impl Fn(u32) -> bool,
+) -> (Vec<(Mesh, Transform, Option<u32>)>, Vec<String>) {
+    let Shape::Parts(parts) = shape else {
+        let (all, problems) = meshes(shape);
+        return (all.into_iter().map(|(mesh, at)| (mesh, at, None)).collect(), problems);
+    };
+    let (mut out, mut problems) = (Vec::new(), Vec::new());
+    for number in parts.numbers().filter(|number| !hidden(*number)) {
+        let mut one = Vec::new();
+        if let Some(part) = parts.solid(number) {
+            collect_part(part, Transform::IDENTITY, &mut one, &mut problems);
+        }
+        out.extend(one.into_iter().map(|(mesh, at)| (mesh, at, Some(number))));
+    }
+    (out, problems)
+}
+
 /// Every part of a shape with its place in the body, and the parts that couldn't be drawn.
 pub fn meshes(shape: &Shape) -> (Vec<(Mesh, Transform)>, Vec<String>) {
     let (mut out, mut problems) = (Vec::new(), Vec::new());
@@ -41,6 +61,37 @@ fn collect(shape: &Shape, at: Transform, out: &mut Vec<(Mesh, Transform)>, probl
     out.push((mesh, at));
 }
 
+/// The corners of a solid that is simple, around which [`convex_hull`] gives it again. What is round gets some.
+pub(crate) fn corners(shape: &Shape) -> Vec<Vec3> {
+    let round = |radius: f32, up: f32| -> Vec<Vec3> {
+        let lean = |ring: i32| (ring as f32 * std::f32::consts::FRAC_PI_6).sin_cos();
+        let rings = [-3, -2, -1, 0].map(|ring| (ring, -up)).into_iter().chain([0, 1, 2, 3].map(|ring| (ring, up)));
+        let points = rings.flat_map(|(ring, up)| {
+            let (high, wide) = lean(ring);
+            let sides = if ring.abs() == 3 { 1 } else { 16 };
+            (0..sides).map(move |i| {
+                let (sin, cos) = (i as f32 / 16.0 * std::f32::consts::TAU).sin_cos();
+                let wide = if sides == 1 { 0.0 } else { wide };
+                Vec3::new(cos * wide * radius, high * radius + up, sin * wide * radius)
+            })
+        });
+        points.collect()
+    };
+    match shape {
+        Shape::Box { half } => {
+            (0..8).map(|i| Vec3::new(sign(i), sign(i >> 1), sign(i >> 2)) * *half).collect()
+        }
+        Shape::Hull { points } => points.clone(),
+        Shape::Sphere { radius } => round(*radius, 0.0),
+        Shape::Capsule { half_height, radius } => round(*radius, *half_height),
+        _ => Vec::new(),
+    }
+}
+
+fn sign(bit: u32) -> f32 {
+    if bit & 1 == 1 { 1.0 } else { -1.0 }
+}
+
 /// Flat-shaded, so edges are easy to see.
 fn triangle_mesh(vertices: &[Vec3], triangles: &[[u32; 3]]) -> Mesh {
     let corners: Vec<Vec3> = triangles.iter().flatten().map(|&i| vertices[i as usize]).collect();
@@ -70,7 +121,7 @@ fn ground_mesh(ground: &HeightGround) -> Mesh {
 ///
 /// Which side of a triangle a point is on is decided exactly. With rounding, the nearly flat sides of a
 /// barrel can disagree with each other and leave holes.
-fn convex_hull(points: &[Vec3]) -> Option<Vec<[u32; 3]>> {
+pub(crate) fn convex_hull(points: &[Vec3]) -> Option<Vec<[u32; 3]>> {
     let p = |i: u32| points[i as usize].as_dvec3();
     let exact = |i: u32| {
         let p = p(i);
