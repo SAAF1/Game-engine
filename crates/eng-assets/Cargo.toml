@@ -16,5 +16,6 @@ eng-physics.workspace = true
 image.workspace = true
 ron.workspace = true
 serde.workspace = true
+serde_ignored = "0.1.14"
 serde_json.workspace = true
 thiserror.workspace = true

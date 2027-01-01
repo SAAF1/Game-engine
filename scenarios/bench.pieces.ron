@@ -1,0 +1,34 @@
+// A garden bench, written by hand: the smallest list of pieces with each way of holding in it. What the words mean:
+// `PieceList` in crates/eng-assets/src/pieces.rs. Later the cooker writes such lists.
+//
+// The strengths are round guesses. Mortar bears 0.1 MPa pulled and 0.2 MPa slid, an iron nail 500 N and 800 N.
+(
+    pieces: [
+        // Two stones on each side, one on the other.
+        (name: "foot/0", of: "stone", solid: [((position: (-0.6, 0.15, 0), rotation: (0, 0, 0, 1)), Box(half: (0.2, 0.15, 0.2)))]),
+        (name: "foot/1", of: "stone", solid: [((position: (0.6, 0.15, 0), rotation: (0, 0, 0, 1)), Box(half: (0.2, 0.15, 0.2)))]),
+        (name: "foot/2", of: "stone", solid: [((position: (-0.6, 0.45, 0), rotation: (0, 0, 0, 1)), Box(half: (0.2, 0.15, 0.2)))]),
+        (name: "foot/3", of: "stone", solid: [((position: (0.6, 0.45, 0), rotation: (0, 0, 0, 1)), Box(half: (0.2, 0.15, 0.2)))]),
+        // Two planks side by side, and what keeps them together from below.
+        (name: "seat/0", of: "pine", solid: [((position: (0, 0.625, -0.1), rotation: (0, 0, 0, 1)), Box(half: (0.8, 0.025, 0.1)))], grain: Some((1, 0, 0))),
+        (name: "seat/1", of: "pine", solid: [((position: (0, 0.625, 0.1), rotation: (0, 0, 0, 1)), Box(half: (0.8, 0.025, 0.1)))], grain: Some((1, 0, 0))),
+        (name: "batten", of: "oak", solid: [((position: (0, 0.575, 0), rotation: (0, 0, 0, 1)), Box(half: (0.05, 0.025, 0.2)))], grain: Some((0, 0, 1))),
+    ],
+    fastenings: [
+        // Stone on the ground and on stone: mortar, by area.
+        (a: "foot/0", b: "ground", by: "mortar", at: (-0.6, 0, 0), toward: (0, -1, 0), area: 0.16, pull: 16000, slide: 32000),
+        (a: "foot/1", b: "ground", by: "mortar", at: (0.6, 0, 0), toward: (0, -1, 0), area: 0.16, pull: 16000, slide: 32000),
+        (a: "foot/2", b: "foot/0", by: "mortar", at: (-0.6, 0.3, 0), toward: (0, -1, 0), area: 0.16, pull: 16000, slide: 32000),
+        (a: "foot/3", b: "foot/1", by: "mortar", at: (0.6, 0.3, 0), toward: (0, -1, 0), area: 0.16, pull: 16000, slide: 32000),
+        // Planks that only lie on the stones: their weight pushes, and nothing pulls.
+        (a: "seat/0", b: "foot/2", by: "weight", at: (-0.6, 0.6, -0.1), toward: (0, -1, 0), area: 0.08, pull: 0, slide: 0),
+        (a: "seat/0", b: "foot/3", by: "weight", at: (0.6, 0.6, -0.1), toward: (0, -1, 0), area: 0.08, pull: 0, slide: 0),
+        (a: "seat/1", b: "foot/2", by: "weight", at: (-0.6, 0.6, 0.1), toward: (0, -1, 0), area: 0.08, pull: 0, slide: 0),
+        (a: "seat/1", b: "foot/3", by: "weight", at: (0.6, 0.6, 0.1), toward: (0, -1, 0), area: 0.08, pull: 0, slide: 0),
+        // Wood across wood: two nails each.
+        (a: "seat/0", b: "batten", by: "iron nail", at: (0, 0.6, -0.1), toward: (0, -1, 0), area: 0.02, pull: 1000, slide: 1600),
+        (a: "seat/1", b: "batten", by: "iron nail", at: (0, 0.6, 0.1), toward: (0, -1, 0), area: 0.02, pull: 1000, slide: 1600),
+        // Plank beside plank: almost nothing.
+        (a: "seat/0", b: "seat/1", by: "seam", at: (0, 0.625, 0), toward: (0, 0, 1), area: 0.08, pull: 10, slide: 10),
+    ],
+)

@@ -11,7 +11,7 @@
 A wall, a cart, a shed and a boat are made of single pieces that know what holds them, out of text and not by hand. Then a coat of paint or rust lies on any of them. The plans: [Models](../../docs/specs/MODELS.md), [Coats](../../docs/specs/COATS.md), [From a finished model](../../docs/specs/FROM-A-MODEL.md).
 
 ## In this order
-- [ ] **0. The seam, on the first day of work:** the types of a piece and of a fastening, and one small example file, agreed with builder 1. Merged alone, because Breaking b builds against it
+- [x] **0. The seam, on the first day of work:** the types of a piece and of a fastening, and one small example file, agreed with builder 1. Merged alone, because Breaking b builds against it. *Built 2026-12-31: [`PieceList`](../../crates/eng-assets/README.md#pieces-and-what-holds-them). Builder 1 hasn't looked at it yet; what Breaking b misses is added there. Left for Models 1: the cooker writes the list, and the manifest names it*
 - [ ] **Models 1 to 3:** a wall, fastenings and checks, the picture
 - [ ] **Models 4 to 6:** a cart and a gate, a shed (only text, no new cooker code), a post held by ropes and the mast on land
 - [ ] **Coats 1 and 2,** on the wall, on planks and on a steel plate
