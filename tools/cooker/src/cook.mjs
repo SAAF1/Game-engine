@@ -190,6 +190,9 @@ export async function cookPieces(path, out, link = '../surfaces') {
   return { ...made, picture, report: reports[0], reports, file: `${made.name}.pieces.ron` };
 }
 
+/** What tells one list of pieces from another: FNV-1a of its text, which `eng-assets` works out too. */
+export const markOf = (text) => new TextEncoder().encode(text).reduce((mark, byte) => Math.imul(mark ^ byte, 0x01000193), 0x811c9dc5) >>> 0;
+
 /** Cooks one model into `out` and returns its report. Nothing is written if something was lost. */
 export async function cook(recipe, out, { poses: writePoses } = {}) {
   const started = performance.now();
@@ -214,6 +217,8 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
   if (recipe.include?.length && notPublic.length && withdrawPublic(document)) {
     warnings.push(`the result is not marked public, because these files aren't: ${notPublic.join(', ')}`);
   }
+  // So that nobody draws it beside another list: its corners have the numbers of this one.
+  if (made) document.getRoot().listScenes()[0].setExtras({ pieces: markOf(made.text) });
   checkLimits(document);
   const { limits: mipLimits, warnings: unused } = await attachTextures(document, recipe.textures, recipe.folder);
   warnings.push(...unused);
