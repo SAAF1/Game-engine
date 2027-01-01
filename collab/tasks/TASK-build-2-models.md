@@ -13,9 +13,9 @@ A wall, a cart, a shed and a boat are made of single pieces that know what holds
 ## In this order
 - [x] **0. The seam, on the first day of work:** the types of a piece and of a fastening, and one small example file, agreed with builder 1. Merged alone, because Breaking b builds against it. *Built 2026-12-31: [`PieceList`](../../crates/eng-assets/README.md#pieces-and-what-holds-them). Builder 1 hasn't looked at it yet; what Breaking b misses is added there. Left for Models 1: the cooker writes the list, and the manifest names it*
 - [ ] **Models 1 to 3:** a wall, fastenings and checks, the picture
-  - [x] **1. The list, and a wall:** [a `.build.json`](../../tools/cooker/README.md#models-made-of-pieces) gives the list, and [the wall](../../tools/cooker/wall.build.json) has 199 stones, a corner, a door and two windows. *Left for step 2: `held` and the fastenings. For step 3: the picture, `trim`, and the manifest that names the list. Sticks that bend come with step 7. Walls that close in a ring are refused until something needs one*
-  - [ ] **2. Fastenings and checks**
-  - [ ] **3. The picture**
+  - [x] **1. The list, and a wall:** [a `.build.json`](../../tools/cooker/README.md#models-made-of-pieces) gives the list, and [the wall](../../tools/cooker/wall.build.json) has 199 stones, a corner, a door and two windows. *Sticks that bend come with step 7. Walls that close in a ring are refused until something needs one*
+  - [x] **2. Fastenings and checks:** [what holds them](../../tools/cooker/README.md#what-holds-them) is found, `held` overrules it, and [eight faults](../../tools/cooker/README.md#what-is-refused) are refused, with a small broken model for each in `tools/cooker/test/broken`. The wall has 526 fastenings. *Left for step 3, as they need the picture: inside out, solid not where the picture is, limits on triangles and draws, the picture sheet. For step 7: too weak*
+  - [ ] **3. The picture:** *begun on `build/models-3`. [What is drawn](../../tools/cooker/README.md) is written down there first. Next: the code, `trim`, the manifest that names the list, the hole in the engine, the sheet*
 - [ ] **Models 4 to 6:** a cart and a gate, a shed (only text, no new cooker code), a post held by ropes and the mast on land
 - [ ] **Coats 1 and 2,** on the wall, on planks and on a steel plate
 - [ ] **The rough cut**

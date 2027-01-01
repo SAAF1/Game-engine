@@ -1,0 +1,16 @@
+{
+  "ways": {
+    "mortar": { "per_m2": { "pull": 80000, "slide": 110000 } },
+    "iron nail": { "each": { "pull": 500, "slide": 800 }, "count": 2 },
+    "peg": { "each": { "pull": 1000, "slide": 5000 }, "count": 1 },
+    "seam": { "per_m2": { "pull": 100, "slide": 100 } },
+    "weight": { "per_m2": { "pull": 0, "slide": 0 } }
+  },
+  "touching": [
+    { "between": ["stone", "stone"], "by": "mortar" },
+    { "between": ["stone", "ground"], "by": "mortar" },
+    { "between": ["wood", "wood"], "grain": "across", "by": "iron nail" },
+    { "between": ["wood", "wood"], "grain": "beside", "by": "seam" },
+    { "between": ["wood", "wood"], "grain": "end to end", "by": "nothing" }
+  ]
+}
