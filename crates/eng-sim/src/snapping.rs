@@ -128,7 +128,7 @@ impl Stick {
     }
 
     /// Long enough to break across.
-    fn is_long(&self) -> bool {
+    pub fn is_long(&self) -> bool {
         self.size[0] >= 2.0 * self.size[1].max(self.size[2])
     }
 

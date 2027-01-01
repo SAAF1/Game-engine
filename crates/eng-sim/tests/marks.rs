@@ -92,6 +92,40 @@ fn what_is_struck_is_pushed() {
     assert!((it.motion.linear.z + right).abs() < 0.02 * right, "{:?}, not {right}", it.motion);
 }
 
+/// What isn't long can't break in two yet, so a ball that isn't strong enough to get through it comes back.
+#[test]
+fn what_is_not_long_only_gets_marks() {
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/bench.pieces.ron");
+    std::fs::copy(from, Path::new(env!("CARGO_TARGET_TMPDIR")).join("marks-bench.pieces.ron")).unwrap();
+    let mut sim = sim("marks-bench", |scene| {
+        scene.characters.clear();
+        scene.duration = 1e4;
+        scene.materials = Some(MATERIALS.into());
+        let mut it = Object { name: "it".into(), pieces: Some("marks-bench".into()), ..scene.objects[1].clone() };
+        (it.body.kind, it.body.shape, it.body.mass) = (BodyKind::Static, Shape::FromModel, 0.0);
+        it.body.pose.position = DVec3::new(0.0, 0.0, 10.0);
+        scene.objects.push(it);
+    });
+    for blow in 0..3 {
+        let outcome = strike(&mut sim, DVec3::new(0.6, 0.15, 0.2), ball(60.0));
+        assert!(!outcome.snaps && outcome.end != End::Through, "blow {blow}: {outcome:?}");
+    }
+    let foot = PieceName { made_in: it(), piece: 1, stretch: 0 };
+    assert!(sim.breaks(it()).is_empty() && sim.scars(foot).len() == 1 && sim.holder_of(foot) == Some(it()));
+}
+
+/// Close to an end it breaks a little further in, and whatever breaks a board gets through.
+#[test]
+fn near_its_end_a_board_breaks_too() {
+    for y in [0.01, 0.1, 1.9, 1.99] {
+        let mut sim = fence(&format!("end-{y}"), 1, BodyKind::Static, 0.0);
+        let outcome = strike(&mut sim, DVec3::new(0.0, y, 0.015), ball(300.0));
+        assert!(outcome.snaps && outcome.end == End::Through, "{y}: {outcome:?}");
+        let breaks = sim.breaks(it());
+        assert!(!breaks.is_empty() && breaks.iter().all(|snapped| (snapped.along - y).abs() < 0.2), "{breaks:?}");
+    }
+}
+
 /// A scenario may hold it as text, and a blow on the end of a board leaves no mark.
 #[test]
 fn a_blow_is_plain_text() {

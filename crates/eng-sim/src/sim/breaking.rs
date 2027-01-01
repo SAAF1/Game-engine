@@ -204,7 +204,11 @@ impl<P: PhysicsApi> Runner<P> {
             .filter(|number| !made_of.lost.contains(number) && whole.is_held(&parts, fixed, **number));
         let hold = hold.map(|number| stick.place(whole.kit.list.fastenings[*number as usize].at)[0]);
         let bends = bends(whole, unit, way, along, hold.collect());
-        let bending = Bending { wide, thick, ..bends.bending };
+        let mut bending = Bending { wide, thick, ..bends.bending };
+        if !stick.is_long() && material.fails != Fails::Tears {
+            // It can't break in two, so nothing may get through it that way.
+            bending.lever = 0.0;
+        }
         let (mut outcome, bent) =
             Struck { thick: left, ..struck }.strike_bending(&meets, &bending).map_err(SimError::Input)?;
 
@@ -224,6 +228,13 @@ impl<P: PhysicsApi> Runner<P> {
             (true, false) if gap >= thick / 2.0 => vec![along - gap / 2.0, along + gap / 2.0],
             (true, false) => vec![along],
         };
+        // Nothing breaks off that is next to nothing, so close to an end it breaks a little further in.
+        let least = whole.least(unit);
+        let (first, last) = (from + least, to - least);
+        let mut fits: Vec<_> = places.iter().copied().filter(|place| (first..=last).contains(place)).collect();
+        if fits.is_empty() && !places.is_empty() && first <= last {
+            fits.push(along.clamp(first, last));
+        }
         let tears = match material.fails {
             Fails::Splits => 3.0,
             Fails::Tears => 1.0,
@@ -231,7 +242,7 @@ impl<P: PhysicsApi> Runner<P> {
             Fails::Shatters => 0.1,
         };
         let (mut next, mut broke) = (unit, Vec::new());
-        for along in places {
+        for along in fits {
             let (from, to) = whole.reach(next);
             let text = format!("{:?} {along:?} {:?}", whole.name(next), blow.velocity);
             let seed = load::checksum(&text);
