@@ -89,7 +89,7 @@ fn flat(points: [usize; 2]) -> Mesh {
 }
 
 fn hang(
-    added: On<Insert, DrawnNet>,
+    added: On<Insert<DrawnNet>>,
     nets: Query<(&DrawnNet, Option<&Bones>)>,
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -109,7 +109,7 @@ fn hang(
     ));
 }
 
-fn take_down(gone: On<Remove, DrawnNet>, bones: Query<&Bones>, mut commands: Commands) {
+fn take_down(gone: On<Remove<DrawnNet>>, bones: Query<&Bones>, mut commands: Commands) {
     for &bone in bones.get(gone.entity).iter().flat_map(|bones| &bones.0) {
         commands.entity(bone).try_despawn();
     }
@@ -152,3 +152,6 @@ fn place(
         *bounds = Aabb::from_min_max(low - middle, high - middle);
     }
 }
+
+#[cfg(test)]
+mod expected;
