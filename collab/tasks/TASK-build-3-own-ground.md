@@ -13,6 +13,8 @@ The systems beside breaking: scenes one can hear, wind that pushes, people who s
 ## In this order
 - [ ] **Battle speed 1,** the stopwatch. Builder 1 needs it for steps 2 and 3
 - [ ] **Sound 3, 4 and 5a.** From then on every clip has sound
+  - [x] 3, far sounds come later and big things sound big, and 4, `Hearing` in `eng-audio`. On `build/sound-3-4`
+  - [ ] 5a, sound in videos
 - [ ] **Wind A3 and A4,** the net and its picture, in a crate of its own
 - [ ] **Wind A4b,** thin things that hang, lie and whip: ropes, cables, chains, strips. One way for all, from text
 - [ ] **People A1,** feet. The footprints are the small first pull request and need the pen

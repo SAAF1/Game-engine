@@ -14,7 +14,7 @@ fn main() -> Result<(), Problem> {
     for _ in 0..play.steps() {
         play.step(looking(&play.sim)?)?;
     }
-    eng_audio::write_wav(&out, play.player.recording())?;
+    eng_audio::write_wav(&out, play.player().recording())?;
     println!("wrote {}, {:.0} s", out.display(), play.steps() as f64 * DT);
     Ok(())
 }

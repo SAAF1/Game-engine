@@ -99,12 +99,29 @@ impl Foley {
     /// **Weak spot:** callers have lists of their own for this (`*.surfaces.ron`), beside the material that a thing breaks
     /// as. Don't start another such list. See "Known weak spots" in `docs/LATER.md`.
     pub fn made_of(&mut self, body: BodyId, material: &str) -> Result<(), AudioError> {
-        if !self.known.iter().any(|known| known == material) {
-            return Err(AudioError::Invalid(format!("the sounds never mention the material `{material}`")));
-        }
+        self.check(material)?;
         self.materials.insert(body, material.into());
         self.loose.entry(body).or_default();
         Ok(())
+    }
+
+    /// Refuses a material that the bank never mentions.
+    pub(crate) fn check(&self, material: &str) -> Result<(), AudioError> {
+        if self.known.iter().any(|known| known == material) {
+            return Ok(());
+        }
+        Err(AudioError::Invalid(format!("the sounds never mention the material `{material}`")))
+    }
+
+    /// How many bodies and people are in any of its lists. Each counts once, for a thing that falls asleep leaves some of
+    /// them.
+    pub(crate) fn remembers(&self) -> usize {
+        let Self { materials, feet, loose, touched, sounded, waiting, steps: _, known: _, now: _, tick: _ } = self;
+        let mut bodies: BTreeSet<BodyId> =
+            materials.keys().chain(loose.keys()).chain(touched.keys()).copied().collect();
+        bodies.extend(sounded.iter().map(|(body, _)| *body));
+        bodies.extend(waiting.iter().flat_map(|hit| [hit.contact.a, hit.contact.b]));
+        bodies.len() + feet.len()
     }
 
     /// Call when a body is gone for good.

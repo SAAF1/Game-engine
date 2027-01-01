@@ -25,7 +25,8 @@ fn late(distance: f64) -> usize {
 
 /// The level of each step of the scene with only these sounds and maybe the wind, and what happened.
 fn hear(names: &[&str], wind: bool) -> (Vec<f64>, Vec<Step>, Play) {
-    let mut bank = Bank::load(&folder().join("land.sounds.ron")).unwrap();
+    let mut sounds = Sounds::load(&folder()).unwrap();
+    let bank = &mut sounds.bank;
     for (name, sound) in &mut bank.sounds {
         if !names.contains(&name.as_str()) {
             sound.loudness_db = -80.0;
@@ -34,7 +35,7 @@ fn hear(names: &[&str], wind: bool) -> (Vec<f64>, Vec<Step>, Play) {
     if !wind {
         bank.weather.wind_db = -100.0;
     }
-    let mut play = Play::with(&folder(), bank).unwrap();
+    let mut play = Play::with(&folder(), sounds).unwrap();
     let mut happened = Vec::new();
     let mut last = None;
     for _ in 0..play.steps() {
@@ -48,9 +49,9 @@ fn hear(names: &[&str], wind: bool) -> (Vec<f64>, Vec<Step>, Play) {
         let hits = world.contacts().iter().filter(|c| c.started).map(hit).collect();
         happened.push(Step { on: me.ground, way: way.x.hypot(way.z), hits });
     }
-    assert_eq!(play.player.dropped(), 0);
+    assert_eq!(play.player().dropped(), 0);
     let level = |s: &[f32]| (s.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / s.len() as f64).sqrt();
-    (play.player.recording().chunks(1600).map(level).collect(), happened, play)
+    (play.player().recording().chunks(1600).map(level).collect(), happened, play)
 }
 
 fn called(play: &Play, name: &str) -> BodyId {

@@ -12,7 +12,9 @@ workspace = true
 [dependencies]
 eng-audio.workspace = true
 eng-core.workspace = true
+eng-sim.workspace = true
+
+[dev-dependencies]
 eng-env.workspace = true
 eng-physics.workspace = true
-eng-sim.workspace = true
 ron.workspace = true

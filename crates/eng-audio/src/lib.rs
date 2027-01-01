@@ -2,6 +2,7 @@
 
 mod bank;
 mod foley;
+mod hearing;
 mod limiter;
 mod mixer;
 mod player;
@@ -14,6 +15,7 @@ mod weather;
 
 pub use bank::{Bank, Impact, Mode, Muffling, Noise, Recipe, Samples, Sound, Steps, WeatherSounds};
 pub use foley::Foley;
+pub use hearing::{Ears, Hearing, Now, Sounds};
 pub use player::Player;
 pub use record::write_wav;
 pub use space::{Open, Physical, Space};
