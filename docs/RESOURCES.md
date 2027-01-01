@@ -180,6 +180,7 @@ Vetted on 2026-12-31 (READMEs, `Cargo.toml`, and licenses read; nothing was run)
 - **[`audionimbus`](https://github.com/MaxenceMaire/audionimbus) (MIT / Apache-2.0):** #1 acoustic geometry layer. Safe Rust wrapper over Steam Audio with `auto-install`, HRTF, wall/hatch occlusion, transmission, and room reverb. **Borrow:** pair with `Firewheel`/`bevy_seedling` for true geometry-based muffling below deck and across rooms.
 - **[`bevy_siren`](https://github.com/dark-incorporated/bevy_siren) (Apache-2.0):** Bevy 0.20 reference for data-driven cue tables, bus ducking, voice budgets, and playback logs. **Borrow:** the text-first cue/ducking/voice-budget pattern for `eng-audio` (aligns with `AGENTS.md` Rule 4).
 - **[`bevy_sonus`](https://github.com/zem-invictus/bevy_sonus) (MIT / Apache-2.0):** lightweight 5-ray cross occlusion + 3-band crossover material presets (Wood, Stone, Concrete, Glass, Metal). **Borrow:** only the lightweight ray/3-band filter math if we want a pure-Rust fallback without Steam Audio. **Ignore:** its Bevy 0.19/`rodio` runtime.
+- **[`fundsp`](https://github.com/SamiPerttu/fundsp) (MIT / Apache-2.0, ★1,256, updated 2026-03-03, zero Bevy — *read README*):** pure-Rust real-time audio DSP synthesis graph (modal filters, physical modeling, noise/envelopes, zero-allocation audio thread). **Borrow:** procedural material-driven foley (wood creaks, impacts, wind, splashing scaled by hit speed/mass/material) for live hit sound ([Milestone 5](./specs/OUTLINE-M4-M6.md#5-breaking-things-and-crew), E496/F15) in `crates/eng-audio` without needing thousands of baked WAV variations. **Ignore:** full musical synthesizer presets.
 
 ## XPBD cloth, sails & stiff ropes (`M4`)
 Vetted on 2026-12-31 (READMEs and `Cargo.toml` read; nothing was run). For [Milestone 4](./specs/OUTLINE-M4-M6.md#4-living-wind-and-sea).
@@ -258,12 +259,7 @@ Vetted on 2026-12-31 (`Cargo.toml`, READMEs, and licenses read; nothing was run)
 ## Procedural materials & coats from photos (`COATS.md` / Parametric DNA)
 - **[`EddizEge/photoskin`](https://github.com/EddizEge/photoskin) (MIT, ★52, Python/JS, added 2026-12-31 — workflow reference only):** Claude Code skill that renders 6 views of a plain 3D model, uses Gemini paintovers for wear/materials (wood, charcoal, rust, frost, moss, cuts), and fits them into **text numbers + procedural shaders with zero image textures** (33.2 MB 4K textures → 1.2 MB, sharp at any close-up). **Ignore its Three.js/WebGL runtime** (experimental, Windows-only, no GLB import/export yet); borrow the photo-to-procedural-shader fitting workflow for [`COATS.md`](./specs/COATS.md) (step 3: coats from a photo) and [Parametric DNA](./AI-NATIVE-ENGINE-BRAINSTORMS.md#3-the-7-master-primitives-small-foundations-infinite-unlocks). Check back mid-Jan 2027 for GLB/WGSL/macOS progress.
 
-
-
-
-
-
-
-
-
-
+## Input mapping (`G7`) & perceptual visual diffing (`xtask compare`)
+Vetted on 2027-01-01 (READMEs, `CHANGELOG.md`/`RELEASES.md`, and licenses read; nothing was run).
+- **[`leafwing-input-manager`](https://github.com/Leafwing-Studios/leafwing-input-manager) (MIT / Apache-2.0, ★979, native Bevy 0.20, updated 2026-11-26 — *read README/`RELEASES.md`*)** & **[`bevy_enhanced_input`](https://github.com/simgine/bevy_enhanced_input) (MIT / Apache-2.0, ★348, native Bevy 0.20, updated 2027-01-01 — *read README/`CHANGELOG.md`*):** Battle-tested Bevy 0.20 keyboard/mouse/gamepad action mapping, runtime rebinding, local multi-player, and synthetic input mocking. **Borrow:** in `eng-bevy` only for [G7 Menus and settings](./specs/SPEC-M3-any-game.md#jobs) (`crates/eng-input` stays zero-Bevy per `AGENTS.md` Rule 2; translate actions at the `eng-bevy` boundary into our recorded command door). **Compare:** `leafwing-input-manager` is the established standard; `bevy_enhanced_input` adds Unreal-style context stacks (on-foot vs. menu vs. helm) and modifiers.
+- **[`fast-ssim2`](https://github.com/imazen/fast-ssim2) (BSD-2-Clause, ★8, pure safe Rust + SIMD, updated 2026-12-28 — *read README*):** Fast perceptual image quality scorer implementing SSIMULACRA2 in pure safe Rust (`#![forbid(unsafe_code)]`, SIMD-accelerated), supporting both SDR sRGB and linear `f32` HDR plus spatial error heatmaps. **Borrow:** in `cargo xtask compare` (`tools/xtask`) alongside pixel-diff metrics so headless visual regression checks catch perceptual regressions (banding, flicker, crushed shadows) without tripping on harmless 1-pixel sub-pixel jitter.
