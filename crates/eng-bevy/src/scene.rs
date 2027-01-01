@@ -2,6 +2,7 @@
 
 use crate::{
     character::Person,
+    holes::Missing,
     models::{Late, Model, SceneStatus, Slice},
     ropes::{Ropes, place_ropes},
     shapes,
@@ -11,7 +12,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::image::{CompressedImageFormatSupport, CompressedImageFormats};
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
-use eng_assets::AssetManifest;
+use eng_assets::{AssetManifest, PieceList};
 use eng_core::{DQuat, DVec3, Pose};
 use eng_ocean::SeaState;
 use eng_physics::{Layer, Shape};
@@ -36,6 +37,8 @@ pub struct SceneData {
     files: HashMap<String, PathBuf>,
     /// Objects whose model file is missing, drawn as their collision shape instead.
     pub stand_ins: Vec<String>,
+    /// Pieces that are not drawn, by object name.
+    missing: HashMap<String, Missing>,
 }
 
 impl SceneData {
@@ -73,7 +76,39 @@ impl SceneData {
                 models.insert(thing.clone(), manifest.clone());
             }
         }
-        Ok(Self { scenario, path: path.to_owned(), sea: sim.sea().cloned(), models, files, stand_ins })
+        Ok(Self {
+            scenario,
+            path: path.to_owned(),
+            sea: sim.sea().cloned(),
+            models,
+            files,
+            stand_ins,
+            missing: default(),
+        })
+    }
+
+    /// Draws the models made of pieces without these: `stone/57`, or `wall:stone/57` for the object `wall` alone. To look at a hole without breaking anything.
+    pub fn take_out(mut self, pieces: &[String]) -> Result<Self, String> {
+        let mut found = vec![false; pieces.len()];
+        if pieces.is_empty() {
+            return Ok(self);
+        }
+        for (thing, file) in &self.files {
+            let Some(list) = &self.models[thing].pieces else { continue };
+            let list = PieceList::load(&Scenario::beside(file, list)).map_err(|e| e.to_string())?;
+            let missing = self.missing.entry(thing.clone()).or_default();
+            for (name, found) in pieces.iter().zip(&mut found) {
+                let name = name.strip_prefix(thing.as_str()).and_then(|name| name.strip_prefix(':')).unwrap_or(name);
+                if let Some(number) = list.number(name) {
+                    missing.0.insert(number);
+                    *found = true;
+                }
+            }
+        }
+        match pieces.iter().zip(found).find(|(_, found)| !found) {
+            Some((name, _)) => Err(format!("no model has a piece called `{name}`")),
+            None => Ok(self),
+        }
     }
 
     fn manifest_file(&self, model: &str) -> PathBuf {
@@ -260,12 +295,19 @@ impl Painter<'_, '_> {
     }
 
     /// `model` is its manifest and where that lies, if it can be drawn. Nothing waits for one that is `late`.
-    fn object(&mut self, object: &Object, model: Option<(&AssetManifest, &Path)>, late: bool) -> Entity {
+    fn object(
+        &mut self,
+        object: &Object,
+        model: Option<(&AssetManifest, &Path)>,
+        missing: Option<&Missing>,
+        late: bool,
+    ) -> Entity {
         let thing = (Thing::Object(object.name.clone()), Transform::default(), Visibility::default());
         let thing = self.commands.spawn(thing).id();
         if let Some((manifest, file)) = model {
             let model = Model::load(&self.assets, &self.gltf(file, manifest), manifest.lods.clone());
-            self.commands.spawn((model, ChildOf(thing))).insert_if(Late, || late);
+            let missing = missing.cloned().unwrap_or_default();
+            self.commands.spawn((model, missing, ChildOf(thing))).insert_if(Late, || late);
         }
         thing
     }
@@ -326,7 +368,8 @@ impl Painter<'_, '_> {
         let (thing, stand_ins, drawn) = match &born.what {
             eng_sim::Thing::Object(object) => {
                 let model = model(&object.model);
-                let thing = self.object(object, model.as_ref().map(|(manifest, file)| (*manifest, &**file)), true);
+                let thing =
+                    self.object(object, model.as_ref().map(|(manifest, file)| (*manifest, &**file)), None, true);
                 let (parts, problems) = self.shape(object, manifest, thing);
                 problems.iter().for_each(|problem| warn!("{problem}"));
                 (thing, parts, model.is_some())
@@ -353,7 +396,7 @@ fn spawn_scene(mut painter: Painter, data: Res<SceneData>, mut status: ResMut<Sc
     let model = |name: &String| Some((models.get(name)?, files.get(name)?.as_path()));
     for object in &scenario.objects {
         let drawn = model(&object.name);
-        let thing = painter.object(object, drawn, false);
+        let thing = painter.object(object, drawn, data.missing.get(&object.name), false);
         if drawn.is_none() {
             let (_, problems) = painter.shape(object, models.get(&object.name), thing);
             if let Some(problem) = problems.into_iter().next_back() {

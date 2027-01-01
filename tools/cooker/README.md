@@ -158,17 +158,17 @@ Never mended. A message names the kind of fault, each piece and its place. Only 
 ### How it is drawn
 `cook.mjs` also writes `<name>.glb`, `<name>.astc.glb` and `<name>.model.ron`, whose `pieces` names the list. What one sees is made from the same solids. It is melted together by `look` and region, so a thousand pieces need no more draws than one.
 
-- **Each corner knows its piece:** `uv2.x` is (s + ½) ÷ 65,536, where s = number × 40,503 modulo 65,536, and the number is the piece's place in the list. Shuffled, because the surface takes its shade from it. [`piece_at`](../../crates/eng-assets/README.md#pieces-and-what-holds-them) turns it back.
+- **Each corner knows its piece:** `uv2.x` is (s + ½) ÷ 65,536, where s = number × 40,503 modulo 65,536, and the number is the piece's place in the list. Shuffled, because the surface takes its shade from it. [`PieceList::number_at`](../../crates/eng-assets/README.md#pieces-and-what-holds-them) turns it back.
 - **Regions:** up to 250 pieces are one. More are halved, across the longest side of the box round their middles, until each part is that small. A piece is never in two regions.
 - **Nodes** are called `<look>_<region>_LOD<level>`, with `/` in a look as `_`, and regions counted from 0.
-- **Nobody sees it, so it isn't drawn:** a side that other pieces, or the ground, cover whole at 5 mm or less. What pieces cover is kept in `<look>_<region>_hidden_LOD<level>`, which no level lists. There `uv2.y` is the number of the piece that covers it, written as in `uv2.x`. A side with several covers is there once for each. Take a piece out, and the renderer adds what it covered.
-- **Seams stay shut:** behind each seam, 1 cm deep, lies a dark strip that reaches to the neighbour. It belongs to one of the two.
+- **Nobody sees it, so it isn't drawn:** a side that other pieces, or the ground, cover whole at 5 mm or less. What pieces cover is kept in `<look>_<region>_hidden_LOD<level>`, which no level lists. There `uv2.y` is the number of the piece that covers it, written as in `uv2.x`. A side with several covers is there once for each. Take a piece out, and [the renderer adds what it covered](../../crates/eng-bevy/README.md#pieces-that-are-gone).
+- **Seams stay shut:** behind each seam, 6 mm deep where the rounding ends, lies a dark strip that reaches to the neighbour. It belongs to one of the two.
 
 | Level | Drawn | Down to |
 |---|---|---|
 | 0 | Rounded edges, seams, all `trim` | where 6 mm are a pixel of a picture 1,080 high |
 | 1 | Plain sides that meet in the middle of a seam, and `trim` of 11 cm or more | where 11 cm are |
-| 2 | No `trim`, and turned pieces with fewer sides. Left out, and level 1 goes on, if it saves less than a tenth of the triangles | always |
+| 2 | No `trim`, and turned pieces with fewer sides (16 if wider than 2 m). Left out, and level 1 goes on, if it saves less than a tenth of the triangles | always |
 
 `trim`, in a stick, block or turned piece, is a list of shapes that are only drawn: bolts, spokes, rings. They have no solid and no weight, hold nothing, and go where their piece goes, through its `row` and `mirror` too.
 
@@ -188,6 +188,13 @@ After the faults in [the list above](#what-is-refused) come three of the picture
 | Cost | `costs` | Over `expect.most.triangles` at the finest level, or over `expect.most.draws`: nodes of one level |
 
 In [`src/draw.mjs`](./src/draw.mjs), `draw(pieces, { stands, library, melted = true })` gives `{ document, levels, draws, triangles }`, where `levels` has the node names of each level, and `draws` and `triangles` a number for each. `melted: false` makes a node for each piece, to compare. `library` is the folder of surfaces. `checkDrawn(mesh, solid, name)` refuses one piece, where `mesh` is `{ p, index }` with three numbers a corner and three corners a triangle.
+
+**One picture sheet** of a model, with the real renderer: whole, pulled apart, by material, what hangs on what, and with a piece missing from 10, 80 and 300 m. Look at it after every change of a `.build.json`.
+
+```sh
+node tools/cooker/cook-surfaces.mjs                                  # once
+node tools/cooker/sheet.mjs tools/cooker/wall.build.json [stone/57]  # out/sheet/wall/sheet.jpg
+```
 
 ## Surfaces
 Materials named `surface:<name>` share the scans of a library instead of carrying their own pictures: see [`assets/surfaces/`](../../assets/surfaces/README.md). A recipe names the library with `surfaces: { from, link }`, and `cook-surfaces.mjs` cooks it.

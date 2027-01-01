@@ -28,7 +28,7 @@ const REMOVED = ['EXT_meshopt_compression', 'KHR_mesh_quantization', 'EXT_textur
 /** Marks our files, so that cooking never replaces anyone else's. */
 const MADE_BY = 'Game-engine tools/cooker';
 /** Where pieces get their surfaces. */
-const LIBRARY = fileURLToPath(new URL('../../../assets/surfaces', import.meta.url));
+export const LIBRARY = fileURLToPath(new URL('../../../assets/surfaces', import.meta.url));
 const RECIPE_KEYS = ['source', 'name', 'forward', 'textures', 'maxTextureSize', 'textureQuality', 'lodScreenHeights', 'ends', 'between', 'zstd', 'include', 'ship', 'shapesFrom', 'solids', 'ground', 'surfaces'];
 
 /** A recipe is a small JSON file. A bare model is a recipe with only a `source`. */

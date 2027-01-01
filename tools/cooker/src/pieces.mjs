@@ -87,7 +87,7 @@ function turned(piece, read) {
 const moved = (solid, by) => solid.map(({ box, hull }) => (box ? { box: { ...box, at: add(box.at, by) } } : { hull: hull.map((p) => add(p, by)) }));
 
 /** The same a step further: the solid, how it was turned, and its trim. */
-const shifted = (one, by) => ({
+export const shifted = (one, by) => ({
   ...one, solid: moved(one.solid, by), ...(one.turned && { turned: { ...one.turned, at: add(one.turned.at, by) } }), ...(one.trim && { trim: one.trim.map((each) => shifted(each, by)) }),
 });
 

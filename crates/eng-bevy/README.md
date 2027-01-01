@@ -21,6 +21,7 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 | `skins` | Gives each mesh of a man only the bones that it hangs on |
 | `play` | Steps a simulation and blends between steps |
 | `models` | glTF files, detail levels, and `SceneStatus`: when everything has loaded |
+| `holes` | Pieces that are gone from a model. [Below](#pieces-that-are-gone) |
 | `look` | Sun, sky, haze, exposure and the quality presets |
 | `lamps` | Lights with a glass that glows, from the `lamps` of a scenario. [Below](#lamps) |
 | `cinema` | The new look: scanned skies, smoothing over frames, film. [Below](#the-new-look) |
@@ -33,6 +34,15 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 `character` gives skin, eyes, hair and cloth their own materials. Load a man from `tools/characters` like any glTF scene: his materials say in their extras what they are, and are swapped as he is spawned. `CharacterDetail` picks high, low or Bevy's plain material. It reads the scene's lights, so nothing about him is set per light. What darkens a nostril is his own baked sheet, not the shading found in the picture, which would turn whole feet beside a deck dark red ([before and after](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-night/men/5-feet-before-after.jpg)).
 
 People of a scenario who share a model get `Looks`: height, build, bearing, step, a hat, a cap or neither, and the colours of skin, hair and clothes, all from the man's name, so he is the same man near, far and after a jump in time ([before and after](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-night/men/6-many-men-before-after.jpg), [the same five men at four levels](https://github.com/SAAF1/Game-engine/blob/4454381791c1a538a6cbaa930e43e7fb6d0821e8/docs/pictures/2026-12-27-night/men/7-same-men-at-four-levels.jpg)). What there is to choose from stands in the model's materials (`add_hats` and `add_dyes` in [`tools/characters`](../../tools/characters/README.md)). His number travels in the `MeshTag` of his meshes, so all share their materials and are drawn together. A hat is one more part on his head, hidden on men without one (`NotWorn`). Whoever has a model of his own stays as it was made. Faces are still the same.
+
+## Pieces that are gone
+A model [made of pieces](../../tools/cooker/README.md#models-made-of-pieces) is melted together by surface and region. Put `Missing`, the numbers of the pieces that are gone, beside its `Model`, and they are no longer drawn, at any detail level. It may change at any time, and a piece that comes back is drawn again.
+
+- **Only what changes is copied:** a mesh with a missing piece gets a copy without it. All others keep the mesh that models of a kind share.
+- **The sides it covered appear,** as one more draw for each surface and region with a hole. They look unworn and a little dirty.
+- **To look at a hole without breaking anything:** `--without stone/57` in `shot` and `view`, or `--without wall:stone/57` for the object `wall` alone. More names go after commas.
+
+Nothing fills `Missing` from a simulation yet: that comes with Breaking.
 
 ## Lamps
 ```ron

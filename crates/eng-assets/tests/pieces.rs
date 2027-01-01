@@ -1,6 +1,6 @@
 //! The list of a model's pieces and of what holds them. Written before the code: the answers come from the plan.
 
-use eng_assets::{HeldBy, PieceList};
+use eng_assets::{AssetManifest, HeldBy, PieceList};
 use eng_core::{DQuat, DVec3, Pose, Vec3};
 use eng_physics::{HeightGround, Shape};
 use std::fmt::Write;
@@ -332,4 +332,42 @@ fn the_bench_is_held_as_reckoned_by_hand() {
             assert!(near(f.at.y, 0.0), "{a} stands on the ground: {f:?}");
         }
     }
+}
+
+#[test]
+fn every_corner_gives_back_its_piece() {
+    for number in 0..PieceList::MOST as u32 {
+        let corner = PieceList::in_corner(number);
+        assert!((0.0..1.0).contains(&corner));
+        assert_eq!(PieceList::number_at(corner), number);
+    }
+    // As the cooker writes it, in `tools/cooker/src/draw.mjs`.
+    assert_eq!(PieceList::in_corner(1), 40_503.5 / 65_536.0);
+}
+
+#[test]
+fn a_model_of_pieces_is_as_solid_as_they_are() {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("solid_as_pieces");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/wall.pieces.ron"), folder.join("wall.pieces.ron"))
+        .unwrap();
+    let load = |pieces: &str, colliders: &str| {
+        let text = format!(
+            "(gltf_path: \"wall.glb\", {pieces} lods: [], colliders: {colliders}, center_of_mass: None, float: None, \
+             interior_mask: None, sockets: [])"
+        );
+        std::fs::write(folder.join("wall.model.ron"), text).unwrap();
+        AssetManifest::load(&folder.join("wall.model.ron"))
+    };
+    let named = "pieces: Some(\"wall.pieces.ron\"),";
+    let solids: usize =
+        PieceList::load(&folder.join("wall.pieces.ron")).unwrap().pieces.iter().map(|piece| piece.solid.len()).sum();
+    let Some(Shape::Compound { parts }) = load(named, "None").unwrap().colliders else { panic!("no solids") };
+    assert_eq!(parts.len(), solids);
+    // What the manifest itself says goes first.
+    let own = load(named, "Some(Sphere(radius: 1.0))").unwrap().colliders;
+    assert!(matches!(own, Some(Shape::Sphere { .. })));
+    assert!(load("", "None").unwrap().colliders.is_none());
+    let gone = load("pieces: Some(\"gone.pieces.ron\"),", "None").unwrap_err();
+    assert!(gone.path.ends_with("gone.pieces.ron"), "{gone}");
 }
