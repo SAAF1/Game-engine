@@ -9,11 +9,11 @@ use crate::loose::Holder;
 use crate::metrics::outline;
 use crate::players::{self, Player};
 use crate::register::{close_up, open_up};
+use crate::snapping::Whole;
 use crate::splash::Meeting;
 use crate::*;
-use breaking::MadeOf;
+use breaking::{MadeOf, Shove};
 use coming::{Traffic, refusal, seen_from};
-use eng_assets::HeldBy;
 use joints::Joints;
 pub use save::Resumed;
 use std::collections::{BTreeMap, BTreeSet};
@@ -66,6 +66,10 @@ pub struct Runner<P> {
     joints: Joints,
     /// Of everything made of pieces.
     made_of: BTreeMap<Sequence, MadeOf>,
+    /// What those were made from, by the thing that they were made in.
+    wholes: BTreeMap<Name, Whole>,
+    /// What blows gave to pieces that wait for a body of their own.
+    shoves: Vec<Shove>,
     /// See [`Self::waiting`].
     waiting: Vec<Sequence>,
     /// Of everything that floats.
@@ -115,6 +119,8 @@ pub enum Answer {
     Joined(Name, Vec<Name>),
     /// It has its new body, and these are the names of its pieces, in their order.
     Changed(Vec<Name>),
+    /// What the blow did, and how the striker goes on, as seen from what it struck.
+    Struck(blows::Outcome),
     /// Something is in the way, physics has no room for more, or too much came and went in this step. It may be asked again.
     Full,
     /// This model wasn't announced, see [`Runner::announce`].
@@ -304,6 +310,8 @@ impl<P: PhysicsApi> Runner<P> {
             about: BTreeMap::new(),
             joints: Joints::default(),
             made_of: BTreeMap::new(),
+            wholes: BTreeMap::new(),
+            shoves: Vec::new(),
             waiting: Vec::new(),
             floats: Listed::default(),
             characters: Listed::default(),
@@ -409,6 +417,7 @@ impl<P: PhysicsApi> Runner<P> {
     fn start_events(&mut self) -> Result<(), SimError> {
         self.frame.blown.clear();
         self.frame.broken.clear();
+        self.frame.snapped.clear();
         // A jump is one push of a button; walking lasts until told otherwise.
         let jumped = self.inputs.iter_mut().filter_map(|(who, input)| std::mem::take(&mut input.jump).then_some(who));
         let mut changed: BTreeSet<Sequence> = jumped.collect();
@@ -585,6 +594,7 @@ impl<P: PhysicsApi> Runner<P> {
             | Event::Back { .. }
             | Event::Change { .. }
             | Event::LetGo { .. }
+            | Event::Strike { .. }
             | Event::Join { .. }
             | Event::Work { .. } => {}
         }

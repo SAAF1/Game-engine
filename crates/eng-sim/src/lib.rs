@@ -14,6 +14,7 @@ mod pieces;
 mod players;
 mod register;
 mod sim;
+mod snapping;
 mod solid;
 mod splash;
 
@@ -26,6 +27,8 @@ pub use pieces::{PieceName, Stretches};
 pub use players::{Replay, replay};
 pub use register::{Entry, Name, Register, State};
 pub use sim::{Answer, Buoyancy, Flight, Resumed, Runner, Sim, Target};
+
+pub use snapping::{BreakKind, Opening, Scar, SnapReport, Snapped};
 
 pub use eng_assets::Hole;
 pub use flying::Flying;
@@ -455,6 +458,19 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         between: Vec<(String, String)>,
     },
+    /// A blow to a thing made of pieces, whatever it comes from: see [`Object::pieces`]. It strikes the one piece that is
+    /// nearest to `place`, and leaves a mark or breaks it. [`Answer::Struck`] says how the striker goes on.
+    Strike {
+        at: f64,
+        object: Whom,
+        /// In the object's own space, like the directions of the blow.
+        place: DVec3,
+        /// As seen from the object: its speed is the one between the two.
+        blow: blows::Blow,
+        /// Who or what did it, if anybody knows.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<Name>,
+    },
     /// Holds two objects together from now on.
     Join {
         at: f64,
@@ -578,6 +594,7 @@ impl Event {
             | Event::Back { at, .. }
             | Event::Change { at, .. }
             | Event::LetGo { at, .. }
+            | Event::Strike { at, .. }
             | Event::Join { at, .. }
             | Event::Work { at, .. }
             | Event::Play { at, .. } => *at,
@@ -775,6 +792,9 @@ pub struct Frame {
     /// Joints that went in this step without anybody asking for it, once each.
     #[serde(default)]
     pub broken: Vec<Break>,
+    /// Pieces that broke in this step. All there ever were: [`Runner::breaks`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub snapped: Vec<SnapReport>,
 }
 
 impl Frame {

@@ -316,6 +316,12 @@ impl Scenario {
                     say("pieces", "`LetGo` needs `pieces`, or two in `between`".into());
                 }
             }
+            Event::Strike { at, place, .. } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                if !place.is_finite() {
+                    say("place", format!("{place} isn't a place"));
+                }
+            }
             // Whether one of its two can be pushed is only known by then.
             Event::Join { at, joint } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
@@ -462,8 +468,10 @@ impl<'a> Known<'a> {
                     self.check_joint("joints", joint, say);
                 }
             }
-            Event::LetGo { object: Whom::Called(name), .. } => need("object", name),
-            Event::LetGo { .. } => {}
+            Event::LetGo { object: Whom::Called(name), .. } | Event::Strike { object: Whom::Called(name), .. } => {
+                need("object", name);
+            }
+            Event::LetGo { .. } | Event::Strike { .. } => {}
             Event::Play { person, .. } => {
                 if let Some(Whom::Called(name)) = person
                     && !self.people.contains(name.as_str())

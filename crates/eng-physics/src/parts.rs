@@ -342,10 +342,20 @@ impl Parts {
 
     /// Those that are there, each with its place.
     pub fn there(&self) -> impl Iterator<Item = &(Pose, Shape)> {
-        self.numbers().filter_map(|part| match (part as usize).checked_sub(self.begins() * GROUP) {
+        self.numbers().filter_map(|part| self.solid(part))
+    }
+
+    /// Of all there ever were, also of what was cut.
+    pub fn solid(&self, part: u32) -> Option<&(Pose, Shape)> {
+        match (part as usize).checked_sub(self.begins() * GROUP) {
             Some(cut) => self.cut.all.get(cut),
             None => self.kept.all.get(part as usize),
-        })
+        }
+    }
+
+    /// Whether it knows its shapes. What was read from text doesn't until [`Self::known_as`].
+    pub fn is_known(&self) -> bool {
+        !self.kept.all.is_empty()
     }
 
     fn one(&self, part: u32) -> &Arc<Built> {
