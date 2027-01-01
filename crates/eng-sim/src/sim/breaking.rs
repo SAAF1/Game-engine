@@ -5,7 +5,7 @@
 use super::*;
 use crate::blows::{Bending, Blow, End, Fails, Outcome, Struck};
 use crate::letting_go::{Member, Stored, Way};
-use crate::snapping::{Apart, Fill, Flies, Knocked, Marked, Met, Pushed, Whole, covered, is_through};
+use crate::snapping::{Apart, Fill, Flies, Knocked, Marked, Met, Pressed, Pushed, Whole, covered, is_through};
 use std::collections::btree_map::Entry;
 
 /// A step cuts one thing of any size. More only while all of them together have no more solids than this. It counts work and
@@ -192,7 +192,8 @@ impl<P: PhysicsApi> Runner<P> {
         let mut all: Option<Outcome> = None;
         let mut now = blow;
         let mut units: BTreeSet<u32> = met.iter().map(|met| met.unit).collect();
-        for round in 0..ROUNDS {
+        let mut held = units.clone();
+        for round in 1..=ROUNDS {
             let Some((_, whole, parts)) = self.parts_of(thing) else { break };
             let Some(first) = units.get(&unit).or(units.first()).copied() else { break };
             // What the last round left standing gets all that is left.
@@ -203,17 +204,49 @@ impl<P: PhysicsApi> Runner<P> {
             let wider = blow.high > 0.0 || met.len() > 1;
             for mut met in met {
                 met.blow.mass *= blow.mass / of;
-                struck.extend(self.strike_unit(thing, met, round == 0, wider, by)?);
+                let might = held.contains(&met.unit);
+                struck.extend(self.strike_unit(thing, met, might, wider, by)?);
             }
             if struck.is_empty() {
                 break;
             }
-            let round = self.knock(thing, &struck, &now);
-            let loose = round.is_some();
-            let round = round.unwrap_or_else(|| together(&struck, &now));
+            if std::env::var("DBG").is_ok() {
+                for hit in &struck {
+                    println!(
+                        "  DBG unit {} {:.3} kg {:.3} wide: {:?} depth {:.3} v {:.1} whole {} of {:.1}",
+                        hit.met.unit,
+                        hit.met.blow.mass,
+                        hit.met.blow.wide,
+                        hit.outcome.end,
+                        hit.outcome.depth,
+                        hit.outcome.velocity.length(),
+                        hit.whole,
+                        now.velocity.length()
+                    );
+                }
+            }
+            let pooled = together(&struck, &now);
+            held = struck.iter().filter(|hit| hit.whole && !hit.ahead.is_empty()).map(|hit| hit.met.unit).collect();
+            // A part of it that got through pulls the rest along, so what held that meets all that is left of it.
+            let pulls = blow.high == 0.0
+                && round < ROUNDS
+                && struck.iter().any(|hit| hit.outcome.end == End::Through)
+                && pooled.velocity.dot(flies) > 0.0
+                && !held.is_empty();
+            if !pulls {
+                held.clear();
+            }
+            let knocked = if pulls {
+                self.push_on(thing, &struck);
+                None
+            } else {
+                self.knock(thing, &struck, &now)
+            };
+            let loose = knocked.is_some();
+            let round = knocked.unwrap_or(pooled);
             now.velocity = round.velocity;
             // What a narrow blow doesn't get through stops it. A flat front takes up all that is left standing.
-            let on = struck.iter().filter(|hit| !hit.whole || blow.high > 0.0);
+            let on = struck.iter().filter(|hit| !hit.whole || pulls || blow.high > 0.0);
             units = on.flat_map(|hit| hit.ahead.iter().copied()).collect();
             all = Some(all.map_or(round, |all| Outcome {
                 end: round.end,
@@ -388,8 +421,9 @@ impl<P: PhysicsApi> Runner<P> {
         }
         outcome.snaps = !broke.is_empty();
 
-        // If that covers the whole width, and it was only bent, the bits are still in the way.
-        let covers = bent && (wider || blow.wide >= wide);
+        // If that covers the whole width, and it was only bent, the bits are still in the way. Not in that of an edge: it is
+        // in the gap.
+        let covers = bent && (wider || blow.is_ball() && blow.wide >= wide);
         let bits = broke.iter().flat_map(|snapped| snapped.into).filter(|_| covers);
         let ahead = bits.filter_map(|name| whole.unit(name)).collect();
         if broke.is_empty() {
@@ -449,7 +483,16 @@ impl<P: PhysicsApi> Runner<P> {
         let (made_of, whole, parts) = self.parts_of(thing)?;
         let mass: f64 = stands.iter().map(|hit| hit.met.blow.mass).sum();
         let after = stands.iter().map(|hit| hit.outcome.velocity.dot(way) * hit.met.blow.mass).sum::<f64>() / mass;
-        let places: Vec<_> = stands.iter().map(|hit| (hit.met.unit, hit.met.place)).collect();
+        let pressed = |hit: &&Hit| {
+            let Met { unit, place, blow } = hit.met;
+            let (edge, other) = match blow.edge.reject_from_normalized(way).try_normalize() {
+                Some(edge) if !blow.is_ball() => (edge, way.cross(edge)),
+                _ => way.any_orthonormal_pair(),
+            };
+            let high = if blow.is_ball() { blow.wide } else { blow.high };
+            Pressed { unit, place, sides: [edge * blow.wide / 2.0, other * high / 2.0] }
+        };
+        let places: Vec<_> = stands.iter().map(pressed).collect();
         let pushed = Pushed { way, mass, before: blow.velocity.dot(way), after };
         let Knocked { lost, flies } = whole.knock(&parts, self.is_fixed(thing), &made_of.lost, &places, &pushed);
 
@@ -459,7 +502,7 @@ impl<P: PhysicsApi> Runner<P> {
             let on = Blow { velocity: way * speed, ..*blow };
             for unit in &units {
                 let (mass, center) = whole.weight(*unit);
-                let place = if units.len() == 1 { places[0].1 } else { center };
+                let place = if units.len() == 1 { places[0].place } else { center };
                 pushes.push((whole.name(*unit), on.velocity * mass, place, on));
             }
             // What it was torn off gets the rest.
@@ -472,9 +515,7 @@ impl<P: PhysicsApi> Runner<P> {
             all.taken = (blow.energy() - 0.5 * blow.mass * all.velocity.length_squared()).max(0.0);
             outcome = Some(all);
         } else {
-            for Hit { met, outcome, .. } in &stands {
-                pushes.push((whole.name(met.unit), lost_push(&met.blow, outcome), met.place, met.blow));
-            }
+            self.push_on(thing, struck);
         }
         for (name, push, place, blow) in pushes {
             self.shove(name, push, place, &blow);
@@ -484,6 +525,14 @@ impl<P: PhysicsApi> Runner<P> {
             self.waits(thing);
         }
         outcome
+    }
+
+    /// Gives what was struck and is still whole its push.
+    fn push_on(&mut self, thing: Sequence, struck: &[Hit]) {
+        for Hit { met, outcome, .. } in struck.iter().filter(|hit| hit.whole) {
+            let Some(piece) = self.parts_of(thing).map(|(_, whole, _)| whole.name(met.unit)) else { continue };
+            self.shove(piece, lost_push(&met.blow, outcome), met.place, &met.blow);
+        }
     }
 
     fn shove(&mut self, piece: PieceName, push: DVec3, place: DVec3, by: &Blow) {

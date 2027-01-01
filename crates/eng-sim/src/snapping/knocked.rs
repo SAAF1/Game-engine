@@ -5,12 +5,17 @@ use super::Whole;
 use crate::blows::Fails;
 use eng_core::{DVec3, GRAVITY};
 use eng_physics::Parts;
-use std::collections::BTreeSet;
+use std::{
+    collections::BTreeSet,
+    f64::consts::{PI, TAU},
+};
 
 /// What is pushed more straight than this is behind, as the cosine.
 const BEHIND: f64 = 0.7;
 /// Fastenings as far from the blow as each other let go together, m.
 const AS_FAR: f64 = 1e-3;
+/// What stands within so much of an edge counts as on it, m.
+const EDGE: f64 = 1e-3;
 /// So much of the energy that is left goes into parting what flies from each other.
 const PARTS: f64 = 0.2;
 /// How hard it is to slide something that only lies there, as a part of its weight.
@@ -37,6 +42,35 @@ pub(crate) struct Pushed {
     pub after: f64,
 }
 
+/// One struck piece: where, and how far to each side of that the striker presses on it.
+pub(crate) struct Pressed {
+    pub unit: u32,
+    pub place: DVec3,
+    pub sides: [DVec3; 2],
+}
+
+impl Pressed {
+    /// Whether it turns about what is behind it, as all of that is beside the striker and on the same side of it. It is
+    /// prised off there then, and doesn't press on it.
+    fn turns(&self, way: DVec3, behind: &[DVec3]) -> bool {
+        let (one, other) = way.any_orthonormal_pair();
+        let mut angles = Vec::new();
+        for at in behind {
+            let far = (*at - self.place).reject_from_normalized(way);
+            let Some(aside) = far.try_normalize() else { return false };
+            let reach: f64 = self.sides.iter().map(|side| side.dot(aside).abs()).sum();
+            if far.length() <= reach + EDGE {
+                return false;
+            }
+            angles.push(aside.dot(other).atan2(aside.dot(one)));
+        }
+        angles.sort_by(f64::total_cmp);
+        let Some((first, last)) = angles.first().zip(angles.last()) else { return false };
+        let around = first + TAU - last;
+        angles.windows(2).map(|two| two[1] - two[0]).fold(around, f64::max) > PI + 1e-6
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Knocked {
     /// Fastenings that let go.
@@ -58,13 +92,13 @@ pub(crate) struct Flies {
 }
 
 impl Whole {
-    /// `lost` is what has let go before. `struck` is where each piece was struck.
+    /// `lost` is what has let go before.
     pub fn knock(
         &self,
         there: &Parts,
         fixed: bool,
         lost: &BTreeSet<u32>,
-        struck: &[(u32, DVec3)],
+        struck: &[Pressed],
         push: &Pushed,
     ) -> Knocked {
         let none = Knocked::default;
@@ -75,17 +109,22 @@ impl Whole {
                 .filter(|number| !lost.contains(number) && self.is_held(there, fixed, *number))
         };
         // Everything that the struck ones push on before them.
-        let mut units: Vec<u32> = struck.iter().map(|(unit, _)| *unit).collect();
+        let mut units: Vec<u32> = struck.iter().map(|pressed| pressed.unit).collect();
         let mut among: BTreeSet<u32> = units.iter().copied().collect();
         let mut next = 0;
         while let Some(unit) = units.get(next).copied() {
             next += 1;
-            for number in holds(unit) {
+            let behind = |number: &u32| {
+                let toward = self.kit.list.fastenings[*number as usize].toward;
+                toward.dot(push.way) * if self.ends(*number).0 == unit { 1.0 } else { -1.0 } > BEHIND
+            };
+            let behind: Vec<u32> = holds(unit).filter(behind).collect();
+            let places: Vec<_> = behind.iter().map(|number| self.kit.list.fastenings[*number as usize].at).collect();
+            if struck.iter().any(|pressed| pressed.unit == unit && pressed.turns(push.way, &places)) {
+                continue;
+            }
+            for number in behind {
                 let (a, b) = self.ends(number);
-                let toward = self.kit.list.fastenings[number as usize].toward * if a == unit { 1.0 } else { -1.0 };
-                if toward.dot(push.way) <= BEHIND {
-                    continue;
-                }
                 let Some(other) = (if a == unit { b } else { Some(a) }) else {
                     // Nothing pushes the ground away.
                     return none();
@@ -135,12 +174,14 @@ impl Whole {
         let takes = |number: &u32| {
             let fastening = &self.kit.list.fastenings[*number as usize];
             let out = fastening.toward.dot(push.way) * if among.contains(&self.ends(*number).0) { 1.0 } else { -1.0 };
-            let (pulled, slid) = ((-out).max(0.0), (1.0 - out * out).max(0.0).sqrt());
+            // What is behind and isn't pushed along is prised off.
+            let pulled = if out > BEHIND { out } else { (-out).max(0.0) };
+            let (pulled, slid) = (pulled, (1.0 - out * out).max(0.0).sqrt());
             (fastening.pull * pulled + fastening.slide * slid) * gives(*number)
         };
         let far = |number: &u32| {
             let at = self.kit.list.fastenings[*number as usize].at;
-            struck.iter().map(|(_, place)| place.distance(at)).fold(f64::INFINITY, f64::min)
+            struck.iter().map(|pressed| pressed.place.distance(at)).fold(f64::INFINITY, f64::min)
         };
         let mut left = energy;
         let mut go = BTreeSet::new();
@@ -198,7 +239,8 @@ impl Whole {
                 let other = if a == unit && up > BEHIND { b } else { Some(a).filter(|a| *a != unit && up < -BEHIND) };
                 let Some(other) = other else { continue };
                 let (mass, center) = self.weight(other);
-                if (x.0..=x.1).contains(&center.x) && (z.0..=z.1).contains(&center.z) && seen.insert(other) {
+                let on = |(low, high): (f64, f64), at: f64| (low - EDGE..=high + EDGE).contains(&at);
+                if on(x, center.x) && on(z, center.z) && seen.insert(other) {
                     rests += mass;
                     above.push(other);
                 }

@@ -16,6 +16,8 @@ const AROUND: usize = 8;
 const FURTHER: f64 = 1.1;
 /// What touches isn't hit again, m.
 const CLEAR: f64 = 1e-3;
+/// What differs by less is as near, m.
+const AS_NEAR: f64 = 1e-6;
 
 /// A ball whose way in this step is only partly left.
 struct Late {
@@ -171,12 +173,20 @@ impl<P: PhysicsApi> Runner<P> {
         if middle.as_ref().is_some_and(|ahead| ahead.thing.is_some()) {
             return middle;
         }
-        let (one, other) = way.normalize_or_zero().any_orthonormal_pair();
-        let around = (0..AROUND).filter_map(|i| {
-            let (up, side) = (TAU * i as f64 / AROUND as f64).sin_cos();
-            look((one * side + other * up) * radius * RIM)
-        });
-        middle.into_iter().chain(around).min_by(|a, b| a.far.total_cmp(&b.far))
+        // Around it in the directions of what is there, so that it makes no difference which way all of it faces.
+        let around = |turned: DQuat| {
+            let (one, other) = (turned.inverse() * way.normalize_or_zero()).any_orthonormal_pair();
+            (0..AROUND).filter_map(move |i| {
+                let (up, side) = (TAU * i as f64 / AROUND as f64).sin_cos();
+                look(turned * (one * side + other * up) * radius * RIM)
+            })
+        };
+        // Of those that are as near as each other, the one that comes first.
+        let nearest = |one: Ahead, other: Ahead| if other.far < one.far - AS_NEAR { other } else { one };
+        let first = around(DQuat::IDENTITY).reduce(nearest);
+        let turned = first.as_ref().and_then(|ahead| self.physics.body(ahead.hit.body).ok()).map(|at| at.pose.rotation);
+        let first = turned.and_then(|turned| around(turned).reduce(nearest));
+        middle.into_iter().chain(first).reduce(nearest)
     }
 
     /// Which piece of a thing is struck there, and how far it is through that, m.

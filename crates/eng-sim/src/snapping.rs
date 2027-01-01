@@ -13,7 +13,7 @@ mod front;
 mod knocked;
 mod section;
 pub(crate) use front::Met;
-pub(crate) use knocked::{Flies, Knocked, Pushed};
+pub(crate) use knocked::{Flies, Knocked, Pressed, Pushed};
 pub(crate) use section::Fill;
 
 /// Of which kind a break is. Others, such as for glass or sheet metal, get their own.
