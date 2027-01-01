@@ -10,10 +10,11 @@ pub use ruled::{MISSED, Ruled};
 
 use eng_core::DVec3;
 use eng_input::PlayerId;
-use eng_sim::{Answer, Event, Name, Sim};
+use eng_sim::{Answer, Event, Frame, Name, Sim, SimApi};
 use serde::{Deserialize, Serialize};
 use std::cell::OnceCell;
 use std::collections::HashMap;
+use std::hash::Hash;
 use std::path::{Path, PathBuf};
 
 /// What a game decides. The same game file, the same commands and the same answers have to give the same orders, bit for
@@ -75,7 +76,22 @@ pub enum Place {
     Person(usize),
 }
 
-impl Now<'_> {
+impl<'a> Now<'a> {
+    pub(crate) fn new(sim: &'a Sim, answers: &'a [Answer]) -> Self {
+        Self { sim, answers, called: OnceCell::new(), named: OnceCell::new() }
+    }
+
+    /// Everything that is there, by a word for it from each of the two lists. Made once in a step, and only if it is asked.
+    fn places<K: Eq + Hash>(
+        &self,
+        objects: impl Iterator<Item = K>,
+        people: impl Iterator<Item = K>,
+    ) -> HashMap<K, Place> {
+        let objects = objects.enumerate().filter(|(place, _)| self.sim.is_there(*place));
+        let objects = objects.map(|(place, word)| (word, Place::Object(place)));
+        objects.chain(people.enumerate().map(|(place, word)| (word, Place::Person(place)))).collect()
+    }
+
     /// Seconds since the start, for [`Event`]'s `at`.
     pub fn time(&self) -> f64 {
         self.sim.time()
@@ -83,12 +99,18 @@ impl Now<'_> {
 
     /// Where the object or person with this everyday name is. `None` if there is none, or they have gone or are away.
     pub fn called(&self, text: &str) -> Option<Place> {
-        todo!("{text}")
+        let Frame { objects, characters, .. } = self.sim.frame();
+        let texts = || {
+            let objects = objects.iter().map(|object| &*object.name);
+            self.places(objects, characters.iter().map(|person| &*person.name))
+        };
+        self.called.get_or_init(texts).get(text).copied()
     }
 
     /// The same by the lasting name.
     pub fn named(&self, name: Name) -> Option<Place> {
-        todo!("{name}")
+        let Frame { names, people, .. } = self.sim.frame();
+        self.named.get_or_init(|| self.places(names.iter().copied(), people.iter().copied())).get(&name).copied()
     }
 }
 

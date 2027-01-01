@@ -2838,6 +2838,7 @@ dependencies = [
 name = "eng-rules"
 version = "0.1.0"
 dependencies = [
+ "eng-assets",
  "eng-core",
  "eng-input",
  "eng-ocean",

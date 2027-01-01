@@ -7,8 +7,8 @@ What `@saaf1` wants one day and nobody builds now, and [weak spots](#known-weak-
 **A new wish:** add a section. `Touches:` lists files or folders that exist, `Will touch:` the ones that don't yet. A wish that is built, or dropped by `@saaf1`, leaves this page.
 
 ## Rules that keep likely later games possible
-Touches: `crates/eng-sim/src/lib.rs`, `crates/eng-sim/src/joints.rs`, `crates/eng-sim/src/players.rs`, `crates/eng-sim/src/sim.rs`, `crates/eng-env/src/climate.rs`, `crates/eng-audio/src/foley.rs`, `crates/eng-bevy/src/character/moves.rs`, `assets/materials/`
-Will touch: `crates/eng-rules/`, `crates/eng-mind/`, `crates/eng-ai/`, `docs/specs/SPEC-M4`, `docs/specs/SPEC-M5`, `docs/specs/SPEC-M6`
+Touches: `crates/eng-sim/src/lib.rs`, `crates/eng-sim/src/joints.rs`, `crates/eng-sim/src/players.rs`, `crates/eng-sim/src/sim.rs`, `crates/eng-rules/`, `crates/eng-env/src/climate.rs`, `crates/eng-audio/src/foley.rs`, `crates/eng-bevy/src/character/moves.rs`, `assets/materials/`
+Will touch: `crates/eng-mind/`, `crates/eng-ai/`, `docs/specs/SPEC-M4`, `docs/specs/SPEC-M5`, `docs/specs/SPEC-M6`
 
 **Likely later** (`@saaf1`, 2026-12-31): people and game masters played by AI models, a world that changes while one plays, several players or views that each see something else, a world that remembers who did what, far battles that go on as numbers. **None of it is planned or gets built now.** These rules only keep it from being shut out. New code follows them. Old code changes only when someone works there anyway.
 

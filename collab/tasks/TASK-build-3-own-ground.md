@@ -20,7 +20,7 @@ The systems beside breaking: scenes one can hear, wind that pushes, people who s
   - [ ] A4, the net drawn
 - [ ] **Wind A4b,** thin things that hang, lie and whip: ropes, cables, chains, strips. One way for all, from text
 - [ ] **People A1,** feet. The footprints are the small first pull request and need the pen
-- [ ] **Rules 1 to 3.** Step 1 needs the pen
+- [ ] **Rules 1 to 3.** Step 1 needs the pen. Draft on `build/ground-rules1`, and step 2 on top of it on `build/ground-rules2`
 - [ ] **Wind A1, A2 and A5.** With the pen
 - [ ] **Wind A6,** ropes and ties
 - [ ] **People A2 and A5,** pushes and holding
