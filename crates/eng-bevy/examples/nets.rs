@@ -64,6 +64,10 @@ fn main() {
 
     let (mut app, target) = studio();
     let [strips, flags] = [(STRIP, &strip), (FLAG, &flag)].map(|(points, net)| hang(&mut app, points, net));
+    // Until its shaders are ready, a picture is empty.
+    for nets in [true, false].repeat(5) {
+        take(&mut app, &target, nets);
+    }
     let (mut most, mut sum) = (0.0_f32, 0.0_f64);
     let count = (seconds * 30.0) as usize;
     for n in 0..count {
