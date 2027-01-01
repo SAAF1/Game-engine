@@ -18,7 +18,8 @@ const FACE_ON: f64 = 1.17;
 /// Drag along both sides of the cloth together, in the same units.
 const ALONG: f64 = 0.02;
 /// Cloth that moves takes air along, which can weigh more than itself. So thick is that air, in shorter sides of the
-/// cloth. A stiff square plate takes 0.45 and waves less.
+/// cloth. A stiff square plate takes 0.45 and waves less. Points on an edge take as much as the others: if they were
+/// light, a sail that fills with a jerk would stretch four times as far.
 const TAKEN_ALONG: f64 = 0.3;
 
 #[derive(Debug, thiserror::Error)]
@@ -111,10 +112,10 @@ pub struct Net {
     before: Vec<DVec3>,
     /// Where held points have to be.
     held: Vec<Option<DVec3>>,
-    /// 1/kg of each point while it is free.
-    light: Vec<f64>,
-    /// How much of what moves is cloth. The rest is the air that it takes along.
-    own_share: f64,
+    /// kg of cloth at each point.
+    weights: Vec<f64>,
+    /// kg of air that each point takes along.
+    taken_along: f64,
     threads: Vec<Thread>,
     slants: Vec<Slant>,
     /// Metres, and how far each gives, m/N over the square of a step.
@@ -137,8 +138,9 @@ impl Net {
         let cell = [sheet.size[0] / (across - 1) as f64, sheet.size[1] / (down - 1) as f64];
         // A point on an edge has half as much cloth around it, in a corner a quarter.
         let share = |n: usize, count: usize| if n == 0 || n == count - 1 { 0.5 } else { 1.0 };
-        let light = (0..places.len())
-            .map(|i| 1.0 / (sheet.weight * cell[0] * cell[1] * share(i % across, across) * share(i / across, down)))
+        let area = cell[0] * cell[1];
+        let weights = (0..places.len())
+            .map(|i| sheet.weight * area * share(i % across, across) * share(i / across, down))
             .collect();
 
         let rows = (0..down).map(|d| Thread { first: d * across, next: 1, count: across, length: cell[0] });
@@ -152,7 +154,7 @@ impl Net {
                 slants.push(Slant { ends: [i + 1, i + across], pull: 0.0 });
             }
             let mut fold = |next: usize, step: f64, wide: f64| {
-                let gives = step.powi(3) / (sheet.bend * wide * DT * DT);
+                let gives = step * step * step / (sheet.bend * wide * DT * DT);
                 folds.push(Fold { points: [i, i + next, i + 2 * next], gives });
             };
             if sheet.bend > 0.0 && a + 2 < across {
@@ -164,14 +166,14 @@ impl Net {
         }
         let long = (cell[0] * cell[0] + cell[1] * cell[1]).sqrt();
         // Of a cell pulled askew, one slant gets longer and the other shorter.
-        let gives = 2.0 * cell[0] * cell[1] / (sheet.shear * long * long * DT * DT);
+        let gives = 2.0 * area / (sheet.shear * long * long * DT * DT);
         Ok(Self {
             across,
             before: places.clone(),
             held: vec![None; places.len()],
             places,
-            light,
-            own_share: sheet.weight / (sheet.weight + AIR * TAKEN_ALONG * sheet.size[0].min(sheet.size[1])),
+            weights,
+            taken_along: AIR * TAKEN_ALONG * sheet.size[0].min(sheet.size[1]) * area,
             threads: rows.chain(columns).collect(),
             slants,
             slant: (long, gives),
@@ -197,12 +199,10 @@ impl Net {
 
     /// Moves the cloth by one step of [`eng_core::DT`].
     pub fn step(&mut self, around: &Around) {
-        let share = if around.air.is_some() { self.own_share } else { 1.0 };
-        let light: Vec<f64> = self
-            .held
-            .iter()
-            .zip(&self.light)
-            .map(|(held, light)| if held.is_some() { 0.0 } else { light * share })
+        let along = if around.air.is_some() { self.taken_along } else { 0.0 };
+        // How easily each point moves, 1/kg. A held one doesn't.
+        let light: Vec<f64> = (self.held.iter().zip(&self.weights))
+            .map(|(held, weight)| if held.is_some() { 0.0 } else { 1.0 / (weight + along) })
             .collect();
         let move_on = |i: usize| self.places[i] * 2.0 - self.before[i] + self.push(i, light[i], around);
         let mut places: Vec<DVec3> = (0..light.len()).map(|i| self.held[i].unwrap_or_else(|| move_on(i))).collect();
@@ -238,7 +238,7 @@ impl Net {
         let above = self.places[if i >= across { i - across } else { i }];
         let area = (right - left).cross(below - above) / 4.0;
         // Gravity pulls the cloth, not the air that goes along.
-        let mut force = area * around.pressure + around.gravity / self.light[i];
+        let mut force = area * around.pressure + around.gravity * self.weights[i];
         if let Some(air) = around.air {
             let felt = air(here) - (here - self.before[i]) / DT;
             let size = area.length();
