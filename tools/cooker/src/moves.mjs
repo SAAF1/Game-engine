@@ -66,8 +66,8 @@ export function partObjects({ name, stands, pieces, bodies, fastenings, outer })
   const carries = (i) => (piece) => piece.name === pieces[i].moves.on || piece.entry === pieces[i].moves.on;
   const carrier = new Map(movers.map((i) => {
     const { on, at } = pieces[i].moves, those = pieces.flatMap((piece, j) => (carries(i)(piece) ? [j] : []));
-    if (!those.length) wrong(i, `no piece or entry of \`pieces\` is called \`${on}\``);
-    if (those.includes(i)) wrong(i, `it can't hinge on \`${on}\`, as that is itself`);
+    if (!those.length) wrong(i, `\`hinge_on\`: no piece or entry of \`pieces\` is called \`${on}\``);
+    if (those.includes(i)) wrong(i, `\`hinge_on\`: it can't hinge on \`${on}\`, as that is itself`);
     const far = those.map((j) => Math.min(...bodies[j].parts.map((part) => distance(part, at[0])))), least = Math.min(...far);
     return [i, those[far.findIndex((v) => v <= least + 1e-6)]];
   }));
@@ -89,7 +89,7 @@ export function partObjects({ name, stands, pieces, bodies, fastenings, outer })
     for (const i of queue) for (const j of links[i]) {
       if (before.has(j)) continue;
       before.set(j, i);
-      if (j === GROUND || j === carrier.get(start)) wrong(start, `it can't turn, as it is held by what stays: ${told(j)}. ${cure}`);
+      if (j === GROUND || j === carrier.get(start)) wrong(start, `it can't turn, as what stays holds it: ${told(j)}. ${cure}`);
       if (pieces[j].moves) wrong(start, `\`${pieces[j].name}\` moves too, and the two hold each other: ${told(j)}. ${cure}`);
       queue.push(j);
     }
@@ -110,7 +110,7 @@ export function partObjects({ name, stands, pieces, bodies, fastenings, outer })
   for (const { name: called, file } of objects) {
     // Some disks don't tell capitals apart.
     const key = file.toLowerCase();
-    if (files.has(key)) outer.wrong(`\`${files.get(key)}\` and \`${called}\` would both be written as \`${file}\`; rename one`);
+    if (files.has(key)) outer.wrong(`\`${files.get(key)}\` and \`${called}\` would both be written to the file \`${file}\`; rename one`);
     files.set(key, called);
   }
   const joints = movers.flatMap((i, k) => {
