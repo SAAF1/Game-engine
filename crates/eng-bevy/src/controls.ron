@@ -1,0 +1,35 @@
+// The keys for a window. Each player has a device of their own. Keys are named by their place on an English keyboard.
+(
+    version: 1,
+    bindings: [
+        (
+            player: 0,
+            device: KeyboardMouse(0),
+            walk_right: (positive: ["KeyD", "ArrowRight"], negative: ["KeyA", "ArrowLeft"]),
+            walk_ahead: (positive: ["KeyW", "ArrowUp"], negative: ["KeyS", "ArrowDown"]),
+            jump: ["Space"],
+            height: Some((buttons: ["KeyC", "ControlLeft"], crouched: 1.2)),
+            climb: Some((
+                binding: (positive: ["KeyW", "ArrowUp"], negative: ["KeyS", "ArrowDown"]),
+                speed: 1.0,
+                let_go: ["KeyX"],
+            )),
+            actions: {"use": (buttons: ["KeyE"], pulse: true)},
+        ),
+        (
+            player: 1,
+            device: Gamepad(0),
+            walk_right: (axes: ["LeftStickX"], dead_zone: 0.15),
+            walk_ahead: (axes: ["LeftStickY"], dead_zone: 0.15),
+            look: (yaw_axes: ["RightStickX"], pitch_axes: ["RightStickY"], dead_zone: 0.15),
+            jump: ["ButtonSouth"],
+            height: Some((buttons: ["ButtonEast"], crouched: 1.2, toggle: true)),
+            climb: Some((
+                binding: (axes: ["LeftStickY"], dead_zone: 0.3),
+                speed: 1.0,
+                let_go: ["ButtonNorth"],
+            )),
+            actions: {"use": (buttons: ["ButtonWest"], pulse: true)},
+        ),
+    ],
+)
