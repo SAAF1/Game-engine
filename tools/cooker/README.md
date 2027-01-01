@@ -101,8 +101,59 @@ Metres, up is +Y, the front looks towards -Z. `stands` is `ground` or `loose`.
   - Upright joints are at least a quarter of a stone from those of the next course. At a corner that works best with a wall about half a stone thick; where joints come closer than that quarter, it is refused.
   - An opening goes `from` and `to` so many metres after the start of its `stretch` of the path, counted from 0, and from course `rows[0]` up to, not with, course `rows[1]`. The stone above it reaches a quarter of a stone past both sides or more.
 - **A mistake is refused with the piece's name,** never mended: an unknown word, a missing or bad number, an outline with a dent, an opening that leaves less than half a stone beside it.
-- **Not yet, and refused aloud:** sticks that bend, walls that close in a ring, `trim`, `moves` and `held`. `fastenings` stays empty until [step 2](../../docs/specs/MODELS.md#the-steps) finds them, and there is no picture before step 3.
-- `build(text)` in [`src/pieces.mjs`](./src/pieces.mjs) does it all: text in, text out, no files.
+- **Not yet, and refused aloud:** sticks that bend, walls that close in a ring, `trim` and `moves`. There is no picture before [step 3](../../docs/specs/MODELS.md#the-steps).
+- In [`src/pieces.mjs`](./src/pieces.mjs), `build(text)` does it all: text in, text out, no files. `lay(text)` stops once the pieces lie there: it neither looks for fastenings nor checks how pieces fit together.
+
+### What holds them
+The cooker finds it. Two solids at most **5 mm** apart touch, and so does a piece and the ground (y = 0) if the model stands on it. Their face is all the area where they are that close, seen square to it. Under 0.25 cm² it is none. `at` is its middle, half-way between the two, `a` is the piece that comes first in the file, and what several solids of one piece touch in one plane is one face.
+
+[`fastenings.json`](./fastenings.json) says what a face means. Its strengths are round numbers, in newtons: mortar as [measured](../../docs/specs/BREAKING.md#what-to-hold-it-against), a nail 5 cm deep in pine, a peg of 2 cm, the seam a guess.
+
+| Touching | By | Bears pulled, slid |
+|---|---|---|
+| Stone on stone, stone on the ground | `mortar` | 80,000 and 110,000 for each m² |
+| Wood whose grain crosses, by more than 45° | `iron nail`, 2 a face | 500 and 800 a nail |
+| Wood beside wood, the grain alike | `seam` | 100 and 100 for each m² |
+| Wood end to end, the grain alike | nothing, so it isn't in the list | |
+| Anything else, such as wood without grain. Also an end that stands on another end | `weight` | 0 and 0: it pushes, never pulls |
+
+Kinds such as wood are those of [`words.ron`](../../assets/materials/words.ron). `held`, beside `pieces`, overrules the table. Later lines overrule earlier ones:
+
+```json
+"held": [ { "a": "floor", "b": "beam", "by": "iron nail", "count": 3 },
+          { "a": "post", "b": "ground", "by": "dug in", "pull": 2000, "slide": 9000 },
+          { "a": "tenon", "b": "post/1", "by": "peg", "let_in": true },
+          { "a": "door", "b": "post", "by": "nothing" } ]
+```
+
+- `a` and `b` are a whole entry of `pieces`, one of its pieces, or `ground`. The line counts for every face between the two, and is refused if there is none.
+- `by` is a way from the table, with `count` if it goes by number. Or any other word, with `pull` and `slide` in newtons for each face.
+- `nothing` leaves the faces out and allows a gap there: the two are apart on purpose. `let_in` allows them to be in each other.
+
+### What is refused
+Never mended. A message names the kind of fault, each piece and its place. Only the first kind in this list is told, because others often follow from it.
+
+| Fault | The message says | When |
+|---|---|---|
+| Count | `count` | `expect.count` says another number |
+| Size, weight | `size`, `weighs` | `expect.size` or `expect.mass` says another. The mass is that of the solids, by the `density` of their materials |
+| Stuck | `stuck in each other` | Two pieces share over a tenth of the smaller one, unless `let_in` |
+| Gap | `gap` | Two pieces, or one and the ground, face each other 5 to 20 mm apart |
+| In the air | `hangs in the air` | See below |
+| Not closed | `not closed` | A line from `expect.closed.from` gets out |
+| Cost | `costs` | Over `expect.most` |
+
+- **What holds a piece up:** it lies on something held, on a face that looks up by 30° or more, or its fastenings to held pieces bear its own weight together. It begins at the ground, or for a loose thing at its heaviest group of pieces that bear each other so. Whether all of it is strong enough is another question: that check comes with step 7.
+- **`expect`** is optional, and so is each line in it. Without one, nobody checks that:
+
+```json
+"expect": { "count": { "rib": [16, 20], "keel": 1 }, "mass": [450, 520], "size": [[1.4, 1.6], [0.9, 1.1], [2.3, 2.5]],
+            "closed": { "from": [[0, 1, 0]], "openings": [{ "name": "hatch", "from": [-1, 2, -1], "to": [1, 2.1, 1] }] },
+            "most": { "pieces": 300, "fastenings": 900, "bytes": 200000 } }
+```
+
+- `count` is by entry of `pieces`, `[least, most]` or one number. `mass` in kg, `size` along x, y and z, `bytes` of the `.pieces.ron`.
+- `closed`: seen from each point of `from`, no line may leave but through an opening: a box from corner to corner, or an opening of a wall in `courses`. Gaps of up to 5 mm count as shut, and the ground is shut for what stands on it. The cooker looks past every edge of every solid, so it finds holes of a few centimetres, not each pinhole.
 
 ## Surfaces
 Materials named `surface:<name>` share the scans of a library instead of carrying their own pictures: see [`assets/surfaces/`](../../assets/surfaces/README.md). A recipe names the library with `surfaces: { from, link }`, and `cook-surfaces.mjs` cooks it.
