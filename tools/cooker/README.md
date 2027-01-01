@@ -101,7 +101,7 @@ Metres, up is +Y, the front looks towards -Z. `stands` is `ground` or `loose`.
   - Upright joints are at least a quarter of a stone from those of the next course. At a corner that works best with a wall about half a stone thick; where joints come closer than that quarter, it is refused.
   - An opening goes `from` and `to` so many metres after the start of its `stretch` of the path, counted from 0, and from course `rows[0]` up to, not with, course `rows[1]`. The stone above it reaches a quarter of a stone past both sides or more.
 - **A mistake is refused with the piece's name,** never mended: an unknown word, a missing or bad number, an outline with a dent, an opening that leaves less than half a stone beside it.
-- **Not yet, and refused aloud:** sticks that bend, walls that close in a ring, `trim` and `moves`. There is no picture before [step 3](../../docs/specs/MODELS.md#the-steps).
+- **Not yet, and refused aloud:** sticks that bend, walls that close in a ring, and `moves`.
 - In [`src/pieces.mjs`](./src/pieces.mjs), `build(text)` does it all: text in, text out, no files. `lay(text)` stops once the pieces lie there: it neither looks for fastenings nor checks how pieces fit together.
 
 ### What holds them

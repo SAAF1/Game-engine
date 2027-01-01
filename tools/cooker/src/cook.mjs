@@ -165,7 +165,7 @@ function protect(path, source) {
 }
 
 /** Makes the pieces of a `.build.json` and their picture, and writes both into `out`. */
-export async function cookPieces(path, out) {
+export async function cookPieces(path, out, link = '../surfaces') {
   let made, picture, source;
   try {
     source = readFileSync(path);
@@ -174,7 +174,7 @@ export async function cookPieces(path, out) {
     checkCost(picture, made.wanted, new Reader('the list of pieces'));
   } catch (error) { throw error instanceof CookError || error.code ? new CookError(`${path}: ${error.message}`) : error; }
   const lods = picture.levels.map((nodes, i) => ({ nodes, min_screen_height: picture.heights[i] }));
-  const { report } = await cook({ source: path, name: made.name, surfaces: { from: '.', link: '../surfaces' }, folder: LIBRARY, made: { ...picture, lods, text: made.text, bytes: source.length } }, out);
+  const { report } = await cook({ source: path, name: made.name, surfaces: { from: '.', link }, folder: LIBRARY, made: { ...picture, lods, text: made.text, bytes: source.length } }, out);
   return { ...made, picture, report, file: `${made.name}.pieces.ron` };
 }
 
