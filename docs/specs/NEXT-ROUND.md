@@ -21,6 +21,8 @@ Three builders side by side: [how we build](./HOW-WE-BUILD.md). When one is stuc
 
 **After row 7:** a rope that winds in and out with limited strength, [machines](./MACHINES.md) M2 and M3 only. Builder 1, or whoever is free and has the pen.
 
+**Then [living bodies](./LIVING-BODIES.md),** approved 2027-01-01: first how people find their way, W1 to W5, then the rest. W1, W2 and W2b hardly touch a shared file, so a builder who has run dry may start them any time. The [text for the first half of W1](https://github.com/SAAF1/Game-engine/blob/claude/relaxed-mccarthy-flg182/tools/mac-build/jobs/ways-1.md) is ready.
+
 **Spare time, last of all:** battle speed step 4. Drawing holds the picture rate down today, not the simulation, so more cores for one ship's water can wait for the Mac.
 
 All of it is *approved*, except the spare plans. Written and waiting for a yes from `@saaf1`: the rest of [machines](./MACHINES.md), [explosions](./EXPLOSIONS.md), [fire](./FIRE.md). [A place for a game's rules](./GAME-RULES.md) and [sound and controls](./SOUND-AND-CONTROLS.md) passed their hard review and are approved.
@@ -33,7 +35,7 @@ All of it is *approved*, except the spare plans. Written and waiting for a yes f
 - **What any game can use comes before what only a ship can.** So the house comes before the boat, and the whole ship last. If time runs out, ship content is missing, not engine. An independent agent walked four other games through these plans on 2026-12-30: a siege, a town, a hero on foot and a flying game. What got stuck is mended in the plans.
 - This table counts where older plans name another order.
 
-**Not in it:** chips and marks, battle speed step 5 beyond reading, fire, how cloth looks, how natural people look, more work on water or smoke, minds, large worlds.
+**Not in it:** chips and marks, battle speed step 5 beyond reading, fire, how cloth looks, how natural people look, more work on water or smoke, minds beyond the [few rules](./LIVING-BODIES.md) of living bodies, large worlds.
 
 ## Rules for a round alone
 0. **Things we make are test pieces** (`@saaf1`, 2026-12-30). A wall, a cart, a shed or a boat is made only if it is quick and proves that the engine works. It stays plain, lives with the tests or in `scenarios/`, and is never dressed up or stocked for games to use. If making the piece takes longer than the part it tests, take a simpler piece.

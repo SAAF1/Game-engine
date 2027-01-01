@@ -29,6 +29,7 @@ One short spec per milestone, written before its code: scope, gates and open que
 | [`MAKING-THINGS.md`](./MAKING-THINGS.md): from a wish to a finished thing, for the day a game asks. No stock of assets here | Scope settled |
 | [`COATS.md`](./COATS.md): paint, plaster, moss, ice and rust as one kind of layer, and why no two stones look alike | Steps 1 to 3 approved, step 3 from a photo |
 | [`GAME-RULES.md`](./GAME-RULES.md): a place where a game says what things mean, saved with the world | Approved, review passed |
+| [`LIVING-BODIES.md`](./LIVING-BODIES.md): people find their way, react, and choose by a few rules | Approved. Comes after the round's own rows |
 | [`SOUND-AND-CONTROLS.md`](./SOUND-AND-CONTROLS.md): walk through a scenario, and hear it | Approved, review passed |
 | [`LIGHT-PLAN.md`](./LIGHT-PLAN.md): light that bounces, for any game, and what it may cost | Proposed |
 | [`SKY-PLAN.md`](./SKY-PLAN.md): one sky, clouds, fog and weather light. Comes after `LIGHT-PLAN.md` | Proposed |
