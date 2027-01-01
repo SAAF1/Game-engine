@@ -11,6 +11,10 @@ const SWINGS: f64 = 2.0 - STANDS;
 const PUSHED: f64 = 0.3;
 /// Within about this time, in seconds, steps follow a new speed.
 const FOLLOWS: f64 = 0.1;
+/// Someone who climbs a stair gets ahead at once by up to 11 cm. Feet take in what is more than this much in a step,
+/// metres, over about the time after it, in seconds.
+const HOPS: f64 = 0.03;
+const TAKES_IN: f64 = 0.2;
 /// How long a foot takes to step beside someone who stands, seconds.
 const CLOSES: f64 = 0.35;
 /// Someone who stands moves a foot once they are this far from where they put it, metres.
@@ -21,7 +25,9 @@ const AIMED: f64 = 0.7;
 const MISSES: f64 = 0.02;
 /// Parts of someone's height: a foot that is this far from under them lifts early, a step is over before the other foot
 /// is the second of these away, and no foot stays further away than the third.
-const REACH: [f64; 3] = [0.5, 0.55, 0.6];
+const REACH: [f64; 3] = [0.38, 0.55, 0.6];
+/// No foot stands for a longer way than this, as part of someone's height.
+const LONGEST: f64 = 1.0;
 /// The size of the man that the next two are for, metres.
 const USUAL: f64 = 1.75;
 /// From the middle of a sole to its heel or toe, and from the middle of someone to a foot beside them, metres.
@@ -100,6 +106,8 @@ pub struct Gait {
     seen_from: Option<BodyId>,
     speed: DVec3,
     faces: DVec3,
+    /// How far someone is ahead of where their feet take them to be, level and as seen from this body.
+    ahead: DVec3,
     /// For each foot, where its owner was to be when it came down, in the space of what it stands on or will.
     aims: Vec<DVec3>,
 }
@@ -193,7 +201,7 @@ impl Gait {
             && self.aims.len() == feet.len()
             && feet.iter().all(sound)
             && feet.iter().filter(|foot| foot.next.is_some()).count() < SIDES.len()
-            && self.aims.iter().chain([&self.speed, &self.faces]).all(|v| v.is_finite())
+            && self.aims.iter().chain([&self.speed, &self.faces, &self.ahead]).all(|v| v.is_finite())
             && (0.0..1e12).contains(&steps)
     }
 
@@ -202,6 +210,7 @@ impl Gait {
         feet.clear();
         self.aims.clear();
         self.going = false;
+        self.ahead = DVec3::ZERO;
     }
 
     /// Whether the feet have nothing left to do for someone who stands.
@@ -230,12 +239,13 @@ impl Gait {
             self.stand(man, &ground, feet, faces, right);
         }
         let speed = level(own.rotation * self.speed);
+        let ahead = level(own.rotation * self.ahead);
         let pace = speed.length();
         let going = man.walking || pace > PUSHED;
         // Which foot comes down next, and when.
         let lands = steps.floor() + 1.0;
         let next = (lands as u64 % SIDES.len() as u64) as usize;
-        let length = step_length(pace, man.height).min(REACH[0] * man.height / STANDS * 2.0).max(1e-3);
+        let length = step_length(pace, man.height).min(LONGEST * man.height / STANDS).max(1e-3);
         if going && !self.going && feet[next].next.is_none() {
             // The first step is half of one. Not for everybody the same half, or they would march.
             let share = (*steps + man.place.x + man.place.z).abs().fract();
@@ -264,7 +274,7 @@ impl Gait {
                 })
             };
             if lifts {
-                let center = self.center(man, going, speed, length, left);
+                let center = self.center(man, going, speed, ahead, length, left);
                 let print = ground.print(man, center, right * SIDES[next], faces);
                 self.aims[next] = pose(print.on).map_or(DVec3::ZERO, |on| on.point_to_local(center));
                 feet[next].next = Some(Coming { print, done: 0.0 });
@@ -288,7 +298,7 @@ impl Gait {
         *steps = (*steps + part * left).min(lands - 1e-9);
         let mut print = coming.print;
         if done < AIMED || pose(print.on).is_none() {
-            let center = self.center(man, going, speed, length, lands - *steps);
+            let center = self.center(man, going, speed, ahead, length, lands - *steps);
             let aim = pose(print.on).map(|on| on.point_to_world(self.aims[next]));
             if aim.is_none_or(|aim| level(aim - center).length() > MISSES) {
                 print = ground.print(man, center, right * SIDES[next], faces);
@@ -303,11 +313,15 @@ impl Gait {
         if self.seen_from != Some(man.ground) {
             let before = self.seen_from.and_then(pose).map_or(DQuat::IDENTITY, |pose| pose.rotation);
             let over = own.rotation.inverse() * before;
-            (self.speed, self.faces) = (over * self.speed, over * self.faces);
+            (self.speed, self.faces, self.ahead) = (over * self.speed, over * self.faces, over * self.ahead);
             self.seen_from = Some(man.ground);
         }
         let back = own.rotation.inverse();
-        let gets = back * level(man.gets);
+        let moved = back * level(man.gets) * DT;
+        let hop = moved - moved.clamp_length_max(HOPS.max(1.5 * self.speed.length() * DT));
+        let taken = (self.ahead + hop) * (DT / TAKES_IN).min(1.0);
+        self.ahead += hop - taken;
+        let gets = (moved - hop + taken) / DT;
         self.speed = if self.going { self.speed + (gets - self.speed) * (DT / FOLLOWS) } else { gets };
         if let Some(way) = level(man.told).try_normalize().filter(|_| man.walking) {
             self.faces = back * way;
@@ -315,13 +329,13 @@ impl Gait {
     }
 
     /// Where someone will be in the middle of the time that a foot stands which comes down in `left` steps.
-    fn center(&self, man: &Body, going: bool, speed: DVec3, length: f64, left: f64) -> DVec3 {
-        let ahead = if going {
+    fn center(&self, man: &Body, going: bool, speed: DVec3, ahead: DVec3, length: f64, left: f64) -> DVec3 {
+        let way = if going {
             speed.normalize_or_zero() * (length * (left + STANDS / 2.0))
         } else {
             speed * (CLOSES * left.min(1.0))
         };
-        man.place + ahead
+        man.place - ahead + way
     }
 
     /// Puts both feet down where someone stands.
