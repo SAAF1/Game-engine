@@ -21,6 +21,71 @@ fn main() {
             println!("ties {apart} m apart, {rounds:2} rounds: arc {arc:+.2} %, hanging chain {chain:+.2} %");
         }
     }
+    fills();
+    for size in [[1.0, 0.6], [2.0, 1.2], [3.0, 2.0]] {
+        for speed in [1.0, 3.0, 6.0, 10.0, 15.0, 25.0] {
+            beats(size, speed);
+        }
+    }
+}
+
+/// How much longer the most stretched thread is than in the flat sheet, in %.
+fn stretch(net: &Net, size: [f64; 2]) -> f64 {
+    let places = net.places();
+    let across = (0..places.len()).filter(|i| i % 19 < 18).map(|i| (i, i + 1, size[0] / 18.0));
+    let down = (0..14 * 19).map(|i| (i, i + 19, size[1] / 14.0));
+    across.chain(down).map(|(a, b, long)| 100.0 * (places[a].distance(places[b]) / long - 1.0)).fold(0.0, f64::max)
+}
+
+/// A slack sail fills in a wind of 10 m/s, as in `tests/expected.rs`.
+fn fills() {
+    let mut net = Net::new(&Sheet::canvas([19, 15], SIZE), |a, d| {
+        DVec3::new(SIZE[0] * a as f64 / 18.0, -0.9 * SIZE[1] * d as f64 / 14.0, 0.0)
+    })
+    .expect("a good cloth");
+    for i in (0..19).chain([14 * 19, 14 * 19 + 18]) {
+        net.hold(i, net.places()[i]);
+    }
+    let wind = |_| DVec3::Z * 10.0;
+    let mut worst = |steps: usize| {
+        let step = |_| {
+            net.step(&Around { air: Some(&wind), ..Default::default() });
+            stretch(&net, SIZE)
+        };
+        (0..steps).map(step).fold(0.0, f64::max)
+    };
+    let (jerk, full) = (worst(600), worst(600));
+    println!("a sail in 10 m/s: worst stretch {jerk:.2} % while it fills, {full:.2} % after 10 s");
+}
+
+/// A flag that starts 15 degrees out of the wind. The beat is counted from 5 s on, for 40 s.
+fn beats(size: [f64; 2], speed: f64) {
+    let (sin, cos) = 15f64.to_radians().sin_cos();
+    let mut net = Net::new(&Sheet::canvas([19, 15], size), |a, d| {
+        let x = size[0] * a as f64 / 18.0;
+        DVec3::new(x * cos, -size[1] * d as f64 / 14.0, x * sin)
+    })
+    .expect("a good cloth");
+    for i in (0..15).map(|d| d * 19) {
+        net.hold(i, net.places()[i]);
+    }
+    let wind = |_| DVec3::X * speed;
+    let (mut worst, mut ends) = (0.0f64, Vec::new());
+    for step in 0..2700 {
+        net.step(&Around { air: Some(&wind), ..Default::default() });
+        worst = worst.max(stretch(&net, size));
+        if step >= 300 {
+            ends.push(net.places()[7 * 19 + 18].z);
+        }
+    }
+    let count = ends.len() as f64;
+    let mean = ends.iter().sum::<f64>() / count;
+    let wide = (ends.iter().map(|z| (z - mean) * (z - mean)).sum::<f64>() / count).sqrt();
+    // Near the middle it counts for neither side.
+    let sides: Vec<bool> = ends.iter().map(|z| z - mean).filter(|z| z.abs() > 0.3 * wide).map(|z| z > 0.0).collect();
+    let turns = sides.windows(2).filter(|two| two[0] != two[1]).count();
+    let beat = turns as f64 / 2.0 / 40.0 * size[0] / speed;
+    println!("a flag of {} m in {speed:2} m/s: beat x length / speed {beat:.2}, worst stretch {worst:.1} %", size[0]);
 }
 
 /// Sails in a wind of 10 m/s that swings to and fro. Prints the median, which other programs disturb least.
