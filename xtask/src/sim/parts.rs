@@ -273,14 +273,17 @@ pub fn run(scenario: Option<PathBuf>) -> Outcome {
         let mut command = cargo(&["run", "--quiet", "--release", "--package", "xtask", "--", "sim", "--parts"]);
         return start(command.args(scenario));
     }
-    type Load = Box<dyn Fn() -> Result<Sim, String> + Send + Sync>;
-    let out = Path::new(ROOT).join("out/parts");
+    // With the name of a folder of its own, because a scene is played twice at once: one would read what the other is still
+    // writing.
+    type Load = Box<dyn Fn(&str) -> Result<Sim, String> + Send + Sync>;
+    // Not `out/parts`: `cargo xtask check --joined` reads all that lies there.
+    let out = Path::new(ROOT).join("out/step-parts");
     let scenes: Vec<(String, Load)> = match scenario {
-        Some(file) => vec![(file.display().to_string(), Box::new(move || load(&file)))],
+        Some(file) => vec![(file.display().to_string(), Box::new(move |_| load(&file)))],
         None => (Scene::ALL.into_iter())
             .map(|scene| {
                 let folder = std::path::absolute(out.join(format!("{scene:?}"))).map_err(|e| e.to_string())?;
-                Ok((scene.name().to_owned(), Box::new(move || scene.load(&folder)) as Load))
+                Ok((scene.name().to_owned(), Box::new(move |own: &str| scene.load(&folder.join(own))) as Load))
             })
             .collect::<Result<_, String>>()?,
     };
@@ -289,13 +292,13 @@ pub fn run(scenario: Option<PathBuf>) -> Outcome {
         (steps, FROM.min(steps - 1))
     };
     let played = |load: &Load| {
-        let mut sim = load()?;
+        let mut sim = load("timed")?;
         sim.time_parts();
         (0..count(&sim).1).try_for_each(|_| sim.step()).map_err(|e| e.to_string())?;
         Ok::<_, String>(sim)
     };
     let plain = |load: &Load| {
-        let mut sim = load()?;
+        let mut sim = load("plain")?;
         let (steps, from) = count(&sim);
         Ok::<_, String>(measure(&mut sim, steps, from, false)?.fingerprint)
     };
