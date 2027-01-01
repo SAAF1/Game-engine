@@ -23,9 +23,9 @@ One short spec per milestone, written before its code: scope, gates and open que
 | [`WIND-AND-CLOTH.md`](./WIND-AND-CLOTH.md): wind that pushes, sails that drive, ropes that can be cut | Part A approved |
 | [`BATTLE-SPEED.md`](./BATTLE-SPEED.md): where the time goes in a battle of four ships, and how it gets less | Steps 1 to 4 approved |
 | [`PEOPLE.md`](./PEOPLE.md): people who stumble, fall, get up, hold, carry and swim | Part A approved |
-| [`FIRE.md`](./FIRE.md): things catch fire, it spreads, and what has burnt through falls | Proposed |
+| [`FIRE.md`](./FIRE.md): things catch fire, it spreads, and what has burnt through falls | Approved. Late in the round |
 | [`MACHINES.md`](./MACHINES.md): a rope that winds in and out, and later gears, engines and springs | Approved: the rope (M2, M3). The rest is proposed |
-| [`EXPLOSIONS.md`](./EXPLOSIONS.md): a blast pushes, breaks, is shielded by walls and sets off others | Proposed |
+| [`EXPLOSIONS.md`](./EXPLOSIONS.md): a blast pushes, breaks, is shielded by walls and sets off others | Approved. Late in the round |
 | [`MAKING-THINGS.md`](./MAKING-THINGS.md): from a wish to a finished thing, for the day a game asks. No stock of assets here | Scope settled |
 | [`COATS.md`](./COATS.md): paint, plaster, moss, ice and rust as one kind of layer, and why no two stones look alike | Steps 1 to 3 approved, step 3 from a photo |
 | [`GAME-RULES.md`](./GAME-RULES.md): a place where a game says what things mean, saved with the world | Approved, review passed |
