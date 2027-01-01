@@ -19,7 +19,7 @@ const FACE_ON: f64 = 1.17;
 const ALONG: f64 = 0.02;
 /// Cloth that moves takes air along, which can weigh more than itself. So thick is that air, in shorter sides of the
 /// cloth. A stiff square plate takes 0.45 and waves less. Points on an edge take as much as the others: if they were
-/// light, a sail that fills with a jerk would stretch four times as far.
+/// light, a sail that fills with a jerk would stretch much further.
 const TAKEN_ALONG: f64 = 0.3;
 
 #[derive(Debug, thiserror::Error)]
@@ -91,8 +91,6 @@ impl Default for Around<'_> {
 #[derive(Clone, Debug)]
 struct Slant {
     ends: [usize; 2],
-    /// How hard it pulls, N times the square of a step. Less than 0 pushes.
-    pull: f64,
 }
 
 /// Three points in a row that want to be straight.
@@ -150,8 +148,8 @@ impl Net {
         for i in 0..places.len() {
             let (a, d) = (i % across, i / across);
             if sheet.shear > 0.0 && a + 1 < across && d + 1 < down {
-                slants.push(Slant { ends: [i, i + across + 1], pull: 0.0 });
-                slants.push(Slant { ends: [i + 1, i + across], pull: 0.0 });
+                slants.push(Slant { ends: [i, i + across + 1] });
+                slants.push(Slant { ends: [i + 1, i + across] });
             }
             let mut fold = |next: usize, step: f64, wide: f64| {
                 let gives = step * step * step / (sheet.bend * wide * DT * DT);
@@ -210,12 +208,11 @@ impl Net {
         for fold in &self.folds {
             fold.straighten(&mut places, &light);
         }
-        self.slants.iter_mut().for_each(|slant| slant.pull = 0.0);
+        for slant in &self.slants {
+            slant.pull_in(self.slant, &mut places, &light);
+        }
         let near = pole::near(around.poles, start, &places, &light);
         for _ in 0..around.rounds {
-            for slant in &mut self.slants {
-                slant.pull_in(self.slant, &mut places, &light);
-            }
             for thread in &self.threads {
                 thread.pull_in(&mut places, &light, &mut self.pieces);
             }
@@ -254,16 +251,16 @@ impl Net {
 }
 
 impl Slant {
-    fn pull_in(&mut self, (long, gives): (f64, f64), places: &mut [DVec3], light: &[f64]) {
+    /// Once a step, before the rounds. In the rounds it would fight the threads: light points move further by it than
+    /// 8 rounds can bring back, and a flag of 1 m got threads twice as long.
+    fn pull_in(&self, (long, gives): (f64, f64), places: &mut [DVec3], light: &[f64]) {
         let [a, b] = self.ends;
         let between = places[b] - places[a];
         let length = between.length();
         if length == 0.0 {
             return;
         }
-        let more = (length - long - gives * self.pull) / (light[a] + light[b] + gives);
-        self.pull += more;
-        let along = between * (more / length);
+        let along = between * ((length - long) / (length * (light[a] + light[b] + gives)));
         places[a] += along * light[a];
         places[b] -= along * light[b];
     }
