@@ -49,7 +49,7 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 - Physics moves nothing above 10,000 tonnes or below 10 grams. Such a thing is refused by name when it is made. What comes off something fixed moves as if it weighed just that.
 - A piece keeps its name, `PieceName`, for good: where it was made and its number there. `Runner::holder_of` says which thing has it now, and `Impact::piece` which one a ball struck. `Stretches` gives the numbers for a piece that breaks in two. Nothing does that yet.
 - Ladders and joints go along with the piece that is nearest to them.
-- 20,000 pieces cost a step nothing more than a plain shape of as many parts. A cut adds 1.7 ms to a step if the thing is fixed, 2.7 if it isn't (Mac). Once cut, a save holds which pieces are where, never their shapes.
+- 20,000 pieces cost a step nothing more than a plain shape of as many parts. A cut adds 0.7 ms to a step if the thing is fixed, 0.9 if it isn't (Mac, with little else running). Once cut, a save holds which pieces are where, never their shapes.
 - Not yet: `Change` refuses such a thing, and a list that the scenario doesn't use can't be added while it runs (`NotReady`).
 
 **Blows:** [`blows`](./src/blows.rs) says what one blow does to one piece: how deep, stuck, bounced or through, how fast it goes on, how far it split. Nothing in a scene uses it yet.
