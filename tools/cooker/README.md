@@ -216,7 +216,7 @@ After the faults in [the list above](#what-is-refused) come three of the picture
 
 In [`src/draw.mjs`](./src/draw.mjs), `draw(pieces, { stands, library, melted = true })` gives `{ document, levels, draws, triangles }`, where `levels` has the node names of each level, and `draws` and `triangles` a number for each. `melted: false` makes a node for each piece, to compare. `library` is the folder of surfaces. `checkDrawn(mesh, solid, name)` refuses one piece, where `mesh` is `{ p, index }` with three numbers a corner and three corners a triangle.
 
-**One picture sheet** of a model, with the real renderer: whole, pulled apart, by material, what hangs on what, and with a piece missing from 10, 80 and 300 m. Look at it after every change of a `.build.json`.
+**One picture sheet** of a model, with the real renderer: whole, pulled apart, by material, what hangs on what, and with a piece missing from 10, 80 and 300 m. If anything `moves`, also with its hinges turned. Look at it after every change of a `.build.json`.
 
 ```sh
 node tools/cooker/cook-surfaces.mjs                                  # once
