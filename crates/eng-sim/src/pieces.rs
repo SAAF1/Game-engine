@@ -39,6 +39,10 @@ impl Stretches {
     }
 }
 
+/// The least and the most that physics lets move, kg.
+const LEAST: f64 = 0.01;
+const MOST: f64 = 1e7;
+
 /// A list of pieces, ready to be made into things. All things made from it share one.
 pub(crate) struct Kit {
     pub list: PieceList,
@@ -85,7 +89,9 @@ impl Kit {
         }
         let weight = |piece: &eng_assets::Piece| densities[piece.of.as_str()];
         let densities: Vec<_> = list.pieces.iter().map(weight).collect();
-        Self::new(list, &densities, load::hash(&text)).map_err(wrong)
+        // What they weigh is in other files, and changes how it plays just as much.
+        let hash = load::hash(&(&text, &densities));
+        Self::new(list, &densities, hash).map_err(wrong)
     }
 
     fn new(list: PieceList, densities: &[f64], hash: String) -> Result<Self, String> {
@@ -148,6 +154,13 @@ impl Kit {
         weigh(pieces.map(|piece| self.weights[piece as usize]))
     }
 
+    /// The same for a body made of them. What is too heavy or too light for physics to move, such as all of a great wall at
+    /// once, moves as if it weighed the most or the least that physics takes.
+    pub fn weigh_body(&self, pieces: impl Iterator<Item = u32>, kind: BodyKind) -> (f64, DVec3) {
+        let (mass, center) = self.weigh(pieces);
+        (if kind == BodyKind::Dynamic { mass.clamp(LEAST, MOST) } else { mass }, center)
+    }
+
     /// The numbers of a piece's fastenings.
     pub fn holds(&self, piece: u32) -> &[u32] {
         &self.holds[self.begin[piece as usize] as usize..self.begin[piece as usize + 1] as usize]
@@ -164,7 +177,12 @@ impl Kit {
         if parts.is_empty() || whole != parts.len() {
             return Err("its shape has no whole pieces".into());
         }
-        let (mass, center) = self.weigh(self.pieces(&parts));
+        let (real, _) = self.weigh(self.pieces(&parts));
+        let (mass, center) = self.weigh_body(self.pieces(&parts), body.kind);
+        // Whoever makes something can make it of another size. What came off something is as it is.
+        if matches!(body.shape, Shape::FromModel) && mass != real {
+            return Err(format!("its pieces weigh {real} kg, and what moves must weigh from 0.01 to 10,000,000 kg"));
+        }
         (body.shape, body.mass, body.center_of_mass) = (Shape::Parts(parts), mass, Some(center));
         Ok(())
     }

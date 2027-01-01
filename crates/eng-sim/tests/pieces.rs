@@ -564,6 +564,120 @@ fn a_save_grows_with_what_broke() {
     assert!(broken < cracked + 20 * 6000, "{cracked} bytes, {broken} with 20 loose stones");
 }
 
+/// `it 1` may have gone and `it 2` be away, yet nothing else gets their names.
+#[test]
+fn what_comes_loose_gets_a_name_that_nothing_had() {
+    write_list("pieces-clash", &wall(3, 3));
+    let mut sim = sim("pieces-clash", |scene| {
+        for (name, z) in [("it", 0.0), ("it 1", 4.0)] {
+            put(scene, name, BodyKind::Static, PLACE + DVec3::Z * z, "pieces-clash");
+        }
+        let mut away = Object { name: "it 2".into(), ..scene.objects[1].clone() };
+        away.body.pose.position = PLACE + DVec3::Z * 8.0;
+        scene.objects.push(away);
+    });
+    let away = |sim: &Sim| Event::Away { at: sim.time(), object: "it 2".into(), holder: None, place: None };
+    assert_eq!(ask(&mut sim, away), Answer::Done);
+    let ground = ["s/0/0", "s/1/0", "s/2/0"].map(|stone| (stone, "ground"));
+    assert_eq!(ask(&mut sim, |sim| let_go(sim, "it 1", &[], &ground)), Answer::Done);
+    assert_eq!(came(&sim).iter().map(|born| born.text()).collect::<Vec<_>>(), ["it 1 0"]);
+    assert_eq!(cut(&mut sim, &["s/0/2"], &[]).iter().map(|born| born.text()).collect::<Vec<_>>(), ["it 3"]);
+}
+
+/// Physics moves nothing that weighs more than 10,000 tonnes or less than 10 grams. Whoever makes such a thing is told so. What
+/// comes off something fixed moves as if it weighed just that, and breaks like anything else.
+#[test]
+fn what_weighs_too_much_is_refused_by_name_or_breaks() {
+    let list = "pieces-heavy";
+    let make = |half: f64| {
+        let middle = |i: usize| DVec3::new(i as f64 * 2.2 * half, half, 0.0);
+        let stones = (0..3).map(|i| (format!("s{i}"), "stone", middle(i))).collect();
+        write_list(list, &Wall { stones, holds: vec![(0, None), (1, Some(0)), (2, Some(1))] });
+        let text = std::fs::read_to_string(list_path(list)).unwrap();
+        let text = text.replace("half: (0.25, 0.25, 0.25)", &format!("half: ({half}, {half}, {half})"));
+        std::fs::write(list_path(list), text).unwrap();
+        sim_at(list, |scene| put(scene, "it", BodyKind::Static, DVec3::new(0.0, 20.0, 60.0), list))
+    };
+    // Stones of half a gram, and then of 4,320 tonnes.
+    let mut path = PathBuf::new();
+    for (half, mass) in [(0.003, 0.01), (6.0, 1e7)] {
+        let (mut sim, file) = make(half);
+        path = file;
+        assert_eq!(cut(&mut sim, &[], &[("s0", "ground")]).len(), 1);
+        assert!(near(state(&sim, "it 0").mass.unwrap(), mass), "{half} m");
+        assert_eq!(ask(&mut sim, |sim| let_go(sim, "it 0", &["s2"], &[])), Answer::Done);
+        assert_eq!((came(&sim).len(), inside(&now(&sim, "it 0")).len()), (1, 2));
+        assert!(Sim::resume(&path, &sim.save().unwrap()).unwrap().exact);
+    }
+
+    let scene = Scenario::load(&path).unwrap();
+    for comes_later in [false, true] {
+        let mut scene = scene.clone();
+        scene.objects[IT].body.kind = BodyKind::Dynamic;
+        if comes_later {
+            let object = Box::new(scene.objects.remove(IT));
+            scene.events.push(Event::Add { at: 0.5, object, joints: vec![] });
+        }
+        std::fs::write(&path, ron::to_string(&scene).unwrap()).unwrap();
+        let text = Sim::load(&path).err().expect("it is too heavy").to_string();
+        assert!(text.contains("`it`") && text.contains("10,000,000"), "{text}");
+    }
+}
+
+/// Also for what only comes later, whose weight isn't in the scenario.
+#[test]
+fn another_density_is_another_scenario() {
+    let (list, folder) = ("pieces-density", Path::new(env!("CARGO_TARGET_TMPDIR")).join("pieces-density"));
+    write_list(list, &wall(2, 2));
+    std::fs::create_dir_all(&folder).unwrap();
+    let stone = std::fs::read_to_string(Path::new(MATERIALS).join("stone.material.ron")).unwrap();
+    let weighs = |density: &str| {
+        let text = stone.replace("density: 2500", &format!("density: {density}"));
+        std::fs::write(folder.join("stone.material.ron"), text).unwrap();
+    };
+    weighs("2500");
+    let (mut sim, path) = sim_at(list, |scene| {
+        put(scene, "it", BodyKind::Dynamic, PLACE, list);
+        scene.materials = Some(folder.to_str().unwrap().into());
+        let object = Box::new(scene.objects.remove(IT));
+        scene.events.push(Event::Add { at: 0.1, object, joints: vec![] });
+    });
+    steps(&mut sim, 30);
+    let save = sim.save().unwrap();
+    assert!(Sim::resume(&path, &save).unwrap().exact);
+    weighs("2400");
+    assert_ne!(Sim::load(&path).unwrap().scenario_hash(), sim.scenario_hash());
+    assert!(Sim::resume(&path, &save).is_err(), "it would weigh something else than in physics");
+}
+
+/// More than comes off in a step.
+#[test]
+fn what_falls_into_very_many_takes_some_steps() {
+    const ALL: usize = 600;
+    let place = |i: usize| DVec3::new((i % 110) as f64 * 1.5, (i / 110) as f64 * 1.5 + HALF, 0.0);
+    let stones: Vec<_> = (0..ALL).map(|i| (format!("s{i}"), "stone", place(i))).collect();
+    let names: Vec<_> = stones.iter().map(|(name, ..)| name.clone()).collect();
+    let names: Vec<_> = names.iter().map(String::as_str).collect();
+    let holds = (0..ALL).map(|i| (i, i.checked_sub(1))).collect();
+    let (mut sim, path) = built("many-loose", BodyKind::Static, PLACE, &Wall { stones, holds });
+    assert_eq!(cut(&mut sim, &names, &[]).len(), 256);
+    assert_eq!((sim.waiting(), inside(&now(&sim, "it")).len()), (vec![Name::made("it")], ALL - 256));
+
+    let mut resumed = Sim::resume(&path, &sim.save().unwrap()).unwrap();
+    assert!(resumed.exact);
+    let ends = [&mut sim, &mut resumed.sim].map(|sim| {
+        let more = [(); 2].map(|()| {
+            sim.step().unwrap();
+            came(sim).len()
+        });
+        assert_eq!((more, sim.waiting()), ([256, ALL - 512], vec![]));
+        sim.step().unwrap();
+        sim.save().unwrap()
+    });
+    assert!(ends[0] == ends[1]);
+    assert_eq!(ask(&mut sim, |sim| vanish(sim, "it")), Answer::Gone, "nothing of it stands");
+}
+
 /// What can't be read says where the fault is.
 #[test]
 fn errors_name_the_piece_or_the_file() {

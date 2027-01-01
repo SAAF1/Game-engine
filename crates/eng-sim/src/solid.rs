@@ -116,12 +116,13 @@ impl Solid {
     }
 }
 
-/// Every simple solid in a shape. Ground is far larger than anything that holds water, so it isn't among them.
+/// The same as [`gather`] for one part of a shape.
 fn gather_part((own, shape): &(Pose, Shape), pose: &Pose, all: &mut Vec<Solid>) {
     let position: DVec3 = pose.point_to_world(own.position);
     gather(shape, &Pose { position, rotation: pose.rotation * own.rotation }, all);
 }
 
+/// Every simple solid in a shape. Ground is far larger than anything that holds water, so it isn't among them.
 fn gather(shape: &Shape, pose: &Pose, all: &mut Vec<Solid>) {
     let at = |point: Vec3| pose.point_to_world(point.as_dvec3()).as_vec3();
     match shape {

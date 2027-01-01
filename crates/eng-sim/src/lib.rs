@@ -443,7 +443,8 @@ pub enum Event {
         to: Box<NewBody>,
     },
     /// All that holds some pieces of a thing lets go, see [`Object::pieces`]. Whatever doesn't hang on to the rest any more
-    /// is a thing of its own from now on, or a few steps later if much falls apart at once.
+    /// is a thing of its own from now on, or later if much falls apart at once or physics has no room for more bodies. Until
+    /// then [`Runner::waiting`] names what it is still part of.
     LetGo {
         at: f64,
         object: Whom,

@@ -9,6 +9,9 @@ use std::collections::btree_map::Entry;
 /// never time, so that every replay does the same.
 const WORK: usize = 4096;
 
+/// How much comes off one thing in a step. The work for each grows with how many there are.
+const LOOSE: usize = 256;
+
 /// What a thing with [`Object::pieces`] is made from. Which pieces it has is in its shape.
 pub(super) struct MadeOf {
     kit: Arc<Kit>,
@@ -118,7 +121,7 @@ impl<P: PhysicsApi> Runner<P> {
         Some(PieceName { made_in: *made_in, piece: kit.piece_of(part)?, stretch: 0 })
     }
 
-    /// Lets fall apart whoever's turn it is.
+    /// Lets fall apart whoever's turn it is. Whatever finds no room for all that comes off it waits on.
     pub(super) fn fall_apart(&mut self) -> Result<(), SimError> {
         let mut work = 0;
         for thing in std::mem::take(&mut self.waiting) {
@@ -129,47 +132,53 @@ impl<P: PhysicsApi> Runner<P> {
             let now = self.register.is_solid(thing) && (work == 0 || work + size <= WORK);
             if !now || !self.break_up(thing)? {
                 self.waiting.push(thing);
-                continue;
             }
-            work += size;
+            work += if now { size } else { 0 };
         }
         Ok(())
     }
 
-    /// Gives a thing the body of what still hangs together, and the rest bodies of their own. False if there is no room for
-    /// them yet.
+    /// Gives a thing the body of what still hangs together, and the rest bodies of their own, as many as there is room for.
+    /// False if that isn't all: the others stay where they are until a later step.
     fn break_up(&mut self, thing: Sequence) -> Result<bool, SimError> {
         let (Some(made_of), Some((object, _)), Some(parts)) =
             (self.made_of.get(&thing), self.object_of(thing), self.parts_of(thing))
         else {
             return Ok(true);
         };
+        // One is for itself, and one to vanish if nothing stays. Its joints have moved on to the others by then. This comes
+        // first, for finding out what hangs together takes long.
+        let room = self.room_for_more().saturating_sub(2).min(self.physics.room()).min(LOOSE);
+        if room == 0 {
+            return Ok(false);
+        }
         let MadeOf { kit, made_in, lost } = made_of;
         let (kit, made_in, lost, parts) = (kit.clone(), *made_in, lost.clone(), parts.clone());
         let fixed = object.body.kind == BodyKind::Static;
-        let Apart { stays, loose } = kit.fall_apart(&parts, &lost, fixed);
+        let Apart { mut stays, mut loose } = kit.fall_apart(&parts, &lost, fixed);
         if loose.is_empty() {
             return Ok(true);
         }
+        let all = loose.len() <= room;
+        if !all {
+            stays.extend(loose.drain(room..).flatten());
+            stays.sort_unstable();
+        }
         let parent = self.register.at(thing);
         let (name, text) = (parent.name, self.register.entry(made_in).unwrap_or(parent).text.clone());
-        let held = self.register.held(thing).len();
-        if !self.has_room_for(2 + loose.len() + held) {
-            return Ok(false);
-        }
 
-        let place = |pieces: &[u32]| {
-            let (mass, center) = kit.weigh(pieces.iter().copied());
+        let place = |pieces: &[u32], kind: BodyKind| {
+            let (mass, center) = kit.weigh_body(pieces.iter().copied(), kind);
             (Shape::Parts(kit.parts.only(&kit.solids(pieces))), mass, Some(center))
         };
         let mut number = self.register.parts().2;
         let mut pieces = Vec::new();
         for group in &loose {
             // Never the name of something that is or was there.
-            while self.register.find(&format!("{text} {number}")).is_some() {
+            while self.register.free(&format!("{text} {number}")).is_err() {
                 number += 1;
             }
-            let (shape, mass, center_of_mass) = place(group);
+            let (shape, mass, center_of_mass) = place(group, BodyKind::Dynamic);
             let body = BodyDesc {
                 kind: BodyKind::Dynamic,
                 layer: Layer::Prop,
@@ -213,7 +222,7 @@ impl<P: PhysicsApi> Runner<P> {
         }
 
         // If nothing stays, it gets the first body only until it goes, so that what touched it hasn't landed on the others.
-        let (shape, mass, center_of_mass) = place(if stays.is_empty() { &loose[0] } else { &stays });
+        let (shape, mass, center_of_mass) = place(if stays.is_empty() { &loose[0] } else { &stays }, object.body.kind);
         let to = NewBody {
             shape,
             mass,
@@ -243,7 +252,7 @@ impl<P: PhysicsApi> Runner<P> {
         } else if let Entry::Occupied(mut made_of) = self.made_of.entry(thing) {
             made_of.get_mut().lost = still(&stays, fixed);
         }
-        Ok(true)
+        Ok(all)
     }
 
     /// What the scenario, and what was born, doesn't say.

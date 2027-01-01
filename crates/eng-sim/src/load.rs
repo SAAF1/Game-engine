@@ -900,11 +900,17 @@ impl Models {
     pub fn fit_all(&self, path: &Path, scenario: &mut Scenario) -> Result<(), SimError> {
         for object in &mut scenario.objects {
             if let Err(problem) = self.fit(object) {
-                let message = format!("object `{}`: {problem:?}", object.name);
+                let why = if let Answer::Refused(why) = problem { why } else { format!("{problem:?}") };
+                let message = format!("object `{}`: {why}", object.name);
                 return Err(SimError::Scenario { path: path.to_owned(), message });
             }
         }
         for (number, event) in scenario.events.iter().enumerate() {
+            for object in new_objects(event) {
+                if let Err(Answer::Refused(why)) = self.fit(&mut object.clone()) {
+                    return Err(bad_event(path, number, event.at(), &format!("object `{}`: {why}", object.name)));
+                }
+            }
             let Event::LetGo { at, object: Whom::Called(name), pieces, between } = event else { continue };
             let all = scenario.objects.iter().chain(scenario.events.iter().flat_map(new_objects));
             let kits: Vec<_> = all

@@ -345,9 +345,9 @@ impl<P: PhysicsApi> Runner<P> {
         fine
     }
 
-    /// Whether as many could still come or go, without counting them.
-    pub(super) fn has_room_for(&self, count: usize) -> bool {
-        self.traffic.count + count <= MOST
+    /// How many could still come or go in this step.
+    pub(super) fn room_for_more(&self) -> usize {
+        MOST.saturating_sub(self.traffic.count)
     }
 
     /// After physics has taken its step.
