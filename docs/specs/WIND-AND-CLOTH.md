@@ -56,6 +56,7 @@ The card is already the limit: four ships in a storm ran at 49 FPS on the Mac. S
 - **Clip:** a yard as the wind rises.
 
 ### A2. Cloth that pushes (needs nothing)
+- **If [`eng-aero`](./FOILS-AND-AERO.md) F1 is in `main` by then,** use its table reader, with a file of its own, `flat-plate.foil.ron` (`finite: true`). Otherwise F1 takes over this step's table later.
 A sail on a sledge, a flag, an awning. Fixed ties.
 - **Done when:** force is within 5% of the table at all angles; ties add up to the push; the sledge's top speed matches the sum; no wind and standing still, no push; in still air a falling awning reaches the speed worked out by hand. The table starts from published flat-plate numbers (1.17 face on). I found no measured one for square sails.
 - **Clip:** the sledge, with force arrows.

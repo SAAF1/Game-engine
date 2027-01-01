@@ -30,12 +30,25 @@ Three builders side by side: [how we build](./HOW-WE-BUILD.md). When one is stuc
 
 **Spare time, last of all:** battle speed step 4. Drawing holds the picture rate down today, not the simulation, so more cores for one ship's water can wait for the Mac.
 
-All of it is *approved*, except the spare plans. Written and waiting for a yes from `@saaf1`: the rest of [machines](./MACHINES.md). [A place for a game's rules](./GAME-RULES.md) and [sound and controls](./SOUND-AND-CONTROLS.md) passed their hard review and are approved.
+All of it is *approved*, except the spare plans. **Written, reviewed hard, and waiting for a yes from `@saaf1`,** to come after everything above, in this order:
+
+| Plan | Pull requests | May start early, without the pen |
+|---|---|---|
+| [Wings, keels and rudders](./FOILS-AND-AERO.md) | 6 | F1, F2. Wind A2 uses F1's reader |
+| [Menus](./MENUS-AND-SETTINGS.md) | 5 | M1, if nobody else changes `eng-bevy/src/lib.rs` |
+| [Sounds that last](./LASTING-SOUNDS.md) | 5 | S1, S2, then all of it |
+| [Saving while playing](./SAVING-WHILE-PLAYING.md) P1 to P3 | 3 | a draft of P3 |
+| The rest of [machines](./MACHINES.md): M1, M4, M6 | 6 | the numbers for M6 |
+| [Living weather](./LIVING-WEATHER.md) | 7 | LW1 |
+| [Hits on people](./HITS-ON-PEOPLE.md) | 9 | H0 |
+| [A world](./A-WORLD.md), the last one | 14 | L1, L8, the numbers for L9 |
+
+ [A place for a game's rules](./GAME-RULES.md) and [sound and controls](./SOUND-AND-CONTROLS.md) passed their hard review and are approved.
 
 **Why this order** (reviewed twice by Gemini, [first](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/1-problems.md) and [again](https://github.com/SAAF1/Game-engine/blob/docs/build-plan-review/docs/research/build-plan-review/README.md), checked against the plans):
 - **Nothing waits for something in its own row.** Rows 6 and 7 did until the second review.
 - **Sound, coats and rules came forward,** because every game needs them, and films are how `@saaf1` judges.
-- **Only one builder at a time has the pen** for `sim.rs`, `lib.rs` and `save.rs` in `eng-sim`, `eng-physics` and `vendor/oxijolt`. Builder 1 has it unless the lead passes it on. Otherwise two rewrite the same lines, and each round of checks takes most of an hour.
+- **Only one builder at a time has the pen** for `sim.rs`, `lib.rs` and `save.rs` in `eng-sim`, `eng-physics` and `vendor/oxijolt`. Builder 1 has it unless the lead passes it on. Otherwise two rewrite the same lines, and each round of checks takes most of an hour. The pen is [taken late and given back early](./HOW-WE-BUILD.md).
 - **A model is ready one row before Breaking needs it.** If it is late or not approved, Breaking a to f go on with a wall, a cart, a tower and a mast built in test code. Breaking never waits for the cooker.
 - **What any game can use comes before what only a ship can.** So the house comes before the boat, and the whole ship last. If time runs out, ship content is missing, not engine. An independent agent walked four other games through these plans on 2026-12-30: a siege, a town, a hero on foot and a flying game. What got stuck is mended in the plans.
 - This table counts where older plans name another order.
