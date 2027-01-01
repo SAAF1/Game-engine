@@ -8,6 +8,7 @@ import { differences, snapshot } from './contents.mjs';
 import { findHoles } from './holes.mjs';
 import { findLods, nameDrawnNodes } from './lods.mjs';
 import { manifestText } from './manifest.mjs';
+import { build } from './pieces.mjs';
 import { linkSurfaces, surfaceUses } from './surfaces.mjs';
 import { Poser, comparePoses, expectedPoses } from './poses.mjs';
 import { CookError, glbJson, newIO, readModel } from './read.mjs';
@@ -155,6 +156,17 @@ function protect(path, source) {
   let known = false;
   try { known = ours(); } catch { /* not a model, so not ours */ }
   if (!known) throw new CookError(`${path} exists and the cooker didn't write it; choose another --out or move it away`);
+}
+
+/** Makes the pieces of a `.build.json` and writes their list into `out`. */
+export function cookPieces(path, out) {
+  let made;
+  try { made = build(readFileSync(path, 'utf8')); } catch (error) { throw error instanceof CookError || error.code ? new CookError(`${path}: ${error.message}`) : error; }
+  const file = `${made.name}.pieces.ron`;
+  mkdirSync(out, { recursive: true });
+  protect(join(out, file), path);
+  writeFileSync(join(out, file), made.text);
+  return { ...made, file };
 }
 
 /** Cooks one model into `out` and returns its report. Nothing is written if something was lost. */

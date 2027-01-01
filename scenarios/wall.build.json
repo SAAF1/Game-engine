@@ -1,0 +1,18 @@
+{
+  "name": "wall",
+  "stands": "ground",
+  "pieces": {
+    "stone": {
+      "courses": {
+        "path": [[-3.6, 0], [3.45, 0], [3.45, 3.45]],
+        "rows": 12, "stone": [0.6, 0.246], "gap": 0.004,
+        "openings": [
+          { "name": "door", "stretch": 0, "from": 1.05, "to": 1.95, "rows": [0, 8] },
+          { "name": "window", "stretch": 0, "from": 3.9, "to": 4.8, "rows": [4, 8] },
+          { "name": "slit", "stretch": 1, "from": 1.5, "to": 1.8, "rows": [5, 8] }
+        ]
+      },
+      "thick": 0.3, "of": "stone", "look": "stone"
+    }
+  }
+}
