@@ -5,7 +5,7 @@ mod ground;
 mod pieces;
 
 pub use ground::GroundFile;
-pub use pieces::{Fastening, HeldBy, Piece, PieceList};
+pub use pieces::{Fastening, GROUND, HeldBy, Piece, PieceList};
 
 use eng_core::*;
 use eng_ocean::*;

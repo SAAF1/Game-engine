@@ -1,6 +1,7 @@
 //! Reading scenario files. Every error names the file, the line and what was expected.
 
 use crate::joints::not_on;
+use crate::pieces::Kit;
 use crate::*;
 use ron::value::RawValue;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -309,6 +310,12 @@ impl Scenario {
                     }
                 }
             }
+            Event::LetGo { at, pieces, between, .. } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                if pieces.is_empty() && between.is_empty() {
+                    say("pieces", "`LetGo` needs `pieces`, or two in `between`".into());
+                }
+            }
             // Whether one of its two can be pushed is only known by then.
             Event::Join { at, joint } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
@@ -455,6 +462,8 @@ impl<'a> Known<'a> {
                     self.check_joint("joints", joint, say);
                 }
             }
+            Event::LetGo { object: Whom::Called(name), .. } => need("object", name),
+            Event::LetGo { .. } => {}
             Event::Play { person, .. } => {
                 if let Some(Whom::Called(name)) = person
                     && !self.people.contains(name.as_str())
@@ -566,7 +575,18 @@ impl Object {
         if body.center_of_mass.is_some_and(|c| !c.is_finite()) {
             say("center_of_mass", "`center_of_mass` must be finite numbers".into());
         }
-        if body.kind == BodyKind::Dynamic && !(positive(body.mass) && body.mass <= 1e7) {
+        let filled = matches!(body.shape, Shape::Parts(_));
+        if self.pieces.is_some() && !filled {
+            if !matches!(body.shape, Shape::FromModel) {
+                say("shape", "its `pieces` are its shape, so write `shape: FromModel`".into());
+            }
+            if body.kind == BodyKind::Dynamic && body.mass != 0.0 {
+                say("mass", format!("its `pieces` say what it weighs, so write `mass: 0`, not {}", body.mass));
+            }
+            if body.center_of_mass.is_some() {
+                say("center_of_mass", "its `pieces` say where its middle is, so leave out `center_of_mass`".into());
+            }
+        } else if body.kind == BodyKind::Dynamic && !(positive(body.mass) && body.mass <= 1e7) {
             say("mass", format!("`mass` must be more than 0 and at most 10,000,000 kg, not {}", body.mass));
         }
         if !(body.friction >= 0.0 && body.friction.is_finite()) {
@@ -575,7 +595,7 @@ impl Object {
         if !(0.0..=1.0).contains(&body.restitution) {
             say("restitution", format!("`restitution` must be from 0 to 1, not {}", body.restitution));
         }
-        if matches!(body.shape, Shape::FromModel) && self.model.is_none() {
+        if matches!(body.shape, Shape::FromModel) && self.model.is_none() && self.pieces.is_none() {
             say("shape", "`shape: FromModel` needs a `model`".into());
         }
         if matches!(body.shape, Shape::Mesh { .. }) && body.kind != BodyKind::Static {
@@ -835,6 +855,8 @@ pub(crate) struct Models {
     of: BTreeMap<String, Arc<AssetManifest>>,
     /// By their own names. Whatever is added has to find its model here, for a file takes too long to read then.
     ready: BTreeMap<String, Arc<AssetManifest>>,
+    /// By their own names, the lists of pieces that the scenario uses.
+    pub kits: BTreeMap<String, Arc<Kit>>,
     /// Those that a game announced and the scenario doesn't use, with the step in which it did.
     pub announced: BTreeMap<String, u64>,
 }
@@ -853,7 +875,52 @@ impl Models {
         for model in added(scenario) {
             models.announce(path, model)?;
         }
+        let objects = scenario.objects.iter().chain(scenario.events.iter().flat_map(new_objects));
+        for list in objects.filter_map(|object| object.pieces.as_ref()) {
+            let Some(materials) = &scenario.materials else {
+                let message =
+                    format!("`{list}` needs `materials`: the folder with the files that say what each weighs");
+                return Err(SimError::Scenario { path: path.to_owned(), message });
+            };
+            if !models.kits.contains_key(list) {
+                models.kits.insert(list.clone(), Arc::new(Kit::load(path, list, materials)?));
+            }
+        }
         Ok(models)
+    }
+
+    /// Gives an object made of pieces its shape and its mass. Nothing changes for any other.
+    pub fn fit(&self, object: &mut Object) -> Result<(), Answer> {
+        let Some(list) = &object.pieces else { return Ok(()) };
+        let kit = self.kits.get(list).ok_or_else(|| Answer::NotReady(list.clone()))?;
+        kit.fit(&mut object.body).map_err(Answer::Refused)
+    }
+
+    /// The same for all that a scenario starts with. Also looks whether it lets go of pieces that none of them ever had.
+    pub fn fit_all(&self, path: &Path, scenario: &mut Scenario) -> Result<(), SimError> {
+        for object in &mut scenario.objects {
+            if let Err(problem) = self.fit(object) {
+                let message = format!("object `{}`: {problem:?}", object.name);
+                return Err(SimError::Scenario { path: path.to_owned(), message });
+            }
+        }
+        for (number, event) in scenario.events.iter().enumerate() {
+            let Event::LetGo { at, object: Whom::Called(name), pieces, between } = event else { continue };
+            let all = scenario.objects.iter().chain(scenario.events.iter().flat_map(new_objects));
+            let kits: Vec<_> = all
+                .filter(|object| object.name == *name)
+                .map(|object| object.pieces.as_ref().and_then(|list| self.kits.get(list)))
+                .collect();
+            let named = pieces.iter().chain(between.iter().flat_map(|(a, b)| [a, b]));
+            let unknown = |piece: &&String| {
+                **piece != eng_assets::GROUND && kits.iter().flatten().all(|kit| kit.number(piece).is_none())
+            };
+            if let Some(piece) = named.into_iter().find(unknown) {
+                let why = format!("`{name}` has no piece called `{piece}`");
+                return Err(bad_event(path, number, *at, &why));
+            }
+        }
+        Ok(())
     }
 
     /// Reads `<model>.model.ron` beside the scenario, unless that was done before.

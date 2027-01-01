@@ -10,6 +10,7 @@ mod load;
 mod loose;
 mod metrics;
 mod news;
+mod pieces;
 mod players;
 mod register;
 mod sim;
@@ -21,6 +22,7 @@ pub use metrics::{
     ShotsReport, StepTime, play,
 };
 pub use news::{Born, Change, KEPT, News, Since, Thing};
+pub use pieces::{PieceName, Stretches};
 pub use players::{Replay, replay};
 pub use register::{Entry, Name, Register, State};
 pub use sim::{Answer, Buoyancy, Flight, Resumed, Runner, Sim, Target};
@@ -52,6 +54,9 @@ pub struct Scenario {
     /// one plays. So don't keep a copy and count on it. See "Known weak spots" in `docs/LATER.md`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sea: Option<PathBuf>,
+    /// The folder with the `*.material.ron` files. Only what is made of pieces needs it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub materials: Option<PathBuf>,
     pub objects: Vec<Object>,
     pub characters: Vec<Person>,
     /// What holds two of the objects together.
@@ -223,6 +228,10 @@ pub struct Object {
     /// What its collision shape is painted with when that is drawn. A model brings its own materials.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paint: Option<Paint>,
+    /// It is made of pieces that can let go: `<name>.pieces.ron` beside the scenario. They are its shape and say what it
+    /// weighs, so the file has `shape: FromModel` and `mass: 0`. Once loaded, both are filled in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pieces: Option<String>,
 }
 
 /// One plain material. Only changes the pictures, never the simulation.
@@ -433,6 +442,18 @@ pub enum Event {
         object: Whom,
         to: Box<NewBody>,
     },
+    /// All that holds some pieces of a thing lets go, see [`Object::pieces`]. Whatever doesn't hang on to the rest any more
+    /// is a thing of its own from now on, or a few steps later if much falls apart at once.
+    LetGo {
+        at: f64,
+        object: Whom,
+        /// What they are called in the list, such as `seat/0`. Those that have gone by then don't matter.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pieces: Vec<String>,
+        /// Only what holds the two together, for each pair. The second may be `ground`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        between: Vec<(String, String)>,
+    },
     /// Holds two objects together from now on.
     Join {
         at: f64,
@@ -555,6 +576,7 @@ impl Event {
             | Event::Away { at, .. }
             | Event::Back { at, .. }
             | Event::Change { at, .. }
+            | Event::LetGo { at, .. }
             | Event::Join { at, .. }
             | Event::Work { at, .. }
             | Event::Play { at, .. } => *at,
@@ -679,6 +701,9 @@ pub struct Impact {
     pub point: DVec3,
     pub normal: DVec3,
     pub impulse: f64,
+    /// Which piece it struck first, if that object is made of any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub piece: Option<PieceName>,
 }
 
 /// Something met the water during this step: it fell in, was fired in or was dropped. Things that float in it or bob about

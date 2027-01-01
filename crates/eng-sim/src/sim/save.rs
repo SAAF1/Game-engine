@@ -1,6 +1,7 @@
 //! A whole run as text, to go on with later: everything that the scenario and its models don't say. Every field is named in
 //! [`Runner::save`], so a new one doesn't compile until somebody has decided whether it is saved, worked out anew, or refused.
 
+use super::breaking::Lost;
 use super::joints::Kept;
 use super::*;
 use eng_physics::Loaded;
@@ -36,6 +37,12 @@ struct Saved<'a> {
     /// Those that are there and those that wait.
     #[serde(default)]
     joints: Cow<'a, BTreeMap<Name, Kept>>,
+    /// What came off something made of pieces, and what lost some of its hold.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    lost_pieces: Vec<Lost>,
+    /// What hasn't fallen apart yet.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    waiting: Vec<Sequence>,
     characters: Cow<'a, Listed<CharacterId>>,
     inputs: Cow<'a, Listed<CharacterInput>>,
     facings: Cow<'a, Listed<Facing>>,
@@ -83,6 +90,8 @@ impl Sim {
             bodies,
             ladders,
             joints,
+            made_of: _, // See `Self::lost_pieces`.
+            waiting,
             // These four follow from what each object is, see `Self::know_again`.
             about: _,
             floats: _,
@@ -123,6 +132,8 @@ impl Sim {
             bodies: Cow::Borrowed(bodies),
             ladders: Cow::Borrowed(ladders),
             joints: Cow::Borrowed(joints.list()),
+            lost_pieces: self.lost_pieces(),
+            waiting: waiting.clone(),
             characters: Cow::Borrowed(characters),
             inputs: Cow::Borrowed(inputs),
             facings: Cow::Borrowed(facings),
@@ -210,6 +221,7 @@ impl Sim {
         sim.answers = saved.answers.into_owned();
         sim.frame = saved.frame.into_owned();
         sim.know_again().map_err(bad)?;
+        sim.know_pieces(saved.lost_pieces, saved.waiting).map_err(bad)?;
         sim.know_joints(saved.joints.into_owned()).map_err(bad)?;
         let ground = |body| sim.shape_of(body);
         let Loaded { world, exact } = World::load(physics, &ground)?;

@@ -189,6 +189,7 @@ impl SimApi for FakeSim {
                 | Event::Away { .. }
                 | Event::Back { .. }
                 | Event::Change { .. }
+                | Event::LetGo { .. }
                 | Event::Join { .. }
                 | Event::Work { .. }
                 | Event::Play { .. }

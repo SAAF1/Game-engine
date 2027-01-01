@@ -5,7 +5,7 @@ use crate::*;
 use std::collections::{HashMap, HashSet};
 
 /// The word for the ground in a file. No piece may be called so.
-const GROUND: &str = "ground";
+pub const GROUND: &str = "ground";
 
 /// One solid thing, as pieces that hold on to each other. Metres, in the model's own space, forward is -Z.
 ///
