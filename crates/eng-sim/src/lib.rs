@@ -694,7 +694,7 @@ pub enum Lost {
 /// A projectile hit during this step. `object` is the scenario name of what it hit.
 ///
 /// **Weak spot:** the same as in [`Lost`]: later another thing can be called `object`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Impact {
     pub projectile: u64,
     pub object: String,
@@ -704,6 +704,20 @@ pub struct Impact {
     /// Which piece it struck first, if that object is made of any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub piece: Option<PieceName>,
+}
+
+/// As derived, but without a piece it reads as it did before there were any: `cargo xtask same` compares this text.
+impl std::fmt::Debug for Impact {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self { projectile, object, point, normal, impulse, piece } = self;
+        let mut text = f.debug_struct("Impact");
+        text.field("projectile", projectile).field("object", object);
+        text.field("point", point).field("normal", normal).field("impulse", impulse);
+        if let Some(piece) = piece {
+            text.field("piece", piece);
+        }
+        text.finish()
+    }
 }
 
 /// Something met the water during this step: it fell in, was fired in or was dropped. Things that float in it or bob about

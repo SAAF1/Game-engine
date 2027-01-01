@@ -105,7 +105,17 @@ fn object(name: String, layer: Layer, shape: Shape, pose: Pose, mass: f64) -> Ob
         restitution: 0.0,
         continuous: false,
     };
-    Object { name, body, float: None, model: None, ladders: Vec::new(), push: None, loose: None, paint: None }
+    Object {
+        name,
+        body,
+        float: None,
+        model: None,
+        ladders: Vec::new(),
+        push: None,
+        loose: None,
+        paint: None,
+        pieces: None,
+    }
 }
 
 fn hull(name: &str, model: &str, pose: Pose) -> Object {
@@ -161,6 +171,7 @@ fn scene(sea: &str, duration: f64, objects: Vec<Object>) -> Scenario {
         seed: 1,
         duration,
         sea: Some(sea.into()),
+        materials: None,
         objects,
         joints: Vec::new(),
         characters: Vec::new(),

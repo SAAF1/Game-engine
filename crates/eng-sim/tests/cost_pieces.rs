@@ -37,7 +37,7 @@ fn pieces() -> Vec<(Pose, Shape)> {
             half * Vec3::new(side(1) * narrow, side(2), side(4) * narrow)
         };
         let hull = || Shape::Hull { points: (0..8).map(corner).collect() };
-        (Pose { position: place, ..Pose::IDENTITY }, if i % 3 == 0 { hull() } else { Shape::Box { half } })
+        (Pose { position: place, ..Pose::IDENTITY }, if i.is_multiple_of(3) { hull() } else { Shape::Box { half } })
     };
     (0..PIECES).map(piece).collect()
 }

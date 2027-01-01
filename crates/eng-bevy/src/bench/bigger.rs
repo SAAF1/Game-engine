@@ -107,10 +107,10 @@ impl Bigger {
     }
 }
 
-/// Makes everything a scenario says about a floating thing `by` times as large, but for its place and its model. Names
-/// every field, like [`enlarge`].
+/// Makes everything a scenario says about a floating thing `by` times as large, but for its place, its model and its
+/// pieces. Names every field, like [`enlarge`].
 fn enlarge_object(object: &mut Object, by: f64) {
-    let Object { name: _, body, float, model: _, ladders, push, loose, paint: _ } = object;
+    let Object { name: _, body, float, model: _, ladders, push, loose, paint: _, pieces: _ } = object;
     let (volume, turning) = (by.powi(3), by.powi(4));
     let BodyDesc {
         kind: _,

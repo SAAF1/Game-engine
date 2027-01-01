@@ -1,5 +1,5 @@
-//! Things made of pieces, and what comes loose when something lets go: part b of `docs/specs/BREAKING.md`. Written before
-//! the code.
+//! Things made of pieces, and what comes loose when something lets go: part b of `docs/specs/BREAKING.md`. Written
+//! before the code.
 
 mod common;
 

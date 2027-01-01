@@ -26,6 +26,12 @@ A thing is one solid body and a list of which piece holds which. A blow writes d
 - Cloth never stops a ball. What a sack is filled with does, so that is a material of its own.
 - The tables of 1834 couldn't be opened. Their constants are from memory, and so are most values of the materials.
 
+**Built in step b:** `Shape::Parts` in [`eng-physics`](../../crates/eng-physics/README.md) and [things made of pieces](../../crates/eng-sim/README.md) in `eng-sim`. What that showed:
+- 20,000 boxes on a Mac: a cut takes 0.4 to 0.8 ms in physics for a fixed body, 1.5 to 2.1 for one that moves. Most of the rest of the step goes into finding what still hangs together.
+- Putting the groups together anew each time took 3 to 3.7 ms, as the library counts every part again. So a big body keeps an editor that remembers them.
+- Rule 5.1 takes every fastening as a hold, also one that only lies there. So a stone without anything below it can hang under a plank that lies on it. Part e has to look which way a face bears.
+- Stretches have their numbers, but nothing uses them yet.
+
 ### 2. A hit that doesn't break it leaves a mark that counts
 Up to four scars a piece, and how much of its thickness is left along its length. The next blow starts at the bottom of the last one. When too little is left for what it carries, it snaps there.
 
