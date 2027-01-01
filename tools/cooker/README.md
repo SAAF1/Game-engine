@@ -294,6 +294,7 @@ cargo run -p cooker-load-check -- draw x.model.ron --eye 1,1.5,-3 --at 0,1,0 --l
 ```
 
 ## Test models
+- Made of pieces, as `.build.json`: `wall`, `cart`, `gate`, `shed`, `held-post` and `ship-mast`. The mast is the ship's main mast on land: [the same outline within a pixel of 2 cm, and the same 17 ropes](./test/ship-mast.test.mjs). Its ratlines and its foot inside the hull aren't there. Two things in it are only drawn: the topmast shrouds, as both ends are on the mast, and one cross-tree that touches nothing on the old mast either.
 - `make-character.mjs`: 32 joints, 2 animations, 30 face shapes, 3 detail levels, 5 textures, meshopt and quantization.
 - `make-ship.mjs`: a 30 m brig with gun ports, two decks, a hatch and a ladder.
 
