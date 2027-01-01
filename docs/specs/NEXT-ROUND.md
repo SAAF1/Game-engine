@@ -30,7 +30,7 @@ Three builders side by side: [how we build](./HOW-WE-BUILD.md). When one is stuc
 
 **Spare time, last of all:** battle speed step 4. Drawing holds the picture rate down today, not the simulation, so more cores for one ship's water can wait for the Mac.
 
-All of it is *approved*, except the spare plans. **Written, reviewed hard, and waiting for a yes from `@saaf1`,** to come after everything above, in this order:
+All of it is *approved*. **Eight more plans, approved by `@saaf1` on 2027-01-01,** come after everything above, in this order:
 
 | Plan | Pull requests |
 |---|---|
@@ -63,7 +63,7 @@ A builder who has run dry during the rows above takes the steps of builder 3 fir
 - **What any game can use comes before what only a ship can.** So the house comes before the boat, and the whole ship last. If time runs out, ship content is missing, not engine. An independent agent walked four other games through these plans on 2026-12-30: a siege, a town, a hero on foot and a flying game. What got stuck is mended in the plans.
 - This table counts where older plans name another order.
 
-**Not in it:** chips and marks, battle speed step 5 beyond reading, how fire looks beyond [its simplest picture](./FIRE.md), how cloth looks, how natural people look, more work on water or smoke, minds beyond the [few rules](./LIVING-BODIES.md) of living bodies, large worlds.
+**Not in it:** chips and marks, battle speed step 5 beyond reading, how fire looks beyond [its simplest picture](./FIRE.md), how cloth looks, how natural people look, more work on water or smoke, minds beyond the [few rules](./LIVING-BODIES.md) of living bodies, worlds larger than [about 4 km](./A-WORLD.md), a sea that changes while one plays, saving faster with loose water aboard.
 
 ## Rules for a round alone
 0. **Things we make are test pieces** (`@saaf1`, 2026-12-30). A wall, a cart, a shed or a boat is made only if it is quick and proves that the engine works. It stays plain, lives with the tests or in `scenarios/`, and is never dressed up or stocked for games to use. If making the piece takes longer than the part it tests, take a simpler piece.

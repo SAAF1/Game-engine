@@ -1,6 +1,6 @@
 # Saving while playing: a save that nobody notices
 
-- **Status:** Drafted by `@gemini`, mended after a hard review (2027-01-01). **P1 to P3 wait for the owner's yes.** P4 (loose water) needs a review of its own first, P5 waits for the rules. Nothing is built.
+- **Status:** Drafted by `@gemini`, mended after a hard review (2027-01-01). **P1 to P3 approved by `@saaf1`, 2027-01-01,** to come after [what was approved before](./NEXT-ROUND.md). P4 (loose water) needs a review of its own first, P5 waits for the rules. Nothing is built.
 - **Rests on (`main`):** `eng-physics/src/save.rs` and `exact.rs`, `eng-sim/src/sim/save.rs`.
 - **Keeps to:** [Saving during a big battle](../LATER.md#saving-during-a-big-battle-and-with-water-aboard), [ADR-010](../decisions/ADR-010-keep-multiplayer-possible.md). `vendor/oxijolt` stays as it is.
 - **Labels:** (m) measured, (g) guess.

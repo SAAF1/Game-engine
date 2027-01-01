@@ -1,6 +1,6 @@
 # Menus, settings and live rebinding (`G7`): build plan
 
-- **Status:** Written by `@gemini`, passed its hard review on 2027-01-01. **Waits for the owner's yes,** also to lift `SPEC-M3`'s hold on G7 and to use a font under the SIL Open Font License, which is new here. Nothing is built.
+- **Status:** Written by `@gemini`, passed its hard review on 2027-01-01. **Approved by `@saaf1`, 2027-01-01,** to come after [what was approved before](./NEXT-ROUND.md). That includes building G7 before Milestone 2's decision point, and one free font under the SIL Open Font License. Nothing is built.
 - **Rests on:** `crates/eng-input` (`mapping.rs`, `Mapping`, `Mapper::rebind` in `main`), [`SPEC-M3-any-game.md`](./SPEC-M3-any-game.md#jobs) (`G7` & Gate 8), and [`SOUND-AND-CONTROLS.md`](./SOUND-AND-CONTROLS.md) (**steps 1 and 2** for opening the menu and key routing; **step 5b** for live volume sliders).
 - **Shared files note:** Even M1 and M2 touch `crates/eng-bevy/src/lib.rs` and `Cargo.toml`, so **none of M1–M5 is free spare work** — the lead hands those files on in order.
 - **Keeps to:** [rules for later games](../LATER.md#rules-that-keep-likely-later-games-possible), [ADR-010](../decisions/ADR-010-keep-multiplayer-possible.md), `AGENTS.md` Rule 2 (`eng-input` stays zero-Bevy) and Rule 9 (one source of truth for bindings and look settings).

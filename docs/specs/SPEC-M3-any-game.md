@@ -1,7 +1,7 @@
 # Milestone 3: Any game
 
 - **Status:** Accepted
-- **Track:** Systems. Runs **beside** [Milestone 2](./SPEC-M2-one-breathtaking-scene.md), with **at most two lanes**, neither touching the renderer. G5 and G7 wait until after Milestone 2's decision point.
+- **Track:** Systems. Runs **beside** [Milestone 2](./SPEC-M2-one-breathtaking-scene.md), with **at most two lanes**, neither touching the renderer. G5 waits until after Milestone 2's decision point. G7 doesn't any more (`@saaf1`, 2027-01-01): its plan is [Menus and settings](./MENUS-AND-SETTINGS.md).
 - **Goal:** prove that the engine isn't a sailing engine, and give every later game its basics.
 
 ## What you can do at the end
@@ -18,12 +18,12 @@ One job is about one agent-hour of focused work, plus review. That is the rate M
 | **G4 Moving like a person** | Crouch, stand only when there is room, climb ladders and steep stairs, slide on steep ground, step off moving floors | `eng-physics` | P4 (people and crates, #17) merged | 3 |
 | **G5 Animation** | Blend walk, run, crouch, climb and idle from the simulated motion. Feet and hands placed on moving, uneven ground. **Read [LATER.md](../LATER.md) first:** movements must also fit people and uses that come later. **Try first:** Handcraft for hands, Neko Animator for fitting and checking ([notes](../references/characters-and-motion.md)) | `eng-bevy/src/animation/` | G4, a public man (C1), M2's decision | 4 |
 | **G6 Sound** | Sounds from simulation events, placed in space, muffled by walls, by material. Checked by rendering to a file | `crates/eng-audio` | G2 | 3 |
-| **G7 Menus and settings** | Menu, settings, key and gamepad mapping, readable text at any size | `eng-bevy/src/ui/` | G2, M2's decision | 3 |
+| **G7 Menus and settings** | Menu, settings, key and gamepad mapping, readable text at any size | `eng-bevy/src/ui/` | G2 | 5 |
 | **G8 Land scene** | Rolling ground from a height map with collision, one building to walk into, no water plugin loaded | `sandboxes/land`, `eng-physics` shape, `eng-assets` | G1 | 3 |
 | **G9 Wind and weather core** | One wind and weather field, a pure function of seed, place and time. No visuals | `crates/eng-env` | Nothing | 2 |
 | **G10 Proof** | Both sandboxes, all gates, a short video of each | Everything here | All | 2 |
 
-Total: about **26 jobs**.
+Total: about **28 jobs**.
 
 ## Gates
 

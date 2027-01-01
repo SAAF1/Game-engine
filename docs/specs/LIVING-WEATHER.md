@@ -1,6 +1,6 @@
 # Living weather: weather and lamps that change while one plays
 
-- **Status:** Drafted by `@gemini`, mended after a hard review (2027-01-01). **Waits for the owner's yes.** The sea is parked. Nothing is built.
+- **Status:** Drafted by `@gemini`, mended after a hard review (2027-01-01). **Approved by `@saaf1`, 2027-01-01,** to come after [what was approved before](./NEXT-ROUND.md). The sea is parked. Nothing is built.
 - **Rests on (`main`):** `eng-env` (`Climate`, `Conditions`, `Environment`), lamps in `eng-sim` and `eng-bevy/src/lamps.rs`. Most steps need [Wind](./WIND-AND-CLOTH.md) A1, which brings the weather into the simulation.
 - **Keeps to:** rules 1 and 5 for [later games](../LATER.md#rules-that-keep-likely-later-games-possible), [ADR-010](../decisions/ADR-010-keep-multiplayer-possible.md).
 - **Labels:** (m) measured in a trial, (w) worked out, (g) guess.

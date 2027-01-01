@@ -1,6 +1,6 @@
 # A world: many things far apart, worked out only near you
 
-- **Status:** Drafted by `@gemini`, mended after two hard reviews (2027-01-01). **Waits for the owner's yes.** Nothing is built.
+- **Status:** Drafted by `@gemini`, mended after two hard reviews (2027-01-01). **Approved by `@saaf1`, 2027-01-01,** to come after [what was approved before](./NEXT-ROUND.md). Nothing is built.
 - **Rests on (`main`):** names and the register (`eng-sim/src/register.rs`), [come and go](./COME-AND-GO.md) (`sim/coming.rs`, `news.rs`), saving (`sim/save.rs`), and the drawn `Origin` (`eng-bevy/src/scene.rs`).
 - **Labels:** (m) measured, (g) guess.
 

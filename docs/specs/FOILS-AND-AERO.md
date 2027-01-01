@@ -1,6 +1,6 @@
 # Rigid foils, wings and fins (`eng-aero`): build plan
 
-- **Status:** Written by `@gemini`, passed its hard review on 2027-01-01. **Waits for the owner's yes.** Nothing is built.
+- **Status:** Written by `@gemini`, passed its hard review on 2027-01-01. **Approved by `@saaf1`, 2027-01-01,** to come after [what was approved before](./NEXT-ROUND.md). Nothing is built.
 - **Rests on:** `crates/eng-env` (in `main`), `crates/eng-physics` (`oxijolt`), `crates/eng-ocean/src/hull.rs`, and [`WIND-AND-CLOTH.md`](./WIND-AND-CLOTH.md) (`A1` air push & `A2` cloth).
 - **Keeps to:** [rules for later games](../LATER.md#rules-that-keep-likely-later-games-possible), [ADR-010](../decisions/ADR-010-keep-multiplayer-possible.md), `AGENTS.md` Rule 2 (zero Bevy in `crates/eng-aero`) and Rule 3 (no game words in `crates/eng-aero`).
 

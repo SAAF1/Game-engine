@@ -1,6 +1,6 @@
 # Sounds that last: rolling, sliding, and whatever goes on
 
-- **Status:** Drafted by `@gemini`, mended after a hard review (2027-01-01). **Waits for the owner's yes.** Nothing is built.
+- **Status:** Drafted by `@gemini`, mended after a hard review (2027-01-01). **Approved by `@saaf1`, 2027-01-01,** to come after [what was approved before](./NEXT-ROUND.md). Nothing is built.
 - **Rests on (`main`):** `eng-audio` (`Mixer`, `Player`, `Foley`, `Hearing`, `Bank`).
 - **Keeps to:** [Sounds that last](../LATER.md#sounds-that-last), and judged from the written sound file as in [Sound and controls](./SOUND-AND-CONTROLS.md) 5a.
 - **Labels:** (g) guess.

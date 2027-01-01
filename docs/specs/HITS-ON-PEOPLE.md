@@ -1,6 +1,6 @@
 # Hits on people: what strikes a person is a fact
 
-- **Status:** Drafted by `@gemini`, mended after a hard review (2027-01-01). **Waits for the owner's yes.** Nothing is built.
+- **Status:** Drafted by `@gemini`, mended after a hard review (2027-01-01). **Approved by `@saaf1`, 2027-01-01,** to come after [what was approved before](./NEXT-ROUND.md). Nothing is built.
 - **Rests on:** [People](./PEOPLE.md) A1 to A6, [Living bodies](./LIVING-BODIES.md) M2 to M4, [Breaking](./BREAKING.md) d, [Explosions](./EXPLOSIONS.md) X3. So it comes late.
 - **Keeps to:** [Bodies that are really hurt](../LATER.md#bodies-that-are-really-hurt), [ADR-010](../decisions/ADR-010-keep-multiplayer-possible.md).
 - **Not in it:** blood, wounds, organs, health. **What a hit costs is the game's business.**
