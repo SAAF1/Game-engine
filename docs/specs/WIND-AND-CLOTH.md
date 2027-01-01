@@ -28,7 +28,7 @@ Flag, tent, kite and sail differ only in their numbers.
 | Turns a pole | Pole swings with the wind |
 | Carries something | It falls |
 
-6. **Giving way.** Ties share the load; an overloaded one lets go and its neighbours take over. A ball hole changes almost nothing, but a gust can rip it along the threads to the next seam. Many rips make rags, which push little. Fire is one plain heat input; it climbs, slower when wet. Weakest first: cloth, ties, lines, pole.
+6. **Giving way.** Ties share the load; an overloaded one lets go and its neighbours take over. A ball hole changes almost nothing, but a gust can rip it along the threads to the next seam. Many rips make rags, which push little. Fire comes with [its own plan](./FIRE.md). Weakest first: cloth, ties, lines, pole.
 
 Turned down: Jolt's soft bodies (cloth state in every save); formula-only waving (can't hang from one corner).
 
@@ -93,9 +93,10 @@ A kite, a tent, a hanging lamp, then the ship's lines from the rig builder.
 - **Done when:** the kite's line angle and pull match lift, drag and weight within 5%; a tent's lines add up to its push; cutting one moves its load as worked out by hand; no rope stretches over 1%.
 - **Clip:** the kite, then a tent losing its lines.
 
-### A7. Cut, shot, ripped, burnt (needs Breaking part a)
-- **Done when:** ties go in the order of their loads; a hole changes the push by its area only; no rip crosses a seam; fire takes the set time; a hundred random cuts keep every limit and never get stuck.
-- **Clip:** a tent and a flag, shot, cut and burnt.
+### A7. Cut, shot, ripped (needs Breaking part a)
+- **Done when:** ties go in the order of their loads; a hole changes the push by its area only; no rip crosses a seam; a hundred random cuts keep every limit and never get stuck.
+- **Clip:** a tent and a flag, shot and cut.
+- **Burning isn't built here.** It comes with [fire](./FIRE.md), step A7.
 
 ### A8. The rig comes down (needs A5 to A7, Breaking part f)
 - **How:** by rule 5.3 of Breaking, with no sum of its own for masts. First on land: a pole with a banner and guy ropes.

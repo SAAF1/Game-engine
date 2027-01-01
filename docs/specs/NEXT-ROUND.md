@@ -16,16 +16,21 @@ Three builders side by side: [how we build](./HOW-WE-BUILD.md). When one is stuc
 | 3 | Breaking d and e: a wall on land, then its weight | [Coats](./COATS.md) steps 1 and 2, on the wall, planks and a steel plate. Then the [rough cut](./FROM-A-MODEL.md) | [People](./PEOPLE.md) A1: feet. Its small first pull request, the footprints, needs the pen |
 | 4 | Breaking f and g on land: a mast, and holes in the shed | Models, step 7: an open boat, and the check "too weak" with the sum from Breaking e | [Rules](./GAME-RULES.md) steps 1 to 3, then wind A1, A2, A5. Rules 1 and wind need the pen |
 | 5 | Breaking g and h on the open boat: holes, and the sea comes in. Battle speed, steps 2 and 3. Then a mast on a ship | [From a finished model](./FROM-A-MODEL.md): the open boat, then the house | Wind A6: ropes and ties. Then people A2 and A5: pushes, holding |
-| 6 | Wind A7 and A8: sails are cut, torn and burnt, the rig comes down | [Coats](./COATS.md) step 3: thick coats, from a photo | Rules step 4, then controls and sound in the window |
+| 6 | Wind A7 and A8: sails are cut and torn, the rig comes down | [Coats](./COATS.md) step 3: thick coats, from a photo | Rules step 4, then controls and sound in the window |
 | 7 | Reading only: may people walk on several cores (battle speed, step 5)? | Spare time: the mould's step D, then the big test, our ship. If the mould fails twice on her, park it: no laying her by hand | People A3, A6, A4, A7: limp, carrying, getting up, water |
 
 **After row 7:** a rope that winds in and out with limited strength, [machines](./MACHINES.md) M2 and M3 only. Builder 1, or whoever is free and has the pen.
 
 **Then [living bodies](./LIVING-BODIES.md),** approved 2027-01-01: first how people find their way, W1 to W5, then the rest. W1, W2 and W2b hardly touch a shared file, so a builder who has run dry may start them any time. The [text for the first half of W1](https://github.com/SAAF1/Game-engine/blob/claude/relaxed-mccarthy-flg182/tools/mac-build/jobs/ways-1.md) is ready.
 
+**Then [explosions](./EXPLOSIONS.md), and [fire](./FIRE.md) after them,** both approved 2027-01-01. Explosions X2 to X4 need the pen, X5 also Breaking d. X4 is done without heat as a trigger; Fire A4 adds that. Fire A4 to A7 come last, after Breaking e. A builder who has run dry may start these sooner:
+- Fire A1, then A2: a crate of its own.
+- Explosions X1: the sum alone.
+- Fire A3 and A4b, if builder 1 says yes, as they touch the files of breaking.
+
 **Spare time, last of all:** battle speed step 4. Drawing holds the picture rate down today, not the simulation, so more cores for one ship's water can wait for the Mac.
 
-All of it is *approved*, except the spare plans. Written and waiting for a yes from `@saaf1`: the rest of [machines](./MACHINES.md), [explosions](./EXPLOSIONS.md), [fire](./FIRE.md). [A place for a game's rules](./GAME-RULES.md) and [sound and controls](./SOUND-AND-CONTROLS.md) passed their hard review and are approved.
+All of it is *approved*, except the spare plans. Written and waiting for a yes from `@saaf1`: the rest of [machines](./MACHINES.md). [A place for a game's rules](./GAME-RULES.md) and [sound and controls](./SOUND-AND-CONTROLS.md) passed their hard review and are approved.
 
 **Why this order** (reviewed twice by Gemini, [first](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/1-problems.md) and [again](https://github.com/SAAF1/Game-engine/blob/docs/build-plan-review/docs/research/build-plan-review/README.md), checked against the plans):
 - **Nothing waits for something in its own row.** Rows 6 and 7 did until the second review.
@@ -35,7 +40,7 @@ All of it is *approved*, except the spare plans. Written and waiting for a yes f
 - **What any game can use comes before what only a ship can.** So the house comes before the boat, and the whole ship last. If time runs out, ship content is missing, not engine. An independent agent walked four other games through these plans on 2026-12-30: a siege, a town, a hero on foot and a flying game. What got stuck is mended in the plans.
 - This table counts where older plans name another order.
 
-**Not in it:** chips and marks, battle speed step 5 beyond reading, fire, how cloth looks, how natural people look, more work on water or smoke, minds beyond the [few rules](./LIVING-BODIES.md) of living bodies, large worlds.
+**Not in it:** chips and marks, battle speed step 5 beyond reading, how fire looks beyond [its simplest picture](./FIRE.md), how cloth looks, how natural people look, more work on water or smoke, minds beyond the [few rules](./LIVING-BODIES.md) of living bodies, large worlds.
 
 ## Rules for a round alone
 0. **Things we make are test pieces** (`@saaf1`, 2026-12-30). A wall, a cart, a shed or a boat is made only if it is quick and proves that the engine works. It stays plain, lives with the tests or in `scenarios/`, and is never dressed up or stocked for games to use. If making the piece takes longer than the part it tests, take a simpler piece.

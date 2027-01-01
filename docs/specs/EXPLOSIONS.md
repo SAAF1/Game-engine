@@ -1,6 +1,6 @@
 # Explosions: build plan
 
-- **Status:** Proposed. Two hard reviews on 2027-01-01 by agents who didn't write it: nine faults, then six, all mended below. Nothing is built.
+- **Status:** Approved by `@saaf1`, 2027-01-01. Two hard reviews on 2027-01-01 by agents who didn't write it: nine faults, then six, all mended below. Nothing is built.
 - **Rests on:** [Breaking](./BREAKING.md) d, [People](./PEOPLE.md) A2, [Fire](./FIRE.md) A4, [Wind](./WIND-AND-CLOTH.md) A1, two published curves and a throwaway trial. Only X5, and heat in X4, must wait for other plans.
 - **Labels:** (m) measured in the trial, (w) worked out, (g) guess.
 
@@ -62,7 +62,7 @@ The same sum for 10 MJ on the ground, from the published curves. The man shows 0
 | **X5. Blows.** Two pull requests | 300 | X2, **Breaking d:** before it only sticks break and no fastening lets go | `bursts.rs`; the one blow of Breaking | Energy into planks, stone and sacks matches rule 5 within 5%. Sums done beforehand say which of 20 planks break. The other side of a wall stays whole. Damage and debris obey Breaking's own limits |
 | **X6. Seen and heard** | 350 | X2, first part. That part also lets smoke start in open air, as `Blown` needs a thing today. No pen | `eng-audio`, `eng-bevy` | At 340 m the sound comes one second late, within a step. A jump in time gives the same picture. No burst, no change. Counted limits hold |
 
-**About 11 pull requests.** **Pen:** builder 1 has it. X1 and X6 are own ground. The builder never writes the right answers.
+**About 11 pull requests.** **Pen:** builder 1 has it. X1 and X6 are own ground, but for the line in `eng-sim/src/lib.rs` that names `blast.rs`: the lead puts that in. The builder never writes the right answers.
 
 ## Limits and costs
 
