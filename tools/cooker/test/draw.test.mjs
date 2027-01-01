@@ -25,21 +25,30 @@ function drawn(text, more = {}) {
 }
 
 const shuffled = (number) => ((number * 40503) % 65536 + 0.5) / 65536;
+/** What a level leaves out is narrower than this, by step. It begins where that is two dots of a picture 1,440 high. */
+const LEFT_OUT = [0, 0.006, 0.044, 0.11], height = (across, wide) => Math.min(20, (2 * across) / (1440 * wide));
 const BACK = new Map(Array.from({ length: 65536 }, (_, n) => [Math.fround(shuffled(n)), n]));
-/** The triangles of some nodes: three corners each, which piece they are, and in a hidden node which one covers them. */
+/**
+ * The triangles of some nodes: three corners each, with their normals, texture places and wear (0.5 is plain), which
+ * piece they are, and in a hidden node which one covers them.
+ */
 function triangles(document, names) {
   const nodes = new Map(document.getRoot().listNodes().filter((n) => n.getMesh()).map((n) => [n.getName(), n]));
   return names.flatMap((name) => {
     assert.ok(nodes.has(name), `no node ${name}, only ${[...nodes.keys()]}`);
-    const at = nodes.get(name).getWorldMatrix(), place = ([x, y, z]) => [0, 1, 2].map((i) => at[i] * x + at[4 + i] * y + at[8 + i] * z + at[12 + i]);
+    const at = nodes.get(name).getWorldMatrix(), place = ([x, y, z], w = 1) => [0, 1, 2].map((i) => at[i] * x + at[4 + i] * y + at[8 + i] * z + at[12 + i] * w);
     return nodes.get(name).getMesh().listPrimitives().flatMap((primitive) => {
-      const places = primitive.getAttribute('POSITION'), uv2 = primitive.getAttribute('TEXCOORD_1'), index = primitive.getIndices();
+      const places = primitive.getAttribute('POSITION'), normals = primitive.getAttribute('NORMAL'), uv = primitive.getAttribute('TEXCOORD_0'), uv2 = primitive.getAttribute('TEXCOORD_1'), index = primitive.getIndices();
       const both = primitive.getMaterial()?.getDoubleSided() ?? false, count = (index ?? places).getCount() / 3;
       return Array.from({ length: count }, (_, t) => {
         const own = [0, 1, 2].map((c) => (index ? index.getScalar(3 * t + c) : 3 * t + c)), marks = own.map((i) => uv2.getElement(i, [0, 0]));
         const numbers = marks.map(([x]) => BACK.get(x));
         assert.ok(numbers[0] !== undefined && numbers.every((n) => n === numbers[0]), `${name}, triangle ${t} is of ${numbers}`);
-        return { p: own.map((i) => place(places.getElement(i, [0, 0, 0]))), number: numbers[0], cover: name.includes('_hidden_') ? BACK.get(marks[0][1]) : undefined, both };
+        return {
+          p: own.map((i) => place(places.getElement(i, [0, 0, 0]))),
+          get n() { return own.map((i) => place(normals.getElement(i, [0, 0, 0]), 0)); }, get uv() { return own.map((i) => uv.getElement(i, [0, 0])); },
+          wear: marks.map(([, y]) => y), look: name.split('_')[0], number: numbers[0], cover: name.includes('_hidden_') ? BACK.get(marks[0][1]) : undefined, both,
+        };
       });
     });
   });
@@ -80,11 +89,11 @@ test('melted or a node for each piece: the same triangles, the same corners', ()
 test('as many draws as looks times regions, and no piece in two', () => {
   const committed = drawn(readFileSync(repo('tools/cooker/wall.build.json'), 'utf8'));
   assert.equal(committed.pieces.length, 199);
-  // Nothing of a box gets simpler at level 2, so there is none.
-  assert.deepEqual(committed.levels, [['stone_0_LOD0'], ['stone_0_LOD1']]);
-  assert.deepEqual(committed.draws, [1, 1]);
+  // Nothing of a box gets simpler after step 2.
+  assert.deepEqual(committed.levels, [['stone_0_LOD0'], ['stone_0_LOD1'], ['stone_0_LOD2']]);
+  assert.deepEqual(committed.draws, [1, 1, 1]);
   const two = drawn(file({ ...SMALL, post: box([0, 0, 1], [0.2, 1, 1.2], oak) }));
-  assert.deepEqual(two.levels.map((names) => names.toSorted()), [['spar_0_LOD0', 'stone_0_LOD0'], ['spar_0_LOD1', 'stone_0_LOD1']]);
+  assert.deepEqual(two.levels.map((names) => names.toSorted()), [0, 1, 2].map((level) => [`spar_0_LOD${level}`, `stone_0_LOD${level}`]));
 
   const long = drawn(file(wall(30.2, 13)));
   // Halves of over 500 are still over 250.
@@ -139,7 +148,7 @@ test('what other pieces or the ground cover whole is hidden, and who covers it i
 });
 
 test('no line gets through a seam, from either side', () => {
-  const model = drawn(file(SMALL)), list = visible(model, 0), solids = boxes(model.pieces), points = [];
+  const model = drawn(file(SMALL)), lists = model.levels.map((_, level) => visible(model, level)), solids = boxes(model.pieces), points = [];
   for (const { low, high } of solids) for (const part of [0, 0.3, 0.5, 0.8, 1]) {
     const [[left, bottom], [right, top]] = [low.map((v) => v - 0.002), high.map((v) => v + 0.002)];
     points.push([right, bottom + part * (top - bottom)], [left + part * (right - left), top]);
@@ -150,7 +159,29 @@ test('no line gets through a seam, from either side', () => {
   for (const [x, y] of inside) for (const [dx, dy] of [[0, 0], [0.01, 0], [0, -0.01], [0.3, 0], [0, 0.3], [-0.2, 0.2]]) for (const z of [-1, 1]) {
     // At the seam where the wall begins, 0.15 from its middle.
     const way = [dx, dy, -z], from = [x - 0.5 * dx, y - 0.5 * dy, z * 0.65];
-    assert.ok(meets(list, from, way).some((hit) => hit.front), `light at ${x}, ${y}, from z = ${z}, by ${dx}, ${dy}`);
+    for (const [level, list] of lists.entries()) assert.ok(meets(list, from, way).some((hit) => hit.front), `light at ${x}, ${y}, from z = ${z}, by ${dx}, ${dy}, level ${level}`);
+  }
+});
+
+test('no line gets past the corners where stones meet, straight, slanting or as a camera sees them', () => {
+  const model = drawn(file(SMALL)), FAR = [-0.006, -0.004, -0.002, -0.0005, 0.0005, 0.002, 0.004, 0.006];
+  const corners = boxes(model.pieces).flatMap(({ low, high }) => [low[0], high[0]].flatMap((x) => [low[1], high[1]].map((y) => [x, y])))
+    .filter(([x, y]) => x > 0.05 && x < 2.362 && y > 0.05 && y < 1.196);
+  assert.ok(corners.length >= 50, `${corners.length}`);
+  for (const level of model.levels.keys()) {
+    const list = visible(model, level).map((t) => ({ ...t, low: [0, 1].map((i) => Math.min(...t.p.map((p) => p[i]))), high: [0, 1].map((i) => Math.max(...t.p.map((p) => p[i]))) }));
+    for (const at of corners) {
+      // What is near decides nearly always, and is quick to ask. All of it only if that is not enough.
+      const near = list.filter((t) => at.every((v, i) => t.low[i] < v + 0.03 && t.high[i] > v - 0.03));
+      for (const dx of FAR) for (const dy of FAR) for (const z of [-1, 1]) {
+        const [x, y] = [at[0] + dx, at[1] + dy], eye = [0, 1.5, 1.2 * z], seam = [x, y, 0.15 * z];
+        const lines = [[0, 0], [0.02, 0.01], [-0.01, 0.02], [0.05, -0.05]].map(([a, b]) => [[x - 0.5 * a, y - 0.5 * b, 0.65 * z], [a, b, -z]]);
+        for (const [from, way] of [...lines, [eye, sub(seam, eye)]]) {
+          const shut = (all) => meets(all, from, way).some((hit) => hit.front);
+          assert.ok(shut(near) || shut(list), `light ${dx}, ${dy} from the corner ${at}, level ${level}, from ${from}`);
+        }
+      }
+    }
   }
 });
 
@@ -179,7 +210,8 @@ test('one stone taken out: the same clean hole at each level', () => {
       if (!first) continue;
       const at = middle.map((v, n) => v + first.far * way[n]);
       assert.ok(first.front, `one sees into a stone at ${at}: ${text}`);
-      assert.ok(rest.some((s) => within(s, at, 0.006)) && !rest.some((s) => within(s, at, -0.012)), `no side of a stone is at ${at}: ${text}`);
+      // The strip behind a seam, 4 mm wide, reaches 6 mm into both stones. Coarser sides end in the middle of it, give or take 1 mm.
+      assert.ok(rest.some((s) => within(s, at, level ? 0.003 : 0.0101)) && !rest.some((s) => within(s, at, -0.012)), `no side of a stone is at ${at}: ${text}`);
     }
     // The outline, 3 cm or more from corners and joints: from open to shut, straight from in front.
     const open = (x, y) => !meets(left, [x, y, -1], [0, 0, 1]).length, outline = [];
@@ -187,9 +219,9 @@ test('one stone taken out: the same clean hole at each level', () => {
       let [free, shut] = [0, (gone.high[axis] - gone.low[axis]) / 2 + 0.03];
       const place = (far) => at.map((v, i) => (i === axis ? v + sign * far : v));
       assert.ok(open(...at) && !open(...place(shut)), `${at}, level ${level}`);
-      for (let n = 0; n < 12; n++) { const half = (free + shut) / 2; if (open(...place(half))) free = half; else shut = half; }
+      for (let n = 0; n < 16; n++) { const half = (free + shut) / 2; if (open(...place(half))) free = half; else shut = half; }
       const off = free - (gone.high[axis] - gone.low[axis]) / 2;
-      assert.ok(Math.abs(off) <= 0.006, `level ${level}: the hole ends ${off} m from the stone, at ${place(free)}`);
+      assert.ok(Math.abs(off) <= 0.00601, `level ${level}: the hole ends ${off} m from the stone, at ${place(free)}`);
       outline.push(off);
     };
     for (const y of [gone.low[1] + 0.03, middle[1], gone.high[1] - 0.03]) for (const sign of [-1, 1]) edge([middle[0], y], 0, sign);
@@ -200,8 +232,9 @@ test('one stone taken out: the same clean hole at each level', () => {
     assert.ok(outline.length >= 10);
     return outline;
   });
-  // A pixel, where level 1 takes over, is 6 mm.
-  for (const [i, off] of edges[0].entries()) assert.ok(Math.abs(off - edges[1][i]) <= 0.006, `edge ${i}: ${off} and ${edges[1][i]}`);
+  assert.equal(edges.length, 3);
+  // Two dots, where level 1 takes over, are 6 mm.
+  for (const coarse of edges.slice(1)) for (const [i, off] of edges[0].entries()) assert.ok(Math.abs(off - coarse[i]) <= 0.006, `edge ${i}: ${off} and ${coarse[i]}`);
 });
 
 /** Bolts of 5 cm and a block of 20 cm in front of a post, both 6 cm from its middle. */
@@ -214,9 +247,9 @@ test('trim is only drawn, with the number of its piece, and goes where that goes
   assert.deepEqual([made.text, made.mass, made.fastenings], [without.text, without.mass, without.fastenings]);
   assert.deepEqual(made.pieces.map((p) => p.solid), without.pieces.map((p) => p.solid));
   const model = drawn(text);
-  // By size: all, then what has 11 cm or more, then none.
-  assert.deepEqual(model.levels.map((names) => names.toSorted()), [['copper_0_LOD0', 'iron_0_LOD0', 'spar_0_LOD0'], ['copper_0_LOD1', 'spar_0_LOD1'], ['spar_0_LOD2']]);
-  assert.deepEqual(model.draws, [3, 2, 1]);
+  // 5 cm is more than 4.4 and less than 11. 20 cm is always drawn.
+  assert.deepEqual(model.levels.map((names) => names.toSorted()), [...[0, 1, 2].map((level) => ['copper', 'iron', 'spar'].map((look) => `${look}_0_LOD${level}`)), ['copper_0_LOD3', 'spar_0_LOD3']]);
+  assert.deepEqual(model.draws, [3, 3, 3, 2]);
   const spans = (names, [y, Y, z, Z], wide) => {
     const list = triangles(model.document, names);
     for (const [number, x] of [0.56, 1.56, -0.56, -1.56].entries()) {
@@ -225,13 +258,220 @@ test('trim is only drawn, with the number of its piece, and goes where that goes
       assert.ok(found.every((v, i) => Math.abs(v - wanted[i]) < 1e-3), `${names} of post/${number}: ${found}, not ${wanted}`);
     }
   };
-  spans(['iron_0_LOD0'], [0.275, 0.425, -0.15, -0.1], 0.05);
-  for (const level of [0, 1]) spans([`copper_0_LOD${level}`], [0.6, 0.8, -0.3, -0.1], 0.2);
+  for (const level of [0, 1, 2]) spans([`iron_0_LOD${level}`], [0.275, 0.425, -0.15, -0.1], 0.05);
+  for (const level of [0, 1, 2, 3]) spans([`copper_0_LOD${level}`], [0.6, 0.8, -0.3, -0.1], 0.2);
 });
 
-test('a round thing has fewer sides at level 2', () => {
+const SKEW = [2 / 3, 2 / 3, 1 / 3], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const along = (at, way, far) => at.map((v, i) => v + way[i] * far), unit = (v) => v.map((c) => c / Math.hypot(...v));
+/** Bolts of 5, 30 and 80 mm, so many that every step is worth it: what is asked of four steps needs them all. */
+const MANY = [0.005, 0.03, 0.08].map((wide, i) => ({ turned: [[0, wide / 2], [0.01, wide / 2]], at: [-5, i, 0], along: [0, 0, 1], look: 'slate', row: { count: 10, step: [0, 0, 0.1] } }));
+const FOUR = (pieces) => drawn(file({ ...pieces, rack: { stick: [[-5, -1, 0], [-5, -0.5, 0]], wide: 0.2, thick: 0.2, ...oak, trim: MANY } }, { stands: 'loose' }));
+
+test('trim goes by its own width: the middle one of its three sizes', () => {
+  // All are 1 m apart, on a post far below. Flat heads, a strip, and spokes of 60 cm, upright and slanting.
+  const shapes = [
+    (at, wide) => ({ stick: [at, along(at, [0, 0, 1], wide / 8)], wide, thick: wide }),
+    (at, wide) => ({ stick: [at, along(at, SKEW, wide / 8)], wide, thick: 1.5 * wide }),
+    (at, wide) => ({ turned: [[0, wide / 2], [wide / 8, wide / 2]], at, along: [0, 0, 1] }),
+    (at, wide) => ({ turned: [[0, wide / 2], [wide / 8, wide / 2]], at, along: SKEW }),
+    (at, wide) => ({ stick: [at, along(at, [0, 1, 0], 0.6)], wide, thick: wide }),
+    (at, wide) => ({ stick: [at, along(at, SKEW, 0.6)], wide, thick: wide }),
+    (at, wide) => ({ stick: [at, along(at, SKEW, 0.6)], wide: wide / 4, thick: wide }),
+    (at, wide) => ({ turned: [[0, wide / 2], [0.6, wide / 2]], at, along: SKEW }),
+    (at, wide) => ({ block: [[0, 0], [0.6, 0], [0.6, wide], [0, wide]], thick: wide / 8, at, along: SKEW }),
+  ];
+  const all = LEFT_OUT.slice(1).flatMap((limit) => [0.96, 1.04].flatMap((part) => shapes.map((shape, kind) => ({ shape, kind, wide: part * limit }))));
+  const model = FOUR({ post: { stick: [[0, -3, 0], [0, -2, 0]], wide: 0.2, thick: 0.2, ...oak, trim: all.map(({ shape, wide }, i) => ({ ...shape([i, 0, 0], wide), look: 'iron' })) } });
+  assert.equal(model.levels.length, 4);
+  for (const [step, limit] of LEFT_OUT.entries()) {
+    const there = new Set(visible(model, step).filter((t) => t.look === 'iron').map((t) => Math.floor(t.p[0][0] + 0.2)));
+    for (const [i, { kind, wide }] of all.entries()) assert.equal(there.has(i), wide >= limit, `shape ${kind}, ${wide} m wide, at step ${step}`);
+  }
+});
+
+test('pieces are drawn at every step, however thin', () => {
+  const model = FOUR({ peg: { stick: [[0, 0, 0], [0, 0.5, 0]], wide: 0.005, thick: 0.005, ...oak }, pin: { turned: [[0, 0.002], [0.5, 0.002]], at: [1, 0, 0], along: [0, 1, 0], ...oak } });
+  for (const level of [0, 1, 2, 3]) assert.deepEqual([...new Set(visible(model, level).map((t) => t.number))].sort(), [0, 1, 2]);
+});
+
+test('turned pieces get fewer sides, but none moves by more than its step leaves out', () => {
+  const radii = [0.01, 0.03, 0.05, 0.1, 0.2, 0.4, 0.7, 0.9, 1.5, 3];
+  const model = FOUR(Object.fromEntries(radii.map((r, i) => [`drum${i}`, { turned: [[0, r], [0.5, r / 2], [1, r]], at: [10 * i, 0, 0], along: [0, 1, 0], ...oak }])));
+  assert.equal(model.levels.length, 4);
+  const lists = model.levels.map((_, level) => visible(model, level));
+  for (const [i, r] of radii.entries()) {
+    const own = lists.map((list) => list.filter((t) => t.number === i));
+    for (const step of [1, 2, 3]) assert.ok(own[step].length <= own[step - 1].length, `radius ${r}: ${own.map((list) => list.length)}`);
+    for (let n = 0; n < 97; n++) for (const [up, wide] of [[0.1, 0.9 * r], [0.49, 0.51 * r]]) {
+      const way = [Math.cos((n * 2 * Math.PI) / 97), 0, Math.sin((n * 2 * Math.PI) / 97)];
+      const edge = own.map((list) => meets(list, [10 * i, up, 0], way).at(-1)?.far);
+      for (const [step, limit] of LEFT_OUT.entries()) {
+        const text = `radius ${r}, step ${step}, ${up} m up: ${edge}, round would be ${wide}`;
+        assert.ok(Math.abs(edge[step] - edge[0]) <= limit + 1e-5, text);
+        // Its solid has 16 sides, and what is drawn stays within 2 cm of that: round is only for what is less than 2 m wide.
+        if (r < 1) assert.ok(Math.abs(edge[step] - wide) <= Math.max(limit, 0.006) + 1e-5, text);
+      }
+    }
+  }
   const { triangles: count } = drawn(file({ drum: { turned: [[0, 0.4], [1, 0.4]], at: [0, 0, 0], along: [0, 1, 0], ...oak } }));
-  assert.ok(count.length === 3 && count[0] >= count[1] && count[2] <= 0.9 * count[1], `${count}`);
+  assert.ok(count.length >= 3 && count[2] <= 0.5 * count[0], `${count}`);
+});
+
+test('a step that saves less than a tenth is no level', () => {
+  // At step 2 each box is its 12 triangles. The last step takes one of them out of ten, or out of eleven.
+  const bolt = { stick: [[0.5, 0, 0], [0.5, 0.08, 0]], wide: 0.08, thick: 0.08, look: 'iron' };
+  const posts = (count) => drawn(file({ post: { ...box([0, 0, 0], [0.2, 1, 0.2], oak), trim: [bolt] }, more: { ...box([0, 0, 2], [0.2, 1, 2.2], oak), row: { count: count - 1, step: [0, 0, 2] } } }, { stands: 'loose' }));
+  const ten = posts(9), eleven = posts(10);
+  assert.deepEqual([ten.triangles.slice(2), eleven.triangles.slice(2)], [[120, 108], [132]]);
+  assert.deepEqual([ten.levels[3], eleven.levels.length], [['spar_0_LOD3'], 3]);
+  for (const { triangles: count, levels } of [ten, eleven, drawn(file(SMALL)), FOUR({})]) {
+    for (const [level, names] of levels.entries()) {
+      assert.ok(!level || count[level] <= 0.9 * count[level - 1], `${count}`);
+      assert.ok(names.every((name) => name.endsWith(`_LOD${level}`)), `${names}`);
+    }
+  }
+});
+
+/** What is drawn on a side at a point: its normal and wear there, worked out between the corners. */
+function there(list, at, side) {
+  for (const t of list) {
+    const n = normal(t), size = Math.hypot(...n);
+    if (dot(n, side) < 0.9999 * size || Math.abs(dot(sub(at, t.p[0]), side)) > 1e-4) continue;
+    const share = [0, 1, 2].map((i) => dot(cross(sub(t.p[(i + 1) % 3], at), sub(t.p[(i + 2) % 3], at)), n) / size ** 2);
+    if (share.some((v) => v < -1e-6)) continue;
+    const mix = (values) => share.reduce((sum, v, i) => sum + v * values[i], 0);
+    return { normal: unit([0, 1, 2].map((i) => mix(t.n.map((v) => v[i])))), wear: mix(t.wear) };
+  }
+  return assert.fail(`nothing is drawn at ${at}, facing ${side}`);
+}
+
+test('dark seams and worn edges are coloured and lit as round at step 1, and plain at step 2', async (t) => {
+  const model = drawn(file(SMALL)), solids = boxes(model.pieces), lists = [1, 2].map((level) => visible(model, level)), close = (a, b) => Math.hypot(...sub(a, b)) < 1e-3;
+  const plainly = [];
+  let seams = 0, edges = 0;
+  for (const { low, high } of solids) for (const z of [-1, 1]) {
+    const side = [0, 0, z], middle = [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, 0.15 * z];
+    for (const list of lists) {
+      const { normal: n, wear } = there(list, middle, side);
+      assert.ok(close(n, side) && Math.abs(wear - 0.5) < 1e-3, `the middle of a stone: ${n}, ${wear}`);
+    }
+    for (const [axis, sign] of [[0, -1], [0, 1], [1, -1], [1, 1]]) {
+      const end = (sign < 0 ? low : high)[axis], out = [0, 1, 2].map((i) => (i === axis ? sign : 0));
+      if (axis === 1 && end < 0.001) continue; // It stands on the ground.
+      const free = axis ? end > 1.24 : end < 0.005 || end > 2.407;
+      // A seam's middle is 2 mm further. Half a millimetre before the end, away from corners.
+      const at = middle.map((v, i) => (i === axis ? end + sign * (free ? -0.0005 : 0.0015) : v)), text = `${free ? 'edge' : 'seam'} at ${at}`;
+      const [round, plain] = lists.map((list) => there(list, at, side));
+      if (free) edges++; else seams++;
+      assert.ok(free ? round.wear > 0.55 : round.wear < 0.45, `${text}: ${round.wear}`);
+      const lit = dot(round.normal, out) > 0.1 && dot(round.normal, side) > 0.1;
+      if (!free) assert.ok(lit, `${text} is lit as ${round.normal}`);
+      else if (!lit) plainly.push(`${text} is lit as ${round.normal}`);
+      assert.ok(close(plain.normal, side) && Math.abs(plain.wear - 0.5) < 1e-3, `${text} at step 2: ${plain.normal}, ${plain.wear}`);
+    }
+  }
+  assert.ok(seams > 60 && edges >= 20, `${seams}, ${edges}`);
+  for (const { p, n, wear, ...more } of lists[1]) assert.ok(wear.every((v) => Math.abs(v - 0.5) < 1e-3) && n.every((one) => close(one, unit(normal({ p, ...more })))), `${p}: ${wear}, ${n}`);
+  await t.test('free edges are lit as round too', () => assert.ok(!plainly.length, `${plainly.length} of ${edges}: ${plainly[0]}`));
+});
+
+/** Sticks and blocks, upright and slanting, turned pieces and trim, in every kind of surface: without boards, with one, with many, grain by u and by v. */
+const KIT = {
+  post: { stick: [[0, 0, 0], [0, 1, 0]], wide: 0.2, thick: 0.15, ...oak, trim: [BOLT, { ...BOLT, stick: [[0, 1.2, 0], [0.2, 1.4, 0.1]], look: 'rope' }] },
+  slant: { stick: [[2, 0, 0], along([2, 0, 0], SKEW, 1.5)], wide: 0.2, thick: 0.05, of: 'oak', look: 'deck' },
+  broad: { stick: [[4, 0, 0], [4, 0, 2]], wide: 0.5, thick: 0.05, of: 'oak', look: 'deck' },
+  slab: { block: [[0, 0], [0.8, 0], [1, 0.5], [0.3, 0.7]], at: [6, 0, 0], thick: 0.2, along: SKEW, ...stone },
+  drum: { turned: [[0, 0.3], [1, 0.3]], at: [8, 0, 0], along: [0, 1, 0], ...oak },
+  cone: { turned: [[0, 0.4], [1, 0.2]], at: [10, 0, 0], along: SKEW, of: 'stone', look: 'stone' },
+};
+let drawnKit;
+const kitDrawn = () => (drawnKit ??= FOUR(KIT));
+
+test('normals: one long, out of the front, along the side on what is flat, round on what is turned', async (test) => {
+  for (const model of [drawn(file(SMALL)), kitDrawn()]) for (const level of model.levels.keys()) {
+    for (const t of [...visible(model, level), ...hidden(model, level)]) {
+      const front = normal(t), size = Math.hypot(...front);
+      for (const n of t.n) {
+        assert.ok(Math.abs(Math.hypot(...n) - 1) < 1e-4, `${n} at ${t.p}, level ${level}`);
+        assert.ok(size < 1e-10 || dot(n, front) > 0.01 * size, `${n} at ${t.p}, level ${level}, whose front looks ${unit(front)}`);
+      }
+    }
+  }
+  const model = kitDrawn(), parts = Object.keys(KIT);
+  for (const level of model.levels.keys()) {
+    const all = visible(model, level), of = (name) => all.filter((t) => t.number === parts.indexOf(name) && t.look === KIT[name].look);
+    const flat = (name, at, side) => {
+      const { normal: n } = there(of(name), at, side);
+      assert.ok(Math.hypot(...sub(n, side)) < 1e-3, `${name} at ${at}, level ${level}: ${n}, not ${side}`);
+    };
+    for (const sign of [-1, 1]) {
+      flat('post', [sign * 0.1, 0.5, 0], [sign, 0, 0]);
+      flat('post', [0, 0.5, sign * 0.075], [0, 0, sign]);
+      flat('broad', [4.1, sign * 0.025, 0.7], [0, sign, 0]);
+      const way = SKEW.map((v) => sign * v);
+      flat('slant', along([2, 0, 0], SKEW, sign < 0 ? 0 : 1.5), way);
+      flat('drum', [8, sign < 0 ? 0 : 1, 0.01], [0, sign, 0]);
+      flat('cone', along([10, 0, 0], SKEW, sign < 0 ? 0 : 1), way);
+    }
+  }
+  // The long sides of turned pieces, at their corners. A cone that gets 20 cm narrower in 1 m looks that much ahead.
+  for (const [name, axis, from, ahead] of [['drum', [0, 1, 0], [8, 0, 0], 0], ['cone', SKEW, [10, 0, 0], 0.2]]) for (const level of model.levels.keys()) {
+    await test.test(`${name}, level ${level}`, () => {
+      const up = (p) => dot(sub(p, from), axis), long = visible(model, level).filter((t) => t.number === parts.indexOf(name) && Math.max(...t.p.map(up)) - Math.min(...t.p.map(up)) > 0.5);
+      assert.ok(long.length >= 6, `${long.length}`);
+      for (const { p, n } of long) for (const [i, corner] of p.entries()) {
+        const wanted = unit(along(unit(along(sub(corner, from), axis, -up(corner))), axis, ahead));
+        assert.ok(dot(n[i], wanted) > 0.999, `${n[i]}, not ${wanted}, at ${corner}`);
+      }
+    });
+  }
+});
+
+/** Which way a texture coordinate grows on a triangle, and how much for each metre. */
+function grows({ p: [a, b, c], uv }, axis) {
+  const e = sub(b, a), f = sub(c, a), n = cross(e, f), [u, v] = [uv[1][axis] - uv[0][axis], uv[2][axis] - uv[0][axis]], one = cross(f, n), two = cross(n, e);
+  return one.map((value, i) => (u * value + v * two[i]) / dot(n, n));
+}
+
+test('texture places: the right size on flat sides, grain along the piece, never a smear', () => {
+  const area = ({ uv: [a, b, c] }) => Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+  const surface = Object.fromEntries(['stone', 'spar', 'deck', 'iron', 'rope', 'slate'].map((name) => [name, JSON.parse(readFileSync(join(library, `${name}.surface.json`), 'utf8'))]));
+  const wall = drawn(file(SMALL)), kit = kitDrawn(), parts = Object.keys(KIT), is = (a, b) => Math.abs(a - b) < 0.01;
+  for (const model of [wall, kit]) for (const level of model.levels.keys()) for (const t of [...visible(model, level), ...hidden(model, level)]) {
+    assert.ok(t.uv.flat().every(Number.isFinite), `${t.uv} at ${t.p}`);
+    const size = Math.hypot(...normal(t));
+    // The most squeezed is a plank of 50 cm on a board of 28.
+    if (size > 1e-7) assert.ok((area(t) * surface[t.look].size ** 2) / size > 0.3, `${t.look}, level ${level}: ${t.uv} at ${t.p}`);
+  }
+  const real = (t, text) => {
+    const [u, v] = [0, 1].map((axis) => grows(t, axis).map((value) => value * surface[t.look].size));
+    assert.ok(is(Math.hypot(...u), 1) && is(Math.hypot(...v), 1) && is(dot(u, v), 0), `${text}: ${u} and ${v} at ${t.p}`);
+  };
+  for (const level of wall.levels.keys()) {
+    const front = visible(wall, level).filter((t) => t.p.every((p) => Math.abs(p[2] + 0.15) < 1e-5));
+    assert.ok(front.length >= 2 * wall.pieces.length);
+    for (const t of front) real(t, `stone, level ${level}`);
+  }
+  for (const level of kit.levels.keys()) for (const [name, axis, across] of [['post', [0, 1, 0]], ['slant', SKEW], ['broad', [0, 0, 1], 'x']]) {
+    const { grain, boards, size } = surface[KIT[name].look], run = grain === 'u' ? 0 : 1;
+    // Its long flat sides, without what is rounded.
+    const list = visible(kit, level).filter((t) => t.number === parts.indexOf(name) && t.look === KIT[name].look && Math.abs(dot(unit(normal(t)), axis)) < 1e-4)
+      .filter((t, _, all) => facing(all, unit(normal(t))) > 0.02);
+    assert.ok(list.length >= 8, `${name}: ${list.length}`);
+    for (const t of list) {
+      const text = `${name}, level ${level}`, far = dot(grows(t, run), axis) * size, other = grows(t, 1 - run);
+      assert.ok(is(Math.abs(far), 1) && is(Math.hypot(...grows(t, run)) * size, 1), `${text}: the grain runs ${grows(t, run)}, ${far} times as long`);
+      assert.ok(Math.abs(dot(unit(other), axis)) < 0.01, `${text}: across the grain is ${other}`);
+      if (!across) real(t, text);
+      const shown = t.uv.map((uv) => uv[1 - run]);
+      assert.ok(boards.length === 1 || boards.some(([from, to]) => shown.every((v) => v > from - 1e-3 && v < to + 1e-3)), `${text} shows ${shown}, more than one board`);
+    }
+    if (!across) continue;
+    // 50 cm on a board of 28.2 cm: squeezed to nearly all of it, not to less.
+    const top = list.filter((t) => Math.abs(normal(t)[1]) > 0.99 * Math.hypot(...normal(t)));
+    for (const t of top) { const wide = Math.hypot(...grows(t, 1 - run)) * size; assert.ok(wide > 0.5 && wide < 0.282 / 0.5 + 0.01, `${name}, level ${level}: ${wide}`); }
+  }
 });
 
 test('trim that says what it may not is refused', () => {
@@ -267,8 +507,9 @@ test('from the command line: same bytes twice, when levels change, and what cost
     writeFileSync(source, file(pieces, { expect: { most } }));
     return spawnSync(process.execPath, [repo('tools/cooker/cook.mjs'), source, '--out', join(out, into)], { encoding: 'utf8' });
   };
-  // Drawn, it is 1 by 1 by 1.2 m, in two looks.
-  const pieces = { cube: { ...box([-0.5, 0, -0.5], [0.5, 1, 0.5]), trim: [{ ...BLOCK, stick: [[0, 0.5, -0.7], [0, 0.5, -0.5]] }] } };
+  // Drawn, it is 1 by 1 by 1.2 m, in two looks. The last step leaves out the bolt of 8 cm.
+  const bolt = { stick: [[0.3, 0.5, -0.6], [0.3, 0.5, -0.5]], wide: 0.08, thick: 0.08, look: 'copper' };
+  const pieces = { cube: { ...box([-0.5, 0, -0.5], [0.5, 1, 0.5]), trim: [{ ...BLOCK, stick: [[0, 0.5, -0.7], [0, 0.5, -0.5]] }, bolt] } };
   const fine = (run) => assert.equal(run.status, 0, run.stderr);
   for (const into of ['first', 'again']) fine(cook(pieces, { triangles: 100000, draws: 2 }, into));
   const made = readdirSync(join(out, 'first')).sort();
@@ -283,15 +524,24 @@ test('from the command line: same bytes twice, when levels change, and what cost
     return [...levels].map(([, nodes, height]) => ({ nodes: nodes.match(/[\w-]+/g), height: Number(height) }));
   };
   const lods = manifest('first'), across = Math.hypot(1, 1, 1.2);
-  assert.deepEqual(lods.map((l) => l.nodes.toSorted()), [['copper_0_LOD0', 'stone_0_LOD0'], ['copper_0_LOD1', 'stone_0_LOD1'], ['stone_0_LOD2']]);
-  // Twice R is the whole diagonal: 0.286 and 0.0156 of the picture's height, then always.
-  for (const [i, height] of [across / (1080 * 0.006), across / (1080 * 0.11), 0].entries()) assert.ok(Math.abs(lods[i].height - height) <= 0.01 * height, `${lods[i].height}, not ${height}`);
+  assert.deepEqual(lods.map((l) => l.nodes.toSorted()), [0, 1, 2, 3].map((level) => [`copper_0_LOD${level}`, `stone_0_LOD${level}`]));
+  const heights = (into, wanted) => {
+    const found = manifest(into).map((l) => l.height);
+    assert.ok(found.length === wanted.length && found.every((v, i) => Math.abs(v - wanted[i]) <= 0.005 * wanted[i]), `${found}, not ${wanted}`);
+  };
+  // By hand, 1.855 m across: 0.429, 0.0586 and 0.0234 of the picture's height, then always.
+  heights('first', [...LEFT_OUT.slice(1).map((wide) => height(across, wide)), 0]);
   const nodes = glbJson(readFileSync(join(out, 'first', 'try.glb'))).nodes.map((n) => n.name);
   for (const name of lods.flatMap((l) => l.nodes)) assert.ok(nodes.includes(name), `${name} isn't in the file`);
 
-  // 200 m across would give 31, but 20 is the most. There is no level 2, so level 1 goes on.
+  // 200 m across would give 46, but 20 is the most. Then 6.31. The last step saves nothing, so there is none.
   fine(cook({ slab: box([-100, 0, -0.5], [100, 1, 0.5]) }, {}, 'long'));
-  assert.deepEqual(manifest('long').map((l) => l.height), [20, 0]);
+  heights('long', [20, 400 / (1440 * 0.044), 0]);
+  // A hundred bolts of 3 cm, 11.9 m from end to end: whichever steps are worth it, they go where 4.4 cm are two dots.
+  fine(cook({ post: { ...box([0, 0, 0], [0.2, 1, 0.2], oak), trim: [{ stick: [[0.5, 0.5, 0.1], [0.5, 0.53, 0.1]], wide: 0.03, thick: 0.03, look: 'iron', row: { count: 100, step: [0.115, 0, 0] } }] } }, {}, 'bolts'));
+  const bolts = manifest('bolts'), last = bolts.findLastIndex((l) => l.nodes.some((name) => name.startsWith('iron'))), wanted = height(Math.hypot(0.5 + 99 * 0.115 + 0.015, 1, 0.2), 0.044);
+  for (const [level, { nodes: names }] of bolts.entries()) for (const name of names) assert.ok(name.endsWith(`_0_LOD${level}`), `${name} at level ${level}`);
+  assert.ok(last < bolts.length - 1 && Math.abs(bolts[last].height - wanted) <= 0.005 * wanted, `${JSON.stringify(bolts)}, not ${wanted}`);
 
   const dear = [{ triangles: 10 }, { draws: 1 }].map((most) => cook(pieces, most, 'refused'));
   for (const { status, stderr } of dear) assert.ok(status && /\bcosts\b/.test(stderr), `${status}: ${stderr}`);
