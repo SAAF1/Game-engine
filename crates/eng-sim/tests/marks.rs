@@ -44,7 +44,7 @@ fn fence(test: &str, boards: usize, kind: BodyKind, height: f64) -> Sim {
 }
 
 fn ball(speed: f64) -> Blow {
-    Blow { velocity: DVec3::NEG_Z * speed, mass: 5.0, wide: 0.112, blunt: 0.056, edge: DVec3::ZERO }
+    Blow { velocity: DVec3::NEG_Z * speed, mass: 5.0, wide: 0.112, blunt: 0.056, edge: DVec3::ZERO, high: 0.0 }
 }
 
 fn strike(sim: &mut Sim, place: DVec3, blow: Blow) -> Outcome {
@@ -82,20 +82,27 @@ fn of_very_many_bits_the_smallest_go() {
     assert!(gone > 0 && gone + bits(&sim) >= sim.openings(it()).len());
 }
 
-/// Something that isn't fixed gets the push that the ball lost.
+/// What flies off it and what is left share the push that the ball lost, to the last bit that physics keeps.
 #[test]
 fn what_is_struck_is_pushed() {
-    let mut sim = fence("pushed", 5, BodyKind::Dynamic, 30.0);
-    let outcome = strike(&mut sim, DVec3::new(0.4, 1.0, 0.015), ball(20.0));
-    assert!(!outcome.snaps && outcome.end != End::Through, "{outcome:?}");
-    let it = sim.physics().body(sim.bodies()[3]).unwrap();
-    let right = 5.0 * (outcome.velocity.z + 20.0) / it.mass.unwrap();
-    assert!((it.motion.linear.z + right).abs() < 0.02 * right, "{:?}, not {right}", it.motion);
+    // The boards hold only on to each other, so without the middle one there are three things.
+    for (speed, things) in [(3.0, 1), (20.0, 3), (30.0, 3)] {
+        let mut sim = fence(&format!("pushed-{speed}"), 5, BodyKind::Dynamic, 30.0);
+        let outcome = strike(&mut sim, DVec3::new(0.4, 1.0, 0.015), ball(speed));
+        assert!(!outcome.snaps && outcome.end != End::Through, "{outcome:?}");
+        let bodies = sim.bodies()[3..].iter().map(|body| sim.physics().body(*body).unwrap()).collect::<Vec<_>>();
+        assert_eq!(bodies.len(), things, "at {speed} m/s");
+        let got: f64 = bodies.iter().map(|body| body.mass.unwrap() * body.motion.linear.z).sum();
+        let lost = -5.0 * (outcome.velocity.z + speed);
+        assert!((got - lost).abs() < 1e-5 * lost.abs(), "{got} N s, not {lost}, at {speed} m/s");
+        // Nothing that was struck gets away from under the ball faster than that goes on.
+        assert!(bodies.iter().all(|body| body.motion.linear.length() < speed), "{bodies:?}");
+    }
 }
 
-/// What isn't long can't break in two yet, so a ball that isn't strong enough to get through it comes back.
+/// What isn't long can't break in two yet. A ball that isn't strong enough to get through it knocks it off its mortar.
 #[test]
-fn what_is_not_long_only_gets_marks() {
+fn what_is_not_long_gets_marks_and_comes_loose_whole() {
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/bench.pieces.ron");
     std::fs::copy(from, Path::new(env!("CARGO_TARGET_TMPDIR")).join("marks-bench.pieces.ron")).unwrap();
     let mut sim = sim("marks-bench", |scene| {
@@ -107,12 +114,15 @@ fn what_is_not_long_only_gets_marks() {
         it.body.pose.position = DVec3::new(0.0, 0.0, 10.0);
         scene.objects.push(it);
     });
-    for blow in 0..3 {
-        let outcome = strike(&mut sim, DVec3::new(0.6, 0.15, 0.2), ball(60.0));
-        assert!(!outcome.snaps && outcome.end != End::Through, "blow {blow}: {outcome:?}");
-    }
     let foot = PieceName { made_in: it(), piece: 1, stretch: 0 };
-    assert!(sim.breaks(it()).is_empty() && sim.scars(foot).len() == 1 && sim.holder_of(foot) == Some(it()));
+    // Half a metre a second is a push, no blow.
+    for (speed, holds) in [(0.5, true), (0.5, true), (60.0, false)] {
+        let outcome = strike(&mut sim, DVec3::new(0.6, 0.15, 0.2), ball(speed));
+        assert!(!outcome.snaps && outcome.end != End::Through, "{speed}: {outcome:?}");
+        assert_eq!(sim.holder_of(foot) == Some(it()), holds, "{speed} m/s");
+        assert!(sim.breaks(it()).is_empty());
+    }
+    assert!(sim.scars(foot).len() == 1 && sim.holder_of(foot).is_some());
 }
 
 /// Close to an end it breaks a little further in, and whatever breaks a board gets through.

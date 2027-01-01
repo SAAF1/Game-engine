@@ -384,11 +384,11 @@ fn answers_say_why_not() {
     assert_eq!(ask(&mut sim, |sim| let_go(sim, "it", &["s/0/0"], &[])), Answer::Gone);
 }
 
-/// Shoots from 4 m in front of a place, and gives what it hit first, and which piece.
+/// Shoots from 4 m in front of a place, too lightly to knock a stone out, and gives what it hit first, and which piece.
 fn shoot(sim: &mut Sim, at: DVec3, direction: DVec3) -> (String, Option<PieceName>) {
     // The field's own origin is 1 m down.
     let (from, offset) = ("field".into(), at - direction * 4.0 + DVec3::Y);
-    let shot = Event::Launch { at: sim.time(), from, offset, direction, speed: 100.0, radius: 0.1, mass: 5.0 };
+    let shot = Event::Launch { at: sim.time(), from, offset, direction, speed: 100.0, radius: 0.1, mass: 0.5 };
     order(sim, vec![shot]);
     let ball = sim.frame().projectiles.last().unwrap().id;
     for _ in 0..30 {
@@ -430,7 +430,19 @@ fn ladders_and_joints_go_with_the_nearest_piece() {
             let (a, b, at) = ("it".into(), name.into(), DVec3::new(at, 1.25, 0.0));
             let (name, drive) = (format!("{name} tie"), Turns::Off);
             let (grip, effort, strength, touch) = (0.0, 0.0, None, None);
-            scene.joints.push(Joint { name, a, b, at, kind: Tie::Ball, grip, drive, effort, strength, touch });
+            scene.joints.push(Joint {
+                name,
+                a,
+                b,
+                at,
+                kind: Tie::Ball,
+                grip,
+                drive,
+                effort,
+                strength,
+                touch,
+                made: None,
+            });
         }
     });
     sim.step().unwrap();

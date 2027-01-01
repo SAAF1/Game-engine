@@ -100,6 +100,9 @@ impl Sim {
             joints,
             made_of: _, // See `Self::lost_pieces`.
             wholes: _,  // See `Self::marked`.
+            wears: _,   // Empty between two steps.
+            parted: _,  // The same.
+            bent: _,    // Follows from the joints.
             shoves,
             waiting,
             // These four follow from what each object is, see `Self::know_again`.
@@ -241,6 +244,8 @@ impl Sim {
         let Loaded { world, exact } = World::load(physics, &ground)?;
         sim.physics = world;
         sim.check_joints().map_err(bad)?;
+        sim.bend_all()?;
+        sim.show_wear();
         Ok(Resumed { sim, exact })
     }
 }

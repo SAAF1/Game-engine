@@ -17,7 +17,10 @@ Things break where they are hit and fall under their own weight, for any game an
   - [x] A cut out of 20,000 pieces costs clearly less than before (`cost_pieces`, moving: 2.4 to 3.0 ms instead of 3.5 to 4.5 on a slow machine), with the same ends
 - [x] **c. Snapping and marks.** An order, `Strike`. Balls from `Launch` don't break anything yet: that is part d. The five faults of the review are mended, each with a test
 - [ ] **c2. Letting go:** [rule 10](../../docs/specs/BREAKING.md#10-when-something-lets-go), one way for everything that can break. Not a fix for the rope and the shelf in the first film: `@saaf1` doesn't want examples patched one by one. Joints and sticks now, thin things when builder 3 has A4b. What is drawn goes into `eng-bevy`: agree the files with the lead first
+  - Done, on `build/breaking-c2`: the sums, the order `Cut`, what is stored, the ends that stay, bends and swings, their picture, tests for the helper's ten sentences, the real form of a stick across, and the eight things: all within 13%
+  - Left: the test of the eight things is still to be committed (its files are with the helper), and the review
 - [ ] **d. The wall on land.** If the wall from builder 2 is late, build one in test code. Never wait for it
+- [ ] **d2. Rough cuts and flying bits,** right after d: its row in [the plan](../../docs/specs/BREAKING.md#the-order-and-when-each-is-done)
 - [ ] **e. Falling by weight.** Film the simple way for `@saaf1`: the wall, the tower, the beam. This was promised
 - [ ] **f. The mast,** on land first
 - [ ] **g. Holes one can use,** in the shed, then in the boat

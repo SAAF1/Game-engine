@@ -325,6 +325,7 @@ impl<P: PhysicsApi> Runner<P> {
                 Event::Work { joint, drive, effort, grip, .. } => {
                     self.work(&joint, &JointWork { drive: drive.map(Drive::from), effort, grip })?
                 }
+                Event::Cut { joint, along, by, .. } => self.cut(&joint, along, by)?,
                 event => self.happen(event, changed)?,
             };
             answers.push(match joint {
@@ -1004,6 +1005,7 @@ impl<P: PhysicsApi> Runner<P> {
     fn strike(&mut self, sequence: Sequence, body: Option<BodyId>, place: Pose) {
         self.forget_joints_of(sequence);
         let name = self.register.at(sequence).name;
+        self.clear_remains(name);
         self.register.remove(sequence, body, place, self.tick);
         self.note(Change::Went(name));
     }
@@ -1044,6 +1046,10 @@ impl<P: PhysicsApi> Runner<P> {
         for gone in &gone {
             self.about.remove(gone);
             self.made_of.remove(gone);
+            let name = self.register.at(*gone).name;
+            if self.frame.pieces.contains_key(&name) {
+                Arc::make_mut(&mut self.frame.pieces).remove(&name);
+            }
         }
         if !gone.is_empty() && !self.wholes.is_empty() {
             let left: BTreeSet<_> = self.made_of.values().map(|made_of| made_of.made_in).collect();

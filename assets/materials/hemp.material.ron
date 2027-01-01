@@ -1,0 +1,10 @@
+// Laid rope of hemp or manila, over its whole cross-section. Strength and stiffness are those of the rope, not of a fibre:
+// 24 mm parts at about 40 kN, a tenth longer than it was.
+(
+    density: 900, // kg/m3
+    strength: (crushing: 25, bending: 90), // MPa
+    toughness: (along: 15000, across: 40000), // J/m2
+    stiffness: 0.9, // GPa
+    fails: Tears,
+    inside: (color: (0.70, 0.60, 0.42), roughness: 0.95),
+)
