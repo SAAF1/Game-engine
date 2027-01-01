@@ -27,9 +27,10 @@ const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
 for (const input of positionals) {
   try {
     if (input.endsWith('.build.json')) {
-      const { name, pieces, file } = cookPieces(input, values.out), groups = Map.groupBy(pieces, (piece) => `${piece.name.split('/')[0]}, ${piece.of}`);
-      console.log(`${name}: ${pieces.length} pieces -> ${file}`);
+      const { name, pieces, fastenings, mass, said, file } = cookPieces(input, values.out), groups = Map.groupBy(pieces, (piece) => `${piece.name.split('/')[0]}, ${piece.of}`);
+      console.log(`${name}: ${pieces.length} pieces, ${fastenings.length} fastenings, ${mass.toFixed(1)} kg -> ${file}`);
       for (const [group, { length }] of groups) console.log(`  ${length} ${group}`);
+      said.forEach((line) => console.log(`  ${line}`));
       continue;
     }
     const { report: r, seconds } = await cook(readRecipe(input), values.out, { poses: values.poses });
