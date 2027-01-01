@@ -69,7 +69,10 @@ impl Whole {
     ) -> Knocked {
         let none = Knocked::default;
         let holds = |unit: u32| {
-            self.holds(unit).iter().copied().filter(|number| !lost.contains(number) && self.is_held(there, fixed, *number))
+            self.holds(unit)
+                .iter()
+                .copied()
+                .filter(|number| !lost.contains(number) && self.is_held(there, fixed, *number))
         };
         // Everything that the struck ones push on before them.
         let mut units: Vec<u32> = struck.iter().map(|(unit, _)| *unit).collect();
@@ -97,7 +100,11 @@ impl Whole {
         for number in units.iter().flat_map(|unit| holds(*unit)) {
             let (a, b) = self.ends(number);
             let both = among.contains(&a) && b.is_some_and(|b| among.contains(&b));
-            if both { inside.insert(number) } else { around.insert(number) };
+            if both {
+                inside.insert(number)
+            } else {
+                around.insert(number)
+            };
         }
         if around.is_empty() {
             return none();

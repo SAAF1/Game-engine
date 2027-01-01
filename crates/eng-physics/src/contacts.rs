@@ -442,12 +442,24 @@ fn contact(
     let part = |id, raw: oxijolt::SubShapeId| bodies.get(&id).map_or(0, |body: &Body| body.part(raw.to_raw()));
     let parts = [part(a, manifold.pair.sub_shape1), part(b, manifold.pair.sub_shape2)];
     let (point, depth) = (middle(manifold), depth(manifold));
+    let patch = if started { patch(manifold, point, normal) } else { Default::default() };
     Some(if a < b {
-        Contact { a, b, point, normal, depth, impulse, started, parts, speed }
+        Contact { a, b, point, normal, depth, impulse, started, parts, speed, patch }
     } else {
         let parts = [parts[1], parts[0]];
-        Contact { a: b, b: a, point, normal: -normal, depth, impulse, started, parts, speed: -speed }
+        Contact { a: b, b: a, point, normal: -normal, depth, impulse, started, parts, speed: -speed, patch }
     })
+}
+
+/// How far the points of a contact reach around its middle, along their longest side and across.
+fn patch(manifold: &ContactManifold, middle: DVec3, normal: DVec3) -> [DVec3; 2] {
+    let points: Vec<DVec3> =
+        manifold.points.iter().map(|p| (point_out(p.point_on1) + point_out(p.point_on2)) / 2.0).collect();
+    let sides = (0..points.len()).map(|i| (points[(i + 1) % points.len()] - points[i]).reject_from_normalized(normal));
+    let longest = sides.reduce(|a, b| if b.length() > a.length() * (1.0 + 1e-6) { b } else { a });
+    let Some(along) = longest.and_then(DVec3::try_normalize) else { return Default::default() };
+    [along, normal.cross(along)]
+        .map(|way| way * points.iter().map(|point| (*point - middle).dot(way).abs()).fold(0.0, f64::max))
 }
 
 #[cfg(test)]

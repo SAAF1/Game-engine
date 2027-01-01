@@ -23,7 +23,7 @@ const TIDIES: u64 = 30;
 /// What moves no faster than this lies still, m/s.
 const STILL: f64 = 0.05;
 /// As fast as physics lets anything turn, rad/s.
-const FASTEST_TURN: f64 = 47.0;
+pub(super) const FASTEST_TURN: f64 = 47.0;
 /// What a blow leaves must be at least so deep to count, m.
 const MARK: f64 = 1e-4;
 /// So often at most a blow goes on to what still stands, with what the rest left it.
@@ -34,7 +34,7 @@ pub(super) struct MadeOf {
     /// The thing its pieces were made in: itself, unless it came off something. See [`Runner::wholes`].
     pub made_in: Name,
     /// Fastenings between its pieces, or to the ground, that no longer hold.
-    lost: BTreeSet<u32>,
+    pub lost: BTreeSet<u32>,
 }
 
 /// What a blow gave to a piece, in the space of its thing. It waits until that has its new body.
@@ -397,7 +397,8 @@ impl<P: PhysicsApi> Runner<P> {
         }
         // The striker drives on before it what was mostly in its way, and nothing holds that any more: the striker has gone
         // where that was. The rest gets what is left of the push.
-        let mut parts: Vec<u32> = broke.iter().flat_map(|snapped| snapped.into).filter_map(|name| whole.unit(name)).collect();
+        let mut parts: Vec<u32> =
+            broke.iter().flat_map(|snapped| snapped.into).filter_map(|name| whole.unit(name)).collect();
         parts.sort_unstable();
         parts.dedup();
         let in_way = |unit: &u32| {
@@ -974,7 +975,8 @@ fn bends(whole: &Whole, unit: u32, way: usize, along: f64, front: f64, hold: Vec
     let below = hold.iter().copied().filter(|hold| *hold <= along).reduce(f64::max);
     let above = hold.iter().copied().filter(|hold| *hold > along).reduce(f64::min);
     let arm = |far: f64| (far - front).max(0.0);
-    let lever = |a: f64, b: f64| if front > 0.0 { arm(a) * arm(b) / (arm(a) + arm(b)).max(1e-9) } else { a * b / (a + b) };
+    let lever =
+        |a: f64, b: f64| if front > 0.0 { arm(a) * arm(b) / (arm(a) + arm(b)).max(1e-9) } else { a * b / (a + b) };
     // Held on both sides it bends most at the push. Held by nothing, its own weight holds it back. Held on one side, it
     // bends most where it is held.
     let (ends, most, one) = match (below, above) {

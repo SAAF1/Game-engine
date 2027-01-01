@@ -1,6 +1,7 @@
 mod balls;
 mod breaking;
 mod coming;
+mod hits;
 mod joints;
 mod save;
 
@@ -1123,6 +1124,7 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
             None => self.physics.step()?,
         }
         self.catch_up(&flown)?;
+        self.strike_hits(&balls)?;
         self.count_anew();
         self.tick += 1;
         self.done(Part::Solid);

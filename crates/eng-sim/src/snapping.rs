@@ -206,7 +206,7 @@ fn reaches(pose: &Pose, shape: &Shape, axis: DVec3) -> (f64, f64) {
 }
 
 /// The corners of a solid. What is round gets some.
-fn corners(shape: &Shape) -> Vec<DVec3> {
+pub(crate) fn corners(shape: &Shape) -> Vec<DVec3> {
     let sides = |signs: [f64; 2], half: DVec3| signs.map(|x| signs.map(|y| signs.map(|z| DVec3::new(x, y, z) * half)));
     let ball = |radius: f64, up: f64| {
         let rings = (-3..=3).map(|ring| f64::from(ring) * std::f64::consts::FRAC_PI_6);

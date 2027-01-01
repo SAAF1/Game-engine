@@ -92,7 +92,8 @@ impl Wall {
             let ends = (0..=many).map(|i| ((i as f64 - shift).max(0.0), (i as f64 + 1.0 - shift).min(many as f64)));
             let middle = many as f64 / 2.0;
             all.extend(
-                ends.filter(|(a, b)| b - a > 0.1).map(|(a, b)| (leaf, course, (a - middle) * cell.x, (b - middle) * cell.x)),
+                ends.filter(|(a, b)| b - a > 0.1)
+                    .map(|(a, b)| (leaf, course, (a - middle) * cell.x, (b - middle) * cell.x)),
             );
         }
         let name = |i: usize| format!("s/{i}");
@@ -163,6 +164,10 @@ fn fence() -> String {
 }
 
 fn stand(test: &str, text: &str, pose: Pose) -> Sim {
+    stand_with(test, text, pose, |_| ())
+}
+
+fn stand_with(test: &str, text: &str, pose: Pose, more: impl Fn(&mut Scenario)) -> Sim {
     let list = format!("wall-{test}");
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{list}.pieces.ron"));
     std::fs::write(path, text).unwrap();
@@ -174,6 +179,7 @@ fn stand(test: &str, text: &str, pose: Pose) -> Sim {
         (it.body.kind, it.body.shape, it.body.mass) = (BodyKind::Static, Shape::FromModel, 0.0);
         it.body.pose = pose;
         scene.objects.push(it);
+        more(scene);
     })
 }
 
@@ -254,6 +260,42 @@ fn a_car_or_a_ram_strikes_all_that_its_front_meets() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// The same with a body of its own that runs into it, and strikes through what physics reports.
+#[test]
+fn a_car_or_a_ram_strikes_as_a_body_too() {
+    let mut wrong = Vec::new();
+    for (i, row) in expected().wide.iter().enumerate() {
+        let blow = striker(&row.striker, row.speed);
+        let half = DVec3::new(blow.wide / 2.0, blow.high / 2.0, 1.0);
+        let mut sim = stand_with(&format!("runs-{i}"), &target(&row.target), PLACE, |scene| {
+            let mut runs = Object { name: "runs".into(), ..scene.objects[1].clone() };
+            runs.body.shape = Shape::Box { half: half.as_vec3() };
+            runs.body.mass = blow.mass;
+            runs.body.motion.linear = blow.velocity;
+            let before = PLACE.position + DVec3::new(0.0, 0.9, half.z + 0.5 * row.speed * DT);
+            runs.body.pose = Pose { position: before, ..PLACE };
+            scene.objects.push(runs);
+        });
+        let at = |sim: &Sim| {
+            let frame = sim.frame();
+            frame.objects.iter().find(|object| object.name == "runs").unwrap().value.position
+        };
+        steps(&mut sim, 12);
+        let before = at(&sim);
+        steps(&mut sim, 1);
+        let after = (before.z - at(&sim).z) / DT;
+        steps(&mut sim, 17);
+        let out = out(&sim).len();
+        let line = format!("{} at {} runs into {}: {after:.2} m/s left, {out} out", row.striker, row.speed, row.target);
+        println!("{line}, expected {:?} and {:?}", row.after, row.struck);
+        let fits = (row.after.0..=row.after.1).contains(&after.max(0.0));
+        if !fits || (after > 0.0 && out < row.struck.0 && !is_swept_away(&sim)) {
+            wrong.push(line);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Section 4: a ball goes through as far as it gets, and takes out what it strikes.
 #[test]
 fn a_ball_goes_through_a_wall() {
@@ -284,9 +326,16 @@ fn a_ball_goes_through_a_wall() {
         };
         let cell = wall.stone.z + JOINT;
         let (front, back) = (size(-wall.stone.z / 2.0), size(-wall.stone.z / 2.0 - (wall.leaves - 1) as f64 * cell));
-        let line = format!("{} {} at {}: {after:.0} m/s left, {} out, {front:.2} and {back:.2} m", row.wall, row.thick, row.speed, out.len());
+        let line = format!(
+            "{} {} at {}: {after:.0} m/s left, {} out, {front:.2} and {back:.2} m",
+            row.wall,
+            row.thick,
+            row.speed,
+            out.len()
+        );
         let speeds = expected.speeds_after.iter().find(|after| {
-            (after.wall == row.wall, after.ball, after.speed) == (true, 5.0, row.speed) && (after.thick - row.thick).abs() < 1e-6
+            (after.wall == row.wall, after.ball, after.speed) == (true, 5.0, row.speed)
+                && (after.thick - row.thick).abs() < 1e-6
         });
         let speeds = speeds.map_or((0.0, 33.0), |after| (after.least, after.most));
         println!("{line}, expected {speeds:?}, {:?}, {:?} and {:?}", row.out, row.front, row.back);

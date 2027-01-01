@@ -144,6 +144,10 @@ pub struct Contact {
     /// How `b` came at the place as seen from `a`, just before a new hit, m/s. Zero for contacts that last.
     #[serde(default, skip_serializing_if = "is_nothing")]
     pub speed: DVec3,
+    /// How far a new hit reaches around the point: half as far as it is long, and square to that half as far as it is wide,
+    /// m. Zero for contacts that last.
+    #[serde(default, skip_serializing_if = "is_nothing")]
+    pub patch: [DVec3; 2],
 }
 
 /// Saves from before these were there read the same, and resting contacts take no more room.
@@ -433,6 +437,10 @@ pub trait PhysicsApi {
     /// Someone who rests finds out again what is around them. Call it for causes that physics doesn't know, such as water.
     fn wake_character(&mut self, id: CharacterId) -> Result<(), PhysicsError>;
     fn character(&self, id: CharacterId) -> Result<CharacterState, PhysicsError>;
+    /// How it was about to move in the last step, with its weight and without whatever it hit. `None` if nobody has looked.
+    fn motion_before(&self, _id: BodyId) -> Option<Motion> {
+        None
+    }
     /// Advances bodies, then characters, by `DT`.
     fn step(&mut self) -> Result<(), PhysicsError>;
     /// The same, and tells after each part that it is done. An engine that doesn't know its parts tells nothing.

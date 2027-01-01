@@ -98,6 +98,11 @@ impl Whole {
         passes(place, way, &self.corners_of(unit).1).map_or(0.0, |(_, leaves)| leaves.max(0.0))
     }
 
+    /// Which ways the sides of a piece face.
+    pub fn sides_of(&self, unit: u32) -> [DVec3; 3] {
+        self.corners_of(unit).1.map(|side| side.0)
+    }
+
     /// The corners of the box around a piece, and from where to where it goes along each of its directions.
     pub(super) fn corners_of(&self, unit: u32) -> ([DVec3; 8], [(DVec3, f64, f64); 3]) {
         let (stick, (from, to)) = (self.kit.stick(self.piece(unit)), self.reach(unit));

@@ -264,9 +264,8 @@ impl World {
                 Some(inertia) => settings.mass_and_inertia(mass, oxijolt::Inertia::Tensor(inertia)),
                 None => settings.mass(mass),
             };
-            settings = settings
-                .linear_velocity(vec_in(desc.motion.linear))
-                .angular_velocity(vec_in(desc.motion.angular));
+            settings =
+                settings.linear_velocity(vec_in(desc.motion.linear)).angular_velocity(vec_in(desc.motion.angular));
         }
         if is_swept(desc) {
             settings = settings.motion_quality(MotionQuality::LinearCast);
@@ -882,6 +881,10 @@ impl PhysicsApi for World {
         grounds.press(&mut self.jolt);
         done(StepPart::People);
         Ok(())
+    }
+
+    fn motion_before(&self, id: BodyId) -> Option<Motion> {
+        self.known.before.get(&self.bodies.get(&id)?.jolt).map(|before| before.motion)
     }
 
     fn contacts(&self) -> &[Contact] {
