@@ -1,0 +1,25 @@
+**Models, step 1: the list, and a wall**
+
+The cooker turns a text of single pieces (`.build.json`) into the `.pieces.ron` list the simulation reads. It knows sticks, blocks, turned pieces and staggered walls with corners and openings, plus rows and mirrors. Mistakes are refused, naming the piece.
+
+The test wall has 199 stones, a corner, a door and two windows.
+
+**Measured**
+- Cooked twice: same bytes.
+- As one loose body, the wall stands for a minute in the engine; no corner moves 3 mm.
+- Every gap is 4 mm.
+- A separate agent found an earlier 205-stone version sound. I then moved two openings to remove slivers; only the tests judged that change.
+
+**Checks**
+- **New tests, by another agent:** all 18 pass. It loosened two and changed one after running them against my code. I changed only file paths.
+- **`cargo xtask check`:** fails here on one test, `every_cooked_model_loads_and_has_its_files`. My move left an empty folder, `assets/cooked/test_wall`, which I wasn't allowed to delete. Git doesn't track it, so GitHub should pass. All other tests in that run pass.
+- **Cooker tests:** 56 of 61 pass. Five fail because Node 23.7 here lacks `zstd`; the cooker's version check wrongly accepts it.
+- **Not run:** Bevy tests, `cargo xtask same`.
+
+**Missing**
+- Fastenings and `held` (step 2).
+- The picture, `trim` and the manifest naming the list (step 3).
+- `moves` (step 4) and bent sticks (step 7).
+- Walls that close in a ring.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

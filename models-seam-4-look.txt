@@ -1,0 +1,19 @@
+Both faults are mended, and I found no new ones. The mending is one commit, `52ebd711`, and it touches only the two files concerned.
+
+1. **Scratch file: fixed.** `scenarios/try.pieces.ron` is deleted, and nothing else pointed to it.
+2. **Check stricter than the reader: fixed.** `Pieces` in `xtask/src/check/materials.rs` now carries the name `PieceList`, as in the reader. The new test line reads a list that begins with `PieceList(`. The older line without the name is still there and passes too, so no test was loosened.
+
+**What I ran on the new state**
+- All 57 `xtask` tests pass.
+- All 9 reader tests pass. The one with 65,536 pieces fits the "about half a second" claimed: the whole file takes 0.45 s.
+- `cargo xtask check` passes. I didn't run `--all`, and neither did the builder.
+
+**The builder's message**
+- What it says about the code matches what is there, and the list under "Missing" is honest.
+- I can't confirm two statements about how the work went: that a helper wrote the tests before the reader existed, and that the new test line failed before the fix. The second fits how ron compares names.
+
+**For the lead:** builder 1 still hasn't agreed to the types, though row 0 is ticked. The note beside it says so. It is worth asking them before Breaking b starts.
+
+I compared against the `origin/main` on this computer, as fetching was blocked earlier.
+
+VERDICT: merge

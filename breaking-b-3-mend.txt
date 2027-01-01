@@ -1,0 +1,32 @@
+**Breaking, part b: pieces and what holds them**
+
+Objects can be made of numbered pieces held by fastenings. What nothing holds any more comes off as its own body. Contacts say which part was hit and how fast. Saves hold only what broke.
+
+**After review:** all points were right.
+- Loose pieces never take a used name.
+- Moving things over 10,000 t are refused by name at load. Heavier parts coming off fixed things crashed too; they now move as if they weighed 10,000 t.
+- Changed densities invalidate saves and recordings.
+- At most 256 things come off an object per step. `waiting()` names it until the rest follow. `LetGo` still answers `Done`.
+- Leftover file removed, comment moved.
+
+**Measured** (20,000 pieces, Mac; cut limit 4 ms)
+
+| | Fixed | Moving |
+|---|---|---|
+| Untouched step (flat list) | 0.73 ms (0.74) | 0.83 ms (0.84) |
+| Cut, physics | 0.39 ms | 1.45 ms |
+| Cut, added to step | 1.40 ms | 2.41 ms |
+
+**Checks**
+- After the fixes: all `eng-sim` tests, its lint and formatting pass. Six old scenes end the same.
+- Before them only: full `cargo xtask check`, `eng-bevy`, naval, and all playable scenes. 14 differ only in save text (`changed.txt`); 7 lacked models.
+
+**Missing**
+- Full physics is untested with the 256 limit. An 11,000-stone test passed without it, but took 7 minutes.
+- Stretches are unused until part c.
+- Resting pieces hold both ways until part e.
+- Objects made of pieces can't be changed while running, or added from unused lists.
+- No limit of 200 loose pieces.
+- `origin/main` wasn't fetched.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

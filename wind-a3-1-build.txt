@@ -1,0 +1,29 @@
+**Wind A3: the cloth net, solver only**
+
+New crate `eng-cloth`, without Bevy: a net of points that hangs, fills and flaps, and stays out of poles. Nothing uses it yet.
+
+| | Wanted | Measured |
+|---|---|---|
+| Arc / hanging chain, 8 rounds | within 10% | 0.3% / 0.2% |
+| The same, 16 rounds | within 3% | 0.3% / 0.2% |
+| Worst stretch, 10 m/s wind | under 6% | 2.9% |
+| Flag's beat x length / wind speed | 0.1 to 1 | 0.30 to 0.64 |
+| One sail, this Mac | 0.15 ms | 0.13 ms |
+
+A helper wrote 18 tests from the plan; all pass. I changed only one space there, for formatting.
+
+**A choice to review:** moving cloth takes air along, which slows a flag's beat. The amount lies between published values; it isn't measured.
+
+**Checks**
+- Format, rules, lint and the crate's tests pass.
+- `cargo xtask check` isn't green here. Of all tests, only `every_cooked_model_loads_and_has_its_files` fails: `assets/cooked/test_wall` is an empty folder, not in git and older than this work. GitHub shouldn't have it.
+- Not run: `--all`, with the Bevy crates.
+
+**Missing**
+- The clip, strip against exact curve: this job was without pictures.
+- Only points stop at poles. A thin pole can slip between them.
+- Cloth slides on poles without rubbing and passes through itself.
+
+**Clean up before pushing:** I wasn't allowed to delete files. Two empty leftovers, `snap.rs` and `try_out.rs` in `crates/eng-cloth/examples/`, are on disk but not committed. Please delete them.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

@@ -1,0 +1,20 @@
+**Breaking, part c: sticks snap where they are struck**
+
+The order `Strike` gives one blow to a piece. It leaves a scar where the next blow goes on. When too little is left, or the blow bends it too far, the piece snaps there. Breaks and scars are saved. About 200 loose bits may lie about.
+
+**Review:** all five faults are mended. Tests for the notch, the volley of bits and the heavy pick fail without the mending. The stray script is gone, and the unbreakable pane is noted as a known limit. A helper wrote the expected answers; I corrected one slip in them, loosening nothing.
+
+**Measured (Mac, 2,000 boards):** a step takes 0.05 ms, with a mark 0.07, with a hole 0.93. `cost_pieces`: a cut adds 2.0 ms (fixed) or 3.0 (moving), limit 4.
+
+**Checks**
+- `eng-sim`, `eng-physics`: passed.
+- `cargo xtask check --all`: **failed** on one test, `every_cooked_model_loads_and_has_its_files`. An empty leftover folder, `assets/cooked/test_wall`, lies in this working copy, not in git. I wasn't allowed to remove it. Lint and all other tests passed, run separately.
+- `same`, five scenes, 30 s: three identical. `battle` and `m1` differ only in the save text that part b changed on purpose.
+
+**Missing**
+- Main isn't merged: the copy here (fetching was blocked) has no `Kit::beside`. **Merge the faster part b first.**
+- Balls from `Launch` break nothing yet (part d).
+- On a moving deck no bit counts as still, so none goes.
+- Seen in the code, untested: overlapping notches on one face may count twice.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

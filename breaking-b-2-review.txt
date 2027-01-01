@@ -1,0 +1,49 @@
+Part b meets its plan and passes its tests, but five faults need fixing before merge; the first can stop a run. I traced faults 1–4 in the code and did not reproduce them: this session blocks new files, so I couldn't add test scenes.
+
+**1. A break can stop the whole run because of a name clash.** `crates/eng-sim/src/sim/breaking.rs:169` and `:229`
+- The loop picks a name for a loose piece with `register.find(..)`, which only sees things that are there now. Its comment promises "is or was there".
+- `change_to` then asks `register.free(..)`. That also refuses scenario things that are gone, things that are away, and the names of joints.
+- The refusal comes back as `NotNow`, which line 229 turns into an `Err`, so the step fails.
+- Example with two static things, `wall` and `wall 1`, and nothing else born:
+  - Everything holding `wall 1` to the ground lets go. Its remains become `wall 1 0`, and `wall 1` is gone but keeps its name.
+  - One stone is then knocked out of `wall`. The counter is at 1, so it tries `wall 1` and the run ends.
+- Using `register.free` in the loop fixes it. No test covers this.
+
+**2. A moving thing of more than 10,000 tonnes loads, then stops the run at its first cut.** `crates/eng-sim/src/load.rs:578-589`, `breaking.rs:229`
+- The 10,000,000 kg limit is skipped for anything with `pieces`, because its mass isn't filled in yet. Nothing checks it after `fit`.
+- At the first cut the shape is `Parts`, so `object.check` does apply the limit. If the part that stays is still over it, the answer is `Refused`, and line 229 makes that an `Err`.
+- It should be refused by name at load.
+
+**3. A changed material isn't noticed in saves and recordings.** `crates/eng-sim/src/pieces.rs:88`, `players.rs:123`
+- `kit.hash` covers only the text of the `.pieces.ron`, not the densities read from the material files.
+- Things there from the start are safe, because their filled-in mass is in the scenario hash. Things that come by an `Add` event are hashed with `mass: 0`.
+- If `oak.material.ron` changes, an old save is still accepted. The sim then uses the new mass while physics keeps the old one. An old recording is accepted too, and ends differently.
+- `scenario_hash` promises to change with anything that changes how the scenario plays.
+
+**4. A thing that falls into about 10,000 parts hangs in the air for good, without a word.** `breaking.rs:157` and `:228`
+- `has_room_for` allows 10,000 comings and goings a step, and physics holds 10,240 bodies. Anything that needs more returns `false` and goes back to `waiting`.
+- It can never succeed, yet `LetGo` has already answered `Done`. The full search for what hangs together also runs again in every step.
+- This is rare, but LATER.md rule 6 wants such a refusal said aloud.
+
+**5. A leftover file is committed.** `crates/eng-physics/tests/zz_tmp.rs:1`
+- It holds only "Left over from a measurement. Delete me.", from the commit "Save unfinished work". Nobody asked for it, and it adds an empty test program.
+
+**Minor:** in `crates/eng-sim/src/solid.rs:119`, the comment that describes `gather` now sits on the new `gather_part`.
+
+**What I checked**
+- **Tests:** `cargo xtask check` passes. So do the 16 tests in `parts.rs`, the 18 in `pieces.rs`, and the `coming` and `joints` tests. `eng-bevy` and `naval` compile with their tests.
+- **Cost of 20,000 pieces on this Mac** (the cloud machine wasn't measured):
+
+| | Fixed | Moving | Limit |
+|---|---|---|---|
+| Untouched step, against a flat list | 0.729 / 0.715 ms | 0.824 / 0.809 ms | 15% + 0.05 ms more |
+| Cut, in physics | 0.38 ms | 1.44 ms | 4 ms |
+| Cut, added to the step | 1.34 ms | 2.36 ms | 4 ms |
+
+- **Old scenes:** I ran `cargo xtask same` on four scenes for 30 seconds each, against the local `origin/main` (3d2c8c55).
+  - Two end the same. The other two differ only in facts listed in `changed.txt`.
+  - For all 12 kept saves that differ, old and new are identical once the new `parts` lines are removed. So that claim is true for the saves. I didn't check the "goes on" entries separately.
+- **Order of work:** "Needs first" is a commit of its own, `vendor/oxijolt` is untouched, and the existing types for pieces and fastenings are used. The new tests weren't loosened after they were first committed.
+- **Not done:** `git fetch` was blocked, so `origin/main` may be older than the one on GitHub.
+
+VERDICT: fix

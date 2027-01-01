@@ -1,0 +1,25 @@
+**Videos can have sound**
+
+`cargo xtask video … --sounds <folder>` adds what the camera hears. `--ears <person>` uses that person's ears instead. Without `--sounds`, videos stay silent.
+
+**Measured from finished videos**
+- Crates 10 m and 171.5 m away are heard within 1.2 steps of when they're due (2 allowed), and louder on their own side.
+- Behind a wall, metal on stone is 26.5 dB quieter with the change of pitch off and 23.0 dB with it on. Wood on grass is at least 14.4 dB quieter.
+- Played without drawing, the simulation ends the same with and without sound.
+
+**Checks**
+- **New tests:** written first by a helper from the plan, unchanged except for formatting; all pass.
+- **`eng-bevy`:** tests and lint pass. 79 picture tests didn't run because they only run on Linux.
+- **`cargo xtask check` fails here** on one test: an empty, untracked folder, `assets/cooked/test_wall`, was left on this Mac. I wasn't allowed to remove it. All other tests pass.
+
+**Please look at**
+- `eng-bevy` now uses `eng-audio`, so sound changes also run the Bevy checks. Two expectations in `tools/checks/test_affected.py` changed to match; its tests pass.
+
+**Missing**
+- **The clip for `@saaf1`** (33 s) is only on this Mac, as `out/walk.mp4`. It is quiet except for a rock landing after 0.9 s. The land README has a command to make it louder, which I couldn't run.
+- Nobody has judged the sound by ear.
+- GitHub doesn't run the finished-video test, which needs a graphics card and `ffmpeg`.
+- A film's last picture is silent.
+- I couldn't fetch, so `main` may have moved.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

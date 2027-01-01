@@ -1,0 +1,24 @@
+The four points on my list are settled, and I found nothing in the new commits that should stop the merge.
+
+**My list**
+1. **Loosened limits: mended.** 1.001 and 1 mm are back in `expected.rs:326` and `:351`, and both pass.
+   - Compared with the file's first committed version, every limit on the solver is the same again. That version was clearly unfinished, which fits the builder's account. I can't see the helper's log myself.
+   - The same-bits scene is still the later version. It has no limit to loosen, and it still tests a carried tie, a pole, a tie let go and a copy taken halfway.
+2. **Leftover examples: deleted.**
+3. **README numbers: mended.** The benchmark now prints every row, and my run gives the README's numbers.
+4. **Canvas: fine for now.** The README says it must not become a list here. The lead still has to decide where its numbers belong.
+
+**The new solver change**
+- The pull against going askew now acts once a step, before the rounds. I found no error in the sum.
+- The arc, hanging chain, poles and same-bits tests still pass. One sail now takes 0.089 ms instead of 0.126.
+- The price is that a filling sail now stretches 4.3% at worst, where the README said 2.9% before. That is still under the plan's 6%.
+
+**Small things, not blocking**
+- **Wrong comment, `crates/eng-cloth/tests/expected.rs:345`:** it still says touching means "within 2 cm", but the limit is 1 mm again. The author of the expected answers should correct it.
+- **For the lead:** at the normal 8 rounds, a 1 m flag misses the plan's 6%. It stretches 7.2% at 1 m/s, 7.7% at 15 and 30.2% at 25. The plan sets its net and rounds for a sail, 16 rounds pass the new test, and the README says so openly. Whoever draws small flags in A4 must ask for 16 rounds, because nothing does so by itself.
+
+**Checks**
+- All 26 cloth tests pass. So do format, lint, the dependency rules and the other rule checks.
+- `cargo xtask check` still stops at `assets/cooked/test_wall`, the empty folder outside git. This branch doesn't touch it. The tests that come after that stop didn't run here, and I didn't run `--all` either, so the merge should wait for green checks on the pull request.
+
+VERDICT: merge

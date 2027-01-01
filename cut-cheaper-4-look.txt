@@ -1,0 +1,22 @@
+The mend isn't here: I found no new commits to check, so my one fault stands. Your message also ends before the builder's words; nothing came after "says the following".
+
+**What I looked at**
+- `build/cut-cheaper` and `origin/build/cut-cheaper` both still end at `59191090`, the commit I reviewed last time. The working tree has no changes either.
+- No other branch in this clone contains the saving (`b507f2ca`), so it isn't under another name here.
+- I can't fetch in this session. If the builder pushed in the last few minutes, or didn't push at all, I can't see it.
+
+**My list**
+
+1. **Still open: breaking step c is not merged in** (`collab/tasks/TASK-build-1-breaking.md:17`)
+   - `origin/build/breaking-c` (`7ca5198e`) is still not part of this branch. The task file still leaves the job to "whoever merges the two".
+   - **The order stands:** commit `f81b4030`, "The cheaper cut goes first", only moves this job up the queue. The same commit adds the line that says to merge pull request 187 in before anything else.
+   - **What goes wrong:** both branches rewrite `Kit::fall_apart` in `crates/eng-sim/src/pieces.rs` and `break_up` in `crates/eng-sim/src/sim/breaking.rs`. Until they are joined, the saving doesn't help 187, and nobody has shown that cuts still end the same there.
+
+I didn't run the tests again, because the code is the same as last time.
+
+**What I need for the next check**
+- The mended commits, pushed and fetched into this folder, with step c merged in.
+- The builder's message, which was missing.
+- On the merged code: the cost test, all tests of `eng-sim` and `eng-physics`, and `cargo xtask same` on the three scenes.
+
+VERDICT: fix

@@ -1,0 +1,27 @@
+**Battle speed, step 1: a stopwatch and four fixed scenes**
+
+`cargo xtask sim --parts` shows where the time of a simulation step goes. It also prints who is awake, pieces of water, questions to the sea, and one fingerprint that includes the water. It plays each scene with and without the stopwatch, and fails if the ends differ or the parts miss the step by over 5%. The battle maker moved out of Bevy into `eng-sim`. Nothing was made faster.
+
+**Measured** on a busy Mac, ms a step:
+
+| Battle | Everyone awake | Flooded | On land |
+|---|---|---|---|
+| 9.9 | 53.7 | 12.5 | 5.3 |
+
+Times drift by up to a fifth between runs. Fingerprints stayed the same, and the parts missed the step by 0.0%.
+
+**Mended in the last checks**
+- Both plays of a scene wrote the same files at once, which made one run fail. Each now has its own folder.
+- The scenes lay where `check --joined` reads its reports. They moved.
+
+**Checks**
+- `cargo xtask check` passed. After the mends it passed again, split by crate.
+- Long physics tests, and `eng-bevy` lint and tests, passed. 80 `eng-bevy` tests are marked to be skipped and didn't run.
+- `cargo xtask same`, 30 seconds a scene: 76 of 84 end as on `main`. It still reports failure: seven need a shore model that isn't in the repository. `sea` was left out, as on GitHub.
+
+**Missing**
+- No switch for the number of threads, which steps 3 and 4 need.
+- No test for the two mends.
+- Merging with today's `main` wasn't tried. Both sides changed `Cargo.lock`.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

@@ -1,0 +1,31 @@
+**Breaking, part b: pieces and what holds them**
+
+An object can now be made of numbered pieces held by fastenings. When something lets go, whatever nothing holds any more comes off as a body of its own. Pieces keep their numbers and shapes. A contact says which part was hit and how fast. Saves hold only what broke.
+
+**Measured** (20,000 pieces, one Mac)
+
+| | Fixed | Moving |
+|---|---|---|
+| Untouched step | 0.73 ms (flat list 0.72) | 0.83 ms (0.81) |
+| Cut, physics alone | 0.38 ms | 1.45 ms |
+| Cut, added to the step | 1.35 ms | 2.35 ms |
+
+The limit for a cut is 4 ms.
+
+**Checks**
+- `cargo xtask check`, `eng-physics`, naval and `eng-bevy` tests: passed.
+- `cargo xtask same`, 30 s, against the starting commit: 62 scenes end the same.
+- 14 more differ only in their saves' text, which now holds the new contact values. Without those, they match exactly. They are declared in `changed.txt`.
+- 7 couldn't play (no shore model here); `sea` was left out. GitHub may name more scenes.
+
+No test was weakened.
+
+**Missing**
+- Stretches have numbers, but nothing uses them until part c.
+- Pieces that only rest on each other count as held both ways, until part e.
+- Objects made of pieces can't be added or changed while running.
+- The limit of about 200 loose pieces isn't built.
+- `origin/main` couldn't be fetched.
+- Please delete the untracked `crates/eng-physics/tests/zz_tmp.rs`; I wasn't allowed to.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

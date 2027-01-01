@@ -1,0 +1,38 @@
+I found five faults: two wrong results, one stray file, and two limits that aren't written down. Faults 1, 2, 4 and 5 come from reading the code and working sums by hand. I wanted to confirm them with scratch tests, but this session refused the commands that write them.
+
+**What I ran**
+- The `snapping`, `marks`, `blow_limits` and `blows` tests pass in release.
+- `cargo xtask check` passes.
+- `cargo xtask same --before build/breaking-b --seconds 30` on `come_and_go`, `yard`, `hold`, `doors` and `crowd`: 5 of 5 end the same.
+- `vendor/oxijolt` is unchanged, and no old test was loosened.
+- I couldn't run a random test of saves with many breaks. For those I only have the builder's own save tests and my reading of the load path, where I found no fault.
+
+**Faults, worst first**
+
+1. **A blow beside an old notch cuts far too deep: `crates/eng-sim/src/sim/breaking.rs:218-221`, with `crates/eng-sim/src/snapping.rs:641-655`.**
+   - **Cause:** `notch` returns the average depth of the strips the blade covers. `strike_piece` then writes that average plus the new depth into every strip that is at least half covered, including untouched ones.
+   - **Example:** take the 20 x 8 cm plank from `a_blade_cuts_a_wider_plank_only_by_walking`, chopped at its middle until four strips are through (80 mm). Move the 8 cm axe 5 cm sideways. The average is (0.6 x 80 + 1 x 80) / 3.2 = 40 mm.
+   - **Result:** one blow that goes about 17 mm into fresh wood sets two untouched strips to about 57 mm. The next blow meets only about 12 mm, so it probably gets through and marks them as gone.
+   - **Why it matters:** this breaks rule 2, "the next blow starts at the bottom of the last one", and the claim that a wide plank needs blows that walk across it.
+   - **Why no test sees it:** the walking test spreads its blows evenly over three places, so neighbouring strips stay about equally deep.
+
+2. **The limit on loose bits only works in a step where something snaps: `crates/eng-sim/src/sim/breaking.rs:422` and `:437`.**
+   - **Cause:** `tidy` runs only if `frame.snapped` isn't empty, and it removes only bits that already lie still. New bits are still flying in that step.
+   - **Result:** if 300 bits come loose in one volley and nothing snaps afterwards, all 300 stay for good, also after they have come to rest. The same happens to bits that come loose in later steps because their thing had to wait its turn.
+   - **Why it matters:** rule 7 sets about 200, and the README says "Over 200 bits lie about: then the smallest that lie still go."
+   - **Why no test sees it:** `of_very_many_bits_the_smallest_go` breaks one board after another, so later breaks clean up the earlier bits.
+
+3. **A throwaway script is committed: `target-tmp-edit.py:1`.** The last commit, "Save unfinished work", adds a 69-line script to the top folder. It rewrites `snapping.rs`, `breaking.rs` and `marks.rs`, and its edits are already in. Nobody asked for it, and it would be merged into `main`.
+
+4. **Anything heavy with a narrow tip is treated as metres long: `crates/eng-sim/src/blows.rs:273-275`, used at `:315` and `:358-361`.**
+   - **Cause:** `slender` works out length from `mass`, but `Blow::mass` is "all that pushes behind it".
+   - **In wood:** a 3 kg pick with a 1 cm tip counts as 4.9 m long. To get through 2.5 cm of oak it then needs about 8.9 kJ of rubbing, or 77 m/s. Crushing through takes only about 40 J.
+   - **In sand:** the same pick meets up to about 390 times its area, as if it tumbled.
+   - **What the notes say:** `BREAKING.md:40` calls the length a guess, but not that heavy narrow strikers now fail. No test covers one.
+
+5. **The pane limit is solved only in the formula, and that isn't written down: `crates/eng-sim/src/sim/breaking.rs:208-211`, `docs/specs/BREAKING.md:38`.**
+   - **Cause:** the test calls `strike_held` directly. Through the order `Strike`, anything less than twice as long as it is wide gets `lever = 0`, and `snap` refuses it too.
+   - **Result:** the 50 x 50 cm pane from the test never breaks in the engine when a pebble or a fist hits it.
+   - **Why it matters:** row c says to deal with this limit here, or write it down as known after two tries. `BREAKING.md` only says "a pebble breaks a pane", and the README's "Not yet" list doesn't mention it.
+
+VERDICT: fix

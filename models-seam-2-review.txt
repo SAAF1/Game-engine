@@ -1,0 +1,24 @@
+**1. `scenarios/try.pieces.ron:1`: a scratch file is committed.**
+- It came in with the last commit, `9c959b0d` "Save unfinished work". Its own first line says "Left over from trying out `cargo xtask check`. Not in git. Delete it."
+- That line is now false: `git ls-files` lists the file, and merging would put it in `main`.
+- Nobody asked for it. The order was one small example file, and `bench.pieces.ron` is that file. `scenarios/README.md` doesn't mention the second one, and no code or test uses it.
+- It holds only one 2 m oak cube with no fastenings. Every later `cargo xtask check` would read it as a real model list.
+- Fix: delete the file. Nothing else depends on it.
+
+**2. `xtask/src/check/materials.rs:36`: the check refuses a file that the reader accepts (small).**
+- The reader's struct is renamed to `PieceList` (`crates/eng-assets/src/pieces.rs`, `Written`), so a file may begin with `PieceList(pieces: ...`. The check's own struct is called `Pieces`.
+- RON compares a written struct name with the expected one. Such a file loads in the engine, but `cargo xtask check` stops with "Expected struct `Pieces` but found `PieceList`".
+- I found this by reading the ron 0.12.3 source. I didn't run it, because my small trial program was blocked.
+- No file in the repo is written that way today, so this alone wouldn't stop the merge. Fix: `#[serde(rename = "PieceList")]` on `Pieces`.
+
+**For the lead, not a fault in the code:** row 0 of the task file is ticked, though it asks for the seam to be "agreed with builder 1". The note beside it says openly that builder 1 hasn't looked yet.
+
+**What I checked**
+- **Tests:** `cargo test -p eng-assets` passes, including all 9 new tests. Two older ship tests are skipped, as they were already marked. `cargo xtask check` passes. I didn't run `--all`.
+- **Bench example:** I worked through its faces, areas and strengths by hand, and they are right.
+- **Fit for Breaking b:** `eng-sim` already depends on `eng-assets`, so it can use the types. They cover what "What a model has to bring" asks of this part. The README says what is left out: moving pieces, ropes, and how wide a face is.
+- **Existing checks:** none is loosened. The changes in `check.rs` only make functions visible inside the crate.
+- **Saving and replay:** not touched.
+- **The base:** `git fetch` was blocked, so I compared against the `origin/main` already on this computer. It may not be the newest.
+
+VERDICT: fix

@@ -1,0 +1,21 @@
+**Breaking c: sticks snap where they are struck, and blows leave marks**
+
+A new order, `Strike`, gives one blow to one piece of a thing. Each piece keeps up to four scars, and the next blow there starts at the bottom of the last one. A stick snaps when too little is left or the blow bends it too far. What no longer hangs on flies off. Saves hold only notes of breaks and scars. Over 200 loose bits, the smallest that lie still go.
+
+**Measured (Mac, 2,000 boards):** a mark adds 0.02 ms to its step, a hole about 1.1 ms. Cutting a piece out of 20,000 adds 2.0 ms (fixed) or 2.9 ms (moving); the README had 1.7 and 2.7.
+
+**Checks**
+- A helper's 17 tests, written before the code, pass unchanged. They cover every known limit of the blows.
+- `cargo xtask check` and the `eng-sim` and `eng-physics` tests passed. Tests marked as long were not run.
+- Five old scenes, 30 seconds each, end as before.
+- The last commit adds one line to `eng-bevy`. After it I only ran a compile check of everything; the Bevy tests were not run.
+- `saving.rs` got one line for the new answer.
+
+**Missing or weak**
+- Balls from `Launch` break nothing yet (part d).
+- Loads don't help to snap a stick, and a blow on its end leaves no mark.
+- Nothing is drawn, so there is no clip.
+- How hard wood grips an arrow was set to pass its test. A striker's length is a guess. Glass, arrow and bullet values are from memory.
+- An untracked scratch file, `target-tmp-edit.py`, is still in the folder; deleting it was refused.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

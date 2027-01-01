@@ -1,0 +1,27 @@
+I found one real fault: breaking step c was never merged in. The code itself gives the same results as before, and the saving is real.
+
+**1. The ordered first step was not done** (`collab/tasks/TASK-build-1-breaking.md:17`)
+- The order was to merge breaking step c (pull request 187) into the branch before anything else. It isn't in it.
+- This clone has no `origin/claude/breaking-c`, only `origin/build/breaking-c` at `7ca5198e`. I take that to be the same work. It was committed about three hours before this branch's first commit.
+- The new task line hands the job on instead: "whoever merges the two keeps `put_in_order` and `Parts::without`".
+- **Same code rewritten on both sides:** step c drops the two sorts in `Kit::fall_apart` that this branch replaces (`crates/eng-sim/src/pieces.rs:238` and `:245`). It also rewrites `break_up` in `crates/eng-sim/src/sim/breaking.rs`, where it still has the old `place` closure and sorting.
+- **What goes wrong:** two of the three savings need redoing by hand in step c's code. Neither the speed nor "same ends" has been shown there, and the slow test holding up 187 is not yet solved for 187.
+- **Fix:** merge step c, carry the savings over, then repeat the cost test, both crates' tests and `xtask same`.
+
+**What I checked**
+
+| Cost test, one piece cut out, added to a step | `main` (one run) | This branch (two runs) | Saving |
+|---|---|---|---|
+| Moving body | 1.447 ms | 0.927 and 0.958 ms | about 35% |
+| Fixed body | 0.918 ms | 0.651 and 0.671 ms | about 28% |
+
+- **Cost claim:** "a third less" holds for a moving body, and both are above the quarter you asked for. The test and its limit are unchanged.
+- **Tests:** all tests of `eng-sim` and `eng-physics` pass in release, including the five new ones in `same_cuts.rs`.
+- **Same ends:** `xtask same` on `joints_at_sea`, `yard` and `raft` against `origin/main` for 30 seconds reports "3 of 3 scenarios end the same". It reused stored results for `main`.
+- **By reading:** I found no fault in the new ordering, in taking what stays from the old shape, or in working out the turning resistance later. Nothing in `vendor/` changed.
+
+**Not settled**
+- `cargo xtask check` fails here on one test, `every_cooked_model_loads_and_has_its_files`: `assets/cooked/test_wall` has no `.model.ron`. This branch doesn't touch that folder, so I don't count it against the work, but I didn't run the test on `main`. The other fast tests pass. The check stopped there, so I don't know about any steps after the tests.
+- `git fetch` and a trial merge with step c were blocked here. I therefore worked from the remote branches as last fetched, and the overlap comes from comparing the two diffs, not from an actual merge.
+
+VERDICT: fix

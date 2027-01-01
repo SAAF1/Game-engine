@@ -1,0 +1,28 @@
+I found no fault that should stop this from merging. Step 1 does what the plan orders, and nothing in it makes the simulation faster or changes a result.
+
+**One small leftover, which breaks nothing**
+- `tools/checks/test_affected.py:28` still lists `crates/eng-bevy/src/bench/bigger.rs`, which this work moved to `crates/eng-sim/src/bigger.rs`. All 25 tests in that file still pass. But that line now checks a path that no longer exists, and the new path isn't listed by name. It can be fixed in the next pull request that touches the file.
+
+**What I ran**
+
+| Check | Result |
+|---|---|
+| `cargo xtask check` | All checks passed |
+| `cargo xtask sim --parts` | All four scenes end the same with and without the stopwatch, and the parts miss the step by 0.0 % |
+| `cargo xtask same`, first 15 seconds of the battle, loose water and raft scenes, against local `origin/main` (09e4176e) | 3 of 3 end the same |
+| New stopwatch and scene tests, the moved `bigger` tests, and the `eng-bevy` bench tests | All pass |
+| `clippy` on `eng-bevy` | Clean |
+
+- **Numbers in the plan:** pieces of water, questions to the sea and people awake match the table exactly. The whole-step times were 10.1, 56.3, 12.6 and 5.6 ms, within the ranges the plan gives for later runs. The fullest flooded ship ends at 25,726 pieces, as claimed.
+- **Stopwatch:** when it is off, the step does the same work in the same order. When it is on, the counting sea passes on both kinds of question unchanged.
+- **Fingerprint:** it covers places, turns and speeds of objects, people and balls, every piece of water aboard, and water in the air.
+- **Saving:** the stopwatch is left out of saves on purpose, and the code says so.
+- **Rules:** no existing test or limit was loosened, and nothing breaks the two lists in `LATER.md`.
+- **Left open, and the plan says so:** there is no switch for the number of threads yet, which steps 3 and 4 will need.
+
+**What I couldn't check**
+- `git fetch` was blocked here, so I compared with the local copy of `origin/main`, which may be out of date.
+- The text of the pull request isn't on the branch, so I haven't reviewed it.
+- I didn't run `cargo xtask check --all`. For the Bevy crates I ran only the lint and the bench tests.
+
+VERDICT: merge

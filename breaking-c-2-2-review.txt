@@ -1,0 +1,36 @@
+I found no fault that has to be fixed before merging. All five faults from the review are mended.
+
+**Weak points, worst first (none block the merge)**
+
+1. **`crates/eng-sim/src/sim/breaking.rs:369`: on a moving deck the limit of 200 bits never works.**
+   - `tidy` only removes bits slower than 0.05 m/s in the world. On a ship under way no bit is that slow, so a volley there piles up without limit.
+   - The crate README says so, but the table in `docs/specs/BREAKING.md`, rule 7, still promises "about 200" without exception. Part f, the mast on a ship, will need this.
+
+2. **`crates/eng-sim/src/blows.rs:276`: the length of a striker jumps at 20 widths.**
+   - I worked this out from the formula and did not run it. A 3 kg pick with a 1 cm tip is right now.
+   - With a 2.7 cm tip it comes to 19.4 widths, so it counts as a shaft of 52 cm. Rubbing in 25 mm of oak then costs about 2,200 J, where crushing costs about 260.
+   - With a 2.6 cm tip it costs nothing extra. 100 kg behind a 10 cm tip counts as 1.6 m long.
+   - The case that was ordered is mended, and the spec calls the length a guess. The jump itself isn't described as a limit, and no test looks near it.
+
+**The five faults**
+- **Blow beside a notch:** each strip now has its own depth, and the blow starts from the shallowest. `mended.rs` and `marks.rs` both test it.
+- **Loose bits:** every 30 steps the simulation looks for bits to remove, by the saved step number. A run loaded from a save ends with the same things.
+- **Script:** `target-tmp-edit.py` is gone.
+- **Heavy pick:** it goes through the board and deep into sand. Arrows and bullets still stop.
+- **Pane:** it stands as a known limit in `BREAKING.md` and the README, and a test shows it.
+
+From reading the old code, the tests for the notch, the volley and the pick would fail without the mending. I did not run them against it.
+
+One older test, `of_very_many_bits_the_smallest_go`, now waits 60 steps before its second count. That follows from looking twice a second, and its limits are unchanged.
+
+**The merge of main** was rightly left out: `origin/main` as fetched here (8350fcf0) has no `Kit::beside`. I could not ask the server whether main has moved since.
+
+**What I ran**
+- **`eng-sim` and `eng-physics`:** all tests pass, apart from those marked as ignored. `cost_pieces` stays within its limits; the closest is 2.96 of 4 ms.
+- **`cargo xtask same --before origin/main --seconds 30`:** 5 of 5 scenes end the same (`come_and_go`, `joints_at_sea`, `doors`, `raft`, `yard`).
+- **`cargo xtask check --all`: it fails in this folder.**
+  - The cause is `every_cooked_model_loads_and_has_its_files`, which trips over an empty folder, `assets/cooked/test_wall`. Git doesn't track empty folders, so it isn't part of the branch. I left it there.
+  - Everything before the tests passes, lint included. I ran the remaining tests separately, without doc tests for `eng-bevy`, `eng-sim` and `eng-physics`, and nothing else failed.
+  - The full command still has to pass once in a clean folder.
+
+VERDICT: merge

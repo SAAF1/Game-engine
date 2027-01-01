@@ -1,0 +1,24 @@
+**A cut out of a big body costs a third less**
+
+One piece out of 20,000, added to the step, three runs on the same Mac:
+
+| | Before | After |
+|---|---|---|
+| Moving | 1.42, 1.42, 1.41 ms | 0.92, 0.93, 0.93 ms |
+| Fixed | 0.89, 0.90, 0.90 ms | 0.65, 0.66, 0.66 ms |
+
+The limit and its test are unchanged. Slower machines weren't measured.
+
+- **Turning:** how hard the whole body is to turn was added up at every cut. Now that waits until a joint's motor asks.
+- **What stays:** it is no longer sorted. Its shape is the old one minus what left.
+
+**Same ends**
+- All tests of `eng-sim` and `eng-physics` pass.
+- `joints_at_sea`, `yard` and `raft` end as on `main` (30 seconds).
+- Five new tests by a helper that got only the plan pass on old and new code. Its save test leaves out the centres of mass written in the save.
+
+**Not green here:** `cargo xtask check` fails one test, `every_cooked_model_loads_and_has_its_files`. An empty, untracked folder from an earlier branch, `assets/cooked/test_wall`, trips it. I wasn't allowed to remove it. It isn't in git, so GitHub shouldn't see it. All other parts and fast tests pass.
+
+**Missing:** #187 is not merged in. Fetching was refused, and its branch wasn't on this Mac. An older copy of that work moves `fall_apart` to another file, so expect conflicts in `pieces.rs` and `breaking.rs`. Keep `put_in_order` and `Parts::without` there. The older copy doesn't touch `world.rs`, where over half of the moving body's saving is.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

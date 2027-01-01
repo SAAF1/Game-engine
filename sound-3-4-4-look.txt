@@ -1,0 +1,19 @@
+The one new commit, `e13c2fbd`, settles my whole list, and I found no new faults in it.
+
+**My list**
+1. **A second `made_of` for the same thing: mended.** `follow` now tells `Foley` again whenever the material differs, even if the body is the same (`crates/eng-audio/src/hearing.rs`). The new test changes the material of a falling thing and of the scenario's own box. It would have failed on the old code, because `follow` skipped known bodies.
+2. **A name that nothing has: mended where it matters.** A scenario name that the scenario lacks is refused, and nothing is kept about it. A name born in play that isn't there is still dropped quietly. I accept that: only the simulation gives out such names, the entry goes at the next step, and the function's comment says so.
+3. **The two doc sentences: corrected.** The README now says the limits are for the mass alone, with the random spread on top. `SKY-PLAN.md` points to `Hearing::step`.
+
+**What I ran**
+- All tests of `eng-audio` and `land` pass, including the one that compares land's sound bit for bit.
+- Formatting is clean, and so is lint on both with the `speakers` feature.
+- The benchmark gives 0.29 ms a step for 32 voices with wind and rain, which fits the 0.30 ms claimed.
+- No older test was changed or loosened in this commit.
+
+**Not confirmed**
+- I didn't repeat the full `cargo xtask check` after this commit. It passed on the one before.
+- I haven't tested the step 3 commit by itself, so the claim that the check passed there is the builder's.
+- I compared with the local `origin/main`, because `git fetch` was refused.
+
+VERDICT: merge

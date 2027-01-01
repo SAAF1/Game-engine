@@ -1,0 +1,26 @@
+I found one real fault, a narrow one in `Hearing::made_of`, and two smaller things. Everything else I checked holds.
+
+**1. A second `made_of` for the same thing is accepted and then ignored** (`crates/eng-audio/src/hearing.rs:132` and `:204`)
+- `Hearing::made_of` only changes `Hearing`'s own list. `follow` passes a material on to `Foley` only if the body is new: `if before.get(name) == Some(body) { before.remove(name) }`.
+- **How it goes wrong:** the scenario's `box` is `wood` in `*.surfaces.ron`, or a thing added in play was declared `wood`. Then `made_of(name, "metal")` returns `Ok`, but the thing still sounds as wood. Much later, when it gets another body or comes back after being put away, it suddenly turns to metal.
+- This breaks the function's own promise ("Says what something is made of", "It stays so until the thing is gone for good"). No test covers it: all of them declare a thing once.
+- **Mend:** tell `Foley` again when the material differs, for example by dropping the name from `self.bodies` in `made_of` without forgetting the body. Add a test that declares a thing twice with the same body.
+
+**2. `made_of` takes a name that nothing has** (`crates/eng-audio/src/hearing.rs:132`)
+- The plan and the README say a wrong name is an error. That holds for the surfaces file and for materials, but not here.
+- `made_of(Name::made("bxo"), "metal")` returns `Ok`. The entry stays for good and counts in `remembers()`, because `follow` drops a scenario name only if it is in `gone`. An unknown name born in play is dropped in silence at the next step.
+- LATER.md rule 6 asks for refusal aloud, never silence. The next `step` has the frame's names and could report it.
+
+**3. Two sentences in the docs aren't true (small)**
+- `crates/eng-audio/README.md:26` says a sample never plays faster than one and a half times or slower than a quarter. `player.rs` (`source`) limits only the part that comes from mass, then multiplies by the random spread. With the plain bank's spread of 0.08, a 1 kg thing can reach about 1.62 times.
+- `docs/specs/SKY-PLAN.md:36` still says the weather is read in `sandboxes/land/src/lib.rs:69`. That code is now in `hearing.rs`.
+
+**What I checked**
+- **Tests:** all tests of `eng-audio` and `land` pass, and so does `cargo xtask check`. Clippy on `eng-audio` with the `speakers` feature is clean.
+- **Step 3:** the tests cover each "done when" point of the plan, and the changed older tests add the travel time without getting looser.
+- **Step 4:** the old code in `same.rs` matches what was removed from `land`, so the "same bytes" test is a fair one.
+- **Scope:** nothing in `eng-sim`, `eng-physics` or `eng-bevy` was touched.
+
+**What I couldn't run:** a throwaway copy, to show faults 1 and 2 failing and to test the step 3 commit alone, was refused for lack of permission. Both faults come from reading the code. That step 3 passes by itself is unconfirmed. `git fetch` was refused too, so I compared with the local `origin/main`.
+
+VERDICT: fix

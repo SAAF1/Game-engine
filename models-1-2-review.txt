@@ -1,0 +1,27 @@
+I found no fault that should hold this back, only two small points that don't block the merge.
+
+**Small points**
+1. **`tools/cooker/README.md`, the `courses` bullet on upright joints: one claim isn't true.** It says a corner needs a wall about half a stone thick and that "others are refused".
+   - The only test that depends on this (`tools/cooker/src/courses.mjs`, end of `layCourses`) refuses joints closer than a quarter of a stone. From reading it, walls from very thin up to about three quarters of a stone's length pass.
+   - The joints still stagger correctly, so only the sentence is wrong. I worked this out from the code and didn't run it.
+2. **`crates/eng-assets/tests/wall.pieces.ron`: a hand edit can slip past a pull request.** `tools/checks/affected.py` only runs the `eng-assets` tests for files in that folder. The comparison with `wall.build.json` is a cooker test, so it would first run in the daily check. This pull request does run both.
+
+**What holds**
+- **Same bytes:** the cooker test passes. It builds the wall twice, cooks it from the command line, and compares both with the committed file.
+- **The wall:** it has 199 stones, and all 7 wall tests pass: count and material, overlap, support, gaps, stagger, corner and openings, and a minute standing still. That last test treats the wall as one rigid body, and its comment says so.
+- **Cooker:** all 11 new tests pass.
+- **Scope:** `eng-physics`, `eng-sim` and existing tests are untouched, and nothing is loosened. `held`, `trim`, `moves`, bent sticks and closed rings are refused aloud. Neither list in `LATER.md` is broken.
+- **Left open:** the manifest doesn't name the list yet. The task file openly moves that to step 3.
+
+**Failures here that the branch didn't cause**
+- **`cargo xtask check` fails in this folder** at `every_cooked_model_loads_and_has_its_files`. The cause is an empty leftover folder, `assets/cooked/test_wall`. Git doesn't track it, so a fresh checkout won't have it. I left it there; removing it should clear the failure. The other `eng-assets` and `xtask` tests pass, but that check stopped before the remaining crates' tests.
+- **5 of the 61 cooker tests fail** with `zstdCompressSync is not a function`. This machine's Node 23.7.0 lacks that function, and the branch doesn't touch the texture code that calls it.
+
+**Not checked:** permission was denied for three things:
+- a script trying thousands of random walls, and odd inputs including the README's example
+- a separate checksum of my two cooked copies, which are still in `/tmp/rev-wall-a` and `/tmp/rev-wall-b`
+- a trial merge with `main`
+
+I also can't confirm from the history that somebody else wrote the expected answers. They were committed after the code, all under one Git user.
+
+VERDICT: merge

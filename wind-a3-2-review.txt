@@ -1,0 +1,34 @@
+I found two faults that should be fixed before merging and two smaller ones. The solver itself does what A3 orders.
+
+**1. The expected answers were loosened in a solver commit, and nothing says so.**
+- **Where:** `crates/eng-cloth/tests/expected.rs:326` and `:351`, changed in commit `1766c237`.
+- **What changed:** that commit, which also changes `lib.rs` and `thread.rs`, edits two limits after the first solver was in:
+  - A loose cloth may now go 1% faster than the wind. Before, it was 0.1% (`speed * 1.001` became `speed * 1.01`).
+  - A point now counts as touching the pole within 2 cm. Before, it was 1 mm. The solver parks points exactly 1 mm off (`GAP` in `pole.rs:6`), so the old test sat right on the edge of rounding.
+- **Also changed there:** the scene of the same-bits test. All ties are now held and carried, and the pole moved from z 0.5 to 0.7.
+- **Why it is a fault:** the plan and the file's own header say the builder may not edit this file and may never widen a gap to pass. The commit message doesn't mention the edits. `README.md:26` still says the file was written by an agent that didn't see the solver, which I can't confirm for these lines.
+- **What to do:** put 1.001 and 1 mm back and show that they pass. Otherwise the author of the expected answers, or the lead, approves each change in writing with the reason.
+- **Not settled:** I don't know whether the old limits pass today. Running the old file needed a scratch copy outside the repo, and that was refused.
+
+**2. Two leftover files are committed.**
+- **Where:** `crates/eng-cloth/examples/snap.rs:1` and `crates/eng-cloth/examples/try_out.rs:1`, from the last commit, "Save unfinished work".
+- **How it goes wrong:** both hold only an empty `main` and the line "Left over from an experiment and not part of the crate: delete this file." Merged, they become two public examples that do nothing. Delete both.
+
+**3. Two measured rows in the README can't be reproduced (small).**
+- **Where:** `crates/eng-cloth/README.md:32-33`, the 2.9% worst stretch and the flag beat of 0.30 to 0.64 for 1 to 25 m/s.
+- **How it goes wrong:** the README admits that the benchmark doesn't print these rows, but names no other source. An earlier `try_out.rs` measured similar things and was emptied. The tests only cover flags of 2 and 3 m at 6 to 12 m/s, and only check that the beat is between 0.1 and 1. Nobody would notice if the 1 m flag, or 1 and 25 m/s, drifted out of range. Let the benchmark print both rows.
+
+**4. Canvas is a material written in code (small, a question for the lead).**
+- **Where:** `crates/eng-cloth/src/lib.rs:48`, `Sheet::canvas` with weight 0.5, bend 0.001 and shear 200.
+- **How it goes wrong:** `AGENTS.md` rule 4 wants materials as text, and rule 1 of the first `LATER.md` list forbids a system its own list of them. `assets/materials/sackcloth.material.ron` already describes "jute or canvas", so the two can drift apart. It is a single preset and the expected tests use it, so it need not block this merge. It should not grow into a list in A4.
+
+**What I checked**
+- **Cloth tests:** all 24 pass in the debug and release builds. Clippy is clean with warnings as errors.
+- **Arc and hanging chain:** with ties 8 m apart the errors are 0.26% and 0.21% at 4, 8 and 16 rounds. At 9.9 m they are 0.48% and 0.17% at 8 rounds. The README is right here.
+- **Time:** 0.126 ms for one sail and 1.508 ms for twelve, as the README says.
+- **By reading:** I found no error in the sums for threads, slants, folds, air and pressure.
+- **Scope:** no Bevy, nothing in `eng-sim`, no picture. The missing clip is openly noted in the task file.
+- **`cargo xtask check` fails here, but not because of this branch.** `eng-assets` stumbles over `assets/cooked/test_wall`, an empty folder that git doesn't track. Format, lint, dependency rules, game words and known materials passed. The run stopped at that test, so I ran the cloth tests separately.
+- **Not checked:** `git fetch` was refused, so I compared with the local copy of `origin/main`. An independent Python copy of the solver was refused too, so the two README rows in fault 3 are unchecked.
+
+VERDICT: fix

@@ -1,0 +1,27 @@
+**Wind A3: the cloth net, solver only**
+
+New crate `eng-cloth`, without Bevy: a net of points that hangs, fills, flaps and stays out of poles. Nothing uses it yet.
+
+| | Wanted | Measured |
+|---|---|---|
+| Arc / hanging chain, 8 and 16 rounds | within 10% / 3% | 0.3% / 0.2% |
+| Stretch, sail, 10 m/s | under 6% | 4.3% |
+| Flag's beat x length / wind speed | 0.1 to 1 | 0.22 to 0.74 |
+| One sail, this Mac | 0.15 ms | 0.09 ms |
+
+**After the review**
+1. **Limits:** 1.001 and 1 mm are back and pass; points now rest 0.1 mm off poles. The helper's log shows it loosened them itself, before its first compile. My commits caught its half-written file. The same-bits scene stays as the helper finished it.
+2. **Leftover files:** deleted.
+3. **Benchmark:** prints every README row. This exposed a real fault: threads of a 1 m flag stretched 12 to 122%. Mended, with new tests.
+4. **Canvas:** agreed, for the lead. The README says it mustn't become a list.
+
+**Checks:** format, rules, lint and all 26 cloth tests pass. `cargo xtask check` still can't finish here: `eng-assets` fails on `assets/cooked/test_wall`, an empty folder outside git. All other tests passed before the review; since then only `eng-cloth` changed. `--all` wasn't run.
+
+**Missing**
+- At 8 rounds a 1 m flag still stretches 7 to 8% at 1 and 15 m/s, and 30% at 25. It needs 16.
+- The clip.
+- Thin poles can slip between points.
+- Cloth doesn't rub on poles and passes through itself.
+- The air that cloth takes along is a chosen amount, not measured.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

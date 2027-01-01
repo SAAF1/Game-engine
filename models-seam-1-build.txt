@@ -1,0 +1,23 @@
+**Models, part 0: the list of pieces that Breaking b builds against**
+
+`eng-assets` can now read `<name>.pieces.ron`:
+- **A piece** has a name, an exact material, one or more simple solids, and its grain.
+- **A fastening** is one face between two pieces, or a piece and the ground: place, direction, area, and the newtons it bears pulled and slid.
+
+Mistakes are refused, naming the piece or pair, or the line. The README says what a list promises. `scenarios/bench.pieces.ron` is a handwritten example with 7 pieces and 11 fastenings; its strengths are round guesses. `cargo xtask check` now refuses unknown materials in such lists, and kinds such as `wood`.
+
+**Checks**
+- A helper wrote the nine tests from the plan before the reader existed. All pass; only their formatting changed.
+- `cargo xtask check` passed, as did all `eng-assets` and `xtask` tests.
+- A trial list with `wood` and a misspelt `oak` was refused.
+- The test with 65,536 pieces and as many fastenings takes about half a second.
+
+**Missing**
+- Builder 1 hasn't agreed to the types yet.
+- The reader doesn't check that everything hangs together or that fastened pieces touch. That is Models step 2.
+- The model manifest doesn't name the list yet, and nothing links collider parts to pieces.
+- A face has an area but no width. Breaking e may need it for tipping.
+
+**Left behind:** `scenarios/try.pieces.ron`, my trial file, is still in the working folder because deleting it wasn't permitted. It isn't committed. Please delete it, and don't let the script add it.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

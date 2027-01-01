@@ -1,0 +1,31 @@
+**Sound: far sounds come later, big things sound big, and hearing is in the engine (steps 3 and 4)**
+
+**Step 3**
+- Sound travels at 343 m/s to wherever the listener is by then. After a camera cut, sounds that already passed the new place are forgotten.
+- At most 256 sounds are on their way. The quietest go first and are counted.
+- Heavy things sound lower, and hits get louder up to 100,000 Ns. `pitch_falls` sets how strongly pitch drops.
+
+**Step 4**
+- `Hearing` plays hits, footsteps, wind and rain, and follows what comes, goes or changes body. `sandboxes/land` uses it.
+
+**Measured**
+- A bang 171.5 m away is heard after 30 steps, 42 flying away, 23 coming closer (each give or take one).
+- Land's recording is the same to the last bit before and after step 4.
+- A step with 32 voices, wind and rain takes 0.30 ms on this Mac.
+
+**Checks**
+- `cargo xtask check` passed in full after step 3. After step 4 it passed in four parallel parts that cover every default crate.
+- Lint with the speakers feature passed.
+- Another agent wrote the new tests from the plan. I didn't change them.
+- Older sound tests now include travel time.
+
+**Good to know**
+- `remembers()` counts each thing once across `Foley`'s lists. Counting entries failed the test, probably because resting things leave one list.
+- The pitch and loudness strengths are my guesses. Nobody has listened yet.
+
+**Missing**
+- Steps 1, 2, 5a and 5b.
+- `--all` wasn't run, and speakers weren't tried.
+- `git fetch` was blocked, so this stands on the local copy of `main`.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
