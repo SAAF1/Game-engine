@@ -232,7 +232,7 @@ impl World {
             let axis = (place.rotation * DVec3::X).normalize();
             let aside = (place.position - body.center).reject_from_normalized(axis).length();
             let mass = body.desc.mass;
-            gives += 1.0 / (mass * (axis.dot(body.inertia * axis) + aside * aside));
+            gives += 1.0 / (mass * (axis.dot(body.inertia.per_kg() * axis) + aside * aside));
             weight += mass * GRAVITY * aside;
         }
         let stiffness = PLACE_PACE * PLACE_PACE / gives + weight / PLACE_GIVES;

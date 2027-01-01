@@ -235,14 +235,14 @@ impl Kit {
             for (_, piece) in self.grounded.iter().filter(|(fastening, _)| holds[*fastening as usize]) {
                 self.follow(*piece, &mut open, &holds, &mut stays);
             }
-            stays.sort_unstable();
+            self.put_in_order(&mut stays);
         }
         let mut loose = Vec::new();
         for piece in 0..open.len() as u32 {
             let mut group = Vec::new();
             self.follow(piece, &mut open, &holds, &mut group);
             if !group.is_empty() {
-                group.sort_unstable();
+                self.put_in_order(&mut group);
                 loose.push(group);
             }
         }
@@ -258,6 +258,17 @@ impl Kit {
             stays = loose.remove(heaviest.0);
         }
         Apart { stays, loose }
+    }
+
+    /// Sorts pieces, each of which is there once. Ticking them off on a list of all is quicker, unless they are few.
+    fn put_in_order(&self, pieces: &mut Vec<u32>) {
+        if pieces.len() < self.weights.len() / 16 {
+            return pieces.sort_unstable();
+        }
+        let mut among = vec![false; self.weights.len()];
+        pieces.iter().for_each(|piece| among[*piece as usize] = true);
+        pieces.clear();
+        pieces.extend((0..).zip(&among).filter(|(_, among)| **among).map(|(piece, _)| piece));
     }
 
     /// Adds a piece and all that hangs on it to `found`, as far as it is still open.

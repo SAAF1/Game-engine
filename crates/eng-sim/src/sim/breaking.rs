@@ -167,9 +167,9 @@ impl<P: PhysicsApi> Runner<P> {
         let parent = self.register.at(thing);
         let (name, text) = (parent.name, self.register.entry(made_in).unwrap_or(parent).text.clone());
 
-        let place = |pieces: &[u32], kind: BodyKind| {
+        let weigh = |pieces: &[u32], kind: BodyKind| {
             let (mass, center) = kit.weigh_body(pieces.iter().copied(), kind);
-            (kit.parts.only(&kit.solids(pieces)), mass, Some(center))
+            (mass, Some(center))
         };
         let mut number = self.register.parts().2;
         let (mut pieces, mut parts_of_loose) = (Vec::new(), Vec::new());
@@ -178,7 +178,8 @@ impl<P: PhysicsApi> Runner<P> {
             while self.register.free(&format!("{text} {number}")).is_err() {
                 number += 1;
             }
-            let (parts, mass, center_of_mass) = place(group, BodyKind::Dynamic);
+            let (mass, center_of_mass) = weigh(group, BodyKind::Dynamic);
+            let parts = kit.parts.only(&kit.solids(group));
             parts_of_loose.push(parts.clone());
             let body = BodyDesc {
                 kind: BodyKind::Dynamic,
@@ -223,7 +224,13 @@ impl<P: PhysicsApi> Runner<P> {
         }
 
         // If nothing stays, it gets the first body only until it goes, so that what touched it hasn't landed on the others.
-        let (left, mass, center_of_mass) = place(if stays.is_empty() { &loose[0] } else { &stays }, object.body.kind);
+        let (mass, center_of_mass) = weigh(if stays.is_empty() { &loose[0] } else { &stays }, object.body.kind);
+        // Of something big, what goes is found sooner than what stays.
+        let left = if stays.is_empty() {
+            parts_of_loose[0].clone()
+        } else {
+            parts.without(&kit.solids(&loose.concat()))
+        };
         let to = NewBody {
             shape: Shape::Parts(left.clone()),
             mass,
