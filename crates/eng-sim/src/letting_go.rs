@@ -169,9 +169,8 @@ impl Member {
     /// The load, N, at which the stress somewhere in it is this much, Pa.
     pub fn load_at(&self, stress: f64) -> f64 {
         let Self { section, long, way, .. } = *self;
-        way.bends().map_or(stress * section.area(), |(share, _)| {
-            stress * section.stiff() / (section.half() * long * share)
-        })
+        way.bends()
+            .map_or(stress * section.area(), |(share, _)| stress * section.stiff() / (section.half() * long * share))
     }
 
     /// How often it would swing by itself, times a second, with so many kg more where the load is.

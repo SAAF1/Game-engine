@@ -420,7 +420,9 @@ impl<P: PhysicsApi> Runner<P> {
         let stored = stored(&kind, strength.as_ref(), made.as_ref(), &held).after(tears);
 
         // A rope parts where somebody cut it, or anywhere but close to its ends. Without chance, so that it is the same again.
-        let chosen = || 0.1 + 0.8 * (load::checksum(&format!("{name} {}", self.tick)) % 1000) as f64 / 999.0;
+        // One that doesn't say what it is made of parts at its first end.
+        let number = || (load::checksum(&format!("{name} {}", self.tick)) % 1000) as f64 / 999.0;
+        let chosen = || if made.is_some() { 0.1 + 0.8 * number() } else { 0.0 };
         let long = rope.or_else(|| Some(made.as_ref()?.member.long));
         let share = match (rope, long) {
             (Some(_), Some(long)) => along.map_or_else(chosen, |along| (along / long).min(1.0)),
@@ -434,7 +436,9 @@ impl<P: PhysicsApi> Runner<P> {
         // Each end goes on the way it went before.
         let ways = match &line {
             Some(line) => [line[1], line[PARTS - 1] - line[PARTS]],
-            None if direction == DVec3::ZERO => [0, 1].map(|end| stand[end].rotation * places[end].place.rotation * DVec3::X),
+            None if direction == DVec3::ZERO => {
+                [0, 1].map(|end| stand[end].rotation * places[end].place.rotation * DVec3::X)
+            }
             None => [direction, -direction],
         };
         let (of, section) = (made.as_ref().map(|made| made.of.clone()), made.as_ref().map(|made| made.member.section));
@@ -708,9 +712,8 @@ impl<P: PhysicsApi> Runner<P> {
                     Some(bend) => *bend,
                     None => {
                         let desc = self.physics.joint(*id)?.desc;
-                        let bend = desc.strength.and_then(|_| {
-                            self.bend_at(*name, *thing, desc.ends[end].place.position)
-                        });
+                        let bend =
+                            desc.strength.and_then(|_| self.bend_at(*name, *thing, desc.ends[end].place.position));
                         self.joints.bends.insert((*name, end), bend);
                         bend
                     }

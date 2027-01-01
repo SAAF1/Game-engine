@@ -416,7 +416,9 @@ impl<P: PhysicsApi> Runner<P> {
         let mut all = std::mem::take(&mut self.frame.worn);
         let worn = Arc::make_mut(&mut all);
         worn.retain(|name, _| self.register.listed(&Whom::Named(*name)).is_some());
-        for (thing, MadeOf { made_in, .. }) in self.made_of.iter().filter(|(_, made_of)| wears.contains(&made_of.made_in)) {
+        for (thing, MadeOf { made_in, .. }) in
+            self.made_of.iter().filter(|(_, made_of)| wears.contains(&made_of.made_in))
+        {
             let Some((object, _)) = self.object_of(*thing) else { continue };
             let (Some(whole), Shape::Parts(there)) = (self.wholes.get(made_in), &object.body.shape) else { continue };
             let (name, now) = (self.register.at(*thing).name, whole.worn(there, &self.bent));

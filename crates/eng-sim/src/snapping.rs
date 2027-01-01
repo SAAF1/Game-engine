@@ -681,7 +681,8 @@ impl Whole {
         let left = stretches.filter(|(_, stretch)| stretch.into.is_none()).map(|(unit, _)| unit);
         let bends = |unit: u32| bent.contains(&self.name(unit));
         let from = PieceName { made_in: self.made_in, piece: 0, stretch: 0 };
-        let bent = bent.range(from..).take_while(|name| name.made_in == self.made_in).filter_map(|name| self.unit(*name));
+        let bent =
+            bent.range(from..).take_while(|name| name.made_in == self.made_in).filter_map(|name| self.unit(*name));
         let whole = self.scars.keys().copied().chain(bent).filter(|unit| self.stretch(*unit).is_none());
         let marked = whole.filter(|unit| !self.has_broken(*unit)).collect::<BTreeSet<_>>().into_iter();
         let units = marked.chain(left).filter(|unit| self.has(there, *unit));

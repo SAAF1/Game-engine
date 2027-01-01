@@ -3,6 +3,7 @@
 //! The simulation cuts a broken stick flat. Here each half gets its flat end replaced by splinters that carry the old outside
 //! on to their tips. Both halves read the same heights from the seed of the break, so they fit each other.
 
+use crate::let_go::RINGS;
 use crate::scene::{CurrentFrame, Look, Solid, Thing};
 use crate::shapes::{convex_hull, corners};
 use bevy::{
@@ -10,7 +11,7 @@ use bevy::{
     prelude::*,
 };
 use eng_core::DVec3;
-use eng_sim::{Name, Scar, Snapped, Worn};
+use eng_sim::{Name, PieceName, Scar, Snapped, Worn};
 use std::sync::Arc;
 
 /// So many splinters lie side by side across the wider side of a piece, and across the other at least so many.
@@ -112,9 +113,9 @@ impl Stick {
                 DVec3::new(axes[0].dot(point) - worn.low[0], axes[1].dot(point), axes[2].dot(point))
             });
             let corners: Vec<_> = corners.collect();
-            let ends = corners.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), c: &DVec3| {
-                (low.min(c.x), high.max(c.x))
-            });
+            let ends = corners
+                .iter()
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), c: &DVec3| (low.min(c.x), high.max(c.x)));
             Some(Solidly { corners, edges, ends })
         });
         let mut stick = Self {
@@ -176,7 +177,11 @@ impl Stick {
         let all = self.across(along);
         let (left, right) = ends_of(&all);
         if left > right {
-            return Section { left: self.low[0], wide: 0.0, columns: vec![(self.low[1], self.low[1]); self.columns.len()] };
+            return Section {
+                left: self.low[0],
+                wide: 0.0,
+                columns: vec![(self.low[1], self.low[1]); self.columns.len()],
+            };
         }
         let lines: Vec<_> = all.iter().map(|points| [false, true].map(|up| border(points, up))).collect();
         let column = |share: &f64| {
@@ -238,7 +243,8 @@ impl Stick {
                 let r = chance(snapped.seed, i, j, 3) * 2.0 - 1.0;
                 let slant = lean[0] * self.size[0] / 2.0 * snapped.slant.tan();
                 let slant = slant.clamp(-snapped.splinters, snapped.splinters) * 0.5;
-                let mut height = (r.signum() * r.abs().powf(0.8) * long + slant).clamp(-snapped.splinters, snapped.splinters);
+                let mut height =
+                    (r.signum() * r.abs().powf(0.8) * long + slant).clamp(-snapped.splinters, snapped.splinters);
                 for scar in snapped.notches.iter().flatten() {
                     let (deep, lies, ..) = self.notch(scar, place);
                     if lies < deep {
@@ -269,6 +275,9 @@ impl Stick {
         let mut stations: Vec<f64> = self.solids.iter().flat_map(|solid| solid.corners.iter().map(|c| c.x)).collect();
         for scar in &worn.scars {
             stations.extend([-1.0, -0.5, 0.0, 0.5, 1.0].map(|part| scar.along + part * scar.open()));
+        }
+        if worn.bends {
+            stations.extend((1..RINGS).map(|i| from + (to - from) * i as f64 / RINGS as f64));
         }
         stations.retain(|x| (whole[0] + 1e-4..whole[1] - 1e-4).contains(x));
         stations.extend(whole);
@@ -325,7 +334,8 @@ impl Stick {
                     let [a, b, c, d] =
                         [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)].map(|(i, j)| points[number(i, j)]);
                     // Which way a cell is cut in two makes no gap as long as both halves do the same.
-                    let pair = if chance(seed, i, j, 5) < 0.5 { [[a, b, c], [a, c, d]] } else { [[a, b, d], [b, c, d]] };
+                    let pair =
+                        if chance(seed, i, j, 5) < 0.5 { [[a, b, c], [a, c, d]] } else { [[a, b, d], [b, c, d]] };
                     for (k, [a, b, c]) in pair.into_iter().enumerate() {
                         let shade = if fresh { 0.72 + 0.4 * chance(seed, i, j, 6 + k as u64) as f32 } else { 1.0 };
                         out.add(if end == 0 { [a, c, b] } else { [a, b, c] }, fresh, shade);
@@ -408,7 +418,14 @@ fn height(line: &[(f64, f64)], u: f64) -> Option<f64> {
 
 /// Part of a worn piece that is drawn.
 #[derive(Component)]
-pub(crate) struct Tear;
+pub(crate) struct Tear {
+    pub thing: Name,
+    pub piece: PieceName,
+    /// Its corners without any bend. Empty if nothing can bend it.
+    pub straight: Vec<[f32; 3]>,
+    /// How far each of its bends goes now.
+    pub bent: Vec<DVec3>,
+}
 
 /// Draws what blows have marked and broken, each thing anew only when something of it changed.
 pub(crate) fn tear(
@@ -421,7 +438,8 @@ pub(crate) fn tear(
     mut drawn: Local<HashMap<Name, (Entity, Arc<Vec<Worn>>)>>,
 ) {
     let now = &frame.0.worn;
-    let same = |name: &Name, worn: &Arc<Vec<Worn>>| drawn.get(name).is_some_and(|(_, before)| Arc::ptr_eq(before, worn));
+    let same =
+        |name: &Name, worn: &Arc<Vec<Worn>>| drawn.get(name).is_some_and(|(_, before)| Arc::ptr_eq(before, worn));
     if now.len() == drawn.len() && now.iter().all(|(name, worn)| same(name, worn)) {
         return;
     }
@@ -462,7 +480,10 @@ pub(crate) fn tear(
             });
             for (mesh, look) in self::meshes(worn).into_iter().zip([look.clone(), inside]) {
                 if mesh.count_vertices() > 0 {
-                    commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(look), Tear, ChildOf(thing)));
+                    let places = mesh.attribute(Mesh::ATTRIBUTE_POSITION).and_then(|all| all.as_float3());
+                    let straight = places.filter(|_| worn.bends).unwrap_or_default().to_vec();
+                    let tear = Tear { thing: name, piece: worn.piece, straight, bent: Vec::new() };
+                    commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(look), tear, ChildOf(thing)));
                 }
             }
         }

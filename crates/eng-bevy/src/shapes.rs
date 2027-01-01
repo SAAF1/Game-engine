@@ -78,9 +78,7 @@ pub(crate) fn corners(shape: &Shape) -> Vec<Vec3> {
         points.collect()
     };
     match shape {
-        Shape::Box { half } => {
-            (0..8).map(|i| Vec3::new(sign(i), sign(i >> 1), sign(i >> 2)) * *half).collect()
-        }
+        Shape::Box { half } => (0..8).map(|i| Vec3::new(sign(i), sign(i >> 1), sign(i >> 2)) * *half).collect(),
         Shape::Hull { points } => points.clone(),
         Shape::Sphere { radius } => round(*radius, 0.0),
         Shape::Capsule { half_height, radius } => round(*radius, *half_height),

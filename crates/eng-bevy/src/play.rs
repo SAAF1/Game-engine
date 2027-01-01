@@ -285,6 +285,9 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
         joints: b.joints.clone(),
         strained: b.strained.clone(),
         worn: b.worn.clone(),
+        remains: b.remains.clone(),
+        swinging: b.swinging.clone(),
+        bends: b.bends.clone(),
         news: b.news.clone(),
     }
 }

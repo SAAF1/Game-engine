@@ -164,7 +164,7 @@ pub struct Break {
     pub text: String,
     /// Its two things.
     pub between: [Name; 2],
-    /// In the world: on the first of them, or somewhere along a rope.
+    /// In the world: on the first of them, or along a rope that was cut or that says what it is made of.
     pub place: DVec3,
     /// The way the second was pulled from the first, with length 1. 0 if nothing pulled it.
     pub direction: DVec3,
@@ -299,12 +299,7 @@ pub(crate) fn fits(desc: &JointDesc, stand: [Pose; 2]) -> bool {
 
 /// What a joint held when it let go, with nothing taken off for tearing. Its load is the one at that moment, but never more
 /// than it can hold: a jerk is over before more than that is in it.
-pub(crate) fn stored(
-    kind: &JointKind,
-    strength: Option<&Strength>,
-    made: Option<&Stuff>,
-    held: &Held,
-) -> Stored {
+pub(crate) fn stored(kind: &JointKind, strength: Option<&Strength>, made: Option<&Stuff>, held: &Held) -> Stored {
     let Some(strength) = strength else { return Stored::default() };
     let pull = held.pull.min(strength.pull);
     match (made, kind) {

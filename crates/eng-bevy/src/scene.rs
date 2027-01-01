@@ -2,6 +2,7 @@
 
 use crate::{
     character::Person,
+    let_go::{Bends, Ends, bend, place_ends, read_bends},
     models::{Late, Model, SceneStatus, Slice},
     ropes::{Ropes, place_ropes},
     shapes,
@@ -163,6 +164,8 @@ impl Plugin for ScenePlugin {
             .init_resource::<Eye>()
             .init_resource::<Balls>()
             .init_resource::<Ropes>()
+            .init_resource::<Bends>()
+            .init_resource::<Ends>()
             .configure_sets(Update, (SceneSet::Camera, SceneSet::Draw).chain())
             .add_systems(PreStartup, |mut commands: Commands| commands.init_resource::<Plain>())
             .add_systems(Startup, spawn_scene.run_if(resource_exists::<SceneData>))
@@ -178,7 +181,8 @@ impl Plugin for ScenePlugin {
                 Update,
                 (
                     (follow.run_if(resource_exists::<SceneData>), place_camera).chain().in_set(SceneSet::Camera),
-                    (place_things, place_balls, place_ropes).in_set(SceneSet::Draw),
+                    (place_things, place_balls, (read_bends, (bend, place_ropes, place_ends)).chain())
+                        .in_set(SceneSet::Draw),
                 ),
             );
     }
