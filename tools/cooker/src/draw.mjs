@@ -11,12 +11,10 @@ import { readSurface } from './surfaces.mjs';
 const REGION = 250;
 /** A side this close to others, in metres, counts as covered by them, and each of those reaches `SPREAD` further for it. */
 const REACH = 0.005, SPREAD = 0.0025;
-/** How far edges are rounded, how far wear goes in from them, how far what closes a seam goes into the stone beside it. */
-const ROUND = 0.006, WORN = 0.022, INTO = 0.001;
-/** What a turned side may be off by at each level, and a pixel where the level after it takes over. */
-const OFF = [0.0015, ROUND, 0.11];
-/** What is smaller isn't seen at level 1. */
-const SMALL = 0.11;
+/** How far edges are rounded, and how far wear goes in from them. */
+const ROUND = 0.006, WORN = 0.022;
+/** What is narrower, in metres, each level may leave out or flatten. It begins where that is two dots of a picture 1,440 high. */
+const NARROW = [0.0015, ROUND, 2 * WORN, 0.11], DOTS = 2, LINES = 1440;
 /** Nothing is drawn further from its solid. */
 const ELSEWHERE = 0.02;
 /** Looks, as the surface reads them: 0.5 is plain, below it dirt, above it wear. */
@@ -57,12 +55,14 @@ function covered(face, others, stands) {
 
 // ---- One solid with flat sides.
 
-/** The outline of a side, `by` further in all round, or null if little of it would be left. */
+/** The outline of a side, further in by `by`, a number or one for each of its edges, or null if little of it would be left. */
 function inset({ n, ring }, by) {
+  const far = (i) => by.at?.(i) ?? by;
   const ways = ring.map((p, i) => unit(sub(ring[(i + 1) % ring.length], p))), inward = ways.map((way) => cross(n, way));
   const moved = ring.map((p, i) => {
     const before = inward.at(i - 1), after = inward[i];
-    return add(p, add(before, after), by / (1 + dot(before, after)));
+    const both = dot(before, after), [a, b] = [far(i - 1), far(i)], apart = 1 - both * both;
+    return apart < 1e-6 ? add(p, after, b) : add(add(p, before, (a - both * b) / apart), after, (b - both * a) / apart);
   });
   const fine = moved.every((p, i) => dot(sub(moved[(i + 1) % ring.length], p), ways[i]) > 0.3 * length(sub(ring[(i + 1) % ring.length], ring[i])));
   return fine ? moved : null;
@@ -142,7 +142,10 @@ function rounded(faces, hides, layers, put, neighbourDrawn) {
     put(together(...ring.map(({ f }) => hides[f])), ring.map((one) => at(one, layers[around[0].f])));
   }
 
-  /** Looks out of side f, where the rounding of its edge ends, over the seam beside the covered side there. */
+  /**
+   * Looks out of side f, where the rounding of its edge ends, over the seam beside the covered side there. It goes as far
+   * into the stones as these are rounded, as their upright edges are cut back too where four of them meet.
+   */
   function strip({ f, p, q, a, b, other }) {
     const beside = hides[other.f], { n } = faces[f], out = faces[other.f].n;
     if (!beside || beside.ground || !(ownsSeam(out) || neighbourDrawn(beside))) return;
@@ -151,11 +154,11 @@ function rounded(faces, hides, layers, put, neighbourDrawn) {
       const ends = corners.get(corner).at.map((one) => one.f).filter((g) => g !== f && g !== other.f && dot(faces[g].n, way) * sign > 0.01);
       const shut = ends.map((g) => hides[g]);
       gaps.push(...shut.filter(Boolean));
-      return shut.length && shut.every((hide) => hide) ? Math.max(0, ...shut.map((hide) => hide.gap)) + INTO : -by;
+      return shut.length && shut.every((hide) => hide) ? Math.max(0, ...shut.map((hide) => hide.gap)) + ROUND : -by;
     };
-    const from = add(add(p, n, -by), way, -reach(a, -1)), to = add(add(q, n, -by), way, reach(b, 1)), wide = beside.gap + INTO;
+    const from = add(add(p, n, -by), way, -reach(a, -1)), to = add(add(q, n, -by), way, reach(b, 1)), wide = beside.gap + ROUND;
     // Seen from side f, side f is left of the way from p to q, and the seam is right of it.
-    const four = [add(from, out, -INTO), add(from, out, wide), add(to, out, wide), add(to, out, -INTO)], uv = layers[f];
+    const four = [add(from, out, -by), add(from, out, wide), add(to, out, wide), add(to, out, -by)], uv = layers[f];
     put(hides[f], four.map((c) => ({ p: c, n, uv: uv(c), look: DARK })), true);
     // Its back shows only out of the hole that is left when what covers the other side is gone, and only if its front is
     // there. A tenth of a millimetre behind, as both at one place would be a matter of luck.
@@ -175,11 +178,25 @@ function pushed(p, sides) {
   return add(p, move);
 }
 
-/** Without roundings. What is covered goes out by `reach(hide)`, and so shuts the seam. */
-function plain(faces, hides, layers, put, reach) {
-  const { corners } = jointsOf(faces), moved = new Map();
+/**
+ * Without roundings. What is covered goes out by `reach(hide)`, and so shuts the seam. With `lines` each side still has its
+ * worn edges, and the dark of its seams.
+ */
+function plain(faces, hides, layers, put, reach, lines = false) {
+  const { edges, corners } = jointsOf(faces), moved = new Map();
   for (const [name, { p, at }] of corners) moved.set(name, at.some(({ f }) => hides[f]) ? pushed(p, at.map(({ f }) => [faces[f].n, hides[f] ? reach(hides[f]) : 0])) : p);
-  faces.forEach(({ n, ring }, f) => put(hides[f], ring.map((p) => ({ p: moved.get(key(p)), n, uv: layers[f](moved.get(key(p))), look: PLAIN }))));
+  faces.forEach(({ n, ring }, f) => {
+    const outer = ring.map((p) => moved.get(key(p))), corner = (p, look, turned = n) => ({ p, n: turned, uv: layers[f](p), look });
+    const next = ring.map((p, i) => edges.get(`${key(p)};${key(ring[(i + 1) % ring.length])}`).other.f), beside = next.map((other) => hides[other]);
+    const wide = beside.map((hide) => (hide ? ROUND + reach(hide) : WORN)), tries = lines && !hides[f] ? [1, 0.5, 0.25] : [];
+    const inner = tries.reduce((found, part) => found ?? inset({ n, ring: outer }, wide.map((by) => by * part)), null);
+    put(hides[f], (inner ?? outer).map((p) => corner(p, PLAIN)));
+    if (inner) beside.forEach((hide, i) => {
+      // Lit as if it were rounded.
+      const k = (i + 1) % ring.length, look = hide ? DARK : EDGE, turned = hide ? unit(add(n, faces[next[i]].n, 2)) : n;
+      put(hides[f], [corner(outer[i], look, turned), corner(outer[k], look, turned), corner(inner[k], PLAIN), corner(inner[i], PLAIN)]);
+    });
+  });
 }
 
 // ---- Turned pieces.
@@ -187,8 +204,8 @@ function plain(faces, hides, layers, put, reach) {
 /** How many sides keep a circle within `off`. One with too few in its solid is drawn as its solid, so as not to stand out of it. */
 function sidesOf(radius, level) {
   const coarse = radius * (1 - Math.cos(Math.PI / 16)) > 0.9 * ELSEWHERE;
-  const sides = Math.ceil(Math.PI / Math.acos(Math.max(0, 1 - OFF[level] / radius)));
-  return Math.min(coarse ? 16 : 64, Math.max(level === 2 ? 6 : 8, sides));
+  const sides = Math.ceil(Math.PI / Math.acos(Math.max(0, 1 - NARROW[level] / radius)));
+  return Math.min(coarse ? 16 : 64, Math.max(level > 1 ? 6 : 8, sides));
 }
 
 const ringAt = ({ at, along, right, up }, [distance, radius], sides) => Array.from({ length: radius ? sides : 1 }, (_, i) => {
@@ -251,6 +268,16 @@ function round(turned, ends, level, surface, put) {
 }
 
 // ---- All of it.
+
+/** How wide a shape looks at its widest, across its narrow side: a bolt's head its whole width, a spoke what it is thick. */
+function widthOf({ parts }) {
+  const points = parts.flatMap((part) => part.points), normals = parts.flatMap((part) => part.normals);
+  const wide = (way) => points.reduce((most, p) => Math.max(most, dot(p, way)), -Infinity) - points.reduce((least, p) => Math.min(least, dot(p, way)), Infinity);
+  const thin = normals.reduce((best, n) => (wide(n) < wide(best) - 1e-6 ? n : best));
+  // Seen along its thinnest way.
+  const ways = parts.flatMap((part) => part.edges).map((edge) => cross(thin, edge)).filter((way) => length(way) > 1e-3);
+  return Math.min(...ways.map((way) => wide(unit(way))));
+}
 
 /** Halves until no part has more than REGION: the region of each piece. */
 function regionsOf(bodies) {
@@ -319,7 +346,7 @@ export function draw(pieces, { stands, library, melted = true }) {
   /** Whether one of the sides that cover a side is drawn itself. */
   const drawn = ({ by }) => by.some((side) => !hidden.has(side));
 
-  const nodes = [new Map(), new Map(), new Map()], triangles = [0, 0, 0], trims = pieces.map(({ trim = [] }) => trim.map(bodyOf));
+  const nodes = NARROW.map(() => new Map()), triangles = NARROW.map(() => 0), trims = pieces.map(({ trim = [] }) => trim.map(bodyOf));
   const nodeOf = (level, look, number, under) => {
     const where = `${look}|${String(region[number]).padStart(6, '0')}|${melted ? '' : String(number).padStart(6, '0')}|${under ? 1 : 0}`;
     if (!nodes[level].has(where)) nodes[level].set(where, { look, number, under, p: [], n: [], uv: [], look2: [], index: [] });
@@ -348,44 +375,46 @@ export function draw(pieces, { stands, library, melted = true }) {
 
   pieces.forEach((piece, number) => {
     const { name, look, grain, turned, trim = [] } = piece, surface = surfaceOf(look, name);
-    for (const level of [0, 1, 2]) {
+    for (const level of NARROW.keys()) {
       const mesh = { p: [], index: [] }, put = putter(level, look, number, mesh);
       restart(name);
       if (turned) round(turned, hides[number], level, surface, put);
       else faces[number].forEach((part, k) => {
         const layers = layersOf(part, grain, surface), own = hides[number][k];
         if (level === 0) rounded(part, own, layers, put, drawn);
-        else plain(part, own, layers, put, (hide) => (hide.ground ? 0 : drawn(hide) ? hide.gap : Math.max(0, hide.gap) / 2 + 0.00025));
+        else plain(part, own, layers, put, (hide) => (hide.ground ? 0 : drawn(hide) ? hide.gap : Math.max(0, hide.gap) / 2 + 0.00025), level === 1);
       });
       checkDrawn(mesh, piece.solid, name, level < 2);
       trim.forEach((one, k) => {
-        const { parts, low, high } = trims[number][k], from = surfaceOf(one.look, name), into = putter(level, one.look, number);
-        if (level === 2 || (level === 1 && Math.max(...high.map((v, i) => v - low[i])) < SMALL)) return;
+        if (level && widthOf(trims[number][k]) < NARROW[level]) return;
+        const { parts } = trims[number][k], from = surfaceOf(one.look, name), into = putter(level, one.look, number);
         restart(`${name} ${k}`);
         if (one.turned) round(one.turned, [OPEN, OPEN], level, from, into);
-        else for (const { faces: each } of parts) (level ? plain : rounded)(each, each.map(() => OPEN), layersOf(each, one.grain, from), into, () => 0);
+        else for (const { faces: each } of parts) (level ? plain : rounded)(each, each.map(() => OPEN), layersOf(each, one.grain, from), into, () => 0, level === 1);
       });
     }
   });
 
-  const levels = triangles[2] > 0.9 * triangles[1] ? 2 : 3, document = new Document(), buffer = document.createBuffer(), scene = document.createScene('pieces'), names = [], taken = new Map();
+  // A level that saves less than a tenth isn't worth its room.
+  const levels = [0];
+  for (let level = 1; level < NARROW.length; level++) if (triangles[level] <= 0.9 * triangles[levels.at(-1)]) levels.push(level);
+  const document = new Document(), buffer = document.createBuffer(), scene = document.createScene('pieces'), names = [], taken = new Map();
   const accessor = (type, array) => document.createAccessor().setType(type).setArray(array).setBuffer(buffer);
-  for (let level = 0; level < levels; level++) {
+  for (const [at, level] of levels.entries()) {
     names.push([]);
     for (const [, { look, number, under, p, n, uv, look2, index }] of [...nodes[level]].sort(([a], [b]) => (a < b ? -1 : 1))) {
-      const name = `${look.replaceAll('/', '_')}_${region[number]}${melted ? '' : `_${number}`}${under ? '_hidden' : ''}_LOD${level}`;
+      const name = `${look.replaceAll('/', '_')}_${region[number]}${melted ? '' : `_${number}`}${under ? '_hidden' : ''}_LOD${at}`;
       if (taken.has(name)) throw new CookError(`the looks \`${taken.get(name)}\` and \`${look}\` would have parts of the same name; rename one`);
       taken.set(name, look);
       const primitive = document.createPrimitive().setMaterial(materialOf(document, `surface:${look}`)).setIndices(accessor('SCALAR', new Uint32Array(index)))
         .setAttribute('POSITION', accessor('VEC3', new Float32Array(p))).setAttribute('NORMAL', accessor('VEC3', new Float32Array(n)))
         .setAttribute('TEXCOORD_0', accessor('VEC2', new Float32Array(uv))).setAttribute('TEXCOORD_1', accessor('VEC2', new Float32Array(look2)));
       scene.addChild(document.createNode(name).setMesh(document.createMesh(name).addPrimitive(primitive)));
-      if (!under) names[level].push(name);
+      if (!under) names[at].push(name);
     }
   }
   const all = [...bodies, ...trims.flat()], reach = (pick, side) => [0, 1, 2].map((k) => all.reduce((best, body) => pick(best, body[side][k]), all[0][side][k]));
   const across = length(sub(reach(Math.max, 'high'), reach(Math.min, 'low')));
-  // Each level goes on until what the next one leaves out is a pixel of a picture 1,080 high.
-  const heights = names.map((_, level) => (level === names.length - 1 ? 0 : Math.min(20, across / (1080 * OFF[level + 1]))));
-  return { document, levels: names, draws: names.map((list) => list.length), triangles: triangles.slice(0, levels), heights };
+  const heights = [...levels.slice(1).map((level) => Math.min(20, (DOTS * across) / (LINES * NARROW[level]))), 0];
+  return { document, levels: names, draws: names.map((list) => list.length), triangles: levels.map((level) => triangles[level]), heights };
 }

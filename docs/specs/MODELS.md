@@ -100,7 +100,7 @@ Then it makes **one picture sheet:** whole, pulled apart, by material, what hang
 All ships of a model share it.
 
 ## 5. Far away
-**Every level keeps the pieces apart.** Two triangles for each of 3,000 pieces are 6,000, and the coarsest level has 36,000 today. Where one far strip stands for several small pieces, it has a number of its own, and a table in the model says which pieces those are. It goes when half of them are gone. A break is applied to all levels at once, with a flat cut and no splinters far off.
+**Every level keeps the pieces apart.** Two triangles for each of 3,000 pieces are 6,000, and the coarsest level has 36,000 today. Where one far strip stands for several small pieces, it has a number of its own, and a table in the model says which pieces those are. It goes when half of them are gone. A break is applied to all levels at once, with a flat cut and no splinters far off. What a far level may leave out is [one rule for everything](../../tools/cooker/README.md#how-it-is-drawn): only what is narrower than two dots where that level begins.
 
 ## The steps
 Letters are the parts of Breaking. **Steps 1 to 7 need neither the Mac nor `@saaf1`.** "Agent" is one that didn't build it. It gets the sheet and answers yes or no.
