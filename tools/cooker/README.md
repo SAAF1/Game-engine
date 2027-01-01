@@ -173,9 +173,9 @@ Kinds such as wood are those of [`words.ron`](../../assets/materials/words.ron).
 - **`ends`:** twice a piece, an entry of `pieces` or `ground`, and the place on it. Of an entry it is the piece whose solid is nearest to the place, and the first in the file of two alike. A place may lie in the solid or up to 5 mm from it. Further away is refused, and the message says how far.
 - **`longest`** is in metres. Without it, it is as long as the two places are apart, so it is tight. Shorter than that is refused.
 - **`pull`** in newtons is what tears it; without it nothing does. **`gives`** is by how much of its length it stretches just before, above 0 up to 1. It needs `pull`, and the engine takes 0.03 if it isn't there.
-- **`row` and `mirror`** work on both ends, and names go as for pieces: `stay/0`, `stay/1`.
+- **`row` and `mirror`** move the places of both ends. The names in `ends` stay, so name an entry where each copy has a piece of its own. Names go as for pieces: `stay/0`, `stay/1`.
 - **Both ends on one object is refused** for now, as a rope is a joint between two. That comes with [Breaking](../../docs/specs/BREAKING.md), when a mast can be cut out of a ship.
-- A rope holds nothing up in the eyes of the checks: what hangs only on one counts as in the air. It isn't a piece and weighs nothing. The engine draws it.
+- The checks don't look at ropes. What hangs on one is an object, so it is asked by itself whether it holds together. A rope isn't a piece and weighs nothing. The engine draws it.
 
 In `joints` a rope is `{ name, kind: "rope", a, b, at, to, longest, strength, gives }`: `name` is the model's, a space and its own (`camp stay/0`), `a` and `b` are the objects of the first and second end, or `ground`, `at` is seen from `a` and `to` from `b`, from the ground as in the model. `strength` is `{ pull }`. `strength` and `gives` are left out if the file doesn't say them. Ropes stand after all hinges, in the file's order. In the scenario the ground is the object `the field`.
 

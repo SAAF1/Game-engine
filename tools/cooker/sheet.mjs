@@ -111,9 +111,9 @@ function shoot(scene, ...more) {
 shoot('sheet.scenario.ron', '--without', `${holed}:${gone}`);
 
 // Its own scene, where every hinge is turned the way it can go: 45 degrees a second from the first second on.
-const times = made.joints.length ? [0.5, 2, 3.5] : [];
+const hinges = made.joints.filter(({ kind }) => kind !== 'rope'), times = made.objects.length > 1 ? [0.5, 2, 3.5] : [];
 if (times.length) {
-  const turns = made.joints.map(({ name, limits }) => `(Work(at: 1.0, joint: ${JSON.stringify(name)}, drive: Speed(${limits && Math.abs(limits[0]) > Math.abs(limits[1]) ? '-45.0' : '45.0'}), effort: 100000.0))`.slice(1, -1));
+  const turns = hinges.map(({ name, limits }) => `(Work(at: 1.0, joint: ${JSON.stringify(name)}, drive: Speed(${limits && Math.abs(limits[0]) > Math.abs(limits[1]) ? '-45.0' : '45.0'}), effort: 100000.0))`.slice(1, -1));
   const own = readFileSync(join(out, `${name}.scenario.ron`), 'utf8');
   writeFileSync(join(out, 'moving.scenario.ron'), own.replace('events: []', () => `events: [${turns.join(', ')}]`).replace('characters: []', 'sea: None, light: Morning, characters: []').replace(/shots: .*/, `shots: [${times.map((at) => `(at: ${number(at)}, camera: "near")`).join(', ')}],`));
   shoot('moving.scenario.ron');
@@ -136,7 +136,7 @@ const named = (label, picture, [x, y, w]) => {
 const places = [[0, 0, 960, 540], [960, 0, 960, 540], [0, 540, 960, 540], [960, 540, 960, 540], [0, 1080, 640, 360], [640, 1080, 640, 360], [1280, 1080, 640, 360]];
 const words = `${name}: ${pieces.length} pieces, ${fastenings.length} fastenings, ${Math.round(made.mass)} kg. ${materials.map((of) => `${of} ${colourOf(of)}`).join(', ')}. Hangs: red holds, grey only lies there, blue on the ground.`;
 const foot = Buffer.from(`<svg width="${WIDE}" height="40"><rect width="100%" height="100%" fill="#111"/><text x="10" y="26" font-family="sans-serif" font-size="18" fill="#fff">${words}</text></svg>`);
-const moving = await Promise.all(times.map(async (at, i) => named(`turned by its hinges, after ${at} s`, await sharp(join(shots, `near_${at.toFixed(2)}s.png`)).resize(640, 360).toBuffer(), [640 * i, 1440, 640])));
+const moving = await Promise.all(times.map(async (at, i) => named(`${hinges.length ? 'turned by its hinges from 1 s on' : 'left alone'}, after ${at} s`, await sharp(join(shots, `near_${at.toFixed(2)}s.png`)).resize(640, 360).toBuffer(), [640 * i, 1440, 640])));
 const end = moving.length ? 1800 : 1440;
 await sharp({ create: { width: WIDE, height: end + 40, channels: 3, background: '#111' } })
   .composite([...(await Promise.all(views.map((view, i) => tile(view, places[i])))).flat(), ...moving.flat(), { input: foot, left: 0, top: end }])
