@@ -15,9 +15,9 @@ The systems beside breaking: scenes one can hear, wind that pushes, people who s
 - [x] **Sound 3, 4 and 5a.** From then on every clip has sound
   - [x] 3, far sounds come later and big things sound big, and 4, `Hearing` in `eng-audio`. On `build/sound-3-4`
   - [x] 5a, sound in videos: `cargo xtask video --sounds <folder>`. On `build/sound-5a`
-- [ ] **Wind A3 and A4,** the net and its picture, in a crate of its own
-  - [x] A3, the net alone: [`eng-cloth`](../../crates/eng-cloth/README.md). On `build/wind-a3`. Its clip, strip against exact curve, isn't made: it comes with the picture
-  - [ ] A4, the net drawn
+- [x] **Wind A3 and A4,** the net and its picture, in a crate of its own
+  - [x] A3, the net alone: [`eng-cloth`](../../crates/eng-cloth/README.md). On `build/wind-a3`. Its clip came with A4
+  - [x] A4, the net drawn: `nets` in [`eng-bevy`](../../crates/eng-bevy/README.md#nets). On `build/ground-a4`
 - [ ] **Wind A4b,** thin things that hang, lie and whip: ropes, cables, chains, strips. One way for all, from text
 - [ ] **People A1,** feet. The footprints are the small first pull request and need the pen
 - [ ] **Rules 1 to 3.** Step 1 needs the pen
