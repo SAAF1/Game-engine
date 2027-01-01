@@ -226,11 +226,8 @@ impl<P: PhysicsApi> Runner<P> {
         // If nothing stays, it gets the first body only until it goes, so that what touched it hasn't landed on the others.
         let (mass, center_of_mass) = weigh(if stays.is_empty() { &loose[0] } else { &stays }, object.body.kind);
         // Of something big, what goes is found sooner than what stays.
-        let left = if stays.is_empty() {
-            parts_of_loose[0].clone()
-        } else {
-            parts.without(&kit.solids(&loose.concat()))
-        };
+        let left =
+            if stays.is_empty() { parts_of_loose[0].clone() } else { parts.without(&kit.solids(&loose.concat())) };
         let to = NewBody {
             shape: Shape::Parts(left.clone()),
             mass,
