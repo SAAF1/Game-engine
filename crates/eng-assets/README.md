@@ -9,7 +9,7 @@
 - `gltf_for(bc7)` picks the file with textures this GPU can read.
 
 ## Pieces and what holds them
-`PieceList` is `<name>.pieces.ron`: one solid thing as single pieces, for [Breaking](../../docs/specs/BREAKING.md#what-a-model-has-to-bring). The [cooker writes it](../../tools/cooker/README.md#models-made-of-pieces), such as [the test wall](./tests/wall.pieces.ron), so far without fastenings. [`bench.pieces.ron`](../../scenarios/bench.pieces.ron) is written by hand and has each way of holding. A list that `read`, `load` or `check` let through promises:
+`PieceList` is `<name>.pieces.ron`: one solid thing as single pieces, for [Breaking](../../docs/specs/BREAKING.md#what-a-model-has-to-bring). The [cooker writes it](../../tools/cooker/README.md#models-made-of-pieces), such as [the test wall](./tests/wall.pieces.ron). [`bench.pieces.ron`](../../scenarios/bench.pieces.ron) is written by hand and has each way of holding. A list that `read`, `load` or `check` let through promises:
 
 - **A piece's number is its place in the file,** from 0, and no two share a name. At most 65,536, as the picture keeps the number in 16 bits.
 - **Everything is in the model's own space.** A piece's `solid` is one or more boxes, balls, capsules and hulls, ready to go into a compound shape.
@@ -19,7 +19,7 @@
 
 **Not promised:**
 - That `of` is a known material. The reader sees only text. `cargo xtask check` refuses unknown words in the repo's files, and kinds such as `wood`, as only the exact material has the numbers for breaking.
-- That all pieces hang together, and that two really touch where a fastening says so. Those [checks](../../docs/specs/MODELS.md#3-checks-that-refuse-a-bad-model) come with the cooker.
+- That all pieces hang together, and that two really touch where a fastening says so. The cooker [checks that](../../tools/cooker/README.md#what-is-refused) for the lists it writes, and nobody for one written by hand.
 - How wide a face is, only its area. What tips over needs that (Breaking, part e), or takes it from the solids.
 
 What moves is a model of its own on a [joint](../../docs/specs/JOINTS.md), and ropes are joints too, so neither is in the list. The manifest does not name the list yet: a model of pieces gets one with its picture ([step 3](../../docs/specs/MODELS.md#the-steps)).
