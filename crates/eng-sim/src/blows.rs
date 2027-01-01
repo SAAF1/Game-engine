@@ -200,6 +200,10 @@ struct Dug {
 struct Way {
     /// What a wide front has to push against, as so many times the strength.
     push: f64,
+    /// What is four times as strong pushes back only 4 to the power of this as much. 1 is in step with its strength.
+    grows: f64,
+    /// What is narrower than this meets more, and a tip far more, as what lies around it can't give way, m.
+    narrow: f64,
     /// How much of what lies in the way has to be thrown aside, as a part of its density.
     throw: f64,
     /// Something brittle bears less on a wide face, where a weak place is never far. At this width it is 0.7 times, m.
@@ -216,16 +220,18 @@ struct Way {
 
 impl Fails {
     fn way(self) -> Way {
-        let (push, throw, flaws, burst, spring, holds, spread) = match self {
-            Self::Splits => (1.08, 0.55, None, 1.0, 0.3, (0.0, 1.0), 1.2),
-            Self::Shatters => (1.0, 0.27, Some(0.05), 0.7, 0.4, (1.0, 0.0), 2.0),
-            Self::Dents => (6.2, 0.12, None, 0.35, 0.6, (0.5, 0.0), 0.2),
-            Self::Tears => (0.8, 0.53, None, 0.5, 0.0, (0.0, 1.0), 0.0),
+        let (push, grows, narrow, throw, flaws, burst, spring, holds, spread) = match self {
+            Self::Splits => (1.08, 1.0, 0.0, 0.55, None, 1.0, 0.3, (0.0, 1.0), 1.2),
+            Self::Shatters => (1.0, 0.25, 0.03, 0.27, Some(0.05), 0.7, 0.4, (1.0, 0.0), 2.0),
+            Self::Dents => (6.2, 1.0, 0.0, 0.12, None, 0.35, 0.6, (0.5, 0.0), 0.2),
+            Self::Tears => (0.8, 1.0, 0.0, 0.53, None, 0.5, 0.0, (0.0, 1.0), 0.0),
         };
-        Way { push, throw, flaws, burst, spring, holds, spread }
+        Way { push, grows, narrow, throw, flaws, burst, spring, holds, spread }
     }
 }
 
+/// How strong the stone is that the numbers of what shatters are set for, MPa.
+const STONE: f64 = 80.0;
 /// Behind its tip, a blade gets thicker by so much for each metre.
 const BEVEL: f64 = 0.25;
 /// A blade that splits wood along the grain opens it before it, and only so much of the wood still presses on it.
@@ -312,7 +318,11 @@ impl Struck<'_> {
     fn dig(&self, blow: &Blow, way: &Way, along: f64, energy: f64, longer: f64) -> Dug {
         let Material { density, strength, toughness, fails, .. } = self.material;
         let opened = if *fails == Fails::Splits { 1.0 - (1.0 - OPENED) * along } else { 1.0 };
-        let push = strength.crushing * 1e6 * way.push * opened;
+        // Set for hard stone.
+        let eases = (strength.crushing / STONE).powf(way.grows - 1.0);
+        // Never so much that something narrower would go less deep.
+        let narrow = (way.narrow / blow.wide).hypot(1.0);
+        let push = strength.crushing * eases * 1e6 * way.push * opened * narrow;
         let tear = (toughness.across + (toughness.along - toughness.across) * along) * blow.wide;
         let far = self.thick * longer;
         // Something round is through when its widest part is.
