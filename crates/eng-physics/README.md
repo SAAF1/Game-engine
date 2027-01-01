@@ -12,6 +12,12 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 - **The same inputs give the same bits** with the same build on the same kind of processor. Not between Intel and AMD, or a PC and a Mac: [why](../../collab/requests/REQ-same-bits-on-other-processors.md).
 - `Contact::impulse` is the blow of a **new** contact. Contacts that last report 0: Jolt doesn't tell us resting weight.
 - `change_body` gives a body another shape in place. Whatever lies on it stays, and only what is near the change wakes. A body that began as a single shape goes on merging its contacts, so give whatever will break parts from the start.
+- **`Shape::Parts` is for what breaks:** up to 524,288 numbered parts, each with a kept shape, of which any can go. A part's number never changes, also in what came off.
+  - Copies share the list, so four ships of one kind and all that came off them have one.
+  - `change_body` puts only the groups of 64 together again in which something went. With 20,000 boxes that took 0.8 ms for a static body and 2.1 ms for one that moves (Mac).
+  - A save holds only a checksum. `World::load` asks for the shape again, as for ground.
+  - Parts can go and never come back in one body.
+- `Contact::parts` says which part of each was hit, and `Contact::speed` how the second came at the first just before a new hit.
 - **Joints** (`add_joint`): hinge, ball, fixed and rope. [How they work and what they cost](../../docs/specs/JOINTS.md). `JointEnd::both` works out both ends from how the two bodies stand.
   - Two bodies that are joined with `touch: false` pass through each other. Everything else still meets both. At most 4,096 bodies hang together like that, fixed ones included, so make a town of many fixed bodies.
   - Joints go with their bodies. `change_body` keeps them where they are and names those it had to give up. What a cut leaves in the air is up to the caller.

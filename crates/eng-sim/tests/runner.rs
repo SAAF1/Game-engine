@@ -427,7 +427,9 @@ impl PhysicsApi for TestWorld {
         let depth = if self.steps <= 20 { 0.03 } else { 0.002 };
         let (raft, crate_) = (self.bodies[0].0, self.bodies[1].0);
         let (point, normal) = (DVec3::ZERO, DVec3::Y);
-        self.contacts.push(Contact { a: raft, b: crate_, point, normal, depth, impulse: 1.0, started: false });
+        let (parts, speed) = ([0; 2], DVec3::ZERO);
+        let resting = Contact { a: raft, b: crate_, point, normal, depth, impulse: 1.0, started: false, parts, speed };
+        self.contacts.push(resting);
         for (ball, before) in balls.into_iter().zip(before) {
             let after = self.body(ball)?.pose.position;
             let (gap, next) = (before.z - RADIUS - wall_before, after.z - RADIUS - self.wall_z());
@@ -445,6 +447,8 @@ impl PhysicsApi for TestWorld {
                     depth: 0.03,
                     impulse: 100.0,
                     started: true,
+                    parts,
+                    speed,
                 };
                 self.contacts.extend([contact, contact]);
             }

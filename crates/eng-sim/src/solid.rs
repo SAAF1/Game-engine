@@ -116,6 +116,12 @@ impl Solid {
     }
 }
 
+/// The same as [`gather`] for one part of a shape.
+fn gather_part((own, shape): &(Pose, Shape), pose: &Pose, all: &mut Vec<Solid>) {
+    let position: DVec3 = pose.point_to_world(own.position);
+    gather(shape, &Pose { position, rotation: pose.rotation * own.rotation }, all);
+}
+
 /// Every simple solid in a shape. Ground is far larger than anything that holds water, so it isn't among them.
 fn gather(shape: &Shape, pose: &Pose, all: &mut Vec<Solid>) {
     let at = |point: Vec3| pose.point_to_world(point.as_dvec3()).as_vec3();
@@ -132,12 +138,8 @@ fn gather(shape: &Shape, pose: &Pose, all: &mut Vec<Solid>) {
         Shape::Capsule { half_height, radius } => {
             all.push(Solid::Round([at(Vec3::Y * *half_height), at(Vec3::NEG_Y * *half_height)], *radius));
         }
-        Shape::Compound { parts } => {
-            for (own, shape) in parts {
-                let position: DVec3 = pose.point_to_world(own.position);
-                gather(shape, &Pose { position, rotation: pose.rotation * own.rotation }, all);
-            }
-        }
+        Shape::Compound { parts } => parts.iter().for_each(|part| gather_part(part, pose, all)),
+        Shape::Parts(parts) => parts.there().for_each(|part| gather_part(part, pose, all)),
         Shape::Mesh { vertices, triangles } => {
             all.extend(triangles.iter().map(|corners| Solid::Triangle(corners.map(|i| at(vertices[i as usize])))));
         }

@@ -27,7 +27,7 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 
 **Names:** `Sim::register` says what exists and what has gone. Every object and person has a `Name` made from its text, which is never used again, and a sequence number: objects as in the file, then people. The simulation's own lists go by sequence and hold only what they are about. Look a name up where it comes in, never in a loop over a crowd: [`register.rs`](./src/register.rs), [the design](../../docs/specs/COME-AND-GO.md).
 
-**Coming and going:** the orders `Add`, `AddPerson`, `Vanish`, `Away`, `Back` and `Change` work in a scenario's `events` and live through `Runner::order`. A step carries out its orders in turn, at its start.
+**Coming and going:** the orders `Add`, `AddPerson`, `Vanish`, `Away`, `Back`, `Change` and `LetGo` work in a scenario's `events` and live through `Runner::order`. A step carries out its orders in turn, at its start.
 - `Runner::answers` says what became of each: done, gone, full, not now and so on. `Refused` is for what is wrong whenever it is asked. That alone stops a scenario. Nothing is added or brought back where it would stick in something solid. Announce a model first with `Runner::announce`, or the answer is `NotReady`.
 - What the scenario itself has keeps its place in `Frame::objects` when it goes or is away, and `Frame::gone` names it. Everything born vanishes without a trace, so its place in a list says nothing.
 - Whoever follows along asks `Frame::since` with the last step it read: the changes in order, or the whole list if that was too long ago. A `Born` brings its model along.
@@ -41,6 +41,16 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 - A joint that was just made, and all that hangs together with it, [bears more for 1.5 s](../../docs/specs/JOINTS.md#what-building-it-changed).
 - Careful with `Turn` and `Move` on what joints hold: a post that is turned against two hinges with limits can blow a run up.
 - Two joints that contradict each other are a mistake in the scene, and nothing catches it: [a known limit](../../docs/specs/JOINTS.md#what-building-it-changed).
+
+**Things made of pieces:** an object with `pieces: "bench"` is made from `bench.pieces.ron` beside the scenario ([the list](../eng-assets/README.md#pieces-and-what-holds-them)), and the scenario's `materials` names the folder that says what each material weighs. In the file it has `shape: FromModel` and `mass: 0`. Its pieces are its shape and give its mass.
+- The order `LetGo` takes off all that holds some pieces, or what is `between` two. Whatever no longer hangs on is a thing of its own from then on, called after the whole with a number, with the motion it had. What is `Static` keeps what hangs on to the ground, and vanishes if nothing does. Of anything else the heaviest part stays.
+- Every fastening holds both ways, also one that only lies there: a stone with nothing below it stays up while a plank lies on it that rests elsewhere. Falling by weight (part e) has to see to that.
+- **One big thing falls apart in a step,** more only while all of them have no more than 4,096 solids. `Runner::waiting` lists the others, and a save holds them. At most 256 things come off one in a step, and never more than physics has room for (10,240 bodies in all). The rest follow in later steps.
+- Physics moves nothing above 10,000 tonnes or below 10 grams. Such a thing is refused by name when it is made. What comes off something fixed moves as if it weighed just that.
+- A piece keeps its name, `PieceName`, for good: where it was made and its number there. `Runner::holder_of` says which thing has it now, and `Impact::piece` which one a ball struck. `Stretches` gives the numbers for a piece that breaks in two. Nothing does that yet.
+- Ladders and joints go along with the piece that is nearest to them.
+- 20,000 pieces cost a step nothing more than a plain shape of as many parts. A cut adds 1.7 ms to a step if the thing is fixed, 2.7 if it isn't (Mac). Once cut, a save holds which pieces are where, never their shapes.
+- Not yet: `Change` refuses such a thing, and a list that the scenario doesn't use can't be added while it runs (`NotReady`).
 
 **Blows:** [`blows`](./src/blows.rs) says what one blow does to one piece: how deep, stuck, bounced or through, how fast it goes on, how far it split. Nothing in a scene uses it yet.
 - `Struck::strike` for one piece, `strike_all` for one behind another. A blow is a mass, a velocity, a width, how blunt it is and which way its edge lies.

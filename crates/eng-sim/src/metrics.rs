@@ -605,6 +605,7 @@ pub(crate) fn outline(shape: &Shape) -> Option<(DVec3, DVec3)> {
             let (low, high) = around(&mut ground.heights.iter().map(|h| DVec3::Y * f64::from(*h)))?;
             Some((low - half, high + half))
         }
+        Shape::Parts(parts) => parts.bounds(),
         Shape::FromModel => None,
     }
 }
