@@ -1,6 +1,6 @@
 # Wind, cloth and rigging: build plan
 
-- **Status:** Part A approved by `@saaf1`, 2026-12-30. Part B waits for their eye. Nothing is built.
+- **Status:** Part A approved by `@saaf1`, 2026-12-30. Part B waits for their eye. Built so far: A3, in [`eng-cloth`](../../crates/eng-cloth/README.md).
 
 **Part A** has right answers a test can judge. **Part B** is looks. A comes first and is useful without B. Neither needs the Mac or the owner.
 

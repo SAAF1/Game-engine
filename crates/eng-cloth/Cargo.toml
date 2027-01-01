@@ -1,0 +1,19 @@
+[package]
+name = "eng-cloth"
+description = "A net of points that hangs, fills and flaps like cloth, for the eye only"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+eng-core.workspace = true
+thiserror.workspace = true
+
+# `cargo bench -p eng-cloth`
+[[bench]]
+name = "net"
+harness = false

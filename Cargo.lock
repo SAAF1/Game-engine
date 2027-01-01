@@ -2766,6 +2766,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "eng-cloth"
+version = "0.1.0"
+dependencies = [
+ "eng-core",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "eng-core"
 version = "0.1.0"
 dependencies = [
