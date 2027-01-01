@@ -1,8 +1,10 @@
 //! How a thing made of pieces falls apart: what lets go is noted at once, and a step gives only so many things their new
-//! bodies. The others wait their turn.
+//! bodies. The others wait their turn. Blows to them are here too; what a blow does is in `blows.rs`, and what a piece
+//! breaks into in `snapping.rs`.
 
 use super::*;
-use crate::pieces::{Apart, Kit};
+use crate::blows::{Bending, Blow, End, Fails, Outcome, Struck};
+use crate::snapping::{Apart, Marked, Whole, covered, is_through};
 use std::collections::btree_map::Entry;
 
 /// A step cuts one thing of any size. More only while all of them together have no more solids than this. It counts work and
@@ -12,13 +14,34 @@ const WORK: usize = 4096;
 /// How much comes off one thing in a step. The work for each grows with how many there are.
 const LOOSE: usize = 256;
 
+/// So many bits that were knocked out of something may lie about. Then the smallest that lies still goes, or has fallen
+/// out of the world.
+const BITS: usize = 200;
+/// How many steps lie between two looks for that: half a second.
+const TIDIES: u64 = 30;
+/// What moves no faster than this lies still, m/s.
+const STILL: f64 = 0.05;
+/// What a blow leaves must be at least so deep to count, m.
+const MARK: f64 = 1e-4;
+
 /// What a thing with [`Object::pieces`] is made from. Which pieces it has is in its shape.
 pub(super) struct MadeOf {
-    kit: Arc<Kit>,
-    /// The thing its pieces were made in: itself, unless it came off something.
-    made_in: Name,
+    /// The thing its pieces were made in: itself, unless it came off something. See [`Runner::wholes`].
+    pub made_in: Name,
     /// Fastenings between its pieces, or to the ground, that no longer hold.
     lost: BTreeSet<u32>,
+}
+
+/// What a blow gave to a piece, in the space of its thing. It waits until that has its new body.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Shove {
+    piece: PieceName,
+    /// N s.
+    push: DVec3,
+    place: DVec3,
+    /// Nothing gets faster than what struck it, m/s.
+    most: f64,
 }
 
 /// What a save has to say about one: what it came off, if it did, and what it lost.
@@ -36,66 +59,355 @@ impl<P: PhysicsApi> Runner<P> {
     pub(super) fn list_pieces(&mut self, object: &Object, sequence: Sequence) {
         let Some(kit) = object.pieces.as_ref().and_then(|list| self.models.kits.get(list)) else { return };
         let made_in = self.register.at(sequence).name;
-        self.made_of.insert(sequence, MadeOf { kit: kit.clone(), made_in, lost: BTreeSet::new() });
+        self.made_of.insert(sequence, MadeOf { made_in, lost: BTreeSet::new() });
+        self.wholes.insert(made_in, Whole::new(kit.clone(), made_in));
     }
 
-    /// The solids that are left of a thing.
-    fn parts_of(&self, thing: Sequence) -> Option<&Parts> {
-        if let Shape::Parts(parts) = &self.object_of(thing)?.0.body.shape { Some(parts) } else { None }
+    /// What something made of pieces is made from, and its solids as they are once it has its new body.
+    fn parts_of(&self, thing: Sequence) -> Option<(&MadeOf, &Whole, Parts)> {
+        let made_of = self.made_of.get(&thing)?;
+        let whole = self.wholes.get(&made_of.made_in)?;
+        let Shape::Parts(parts) = &self.object_of(thing)?.0.body.shape else { return None };
+        Some((made_of, whole, whole.now(parts)))
     }
 
     /// Everything that holds these pieces lets go, and everything between the two of each pair.
     pub(super) fn let_go(&mut self, whom: &Whom, pieces: &[String], between: &[(String, String)]) -> Answer {
         let Some(thing) = self.register.listed(whom) else { return Answer::Gone };
-        let (Some(MadeOf { kit, lost, .. }), Some(parts)) = (self.made_of.get(&thing), self.parts_of(thing)) else {
+        let Some((MadeOf { lost, .. }, whole, parts)) = self.parts_of(thing) else {
             return Answer::Refused(format!("{whom} isn't made of pieces"));
         };
-        let number = |name: &String| {
-            kit.number(name).ok_or_else(|| Answer::Refused(format!("{whom} never had a piece called `{name}`")))
+        let called = |name: &String| {
+            whole.called(name).ok_or_else(|| Answer::Refused(format!("{whom} never had a piece called `{name}`")))
         };
-        let numbers = pieces.iter().map(number).collect::<Result<Vec<_>, _>>();
-        let pairs = between.iter().map(|(a, b)| {
-            let b = if b == eng_assets::GROUND { HeldBy::Ground } else { HeldBy::Piece(number(b)?) };
-            Ok((number(a)?, b))
-        });
-        let (numbers, pairs) = match (numbers, pairs.collect::<Result<Vec<_>, _>>()) {
-            (Ok(numbers), Ok(pairs)) => (numbers, pairs),
+        let units = pieces.iter().map(called).collect::<Result<Vec<_>, _>>();
+        let pairs = between
+            .iter()
+            .map(|(a, b)| Ok((called(a)?, if b == eng_assets::GROUND { None } else { Some(called(b)?) })));
+        let (units, pairs) = match (units, pairs.collect::<Result<Vec<_>, _>>()) {
+            (Ok(units), Ok(pairs)) => (units, pairs),
             (Err(answer), _) | (_, Err(answer)) => return answer,
         };
         if !self.register.is_solid(thing) {
             return Answer::NotNow("it is away: bring it back first".into());
         }
-        let has = |piece: u32| kit.has(parts, piece);
-        let fixed = self.object_of(thing).is_some_and(|(object, _)| object.body.kind == BodyKind::Static);
+        let has = |units: &[u32]| units.iter().any(|unit| whole.has(&parts, *unit));
+        let fixed = self.is_fixed(thing);
         let mut there = false;
         let mut go = BTreeSet::new();
-        for piece in numbers.into_iter().filter(|piece| has(*piece)) {
+        for unit in units.into_iter().flatten().filter(|unit| has(&[*unit])) {
             there = true;
-            go.extend(kit.holds(piece));
+            go.extend(whole.holds(unit));
         }
         for (a, b) in pairs {
-            let both = has(a) && if let HeldBy::Piece(b) = b { has(b) } else { fixed };
+            let both = has(&a) && b.as_ref().map_or(fixed, |b| has(b));
             there |= both;
             let is_it = |number: &&u32| {
-                let held = &kit.list.fastenings[**number as usize];
-                (held.a == a && held.b == b) || (b == HeldBy::Piece(held.a) && held.b == HeldBy::Piece(a))
+                let (one, other) = whole.ends(**number);
+                let Some(b) = &b else { return other.is_none() };
+                let ends = |a: &[u32], b: &[u32]| a.contains(&one) && other.is_some_and(|other| b.contains(&other));
+                ends(&a, b) || ends(b, &a)
             };
-            go.extend(kit.holds(a).iter().filter(|_| both).filter(is_it));
+            go.extend(a.iter().flat_map(|unit| whole.holds(*unit)).filter(|_| both).filter(is_it));
         }
         if !there {
             return Answer::Gone;
         }
         // What is fastened to something that has long gone isn't fastened.
-        go.retain(|number| !lost.contains(number) && holds(kit, parts, fixed, *number));
+        go.retain(|number| !lost.contains(number) && whole.is_held(&parts, fixed, *number));
         if !go.is_empty() {
             if let Some(made_of) = self.made_of.get_mut(&thing) {
                 made_of.lost.append(&mut go);
             }
-            if !self.waiting.contains(&thing) {
-                self.waiting.push(thing);
-            }
+            self.waits(thing);
         }
         Answer::Done
+    }
+
+    fn waits(&mut self, thing: Sequence) {
+        if !self.waiting.contains(&thing) {
+            self.waiting.push(thing);
+        }
+    }
+
+    fn is_fixed(&self, thing: Sequence) -> bool {
+        self.object_of(thing).is_some_and(|(object, _)| object.body.kind == BodyKind::Static)
+    }
+
+    /// One blow to the piece nearest to a place. All of it in the thing's own space.
+    pub(super) fn strike_piece(
+        &mut self,
+        whom: &Whom,
+        place: DVec3,
+        blow: Blow,
+        by: Option<Name>,
+    ) -> Result<Answer, SimError> {
+        let Some(thing) = self.register.listed(whom) else { return Ok(Answer::Gone) };
+        let Some((made_of, whole, parts)) = self.parts_of(thing) else {
+            return Ok(Answer::Refused(format!("{whom} isn't made of pieces")));
+        };
+        if let Err(why) = blow.check() {
+            return Ok(Answer::Refused(why));
+        }
+        if !self.register.is_solid(thing) {
+            return Ok(Answer::NotNow("it is away: bring it back first".into()));
+        }
+        let flies = blow.velocity.normalize_or_zero();
+        // A hair further on, so that of two that touch there it is the one that is flown into.
+        let Some(unit) = whole.nearest(&parts, place + flies * 1e-3) else { return Ok(Answer::Gone) };
+        let material = whole.kit.material(whole.piece(unit)).clone();
+        let stick = *whole.kit.stick(whole.piece(unit));
+        let (from, to) = whole.reach(unit);
+        let (low, high) = ([from, 0.0, 0.0], [to, stick.size[1], stick.size[2]]);
+        let at = stick.place(place);
+        let at = [0, 1, 2].map(|i| at[i].clamp(low[i], high[i]));
+        // It came in through the face that is the nearest on its way back.
+        let back = |i: usize| {
+            let speed = flies.dot(stick.axes[i]);
+            let end = if speed > 0.0 { at[i] - low[i] } else { high[i] - at[i] };
+            (speed.abs() > 1e-9).then(|| (end / speed.abs(), -speed.abs(), i, -speed.signum()))
+        };
+        let nearest = (0..3).filter_map(back).min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        let (_, _, way, side) = nearest.unwrap_or((0.0, 0.0, 1, 1.0));
+        let face = stick.axes[way] * side;
+        let struck =
+            Struck { material: &material, face, thick: high[way] - low[way], grain: stick.axes[0], long: to - from };
+        let made_in = made_of.made_in;
+        if way == 0 {
+            // On its end. That leaves no mark yet.
+            let outcome = struck.strike(&blow).map_err(SimError::Input)?;
+            let name = whole.name(unit);
+            self.shove(name, lost_push(&blow, &outcome), place, &blow);
+            return Ok(Answer::Struck(outcome));
+        }
+
+        // How much of its edge meets the piece, and which strips of that.
+        let (across, wide, thick) = (3 - way, high[3 - way], struck.thick);
+        let lies = blow.edge.normalize_or_zero().dot(stick.axes[across]).abs();
+        let half = (blow.wide / 2.0 - blow.blunt).max(0.0) * lies + blow.blunt.max(5e-4);
+        let (begins, ends) = ((at[across] - half).max(0.0), (at[across] + half).min(wide));
+        let strips = covered(begins, ends, wide);
+        let (before, behind, scar) = whole.notch(unit, at[0], face);
+        let along = scar.unwrap_or(at[0]);
+        // An edge is straight. It rests on the strip that is the least deep, and goes on from there. Where nothing is left it
+        // meets nothing, and a strip that it hardly touches doesn't count.
+        let most = strips.iter().copied().fold(0.0, f64::max).min(0.5);
+        let ground = behind.map(|behind| thick - behind);
+        let meets: Vec<_> =
+            (0..strips.len()).filter(|i| strips[*i] >= most && ground[*i] - before[*i] >= MARK).collect();
+        let share = meets.iter().map(|i| strips[*i]).sum::<f64>() / strips.iter().sum::<f64>();
+        let begin = meets.iter().map(|i| before[*i]).fold(f64::INFINITY, f64::min);
+        let left = meets.iter().map(|i| ground[*i]).fold(0.0, f64::max) - begin;
+        // What lies beside a hole counts only if there is one.
+        let gone = (0..strips.len()).any(|i| strips[i] >= most && !meets.contains(&i));
+        let share = if gone { share } else { 1.0 };
+        let met = (blow.wide * ((ends - begins) / (2.0 * half)).min(1.0) * share).max(1e-3);
+        let meets = (!meets.is_empty()).then_some(meets);
+        let Some(strikes) = meets else {
+            // There is a hole already.
+            let (end, velocity) = (End::Through, blow.velocity);
+            let nothing =
+                Outcome { end, depth: 0.0, front: 0.0, back: 0.0, split: 0.0, velocity, taken: 0.0, snaps: false };
+            return Ok(Answer::Struck(nothing));
+        };
+        let meets = Blow { wide: met, blunt: blow.blunt.min(met / 2.0), ..blow };
+        let fixed = self.is_fixed(thing);
+        let hold = whole
+            .holds(unit)
+            .iter()
+            .filter(|number| !made_of.lost.contains(number) && whole.is_held(&parts, fixed, **number));
+        let hold = hold.map(|number| stick.place(whole.kit.list.fastenings[*number as usize].at)[0]);
+        let bends = bends(whole, unit, way, along, hold.collect());
+        let mut bending = Bending { wide, thick, ..bends.bending };
+        if !stick.is_long() && material.fails != Fails::Tears {
+            // It can't break in two, so nothing may get through it that way.
+            bending.lever = 0.0;
+        }
+        let (mut outcome, bent) =
+            Struck { thick: left, ..struck }.strike_bending(&meets, &bending).map_err(SimError::Input)?;
+
+        let Some(whole) = self.wholes.get_mut(&made_in) else { return Ok(Answer::Gone) };
+        let cut = outcome.end == End::Through && !bent;
+        if outcome.depth >= MARK && !bent {
+            let mut deep = [0.0; 8];
+            for i in strikes {
+                deep[i] = if cut { ground[i] } else { (begin + outcome.depth).min(ground[i]) };
+            }
+            whole.mark(unit, Scar { along, face, deep });
+        }
+        // What is as thick as a ball takes a piece out of it, a blade only parts it.
+        let gap = if cut { meets.thick(left + meets.blunt) * outcome.back / meets.wide } else { 0.0 };
+        let places = match (outcome.snaps || is_through(whole.left(unit, along)), bent) {
+            (false, _) => vec![],
+            (true, true) => vec![bends.place],
+            (true, false) if gap >= thick / 2.0 => vec![along - gap / 2.0, along + gap / 2.0],
+            (true, false) => vec![along],
+        };
+        // Nothing breaks off that is next to nothing, so close to an end it breaks a little further in.
+        let least = whole.least(unit);
+        let (first, last) = (from + least, to - least);
+        let mut fits: Vec<_> = places.iter().copied().filter(|place| (first..=last).contains(place)).collect();
+        if fits.is_empty() && !places.is_empty() && first <= last {
+            fits.push(along.clamp(first, last));
+        }
+        let tears = match material.fails {
+            Fails::Splits => 3.0,
+            Fails::Tears => 1.0,
+            Fails::Dents => 0.2,
+            Fails::Shatters => 0.1,
+        };
+        let (mut next, mut broke) = (unit, Vec::new());
+        for along in fits {
+            let (from, to) = whole.reach(next);
+            let text = format!("{:?} {along:?} {:?}", whole.name(next), blow.velocity);
+            let seed = load::checksum(&text);
+            let snapped = Snapped {
+                kind: BreakKind::Snap,
+                piece: whole.name(next),
+                into: [whole.name(next); 2],
+                along,
+                slant: ((seed % 1000) as f64 / 999.0 - 0.5) * 0.6,
+                pulled: if bends.far_side { -face } else { face },
+                splinters: (tears * left).min((along - from).min(to - along).max(0.0) / 2.0),
+                seed,
+            };
+            if let Some([_, above]) = whole.snap(next, snapped).map_err(SimError::Input)? {
+                broke.extend(whole.breaks.last().copied());
+                next = whole.unit(above).unwrap_or(next);
+            }
+        }
+        outcome.snaps = !broke.is_empty();
+
+        let push = lost_push(&blow, &outcome);
+        match broke[..] {
+            [] => {
+                let name = whole.name(unit);
+                self.shove(name, push, place, &blow);
+            }
+            [Snapped { into: [low, high], .. }] => {
+                for name in [low, high] {
+                    self.shove(name, push / 2.0, place, &blow);
+                }
+            }
+            [Snapped { into: [low, _], .. }, .., Snapped { into: [middle, high], .. }] => {
+                // The striker drives it on before it, so that is as fast as it gets.
+                let (mass, center) = whole.unit(middle).map_or((0.0, place), |unit| whole.weight(unit));
+                let on = Blow { velocity: outcome.velocity, ..blow };
+                let takes = push.clamp_length_max(mass * on.velocity.length());
+                self.shove(middle, takes, center, &on);
+                for name in [low, high] {
+                    self.shove(name, (push - takes) / 2.0, place, &blow);
+                }
+            }
+        }
+        if !broke.is_empty() {
+            let pose = self.bodies.get(thing).map(|body| self.physics.body(*body)).transpose()?.map(|body| body.pose);
+            let pose = pose.unwrap_or(Pose::IDENTITY);
+            for snapped in broke {
+                let middle = [snapped.along, stick.size[1] / 2.0, stick.size[2] / 2.0];
+                let place = (0..3).map(|i| stick.axes[i] * (stick.low[i] + middle[i])).sum();
+                let (place, direction) = (pose.point_to_world(place), pose.rotation * flies);
+                self.frame.snapped.push(SnapReport { snapped, place, direction, by });
+            }
+            self.waits(thing);
+        }
+        Ok(Answer::Struck(outcome))
+    }
+
+    fn shove(&mut self, piece: PieceName, push: DVec3, place: DVec3, by: &Blow) {
+        if push != DVec3::ZERO {
+            self.shoves.push(Shove { piece, push, place, most: by.velocity.length() });
+        }
+    }
+
+    /// Gives what was struck its push, once it has a body of its own.
+    fn push_struck(&mut self) -> Result<(), SimError> {
+        for shove in std::mem::take(&mut self.shoves) {
+            let Some(thing) = self.holder_of(shove.piece).and_then(|name| self.register.listed(&Whom::Named(name)))
+            else {
+                continue;
+            };
+            if self.waiting.contains(&thing) {
+                self.shoves.push(shove);
+                continue;
+            }
+            let Some(body) = self.bodies.get(thing).copied().filter(|_| self.register.is_solid(thing)) else {
+                continue;
+            };
+            let state = self.physics.body(body)?;
+            let Some(mass) = state.mass else { continue };
+            let force = state.pose.rotation * shove.push.clamp_length_max(mass * shove.most);
+            let point = state.pose.point_to_world(shove.place);
+            match self.physics.add_impulse(body, ForceAt { force, point }) {
+                // Physics takes no push that would throw something light about too fast.
+                Ok(()) | Err(PhysicsError::Invalid(_)) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Ok(())
+    }
+
+    /// Of very many bits that were knocked out of things, the smallest that lie still go.
+    fn tidy(&mut self) -> Result<(), SimError> {
+        let mut bits = Vec::new();
+        for (thing, made_of) in &self.made_of {
+            let (Some(whole), Some((object, _))) = (self.wholes.get(&made_of.made_in), self.object_of(*thing)) else {
+                continue;
+            };
+            let Shape::Parts(parts) = &object.body.shape else { continue };
+            let name = self.register.at(*thing).name;
+            if name != made_of.made_in && whole.is_bit(parts) {
+                bits.push((object.body.mass, name));
+            }
+        }
+        let mut over = bits.len().saturating_sub(BITS);
+        bits.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        for (_, name) in bits {
+            let Some(thing) = self.register.listed(&Whom::Named(name)).filter(|_| over > 0) else { continue };
+            let Some(body) = self.bodies.get(thing) else { continue };
+            // What fell out of the world never lies still.
+            let still = |state: BodyState| state.motion.linear.length() <= STILL || self.lost.contains(&thing);
+            if self.physics.body(*body).is_ok_and(still) {
+                self.vanish(&Whom::Named(name), true)?;
+                over -= 1;
+            }
+        }
+        self.remove_waiting()
+    }
+
+    /// Every break of what was made in this thing, in the order in which they happened.
+    pub fn breaks(&self, made_in: Name) -> Vec<Snapped> {
+        self.wholes.get(&made_in).map_or_else(Vec::new, |whole| whole.breaks.clone())
+    }
+
+    /// The piece, if it is there and hasn't broken.
+    fn whole_of(&self, piece: PieceName) -> Option<(&Whole, u32)> {
+        let whole = self.wholes.get(&piece.made_in)?;
+        Some((whole, whole.unit(piece).filter(|unit| !whole.has_broken(*unit))?))
+    }
+
+    /// From where to where a stretch goes along the whole piece, in m from its low end. `None` if it has broken, and if there
+    /// is none.
+    pub fn stretch(&self, piece: PieceName) -> Option<(f64, f64)> {
+        self.whole_of(piece).map(|(whole, unit)| whole.reach(unit))
+    }
+
+    /// The marks that blows have left on a piece, four at most.
+    pub fn scars(&self, piece: PieceName) -> Vec<Scar> {
+        let scars = self.whole_of(piece).and_then(|(whole, unit)| whole.scars.get(&unit).cloned());
+        scars.unwrap_or_default()
+    }
+
+    /// The share of its section that is left there, in m along the whole piece.
+    pub fn left(&self, piece: PieceName, along: f64) -> Option<f64> {
+        self.whole_of(piece).map(|(whole, unit)| whole.left(unit, along))
+    }
+
+    /// Where pieces, or stretches of them, are missing that this thing was made with. For light, people and water.
+    pub fn openings(&self, thing: Name) -> Vec<Opening> {
+        let parts = self.register.listed(&Whom::Named(thing)).and_then(|thing| self.parts_of(thing));
+        let made = parts.filter(|(made_of, ..)| made_of.made_in == thing);
+        made.map_or_else(Vec::new, |(_, whole, parts)| whole.openings(&parts))
     }
 
     /// Things that lost some of their hold and haven't fallen apart yet, as only so much is done in a step. In the order in
@@ -104,21 +416,19 @@ impl<P: PhysicsApi> Runner<P> {
         self.waiting.iter().map(|thing| self.register.at(*thing).name).collect()
     }
 
-    /// Which thing has this piece now. `None` if that is gone, and for a stretch, as nothing breaks a piece in two yet.
+    /// Which thing has this piece, or stretch of one, now. `None` if that is gone, or has broken.
     pub fn holder_of(&self, piece: PieceName) -> Option<Name> {
-        if piece.stretch != 0 {
-            return None;
-        }
+        let (_, unit) = self.whole_of(piece)?;
         let mut made = self.made_of.iter().filter(|(_, made_of)| made_of.made_in == piece.made_in);
-        let (holder, _) = made
-            .find(|(thing, made_of)| self.parts_of(**thing).is_some_and(|there| made_of.kit.has(there, piece.piece)))?;
+        let has = |thing: Sequence| self.parts_of(thing).is_some_and(|(_, whole, there)| whole.has(&there, unit));
+        let (holder, _) = made.find(|(thing, _)| has(**thing))?;
         Some(self.register.at(*holder).name)
     }
 
     /// The piece that a part of a thing's shape belongs to.
     pub(super) fn piece_at(&self, thing: Sequence, part: u32) -> Option<PieceName> {
-        let MadeOf { kit, made_in, .. } = self.made_of.get(&thing)?;
-        Some(PieceName { made_in: *made_in, piece: kit.piece_of(part)?, stretch: 0 })
+        let whole = self.wholes.get(&self.made_of.get(&thing)?.made_in)?;
+        Some(whole.name(whole.unit_of(part)?))
     }
 
     /// Lets fall apart whoever's turn it is. Whatever finds no room for all that comes off it waits on.
@@ -128,35 +438,36 @@ impl<P: PhysicsApi> Runner<P> {
             if self.register.is_gone(thing) {
                 continue;
             }
-            let size = self.parts_of(thing).map_or(0, Parts::len);
+            let size = self.parts_of(thing).map_or(0, |(_, _, parts)| parts.len());
             let now = self.register.is_solid(thing) && (work == 0 || work + size <= WORK);
             if !now || !self.break_up(thing)? {
                 self.waiting.push(thing);
             }
             work += if now { size } else { 0 };
         }
-        Ok(())
+        if !self.shoves.is_empty() {
+            self.push_struck()?;
+        }
+        // Bits come to rest some time after they were knocked out, so this looks now and then. It goes by the step, so a
+        // loaded run looks in the same ones.
+        if self.made_of.len() > BITS && self.tick.is_multiple_of(TIDIES) { self.tidy() } else { Ok(()) }
     }
 
     /// Gives a thing the body of what still hangs together, and the rest bodies of their own, as many as there is room for.
     /// False if that isn't all: the others stay where they are until a later step.
     fn break_up(&mut self, thing: Sequence) -> Result<bool, SimError> {
-        let (Some(made_of), Some((object, _)), Some(parts)) =
-            (self.made_of.get(&thing), self.object_of(thing), self.parts_of(thing))
-        else {
-            return Ok(true);
-        };
+        let Some((object, _)) = self.object_of(thing) else { return Ok(true) };
+        let Some((MadeOf { made_in, lost }, whole, parts)) = self.parts_of(thing) else { return Ok(true) };
         // One is for itself, and one to vanish if nothing stays. Its joints have moved on to the others by then. This comes
         // first, for finding out what hangs together takes long.
         let room = self.room_for_more().saturating_sub(2).min(self.physics.room()).min(LOOSE);
         if room == 0 {
             return Ok(false);
         }
-        let MadeOf { kit, made_in, lost } = made_of;
-        let (kit, made_in, lost, parts) = (kit.clone(), *made_in, lost.clone(), parts.clone());
         let fixed = object.body.kind == BodyKind::Static;
-        let Apart { mut stays, mut loose } = kit.fall_apart(&parts, &lost, fixed);
-        if loose.is_empty() {
+        let Apart { mut stays, mut loose } = whole.fall_apart(&parts, lost, fixed);
+        let broke = !matches!(&object.body.shape, Shape::Parts(before) if *before == parts);
+        if loose.is_empty() && !broke {
             return Ok(true);
         }
         let all = loose.len() <= room;
@@ -165,11 +476,11 @@ impl<P: PhysicsApi> Runner<P> {
             stays.sort_unstable();
         }
         let parent = self.register.at(thing);
-        let (name, text) = (parent.name, self.register.entry(made_in).unwrap_or(parent).text.clone());
+        let (name, text) = (parent.name, self.register.entry(*made_in).unwrap_or(parent).text.clone());
 
         let place = |pieces: &[u32], kind: BodyKind| {
-            let (mass, center) = kit.weigh_body(pieces.iter().copied(), kind);
-            (kit.parts.only(&kit.solids(pieces)), mass, Some(center))
+            let (mass, center) = whole.weigh_body(pieces, kind);
+            (whole.shape(pieces), mass, Some(center))
         };
         let mut number = self.register.parts().2;
         let (mut pieces, mut parts_of_loose) = (Vec::new(), Vec::new());
@@ -208,7 +519,7 @@ impl<P: PhysicsApi> Runner<P> {
         }
         // Whatever sits on a piece goes along with it.
         let group_at = |place: DVec3| {
-            let piece = kit.nearest(&parts, place)?;
+            let piece = whole.nearest(&parts, place)?;
             loose.iter().position(|group| group.binary_search(&piece).is_ok())
         };
         for (ladder, LadderDesc { bottom, top, .. }) in object.ladders.iter().enumerate() {
@@ -233,24 +544,28 @@ impl<P: PhysicsApi> Runner<P> {
             lost_joints: Vec::new(),
             pieces,
         };
+        let still = |there: &Parts, fixed: bool| {
+            lost.iter().copied().filter(|number| whole.is_held(there, fixed, *number)).collect::<BTreeSet<_>>()
+        };
+        let left = still(&left, fixed);
+        let still: Vec<_> = parts_of_loose.iter().map(|parts| still(parts, false)).collect();
+        let made_in = *made_in;
         let names = match self.change_to(thing, to)? {
             Answer::Changed(names) => names,
             Answer::Full => return Ok(false),
             answer => return Err(SimError::Input(format!("`{text}` can't fall apart: {answer:?}"))),
         };
-        let still = |there: &Parts, fixed: bool| {
-            lost.iter().copied().filter(|number| holds(&kit, there, fixed, *number)).collect::<BTreeSet<_>>()
-        };
-        for (born, parts) in names.into_iter().zip(&parts_of_loose) {
+        for (born, lost) in names.into_iter().zip(still) {
             let sequence = self.register.listed(&Whom::Named(born)).ok_or(PhysicsError::NotFound)?;
-            let lost = still(parts, false);
-            self.made_of.insert(sequence, MadeOf { kit: kit.clone(), made_in, lost });
+            self.made_of.insert(sequence, MadeOf { made_in, lost });
+            // It is no whole of its own.
+            self.wholes.remove(&born);
         }
         if stays.is_empty() {
             self.vanish(&Whom::Named(name), true)?;
             self.remove_waiting()?;
         } else if let Entry::Occupied(mut made_of) = self.made_of.entry(thing) {
-            made_of.get_mut().lost = still(&left, fixed);
+            made_of.get_mut().lost = left;
         }
         Ok(all)
     }
@@ -261,12 +576,49 @@ impl<P: PhysicsApi> Runner<P> {
             .made_of
             .iter()
             .filter(|(thing, made_of)| made_of.made_in != self.register.at(**thing).name || !made_of.lost.is_empty());
-        news.map(|(thing, MadeOf { made_in, lost, .. })| Lost {
+        news.map(|(thing, MadeOf { made_in, lost })| Lost {
             thing: *thing,
             made_in: *made_in,
             fastenings: lost.iter().copied().collect(),
         })
         .collect()
+    }
+
+    /// What broke and has scars.
+    pub(super) fn marked(&self) -> Vec<Marked> {
+        let list = |made_in: &Name| {
+            let (thing, _) = self.made_of.iter().find(|(_, made_of)| made_of.made_in == *made_in)?;
+            self.object_of(*thing)?.0.pieces.as_ref()
+        };
+        self.wholes.iter().filter_map(|(made_in, whole)| whole.marked(list(made_in)?)).collect()
+    }
+
+    /// After loading a save, before any object is known again: their shapes need what broke.
+    pub(super) fn know_breaks(&mut self, lost: &[Lost], marked: Vec<Marked>) -> Result<(), String> {
+        for marked in marked {
+            let kit = self.models.kits.get(&marked.list).ok_or("something broke whose pieces nobody knows")?;
+            let (made_in, whole) = Whole::again(kit.clone(), marked)?;
+            self.wholes.insert(made_in, whole);
+        }
+        for Lost { thing, made_in, .. } in lost {
+            self.made_of.insert(*thing, MadeOf { made_in: *made_in, lost: BTreeSet::new() });
+        }
+        Ok(())
+    }
+
+    /// Gives an object from a save its solids again.
+    pub(super) fn fit_again(&self, name: Name, object: &mut Object) -> Result<(), String> {
+        let thing = self.register.listed(&Whom::Named(name));
+        let made_in = thing.and_then(|thing| self.made_of.get(&thing)).map_or(name, |made_of| made_of.made_in);
+        if let (Some(whole), Shape::Parts(parts)) = (self.wholes.get(&made_in), &object.body.shape) {
+            object.body.shape = Shape::Parts(whole.known(parts)?);
+            return Ok(());
+        }
+        match self.models.fit(object) {
+            // Old news of something that has gone. Nobody knows any more how it was cut.
+            Err(_) if thing.is_none() => Ok(()),
+            fits => fits.map_err(|why| format!("{why:?}")),
+        }
     }
 
     /// After loading a save, once every object is known again.
@@ -275,13 +627,28 @@ impl<P: PhysicsApi> Runner<P> {
         let objects: Vec<_> = objects.map(|(thing, _)| thing).collect();
         for thing in objects {
             if let Some((object, _)) = self.object_of(thing).filter(|(object, _)| object.pieces.is_some()) {
-                let object = object.clone();
-                self.list_pieces(&object, thing);
+                let made_in = self.register.at(thing).name;
+                // Those that came off something, or broke, are known already.
+                if !self.made_of.contains_key(&thing) && self.wholes.contains_key(&made_in) {
+                    self.made_of.insert(thing, MadeOf { made_in, lost: BTreeSet::new() });
+                } else if !self.made_of.contains_key(&thing) {
+                    let object = object.clone();
+                    self.list_pieces(&object, thing);
+                }
+            }
+        }
+        // Some that came off a thing that never broke are all that is left of it.
+        for Lost { thing, made_in, .. } in &lost {
+            if !self.wholes.contains_key(made_in) {
+                let list = self.object_of(*thing).and_then(|(object, _)| object.pieces.as_ref());
+                let kit = list.and_then(|list| self.models.kits.get(list)).ok_or("something has pieces that can't")?;
+                self.wholes.insert(*made_in, Whole::new(kit.clone(), *made_in));
             }
         }
         for Lost { thing, made_in, fastenings } in lost {
             let made_of = self.made_of.get_mut(&thing).ok_or("something has pieces that can't")?;
-            if fastenings.iter().any(|number| *number as usize >= made_of.kit.list.fastenings.len()) {
+            let all = self.wholes.get(&made_in).map_or(0, |whole| whole.kit.list.fastenings.len());
+            if fastenings.iter().any(|number| *number as usize >= all) {
                 return Err("something lost a hold that it never had".into());
             }
             (made_of.made_in, made_of.lost) = (made_in, fastenings.into_iter().collect());
@@ -294,8 +661,46 @@ impl<P: PhysicsApi> Runner<P> {
     }
 }
 
-/// Whether both ends of a fastening are in the same thing, or it is on the ground.
-fn holds(kit: &Kit, there: &Parts, fixed: bool, number: u32) -> bool {
-    let held = &kit.list.fastenings[number as usize];
-    kit.has(there, held.a) && if let HeldBy::Piece(b) = held.b { kit.has(there, b) } else { fixed }
+/// What a striker lost to what it struck, N s.
+fn lost_push(blow: &Blow, outcome: &Outcome) -> DVec3 {
+    (blow.velocity - outcome.velocity) * blow.mass
+}
+
+/// How a push at a place bends a piece, and where that would break it.
+struct Bends {
+    bending: Bending,
+    place: f64,
+    /// Whether the side away from the push is pulled there.
+    far_side: bool,
+}
+
+/// `along` is where the push is, and `hold` what holds the piece.
+fn bends(whole: &Whole, unit: u32, way: usize, along: f64, hold: Vec<f64>) -> Bends {
+    let (from, to) = whole.reach(unit);
+    let below = hold.iter().copied().filter(|hold| *hold <= along).reduce(f64::max);
+    let above = hold.iter().copied().filter(|hold| *hold > along).reduce(f64::min);
+    // Held on both sides it bends most at the push. Held by nothing, its own weight holds it back. Held on one side, it
+    // bends most where it is held.
+    let (ends, most, one) = match (below, above) {
+        (Some(a), Some(b)) => ((a, b), (along - a) * (b - along) / (b - a), None),
+        (None, None) => ((from, to), (along - from) * (to - along) / (2.0 * (to - from)), None),
+        (Some(a), None) => ((a, along), along - a, Some(a)),
+        (None, Some(b)) => ((along, b), b - along, Some(b)),
+    };
+    let moment = |at: f64| {
+        let arm = if one.is_some() || at > along { ends.1 - along } else { along - ends.0 };
+        let arm = if let Some(hold) = one { (along - hold).abs() } else { arm };
+        if !(ends.0..=ends.1).contains(&at) || arm <= 0.0 {
+            return 0.0;
+        }
+        let near = 1.0 - (at - along).abs() / arm;
+        most * if one.is_some() { 1.0 - near } else { near }
+    };
+    let weakest = |place: f64| (moment(place), whole.bears(unit, place, way).max(1e-6), place);
+    let places = whole.scars.get(&unit).into_iter().flatten().map(|scar| scar.along);
+    let all = [one.unwrap_or(along)].into_iter().chain(places).map(weakest);
+    let worst = all.reduce(|a, b| if b.0 / b.1 > a.0 / a.1 { b } else { a });
+    let (lever, bears, place) = worst.unwrap_or((0.0, 1.0, along));
+    let bending = Bending { wide: 0.0, thick: 0.0, lever, long: ends.1 - ends.0, bears };
+    Bends { bending, place, far_side: one.is_none() }
 }

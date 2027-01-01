@@ -16,7 +16,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
   - Copies share the list, so four ships of one kind and all that came off them have one.
   - `change_body` puts only the groups of 64 together again in which something went. With 20,000 boxes that took 0.8 ms for a static body and 2.1 ms for one that moves (Mac).
   - A save holds only a checksum. `World::load` asks for the shape again, as for ground.
-  - Parts can go and never come back in one body.
+  - Parts can go and never come back in one body. `Parts::with` adds new ones at the end, such as the two halves of one that was cut. Their numbers begin at a multiple of 64.
 - `Contact::parts` says which part of each was hit, and `Contact::speed` how the second came at the first just before a new hit.
 - **Joints** (`add_joint`): hinge, ball, fixed and rope. [How they work and what they cost](../../docs/specs/JOINTS.md). `JointEnd::both` works out both ends from how the two bodies stand.
   - Two bodies that are joined with `touch: false` pass through each other. Everything else still meets both. At most 4,096 bodies hang together like that, fixed ones included, so make a town of many fixed bodies.

@@ -223,6 +223,7 @@ fn save_at_random(mut live: Sim, path: &Path, seed: u64, model: &str) -> [usize;
                 Answer::NotReady(_) => 6,
                 Answer::Refused(_) => 7,
                 Answer::Joined(..) => 8,
+                Answer::Struck(_) => unreachable!("nobody strikes anything here"),
             }] += 1;
         }
         done[9] += live.frame().broken.len();
