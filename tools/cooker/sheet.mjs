@@ -90,6 +90,7 @@ look('hangs', 3, slant, near, center);
 const flat = bodyOf(pieces.find((piece) => piece.name === gone)).parts.flatMap((part) => part.faces).filter((face) => Math.abs(face.n[1]) < 0.5).sort((a, b) => spread(b) - spread(a));
 function spread({ ring }) { return Math.hypot(...ring.slice(2).reduce((sum, p, i) => add(sum, cross(sub(ring[i + 1], ring[0]), sub(p, ring[0]))), [0, 0, 0])); }
 const front = flat.find((face) => dot(face.n, slant) > 0)?.n ?? flat[0].n, toHole = unit([front[0], 0.12, front[2]]);
+look('from 2.5 m', 0, toHole, 2.5, middle(seen));
 for (const metres of [10, 80, 300]) look(`hole at ${metres} m`, 4, toHole, metres, middle(seen), 50);
 writeFileSync(join(out, 'sheet.scenario.ron'), `#![enable(implicit_some)]
 // Written by tools/cooker/sheet.mjs.
@@ -120,10 +121,10 @@ if (times.length) {
 }
 
 // Far ones are enlarged dot by dot, so that one sees what is really drawn.
-const wide = Math.min(size, 8 * Math.hypot(...sub(seen.high, seen.low)));
+const wide = (view) => (view.startsWith('hole') ? Math.min(size, (view.endsWith(' 10 m') ? 2 : 8) * Math.hypot(...sub(seen.high, seen.low))) : view.startsWith('from') ? Infinity : size);
 const WIDE = 1920, tile = async ([view, from, to, fov], [x, y, w, h]) => {
   const source = join(shots, `${view.replaceAll(' ', '_')}_0.20s.png`), { width, height } = await sharp(source).metadata();
-  const needed = (((view.startsWith('hole') ? wide : size) * 1.1) / (2 * Math.tan((fov * Math.PI) / 360) * Math.hypot(...sub(from, to)))) * height, times = Math.max(1, Math.floor(height / needed));
+  const needed = ((wide(view) * 1.1) / (2 * Math.tan((fov * Math.PI) / 360) * Math.hypot(...sub(from, to)))) * height, times = Math.max(1, Math.floor(height / needed));
   const cut = { width: Math.floor(width / times), height: Math.floor(height / times) };
   const label = `${view}${view.startsWith('hole') ? `, without ${gone}` : ''}${times > 1 ? `, ${times} times enlarged` : ''}`;
   const picture = await sharp(source).extract({ ...cut, left: Math.floor((width - cut.width) / 2), top: Math.floor((height - cut.height) / 2) }).resize(w, h, { kernel: times > 1 ? 'nearest' : 'lanczos3', fit: 'cover' }).toBuffer();
@@ -133,11 +134,11 @@ const named = (label, picture, [x, y, w]) => {
   const text = Buffer.from(`<svg width="${w}" height="34"><rect width="100%" height="100%" fill="#000" fill-opacity="0.6"/><text x="10" y="23" font-family="sans-serif" font-size="18" fill="#fff">${label.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</text></svg>`);
   return [{ input: picture, left: x, top: y }, { input: text, left: x, top: y }];
 };
-const places = [[0, 0, 960, 540], [960, 0, 960, 540], [0, 540, 960, 540], [960, 540, 960, 540], [0, 1080, 640, 360], [640, 1080, 640, 360], [1280, 1080, 640, 360]];
+const places = [[0, 0, 960, 540], [960, 0, 960, 540], [0, 540, 960, 540], [960, 540, 960, 540], [0, 1080, 960, 540], [960, 1080, 960, 540], [0, 1620, 960, 540], [960, 1620, 960, 540]];
 const words = `${name}: ${pieces.length} pieces, ${fastenings.length} fastenings, ${Math.round(made.mass)} kg. ${materials.map((of) => `${of} ${colourOf(of)}`).join(', ')}. Hangs: red holds, grey only lies there, blue on the ground.`;
 const foot = Buffer.from(`<svg width="${WIDE}" height="40"><rect width="100%" height="100%" fill="#111"/><text x="10" y="26" font-family="sans-serif" font-size="18" fill="#fff">${words}</text></svg>`);
-const moving = await Promise.all(times.map(async (at, i) => named(`turned by its hinges from 1 s on, after ${at} s`, await sharp(join(shots, `near_${at.toFixed(2)}s.png`)).resize(640, 360).toBuffer(), [640 * i, 1440, 640])));
-const end = moving.length ? 1800 : 1440;
+const moving = await Promise.all(times.map(async (at, i) => named(`turned by its hinges from 1 s on, after ${at} s`, await sharp(join(shots, `near_${at.toFixed(2)}s.png`)).resize(640, 360).toBuffer(), [640 * i, 2160, 640])));
+const end = moving.length ? 2520 : 2160;
 await sharp({ create: { width: WIDE, height: end + 40, channels: 3, background: '#111' } })
   .composite([...(await Promise.all(views.map((view, i) => tile(view, places[i])))).flat(), ...moving.flat(), { input: foot, left: 0, top: end }])
   .jpeg({ quality: 90 }).toFile(join(out, 'sheet.jpg'));

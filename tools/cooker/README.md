@@ -193,13 +193,18 @@ Never mended. A message names the kind of fault, each piece and its place. Only 
 - **Regions:** up to 250 pieces are one. More are halved, across the longest side of the box round their middles, until each part is that small. A piece is never in two regions.
 - **Nodes** are called `<look>_<region>_LOD<level>`, with `/` in a look as `_`, and regions counted from 0.
 - **Nobody sees it, so it isn't drawn:** a side that other pieces, or the ground, cover whole at 5 mm or less. What pieces cover is kept in `<look>_<region>_hidden_LOD<level>`, which no level lists. There `uv2.y` is the number of the piece that covers it, written as in `uv2.x`. A side with several covers is there once for each. Take a piece out, and [the renderer adds what it covered](../../crates/eng-bevy/README.md#pieces-that-are-gone).
-- **Seams stay shut:** behind each seam, 6 mm deep where the rounding ends, lies a dark strip that reaches to the neighbour. It belongs to one of the two.
+- **Seams stay shut:** behind each seam, 6 mm deep where the rounding ends, lies a dark strip over to the neighbour. It belongs to one of the two. Where seams cross, each stone also closes the corner that its own rounding cuts off, so nothing of it reaches out into a hole.
+- **Farther away less is drawn, by one rule:** a level leaves out or flattens only what is narrower than 2 dots of a picture 1,440 high, at the distance where the level begins. So a level that leaves out *w* metres begins where the whole model, *m* metres from corner to corner, is 2 *m* ÷ (1,440 *w*) pictures high (20 at most). That is the `min_screen_height` of the level before; the last one's is 0.
 
-| Level | Drawn | Down to |
+| Step | Drawn | Leaves out what is narrower than |
 |---|---|---|
-| 0 | Rounded edges, seams, all `trim` | where 6 mm are a pixel of a picture 1,080 high |
-| 1 | Plain sides that meet in the middle of a seam, and `trim` of 11 cm or more | where 11 cm are |
-| 2 | No `trim`, and turned pieces with fewer sides (16 if wider than 2 m). Left out, and level 1 goes on, if it saves less than a tenth of the triangles | always |
+| 0 | Rounded edges, seams, all `trim` | nothing |
+| 1 | Plain sides that meet in the middle of a seam, with worn edges and dark seams only coloured and lit as if they were round | 6 mm |
+| 2 | Plain sides alone | 4.4 cm |
+| 3 | The same | 11 cm |
+
+- **How wide something is** counts where it looks widest, across its narrow side. A bolt's head is as wide as the whole head, however flat; a spoke is as wide as it is thick, however long. `trim` goes by that alone, and turned pieces get fewer sides where that moves their edge by no more. Wider than about 1.8 m they have 16 at every level, like their solid.
+- **A step that isn't worth it is no level:** it is left out if it saves less than a tenth of the triangles of the level before. So a wall has three levels, and `_LOD` counts those there are.
 
 `trim`, in a stick, block or turned piece, is a list of shapes that are only drawn: bolts, spokes, rings. They have no solid and no weight, hold nothing, and go where their piece goes, through its `row` and `mirror` too.
 
@@ -220,7 +225,7 @@ After the faults in [the list above](#what-is-refused) come three of the picture
 
 In [`src/draw.mjs`](./src/draw.mjs), `draw(pieces, { stands, library, melted = true })` gives `{ document, levels, draws, triangles }`, where `levels` has the node names of each level, and `draws` and `triangles` a number for each. `melted: false` makes a node for each piece, to compare. `library` is the folder of surfaces. `checkDrawn(mesh, solid, name)` refuses one piece, where `mesh` is `{ p, index }` with three numbers a corner and three corners a triangle.
 
-**One picture sheet** of a model, with the real renderer: whole, pulled apart, by material, what hangs on what, and with a piece missing from 10, 80 and 300 m. If anything `moves`, also with its hinges turned. Look at it after every change of a `.build.json`.
+**One picture sheet** of a model, with the real renderer: whole, pulled apart, by material, what hangs on what, from 2.5 m, and with a piece missing from 10, 80 and 300 m. If anything `moves`, also with its hinges turned. Look at it after every change of a `.build.json`.
 
 ```sh
 node tools/cooker/cook-surfaces.mjs                                  # once
