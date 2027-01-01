@@ -24,6 +24,9 @@ pub struct Parts {
     kept: Arc<Kept>,
     /// [`GROUP`] parts each, in order. Those nobody has touched are shared by all copies.
     groups: Vec<Arc<Group>>,
+    /// Groups in which any part is there. Every contact asks for them.
+    whole: Arc<[u32]>,
+    len: usize,
 }
 
 /// The full list.
@@ -81,8 +84,7 @@ impl TryFrom<Written> for Parts {
         let kept = Arc::new(Kept { all: Vec::new(), built: Vec::new(), sum: of });
         let mut masks = vec![0; most.div_ceil(GROUP)];
         there.iter().flat_map(|(from, to)| *from..=*to).for_each(|part| masks[group(part)] |= bit(part));
-        let groups = masks.into_iter().map(|there| Arc::new(Group::known_by(there, &[]))).collect();
-        Ok(Self { kept, groups })
+        Ok(Self::of(kept, masks.into_iter().map(|there| Arc::new(Group::known_by(there, &[]))).collect()))
     }
 }
 
@@ -183,7 +185,13 @@ impl Parts {
         let sum = shape::checksum(&all);
         let full = |built: &[Built]| Arc::new(Group::known_by(u64::MAX >> (GROUP - built.len()), built));
         let groups = built.chunks(GROUP).map(full).collect();
-        Ok(Self { kept: Arc::new(Kept { all, built, sum }), groups })
+        Ok(Self::of(Arc::new(Kept { all, built, sum }), groups))
+    }
+
+    fn of(kept: Arc<Kept>, groups: Vec<Arc<Group>>) -> Self {
+        let whole = groups.iter().enumerate().filter(|(_, group)| group.there != 0).map(|(i, _)| i as u32).collect();
+        let len = groups.iter().map(|group| group.there.count_ones() as usize).sum();
+        Self { kept, groups, whole, len }
     }
 
     /// Without these. A number that isn't there is nothing new.
@@ -211,7 +219,7 @@ impl Parts {
             let there = put(group.there, *mask);
             if there == group.there { group.clone() } else { Arc::new(Group::known_by(there, self.built(i))) }
         });
-        Self { kept: self.kept.clone(), groups: groups.collect() }
+        Self::of(self.kept.clone(), groups.collect())
     }
 
     /// The kept shapes of a full group.
@@ -230,11 +238,11 @@ impl Parts {
 
     /// How many are there.
     pub fn len(&self) -> usize {
-        self.groups.iter().map(|group| group.there.count_ones() as usize).sum()
+        self.len
     }
 
     pub fn is_empty(&self) -> bool {
-        self.groups.iter().all(|group| group.there == 0)
+        self.len == 0
     }
 
     /// Those that are there, in order.
@@ -320,12 +328,12 @@ impl Parts {
 
     /// So few that they need no groups.
     fn is_small(&self) -> bool {
-        self.len() <= GROUP
+        self.len <= GROUP
     }
 
     /// Groups in which any is there, with their numbers.
     fn whole_groups(&self) -> impl Iterator<Item = (usize, &Group)> {
-        self.groups.iter().enumerate().filter(|(_, group)| group.there != 0).map(|(i, group)| (i, &**group))
+        self.whole.iter().map(|i| (*i as usize, &*self.groups[*i as usize]))
     }
 
     /// How it is put together follows from what is there and never from how it came to be, so a loaded world has the same.
@@ -349,12 +357,12 @@ impl Parts {
         if self.is_small() {
             return self.numbers().nth(child(raw, self.len() as u32).0 as usize).unwrap_or(0);
         }
-        let count = self.whole_groups().count() as u32;
-        let (which, rest) = child(raw, count);
-        let Some((i, group)) = self.whole_groups().nth(which as usize) else { return 0 };
-        let (place, _) = child(rest, group.there.count_ones());
-        let place = bits(group.there).nth(place as usize).unwrap_or(0);
-        (i * GROUP + place) as u32
+        let (which, rest) = child(raw, self.whole.len() as u32);
+        let Some(i) = self.whole.get(which as usize) else { return 0 };
+        let there = self.mask(*i as usize);
+        let (place, _) = child(rest, there.count_ones());
+        let place = if there == u64::MAX { Some(place as usize) } else { bits(there).nth(place as usize) };
+        i * GROUP as u32 + place.unwrap_or(0) as u32
     }
 
     /// Boxes around what only one of two has. Where a lot of a group differs, one box around all of that.

@@ -409,7 +409,7 @@ fn a_saved_cut_goes_on_exactly() {
             run(&mut deck.world, 30);
             let end = deck.world.save().unwrap();
             for (step, text) in saves.iter().enumerate() {
-                let parts = |id| (id == deck.deck).then(|| Shape::Parts(deck.parts.clone()));
+                let parts = |id: BodyId| (id == deck.deck).then(|| Shape::Parts(deck.parts.clone()));
                 let mut loaded = World::load(text, &parts).unwrap();
                 assert!(loaded.exact, "{kind:?}, round {round}, step {step}");
                 run(&mut loaded.world, 36 - step as u32);
