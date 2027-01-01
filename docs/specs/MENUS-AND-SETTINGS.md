@@ -18,7 +18,7 @@ Every game needs a pause menu, a settings page (video quality, audio volumes, lo
 - **`bevy_feathers`: refused.** Its own notes say it is for editors and "deliberately not intended" for a game's menus.
 - **`leafwing-input-manager` / `bevy_enhanced_input`:** skipped — `eng-input` already owns `Mapping` (`AGENTS.md` Rule 9).
 - **Font:** bundle one permissively licensed font (e.g., Inter or Liberation Sans, SIL OFL 1.1) and record its source and license in `assets/CREDITS.md` before committing (`AGENTS.md` Rule 8).
-- **UI sounds:** CC0 starter clicks/toggles vetted in [`SFX Kit`](../RESOURCES.md#sfx-kit-cc0-ui-starter-foley--agent-native-sound-metadata).
+- **UI sounds:** CC0 starter clicks/toggles vetted in [`SFX Kit`](https://github.com/SAAF1/Game-engine/blob/docs/r3v-resource/docs/RESOURCES.md).
 
 ## Rules
 1. **Text state only — no duplicated fields.**
