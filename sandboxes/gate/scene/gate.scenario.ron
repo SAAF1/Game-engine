@@ -1,0 +1,23 @@
+#![enable(implicit_some)]
+// A field, a gate between two posts, and a lever beside it. Two people, whom players move. `duration` is longer than
+// anybody plays.
+(
+    seed: 1,
+    duration: 1e6,
+    objects: [
+        (name: "field", body: (kind: Static, layer: World, shape: Box(half: (60.0, 1.0, 60.0)), pose: (position: (0.0, -1.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "left post", body: (kind: Static, layer: World, shape: Box(half: (0.1, 1.1, 0.1)), pose: (position: (-1.35, 1.1, -4.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "right post", body: (kind: Static, layer: World, shape: Box(half: (0.1, 1.1, 0.1)), pose: (position: (1.35, 1.1, -4.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "gate", body: (kind: Kinematic, layer: World, shape: Box(half: (1.2, 0.9, 0.05)), pose: (position: (0.0, 1.0, -4.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 40.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+        (name: "lever", body: (kind: Static, layer: World, shape: Box(half: (0.06, 0.5, 0.06)), pose: (position: (2.5, 0.5, -3.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+    ],
+    characters: [
+        (name: "ann", value: (height: 1.7, radius: 0.3, mass: 65.0, position: (2.5, 0.05, 1.0))),
+        (name: "ben", value: (height: 1.85, radius: 0.3, mass: 85.0, position: (6.0, 0.05, -3.0))),
+    ],
+    events: [],
+    cameras: [
+        (name: "gate", follow: World, position: (5.5, 3.0, 4.5), look_at: (0.8, 0.8, -3.5), fov_deg: 50.0),
+    ],
+    light: Morning,
+)

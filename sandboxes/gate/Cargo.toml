@@ -1,0 +1,21 @@
+[package]
+name = "gate"
+description = "A lever that opens a gate: the smallest game on the place for a game's own rules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+eng-core.workspace = true
+eng-input.workspace = true
+eng-rules.workspace = true
+eng-sim.workspace = true
+ron.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+eng-physics.workspace = true

@@ -1,0 +1,17 @@
+// What the things in the scenario mean. Distances in metres, times in seconds.
+(
+    scenario: "gate.scenario.ron",
+    players: ["ann", "ben"],
+    // Whoever is at most `reach` from the lever, measured level, and presses `press` opens the gate.
+    lever: "lever",
+    reach: 1.0,
+    press: "use",
+    // It swings by `opens` degrees round a line through `hinge` along `axis`, and back by as much.
+    gate: "gate",
+    hinge: (-1.2, 1.0, -4.0),
+    axis: (0.0, 1.0, 0.0),
+    opens: 90.0,
+    takes: 1.5,
+    // From when it is open to when it begins to close.
+    stays: 5.0,
+)
