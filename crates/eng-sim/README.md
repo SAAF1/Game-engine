@@ -55,7 +55,7 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 - A break is a short note, `Snapped`. `Frame::snapped` has those of the step, `Runner::breaks` all of them, `Runner::openings` the holes. The picture is to be made from the note alone. Nobody draws it yet.
 - The solids are cut flat and square. The slant and the splinters are only for who draws them.
 - A save holds the notes and the scars, and cuts again when loaded.
-- At most about 200 bits lie about. Twice a second the smallest that lie still go.
+- At most about 200 bits lie about. Twice a second the smallest that lie still go. Still is meant in the world, so on a moving deck none goes yet.
 - 2,000 boards (Mac): a mark adds 0.02 ms to its step, a hole 1.1.
 - Not yet: what is less than twice as long as it is wide never breaks, such as a square pane of glass. A blow on the end of a stick leaves no mark, a load doesn't help to snap it, and nothing strikes two pieces at once.
 
