@@ -1,9 +1,13 @@
 //! A net of points that hangs, fills and flaps like cloth. It is for the eye: no simulation reads it. See the README.
 
+mod line;
 mod pole;
+mod rope;
 mod thread;
 
+pub use line::{Line, LineKind};
 pub use pole::Pole;
+pub use rope::{Floor, Rope};
 
 use eng_core::{DT, DVec3, GRAVITY};
 use thread::{Piece, Thread};
@@ -77,13 +81,15 @@ pub struct Around<'a> {
     /// Velocity of the air at a place, m/s. It pushes on what moves differently. Without it there is no air.
     pub air: Option<&'a dyn Fn(DVec3) -> DVec3>,
     pub poles: &'a [Pole],
-    /// How often a step goes over all threads. More is truer and slower.
+    /// What is below or beside a place, if anything is near. Only a [`Rope`] lies on it: cloth only knows poles.
+    pub floor: Option<&'a dyn Fn(DVec3) -> Option<Floor>>,
+    /// How often a step goes over all threads. More is truer and slower. A [`Rope`] takes that many small steps instead.
     pub rounds: usize,
 }
 
 impl Default for Around<'_> {
     fn default() -> Self {
-        Self { gravity: DVec3::new(0.0, -GRAVITY, 0.0), pressure: 0.0, air: None, poles: &[], rounds: 8 }
+        Self { gravity: DVec3::new(0.0, -GRAVITY, 0.0), pressure: 0.0, air: None, poles: &[], floor: None, rounds: 8 }
     }
 }
 

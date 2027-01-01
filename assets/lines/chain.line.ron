@@ -1,0 +1,8 @@
+// Links of 8 mm wire, as thick as one bar of the same width would be.
+(
+    of: "mild-steel",
+    thick: 0.0113,
+    filled: 1.8,
+    strand: 0.0, // links turn
+    rub: 0.35,
+)
