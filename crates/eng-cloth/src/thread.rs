@@ -5,7 +5,7 @@ use eng_core::DVec3;
 /// Lets a thread give by this share where no movement of its points could make it fit, as when it is pulled straight
 /// between two ties. Less is stiffer. Without it, a straight thread that has to get shorter would jump aside.
 const YIELDS: f64 = 0.001;
-/// How often a thread is asked anew which of its pieces are slack. Two or three times are nearly always enough.
+/// How often, at most, a thread is asked anew which of its pieces are slack. It ends as soon as nothing changes.
 const ASKED: usize = 6;
 
 /// `count` points, each `next` numbers after the one before.
