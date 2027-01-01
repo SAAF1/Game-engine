@@ -12,7 +12,13 @@ use bevy::{
         Indices, PrimitiveTopology, VertexAttributeValues,
         skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
     },
+    pbr::{SkinUniforms, prepare_skins},
     prelude::*,
+    render::{
+        Extract, ExtractSchedule, Render, RenderApp, RenderSystems,
+        renderer::RenderQueue,
+        sync_world::{MainEntity, MainEntityHashMap},
+    },
 };
 use eng_core::DVec3;
 
@@ -62,10 +68,16 @@ impl Plugin for NetPlugin {
         app.add_observer(hang)
             .add_observer(take_down)
             .add_systems(PostUpdate, place.before(TransformSystems::Propagate));
+        let Some(render) = app.get_sub_app_mut(RenderApp) else { return };
+        render
+            .init_resource::<Counts>()
+            .add_systems(ExtractSchedule, count)
+            .add_systems(Render, start_still.in_set(RenderSystems::PrepareResources).after(prepare_skins));
     }
 }
 
 /// The flat net: every point has one vertex, which hangs on its bone alone.
+/// It has no tangents: with them Bevy lights the back of a material without a normal map like its front.
 fn flat(points: [usize; 2]) -> Mesh {
     let [across, down] = points;
     let count = across * down;
@@ -81,7 +93,6 @@ fn flat(points: [usize; 2]) -> Mesh {
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0_f32; 3]; count])
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0_f32, 0.0, 1.0]; count])
-        .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, vec![[1.0_f32, 0.0, 0.0, 1.0]; count])
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
         .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_INDEX, VertexAttributeValues::Uint16x4(bones))
         .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, vec![[1.0_f32, 0.0, 0.0, 0.0]; count])
@@ -113,6 +124,39 @@ fn take_down(gone: On<Remove<DrawnNet>>, bones: Query<&Bones>, mut commands: Com
     for &bone in bones.get(gone.entity).iter().flat_map(|bones| &bones.0) {
         commands.entity(bone).try_despawn();
     }
+    commands.entity(gone.entity).try_remove::<(Mesh3d, SkinnedMesh, Aabb, NoAutoAabb, Bones)>();
+}
+
+/// How many bones each net has, in the part of Bevy that draws.
+#[derive(Resource, Default)]
+struct Counts(Vec<(MainEntity, usize)>);
+
+fn count(mut counts: ResMut<Counts>, nets: Extract<Query<(Entity, &Bones)>>) {
+    counts.0.clear();
+    counts.0.extend(nets.iter().map(|(net, bones)| (net.into(), bones.0.len())));
+}
+
+/// A net that comes into the picture gets a free place among Bevy's bones, and in the last picture another net may have
+/// stood there. So a net that has just come gets its own bones as the last picture's too: it counts as standing still.
+fn start_still(
+    counts: Res<Counts>,
+    skins: Res<SkinUniforms>,
+    queue: Res<RenderQueue>,
+    mut before: Local<MainEntityHashMap<u32>>,
+) {
+    let mut now = MainEntityHashMap::default();
+    for &(net, count) in &counts.0 {
+        let Some(first) = skins.skin_index(net) else { continue };
+        now.insert(net, first);
+        let start = first as usize;
+        if before.get(&net) != Some(&first)
+            && let Some(bones) = skins.current_staging_buffer.get(start..start + count)
+        {
+            let bytes: Vec<u8> = bones.iter().flat_map(Mat4::to_cols_array).flat_map(f32::to_ne_bytes).collect();
+            queue.write_buffer(&skins.prev_buffer, (start * size_of::<Mat4>()) as u64, &bytes);
+        }
+    }
+    *before = now;
 }
 
 /// The way a net faces at a point, and which way is across.
