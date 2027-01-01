@@ -173,9 +173,11 @@ impl Whole {
         // The work to part two, J.
         let takes = |number: &u32| {
             let fastening = &self.kit.list.fastenings[*number as usize];
-            let out = fastening.toward.dot(push.way) * if among.contains(&self.ends(*number).0) { 1.0 } else { -1.0 };
-            // What is behind and isn't pushed along is prised off.
-            let pulled = if out > BEHIND { out } else { (-out).max(0.0) };
+            let (a, b) = self.ends(*number);
+            let among = [Some(a), b].map(|end| end.is_some_and(|end| among.contains(&end)));
+            let out = fastening.toward.dot(push.way) * if among[0] { 1.0 } else { -1.0 };
+            // What is behind and isn't pushed along is prised off, and two that both fly are pulled from each other.
+            let pulled = if out > BEHIND || among == [true; 2] { out.abs() } else { (-out).max(0.0) };
             let (pulled, slid) = (pulled, (1.0 - out * out).max(0.0).sqrt());
             (fastening.pull * pulled + fastening.slide * slid) * gives(*number)
         };

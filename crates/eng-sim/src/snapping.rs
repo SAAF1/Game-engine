@@ -177,9 +177,10 @@ impl Stick {
         Self { axes, low, size, fills: section::fills(piece, &axes, &low, &size) }
     }
 
-    /// Long enough to break across.
+    /// Long enough to break across: a stick, or a thin sheet.
     pub fn is_long(&self) -> bool {
-        self.size[0] >= 2.0 * self.size[1].max(self.size[2])
+        let [long, one, other] = self.size;
+        long >= 2.0 * one.max(other) || long >= 10.0 * one.min(other)
     }
 
     /// From its low corner, m.

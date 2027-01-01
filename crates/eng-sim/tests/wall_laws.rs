@@ -7,9 +7,10 @@ mod walls;
 
 use common::*;
 use eng_core::*;
+use eng_physics::Shape;
 use eng_sim::blows::{Blow, Outcome};
 use eng_sim::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::path::Path;
 use walls::*;
@@ -36,7 +37,9 @@ fn left(test: &str, wall: &str, speed: f64, mass: f64) -> (f64, usize) {
     steps(&mut sim, (1.3 / speed / DT).ceil() as usize + 2);
     let before = ball_at(&sim);
     steps(&mut sim, 1);
-    (((before.z - ball_at(&sim).z) / DT).max(0.0), out(&sim).len())
+    // One that is stuck may still creep a little.
+    let speed = (before.z - ball_at(&sim).z) / DT;
+    (if speed > 0.01 { speed } else { 0.0 }, out(&sim).len())
 }
 
 #[test]
@@ -78,7 +81,10 @@ fn what_came_loose_lies_still() {
         ("bricks-car", Wall::brick(2), true),
     ] {
         let list = wall.list(1.0);
-        let mut sim = stand(&format!("lies-{name}"), &list, PLACE);
+        // Some fly far.
+        let wide =
+            |scene: &mut Scenario| scene.objects[0].body.shape = Shape::Box { half: Vec3::new(300.0, 1.0, 300.0) };
+        let mut sim = stand_with(&format!("lies-{name}"), &list, PLACE, wide);
         if is_car {
             strike(&mut sim, DVec3::new(0.0, 0.9, 0.0), car(20.0));
         } else {
@@ -87,7 +93,7 @@ fn what_came_loose_lies_still() {
         steps(&mut sim, 10);
         let density = if wall.of == "brick" { 1800.0 } else { 2500.0 };
         let missing = sim.openings(it());
-        let weighs = missing.iter().map(|hole| hole.long * hole.wide * thin(&wall, hole) * density).sum::<f64>();
+        let weighs = missing.iter().map(|hole| volume(&list, &sim, hole.piece) * density).sum::<f64>();
         let all = loose(&sim);
         let there = all.iter().map(|name| state(&sim, name).mass.unwrap()).sum::<f64>();
         if (there / weighs - 1.0).abs() > 1e-6 {
@@ -104,7 +110,9 @@ fn what_came_loose_lies_still() {
             if linear.length() > 0.01 || angular.length() > 0.05 {
                 wrong.push(format!("{name}: `{which}` still moves with {linear} and {angular}"));
             }
-            if state.center_of_mass.y < 0.02 {
+            // A bit may be thinner than a whole one.
+            let thin = state.mass.unwrap() / density / (wall.stone.y * wall.stone.z);
+            if state.center_of_mass.y < 0.3 * thin.min(wall.stone.y) {
                 wrong.push(format!("{name}: `{which}` is under the ground, at {}", state.center_of_mass));
             }
             if state.center_of_mass.z > PLACE.position.z + 3.0 {
@@ -132,20 +140,18 @@ fn what_came_loose_lies_still() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// How far a piece went along the third way, m. All stones of a wall are alike but for how long they are.
-fn thin(wall: &Wall, hole: &Opening) -> f64 {
-    let all = wall.stone.x * wall.stone.y * wall.stone.z;
-    let long = [1.0, 0.5].map(|share| share * (wall.stone.x + JOINT) - JOINT);
-    let sizes = long.map(|long| [long, wall.stone.y, wall.stone.z]);
-    let fits = |size: f64, of: f64| (size - of).abs() < 1e-4;
-    for [x, y, z] in sizes {
-        for [a, b, c] in [[x, y, z], [y, x, z], [x, z, y], [z, x, y], [y, z, x], [z, y, x]] {
-            if fits(hole.long, a) && fits(hole.wide, b) {
-                return c;
-            }
-        }
+/// What was there, m3. All pieces in the list are boxes, and a broken one is cut across its longest way.
+fn volume(list: &str, sim: &Sim, name: PieceName) -> f64 {
+    let sizes = list.split("Box(half: (").nth(name.piece as usize + 1).unwrap().split_once(')').unwrap().0;
+    let sizes: Vec<f64> = sizes.split(',').map(|half| 2.0 * half.trim().parse::<f64>().unwrap()).collect();
+    let long = sizes.iter().copied().fold(0.0, f64::max);
+    let mut reach = BTreeMap::from([(PieceName { stretch: 0, ..name }, (0.0, long))]);
+    for broke in sim.breaks(it()).iter().filter(|broke| broke.piece.piece == name.piece) {
+        let (from, to) = reach[&broke.piece];
+        reach.extend([(broke.into[0], (from, broke.along)), (broke.into[1], (broke.along, to))]);
     }
-    panic!("{hole:?} is no stone of {all} m3")
+    let (from, to) = reach[&name];
+    sizes.iter().product::<f64>() * (to - from) / long
 }
 
 /// Pieces that are still in the wall, though no row of fastenings leads from them to the ground.
@@ -219,8 +225,9 @@ fn what_hung_only_on_a_stone_falls() {
     let first = small(&sim).expect("it came loose").center_of_mass.y;
     let fast = small(&sim).unwrap().motion.linear;
     assert!(fast.length() < 2.0 * GRAVITY * DT, "it got a push: {fast}");
-    steps(&mut sim, 30);
-    let (fell, time) = (first - small(&sim).unwrap().center_of_mass.y, 30.0 * DT);
+    // After that it brushes the stones below.
+    steps(&mut sim, 6);
+    let (fell, time) = (first - small(&sim).unwrap().center_of_mass.y, 6.0 * DT);
     let free = -fast.y * time + GRAVITY * time * time / 2.0;
     assert!((fell / free - 1.0).abs() < 0.02, "{fell} m instead of {free}");
 }
@@ -279,7 +286,7 @@ fn it_ends_the_same_twice_and_after_a_save() {
 #[test]
 fn a_mirror_changes_nothing() {
     for (name, wall) in [("one", Wall::brick(1)), ("two", Wall::brick(2)), ("stones", Wall::stone())] {
-        let blows = [car(10.0), Blow { mass: 5.0, wide: 0.112, high: 0.0, blunt: 1.0, ..car(320.0) }];
+        let blows = [car(10.0), Blow { mass: 5.0, wide: 0.112, high: 0.0, blunt: 0.056, ..car(320.0) }];
         for (i, blow) in blows.into_iter().enumerate() {
             let sides = [1.0, -1.0].map(|side| {
                 let mut sim = stand(&format!("mirror-{name}"), &wall.list(1.0), PLACE);
@@ -426,25 +433,26 @@ fn two_blows_of_one_step_are_both_done() {
     assert!(alone.iter().all(|alone| !alone.is_empty() && alone.is_subset(&both)), "{alone:?} and {both:?}");
 }
 
+/// What breaks is the same to the bit. What falls after that is too, but only for walls in the same number: physics works
+/// through what touches by the numbers of the bodies, and one more wall moves those.
 #[test]
 fn a_second_wall_far_away_changes_no_bit() {
-    let ends = [false, true].map(|is_there| {
+    let ends = [None, Some(50.0), Some(500.0)].map(|far| {
         let mut sim = stand_with("far", &Wall::brick(2).list(1.0), PLACE, |scene| {
-            if is_there {
+            if let Some(far) = far {
                 let mut other = Object { name: "other".into(), ..scene.objects.last().unwrap().clone() };
-                other.body.pose.position.x += 50.0;
+                other.body.pose.position.x += far;
                 scene.objects.push(other);
             }
         });
         shoot(&mut sim, PLACE_OF_BLOW + DVec3::Z * 3.0, FAST);
-        steps(&mut sim, 5);
-        let ball = ball_at(&sim);
-        steps(&mut sim, 195);
+        steps(&mut sim, 200);
         let bits = loose(&sim).into_iter().map(|name| state(&sim, &name)).map(|one| (one.pose, one.motion));
-        (bits.collect::<Vec<_>>(), ball, holes(&sim))
+        (bits.collect::<Vec<_>>(), (holes(&sim), sim.breaks(it())))
     });
     assert!(!ends[0].0.is_empty());
-    assert!(ends[0] == ends[1]);
+    assert_eq!(ends[0].1, ends[1].1);
+    assert!(ends[1] == ends[2]);
 }
 
 /// Nothing asks what a material is called, only what its file says.

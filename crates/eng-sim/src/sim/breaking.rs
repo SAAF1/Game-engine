@@ -210,21 +210,6 @@ impl<P: PhysicsApi> Runner<P> {
             if struck.is_empty() {
                 break;
             }
-            if std::env::var("DBG").is_ok() {
-                for hit in &struck {
-                    println!(
-                        "  DBG unit {} {:.3} kg {:.3} wide: {:?} depth {:.3} v {:.1} whole {} of {:.1}",
-                        hit.met.unit,
-                        hit.met.blow.mass,
-                        hit.met.blow.wide,
-                        hit.outcome.end,
-                        hit.outcome.depth,
-                        hit.outcome.velocity.length(),
-                        hit.whole,
-                        now.velocity.length()
-                    );
-                }
-            }
             let pooled = together(&struck, &now);
             held = struck.iter().filter(|hit| hit.whole && !hit.ahead.is_empty()).map(|hit| hit.met.unit).collect();
             // A part of it that got through pulls the rest along, so what held that meets all that is left of it.
@@ -245,8 +230,9 @@ impl<P: PhysicsApi> Runner<P> {
             let loose = knocked.is_some();
             let round = knocked.unwrap_or(pooled);
             now.velocity = round.velocity;
-            // What a narrow blow doesn't get through stops it. A flat front takes up all that is left standing.
-            let on = struck.iter().filter(|hit| !hit.whole || pulls || blow.high > 0.0);
+            // What a narrow blow doesn't get through stops it. A flat front takes up all that is left
+            // standing. What flies off goes on before it.
+            let on = struck.iter().filter(|hit| !hit.whole || pulls || blow.high > 0.0 && !loose);
             units = on.flat_map(|hit| hit.ahead.iter().copied()).collect();
             all = Some(all.map_or(round, |all| Outcome {
                 end: round.end,
@@ -258,7 +244,7 @@ impl<P: PhysicsApi> Runner<P> {
                 taken: all.taken + round.taken,
                 snaps: all.snaps || round.snaps,
             }));
-            if loose || units.is_empty() || now.velocity.dot(flies) <= 0.0 {
+            if units.is_empty() || now.velocity.dot(flies) <= 0.0 {
                 break;
             }
         }
