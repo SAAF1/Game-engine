@@ -155,6 +155,40 @@ Never mended. A message names the kind of fault, each piece and its place. Only 
 - `count` is by entry of `pieces`, `[least, most]` or one number. `mass` in kg, `size` along x, y and z, `bytes` of the `.pieces.ron`.
 - `closed`: seen from each point of `from`, no line may leave but through an opening: a box from corner to corner, or an opening of a wall in `courses`. Gaps of up to 5 mm count as shut, and the ground is shut for what stands on it. The cooker looks past every edge of every solid, so it finds holes of a few centimetres, not each pinhole.
 
+### How it is drawn
+`cook.mjs` also writes `<name>.glb`, `<name>.astc.glb` and `<name>.model.ron`, whose `pieces` names the list. What one sees is made from the same solids. It is melted together by `look` and region, so a thousand pieces need no more draws than one.
+
+- **Each corner knows its piece:** `uv2.x` is (s + ½) ÷ 65,536, where s = number × 40,503 modulo 65,536, and the number is the piece's place in the list. Shuffled, because the surface takes its shade from it. [`piece_at`](../../crates/eng-assets/README.md#pieces-and-what-holds-them) turns it back.
+- **Regions:** up to 250 pieces are one. More are halved, across the longest side of the box round their middles, until each part is that small. A piece is never in two regions.
+- **Nodes** are called `<look>_<region>_LOD<level>`, with `/` in a look as `_`, and regions counted from 0.
+- **Nobody sees it, so it isn't drawn:** a side that other pieces, or the ground, cover whole at 5 mm or less. What pieces cover is kept in `<look>_<region>_hidden_LOD<level>`, which no level lists. There `uv2.y` is the number of the piece that covers it, written as in `uv2.x`. A side with several covers is there once for each. Take a piece out, and the renderer adds what it covered.
+- **Seams stay shut:** behind each seam, 1 cm deep, lies a dark strip that reaches to the neighbour. It belongs to one of the two.
+
+| Level | Drawn | Down to |
+|---|---|---|
+| 0 | Rounded edges, seams, all `trim` | where 6 mm are a pixel of a picture 1,080 high |
+| 1 | Plain sides that meet in the middle of a seam, and `trim` of 11 cm or more | where 11 cm are |
+| 2 | No `trim`, and turned pieces with fewer sides. Left out, and level 1 goes on, if it saves less than a tenth of the triangles | always |
+
+`trim`, in a stick, block or turned piece, is a list of shapes that are only drawn: bolts, spokes, rings. They have no solid and no weight, hold nothing, and go where their piece goes, through its `row` and `mirror` too.
+
+```json
+"wheel": { "turned": [[0, 0.45], [0.08, 0.45]], "at": [0.7, 0.45, 0.8], "along": [1, 0, 0], "of": "elm", "look": "spar",
+           "trim": [{ "turned": [[0, 0.06], [0.03, 0.06]], "at": [0.78, 0.45, 0.8], "along": [1, 0, 0], "look": "iron" }] }
+```
+
+Each has one of `stick`, `block` and `turned` with its settings, its own `look`, and may have a `row`. No `of`, `grain` or `mirror`.
+
+After the faults in [the list above](#what-is-refused) come three of the picture:
+
+| Fault | The message says | When |
+|---|---|---|
+| Inside out, or not closed | `not a closed shape` | What is drawn of a piece, with its hidden sides, has an edge with one side only, or a volume below 0 |
+| Solid elsewhere | `isn't where its solid is` | What is drawn of a piece, without `trim`, reaches over 2 cm out of its solid, or stays over 2 cm inside it |
+| Cost | `costs` | Over `expect.most.triangles` at the finest level, or over `expect.most.draws`: nodes of one level |
+
+In [`src/draw.mjs`](./src/draw.mjs), `draw(pieces, { stands, library, melted = true })` gives `{ document, levels, draws, triangles }`, where `levels` has the node names of each level, and `draws` and `triangles` a number for each. `melted: false` makes a node for each piece, to compare. `library` is the folder of surfaces. `checkDrawn(mesh, solid, name)` refuses one piece, where `mesh` is `{ p, index }` with three numbers a corner and three corners a triangle.
+
 ## Surfaces
 Materials named `surface:<name>` share the scans of a library instead of carrying their own pictures: see [`assets/surfaces/`](../../assets/surfaces/README.md). A recipe names the library with `surfaces: { from, link }`, and `cook-surfaces.mjs` cooks it.
 
