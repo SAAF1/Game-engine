@@ -217,10 +217,15 @@ impl<P: PhysicsApi> Runner<P> {
     /// After loading a save, everything that follows from what each object is.
     pub(super) fn know_again(&mut self) -> Result<(), String> {
         let models = &self.models;
-        Arc::make_mut(&mut self.frame.news).find_models(
+        let mut news = self.frame.news.clone();
+        Arc::make_mut(&mut news).find_models(
             |model| models.ready(model).cloned().ok_or_else(|| format!("the model `{model}` isn't ready")),
-            |object| models.fit(object).map_err(|why| format!("`{}` isn't made of its pieces: {why:?}", object.name)),
+            |name, object| {
+                let fits = self.fit_again(name, object);
+                fits.map_err(|why| format!("`{}` isn't made of its pieces: {why}", object.name))
+            },
         )?;
+        self.frame.news = news;
         for born in self.frame.there() {
             let name = Whom::Named(born.name);
             let sequence = self.register.listed(&name).ok_or("its news don't fit its register")?;
@@ -315,6 +320,7 @@ impl<P: PhysicsApi> Runner<P> {
                 Event::Back { object, place, motion, .. } => self.back(&object, place, motion, &mut answers)?,
                 Event::Change { object, to, .. } => self.change(&object, *to)?,
                 Event::LetGo { object, pieces, between, .. } => self.let_go(&object, &pieces, &between),
+                Event::Strike { object, place, blow, by, .. } => self.strike_piece(&object, place, blow, by)?,
                 Event::Join { joint, .. } => self.join(&joint)?,
                 Event::Work { joint, drive, effort, grip, .. } => {
                     self.work(&joint, &JointWork { drive: drive.map(Drive::from), effort, grip })?
@@ -1038,6 +1044,10 @@ impl<P: PhysicsApi> Runner<P> {
         for gone in &gone {
             self.about.remove(gone);
             self.made_of.remove(gone);
+        }
+        if !gone.is_empty() && !self.wholes.is_empty() {
+            let left: BTreeSet<_> = self.made_of.values().map(|made_of| made_of.made_in).collect();
+            self.wholes.retain(|made_in, _| left.contains(made_in));
         }
         self.waiting.retain(|thing| gone.binary_search(thing).is_err());
         self.register.close_up(&gone);

@@ -11,7 +11,7 @@
 | `studio <scenario> [--fake]`, `snap` | Keeps a scene loaded, and takes a picture of it in about 2 s |
 | `compare <scenario> [--fake] [--before <commit>]` | Before, after and changed pixels in `out/compare/result`. Fails if a picture changed |
 | `sheet <pictures or folders>` | One labelled picture of many |
-| `video <scenario> --camera <name>` | An MP4 that plays on phones |
+| `video <scenario> --camera <name> [--sounds <folder>] [--ears <person>]` | An MP4 that plays on phones, with sound if a folder says [what things sound like](../crates/eng-bevy/README.md#sound-in-videos) |
 | `reopen <file>.snapshot.ron` | Draws a view that F9 saved again and checks that it matches |
 | `package` | What people download, in `out/package`. Fails if it contains tools for agents |
 | `sim [scenario] [--soak]` | Plays the physics gates in `sandboxes/naval/scenarios`. `--soak` plays 10 minutes each |

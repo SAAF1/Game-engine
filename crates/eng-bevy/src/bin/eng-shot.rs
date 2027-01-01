@@ -2,15 +2,17 @@
 
 use bevy::app::AppExit;
 use clap::Parser;
+use eng_audio::Sounds;
 use eng_bevy::{
     capture::{CaptureSettings, From, Take, capture, film},
+    heard::Heard,
     options::SceneOptions,
     shifted::Shifted,
     snapshot::Snapshot,
 };
 use eng_core::DVec3;
 use eng_sim::{Sim, SimApi, fake::FakeSim};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Render every shot of a scenario to PNG, without a window. Give a `.snapshot.ron` to render that view again.
 #[derive(Parser)]
@@ -43,6 +45,13 @@ struct Args {
     /// Length of the film. The rest of the scenario if left out.
     #[arg(long)]
     seconds: Option<f64>,
+    /// Also write what is heard during the film, as `sound.wav`. This folder says what things sound like: a `*.sounds.ron`
+    /// and, if there are any, a `*.surfaces.ron` and a `*.weather.ron`.
+    #[arg(long, requires = "film", conflicts_with_all = ["fake", "studio"])]
+    sounds: Option<PathBuf>,
+    /// Hear it with the ears of this person, who looks the way the camera does. Otherwise the ears are at the camera.
+    #[arg(long, requires = "sounds")]
+    ears: Option<String>,
     /// Draw nothing yet. Stay open and take pictures when `cargo xtask snap` asks.
     #[arg(long)]
     studio: bool,
@@ -64,20 +73,48 @@ fn main() -> AppExit {
             args.take = Some(Take { at: snapshot.time, from: From::Eye(snapshot.eye), file: "reopened.png".into() });
         }
     }
-    if args.scene.fake { run::<FakeSim>(args) } else { run::<Sim>(args) }
+    let done = match args.sounds.clone() {
+        Some(sounds) => with_sound(args, &sounds),
+        None if args.scene.fake => load::<FakeSim>(&args).map(|sim| run(sim, args)),
+        None => load::<Sim>(&args).map(|sim| run(sim, args)),
+    };
+    done.unwrap_or_else(|problem| {
+        eprintln!("{problem}");
+        AppExit::error()
+    })
 }
 
-fn run<S: SimApi + Send + Sync + 'static>(args: Args) -> AppExit {
-    let sim = match S::load(&args.scene.scenario) {
-        Ok(sim) => sim,
-        Err(error) => {
-            eprintln!("{error}");
-            return AppExit::error();
-        }
-    };
-    let duration = sim.scenario().duration;
-    let filming =
-        args.film.map(|camera| film(&camera, args.fps, args.start, args.seconds.unwrap_or(duration - args.start)));
+impl Args {
+    /// Every picture of the film, if one was asked for, in a scenario so many seconds long.
+    fn film(&self, duration: f64) -> Option<Vec<Take>> {
+        let seconds = self.seconds.unwrap_or(duration - self.start);
+        self.film.as_ref().map(|camera| film(camera, self.fps, self.start, seconds))
+    }
+}
+
+fn load<S: SimApi>(args: &Args) -> Result<S, String> {
+    S::load(&args.scene.scenario).map_err(|e| e.to_string())
+}
+
+/// Films and listens in the same run.
+fn with_sound(args: Args, folder: &Path) -> Result<AppExit, String> {
+    let camera = args.film.as_deref().ok_or("sound needs a film")?;
+    let sounds = Sounds::load(folder).map_err(|e| e.to_string())?;
+    let heard = Heard::record(load(&args)?, sounds, camera, args.ears.as_deref())?;
+    let (track, file, start) = (heard.track(), args.out.join("sound.wav"), args.start);
+    // As long as its pictures, of which there is a whole number.
+    let pictures = args.film(heard.scenario().duration).map_or(0, |film| film.len());
+    let seconds = pictures as f64 / f64::from(args.fps);
+    let exit = run(heard, args);
+    if exit == AppExit::Success {
+        track.write(&file, start, seconds)?;
+        println!("wrote {}", file.display());
+    }
+    Ok(exit)
+}
+
+fn run<S: SimApi + Send + Sync + 'static>(sim: S, args: Args) -> AppExit {
+    let filming = args.film(sim.scenario().duration);
     let settings = CaptureSettings {
         out: args.out,
         width: args.width,

@@ -25,6 +25,7 @@ async-channel = { version = "2", optional = true }
 # stay small.
 bevy = { workspace = true, features = ["jpeg", "sysinfo_plugin"] }
 clap.workspace = true
+eng-audio.workspace = true
 eng-core.workspace = true
 eng-env.workspace = true
 eng-light.workspace = true
@@ -45,6 +46,10 @@ serde.workspace = true
 serde_json.workspace = true
 # The version Bevy uses. Only for timers on the graphics card, which Bevy doesn't pass on.
 wgpu = { version = "=30.0.2", default-features = false }
+
+[dev-dependencies]
+# Reads the sound of a film back.
+hound.workspace = true
 
 # How much memory the program itself has, and a way to stop at once if that is far too much.
 [target.'cfg(unix)'.dependencies]

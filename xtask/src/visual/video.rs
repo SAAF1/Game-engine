@@ -1,6 +1,6 @@
 use super::shot::{Scene, shoot};
 use crate::{Outcome, run as start};
-use std::path::{Path, PathBuf};
+use std::path::{Path, PathBuf, absolute};
 use std::process::Command;
 
 #[derive(clap::Args)]
@@ -15,6 +15,14 @@ pub struct Args {
     seconds: Option<f64>,
     #[arg(long, default_value_t = 30)]
     fps: u32,
+    /// Give it sound. This folder says what things sound like: a `*.sounds.ron` and, if there are any, a
+    /// `*.surfaces.ron` and a `*.weather.ron`.
+    // The program starts in another folder.
+    #[arg(long, conflicts_with = "fake", value_parser = |folder: &str| absolute(folder).map(|full| full.display().to_string()))]
+    sounds: Option<String>,
+    /// Hear it with the ears of this person, who looks the way the camera does. Otherwise the ears are at the camera.
+    #[arg(long, requires = "sounds")]
+    ears: Option<String>,
     #[arg(long, default_value = "out/video.mp4")]
     out: PathBuf,
 }
@@ -30,18 +38,24 @@ pub fn run(args: Args) -> Outcome {
     if let Some(seconds) = &seconds {
         extra.extend(["--seconds", seconds]);
     }
+    if let Some(folder) = &args.sounds {
+        extra.extend(["--sounds", folder]);
+    }
+    if let Some(person) = &args.ears {
+        extra.extend(["--ears", person]);
+    }
     shoot(&args.scene.scenario, frames, &extra)?;
     if let Some(folder) = args.out.parent() {
         std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     }
+    let mut ffmpeg = Command::new("ffmpeg");
+    ffmpeg.args(["-v", "error", "-y", "-framerate", &fps, "-i"]).arg(frames.join("film_%05d.png"));
+    if args.sounds.is_some() {
+        ffmpeg.arg("-i").arg(frames.join("sound.wav")).args(["-c:a", "aac", "-b:a", "192k"]);
+    }
     // H.264 with this pixel format, and the index at the front, plays on phones and in chat.
-    start(
-        Command::new("ffmpeg")
-            .args(["-v", "error", "-y", "-framerate", &fps, "-i"])
-            .arg(frames.join("film_%05d.png"))
-            .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-movflags", "+faststart"])
-            .arg(&args.out),
-    )?;
+    ffmpeg.args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-movflags", "+faststart"]);
+    start(ffmpeg.arg(&args.out))?;
     println!("wrote {}", args.out.display());
     Ok(())
 }
