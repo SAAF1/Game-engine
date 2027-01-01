@@ -56,7 +56,7 @@ With sails and the plain hull underneath she has 277,000 triangles. The next lev
 - **From list to pieces is a plain function:** text in, bytes out. No files, clock or network inside. So one day a thing could be made while somebody plays. The text stays the only source, never what was made of it.
 
 ## 2. Fastenings are found
-Pieces whose solids are at most **5 mm** apart touch: one number everywhere. The cooker measures the touching face. A text table says what it means:
+Pieces whose solids are at most **5 mm** apart touch: one number everywhere. Not where a third piece lies between them. The cooker measures the touching face. A text table says what it means:
 
 | Touching | Holds by |
 |---|---|
@@ -75,7 +75,7 @@ No silent repairs. Each message names piece and place. **For every check a small
 |---|---|
 | Inside out, or not closed | Volume below zero, or an edge with one face |
 | Hangs in the air | No way through fastenings to the ground, or to the heaviest group if it is loose |
-| Gap | Pieces 5 to 20 mm apart. If the file says "closed", no line from inside may get out except through a named opening |
+| Gap | Pieces 5 to 20 mm apart with nothing between them. If the file says "closed", no line from inside may get out except through a named opening |
 | Stuck in each other | They share over a tenth of the smaller one, unless marked as let in |
 | Already too weak | Past half of its strength untouched. **Reckoned by the engine's own code,** never by a copy in the cooker: a small command that the cooker calls, as `tools/cooker/load-check` does today |
 | Wrong size or weight | A cart of 40 t. The file may say what to expect |

@@ -131,7 +131,8 @@ class Levels(unittest.TestCase):
         self.assertEqual(chosen("xtask/src/visual/shot.rs")["pictures"], "true")
         self.assertIn(level("assets/skies/new.sky.ron"), ["few water", "all water"])
         self.assertEqual(chosen("assets/CREDITS.md")["fast"], "--tests-of xtask")
-        self.assertEqual(chosen("assets/materials/new.material.ron"), chosen("crates/eng-sim/src/blows.rs"))
+        # And the cooker weighs pieces with them.
+        self.assertEqual(chosen("assets/materials/new.material.ron"), {**chosen("crates/eng-sim/src/blows.rs"), "cooker": "true"})
 
     def test_the_most_careful_file_decides(self):
         self.assertEqual(level("docs/a.md", "crates/eng-audio/tests/heard.rs"), "without Bevy")
