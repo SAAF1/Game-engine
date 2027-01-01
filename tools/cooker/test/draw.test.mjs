@@ -194,8 +194,9 @@ test('one stone taken out: the same clean hole at each level', () => {
   const joints = rest.filter((s) => Math.abs(s.low[1] - gone.low[1]) < 0.3).flatMap((s) => [s.low[0], s.high[0]]);
   const edges = model.levels.map((_, level) => {
     const left = [...visible(model, level).filter((t) => t.number !== gone.number), ...hidden(model, level).filter((t) => t.cover === gone.number && t.number !== gone.number)];
+    // Neither strips nor what closes the corners where seams cross reach into it: 1 mm at most.
     for (const { p, number } of left) {
-      for (const at of [...p, [0, 1, 2].map((i) => (p[0][i] + p[1][i] + p[2][i]) / 3)]) assert.ok(!within(gone, at, -0.006), `stone/${number} is in the hole at ${at}, level ${level}`);
+      for (const at of [...p, [0, 1, 2].map((i) => (p[0][i] + p[1][i] + p[2][i]) / 3)]) assert.ok(!within(gone, at, -0.001), `stone/${number} is in the hole at ${at}, level ${level}`);
     }
     // From its middle, every way: one sees the outside of a stone that is there, or out of the hole.
     for (let i = 0; i < 1500; i++) {
@@ -210,8 +211,8 @@ test('one stone taken out: the same clean hole at each level', () => {
       if (!first) continue;
       const at = middle.map((v, n) => v + first.far * way[n]);
       assert.ok(first.front, `one sees into a stone at ${at}: ${text}`);
-      // The strip behind a seam, 4 mm wide, reaches 6 mm into both stones. Coarser sides end in the middle of it, give or take 1 mm.
-      assert.ok(rest.some((s) => within(s, at, level ? 0.003 : 0.0101)) && !rest.some((s) => within(s, at, -0.012)), `no side of a stone is at ${at}: ${text}`);
+      // The strip behind a seam reaches over its 4 mm and a little into both stones. Coarser sides end in the middle of it, give or take 1 mm.
+      assert.ok(rest.some((s) => within(s, at, level ? 0.003 : 0.006)) && !rest.some((s) => within(s, at, -0.012)), `no side of a stone is at ${at}: ${text}`);
     }
     // The outline, 3 cm or more from corners and joints: from open to shut, straight from in front.
     const open = (x, y) => !meets(left, [x, y, -1], [0, 0, 1]).length, outline = [];
@@ -221,7 +222,7 @@ test('one stone taken out: the same clean hole at each level', () => {
       assert.ok(open(...at) && !open(...place(shut)), `${at}, level ${level}`);
       for (let n = 0; n < 16; n++) { const half = (free + shut) / 2; if (open(...place(half))) free = half; else shut = half; }
       const off = free - (gone.high[axis] - gone.low[axis]) / 2;
-      assert.ok(Math.abs(off) <= 0.00601, `level ${level}: the hole ends ${off} m from the stone, at ${place(free)}`);
+      assert.ok(Math.abs(off) <= 0.006, `level ${level}: the hole ends ${off} m from the stone, at ${place(free)}`);
       outline.push(off);
     };
     for (const y of [gone.low[1] + 0.03, middle[1], gone.high[1] - 0.03]) for (const sign of [-1, 1]) edge([middle[0], y], 0, sign);
