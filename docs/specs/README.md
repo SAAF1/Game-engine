@@ -24,8 +24,15 @@ One short spec per milestone, written before its code: scope, gates and open que
 | [`BATTLE-SPEED.md`](./BATTLE-SPEED.md): where the time goes in a battle of four ships, and how it gets less | Steps 1 to 4 approved |
 | [`PEOPLE.md`](./PEOPLE.md): people who stumble, fall, get up, hold, carry and swim | Part A approved |
 | [`FIRE.md`](./FIRE.md): things catch fire, it spreads, and what has burnt through falls | Approved. Late in the round |
-| [`MACHINES.md`](./MACHINES.md): a rope that winds in and out, and later gears, engines and springs | Approved: the rope (M2, M3). The rest is proposed |
+| [`MACHINES.md`](./MACHINES.md): a rope that winds in and out, and later gears, engines and springs | Approved: the rope (M2, M3). M1, M4 and M6, later in the round. M5 is parked |
 | [`EXPLOSIONS.md`](./EXPLOSIONS.md): a blast pushes, breaks, is shielded by walls and sets off others | Approved. Late in the round |
+| [`FOILS-AND-AERO.md`](./FOILS-AND-AERO.md): wings, keels, rudders and arrows | Approved, late in the round |
+| [`MENUS-AND-SETTINGS.md`](./MENUS-AND-SETTINGS.md): pause, settings and choosing one's own keys | Approved, late in the round |
+| [`LASTING-SOUNDS.md`](./LASTING-SOUNDS.md): rolling, sliding and whatever goes on | Approved, late in the round |
+| [`SAVING-WHILE-PLAYING.md`](./SAVING-WHILE-PLAYING.md): a save that nobody notices | Approved, late in the round |
+| [`LIVING-WEATHER.md`](./LIVING-WEATHER.md): weather and lamps that change while one plays | Approved, late in the round |
+| [`HITS-ON-PEOPLE.md`](./HITS-ON-PEOPLE.md): what strikes a person is a fact, and a weak limb limps or lets go | Approved, late in the round |
+| [`A-WORLD.md`](./A-WORLD.md): many things far apart, worked out only near the players | Approved, late in the round |
 | [`MAKING-THINGS.md`](./MAKING-THINGS.md): from a wish to a finished thing, for the day a game asks. No stock of assets here | Scope settled |
 | [`COATS.md`](./COATS.md): paint, plaster, moss, ice and rust as one kind of layer, and why no two stones look alike | Steps 1 to 3 approved, step 3 from a photo |
 | [`GAME-RULES.md`](./GAME-RULES.md): a place where a game says what things mean, saved with the world | Approved, review passed |
