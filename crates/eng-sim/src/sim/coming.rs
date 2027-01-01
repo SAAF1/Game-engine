@@ -1046,6 +1046,10 @@ impl<P: PhysicsApi> Runner<P> {
         for gone in &gone {
             self.about.remove(gone);
             self.made_of.remove(gone);
+            let name = self.register.at(*gone).name;
+            if self.frame.pieces.contains_key(&name) {
+                Arc::make_mut(&mut self.frame.pieces).remove(&name);
+            }
         }
         if !gone.is_empty() && !self.wholes.is_empty() {
             let left: BTreeSet<_> = self.made_of.values().map(|made_of| made_of.made_in).collect();

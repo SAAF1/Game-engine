@@ -616,6 +616,7 @@ impl<P: PhysicsApi> Runner<P> {
 
     /// Tells whoever draws how the pieces look that blows have marked or broken. Only of what has changed.
     pub(super) fn show_wear(&mut self) {
+        self.show_pieces();
         let wears = std::mem::take(&mut self.wears);
         if wears.is_empty() {
             return;
@@ -636,6 +637,20 @@ impl<P: PhysicsApi> Runner<P> {
             }
         }
         self.frame.worn = all;
+    }
+
+    /// Tells whoever draws which pieces a thing holds. Only of what has changed.
+    fn show_pieces(&mut self) {
+        for thing in std::mem::take(&mut self.parted) {
+            let (Some(made_of), Some((object, _))) = (self.made_of.get(&thing), self.object_of(thing)) else {
+                continue;
+            };
+            let Shape::Parts(there) = &object.body.shape else { continue };
+            let (name, whole) = (self.register.at(thing).name, self.wholes.get(&made_of.made_in));
+            let Some(whole) = whole.filter(|whole| name != made_of.made_in || !whole.is_all(there)) else { continue };
+            let holds = Arc::new(whole.names_in(there));
+            Arc::make_mut(&mut self.frame.pieces).insert(name, holds);
+        }
     }
 
     /// Every break of what was made in this thing, in the order in which they happened.
@@ -830,9 +845,11 @@ impl<P: PhysicsApi> Runner<P> {
         for (born, lost) in names.into_iter().zip(still) {
             let sequence = self.register.listed(&Whom::Named(born)).ok_or(PhysicsError::NotFound)?;
             self.made_of.insert(sequence, MadeOf { made_in, lost });
+            self.parted.insert(sequence);
             // It is no whole of its own.
             self.wholes.remove(&born);
         }
+        self.parted.insert(thing);
         if wears {
             self.wears.insert(made_in);
         }
@@ -933,6 +950,7 @@ impl<P: PhysicsApi> Runner<P> {
         }
         self.waiting = waiting;
         self.wears = self.wholes.keys().copied().collect();
+        self.parted = self.made_of.keys().copied().collect();
         self.show_wear();
         Ok(())
     }

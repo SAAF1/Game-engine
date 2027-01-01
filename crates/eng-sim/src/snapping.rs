@@ -472,6 +472,21 @@ impl Whole {
         self.solids_of(unit).next().is_some_and(|part| there.has(part))
     }
 
+    /// Whether this is everything, and none of it has broken.
+    pub fn is_all(&self, there: &Parts) -> bool {
+        self.stretches.is_empty() && self.broken.is_empty() && there.len() == self.parts.len()
+    }
+
+    /// What all in this thing is called: pieces in the order of the list, then what broke, in the order in which it did.
+    pub fn names_in(&self, there: &Parts) -> Vec<PieceName> {
+        // The solids of what broke come after all others.
+        let mut units: Vec<_> = there.numbers().map_while(|part| self.kit.piece_of(part)).collect();
+        units.dedup();
+        let stretches = (self.first_stretch() as u32..).take(self.stretches.len());
+        units.extend(stretches.filter(|unit| self.has(there, *unit)));
+        units.into_iter().map(|unit| self.name(unit)).collect()
+    }
+
     /// The shape of these.
     pub fn shape(&self, units: &[u32]) -> Parts {
         self.parts.only(&units.iter().flat_map(|unit| self.solids_of(*unit)).collect::<Vec<_>>())

@@ -255,3 +255,29 @@ fn thick_walls_slow_a_ball_less_than_expected() {
         assert!(after < known, "{after}: worse than before");
     }
 }
+
+/// For whoever draws: each thing that lost pieces or came off one lists those it holds, right after a save too.
+#[test]
+fn each_thing_says_which_pieces_it_holds() {
+    for (test, list) in [("lists-wall", Wall::brick(1).list(1.0)), ("lists-fence", fence())] {
+        let (mut sim, path) = stand_at(test, &list, PLACE, |_| ());
+        steps(&mut sim, 2);
+        assert!(sim.frame().pieces.is_empty(), "nothing came off yet");
+        let all = list.matches("(name:").count();
+        shoot(&mut sim, DVec3::new(0.0, 1.5, 3.0), DVec3::NEG_Z * 100.0);
+        steps(&mut sim, 60);
+        let listed = sim.frame().pieces.clone();
+        let (broke, things) = (sim.breaks(it()).len(), loose(&sim).len() + 1);
+        println!("{test}: {all} pieces, {broke} broke, {things} things, {} lists", listed.len());
+        assert_eq!(listed.len(), things);
+        let held: Vec<_> = listed.values().flat_map(|pieces| pieces.iter()).collect();
+        assert_eq!(held.len(), all + broke, "each break makes one more");
+        assert_eq!(held.iter().collect::<BTreeSet<_>>().len(), held.len(), "nothing is in two things");
+        let went: BTreeSet<_> = sim.breaks(it()).iter().map(|broke| broke.piece).collect();
+        assert!(held.iter().all(|piece| !went.contains(piece)), "what broke is its two stretches");
+        let copy = Sim::resume(&path, &sim.save().unwrap()).unwrap().sim;
+        assert!(copy.frame().pieces == listed, "other lists after a save");
+        steps(&mut sim, 1);
+        assert!(std::sync::Arc::ptr_eq(&sim.frame().pieces, &listed), "made anew for nothing");
+    }
+}
