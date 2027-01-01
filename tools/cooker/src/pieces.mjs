@@ -12,7 +12,7 @@ import { TABLES } from './tables.mjs';
 const SIDES = 16;
 /** Kept in 16 bits by the picture. */
 const MOST = 65536;
-const ALWAYS = ['of', 'look'], REPEATS = ['row', 'mirror', 'grain'];
+const ALWAYS = ['of', 'look'], REPEATS = ['row', 'mirror', 'grain', 'trim'];
 
 const SHAPES = {
   stick: { needs: ['wide', 'thick'], may: REPEATS, lay: stick },
@@ -81,15 +81,23 @@ function turned(piece, read) {
     if (start[1] < 0 || end[1] < 0 || start[1] + end[1] < 1e-5) read.wrong('`turned`: a radius is below 0, or 0 twice in a row');
     return { hull: [...ring(start), ...ring(end)] };
   });
-  return [{ grain: null, solid }];
+  return [{ grain: null, solid, turned: { at, along, right, up, profile } }];
 }
 
 const moved = (solid, by) => solid.map(({ box, hull }) => (box ? { box: { ...box, at: add(box.at, by) } } : { hull: hull.map((p) => add(p, by)) }));
 
+/** The same a step further: the solid, how it was turned, and its trim. */
+const shifted = (one, by) => ({
+  ...one, solid: moved(one.solid, by), ...(one.turned && { turned: { ...one.turned, at: add(one.turned.at, by) } }), ...(one.trim && { trim: one.trim.map((each) => shifted(each, by)) }),
+});
+
 /** The other side of 0 on one axis. A box looks the same in the mirror, so only its turn changes. */
-function mirrored({ grain, solid }, axis) {
+function mirrored({ grain, solid, turned, trim, ...rest }, axis) {
   const flip = (p) => p.map((v, k) => (k === axis ? -v : v)), turn = (q) => q.map((v, k) => (k === axis || k === 3 ? v : -v));
-  return { grain: grain && flip(grain), solid: solid.map(({ box, hull }) => (box ? { box: { ...box, at: flip(box.at), turn: turn(box.turn) } } : { hull: hull.map(flip) })) };
+  return {
+    ...rest, grain: grain && flip(grain), solid: solid.map(({ box, hull }) => (box ? { box: { ...box, at: flip(box.at), turn: turn(box.turn) } } : { hull: hull.map(flip) })),
+    ...(turned && { turned: { ...turned, at: flip(turned.at), along: flip(turned.along), right: flip(turned.right), up: flip(turned.up) } }), ...(trim && { trim: trim.map((each) => mirrored(each, axis)) }),
+  };
 }
 
 /** First the row, then all of it again in the mirror. */
@@ -100,7 +108,7 @@ function repeated(one, piece, read) {
     row.keys(piece.row, ['count', 'step']);
     const count = row.whole(piece.row.count, 'count', 1, MOST), step = row.numbers(piece.row.step, 'step', 3);
     if (length(step) < 1e-5) row.wrong('`step` has no length, so all would lie in one place');
-    all = Array.from({ length: count }, (_, i) => ({ ...one, solid: moved(one.solid, scale(step, i)) }));
+    all = Array.from({ length: count }, (_, i) => shifted(one, scale(step, i)));
   }
   if (Object.hasOwn(piece, 'mirror')) {
     const axis = ['x', 'y', 'z'].indexOf(piece.mirror);
@@ -110,18 +118,35 @@ function repeated(one, piece, read) {
   return all;
 }
 
+/** What is only drawn: shapes of their own look, without solid or weight, that go where their piece goes. */
+function trimOf(list, outer) {
+  if (!Array.isArray(list)) outer.wrong('`trim` must be a list in [ ]');
+  return list.flatMap((shape, i) => {
+    const read = outer.within(`trim[${i}]`), { kind, needs, lay } = shapeOf(shape, read, ['stick', 'block', 'turned']);
+    read.keys(shape, [kind, ...needs, 'look'], ['row', ...(kind === 'block' ? ['along'] : [])]);
+    const look = read.word(shape.look, 'look');
+    return lay(shape, read).flatMap((one) => repeated({ ...one, look }, shape, read));
+  });
+}
+
+/** Which one of `kinds` it is, and what belongs to that. */
+function shapeOf(piece, read, kinds) {
+  if (!isObject(piece)) read.wrong('must be a list of settings in { }');
+  const has = Object.keys(SHAPES).filter((kind) => Object.hasOwn(piece, kind));
+  if (has.length !== 1 || !kinds.includes(has[0])) read.wrong(`needs exactly one shape out of ${quoted(kinds)}, and has ${has.length ? quoted(has) : 'none'}`);
+  return { kind: has[0], ...SHAPES[has[0]] };
+}
+
 /** All pieces of one entry of the file. */
 function laid(name, piece) {
   const read = new Reader(`piece \`${name}\``);
   if (!/^[a-z][\w-]*( [\w-]+)*$/i.test(name) || name === GROUND) read.wrong("a name begins with a letter, goes on with letters, digits, `_`, `-` and single spaces, and isn't `ground`");
-  if (!isObject(piece)) read.wrong('must be a list of settings in { }');
-  const kinds = Object.keys(SHAPES).filter((kind) => Object.hasOwn(piece, kind));
-  if (kinds.length !== 1) read.wrong(`needs exactly one shape out of ${quoted(Object.keys(SHAPES))}, and has ${kinds.length ? quoted(kinds) : 'none'}`);
-  const [kind] = kinds, { needs, may, lay } = SHAPES[kind];
+  const { kind, needs, may, lay } = shapeOf(piece, read, Object.keys(SHAPES));
   read.keys(piece, [kind, ...needs, ...ALWAYS], may);
   const of = read.word(piece.of, 'of'), look = read.word(piece.look, 'look');
   const told = Object.hasOwn(piece, 'grain') && { grain: piece.grain === null ? null : read.direction(piece.grain, 'grain') };
-  const all = lay(piece, read).flatMap((one) => repeated({ ...one, ...told }, piece, read));
+  const trim = Object.hasOwn(piece, 'trim') && { trim: trimOf(piece.trim, read) };
+  const all = lay(piece, read).flatMap((one) => repeated({ ...one, ...told, ...trim }, piece, read));
   return all.map((one, i) => ({ name: all.length === 1 ? name : `${name}/${i}`, entry: name, of, look, ...one }));
 }
 
@@ -177,5 +202,5 @@ export function build(source, tables = TABLES) {
   const wallsOpen = Object.entries(list.pieces).flatMap(([each, piece]) => (Object.hasOwn(piece, 'courses') ? wallOpenings(piece, new Reader(`piece \`${each}\``)) : []));
   const mass = masses.reduce((sum, each) => sum + each, 0);
   check({ pieces, bodies, masses, mass, stands, pairs, fastenings, wanted, wallOpenings: wallsOpen, text }, read);
-  return { name, stands, pieces, fastenings, mass, said: told(pieces, fastenings), text };
+  return { name, stands, pieces, fastenings, mass, said: told(pieces, fastenings), text, wanted };
 }

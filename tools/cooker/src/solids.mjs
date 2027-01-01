@@ -129,6 +129,39 @@ function outlineOf(points) {
   return [...half(sorted), ...half(sorted.toReversed())];
 }
 
+/** Outlines in space, seen on the plane square to `n`. */
+function onPlane(n, ...rings) {
+  const right = unit(cross(Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], n)), up = cross(n, right), origin = rings[0][0];
+  const flat = (p) => { const from = sub(p, origin); return [dot(from, right), dot(from, up)]; };
+  return { rings: rings.map((ring) => ring.map(flat)), back: ([x, y]) => add(add(origin, right, x), up, y) };
+}
+const areaOf = (outline) => Math.abs(outline.reduce((sum, p, i) => { const q = outline[(i + 1) % outline.length]; return sum + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+/** Each edge of an outline as [a, b, c], with a·x + b·y <= c inside, `more` metres further out. */
+const edgesOf = (outline, more = 0) => outlineOf(outline).map((p, i, all) => {
+  const q = all[(i + 1) % all.length], a = q[1] - p[1], b = p[0] - q[0], long = Math.hypot(a, b);
+  return [a / long, b / long, (a * p[0] + b * p[1]) / long + more];
+});
+
+/** m2 that two flat outlines share, seen along `n`. */
+export function overlap(one, other, n) {
+  const { rings: [a, b] } = onPlane(n, one, other);
+  return areaOf(edgesOf(b).reduce((left, edge) => cut(left, ...edge), a));
+}
+
+/** What is left of flat outlines without what `other`, `more` metres larger all round, covers of them along `n`. */
+export function without(outlines, other, n, more) {
+  return outlines.flatMap((outline) => {
+    const { rings: [whole, over], back } = onPlane(n, outline, other), left = [];
+    let rest = whole;
+    for (const [a, b, c] of edgesOf(over, more)) {
+      left.push(cut(rest, -a, -b, -c));
+      rest = cut(rest, a, b, c);
+    }
+    // Less than a square millimetre is rounding.
+    return left.filter((part) => areaOf(part) > 1e-6).map((part) => part.map(back));
+  });
+}
+
 /**
  * The face where two solids are at most `reach` apart: { apart, toward: out of a into b, area, at: its middle, half-way
  * between them }, or null. `way`: the direction to look in, if it is known.

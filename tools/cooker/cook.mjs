@@ -12,7 +12,7 @@ const { CookError } = await import('./src/read.mjs');
 
 const HELP = `node tools/cooker/cook.mjs <model.glb | model.glb.gz | recipe.cook.json | pieces.build.json>... [--out folder]
 Writes <name>.glb, <name>.model.ron and <name>.report.json, plus <name>.astc.glb if the model has textures.
-A .build.json gives <name>.pieces.ron instead.
+A .build.json gives <name>.pieces.ron too: the list of its pieces.
 --poses also writes <name>.poses.json: where the source's vertices are, for the check in Bevy.`;
 
 const { values, positionals } = parseArgs({
@@ -27,10 +27,11 @@ const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
 for (const input of positionals) {
   try {
     if (input.endsWith('.build.json')) {
-      const { name, pieces, fastenings, mass, said, file } = cookPieces(input, values.out), groups = Map.groupBy(pieces, (piece) => `${piece.name.split('/')[0]}, ${piece.of}`);
+      const { name, pieces, fastenings, mass, said, picture, file } = await cookPieces(input, values.out), groups = Map.groupBy(pieces, (piece) => `${piece.name.split('/')[0]}, ${piece.of}`);
       console.log(`${name}: ${pieces.length} pieces, ${fastenings.length} fastenings, ${mass.toFixed(1)} kg -> ${file}`);
       for (const [group, { length }] of groups) console.log(`  ${length} ${group}`);
       said.forEach((line) => console.log(`  ${line}`));
+      console.log(`  drawn: ${picture.levels.map((_, i) => `${picture.triangles[i]} triangles in ${picture.draws[i]} draw(s)`).join(', then ')}`);
       continue;
     }
     const { report: r, seconds } = await cook(readRecipe(input), values.out, { poses: values.poses });
