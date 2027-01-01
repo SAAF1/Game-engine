@@ -119,7 +119,7 @@ impl News {
     pub(crate) fn find_models(
         &mut self,
         model: impl Fn(&str) -> Result<Arc<AssetManifest>, String>,
-        pieces: impl Fn(&mut Object) -> Result<(), String>,
+        pieces: impl Fn(Name, &mut Object) -> Result<(), String>,
     ) -> Result<(), String> {
         let find = |born: &mut Arc<Born>| {
             let name = match &born.what {
@@ -131,7 +131,7 @@ impl News {
             let born = Arc::make_mut(born);
             born.model = model;
             if let Thing::Object(object) = &mut born.what {
-                pieces(object)?;
+                pieces(born.name, object)?;
             }
             Ok::<_, String>(())
         };

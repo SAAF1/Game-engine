@@ -7,11 +7,12 @@ if (major < 22 || (major === 22 && minor < 15)) {
   process.exit(1);
 }
 // Loaded only now, because older versions can't even read these files.
-const { cook, readRecipe } = await import('./src/cook.mjs');
+const { cook, cookPieces, readRecipe } = await import('./src/cook.mjs');
 const { CookError } = await import('./src/read.mjs');
 
-const HELP = `node tools/cooker/cook.mjs <model.glb | model.glb.gz | recipe.cook.json>... [--out folder]
+const HELP = `node tools/cooker/cook.mjs <model.glb | model.glb.gz | recipe.cook.json | pieces.build.json>... [--out folder]
 Writes <name>.glb, <name>.model.ron and <name>.report.json, plus <name>.astc.glb if the model has textures.
+A .build.json gives <name>.pieces.ron instead.
 --poses also writes <name>.poses.json: where the source's vertices are, for the check in Bevy.`;
 
 const { values, positionals } = parseArgs({
@@ -25,6 +26,12 @@ if (values.help || !positionals.length) {
 const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
 for (const input of positionals) {
   try {
+    if (input.endsWith('.build.json')) {
+      const { name, pieces, file } = cookPieces(input, values.out), groups = Map.groupBy(pieces, (piece) => `${piece.name.split('/')[0]}, ${piece.of}`);
+      console.log(`${name}: ${pieces.length} pieces -> ${file}`);
+      for (const [group, { length }] of groups) console.log(`  ${length} ${group}`);
+      continue;
+    }
     const { report: r, seconds } = await cook(readRecipe(input), values.out, { poses: values.poses });
     const files = Object.entries(r.cooked).filter(([f]) => f.endsWith('.glb')).map(([f, { bytes }]) => `${f} ${mb(bytes)}`);
     console.log(`${r.name}: ${mb(r.source.bytes)} -> ${files.join(', ')} in ${seconds.toFixed(1)} s`);

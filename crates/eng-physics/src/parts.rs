@@ -17,11 +17,17 @@ const DENSITY: f64 = 1000.0;
 /// Numbered parts, of which some may be gone. A part's number is its place in the full list, for good. Copies share the
 /// full list, so they take next to no room, and a part that came off something uses the same kept shape as before.
 ///
+/// Parts that are cut from others while one plays come after the full list, see [`Parts::with`].
+///
 /// As text it says only which parts are there, and a checksum. [`Parts::known_as`] turns that into real ones again.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(into = "Written", try_from = "Written")]
 pub struct Parts {
     kept: Arc<Kept>,
+    /// Their numbers begin with a group of their own.
+    cut: Arc<Cut>,
+    /// Of those of `cut` that are there, a checksum. 0 if none is.
+    cut_sum: u64,
     /// [`GROUP`] parts each, in order. Those nobody has touched are shared by all copies.
     groups: Vec<Arc<Group>>,
     /// Groups in which any part is there. Every contact asks for them.
@@ -33,9 +39,18 @@ pub struct Parts {
 struct Kept {
     /// Empty if it was only read from text.
     all: Vec<(Pose, Shape)>,
-    built: Vec<Built>,
+    built: Vec<Arc<Built>>,
     /// A checksum of `all`.
     sum: u64,
+}
+
+/// What came later. Longer and longer lists of the same thing begin alike, so a number means the same in each.
+#[derive(Default)]
+struct Cut {
+    all: Vec<(Pose, Shape)>,
+    built: Vec<Arc<Built>>,
+    /// A checksum of each.
+    sums: Vec<u64>,
 }
 
 struct Built {
@@ -64,18 +79,24 @@ struct Written {
     of: u64,
     /// From which number to which, both of them too.
     there: Vec<(u32, u32)>,
+    #[serde(default, skip_serializing_if = "is_none")]
+    cut: u64,
+}
+
+fn is_none(sum: &u64) -> bool {
+    *sum == 0
 }
 
 impl From<Parts> for Written {
     fn from(parts: Parts) -> Self {
-        Self { of: parts.kept.sum, there: parts.runs() }
+        Self { of: parts.kept.sum, there: parts.runs(), cut: parts.cut_sum }
     }
 }
 
 impl TryFrom<Written> for Parts {
     type Error = String;
 
-    fn try_from(Written { of, there }: Written) -> Result<Self, String> {
+    fn try_from(Written { of, there, cut }: Written) -> Result<Self, String> {
         let fine = there.iter().all(|(from, to)| from <= to) && there.windows(2).all(|pair| pair[0].1 < pair[1].0);
         let most = there.last().map_or(0, |(_, to)| *to as usize + 1);
         if !fine || most > MOST {
@@ -84,7 +105,8 @@ impl TryFrom<Written> for Parts {
         let kept = Arc::new(Kept { all: Vec::new(), built: Vec::new(), sum: of });
         let mut masks = vec![0; most.div_ceil(GROUP)];
         there.iter().flat_map(|(from, to)| *from..=*to).for_each(|part| masks[group(part)] |= bit(part));
-        Ok(Self::of(kept, masks.into_iter().map(|there| Arc::new(Group::known_by(there, &[]))).collect()))
+        let groups = masks.into_iter().map(|there| Arc::new(Group::known_by(there, &[]))).collect();
+        Ok(Self { cut_sum: cut, ..Self::of(kept, Arc::default(), groups) })
     }
 }
 
@@ -98,6 +120,7 @@ impl std::fmt::Debug for Parts {
 impl PartialEq for Parts {
     fn eq(&self, other: &Self) -> bool {
         self.is_of(other)
+            && self.cut_sum == other.cut_sum
             && (0..self.groups.len().max(other.groups.len())).all(|group| self.mask(group) == other.mask(group))
     }
 }
@@ -130,11 +153,38 @@ pub(crate) fn child(raw: u32, count: u32) -> (u32, u32) {
     (raw & ((1 << width) - 1), raw >> width)
 }
 
-fn together<'a>(parts: impl Iterator<Item = &'a Built>) -> Result<oxijolt::Shape, String> {
-    let children = parts.map(|Built { shape, position, rotation, .. }| oxijolt::CompoundChild {
-        shape,
-        position: *position,
-        rotation: *rotation,
+/// A mask of the first so many places.
+fn first(count: usize) -> u64 {
+    if count == 0 { 0 } else { u64::MAX >> (GROUP - count) }
+}
+
+/// Jolt's shapes of them. The first has this number.
+fn build_all(all: &[(Pose, Shape)], number: usize) -> Result<Vec<Arc<Built>>, PhysicsError> {
+    let built = all.iter().enumerate().map(|(i, (pose, part))| {
+        let wrong = |problem: PhysicsError| invalid(format!("part {}: {problem}", number + i));
+        if matches!(part, Shape::Parts(_)) {
+            return Err(wrong(invalid("it can't be made of parts itself")));
+        }
+        let shape = shape::convert(part, BodyKind::Dynamic).map_err(wrong)?;
+        let volume = f64::from(shape.mass_properties().mass) / DENSITY;
+        Ok(Arc::new(Built {
+            position: vec_in(pose.position),
+            rotation: rotation_in(pose.rotation).map_err(wrong)?,
+            bounds: shape::placed(pose, shape::bounds(part)),
+            reach: pose.position.length() + shape::size(part).1,
+            volume,
+            center: pose.point_to_world(vec_out(shape.center_of_mass())),
+            shape,
+        }))
+    });
+    built.collect()
+}
+
+fn together<'a>(parts: impl Iterator<Item = &'a Arc<Built>>) -> Result<oxijolt::Shape, String> {
+    let children = parts.map(|part| oxijolt::CompoundChild {
+        shape: &part.shape,
+        position: part.position,
+        rotation: part.rotation,
         user_data: 0,
     });
     oxijolt::Shape::new_compound(&children.collect::<Vec<_>>()).map_err(|problem| problem.to_string())
@@ -142,7 +192,7 @@ fn together<'a>(parts: impl Iterator<Item = &'a Built>) -> Result<oxijolt::Shape
 
 impl Group {
     /// `built` are those of the full group.
-    fn known_by(there: u64, built: &[Built]) -> Self {
+    fn known_by(there: u64, built: &[Arc<Built>]) -> Self {
         let mut all = Self { there, bounds: None, reach: 0.0, shape: OnceLock::new() };
         for part in bits(there).filter_map(|place| built.get(place)) {
             let (low, high) = all.bounds.unwrap_or(part.bounds);
@@ -152,7 +202,7 @@ impl Group {
         all
     }
 
-    fn shape(&self, built: &[Built]) -> Result<&oxijolt::Shape, PhysicsError> {
+    fn shape(&self, built: &[Arc<Built>]) -> Result<&oxijolt::Shape, PhysicsError> {
         let make = || together(bits(self.there).map(|place| &built[place]));
         self.shape.get_or_init(make).as_ref().map_err(invalid)
     }
@@ -164,34 +214,56 @@ impl Parts {
         if all.len() > MOST {
             return Err(invalid(format!("{} parts are too many, {MOST} fit", all.len())));
         }
-        let built = all.iter().enumerate().map(|(number, (pose, part))| {
-            let wrong = |problem: PhysicsError| invalid(format!("part {number}: {problem}"));
-            if matches!(part, Shape::Parts(_)) {
-                return Err(wrong(invalid("it can't be made of parts itself")));
-            }
-            let shape = shape::convert(part, BodyKind::Dynamic).map_err(wrong)?;
-            let volume = f64::from(shape.mass_properties().mass) / DENSITY;
-            Ok(Built {
-                position: vec_in(pose.position),
-                rotation: rotation_in(pose.rotation).map_err(wrong)?,
-                bounds: shape::placed(pose, shape::bounds(part)),
-                reach: pose.position.length() + shape::size(part).1,
-                volume,
-                center: pose.point_to_world(vec_out(shape.center_of_mass())),
-                shape,
-            })
-        });
-        let built = built.collect::<Result<Vec<_>, PhysicsError>>()?;
+        let built = build_all(&all, 0)?;
         let sum = shape::checksum(&all);
-        let full = |built: &[Built]| Arc::new(Group::known_by(u64::MAX >> (GROUP - built.len()), built));
+        let full = |built: &[Arc<Built>]| Arc::new(Group::known_by(first(built.len()), built));
         let groups = built.chunks(GROUP).map(full).collect();
-        Ok(Self::of(Arc::new(Kept { all, built, sum }), groups))
+        Ok(Self::of(Arc::new(Kept { all, built, sum }), Arc::default(), groups))
     }
 
-    fn of(kept: Arc<Kept>, groups: Vec<Arc<Group>>) -> Self {
+    /// With more parts, which all are there. Returns the number of the first. What is made from that and from this can still
+    /// be compared: the numbers so far mean what they did.
+    pub fn with(&self, more: Vec<(Pose, Shape)>) -> Result<(Self, u32), PhysicsError> {
+        let (begins, old) = (self.begins(), self.cut.all.len());
+        let number = begins * GROUP + old;
+        if number + more.len() > MOST {
+            return Err(invalid(format!("{} parts are too many, {MOST} fit", number + more.len())));
+        }
+        let built = [&self.cut.built[..], &build_all(&more, number)?].concat();
+        let sums = self.cut.sums.iter().copied();
+        let sums = sums.chain(more.iter().map(|part| shape::checksum(std::slice::from_ref(part)))).collect();
+        let all = [&self.cut.all[..], &more].concat();
+        let mut groups = self.groups.clone();
+        for (i, built) in built.chunks(GROUP).enumerate().skip(old / GROUP) {
+            let before = if i == old / GROUP { first(old % GROUP) } else { 0 };
+            let there = self.mask(begins + i) | (first(built.len()) & !before);
+            groups.resize_with(groups.len().max(begins + i + 1), || Arc::new(Group::known_by(0, &[])));
+            groups[begins + i] = Arc::new(Group::known_by(there, built));
+        }
+        Ok((Self::of(self.kept.clone(), Arc::new(Cut { all, built, sums }), groups), number as u32))
+    }
+
+    /// The first group of what was cut.
+    fn begins(&self) -> usize {
+        self.kept.all.len().div_ceil(GROUP)
+    }
+
+    fn of(kept: Arc<Kept>, cut: Arc<Cut>, groups: Vec<Arc<Group>>) -> Self {
         let whole = groups.iter().enumerate().filter(|(_, group)| group.there != 0).map(|(i, _)| i as u32).collect();
         let len = groups.iter().map(|group| group.there.count_ones() as usize).sum();
-        Self { kept, groups, whole, len }
+        let mut all = Self { kept, cut, cut_sum: 0, groups, whole, len };
+        let begins = all.begins();
+        if !all.cut.all.is_empty() && all.groups.len() > begins {
+            let mut sum = shape::Sum::default();
+            for (i, group) in all.groups[begins..].iter().enumerate() {
+                for number in bits(group.there).map(|place| i * GROUP + place) {
+                    let part = all.cut.sums[number];
+                    [number as u32, part as u32, (part >> 32) as u32].into_iter().for_each(|word| sum.add(word));
+                    all.cut_sum = sum.0.max(1);
+                }
+            }
+        }
+        all
     }
 
     /// Without these. A number that isn't there is nothing new.
@@ -219,12 +291,13 @@ impl Parts {
             let there = put(group.there, *mask);
             if there == group.there { group.clone() } else { Arc::new(Group::known_by(there, self.built(i))) }
         });
-        Self::of(self.kept.clone(), groups.collect())
+        Self::of(self.kept.clone(), self.cut.clone(), groups.collect())
     }
 
     /// The kept shapes of a full group.
-    fn built(&self, group: usize) -> &[Built] {
-        let built = &self.kept.built;
+    fn built(&self, group: usize) -> &[Arc<Built>] {
+        let begins = self.begins();
+        let (built, group) = if group < begins { (&self.kept.built, group) } else { (&self.cut.built, group - begins) };
         &built[(group * GROUP).min(built.len())..((group + 1) * GROUP).min(built.len())]
     }
 
@@ -262,14 +335,31 @@ impl Parts {
         runs
     }
 
-    /// The full list, also those that are gone.
+    /// The full list as it was made, also those that are gone. Without what was cut since.
     pub fn all(&self) -> &[(Pose, Shape)] {
         &self.kept.all
     }
 
     /// Those that are there, each with its place.
     pub fn there(&self) -> impl Iterator<Item = &(Pose, Shape)> {
-        self.numbers().filter_map(|part| self.kept.all.get(part as usize))
+        self.numbers().filter_map(|part| self.solid(part))
+    }
+
+    /// Of all there ever were, also of what was cut.
+    pub fn solid(&self, part: u32) -> Option<&(Pose, Shape)> {
+        match (part as usize).checked_sub(self.begins() * GROUP) {
+            Some(cut) => self.cut.all.get(cut),
+            None => self.kept.all.get(part as usize),
+        }
+    }
+
+    /// Whether it knows its shapes. What was read from text doesn't until [`Self::known_as`].
+    pub fn is_known(&self) -> bool {
+        !self.kept.all.is_empty()
+    }
+
+    fn one(&self, part: u32) -> &Arc<Built> {
+        &self.built(group(part))[part as usize % GROUP]
     }
 
     /// m3, also of one that is gone.
@@ -277,17 +367,17 @@ impl Parts {
     /// # Panics
     /// If the full list has no such part, and so for the next two.
     pub fn volume(&self, part: u32) -> f64 {
-        self.kept.built[part as usize].volume
+        self.one(part).volume
     }
 
     /// The middle of its weight.
     pub fn center(&self, part: u32) -> DVec3 {
-        self.kept.built[part as usize].center
+        self.one(part).center
     }
 
     /// The low and high corner of the box around it.
     pub fn bounds_of(&self, part: u32) -> (DVec3, DVec3) {
-        self.kept.built[part as usize].bounds
+        self.one(part).bounds
     }
 
     /// The low and high corner of a box around all that are there. `None` if none is.
@@ -296,7 +386,7 @@ impl Parts {
         each.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
     }
 
-    /// Whether both are some of the same full list.
+    /// Whether both are some of the same full list, whatever was cut from it since.
     pub fn is_of(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.kept, &other.kept) || self.kept.sum == other.kept.sum
     }
@@ -307,7 +397,11 @@ impl Parts {
         if !self.is_of(full) || !fits {
             return Err("its parts are of another list".into());
         }
-        Ok(full.only(&self.numbers().collect::<Vec<_>>()))
+        let real = full.only(&self.numbers().collect::<Vec<_>>());
+        if real.cut_sum != self.cut_sum {
+            return Err("its parts were cut another way".into());
+        }
+        Ok(real)
     }
 
     /// How far they reach from the origin, metres.
@@ -320,6 +414,10 @@ impl Parts {
         let mut sum = shape::Sum::default();
         sum.add(self.kept.sum as u32);
         sum.add((self.kept.sum >> 32) as u32);
+        if self.cut_sum != 0 {
+            sum.add(self.cut_sum as u32);
+            sum.add((self.cut_sum >> 32) as u32);
+        }
         for (i, group) in self.whole_groups() {
             [i as u32, group.there as u32, (group.there >> 32) as u32].into_iter().for_each(|word| sum.add(word));
         }
@@ -345,7 +443,7 @@ impl Parts {
             return Err(invalid("nobody has said yet what its parts are"));
         }
         if self.is_small() {
-            return together(self.numbers().map(|part| &self.kept.built[part as usize])).map_err(invalid);
+            return together(self.numbers().map(|part| self.one(part))).map_err(invalid);
         }
         let groups = self.whole_groups().map(|(i, group)| group.shape(self.built(i)));
         let groups = groups.collect::<Result<Vec<_>, PhysicsError>>()?;
@@ -369,11 +467,12 @@ impl Parts {
     pub(crate) fn changed(&self, other: &Self) -> Vec<(DVec3, DVec3)> {
         let mut boxes = Vec::new();
         for i in 0..self.groups.len().max(other.groups.len()) {
-            let differ = Group::known_by(self.mask(i) ^ other.mask(i), self.built(i));
+            let built = if self.built(i).len() < other.built(i).len() { other.built(i) } else { self.built(i) };
+            let differ = Group::known_by(self.mask(i) ^ other.mask(i), built);
             if differ.there.count_ones() > 4 {
                 boxes.extend(differ.bounds);
             } else {
-                boxes.extend(bits(differ.there).map(|place| self.built(i)[place].bounds));
+                boxes.extend(bits(differ.there).map(|place| built[place].bounds));
             }
         }
         boxes
@@ -411,8 +510,13 @@ impl Editor {
         for i in 0..self.now.groups.len().max(parts.groups.len()) {
             match (self.now.mask(i), parts.mask(i)) {
                 (0, 0) => continue,
-                // It would have to go in between.
-                (0, _) => return None,
+                (0, _) => {
+                    // It would have to go in between.
+                    if self.now.whole.last().is_some_and(|last| *last as usize > i) {
+                        return None;
+                    }
+                    self.groups.add_shape(&in_place(parts.groups[i].shape(parts.built(i)).ok()?)).ok()?;
+                }
                 (_, 0) => {
                     self.groups.remove_shape(place).ok()?;
                     continue;
@@ -467,8 +571,40 @@ mod tests {
             let [kept, new] = [kept, new].map(|shape| shape.mass_properties());
             assert_eq!((kept.mass, kept.inertia), (new.mass, new.inertia));
         }
+        // Parts cut from others come at the end, in one group and then in a second.
+        for i in 0..70 {
+            let at = Pose { position: DVec3::Y * f64::from(i), ..Pose::IDENTITY };
+            let (more, number) = parts.with(vec![(at, half())]).unwrap();
+            assert_eq!(number, 1344 + i);
+            parts = more.without(&[200 + i, number - 1]);
+            let [kept, new] = [editor.build(&parts).unwrap(), parts.build().unwrap()];
+            assert_eq!(kept.center_of_mass(), new.center_of_mass());
+            assert_eq!(kept.local_bounds(), new.local_bounds());
+            assert_eq!(kept.mass_properties().inertia, new.mass_properties().inertia);
+        }
+        assert!(parts.has(1413) && !parts.has(1412));
         // What was gone comes back only the long way.
         assert!(editor.build(&whole).is_none());
+    }
+
+    #[test]
+    fn what_was_cut_is_known_again_only_from_the_same_cut() {
+        let at = |x: f64| (Pose { position: DVec3::X * x, ..Pose::IDENTITY }, half());
+        let whole = Parts::new((0..3).map(|i| at(f64::from(i))).collect()).unwrap();
+        let (cut, number) = whole.with(vec![at(5.0), at(6.0)]).unwrap();
+        assert_eq!((number, cut.len(), cut.there().count(), cut.all().len()), (64, 5, 5, 3));
+        let some = cut.only(&[1, 65]);
+        assert_eq!(some.there().map(|(pose, _)| pose.position.x).collect::<Vec<_>>(), [1.0, 6.0]);
+        // A longer list knows the same ones.
+        let (longer, _) = cut.with(vec![at(7.0)]).unwrap();
+        assert_eq!(some, longer.only(&[1, 65]));
+        assert_eq!(some.changed(&longer.only(&[1, 65, 66])).len(), 1);
+        let read = Parts::try_from(Written::from(some.clone())).unwrap();
+        assert_eq!(read.known_as(&longer), Ok(some.clone()));
+        let (other, _) = whole.with(vec![at(5.0), at(6.5)]).unwrap();
+        assert!(read.known_as(&other).is_err() && read.known_as(&whole).is_err());
+        assert!(some != other.only(&[1, 65]) && some.sum() != other.only(&[1, 65]).sum());
+        assert_eq!(Written::from(cut.only(&[0])).cut, 0);
     }
 
     fn half() -> Shape {
