@@ -6,11 +6,11 @@ use bevy::{
 use eng_core::Pose;
 use eng_physics::{HeightGround, Shape};
 
+/// What draws one part, where that is, and the number of the part.
+pub(crate) type Numbered = (Mesh, Transform, Option<u32>);
+
 /// The same with the number of each part, for what is made of [`Shape::Parts`], but without those that `hidden` names.
-pub(crate) fn numbered(
-    shape: &Shape,
-    hidden: impl Fn(u32) -> bool,
-) -> (Vec<(Mesh, Transform, Option<u32>)>, Vec<String>) {
+pub(crate) fn numbered(shape: &Shape, hidden: impl Fn(u32) -> bool) -> (Vec<Numbered>, Vec<String>) {
     let Shape::Parts(parts) = shape else {
         let (all, problems) = meshes(shape);
         return (all.into_iter().map(|(mesh, at)| (mesh, at, None)).collect(), problems);

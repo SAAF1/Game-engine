@@ -427,6 +427,9 @@ pub(crate) struct Tear {
     pub bent: Vec<DVec3>,
 }
 
+/// What is drawn of each thing, and what that was made from.
+type Drawn = HashMap<Name, (Entity, Arc<Vec<Worn>>)>;
+
 /// Draws what blows have marked and broken, each thing anew only when something of it changed.
 pub(crate) fn tear(
     mut commands: Commands,
@@ -435,7 +438,7 @@ pub(crate) fn tear(
     solids: Query<&Solid>,
     tears: Query<(), With<Tear>>,
     (mut meshes, mut materials): (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>),
-    mut drawn: Local<HashMap<Name, (Entity, Arc<Vec<Worn>>)>>,
+    mut drawn: Local<Drawn>,
 ) {
     let now = &frame.0.worn;
     let same =

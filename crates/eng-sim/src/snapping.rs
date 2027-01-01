@@ -9,6 +9,9 @@ use eng_assets::{Fastening, HeldBy};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
+mod section;
+pub(crate) use section::Fill;
+
 /// Of which kind a break is. Others, such as for glass or sheet metal, get their own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BreakKind {
@@ -141,6 +144,8 @@ pub(crate) struct Stick {
     /// Where it begins on each of them, and how far it goes, m.
     pub low: [f64; 3],
     pub size: [f64; 3],
+    /// What of that box it fills, for a bend along each of the two axes square to it.
+    pub fills: [Fill; 2],
 }
 
 impl Stick {
@@ -164,7 +169,8 @@ impl Stick {
         let second = own[(most + 1) % 3].reject_from_normalized(first).normalize();
         let axes = [first, second, first.cross(second)];
         let ends = axes.map(around);
-        Self { axes, low: ends.map(|(low, _)| low), size: ends.map(|(low, high)| high - low) }
+        let (low, size) = (ends.map(|(low, _)| low), ends.map(|(low, high)| high - low));
+        Self { axes, low, size, fills: section::fills(piece, &axes, &low, &size) }
     }
 
     /// Long enough to break across.
@@ -256,9 +262,18 @@ fn cut(pose: &Pose, shape: &Shape, axis: DVec3, at: f64) -> Option<(Pose, Shape)
         let pose = Pose { position: pose.position + pose.rotation * middle, ..*pose };
         return Some((pose, Shape::Box { half: half.as_vec3() }));
     }
-    let (near, far): (Vec<_>, Vec<_>) = corners(shape).into_iter().partition(|corner| corner.dot(own) <= at);
-    // The outline of the cut is around all places where a line between two corners meets it.
     let (right, up) = own.any_orthonormal_pair();
+    let outline = outline(shape, [own, right, up], at).into_iter().map(|(x, y)| right * x + up * y + own * at);
+    let near = corners(shape).into_iter().filter(|corner| corner.dot(own) <= at);
+    let points = near.chain(outline).map(|point| point.as_vec3()).collect();
+    Some((*pose, Shape::Hull { points }))
+}
+
+/// Where a plane square to the first axis, at `at` on it, cuts a solid: the corners of that on the other two. All as seen from
+/// the solid.
+fn outline(shape: &Shape, [own, right, up]: [DVec3; 3], at: f64) -> Vec<(f64, f64)> {
+    let (near, far): (Vec<_>, Vec<_>) = corners(shape).into_iter().partition(|corner| corner.dot(own) <= at);
+    // It is around all places where a line between two corners meets the plane.
     let meets = near.iter().flat_map(|a| {
         far.iter().map(move |b| {
             let (from, to) = (a.dot(own), b.dot(own));
@@ -266,9 +281,7 @@ fn cut(pose: &Pose, shape: &Shape, axis: DVec3, at: f64) -> Option<(Pose, Shape)
             (place.dot(right), place.dot(up))
         })
     });
-    let outline = around(meets.collect()).into_iter().map(|(x, y)| right * x + up * y + own * at);
-    let points = near.iter().copied().chain(outline).map(|point| point.as_vec3()).collect();
-    Some((*pose, Shape::Hull { points }))
+    around(meets.collect())
 }
 
 /// The corners of the smallest outline around some places.
@@ -689,7 +702,7 @@ impl Whole {
         units
             .map(|unit| {
                 let (piece, (from, to)) = (self.piece(unit), self.reach(unit));
-                let Stick { axes, low, size } = *self.kit.stick(piece);
+                let Stick { axes, low, size, .. } = *self.kit.stick(piece);
                 let broke = |at: f64| {
                     self.breaks.iter().find(|snapped| snapped.piece.piece == piece && snapped.along == at).copied()
                 };

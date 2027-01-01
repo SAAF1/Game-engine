@@ -4,8 +4,8 @@
 
 use super::*;
 use crate::blows::{Bending, Blow, End, Fails, Outcome, Struck};
-use crate::letting_go::{Member, Section, Stored, Way};
-use crate::snapping::{Apart, Marked, Whole, covered, is_through};
+use crate::letting_go::{Member, Stored, Way};
+use crate::snapping::{Apart, Fill, Marked, Whole, covered, is_through};
 use std::collections::btree_map::Entry;
 
 /// A step cuts one thing of any size. More only while all of them together have no more solids than this. It counts work and
@@ -243,7 +243,7 @@ impl<P: PhysicsApi> Runner<P> {
         };
         let meets = Blow { wide: met, blunt: blow.blunt.min(met / 2.0), ..blow };
         let bends = bends(whole, unit, way, along, self.holds_of(thing, unit));
-        let mut bending = Bending { wide, thick, ..bends.bending };
+        let mut bending = Bending { wide, thick, fill: stick.fills[way - 1], ..bends.bending };
         if !stick.is_long() && material.fails != Fails::Tears {
             // It can't break in two, so nothing may get through it that way.
             bending.lever = 0.0;
@@ -759,7 +759,7 @@ impl Torn<'_> {
     /// The push at which it broke, N, and what the bend sets free once tearing has taken its part.
     fn sets_free(&self, bending: &Bending, outcome: &Outcome) -> (f64, Stored) {
         let &Self { material, left, by_bending } = self;
-        let Bending { wide, thick, lever, long, bears } = *bending;
+        let Bending { wide, thick, lever, long, bears, fill } = *bending;
         // What a blow cuts through holds nothing by then.
         let share = if by_bending { 1.0 } else { (1.0 - outcome.front / wide).max(0.0) };
         if lever <= 0.0 || share < blows::LEAST {
@@ -767,7 +767,7 @@ impl Torn<'_> {
         }
         // The same bend as in a stick that is held at one end, but it may go on to the other side.
         let member = Member {
-            section: Section::Flat(wide, thick),
+            section: fill.section(wide, thick),
             long: lever,
             way: Way::End,
             stiffness: material.stiffness * 1e9,
@@ -777,7 +777,7 @@ impl Torn<'_> {
         let Stored { energy, gave, speed } = member.under(load);
         let energy = (energy * long / lever * share).min(outcome.taken);
         let stored = Stored { energy, gave: gave * long / lever, speed };
-        (load * share, stored.after(material.toughness.across * wide * left * share))
+        (load * share, stored.after(material.toughness.across * wide * left * share * fill.area))
     }
 }
 
@@ -821,6 +821,6 @@ fn bends(whole: &Whole, unit: u32, way: usize, along: f64, hold: Vec<f64>) -> Be
     let all = [one.unwrap_or(along)].into_iter().chain(places).map(weakest);
     let worst = all.reduce(|a, b| if b.0 / b.1 > a.0 / a.1 { b } else { a });
     let (lever, bears, place) = worst.unwrap_or((0.0, 1.0, along));
-    let bending = Bending { wide: 0.0, thick: 0.0, lever, long: ends.1 - ends.0, bears };
+    let bending = Bending { wide: 0.0, thick: 0.0, lever, long: ends.1 - ends.0, bears, fill: Fill::BOX };
     Bends { bending, place, far_side: one.is_none() }
 }

@@ -88,7 +88,7 @@ impl Bend {
             [None, None] => return None,
         };
         let members = [1, 2].map(|i| Member {
-            section: Section::Flat(stick.size[3 - i], stick.size[i]),
+            section: stick.fills[i - 1].section(stick.size[3 - i], stick.size[i]),
             long,
             way,
             stiffness: material.stiffness * 1e9,

@@ -15,6 +15,13 @@ pub enum Section {
     Round(f64),
     /// It bends over the second.
     Flat(f64, f64),
+    /// Of any other form, such as a tube, by what matters about it: its area, m², how much it resists being bent (its
+    /// second moment of area, m⁴), and how far it is from its middle to where it is bent the most, m.
+    Other {
+        area: f64,
+        stiff: f64,
+        half: f64,
+    },
 }
 
 impl Section {
@@ -23,6 +30,7 @@ impl Section {
         match self {
             Self::Round(thick) => fine(thick),
             Self::Flat(wide, thick) => fine(wide) && fine(thick),
+            Self::Other { area, stiff, half } => fine(area) && fine(stiff) && fine(half),
         }
     }
 
@@ -36,21 +44,24 @@ impl Section {
         match self {
             Self::Round(thick) => PI * thick * thick / 4.0,
             Self::Flat(wide, thick) => wide * thick,
+            Self::Other { area, .. } => area,
         }
     }
 
     /// How much it resists being bent, m⁴.
-    fn stiff(self) -> f64 {
+    pub(crate) fn stiff(self) -> f64 {
         match self {
             Self::Round(thick) => PI * thick.powi(4) / 64.0,
             Self::Flat(wide, thick) => wide * thick.powi(3) / 12.0,
+            Self::Other { stiff, .. } => stiff,
         }
     }
 
     /// From its middle to where it is bent the most, m.
-    fn half(self) -> f64 {
+    pub(crate) fn half(self) -> f64 {
         match self {
             Self::Round(thick) | Self::Flat(_, thick) => thick / 2.0,
+            Self::Other { half, .. } => half,
         }
     }
 }

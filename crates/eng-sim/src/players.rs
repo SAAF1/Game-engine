@@ -185,7 +185,7 @@ enum Asked {
         name: String,
         hash: String,
     },
-    Order(Event),
+    Order(Box<Event>),
 }
 
 fn input(error: impl std::fmt::Display) -> SimError {
@@ -221,7 +221,7 @@ impl<P: PhysicsApi> Runner<P> {
             let hash = self.models.hash(name).unwrap_or_default();
             keep(&Asked::Model { name: name.clone(), hash })?;
         }
-        self.orders.iter().try_for_each(|order| keep(&Asked::Order(order.clone())))?;
+        self.orders.iter().try_for_each(|order| keep(&Asked::Order(Box::new(order.clone()))))?;
         // Also what they still hold, for a recording that begins in the middle knows nothing of it. Only changes are kept.
         for Player { command, .. } in &self.players {
             let held = (command.step != tick).then(|| command.carried_to(tick));
@@ -280,7 +280,7 @@ impl<'a> Replay<'a> {
                         return Err(SimError::Input(format!("the model `{name}` has changed since")));
                     }
                 }
-                Asked::Order(event) => sim.order(event)?,
+                Asked::Order(event) => sim.order(*event)?,
             }
         }
         // Whoever comes later has been still until then.
