@@ -116,7 +116,8 @@ fn flat(points: [usize; 2], mapped: bool) -> Mesh {
         .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, vec![[1.0_f32, 0.0, 0.0, 0.0]; count])
         .with_inserted_indices(Indices::U32(corners));
     if mapped {
-        mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, vec![[1.0_f32, 0.0, 0.0, 1.0]; count]);
+        // -1: a normal map's green points up the picture, and the texture runs down.
+        mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, vec![[1.0_f32, 0.0, 0.0, -1.0]; count]);
     }
     mesh
 }
