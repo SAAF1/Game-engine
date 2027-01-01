@@ -108,6 +108,19 @@ impl<P: PhysicsApi> Runner<P> {
         Ok(())
     }
 
+    /// Whom a player moves, also while they are away. `None` if nobody, or no longer.
+    pub fn moves(&self, player: PlayerId) -> Option<Name> {
+        let who = self.players.get(player.0 as usize)?.who?;
+        (!self.register.is_gone(who)).then(|| self.register.at(who).name)
+    }
+
+    /// What a player wants in the coming step, as far as it was told. What they hold goes on, and single presses are
+    /// over. `None` if there is no such player.
+    pub fn wanted(&self, player: PlayerId) -> Option<Command> {
+        let command = &self.players.get(player.0 as usize)?.command;
+        Some(if command.step == self.tick { command.clone() } else { command.carried_to(self.tick) })
+    }
+
     /// Which way a player looks with a yaw of 0, for their camera.
     pub fn ahead(&self, player: PlayerId) -> Option<DQuat> {
         self.players.get(player.0 as usize).map(|p| p.ahead.rotation())
