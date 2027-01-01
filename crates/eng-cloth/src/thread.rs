@@ -36,17 +36,17 @@ pub(crate) struct Piece {
 impl Thread {
     /// Finds the pull in every piece at once, so that all get their length together. Going from piece to piece instead
     /// takes many rounds until one end feels the other. A piece that would have to push is slack and does nothing.
-    /// `pieces` is only kept between calls to save time.
-    pub fn pull_in(&self, places: &mut [DVec3], light: &[f64], pieces: &mut Vec<Piece>) {
+    /// `long` says how long each piece may be. `pieces` is only kept between calls to save time.
+    pub fn pull_in(&self, long: impl Fn(usize) -> f64, places: &mut [DVec3], light: &[f64], pieces: &mut Vec<Piece>) {
         pieces.clear();
         let mut way_before = DVec3::ZERO;
         let mut any = false;
         for n in 0..self.count - 1 {
             let (a, b) = self.ends(n);
             let between = places[b] - places[a];
-            let long = between.length();
-            let way = if long > 0.0 { between / long } else { DVec3::ZERO };
-            let over = long - self.length;
+            let now = between.length();
+            let way = if now > 0.0 { between / now } else { DVec3::ZERO };
+            let over = now - long(n);
             any |= over > 0.0;
             let own = (light[a] + light[b]) * (1.0 + YIELDS);
             let before = light[a] * way.dot(way_before);

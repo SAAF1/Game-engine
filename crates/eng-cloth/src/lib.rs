@@ -3,6 +3,7 @@
 mod line;
 mod pole;
 mod rope;
+mod stiff;
 mod thread;
 
 pub use line::{Line, LineKind};
@@ -220,7 +221,7 @@ impl Net {
         let near = pole::near(around.poles, start, &places, &light);
         for _ in 0..around.rounds {
             for thread in &self.threads {
-                thread.pull_in(&mut places, &light, &mut self.pieces);
+                thread.pull_in(|_| thread.length, &mut places, &light, &mut self.pieces);
             }
             for &(i, pole) in &near {
                 places[i] = around.poles[pole].keep_out(start[i], places[i]);

@@ -24,7 +24,7 @@ A net of points that hangs, fills and flaps like cloth, and the same one point w
 
 Cloth takes air along, which can weigh more than the cloth. It makes a flag beat slower. How much is a chosen number between published ones (`TAKEN_ALONG`), not a measured one.
 
-A rope does the same in another order ([`rope.rs`](./src/rope.rs)): the 8 rounds become 8 small steps of one round each, and more while its end is faster than that can follow. It bends as its strands do, lies on a floor and rubs on it. What makes a rope a chain is only its numbers. Once it lies still it only looks whether the wind, the floor, a pole or a tie has changed.
+A rope does the same in another order ([`rope.rs`](./src/rope.rs)): the 8 rounds become 8 small steps of one round each, and more while its end is faster than that can follow. It bends as its strands do, worked out for all points at once ([`stiff.rs`](./src/stiff.rs)), lies on a floor and rubs on it. Ties that are further apart than the line is long stretch it by just as much, and it lies still at that length. A tie that changes its speed by more than 50 m/s in one step was put there: the line comes along and isn't thrown. What makes a rope a chain is only its numbers. Once it lies still it only looks whether the wind, the floor, a pole or a tie has changed.
 
 The same inputs give the same bits. It uses nothing but `+ - * /` and roots.
 
@@ -42,15 +42,18 @@ The same inputs give the same bits. It uses nothing but `+ - * /` and roots.
 | A sail of 19 x 15 points, one core of a Mac that also did other work | 0.15 ms a step in the plan | 0.09 ms |
 | 12 sails | 1.8 ms in the plan | 1.1 ms |
 
-Ropes, by `tests/thin.rs`, also written beforehand by another agent: hemp of 4.6 m torn at 65 m/s, 10 m of steel cable at 29, 5 m of chain at 15.
+Ropes, by `tests/thin.rs` and `tests/taut.rs`, also written beforehand by other agents: hemp of 4.6 m torn at 65 m/s, 10 m of steel cable at 29, 5 m of chain at 15.
 
 | What | Wanted | Measured |
 |---|---|---|
 | How far a hanging rope, cable or chain is off the book's curve | 3 % of its length | 0.1 % |
 | Energy after the tear | Never more than it got and its fall brings | 91 to 98 % of it after one step, then less |
-| Worst stretch, 16 points | Half its length | 0.5 %. With 64 points 7 % |
-| Slower than 5 cm/s, hanging free or on the ground | After 12 s | After 7.0 and 3.7 s |
-| 20 torn ropes of 16 points over flat ground, one core in the cloud | 0.07 ms a step for a simpler trial | 0.15 ms |
+| Worst stretch, 10 to 400 points on 1 to 10 m | Half its length | 2 % |
+| Ties 0 to 5 % further apart than it is long | No more stretch than that, at rest after 2 s | 0.05 % more, 1.2 to 1.9 s |
+| A stiff line held like a shelf, against the sum for a beam | | Sinks 1.1 times as far with 20 points, 1.0 with 64 |
+| Slower than 5 cm/s, never touching anything | After 12 s | After 9 to 12 s |
+| 20 torn ropes of 16 points over flat ground, one core in the cloud | 0.07 ms a step for a simpler trial | 0.2 ms |
+| One of 20, 100, 200 or 400 points while it whips | | 0.01, 0.1, 0.3 and 1 to 2 ms |
 | The same at rest | Nothing | 0.001 ms |
 
 ## Limits
@@ -61,6 +64,8 @@ Ropes, by `tests/thin.rs`, also written beforehand by another agent: hemp of 4.6
 - Cloth slides on poles without rubbing, and passes through itself and through people.
 - A flag that hangs perfectly flat in a perfectly even wind stays flat, as the sums say. Any gust starts it.
 - The air taken along is heavy in all directions, also edge on, where real cloth slips through.
-- How much a rope loses of its motion in itself (`WASTED`, `STICKS`) is chosen, so that it comes to rest in time. Nobody has measured it well.
-- A rope stretches by nothing and rubs on no pole. It passes through other ropes. Cloth doesn't lie on a floor yet, only ropes do.
+- **A rope's brake is chosen, not real** (`WASTED`, `MOST_WASTED`, `STICKS`): with air and bending alone, 4.6 m of hemp still swings at 7 m/s after 10 s and at 0.7 after two minutes. The brake ends the slow swinging and takes at most 1.8 m/s from the whip in a second. Nobody has measured a real one well.
+- A rope stretches only as its ties ask, and by nothing if a pole pushes a tight one aside. It rubs on no pole. It passes through other ropes. Cloth doesn't lie on a floor yet, only ropes do.
 - A rope looks at three of its points in each step while it rests. So a 60-point one may notice after 20 steps that the floor under one point has gone.
+- A tight rope whose tie moves to and fro gets slack and tight in turn, and then its middle is much faster than the tie, as a real one's.
+- A rope over the edge of a ledge can twitch for long: only its points lie on a floor, not what is between them.
