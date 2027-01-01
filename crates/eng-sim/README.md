@@ -67,7 +67,8 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 - `Frame::let_go` lists what came apart in this step, joints and sticks alike. Sound, dust and bits only need to read that. A plain `Vanish` isn't in it.
 - `Frame::remains` has the ends that stay, at most 200, the oldest go first. A save holds them.
 - `Frame::bends` says how far each stick gives under what hangs on it now, and `Frame::swinging` which ones just lost that and swing back. `Frame::bent` puts both together for one moment. Only for drawing: nothing collides with a bent stick.
-- Not yet: a load that fades over some time is followed without a swing, a scar doesn't make a stick bend more, and a changed material file isn't noticed when a saved run orders a new joint made of it.
+- [`section`](./src/snapping/section.rs) measures what a piece looks like cut across, so nobody has to say that it is round or hollow. A joint can say it with `Other(area, stiff, half)`.
+- Not yet: a blow goes into a hollow piece as if it were full, a load that fades over some time is followed without a swing, a scar doesn't make a stick bend more, and a changed material file isn't noticed when a saved run orders a new joint made of it.
 
 **Blows:** [`blows`](./src/blows.rs) says what one blow does to one piece: how deep, stuck, bounced or through, how fast it goes on, how far it split.
 - `Struck::strike` for one piece, `strike_held` for one that is held and can be bent, `strike_all` for one behind another. A blow is a mass, a velocity, a width, how blunt it is and which way its edge lies.

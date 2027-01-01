@@ -123,6 +123,8 @@ So a rope whips, wood jumps and stone just drops, without anybody writing that d
 - **A load spread along a stick** goes down 0.64 of the greatest give on average, so that much is stored.
 - **Where a rope parts by itself** is chosen by its name and the step, between a tenth and nine tenths along. One that nobody described parts at its first end, as before.
 - **A load that fades** is followed as it goes. Only what goes at once leaves a swing.
+- **The form across** is measured from a piece's own solids, in the middle of its length. A round stick is 0.59 times as stiff as the box around it, and a tube much less. Blows use the same for how a piece bends. How deep they go into a hollow one still takes it for full.
+- The eight things: six were right by text alone. A round snare and a hollow bamboo pole both missed for that one reason, and needed code once. Now all are within 13%, and two is the most this rule allows.
 
 **Proof that it is general:** eight unlike things, chosen after the code is done by an agent that didn't write it. **Only text for each, no new code.** If more than two need code, stop and rethink the rule.
 
