@@ -3,13 +3,13 @@
 use bevy::app::AppExit;
 use clap::Parser;
 use eng_bevy::{
-    bench::{Benchmark, Costs, Part, Upscaler, begin, bigger::Bigger, finished, loose, pace::Pace},
+    bench::{Benchmark, Costs, Part, Upscaler, begin, finished, loose, pace::Pace},
     bench_physics,
     options::SceneOptions,
     view::{CONTROLS, ViewSettings, view},
     water::beads,
 };
-use eng_sim::{Sim, SimApi, fake::FakeSim};
+use eng_sim::{Sim, SimApi, bigger::Bigger, fake::FakeSim};
 use std::{
     path::{Path, PathBuf},
     time::Duration,
@@ -64,7 +64,7 @@ struct Args {
     #[arg(long, conflicts_with = "around")]
     capped: bool,
     #[command(flatten)]
-    bigger: Bigger,
+    larger: Larger,
     /// Look around with the mouse: drag to turn, scroll to zoom. Draws fewer pixels if the computer is slow.
     #[arg(long, conflicts_with = "benchmark")]
     around: bool,
@@ -83,6 +83,22 @@ struct Args {
     /// Open on a Mac's built-in screen, even if another one is the main one. `--benchmark` always does.
     #[arg(long)]
     own_screen: bool,
+}
+
+/// See [`Bigger`].
+#[derive(clap::Args)]
+struct Larger {
+    /// For tests of speed: play a copy of the scenario in which every floating model has files of its own, so that no two
+    /// share meshes, materials or pictures
+    #[arg(long, requires = "benchmark")]
+    own_models: bool,
+    /// The same, and those models are this many times as large, with everything around them
+    #[arg(long, requires = "benchmark", default_value_t = 1.0)]
+    stretch: f64,
+    /// The same, with this many people on each. Those who are more than now stand on two floors below the others, for
+    /// which it needs a `--stretch` of at least 1.5
+    #[arg(long, requires = "benchmark", default_value_t = 0)]
+    people_each: usize,
 }
 
 fn size(text: &str) -> Result<(u32, u32), String> {
@@ -107,7 +123,7 @@ fn main() -> AppExit {
         wait_for_screen,
         full_screen,
         capped,
-        bigger,
+        larger: Larger { own_models, stretch, people_each },
         around,
         tour,
         in_line,
@@ -119,7 +135,7 @@ fn main() -> AppExit {
         eprintln!("MetalFX isn't built in yet, so nothing was measured. Leave out --upscaler to measure without it");
         return AppExit::error();
     }
-    match bigger.write(&scene.scenario) {
+    match (Bigger { own_models, stretch, people_each }).write(&scene.scenario) {
         Ok(scenario) => scene.scenario = scenario,
         Err(problem) => {
             eprintln!("{problem}");

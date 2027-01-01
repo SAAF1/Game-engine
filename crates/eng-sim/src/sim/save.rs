@@ -74,6 +74,8 @@ impl Sim {
             scenario: _,
             sea: _,
             hash: _,
+            // Whoever times a run that goes on asks for it again.
+            watch: _,
             models,
             ocean: _,
             buoyancy: _,

@@ -337,6 +337,17 @@ pub enum PhysicsError {
     GroundChanged(BodyId),
 }
 
+/// The parts of [`PhysicsApi::step`], for whoever times them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepPart {
+    /// People who rest look for what could touch them, and it is found out who wakes.
+    Look,
+    /// Everything solid moves and collides.
+    Solid,
+    /// People make their steps or are carried along.
+    People,
+}
+
 pub trait PhysicsApi {
     fn add_body(&mut self, desc: &BodyDesc) -> Result<BodyId, PhysicsError>;
     /// Many at once take much less time than one by one. Each gets an answer of its own, in the same order.
@@ -408,5 +419,9 @@ pub trait PhysicsApi {
     fn character(&self, id: CharacterId) -> Result<CharacterState, PhysicsError>;
     /// Advances bodies, then characters, by `DT`.
     fn step(&mut self) -> Result<(), PhysicsError>;
+    /// The same, and tells after each part that it is done. An engine that doesn't know its parts tells nothing.
+    fn step_in_parts(&mut self, _done: &mut dyn FnMut(StepPart)) -> Result<(), PhysicsError> {
+        self.step()
+    }
     fn contacts(&self) -> &[Contact];
 }

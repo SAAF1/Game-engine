@@ -1,7 +1,6 @@
 //! The fixed benchmark: every camera of a scenario for a few seconds, then one of them again with some things
 //! changed, see [`extra`]. Ends with a text report to paste in chat.
 
-pub mod bigger;
 mod extra;
 pub mod loose;
 mod memory;

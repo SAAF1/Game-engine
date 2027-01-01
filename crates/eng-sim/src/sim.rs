@@ -6,6 +6,7 @@ use crate::facing::Facing;
 use crate::flying;
 use crate::loose::Holder;
 use crate::metrics::outline;
+use crate::parts::{Asked, Sum, Watch};
 use crate::players::{self, Player};
 use crate::register::{close_up, open_up};
 use crate::splash::Meeting;
@@ -96,6 +97,8 @@ pub struct Runner<P> {
     frame: Frame,
     /// Worked out once, as neither the scenario nor its models ever change. See [`Self::scenario_hash`].
     pub(crate) hash: OnceLock<String>,
+    /// See [`Self::time_parts`].
+    watch: Option<Watch>,
 }
 
 /// What became of an order.
@@ -314,6 +317,7 @@ impl<P: PhysicsApi> Runner<P> {
             traffic: Traffic::default(),
             frame: Frame::default(),
             hash: OnceLock::new(),
+            watch: None,
         })
     }
 
@@ -355,6 +359,63 @@ impl<P: PhysicsApi> Runner<P> {
     /// Which place in [`Self::characters`] the scenario's person with this number has. `None` once they have gone.
     pub(crate) fn person(&self, number: usize) -> Option<usize> {
         self.characters.find((self.scenario.objects.len() + number) as Sequence)
+    }
+
+    /// Times the parts of every step from now on, for [`Self::parts`], and counts what the sea is asked. It changes nothing
+    /// about the run, and costs nothing until it is called.
+    pub fn time_parts(&mut self) {
+        if self.watch.is_none() {
+            let count = Arc::default();
+            let counted = |sea| Box::new(Asked { sea, count: Arc::clone(&count) }) as Box<dyn WaterSurface>;
+            self.ocean = self.ocean.take().map(counted);
+            self.watch = Some(Watch::new(count));
+        }
+    }
+
+    /// How long each part of the last step took. `None` before the first one after [`Self::time_parts`].
+    pub fn parts(&self) -> Option<&Parts> {
+        self.watch.as_ref()?.last()
+    }
+
+    fn done(&mut self, part: Part) {
+        if let Some(watch) = &mut self.watch {
+            watch.done(part);
+        }
+    }
+
+    /// A number for how everything is now: every place, turn and speed, and every piece of water. Runs that went the same
+    /// have the same one. [`Report::fingerprint`] is about all frames of a run, but leaves speeds and water out.
+    pub fn fingerprint(&self) -> Result<u64, SimError> {
+        let mut sum = Sum::default();
+        sum.whole(self.tick);
+        for (object, id) in self.bodies.iter().filter(|(object, _)| self.register.is_solid(*object)) {
+            sum.whole(object);
+            sum.body(&self.physics.body(*id)?);
+        }
+        let people = self.characters.iter().zip(self.facings.values());
+        for ((who, id), facing) in people.filter(|((who, _), _)| self.register.is_solid(*who)) {
+            let person = self.physics.character(*id)?;
+            sum.whole(who);
+            sum.numbers(&person.position.to_array());
+            sum.numbers(&person.velocity.to_array());
+            sum.numbers(&facing.rotation().to_array());
+        }
+        for (ball, flight) in self.flights.iter() {
+            if let Some(body) = flight.body {
+                sum.whole(ball);
+                sum.body(&self.physics.body(body)?);
+            }
+        }
+        for (object, holder) in self.loose.iter() {
+            sum.whole(object);
+            sum.whole(holder.tank.check());
+        }
+        for water in &self.flying {
+            sum.whole(water.amount.into());
+            sum.numbers(&water.place.to_array());
+            sum.numbers(&water.speed.to_array());
+        }
+        Ok(sum.0)
     }
 
     /// What each character is doing, in the same order.
@@ -1002,12 +1063,17 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
     }
 
     fn step(&mut self) -> Result<(), SimError> {
+        if let Some(watch) = &mut self.watch {
+            watch.begin();
+        }
         self.start_events()?;
         self.obey()?;
         self.turn_objects()?;
         self.push_objects()?;
         self.weigh_down()?;
+        self.done(Part::Orders);
         self.float_objects()?;
+        self.done(Part::Hulls);
         self.expect_hits()?;
         let mut balls = Vec::new();
         for (i, flight) in self.flights.values().iter().enumerate() {
@@ -1015,10 +1081,16 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
                 balls.push((body, i, self.physics.body(body)?.motion.linear));
             }
         }
-        self.physics.step()?;
+        self.done(Part::Orders);
+        match &mut self.watch {
+            Some(watch) => self.physics.step_in_parts(&mut |part| watch.done(part.into()))?,
+            None => self.physics.step()?,
+        }
         self.count_anew();
         self.tick += 1;
+        self.done(Part::Solid);
         self.run_loose()?;
+        self.done(Part::Loose);
         // Many people stand on the same ship.
         let mut last = None;
         let people = self.characters.iter().zip(self.inputs.values()).zip(self.facings.values_mut());
@@ -1034,7 +1106,13 @@ impl<P: PhysicsApi + Default> SimApi for Runner<P> {
         self.find_impacts(&balls);
         self.strain()?;
         self.publish();
-        self.find_splashes()
+        self.done(Part::Frame);
+        self.find_splashes()?;
+        self.done(Part::Splashes);
+        if let Some(watch) = &mut self.watch {
+            watch.end();
+        }
+        Ok(())
     }
 
     fn frame(&self) -> &Frame {

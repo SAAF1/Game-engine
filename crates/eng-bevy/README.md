@@ -25,7 +25,7 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 | `lamps` | Lights with a glass that glows, from the `lamps` of a scenario. [Below](#lamps) |
 | `cinema` | The new look: scanned skies, smoothing over frames, film. [Below](#the-new-look) |
 | `capture`, `stats`, `view` | Pictures without a window, what they cost, and a window |
-| `bench` | Frame times of every camera, as a text report. `bigger` makes a scene heavier first: own models, larger ones, more people. `pace` only tells how many steps of the screen each picture took |
+| `bench` | Frame times of every camera, as a text report. `pace` only tells how many steps of the screen each picture took |
 
 `water` belongs to the Ocean lane and `character` to the Characters lane.
 

@@ -1,5 +1,6 @@
 //! Commands that run the simulation without pictures. Owned by the Sim lane.
 
+mod parts;
 mod same;
 
 use crate::Outcome;
@@ -24,6 +25,10 @@ pub enum Task {
         /// Play this recording of the scenario, and fail if it doesn't end the same.
         #[arg(long, requires = "scenario", conflicts_with = "soak")]
         replay: Option<PathBuf>,
+        /// Show where the time of a step goes: of this scenario, or of four fixed scenes. Takes a minute or two, with
+        /// nothing else running.
+        #[arg(long, conflicts_with_all = ["soak", "replay"])]
+        parts: bool,
     },
     /// Play every scenario with this version and with `main`, and fail if one ends differently.
     Same(same::Args),
@@ -46,7 +51,8 @@ struct Output {
 
 pub fn run(task: Task) -> Outcome {
     let (scenario, soak, replay) = match task {
-        Task::Sim { scenario, soak, replay } => (scenario, soak, replay),
+        Task::Sim { scenario, parts: true, .. } => return parts::run(scenario),
+        Task::Sim { scenario, soak, replay, parts: false } => (scenario, soak, replay),
         Task::Same(args) => return same::run(args),
     };
     let replay = replay.as_deref();
