@@ -73,7 +73,7 @@ They count work, never time on a clock.
 | Hits on one body in one step | All taken together, one rebuild |
 | Bodies rebuilt in one step | One big one. Others wait their turn, a few steps at most |
 | Real chunks knocked out of what was hit | 2 to 4. The rest are drawn splinters and dust. What falls because it lost its hold comes on top, as one body |
-| Loose pieces in the world | About 200. The smallest that lie still go first |
+| Loose pieces in the world | About 200. The smallest that lie still go first. **Not yet on a moving deck:** there nothing counts as still, so nothing goes. Part f needs it |
 | Sweeps in one step | One thing. Others wait their turn |
 
 ### 8. The picture never holds up the simulation
