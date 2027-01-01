@@ -22,6 +22,8 @@ const BITS: usize = 200;
 const TIDIES: u64 = 30;
 /// What moves no faster than this lies still, m/s.
 const STILL: f64 = 0.05;
+/// As fast as physics lets anything turn, rad/s.
+const FASTEST_TURN: f64 = 47.0;
 /// What a blow leaves must be at least so deep to count, m.
 const MARK: f64 = 1e-4;
 
@@ -371,8 +373,21 @@ impl<P: PhysicsApi> Runner<P> {
             let force = state.pose.rotation * shove.push.clamp_length_max(mass * shove.most);
             let point = state.pose.point_to_world(shove.place);
             match self.physics.add_impulse(body, ForceAt { force, point }) {
-                // Physics takes no push that would throw something light about too fast.
-                Ok(()) | Err(PhysicsError::Invalid(_)) => {}
+                Ok(()) => {}
+                // Physics takes each push for one that turns a thing the way it turns most easily. Something long and thin
+                // would spin about itself far too fast by that, even if the push goes right through its middle.
+                Err(PhysicsError::Invalid(_)) => {
+                    let turns = self.physics.inverse_inertia(body)? * (point - state.center_of_mass).cross(force);
+                    let Motion { linear, angular } = state.motion;
+                    let motion = Motion {
+                        linear: linear + force / mass,
+                        angular: (angular + turns).clamp_length_max(FASTEST_TURN),
+                    };
+                    match self.physics.set_motion(body, motion) {
+                        Ok(()) | Err(PhysicsError::Invalid(_)) => {}
+                        Err(error) => return Err(error.into()),
+                    }
+                }
                 Err(error) => return Err(error.into()),
             }
         }
