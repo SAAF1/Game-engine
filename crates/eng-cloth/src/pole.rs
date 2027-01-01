@@ -3,7 +3,7 @@
 use eng_core::DVec3;
 
 /// Points stay this far off a pole, metres. Without it, rounding could put one inside.
-const GAP: f64 = 0.001;
+const GAP: f64 = 0.0001;
 
 /// A round pole with round ends. No point of a cloth may be inside.
 #[derive(Clone, Copy, Debug, PartialEq)]

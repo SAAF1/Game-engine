@@ -323,7 +323,7 @@ fn a_loose_cloth_goes_with_the_wind_and_not_faster() {
         net.step(&around);
         let here = middle(&net);
         now = (here.z - before.z) / DT;
-        assert!(now < speed * 1.01, "{now} m/s in a wind of {speed} m/s");
+        assert!(now < speed * 1.001, "{now} m/s in a wind of {speed} m/s");
         before = here;
     }
     assert!(now > 0.5 * speed, "only {now} m/s after 5 s");
@@ -348,7 +348,7 @@ fn outside(pole: &Pole, net: &Net, step: usize) -> bool {
     for (point, place) in net.places().iter().enumerate() {
         let gap = gap(pole, *place);
         assert!(gap > -1e-6, "step {step}: point {point} is {:.4} m inside the pole", -gap);
-        touches |= gap < 0.02;
+        touches |= gap < 1e-3;
     }
     touches
 }
