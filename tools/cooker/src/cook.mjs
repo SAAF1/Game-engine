@@ -2,15 +2,15 @@
 import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dequantize, mergeDocuments } from '@gltf-transform/functions';
 import { differences, snapshot } from './contents.mjs';
-import { checkCost } from './checks.mjs';
+import { bodyOf, checkCost } from './checks.mjs';
 import { draw } from './draw.mjs';
 import { findHoles } from './holes.mjs';
 import { findLods, nameDrawnNodes } from './lods.mjs';
-import { manifestText } from './manifest.mjs';
+import { manifestText, scenarioText } from './manifest.mjs';
 import { build } from './pieces.mjs';
 import { Reader } from './reader.mjs';
 import { linkSurfaces, surfaceUses } from './surfaces.mjs';
@@ -28,7 +28,7 @@ const REMOVED = ['EXT_meshopt_compression', 'KHR_mesh_quantization', 'EXT_textur
 /** Marks our files, so that cooking never replaces anyone else's. */
 const MADE_BY = 'Game-engine tools/cooker';
 /** Where pieces get their surfaces. */
-export const LIBRARY = fileURLToPath(new URL('../../../assets/surfaces', import.meta.url));
+export const LIBRARY = fileURLToPath(new URL('../../../assets/surfaces', import.meta.url)), MATERIALS = fileURLToPath(new URL('../../../assets/materials', import.meta.url));
 const RECIPE_KEYS = ['source', 'name', 'forward', 'textures', 'maxTextureSize', 'textureQuality', 'lodScreenHeights', 'ends', 'between', 'zstd', 'include', 'ship', 'shapesFrom', 'solids', 'ground', 'surfaces'];
 
 /** A recipe is a small JSON file. A bare model is a recipe with only a `source`. */
@@ -166,16 +166,28 @@ function protect(path, source) {
 
 /** Makes the pieces of a `.build.json` and their picture, and writes both into `out`. */
 export async function cookPieces(path, out) {
-  let made, picture, source;
+  let made, picture, source, pictures;
   try {
     source = readFileSync(path);
     made = build(source.toString('utf8'));
-    picture = draw(made.pieces, { stands: made.stands, library: LIBRARY });
+    pictures = made.objects.map(({ pieces, stands }) => draw(pieces, { stands, library: LIBRARY }));
+    // What moves is drawn by itself, and all of it is paid for.
+    const sum = (key) => pictures[0][key].map((_, i) => pictures.reduce((all, each) => all + (each[key][i] ?? each[key].at(-1)), 0));
+    picture = { ...pictures[0], triangles: sum('triangles'), draws: sum('draws') };
     checkCost(picture, made.wanted, new Reader('the list of pieces'));
   } catch (error) { throw error instanceof CookError || error.code ? new CookError(`${path}: ${error.message}`) : error; }
-  const lods = picture.levels.map((nodes, i) => ({ nodes, min_screen_height: picture.heights[i] }));
-  const { report } = await cook({ source: path, name: made.name, surfaces: { from: '.', link: '../surfaces' }, folder: LIBRARY, made: { ...picture, lods, text: made.text, bytes: source.length } }, out);
-  return { ...made, picture, report, file: `${made.name}.pieces.ron` };
+  const reports = [];
+  for (const [k, { file, text }] of made.objects.entries()) {
+    const each = pictures[k], lods = each.levels.map((nodes, i) => ({ nodes, min_screen_height: each.heights[i] }));
+    reports.push((await cook({ source: path, name: file, surfaces: { from: '.', link: '../surfaces' }, folder: LIBRARY, made: { ...each, lods, text, bytes: source.length } }, out)).report);
+  }
+  if (made.joints.length) {
+    const bodies = made.pieces.map(bodyOf), on = (pick, side) => [0, 1, 2].map((k) => pick(...bodies.map((each) => each[side][k])));
+    const scene = join(out, `${made.name}.scenario.ron`);
+    protect(scene, path);
+    writeFileSync(scene, scenarioText({ ...made, low: on(Math.min, 'low'), high: on(Math.max, 'high'), materials: relative(out, MATERIALS).split(sep).join('/') }));
+  }
+  return { ...made, picture, report: reports[0], reports, file: `${made.name}.pieces.ron` };
 }
 
 /** Cooks one model into `out` and returns its report. Nothing is written if something was lost. */

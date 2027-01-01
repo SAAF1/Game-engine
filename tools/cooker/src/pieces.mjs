@@ -5,6 +5,7 @@ import { layCourses, wallOpenings } from './courses.mjs';
 import { add, cross, sub, unit } from './detail.mjs';
 import { GROUND, fasten, pairsOf, told } from './fastenings.mjs';
 import { piecesText } from './manifest.mjs';
+import { inMirror, partObjects, readMoves, stepped } from './moves.mjs';
 import { Reader, isObject, quoted } from './reader.mjs';
 import { TABLES } from './tables.mjs';
 
@@ -12,7 +13,7 @@ import { TABLES } from './tables.mjs';
 const SIDES = 16;
 /** Kept in 16 bits by the picture. */
 const MOST = 65536;
-const ALWAYS = ['of', 'look'], REPEATS = ['row', 'mirror', 'grain', 'trim'];
+const ALWAYS = ['of', 'look'], REPEATS = ['row', 'mirror', 'grain', 'trim', 'moves'];
 
 const SHAPES = {
   stick: { needs: ['wide', 'thick'], may: REPEATS, lay: stick },
@@ -89,14 +90,16 @@ const moved = (solid, by) => solid.map(({ box, hull }) => (box ? { box: { ...box
 /** The same a step further: the solid, how it was turned, and its trim. */
 export const shifted = (one, by) => ({
   ...one, solid: moved(one.solid, by), ...(one.turned && { turned: { ...one.turned, at: add(one.turned.at, by) } }), ...(one.trim && { trim: one.trim.map((each) => shifted(each, by)) }),
+  ...(one.moves && { moves: stepped(one.moves, by) }),
 });
 
 /** The other side of 0 on one axis. A box looks the same in the mirror, so only its turn changes. */
-function mirrored({ grain, solid, turned, trim, ...rest }, axis) {
+function mirrored({ grain, solid, turned, trim, moves, ...rest }, axis) {
   const flip = (p) => p.map((v, k) => (k === axis ? -v : v)), turn = (q) => q.map((v, k) => (k === axis || k === 3 ? v : -v));
   return {
     ...rest, grain: grain && flip(grain), solid: solid.map(({ box, hull }) => (box ? { box: { ...box, at: flip(box.at), turn: turn(box.turn) } } : { hull: hull.map(flip) })),
     ...(turned && { turned: { ...turned, at: flip(turned.at), along: flip(turned.along), right: flip(turned.right), up: flip(turned.up) } }), ...(trim && { trim: trim.map((each) => mirrored(each, axis)) }),
+    ...(moves && { moves: inMirror(moves, flip) }),
   };
 }
 
@@ -146,7 +149,7 @@ function laid(name, piece) {
   const of = read.word(piece.of, 'of'), look = read.word(piece.look, 'look');
   const told = Object.hasOwn(piece, 'grain') && { grain: piece.grain === null ? null : read.direction(piece.grain, 'grain') };
   const trim = Object.hasOwn(piece, 'trim') && { trim: trimOf(piece.trim, read) };
-  const all = lay(piece, read).flatMap((one) => repeated({ ...one, ...told, ...trim }, piece, read));
+  const all = lay(piece, read).flatMap((one) => repeated({ ...one, ...told, ...trim, ...(Object.hasOwn(piece, 'moves') && { moves: readMoves(piece.moves, one.turned, read) }) }, piece, read));
   return all.map((one, i) => ({ name: all.length === 1 ? name : `${name}/${i}`, entry: name, of, look, ...one }));
 }
 
@@ -188,7 +191,8 @@ export function lay(source) {
 
 /**
  * Makes all of it: the pieces, what holds them, their `mass` in kg, and `said`, what was found in words. Refuses a model
- * with a fault. `text` is the `.pieces.ron`. `tables`: strengths and materials, as in tables.mjs.
+ * with a fault. `objects` and `joints`: one object, or more if something `moves`. `text` is the `.pieces.ron` of the one
+ * that stays. `tables`: strengths and materials, as in tables.mjs.
  */
 export function build(source, tables = TABLES) {
   const { name, stands, pieces, list, read } = laidOut(source), bodies = pieces.map(bodyOf);
@@ -198,9 +202,16 @@ export function build(source, tables = TABLES) {
     return bodies[i].volume * density;
   });
   const wanted = readExpected(list.expect, pieces, read), pairs = pairsOf(bodies, stands);
-  const fastenings = fasten({ pieces, stands, pairs, held: list.held, tables, outer: read }), text = piecesText(pieces, fastenings);
+  const parted = partObjects({ name, stands, pieces, bodies, fastenings: fasten({ pieces, stands, pairs, held: list.held, tables, outer: read }), outer: read });
+  const { joints, fastenings, home, turns = [] } = parted, number = new Map(pieces.map((piece, i) => [piece.name, i]));
+  const objects = parted.objects.map(({ members, ...object }, k) => {
+    const back = scale(object.origin, -1), stays = object.origin.every((v) => v === 0);
+    const own = members.map((i) => (stays ? pieces[i] : shifted(pieces[i], back)));
+    const holds = fastenings.filter(({ a }) => home[number.get(a)] === k).map((each) => (stays ? each : { ...each, at: add(each.at, back) }));
+    return { ...object, pieces: own, fastenings: holds, mass: members.reduce((sum, i) => sum + masses[i], 0), text: piecesText(own, holds) };
+  });
   const wallsOpen = Object.entries(list.pieces).flatMap(([each, piece]) => (Object.hasOwn(piece, 'courses') ? wallOpenings(piece, new Reader(`piece \`${each}\``)) : []));
   const mass = masses.reduce((sum, each) => sum + each, 0);
-  check({ pieces, bodies, masses, mass, stands, pairs, fastenings, wanted, wallOpenings: wallsOpen, text }, read);
-  return { name, stands, pieces, fastenings, mass, said: told(pieces, fastenings), text, wanted };
+  check({ pieces, bodies, masses, mass, stands, pairs, fastenings, wanted, wallOpenings: wallsOpen, objects, home }, read);
+  return { name, stands, pieces, fastenings, mass, said: [...told(pieces, fastenings), ...turns], text: objects[0].text, wanted, objects, joints };
 }
