@@ -48,7 +48,7 @@ An anchor is an order, never the camera. Two players far apart keep both their p
 | **L8. Far-off picture** | none | two scenarios without sea | The same scene at 0 and at 50 km, with `cargo xtask shot`: pictures the same within tolerance |
 | **L9. Proof** | none, last | `scenarios/`, a test | Another agent writes the numbers first. 4 km, over 10,000 things made by code, ground 65 × 65 per tile, two players from opposite corners, ten trips: memory flat, a broken wall stays broken, no cart doubled or lost. Standing still and crossing a line are timed apart and reported, never asserted |
 
-**May start early:** L1, L8 and the written numbers for L9; L2 after L0a.
+**L0a and L0b come first of the eight new plans,** the rest last ([order](./NEXT-ROUND.md)). **May start early:** L1, L8 and the written numbers for L9; L2 after L0a.
 
 ## Four games
 Siege: two camps in one valley, and broken walls stay broken. Modern town: dense blocks around two players. Hero on foot: 4 km on foot without a loading pause. Flying game: fast crossing, balanced by the two budgets.
