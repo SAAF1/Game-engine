@@ -732,6 +732,10 @@ impl PhysicsApi for World {
     }
 
     fn step(&mut self) -> Result<(), PhysicsError> {
+        self.step_in_parts(&mut |_| {})
+    }
+
+    fn step_in_parts(&mut self, done: &mut dyn FnMut(StepPart)) -> Result<(), PhysicsError> {
         // Jolt keeps the velocity it used to reach a target, so without this a deck would overshoot.
         for id in std::mem::take(&mut self.arrived) {
             if !self.moving.contains(&id) {
@@ -747,6 +751,7 @@ impl PhysicsApi for World {
         self.settle_together()?;
         let awake = self.wake_together(self.awake())?;
         self.before_step(awake);
+        done(StepPart::Look);
         let report = self.step_jolt()?;
         self.arrived = std::mem::take(&mut self.moving);
         self.contacts.update(&mut self.jolt, &self.known.before, &self.bodies);
@@ -755,6 +760,7 @@ impl PhysicsApi for World {
             return Err(invalid(format!("too many contacts, so some were ignored: {report:?}")));
         }
         self.after_step();
+        done(StepPart::Solid);
         let mut grounds = Grounds::default();
         // Nobody comes to rest between two steps, so this holds until the next one. After an error it stays unknown.
         self.resting = None;
@@ -781,6 +787,7 @@ impl PhysicsApi for World {
         }
         self.resting = Some(resting);
         grounds.press(&mut self.jolt);
+        done(StepPart::People);
         Ok(())
     }
 

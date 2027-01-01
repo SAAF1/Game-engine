@@ -20,6 +20,9 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
   - The water pushes back on the object one step later, so all of it (`most`) may weigh no more than the object.
   - `pump` takes so many litres a second out: `loose: (pump: 50)`. It takes the lowest water first, and none above the lowest opening, where it runs out by itself. It is 0 unless you say so. That water is gone; nobody sees it leave.
   - `Sim::loose` shows it, `Runner::pour` puts more in. What leaves is in `Sim::flying`, in the world, until it meets the sea. Then it is there once more with `landed`. It flies through everything else, and nobody draws it yet.
+- `Sim::time_parts` switches a stopwatch on, and `Sim::parts` then says how long each [part](./src/parts.rs) of the last step took and how many questions the sea was asked. It changes nothing about the run and is off otherwise. `cargo xtask sim --parts` prints it for four fixed scenes.
+- `Sim::fingerprint` is one number for how everything is now, with speeds and loose water. The one in a `Report` is about where things were in every frame.
+- [`bigger`](./src/bigger.rs) writes a heavier copy of a scene: larger floating models, more people on each.
 - A model called `x` is read from `x.model.ron` beside the scenario file.
 
 **Names:** `Sim::register` says what exists and what has gone. Every object and person has a `Name` made from its text, which is never used again, and a sequence number: objects as in the file, then people. The simulation's own lists go by sequence and hold only what they are about. Look a name up where it comes in, never in a loop over a crowd: [`register.rs`](./src/register.rs), [the design](../../docs/specs/COME-AND-GO.md).
