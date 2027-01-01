@@ -13,7 +13,7 @@ Three builders side by side: [how we build](./HOW-WE-BUILD.md). When one is stuc
 |---|---|---|---|
 | 1 | [Joints](./JOINTS.md), five parts: **in `main`** | [Models made of pieces](./MODELS.md), steps 1 to 3: a wall, fastenings and checks, the picture | [Faster big battles](./BATTLE-SPEED.md), step 1: the stopwatch. [Sound](./SOUND-AND-CONTROLS.md) steps 3, 4 and 5a: every clip after this has sound |
 | 2 | [Breaking](./BREAKING.md) a to c2: one plank, pieces, the torn cut, and what happens when anything lets go | Models, steps 4 to 6: a cart and a gate, a shed, the mast on land | [Wind](./WIND-AND-CLOTH.md) A3, A4 and A4b: the net, in a crate of its own, and thin things that hang, lie and whip |
-| 3 | Breaking d and e: a wall on land, then its weight | [Coats](./COATS.md) steps 1 and 2, on the wall, planks and a steel plate. Then the [rough cut](./FROM-A-MODEL.md) | [People](./PEOPLE.md) A1: feet. Its small first pull request, the footprints, needs the pen |
+| 3 | Breaking d, d2 and e: a wall on land, rough cuts and flying bits, then the wall's weight | [Coats](./COATS.md) steps 1 and 2, on the wall, planks and a steel plate. Then the [rough cut](./FROM-A-MODEL.md) | [People](./PEOPLE.md) A1: feet. Its small first pull request, the footprints, needs the pen |
 | 4 | Breaking f and g on land: a mast, and holes in the shed | Models, step 7: an open boat, and the check "too weak" with the sum from Breaking e | [Rules](./GAME-RULES.md) steps 1 to 3, then wind A1, A2, A5. Rules 1 and wind need the pen |
 | 5 | Breaking g and h on the open boat: holes, and the sea comes in. Battle speed, steps 2 and 3. Then a mast on a ship | [From a finished model](./FROM-A-MODEL.md): the open boat, then the house | Wind A6: ropes and ties. Then people A2 and A5: pushes, holding |
 | 6 | Wind A7 and A8: sails are cut and torn, the rig comes down | [Coats](./COATS.md) step 3: thick coats, from a photo | Rules step 4, then controls and sound in the window |
@@ -41,13 +41,13 @@ All of it is *approved*. **Eight more plans, approved by `@saaf1` on 2027-01-01,
 | The rest of [machines](./MACHINES.md): M1, M4, M6 | 6 |
 | [Living weather](./LIVING-WEATHER.md) | 7 |
 | [Hits on people](./HITS-ON-PEOPLE.md) | 9 |
-| [A world](./A-WORLD.md), the last one | 14 |
+| [A world](./A-WORLD.md), the last one. Only its L0a and L0b come first of all eight, so that each later system says at once what "untouched" means for it | 14 |
 
 **Who takes what,** so that nobody stands in line for the pen (worked out by Gemini; each step still waits for what its plan names):
 
 | Builder | Steps, in order |
 |---|---|
-| 1, with the pen of `eng-sim` | Foils F3a, F3b. Saving P2. Machines M1 (scenarios), M4. Weather LW2, LW3a, LW3b, LW4a. Hits H4, H2, H3b, H5a, H5b. World L0a, L0b, then L3b to L7 |
+| 1, with the pen of `eng-sim` | World L0a, L0b. Foils F3a, F3b. Saving P2. Machines M1 (scenarios), M4. Weather LW2, LW3a, LW3b, LW4a. Hits H4, H2, H3b, H5a, H5b. World L3b to L7 |
 | 2, with the pen of `eng-physics` | Saving P1 and machines M1 (physics) before builder 1 needs them. Menus M1 to M5. Hits H3a. World L3a. Foils F4, F5. Machines M6 |
 | 3, without a pen | Foils F1, F2. Sounds S1 to S5. Saving P3. Weather LW1, LW2b, LW4b. Hits H0, H1, H6. World L1, L2, L8, L9 |
 
@@ -63,7 +63,9 @@ A builder who has run dry during the rows above takes the steps of builder 3 fir
 - **What any game can use comes before what only a ship can.** So the house comes before the boat, and the whole ship last. If time runs out, ship content is missing, not engine. An independent agent walked four other games through these plans on 2026-12-30: a siege, a town, a hero on foot and a flying game. What got stuck is mended in the plans.
 - This table counts where older plans name another order.
 
-**Not in it:** chips and marks, battle speed step 5 beyond reading, how fire looks beyond [its simplest picture](./FIRE.md), how cloth looks, how natural people look, more work on water or smoke, minds beyond the [few rules](./LIVING-BODIES.md) of living bodies, worlds larger than [about 4 km](./A-WORLD.md), a sea that changes while one plays, saving faster with loose water aboard.
+**Added 2027-01-01:** rough cuts and flying bits, [Breaking d2](./BREAKING.md), by builder 1 right after d. `@saaf1` saw the first film of a chopped plank and asked why no chips fly and why the cut is so smooth.
+
+**Not in it:** marks beyond those rough cuts (soot, scratches, stains), battle speed step 5 beyond reading, how fire looks beyond [its simplest picture](./FIRE.md), how cloth looks, how natural people look, more work on water or smoke, minds beyond the [few rules](./LIVING-BODIES.md) of living bodies, worlds larger than [about 4 km](./A-WORLD.md), a sea that changes while one plays, saving faster with loose water aboard.
 
 ## Rules for a round alone
 0. **Things we make are test pieces** (`@saaf1`, 2026-12-30). A wall, a cart, a shed or a boat is made only if it is quick and proves that the engine works. It stays plain, lives with the tests or in `scenarios/`, and is never dressed up or stocked for games to use. If making the piece takes longer than the part it tests, take a simpler piece.
