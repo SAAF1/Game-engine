@@ -71,7 +71,7 @@ See the shapes: add `--colliders over` or `--colliders only` to `draw`. Walk and
 A `<name>.build.json` lists single pieces: [the plan](../../docs/specs/MODELS.md). It gives `<name>.pieces.ron`, the [`PieceList`](../../crates/eng-assets/README.md#pieces-and-what-holds-them) that the simulation reads.
 
 ```sh
-node tools/cooker/cook.mjs tools/cooker/wall.build.json --out assets/cooked/test_wall
+node tools/cooker/cook.mjs tools/cooker/wall.build.json --out crates/eng-assets/tests
 ```
 
 ```json

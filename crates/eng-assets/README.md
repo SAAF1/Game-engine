@@ -9,7 +9,7 @@
 - `gltf_for(bc7)` picks the file with textures this GPU can read.
 
 ## Pieces and what holds them
-`PieceList` is `<name>.pieces.ron`: one solid thing as single pieces, for [Breaking](../../docs/specs/BREAKING.md#what-a-model-has-to-bring). The [cooker writes it](../../tools/cooker/README.md#models-made-of-pieces), such as [the test wall](../../assets/cooked/test_wall/wall.pieces.ron), so far without fastenings. [`bench.pieces.ron`](../../scenarios/bench.pieces.ron) is written by hand and has each way of holding. A list that `read`, `load` or `check` let through promises:
+`PieceList` is `<name>.pieces.ron`: one solid thing as single pieces, for [Breaking](../../docs/specs/BREAKING.md#what-a-model-has-to-bring). The [cooker writes it](../../tools/cooker/README.md#models-made-of-pieces), such as [the test wall](./tests/wall.pieces.ron), so far without fastenings. [`bench.pieces.ron`](../../scenarios/bench.pieces.ron) is written by hand and has each way of holding. A list that `read`, `load` or `check` let through promises:
 
 - **A piece's number is its place in the file,** from 0, and no two share a name. At most 65,536, as the picture keeps the number in 16 bits.
 - **Everything is in the model's own space.** A piece's `solid` is one or more boxes, balls, capsules and hulls, ready to go into a compound shape.
