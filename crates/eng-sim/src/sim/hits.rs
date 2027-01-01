@@ -77,7 +77,7 @@ impl<P: PhysicsApi> Runner<P> {
         }
         heavy.sort_by(|a, b| b.energy.total_cmp(&a.energy).then(a.weighs.total_cmp(&b.weighs)));
         heavy.truncate(HITS);
-        let (mut broke, mut given_back) = (Vec::new(), BTreeSet::new());
+        let (mut broke, mut given_back) = (Vec::new(), BTreeMap::new());
         let mut passed = Vec::new();
         for Heavy { thing, by, point, blow, passes, pushed, .. } in heavy {
             let Some(body) = self.bodies.get(thing).copied() else { continue };
@@ -109,7 +109,7 @@ impl<P: PhysicsApi> Runner<P> {
             self.give_back(body, by, point, push, &mut given_back)?;
         }
         for (body, by, point, pushed) in passed {
-            if !given_back.contains(&by) && !given_back.contains(&body) {
+            if !given_back.contains_key(&by) && !given_back.contains_key(&body) {
                 self.pass(body, by, point, &pushed)?;
             }
         }
@@ -145,19 +145,31 @@ impl<P: PhysicsApi> Runner<P> {
         by: BodyId,
         point: DVec3,
         push: DVec3,
-        given_back: &mut BTreeSet<BodyId>,
+        given_back: &mut BTreeMap<BodyId, Motion>,
     ) -> Result<(), SimError> {
         let now = self.physics.body(by)?;
         let Some((mass, before)) = now.mass.zip(self.physics.motion_before(by)) else { return Ok(()) };
-        let first = given_back.insert(by);
-        let goes_on = if first { before } else { now.motion };
-        let stopped = (now.motion.linear - goes_on.linear) * mass;
-        self.set_motion(by, goes_on)?;
+        let lost = given_back.get(&by).copied().unwrap_or_else(|| Motion {
+            linear: before.linear - now.motion.linear,
+            angular: before.angular - now.motion.angular,
+        });
+        // Physics may have stopped it at many things at once, and this one only has its part of that to give back.
+        let struck = self.physics.body(body)?;
+        let share = match struck.mass.zip(self.physics.motion_before(body)) {
+            _ if given_back.contains_key(&body) || lost.linear == DVec3::ZERO => 0.0,
+            Some((weighs, came)) => {
+                let got = (struck.motion.linear - came.linear) * weighs;
+                (got.dot(lost.linear) / (lost.linear.length_squared() * mass)).clamp(0.0, 1.0)
+            }
+            None if struck.mass.is_some() => 0.0,
+            None => 1.0,
+        };
+        let Motion { linear, angular } = now.motion;
+        let back = Motion { linear: lost.linear * share, angular: lost.angular * share };
+        given_back.insert(by, Motion { linear: lost.linear - back.linear, angular: lost.angular - back.angular });
+        self.set_motion(by, Motion { linear: linear + back.linear, angular: angular + back.angular })?;
         self.shove_at(by, point, -push)?;
-        if first && !given_back.contains(&body) {
-            self.shove_at(body, point, stopped)?;
-        }
-        Ok(())
+        self.shove_at(body, point, -back.linear * mass)
     }
 
     /// Changes how a body moves as a push at this place does.
