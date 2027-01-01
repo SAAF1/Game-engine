@@ -323,7 +323,7 @@ fn a_loose_cloth_goes_with_the_wind_and_not_faster() {
         net.step(&around);
         let here = middle(&net);
         now = (here.z - before.z) / DT;
-        assert!(now < speed * 1.01,"{now} m/s in a wind of {speed} m/s");
+        assert!(now < speed * 1.01, "{now} m/s in a wind of {speed} m/s");
         before = here;
     }
     assert!(now > 0.5 * speed, "only {now} m/s after 5 s");

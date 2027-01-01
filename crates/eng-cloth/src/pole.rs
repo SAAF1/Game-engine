@@ -97,3 +97,39 @@ pub(crate) fn keep_all_out(poles: &[Pole], start: &[DVec3], places: &mut [DVec3]
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const POLE: Pole = Pole { from: DVec3::ZERO, to: DVec3::new(0.0, 2.0, 0.0), radius: 0.1 };
+
+    #[test]
+    fn a_fast_point_is_stopped_on_its_side() {
+        // Each goes 3 m in one step, through a pole 20 cm thick, more and more beside its middle.
+        for beside in [0.0, 0.03, 0.06, 0.09] {
+            let end = POLE.keep_out(DVec3::new(-1.0, 1.0, beside), DVec3::new(2.0, 1.2, beside));
+            assert!(end.x < 0.0 && POLE.distance(end) >= 0.0, "{beside} m beside the middle it ends at {end}");
+        }
+    }
+
+    #[test]
+    fn a_point_that_passes_beside_goes_on() {
+        for (start, end) in [
+            (DVec3::new(-1.0, 1.0, 0.11), DVec3::new(2.0, 1.0, 0.11)),
+            (DVec3::new(-1.0, 2.2, 0.0), DVec3::new(2.0, 2.2, 0.0)),
+            (DVec3::new(-1.0, 1.0, 0.0), DVec3::new(-0.2, 1.0, 0.0)),
+        ] {
+            assert_eq!(POLE.keep_out(start, end), end);
+        }
+    }
+
+    #[test]
+    fn a_pole_that_moved_over_a_point_pushes_it_out() {
+        for start in [DVec3::new(0.05, 1.0, 0.0), DVec3::new(0.0, 1.0, 0.0), DVec3::new(0.0, 2.0, 0.0)] {
+            let mut places = [start];
+            keep_all_out(&[POLE], &[start], &mut places, &[1.0]);
+            assert!(POLE.distance(places[0]) >= 0.0, "from {start} to {}", places[0]);
+        }
+    }
+}

@@ -12,3 +12,8 @@ workspace = true
 [dependencies]
 eng-core.workspace = true
 thiserror.workspace = true
+
+# `cargo bench -p eng-cloth`
+[[bench]]
+name = "net"
+harness = false
