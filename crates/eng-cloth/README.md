@@ -48,10 +48,10 @@ Ropes, by `tests/thin.rs` and `tests/taut.rs`, also written beforehand by other 
 |---|---|---|
 | How far a hanging rope, cable or chain is off the book's curve | 3 % of its length | 0.1 % |
 | Energy after the tear | Never more than it got and its fall brings | 91 to 98 % of it after one step, then less |
-| Worst stretch, 10 to 400 points on 1 to 10 m | Half its length | 2 % |
-| Ties 0 to 5 % further apart than it is long | No more stretch than that, at rest after 2 s | 0.05 % more, 1.2 to 1.9 s |
-| A stiff line held like a shelf, against the sum for a beam | | Sinks 1.1 times as far with 20 points, 1.0 with 64 |
-| Slower than 5 cm/s, never touching anything | After 12 s | After 9 to 12 s |
+| Worst stretch, 10 to 400 points on 1 to 10 m | Half its length | 2 %, and 5 % for 400 points on 1 m of chain |
+| Ties 0 to 5 % further apart than it is long | No more stretch than that, at rest after 2 s | 0.05 % more, 1.1 to 1.9 s |
+| A stiff line held like a shelf, against the sum for a beam | | Sinks 1.3 times as far with 10 points, 1.1 with 20, 1.0 with 64 |
+| Slower than 5 cm/s, never touching anything | After 12 s | After 7.5 to 11.6 s |
 | 20 torn ropes of 16 points over flat ground, one core in the cloud | 0.07 ms a step for a simpler trial | 0.2 ms |
 | One of 20, 100, 200 or 400 points while it whips | | 0.01, 0.1, 0.3 and 1 to 2 ms |
 | The same at rest | Nothing | 0.001 ms |
