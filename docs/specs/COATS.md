@@ -1,7 +1,7 @@
 # Coats: whatever lies on top of something else
 
 - **Status:** Approved by `@saaf1` on 2026-12-30: steps 1 to 3, with thick plaster **made from a photo and not cut as real shape**. Step 4 waits for a game that needs it. [Reviewed by Gemini](https://github.com/SAAF1/Game-engine/blob/docs/build-plan-review/docs/research/build-plan-review/1-making-objects.md) the same day, who also [found the photo way](https://github.com/SAAF1/Game-engine/blob/docs/plaster-shortcuts/docs/research/plaster-shortcuts/README.md).
-- **Built on:** the [surfaces](../../crates/eng-bevy/src/surface/README.md) we have, [Models](./MODELS.md), [Breaking](./BREAKING.md).
+- **Built on:** the [surfaces](../../crates/eng-bevy/src/surface/README.md) we have, [Models](./MODELS.md), [Breaking](./BREAKING.md). *(MIT WGSL shader references for tiling/wetness/depth: [`vgpu.sh/primitives`](../RESOURCES.md#vgpushprimitives-104-mit-wgsl-shader-primitives-first-stop-shader-shelf) — `Histogram-preserving tiling`, `Wetting history`, `Parallax occlusion mapping`.)*
 - **Tried:** [one function of 20 lines](../research/making-things/layers/coats.py) made limewash, plaster, moss, ice, peeling paint and rust, [see the picture](https://github.com/SAAF1/Game-engine/blob/claude/relaxed-mccarthy-flg182/docs/pictures/2026-12-30-coats/one-coat-many-things.jpg). Flat walls, outside the engine. Its speed says nothing about the engine's.
 
 ## The idea

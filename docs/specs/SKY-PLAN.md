@@ -1,6 +1,6 @@
 # One sky: clouds, fog and weather light
 
-*Design study, 29 December 2026. What is built stands under "Steps". No new cost here was measured on the Mac.*
+*Design study, 29 December 2026. What is built stands under "Steps". No new cost here was measured on the Mac.* *(MIT WGSL reference primitives before writing sky/cloud/fog shader math from scratch: [`vgpu.sh/primitives`](../RESOURCES.md#vgpushprimitives-104-mit-wgsl-shader-primitives-first-stop-shader-shelf) — `Sky-view LUT atmosphere`, `Adaptive cloud layer`, `Froxel volumetric fog`, `Aerial perspective volume`.)*
 
 ## In ten lines
 1. The sky, haze, reflections and sunlight already come from one picture per hour. That is good, and we keep it.

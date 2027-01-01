@@ -1,7 +1,7 @@
 # Fire that spreads: build plan
 
 - **Status:** Proposed, waits for `@saaf1`'s yes. Nothing is built.
-- **Rests on:** [Breaking](./BREAKING.md), [Wind](./WIND-AND-CLOTH.md), measured fires, a throwaway trial. *(Cheap WGSL reference for steady burning-mast/chimney plumes: [`vgpu` `volume-loop`](../RESOURCES.md#gpu-particles-6-way-smoke--volumetric-clouds-speed-ideas--m5).)*
+- **Rests on:** [Breaking](./BREAKING.md), [Wind](./WIND-AND-CLOTH.md), measured fires, a throwaway trial. *(MIT WGSL visual references: [`vgpu.sh/primitives`](../RESOURCES.md#vgpushprimitives-104-mit-wgsl-shader-primitives-first-stop-shader-shelf) — `Blackbody color`, `Volume lighting`, `Volume loop`, `Curl noise`.)*
 
 ## The idea
 Fire is heat that eats thickness. Breaking knows how much of a beam is left and when it snaps. So fire only takes millimetres away, and what burns through falls by itself.

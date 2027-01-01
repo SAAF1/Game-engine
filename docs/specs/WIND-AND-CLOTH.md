@@ -105,7 +105,7 @@ If joints or Breaking are not ready, stop after A5.
 
 # Part B: looks
 
-**Two tries, then park.** A try is one build plus one blind verdict. After the second miss, keep the better one switched off, note what is wrong, and move on. Ships keep today's sails; nothing in A is lost.
+**Two tries, then park.** A try is one build plus one blind verdict. After the second miss, keep the better one switched off, note what is wrong, and move on. Ships keep today's sails; nothing in A is lost. *(MIT WGSL cloth-shading references: [`vgpu.sh/primitives`](../RESOURCES.md#vgpushprimitives-104-mit-wgsl-shader-primitives-first-stop-shader-shelf) — `Charlie sheen`, `Thickness translucency`.)*
 
 **Throwaway test first:** one sail and one flag, filmed stiff, mixed and solved, with and without painted folds, at 10, 40 and 150 m. If the judge can't tell mixed from solved at 40 m, solve 4 cloths, not 12.
 

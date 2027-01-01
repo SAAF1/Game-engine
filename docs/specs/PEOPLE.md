@@ -120,6 +120,8 @@ I ran a throwaway test of limp bodies with our joints: 1 to 200 men on a floor, 
 
 # Part B: looks
 
+*(MIT WGSL skinning reference if twisted wrists/elbows pinch: [`vgpu.sh/primitives`](../RESOURCES.md#vgpushprimitives-104-mit-wgsl-shader-primitives-first-stop-shader-shelf) — `Dual quaternion skinning`.)*
+
 **B0. A shelf of films, before part B.** Agents can't reach most film sites, so someone must save 5 to 10 seconds per row, outside the repo, with source and rights. I **haven't watched these**. Gemini did look through [films for pushing, falling, getting up, carrying and swimming in clothes](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/2-footage-and-facts.md#2-people-pushed-stumbling-falling-getting-up-carrying-rolling-deck-swimming-in-clothes): start there. Nobody has a good one yet of walking on a rolling deck.
 
 | What must be true in the picture | Judge against |
