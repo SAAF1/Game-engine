@@ -19,6 +19,20 @@ function hull(points) {
   return `((position: ${vector(middle)}, ${STILL}), Hull(points: [${points.map((p) => vector(p.map((v, k) => v - middle[k]))).join(', ')}]))`;
 }
 
+const solidText = ({ box, hull: points }) => (points ? hull(points) : `((position: ${vector(box.at)}, rotation: ${vector(box.turn)}), Box(half: ${vector(box.half)}))`);
+
+/** `<name>.pieces.ron`, the `PieceList` in crates/eng-assets. */
+export function piecesText(pieces) {
+  const line = ({ name: called, of, solid, grain }) => `        (name: ${text(called)}, of: ${text(of)}, solid: [${solid.map(solidText).join(', ')}]${grain ? `, grain: Some(${vector(grain)})` : ''}),\n`;
+  return `// Written by tools/cooker. Change the .build.json it comes from, not this file.
+(
+    pieces: [
+${pieces.map(line).join('')}    ],
+    fastenings: [],
+)
+`;
+}
+
 function shipText({ shapes, center, float, mask, holes, sockets }) {
   const deep = '        ';
   return `    colliders: Compound(parts: ${list(shapes.map((s) => hull(s.points)), '    ')}),
