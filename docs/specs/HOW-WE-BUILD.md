@@ -44,6 +44,7 @@ Three builders, each a thread with its own machine and its own files, and one le
 | **Lead** | Reviews, merges, order, tables in the docs, the list for `@saaf1` | `docs/specs/README.md`, `NEXT-ROUND.md`, CI | – |
 
 - **One pen for the core.** Only one builder at a time may change `sim.rs`, `lib.rs` and `save.rs` in `eng-sim`. Builder 1 has the pen. Builder 3 builds in its own crate first. Then the lead passes the pen between two of builder 1's parts, for one small pull request that hooks the new thing up.
+- **Take the pen late, give it back early.** More than half of the work left needs the pen (counted roughly, 2027-01-01). If it were held from start to end of each step, two builders would stand in line. So write and test in files of your own first. Take the pen only to merge the newest `main`, hook it up, test and get it merged: at most half of the step. `eng-sim` and `eng-physics` have a pen each, and two builders may hold them at the same time.
 - **Agree on the seam first.** Before two builders depend on each other, the one who gives writes the types and an example file and merges that alone. The other builds against it. Builder 2 does this for the model file before Breaking part b.
 - **A fourth builder only if** all three are busy, and the work touches none of their files.
 
