@@ -7,6 +7,7 @@ mod facing;
 pub mod fake;
 mod flying;
 mod joints;
+pub mod letting_go;
 mod load;
 mod loose;
 mod metrics;

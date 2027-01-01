@@ -1,0 +1,25 @@
+// Made by expected.py. Don't edit by hand. The load goes at 0 s and the thing stays whole.
+// places: (seconds, metres from the unloaded place, plus = where the load had pushed it).
+// Tolerance 25%; for the places that is 25% of gives_m, as they pass through 0.
+[
+    (name: "mast_loses_stay", size: round(0.3), long_m: 14.0, way: End,
+     stiffness_gpa: 11.0, density_kg_m3: 600.0, strength_mpa: 60.0, toughness_j_m2: 20000.0, load_share: 0.3, loss: 0.03,
+     load_n: 3419.0, gives_m: 0.7116, swings_per_s: 0.9197,
+     places: [(0.1631, 0.4239), (0.5436, -0.6218), (1.087, 0.5716), (1.74, -0.421)]),
+    (name: "branch_climber_off", size: round(0.09), long_m: 3.5, way: End,
+     stiffness_gpa: 8.0, density_kg_m3: 900.0, strength_mpa: 55.0, toughness_j_m2: 20000.0, load_share: 0.5, loss: 0.03,
+     load_n: 564.1, gives_m: 0.3114, swings_per_s: 3.074,
+     places: [(0.0488, 0.1855), (0.1627, -0.2721), (0.3253, 0.2502), (0.5205, -0.1842)]),
+    (name: "fishing_rod_line_cut", size: round(0.01), long_m: 2.7, way: End,
+     stiffness_gpa: 30.0, density_kg_m3: 1800.0, strength_mpa: 500.0, toughness_j_m2: 30000.0, load_share: 0.05, loss: 0.03,
+     load_n: 0.9119, gives_m: 0.4044, swings_per_s: 0.7859,
+     places: [(0.1909, 0.2409), (0.6362, -0.3533), (1.272, 0.3248), (2.036, -0.2392)]),
+    (name: "plank_crate_off", size: flat(0.3, 0.05), long_m: 5.0, way: Middle,
+     stiffness_gpa: 10.0, density_kg_m3: 500.0, strength_mpa: 45.0, toughness_j_m2: 15000.0, load_share: 0.4, loss: 0.03,
+     load_n: 1800.0, gives_m: 0.15, swings_per_s: 4.056,
+     places: [(0.03698, 0.0872), (0.1233, -0.1353), (0.2466, 0.1228), (0.3945, -0.09076)]),
+    (name: "steel_girder_drop", size: flat(0.15, 0.25), long_m: 12.0, way: Middle,
+     stiffness_gpa: 200.0, density_kg_m3: 7850.0, strength_mpa: 300.0, toughness_j_m2: 100000.0, load_share: 0.5, loss: 0.03,
+     load_n: 78120.0, gives_m: 0.072, swings_per_s: 3.974,
+     places: [(0.03775, 0.04186), (0.1258, -0.06496), (0.2517, 0.05893), (0.4027, -0.04356)]),
+]

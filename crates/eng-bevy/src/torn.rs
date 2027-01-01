@@ -429,12 +429,12 @@ pub(crate) fn tear(
         let all = children.into_iter().flatten().filter(|child| tears.contains(**child));
         all.for_each(|child| commands.entity(*child).despawn());
     };
+    let changed: Vec<_> = now.iter().filter(|(name, worn)| !same(name, worn)).map(|(name, _)| *name).collect();
     let gone: Vec<Name> = drawn.keys().filter(|name| !now.contains_key(name)).copied().collect();
     for name in gone {
         let children = drawn.remove(&name).and_then(|(thing, _)| things.get(thing).ok()).and_then(|(.., all)| all);
         clear(&mut commands, children);
     }
-    let changed: Vec<_> = now.iter().filter(|(name, worn)| !same(name, worn)).map(|(name, _)| *name).collect();
     for name in changed {
         let (Some(worn), Some(text)) = (now.get(&name), frame.0.text(name)) else { continue };
         let one = things.iter().find(|(_, thing, ..)| matches!(thing, Thing::Object(name) if name == text));
