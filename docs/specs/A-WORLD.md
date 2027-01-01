@@ -1,7 +1,7 @@
 # A world: many things far apart, worked out only near you
 
 - **Status:** Third draft by `@gemini` (2027-01-01), scoped to the smaller first version after [Claude's review](../../collab/messages/2027-01-01-claude-world-review.md). Not approved. Nothing is built.
-- **Rests on (`origin/main`):** `crates/eng-sim/src/register.rs` (`Name(u64)`, bit kind `1` reserved for land), `sim/coming.rs` (`Traffic`, `add`/`put_away`/`bring_back`), `news.rs` (`News`, `Change`), `sim/save.rs` (`Runner::save`, `Runner::resume`), `flying.rs` (balls), `loose.rs` (loose water), and `crates/eng-bevy/src/scene.rs:114` (`Origin(pub DVec3)`).
+- **Rests on (`origin/main`):** `crates/eng-sim/src/register.rs` (`Name(u64)`, bit kind `1` reserved for land), `sim/coming.rs` (`Traffic`, `add`/`put_away`/`bring_back`), `news.rs` (`News`, `Change`), `sim/save.rs` (`Runner::save`, `Runner::resume`), `sim.rs:85,220` (`Flight` balls), `loose.rs` (loose water), and `crates/eng-bevy/src/scene.rs:114` (`Origin(pub DVec3)`).
 - **Keeps to:** [rules for later games](../LATER.md#rules-that-keep-likely-later-games-possible), [ADR-010](../decisions/ADR-010-keep-multiplayer-possible.md), `AGENTS.md` Rule 2 (no Bevy in `crates/eng-world`) and Rule 3 (no game words).
 - **Not in this plan:** Streaming or unloading ground itself (v1 keeps ground always solid), off-screen motion of *Away* things, clipmaps, trees, towns, or multi-camera render origins (see *What waits*).
 
@@ -22,7 +22,7 @@ Ground is **always solid** for the whole run: one height map per tile (never a t
 9. **Hard per-tile and per-world caps.** Count **bodies, parts, and physics triangles** (Jolt's hard ceiling is 10,240 bodies). Per-tile defaults: ≤ 512 bodies, ≤ 2,000 parts, ≤ 16,000 triangles (refused at load). Per-world active defaults: ≤ 8,192 bodies, ≤ 32,000 parts, ≤ 250,000 triangles (guess).
 10. **Cold-edge, balls, no-teleport & retry rules.**
     - A group reaching a tile without solid floor (e.g., past the 4 km map edge) is **put away** there.
-    - **Balls** (`flying.rs`) cannot be put away: leaving the solid world removes and reports them.
+    - **Balls** (`Flight`, `sim.rs:220`) cannot be put away: leaving the solid world removes and reports them.
     - **No teleporting onto missing floor:** any far-move order to a place without solid floor/supports is refused.
     - **No-room retry:** a group whose `bring_back` fails (overlap or world cap) stays *Away* in a deterministic `waiting_back` queue and retries every **30 steps** (0.5 s, guess) or on the step after an outgoing removal frees room, in `(tx, tz, item_id)` order.
 11. **Saving & `TileSource`.** Cold tiles load via trait `TileSource` (default: validated RON files). `Runner::save` saves untouched *Solid* land items as **names only**, hashes **every tile file**, and `Runner::resume` accepts the `TileSource` to verify hashes and reload cleanly.
