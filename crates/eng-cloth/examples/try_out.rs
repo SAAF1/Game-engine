@@ -105,6 +105,15 @@ fn sail(poles: &[Pole], rows_held: bool) -> String {
         worst = worst.max(stretch(&net, &sheet));
     }
     let deep = net.places()[7 * 19 + 9].z;
+    let p = net.places();
+    for i in 0..p.len() {
+        if i % 19 < 18 && p[i].distance(p[i + 1]) / (10.0 / 18.0) > 1.03 {
+            println!("  across {} {} {:.1}%", i % 19, i / 19, p[i].distance(p[i + 1]) / (10.0 / 18.0) * 100.0 - 100.0);
+        }
+        if i / 19 < 14 && p[i].distance(p[i + 19]) / (8.0 / 14.0) > 1.03 {
+            println!("  down {} {} {:.1}%", i % 19, i / 19, p[i].distance(p[i + 19]) / (8.0 / 14.0) * 100.0 - 100.0);
+        }
+    }
     format!("sail, {} poles: {took:.3} ms a step, belly {deep:.2e} worst stretch {worst:.2e}%", poles.len())
 }
 

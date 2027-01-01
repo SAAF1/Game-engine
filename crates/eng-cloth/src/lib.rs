@@ -6,7 +6,7 @@ mod thread;
 pub use pole::Pole;
 
 use eng_core::{DT, DVec3, GRAVITY};
-use thread::{Scratch, Thread};
+use thread::{Piece, Thread};
 
 /// Points of one net. A sail has 285.
 pub const MOST: usize = 10_000;
@@ -17,6 +17,9 @@ const AIR: f64 = 1.225;
 const FACE_ON: f64 = 1.17;
 /// Drag along both sides of the cloth together, in the same units.
 const ALONG: f64 = 0.02;
+/// Cloth that moves takes air along, which can weigh more than itself. So thick is that air, in shorter sides of the
+/// cloth. A stiff square plate takes 0.45 and waves less.
+const TAKEN_ALONG: f64 = 0.3;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ClothError {
@@ -110,12 +113,15 @@ pub struct Net {
     held: Vec<Option<DVec3>>,
     /// 1/kg of each point while it is free.
     light: Vec<f64>,
+    /// How much of what moves is cloth. The rest is the air that it takes along.
+    own_share: f64,
     threads: Vec<Thread>,
     slants: Vec<Slant>,
     /// Metres, and how far each gives, m/N over the square of a step.
     slant: (f64, f64),
     folds: Vec<Fold>,
-    scratch: Scratch,
+    /// Only kept to save time.
+    pieces: Vec<Piece>,
 }
 
 impl Net {
@@ -165,11 +171,12 @@ impl Net {
             held: vec![None; places.len()],
             places,
             light,
+            own_share: sheet.weight / (sheet.weight + AIR * TAKEN_ALONG * sheet.size[0].min(sheet.size[1])),
             threads: rows.chain(columns).collect(),
             slants,
             slant: (long, gives),
             folds,
-            scratch: Scratch::default(),
+            pieces: Vec::new(),
         })
     }
 
@@ -190,11 +197,15 @@ impl Net {
 
     /// Moves the cloth by one step of [`eng_core::DT`].
     pub fn step(&mut self, around: &Around) {
-        let light: Vec<f64> =
-            self.held.iter().zip(&self.light).map(|(held, light)| if held.is_some() { 0.0 } else { *light }).collect();
-        let mut places: Vec<DVec3> = (0..light.len())
-            .map(|i| self.held[i].unwrap_or_else(|| self.places[i] * 2.0 - self.before[i] + self.push(i, around)))
+        let share = if around.air.is_some() { self.own_share } else { 1.0 };
+        let light: Vec<f64> = self
+            .held
+            .iter()
+            .zip(&self.light)
+            .map(|(held, light)| if held.is_some() { 0.0 } else { light * share })
             .collect();
+        let move_on = |i: usize| self.places[i] * 2.0 - self.before[i] + self.push(i, light[i], around);
+        let mut places: Vec<DVec3> = (0..light.len()).map(|i| self.held[i].unwrap_or_else(|| move_on(i))).collect();
         let start = &self.places;
         for fold in &self.folds {
             fold.straighten(&mut places, &light);
@@ -206,7 +217,7 @@ impl Net {
                 slant.pull_in(self.slant, &mut places, &light);
             }
             for thread in &self.threads {
-                thread.pull_in(&mut places, &light, &mut self.scratch);
+                thread.pull_in(&mut places, &light, &mut self.pieces);
             }
             for &(i, pole) in &near {
                 places[i] = around.poles[pole].keep_out(start[i], places[i]);
@@ -217,7 +228,7 @@ impl Net {
     }
 
     /// How far gravity, pressure and air move a point in one step.
-    fn push(&self, i: usize, around: &Around) -> DVec3 {
+    fn push(&self, i: usize, light: f64, around: &Around) -> DVec3 {
         let (across, count, here) = (self.across, self.places.len(), self.places[i]);
         // Across and down between the neighbours. On an edge the point stands in for the one that isn't there, so it
         // gets half the area, and in a corner a quarter.
@@ -226,7 +237,8 @@ impl Net {
         let below = self.places[if i + across < count { i + across } else { i }];
         let above = self.places[if i >= across { i - across } else { i }];
         let area = (right - left).cross(below - above) / 4.0;
-        let mut force = area * around.pressure;
+        // Gravity pulls the cloth, not the air that goes along.
+        let mut force = area * around.pressure + around.gravity / self.light[i];
         if let Some(air) = around.air {
             let felt = air(here) - (here - self.before[i]) / DT;
             let size = area.length();
@@ -234,10 +246,10 @@ impl Net {
             let through = facing * felt.dot(facing);
             let strength = AIR / 2.0 * felt.length() * size;
             // Never more than takes the point along at once: light cloth in a great wind would be thrown back.
-            let most = 1.0 / (self.light[i] * DT);
+            let most = 1.0 / (light * DT);
             force += through * (strength * FACE_ON).min(most) + (felt - through) * (strength * ALONG).min(most);
         }
-        (around.gravity + force * self.light[i]) * DT * DT
+        force * light * DT * DT
     }
 }
 
