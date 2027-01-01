@@ -233,7 +233,7 @@ impl Net {
         // Across and down between the neighbours. On an edge the point stands in for the one that isn't there, so it
         // gets half the area, and in a corner a quarter.
         let right = self.places[if i % across + 1 < across { i + 1 } else { i }];
-        let left = self.places[if i % across > 0 { i - 1 } else { i }];
+        let left = self.places[if i.is_multiple_of(across) { i } else { i - 1 }];
         let below = self.places[if i + across < count { i + across } else { i }];
         let above = self.places[if i >= across { i - across } else { i }];
         let area = (right - left).cross(below - above) / 4.0;
