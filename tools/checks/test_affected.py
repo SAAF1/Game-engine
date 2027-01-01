@@ -69,8 +69,13 @@ class Levels(unittest.TestCase):
         self.assertEqual(set(got.values()), {"false", "[]", ""})
 
     def test_sound_needs_its_own_tests_and_those_of_its_users(self):
+        # Videos have sound, so a change to it also runs the parts with Bevy, and those build the code for speakers too.
+        self.assertEqual(set(plan(["crates/eng-audio/src/player.rs"], REPO).crates), {"eng-audio", "eng-bevy", "land", "portrait"})
         got = chosen("crates/eng-audio/src/player.rs")
-        self.assertEqual(got["fast"], "--tests-of eng-audio,land")
+        self.assertEqual((got["fast"], level("crates/eng-audio/src/player.rs")), ("--only lint", "few water"))
+        self.assertEqual((got["same"], got["soak"]), ("false", "false"))
+        got = chosen("crates/eng-audio/tests/heard.rs")
+        self.assertEqual(got["fast"], "--tests-of eng-audio")
         self.assertEqual((got["linux"], got["speakers"], got["same"], got["soak"]), ("[]", "true", "false", "false"))
 
     def test_a_new_model_is_loaded_and_its_scenes_played(self):
@@ -129,7 +134,8 @@ class Levels(unittest.TestCase):
         self.assertEqual(chosen("assets/materials/new.material.ron"), chosen("crates/eng-sim/src/blows.rs"))
 
     def test_the_most_careful_file_decides(self):
-        self.assertEqual(level("docs/a.md", "crates/eng-audio/src/lib.rs"), "without Bevy")
+        self.assertEqual(level("docs/a.md", "crates/eng-audio/tests/heard.rs"), "without Bevy")
+        self.assertEqual(level("docs/a.md", "crates/eng-audio/src/lib.rs"), "few water")
         self.assertEqual(level("docs/a.md", "crates/eng-audio/src/lib.rs", "crates/eng-ocean/src/lib.rs"), "all water")
 
     def runs_everything(self, got, windows, why):
