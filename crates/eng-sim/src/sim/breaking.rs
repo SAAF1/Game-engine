@@ -169,20 +169,21 @@ impl<P: PhysicsApi> Runner<P> {
 
         let place = |pieces: &[u32], kind: BodyKind| {
             let (mass, center) = kit.weigh_body(pieces.iter().copied(), kind);
-            (Shape::Parts(kit.parts.only(&kit.solids(pieces))), mass, Some(center))
+            (kit.parts.only(&kit.solids(pieces)), mass, Some(center))
         };
         let mut number = self.register.parts().2;
-        let mut pieces = Vec::new();
+        let (mut pieces, mut parts_of_loose) = (Vec::new(), Vec::new());
         for group in &loose {
             // Never the name of something that is or was there.
             while self.register.free(&format!("{text} {number}")).is_err() {
                 number += 1;
             }
-            let (shape, mass, center_of_mass) = place(group, BodyKind::Dynamic);
+            let (parts, mass, center_of_mass) = place(group, BodyKind::Dynamic);
+            parts_of_loose.push(parts.clone());
             let body = BodyDesc {
                 kind: BodyKind::Dynamic,
                 layer: Layer::Prop,
-                shape,
+                shape: Shape::Parts(parts),
                 // Its space is that of what it came off, so its pieces are where they always were.
                 pose: Pose::IDENTITY,
                 motion: Motion::default(),
@@ -222,9 +223,9 @@ impl<P: PhysicsApi> Runner<P> {
         }
 
         // If nothing stays, it gets the first body only until it goes, so that what touched it hasn't landed on the others.
-        let (shape, mass, center_of_mass) = place(if stays.is_empty() { &loose[0] } else { &stays }, object.body.kind);
+        let (left, mass, center_of_mass) = place(if stays.is_empty() { &loose[0] } else { &stays }, object.body.kind);
         let to = NewBody {
-            shape,
+            shape: Shape::Parts(left.clone()),
             mass,
             center_of_mass,
             float: None,
@@ -237,20 +238,19 @@ impl<P: PhysicsApi> Runner<P> {
             Answer::Full => return Ok(false),
             answer => return Err(SimError::Input(format!("`{text}` can't fall apart: {answer:?}"))),
         };
-        let still = |pieces: &[u32], fixed: bool| {
-            let there = kit.parts.only(&kit.solids(pieces));
-            lost.iter().copied().filter(|number| holds(&kit, &there, fixed, *number)).collect::<BTreeSet<_>>()
+        let still = |there: &Parts, fixed: bool| {
+            lost.iter().copied().filter(|number| holds(&kit, there, fixed, *number)).collect::<BTreeSet<_>>()
         };
-        for (born, group) in names.into_iter().zip(&loose) {
+        for (born, parts) in names.into_iter().zip(&parts_of_loose) {
             let sequence = self.register.listed(&Whom::Named(born)).ok_or(PhysicsError::NotFound)?;
-            let lost = still(group, false);
+            let lost = still(parts, false);
             self.made_of.insert(sequence, MadeOf { kit: kit.clone(), made_in, lost });
         }
         if stays.is_empty() {
             self.vanish(&Whom::Named(name), true)?;
             self.remove_waiting()?;
         } else if let Entry::Occupied(mut made_of) = self.made_of.entry(thing) {
-            made_of.get_mut().lost = still(&stays, fixed);
+            made_of.get_mut().lost = still(&left, fixed);
         }
         Ok(all)
     }

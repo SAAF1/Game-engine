@@ -89,10 +89,21 @@ pub struct Body {
 
 impl Body {
     pub fn new(jolt: oxijolt::BodyId, desc: &BodyDesc, built: &oxijolt::Shape, merges: bool) -> Self {
+        Self::with_inertia(jolt, desc, built, merges, inertia_per_kg(desc.kind, built))
+    }
+
+    /// For whoever has its [`inertia`](Self::inertia) already: Jolt adds it up from every single part each time.
+    fn with_inertia(
+        jolt: oxijolt::BodyId,
+        desc: &BodyDesc,
+        built: &oxijolt::Shape,
+        merges: bool,
+        inertia: DMat3,
+    ) -> Self {
         let ground = shape::ground_checksum(desc);
         let shape = if ground.is_some() { Shape::FromModel } else { desc.shape.clone() };
         let (size, bounds) = (shape::size(&desc.shape), shape::bounds(&desc.shape));
-        let (center, inertia) = (vec_out(built.center_of_mass()), inertia_per_kg(desc.kind, built));
+        let center = vec_out(built.center_of_mass());
         let listed = if let Shape::Compound { parts } = &desc.shape { parts.len() as u32 } else { 0 };
         // Not `desc.clone()`, which would copy a whole map.
         let desc = BodyDesc { shape, ..*desc };
@@ -472,8 +483,15 @@ impl PhysicsApi for World {
         if farthest.is_nan() || farthest > oxijolt::limits::MAX_POSITION {
             return Err(invalid("its new shape reaches out of the world"));
         }
-        self.jolt.body_mut(jolt).map_err(invalid)?.check_shape_without_constraints(&built, mass).map_err(invalid)?;
-        let built_center = vec_out(built.center_of_mass());
+        // With no joints, setting the shape comes first, and that looks at the same things. In a big body it takes long.
+        if !self.joints_on(id).is_empty() {
+            self.jolt
+                .body_mut(jolt)
+                .map_err(invalid)?
+                .check_shape_without_constraints(&built, mass)
+                .map_err(invalid)?;
+        }
+        let (built_center, inertia) = (vec_out(built.center_of_mass()), inertia_per_kg(desc.kind, &built));
         let lost_joints = self.without_joints(id, |world| {
             let mut body = world.jolt.body_mut(jolt).map_err(invalid)?;
             body.set_shape_waking_in(&built, mass, wakes, &regions).map_err(invalid)?;
@@ -490,13 +508,13 @@ impl PhysicsApi for World {
             }
             // Its joints are made again by these.
             let body = world.bodies.get_mut(&id).ok_or(PhysicsError::NotFound)?;
-            (body.center, body.desc.mass, body.inertia) = (built_center, desc.mass, inertia_per_kg(desc.kind, &built));
+            (body.center, body.desc.mass, body.inertia) = (built_center, desc.mass, inertia);
             Ok(())
         })?;
         self.contacts.renew(jolt, &pieces);
         let usual = self::merges(&desc.shape, self.merge_contacts);
         let editor = self.bodies.get_mut(&id).and_then(|body| body.editor.take());
-        let body = Body { merges, editor, ..Body::new(jolt, &desc, &built, usual) };
+        let body = Body { merges, editor, ..Body::with_inertia(jolt, &desc, &built, usual, inertia) };
         self.known.touched.insert(id);
         if Self::noticed(&body, &place).is_some() {
             self.wake_those_near(id, &places)?;

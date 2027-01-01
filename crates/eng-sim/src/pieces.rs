@@ -43,6 +43,9 @@ impl Stretches {
 const LEAST: f64 = 0.01;
 const MOST: f64 = 1e7;
 
+/// Instead of the number of a piece.
+const GROUND: u32 = u32::MAX;
+
 /// A list of pieces, ready to be made into things. All things made from it share one.
 pub(crate) struct Kit {
     pub list: PieceList,
@@ -58,6 +61,10 @@ pub(crate) struct Kit {
     /// Where the fastenings of each piece begin in `holds`, and where the last ones end.
     begin: Vec<u32>,
     holds: Vec<u32>,
+    /// What each of `holds` goes to: another piece, or [`GROUND`].
+    beside: Vec<u32>,
+    /// The fastenings to the ground, each with its piece.
+    grounded: Vec<(u32, u32)>,
     pub hash: String,
 }
 
@@ -115,15 +122,20 @@ impl Kit {
         (1..begin.len()).for_each(|i| begin[i] += begin[i - 1]);
         let mut next = begin.clone();
         let mut holds = vec![0; begin.last().map_or(0, |all| *all as usize)];
+        let (mut beside, mut grounded) = (holds.clone(), Vec::new());
         for (number, fastening) in list.fastenings.iter().enumerate() {
-            for piece in ends(fastening) {
+            let b = if let HeldBy::Piece(b) = fastening.b { b } else { GROUND };
+            if b == GROUND {
+                grounded.push((number as u32, fastening.a));
+            }
+            for (piece, other) in ends(fastening).zip([b, fastening.a]) {
                 let place = &mut next[piece as usize];
-                holds[*place as usize] = number as u32;
+                (holds[*place as usize], beside[*place as usize]) = (number as u32, other);
                 *place += 1;
             }
         }
         let numbers = list.pieces.iter().enumerate().map(|(i, piece)| (piece.name.clone(), i as u32)).collect();
-        Ok(Self { list, parts, first, of, numbers, weights, begin, holds, hash })
+        Ok(Self { list, parts, first, of, numbers, weights, begin, holds, beside, grounded, hash })
     }
 
     pub fn number(&self, name: &str) -> Option<u32> {
@@ -141,7 +153,11 @@ impl Kit {
 
     /// The pieces of a thing, in order.
     pub fn pieces<'a>(&'a self, there: &'a Parts) -> impl Iterator<Item = u32> + 'a {
-        (0..self.weights.len() as u32).filter(|piece| self.has(there, *piece))
+        // By their first solids. So what little came off something big doesn't look through all of that.
+        there.numbers().filter_map(|part| {
+            let piece = self.piece_of(part)?;
+            (self.first[piece as usize] == part).then_some(piece)
+        })
     }
 
     /// The solids of these pieces.
@@ -163,7 +179,12 @@ impl Kit {
 
     /// The numbers of a piece's fastenings.
     pub fn holds(&self, piece: u32) -> &[u32] {
-        &self.holds[self.begin[piece as usize] as usize..self.begin[piece as usize + 1] as usize]
+        &self.holds[self.places(piece)]
+    }
+
+    /// Where in `holds` they are.
+    fn places(&self, piece: u32) -> std::ops::Range<usize> {
+        self.begin[piece as usize] as usize..self.begin[piece as usize + 1] as usize
     }
 
     /// Makes a thing of this list, whole or as much of it as it says.
@@ -211,10 +232,8 @@ impl Kit {
         let mut open: Vec<bool> = (0..self.weights.len() as u32).map(|piece| self.has(there, piece)).collect();
         let mut stays = Vec::new();
         if fixed {
-            for (fastening, _) in self.list.fastenings.iter().zip(&holds).filter(|(_, holds)| **holds) {
-                if fastening.b == HeldBy::Ground {
-                    self.follow(fastening.a, &mut open, &holds, &mut stays);
-                }
+            for (_, piece) in self.grounded.iter().filter(|(fastening, _)| holds[*fastening as usize]) {
+                self.follow(*piece, &mut open, &holds, &mut stays);
             }
             stays.sort_unstable();
         }
@@ -249,13 +268,12 @@ impl Kit {
         }
         while let Some(piece) = found.get(next).copied() {
             next += 1;
-            for number in self.holds(piece) {
-                let fastening = &self.list.fastenings[*number as usize];
-                let HeldBy::Piece(b) = fastening.b else { continue };
-                let other = if fastening.a == piece { b } else { fastening.a };
-                if open[other as usize] && holds[*number as usize] {
-                    open[other as usize] = false;
-                    found.push(other);
+            let places = self.places(piece);
+            for (number, other) in self.holds[places.clone()].iter().zip(&self.beside[places]) {
+                // The ground isn't among them.
+                if open.get(*other as usize) == Some(&true) && holds[*number as usize] {
+                    open[*other as usize] = false;
+                    found.push(*other);
                 }
             }
         }
