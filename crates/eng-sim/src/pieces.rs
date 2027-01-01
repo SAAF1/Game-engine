@@ -50,6 +50,9 @@ pub(crate) fn movable(mass: f64, kind: BodyKind) -> f64 {
     if kind == BodyKind::Dynamic { mass.clamp(LEAST, MOST) } else { mass }
 }
 
+/// Instead of the number of a piece.
+const GROUND: u32 = u32::MAX;
+
 /// A list of pieces, ready to be made into things. All things made from it share one.
 pub(crate) struct Kit {
     pub list: PieceList,
@@ -65,6 +68,10 @@ pub(crate) struct Kit {
     /// Where the fastenings of each piece begin in `holds`, and where the last ones end.
     begin: Vec<u32>,
     holds: Vec<u32>,
+    /// What each of `holds` goes to: another piece, or [`GROUND`].
+    beside: Vec<u32>,
+    /// The fastenings to the ground, each with its piece.
+    pub grounded: Vec<(u32, u32)>,
     sticks: Vec<Stick>,
     materials: BTreeMap<String, blows::Material>,
     pub hash: String,
@@ -115,16 +122,21 @@ impl Kit {
         (1..begin.len()).for_each(|i| begin[i] += begin[i - 1]);
         let mut next = begin.clone();
         let mut holds = vec![0; begin.last().map_or(0, |all| *all as usize)];
+        let (mut beside, mut grounded) = (holds.clone(), Vec::new());
         for (number, fastening) in list.fastenings.iter().enumerate() {
-            for piece in ends(fastening) {
+            let b = if let HeldBy::Piece(b) = fastening.b { b } else { GROUND };
+            if b == GROUND {
+                grounded.push((number as u32, fastening.a));
+            }
+            for (piece, other) in ends(fastening).zip([b, fastening.a]) {
                 let place = &mut next[piece as usize];
-                holds[*place as usize] = number as u32;
+                (holds[*place as usize], beside[*place as usize]) = (number as u32, other);
                 *place += 1;
             }
         }
         let numbers = list.pieces.iter().enumerate().map(|(i, piece)| (piece.name.clone(), i as u32)).collect();
         let sticks = list.pieces.iter().map(Stick::of).collect();
-        Ok(Self { list, parts, first, of, numbers, weights, begin, holds, sticks, materials, hash })
+        Ok(Self { list, parts, first, of, numbers, weights, begin, holds, beside, grounded, sticks, materials, hash })
     }
 
     pub fn number(&self, name: &str) -> Option<u32> {
@@ -148,13 +160,13 @@ impl Kit {
         self.weights[piece as usize]
     }
 
-    fn has(&self, there: &Parts, piece: u32) -> bool {
-        self.first.get(piece as usize).is_some_and(|part| there.has(*part))
-    }
-
     /// The pieces of a thing, in order.
     fn pieces<'a>(&'a self, there: &'a Parts) -> impl Iterator<Item = u32> + 'a {
-        (0..self.weights.len() as u32).filter(|piece| self.has(there, *piece))
+        // By their first solids. So what little came off something big doesn't look through all of that.
+        there.numbers().filter_map(|part| {
+            let piece = self.piece_of(part)?;
+            (self.first[piece as usize] == part).then_some(piece)
+        })
     }
 
     pub fn solids_of(&self, piece: u32) -> std::ops::Range<u32> {
@@ -168,7 +180,17 @@ impl Kit {
 
     /// The numbers of a piece's fastenings.
     pub fn holds(&self, piece: u32) -> &[u32] {
-        &self.holds[self.begin[piece as usize] as usize..self.begin[piece as usize + 1] as usize]
+        &self.holds[self.places(piece)]
+    }
+
+    /// What each of them goes to: another piece, or what is no piece at all if that is the ground.
+    pub fn beside(&self, piece: u32) -> &[u32] {
+        &self.beside[self.places(piece)]
+    }
+
+    /// Where in `holds` they are.
+    fn places(&self, piece: u32) -> std::ops::Range<usize> {
+        self.begin[piece as usize] as usize..self.begin[piece as usize + 1] as usize
     }
 
     /// Makes a thing of this list, whole or as much of it as it says.

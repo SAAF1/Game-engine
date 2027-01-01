@@ -356,7 +356,7 @@ impl World {
         Some(joint)
     }
 
-    fn joints_on(&self, body: BodyId) -> Vec<JointId> {
+    pub(crate) fn joints_on(&self, body: BodyId) -> Vec<JointId> {
         self.joints.of.get(&body).into_iter().flatten().copied().collect()
     }
 

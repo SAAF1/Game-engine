@@ -255,6 +255,8 @@ struct Stretch {
     solids: Range<u32>,
     weight: (f64, DVec3),
     holds: Vec<u32>,
+    /// See [`Kit::beside`].
+    beside: Vec<u32>,
     /// What it broke into.
     into: Option<[u32; 2]>,
 }
@@ -448,27 +450,33 @@ impl Whole {
         self.stretch(unit).map_or_else(|| self.kit.holds(unit), |stretch| &stretch.holds)
     }
 
-    /// The piece, or the stretch of it on which this place lies.
-    fn unit_at(&self, piece: u32, place: DVec3) -> u32 {
+    /// The piece that each of them goes to, also if that has broken since.
+    fn beside(&self, unit: u32) -> &[u32] {
+        self.stretch(unit).map_or_else(|| self.kit.beside(unit), |stretch| &stretch.beside)
+    }
+
+    /// The piece, or the stretch of it on which this fastening is.
+    fn unit_at(&self, piece: u32, number: u32) -> u32 {
         let mut unit = piece;
         while !self.broken.is_empty()
             && let Some(into) = self.into(unit)
         {
-            let along = self.kit.stick(piece).place(place)[0];
+            let along = self.kit.stick(piece).place(self.kit.list.fastenings[number as usize].at)[0];
             unit = into[usize::from(along > self.reach(into[0]).1)];
         }
         unit
     }
 
     /// Both ends of a fastening. The second is the ground if it is `None`.
-    pub fn ends(&self, Fastening { a, b, at, .. }: &Fastening) -> (u32, Option<u32>) {
-        let b = if let HeldBy::Piece(b) = b { Some(self.unit_at(*b, *at)) } else { None };
-        (self.unit_at(*a, *at), b)
+    pub fn ends(&self, number: u32) -> (u32, Option<u32>) {
+        let Fastening { a, b, .. } = &self.kit.list.fastenings[number as usize];
+        let b = if let HeldBy::Piece(b) = b { Some(self.unit_at(*b, number)) } else { None };
+        (self.unit_at(*a, number), b)
     }
 
     /// Whether both ends of a fastening are in the same thing, or it is on the ground.
     pub fn is_held(&self, there: &Parts, fixed: bool, number: u32) -> bool {
-        let (a, b) = self.ends(&self.kit.list.fastenings[number as usize]);
+        let (a, b) = self.ends(number);
         self.has(there, a) && b.map_or(fixed, |b| self.has(there, b))
     }
 
@@ -490,18 +498,15 @@ impl Whole {
     /// Every fastening holds both ways, also one that only lies there. So what has nothing below it stays up as long as
     /// something lies on it that stands elsewhere.
     pub fn fall_apart(&self, there: &Parts, lost: &BTreeSet<u32>, fixed: bool) -> Apart {
-        let fastenings = &self.kit.list.fastenings;
-        let mut holds = vec![true; fastenings.len()];
+        let mut holds = vec![true; self.kit.list.fastenings.len()];
         lost.iter().for_each(|fastening| holds[*fastening as usize] = false);
         // Pieces that nobody has come to yet.
         let all = (self.first_stretch() + self.stretches.len()) as u32;
         let mut open: Vec<bool> = (0..all).map(|unit| self.has(there, unit)).collect();
         let mut stays = Vec::new();
         if fixed {
-            for (fastening, _) in fastenings.iter().zip(&holds).filter(|(_, holds)| **holds) {
-                if fastening.b == HeldBy::Ground {
-                    self.follow(self.unit_at(fastening.a, fastening.at), &mut open, &holds, &mut stays);
-                }
+            for (number, piece) in self.kit.grounded.iter().filter(|(number, _)| holds[*number as usize]) {
+                self.follow(self.unit_at(*piece, *number), &mut open, &holds, &mut stays);
             }
             stays.sort_unstable();
         }
@@ -536,10 +541,13 @@ impl Whole {
         }
         while let Some(unit) = found.get(next).copied() {
             next += 1;
-            for number in self.holds(unit).iter().filter(|number| holds[**number as usize]) {
-                let (a, Some(b)) = self.ends(&self.kit.list.fastenings[*number as usize]) else { continue };
-                let other = if a == unit { b } else { a };
-                if std::mem::take(&mut open[other as usize]) {
+            for (number, piece) in self.holds(unit).iter().zip(self.beside(unit)) {
+                if !holds[*number as usize] {
+                    continue;
+                }
+                let other = self.unit_at(*piece, *number);
+                // The ground isn't among them.
+                if open.get_mut(other as usize).is_some_and(std::mem::take) {
                     found.push(other);
                 }
             }
@@ -568,11 +576,13 @@ impl Whole {
         let density = self.kit.material(piece).density;
         let names = self.numbers.split(self.name(unit));
         let place = |number: &u32| stick.place(self.kit.list.fastenings[*number as usize].at)[0];
-        let (below, above) = self.holds(unit).iter().partition(|number| place(number) <= at);
+        let holds = self.holds(unit).iter().copied().zip(self.beside(unit).iter().copied());
+        let (below, above): (Vec<_>, Vec<_>) = holds.partition(|(number, _)| place(number) <= at);
         let begins = [first, first + counts[0]];
         let number = (self.first_stretch() + self.stretches.len()) as u32;
         let scars = self.scars.remove(&unit).unwrap_or_default();
         for (i, holds) in [below, above].into_iter().enumerate() {
+            let (holds, beside) = holds.into_iter().unzip();
             let solids = begins[i]..begins[i] + counts[i];
             let weight = weigh(solids.clone().map(|part| (parts.volume(part) * density, parts.center(part))));
             let (from, to) = [(from, at), (at, to)][i];
@@ -590,6 +600,7 @@ impl Whole {
                 solids,
                 weight,
                 holds,
+                beside,
                 into: None,
             });
         }

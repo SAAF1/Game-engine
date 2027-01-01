@@ -103,7 +103,7 @@ impl<P: PhysicsApi> Runner<P> {
             let both = has(&a) && b.as_ref().map_or(fixed, |b| has(b));
             there |= both;
             let is_it = |number: &&u32| {
-                let (one, other) = whole.ends(&whole.kit.list.fastenings[**number as usize]);
+                let (one, other) = whole.ends(**number);
                 let Some(b) = &b else { return other.is_none() };
                 let ends = |a: &[u32], b: &[u32]| a.contains(&one) && other.is_some_and(|other| b.contains(&other));
                 ends(&a, b) || ends(b, &a)
@@ -480,20 +480,21 @@ impl<P: PhysicsApi> Runner<P> {
 
         let place = |pieces: &[u32], kind: BodyKind| {
             let (mass, center) = whole.weigh_body(pieces, kind);
-            (Shape::Parts(whole.shape(pieces)), mass, Some(center))
+            (whole.shape(pieces), mass, Some(center))
         };
         let mut number = self.register.parts().2;
-        let mut pieces = Vec::new();
+        let (mut pieces, mut parts_of_loose) = (Vec::new(), Vec::new());
         for group in &loose {
             // Never the name of something that is or was there.
             while self.register.free(&format!("{text} {number}")).is_err() {
                 number += 1;
             }
-            let (shape, mass, center_of_mass) = place(group, BodyKind::Dynamic);
+            let (parts, mass, center_of_mass) = place(group, BodyKind::Dynamic);
+            parts_of_loose.push(parts.clone());
             let body = BodyDesc {
                 kind: BodyKind::Dynamic,
                 layer: Layer::Prop,
-                shape,
+                shape: Shape::Parts(parts),
                 // Its space is that of what it came off, so its pieces are where they always were.
                 pose: Pose::IDENTITY,
                 motion: Motion::default(),
@@ -533,9 +534,9 @@ impl<P: PhysicsApi> Runner<P> {
         }
 
         // If nothing stays, it gets the first body only until it goes, so that what touched it hasn't landed on the others.
-        let (shape, mass, center_of_mass) = place(if stays.is_empty() { &loose[0] } else { &stays }, object.body.kind);
+        let (left, mass, center_of_mass) = place(if stays.is_empty() { &loose[0] } else { &stays }, object.body.kind);
         let to = NewBody {
-            shape,
+            shape: Shape::Parts(left.clone()),
             mass,
             center_of_mass,
             float: None,
@@ -543,12 +544,11 @@ impl<P: PhysicsApi> Runner<P> {
             lost_joints: Vec::new(),
             pieces,
         };
-        let still = |units: &[u32], fixed: bool| {
-            let there = whole.shape(units);
-            lost.iter().copied().filter(|number| whole.is_held(&there, fixed, *number)).collect::<BTreeSet<_>>()
+        let still = |there: &Parts, fixed: bool| {
+            lost.iter().copied().filter(|number| whole.is_held(there, fixed, *number)).collect::<BTreeSet<_>>()
         };
-        let left = still(&stays, fixed);
-        let still: Vec<_> = loose.iter().map(|group| still(group, false)).collect();
+        let left = still(&left, fixed);
+        let still: Vec<_> = parts_of_loose.iter().map(|parts| still(parts, false)).collect();
         let made_in = *made_in;
         let names = match self.change_to(thing, to)? {
             Answer::Changed(names) => names,

@@ -13,6 +13,8 @@ workspace = true
 clap.workspace = true
 eng-core.workspace = true
 eng-input.workspace = true
+eng-ocean.workspace = true
+eng-physics.workspace = true
 eng-sim.workspace = true
 naval = { path = "../sandboxes/naval" }
 # Labels in pictures. A font in code, so they look the same everywhere.
@@ -24,7 +26,3 @@ serde_json.workspace = true
 # Reads the engine's public names.
 proc-macro2 = "1"
 syn = { version = "2", features = ["full", "visit"] }
-
-[dev-dependencies]
-# For `examples/ends.rs`, which `cargo xtask same` also builds in older versions.
-eng-physics.workspace = true
