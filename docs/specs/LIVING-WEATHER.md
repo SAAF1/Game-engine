@@ -25,7 +25,7 @@ Names start with LW, because [Living bodies](./LIVING-BODIES.md) has W1 to W5. E
 
 | Step | Pen | Files | Done when |
 |---|---|---|---|
-| **LW1. The list** | none | `eng-env`: `lib.rs`, `climate.rs`, `gusts.rs`, `patches.rs`, new `changes.rs`, README | 2 m/s from 0 degrees to 20 m/s from 270 over 60 s turns by -90, never +270. **One step after the order, wind and weather at 400 places differ by under 0.01 from a run without it,** also for an order in mid-change. Conditions are written out, not presets. Bad numbers refused |
+| **LW1. The list** | none | `eng-env`: `lib.rs`, `climate.rs`, `gusts.rs`, new `changes.rs`, README | 2 m/s from 0 degrees to 20 m/s from 270 over 60 s turns by -90, never +270. **One step after the order, wind and weather at 400 places differ by under 0.01 from a run without it,** also for an order in mid-change. Conditions are written out, not presets. Bad numbers refused |
 | **LW2. In the simulation.** After Wind A1 | eng-sim | `weather.rs`, `sim.rs`, `sim/save.rs`, `lib.rs` | A1's own crate, gustiness 0, slides within 5% of A1's wind. Without weather the order is refused. Saved in mid-change, it runs on bit for bit. `tests/kept/island.save` still loads; empty fields are left out |
 | **LW2b. One weather for all** | none | `eng-audio/src/hearing.rs`, and whatever A1 connected | The rain heard changes after the order |
 | **LW3a. Water on open things and ground.** After LW2 | eng-sim | `wetness.rs`, `sim.rs`, `sim/save.rs`, `lib.rs` | With humidity 1 and random changes 0, 12 mm an hour gives 0.50 ± 0.01 after 300 s (w). Dries back to 0 |
