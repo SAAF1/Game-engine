@@ -154,7 +154,7 @@ fn hash_rest(sim: &Sim, to: &mut BTreeMap<&'static str, DefaultHasher>) {
             (named.name.as_str(), named.value.rotation.w.to_bits()).hash(to);
         }
     });
-    add("strides", &|to| strides.iter().for_each(|s| (s.walking, s.distance.to_bits()).hash(to)));
+    add("strides", &|to| strides.iter().for_each(|s| (s.walking, [s.distance, s.steps].map(f64::to_bits)).hash(to)));
     add("balls", &|to| {
         projectiles.iter().for_each(|ball| (ball.id, ball.radius.to_bits()).hash(to));
         // How each one starts. What it met is in the impacts and, with what it should have met, in the report.

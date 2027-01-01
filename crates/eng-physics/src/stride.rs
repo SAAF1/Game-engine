@@ -1,5 +1,6 @@
 //! From feet and ground to steps: what pictures and the sound of footsteps both need.
 
+use crate::feet::{Body, Found, Gait};
 use crate::*;
 
 /// Someone stands until they get along this fast, and walks until they are slower than the second, m/s.
@@ -8,36 +9,44 @@ const STOPS: f64 = 0.05;
 /// People can't walk where it is steeper than 50 degrees, so anything that rises more is a step up or down.
 const STEEPEST: f64 = 1.2;
 
-/// Metres from one footfall to the next. The clip `walk` decides this, because feet must not slide: 1.1 s for two steps,
+/// Metres from one step to the next of the clip `walk`, which
+/// pictures still move by [`Stride::distance`]. The clip `walk` decides this, because feet must not slide: 1.1 s for two steps,
 /// at 1.15 m/s.
 pub const STEP_LENGTH: f64 = 1.15 * 1.1 / 2.0;
 
 /// Enough to choose and place a step without looking at earlier frames.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Stride {
     /// They want to walk, and get somewhere. Stays as it was in the air.
     pub walking: bool,
     /// Metres walked, along the ground and over what they stand on. Everybody begins with another part of two steps, so
     /// people who set off together don't march like soldiers. Compare it with an earlier value.
     pub distance: f64,
+    /// Steps taken. Each time it passes a whole number, a foot comes down: an even one is the left foot.
+    #[serde(default)]
+    pub steps: f64,
+    /// Left, then right. Empty in the air, on a ladder and before they first stood.
+    #[serde(default)]
+    pub feet: Vec<Foot>,
 }
 
 impl Stride {
-    /// How many times a foot has come down on a walk: whenever `distance` passes a multiple of [`STEP_LENGTH`]. A jump
-    /// and a landing aren't in here.
+    /// How many times a foot has come down. A jump and a landing aren't in here.
     pub fn footfalls(&self) -> u64 {
-        (self.distance / STEP_LENGTH) as u64
+        self.steps as u64
     }
 }
 
 /// Counts someone's [`Stride`]. `World` has one for each person: read [`CharacterState::stride`]. This is for motion
 /// that is made up without physics.
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StrideCounter {
     pub stride: Stride,
     /// What their feet were on, and where in its own space.
     feet: Option<(BodyId, DVec3)>,
+    #[serde(default)]
+    gait: Gait,
 }
 
 impl StrideCounter {
@@ -45,7 +54,8 @@ impl StrideCounter {
     pub fn new(id: u64) -> Self {
         // Multiples of the golden ratio spread evenly, however many people there are.
         let part = (id as f64 * 0.618_033_988_749_895).fract();
-        Self { stride: Stride { walking: false, distance: part * 2.0 * STEP_LENGTH }, feet: None }
+        let stride = Stride { distance: part * 2.0 * STEP_LENGTH, ..Stride::default() };
+        Self { stride, ..Self::default() }
     }
 
     /// False for numbers that no walk leads to, such as in a damaged file.
@@ -53,15 +63,23 @@ impl StrideCounter {
         self.stride.distance.is_finite()
             && self.stride.distance >= 0.0
             && self.feet.is_none_or(|(_, local)| local.is_finite())
+            && self.gait.is_sound(self.stride.steps, &self.stride.feet)
     }
 
     /// `walk` is what they were told, `ground` what they stand on (`None` in the air) and `pose` where a body is now.
-    pub fn step(&mut self, walk: DVec3, feet: DVec3, ground: Option<BodyId>, pose: impl Fn(BodyId) -> Option<Pose>) {
+    /// Gives how far they got over the ground.
+    pub fn step(
+        &mut self,
+        walk: DVec3,
+        feet: DVec3,
+        ground: Option<BodyId>,
+        pose: impl Fn(BodyId) -> Option<Pose>,
+    ) -> DVec3 {
         // As seen from what they stood on, so a step onto another plank or ship counts as well.
         let before = self.feet.and_then(|(id, local)| Some(pose(id)?.point_to_world(local)));
         // The length of a jump isn't walked.
         self.feet = ground.and_then(|id| Some((id, pose(id)?.point_to_local(feet))));
-        let (Some(before), Some(_)) = (before, self.feet) else { return };
+        let (Some(before), Some(_)) = (before, self.feet) else { return DVec3::ZERO };
         let moved = feet - before;
         let level = moved.with_y(0.0).length();
         let limit = if self.stride.walking { STOPS } else { STARTS };
@@ -70,6 +88,27 @@ impl StrideCounter {
             let up = moved.y.abs().min(level * STEEPEST);
             self.stride.distance += (level * level + up * up).sqrt();
         }
+        moved
+    }
+
+    /// Call after [`Self::step`], with what that gave. `height` is how tall they are when they stand up straight.
+    pub(crate) fn place_feet(
+        &mut self,
+        (walk, moved, height): (DVec3, DVec3, f64),
+        place: DVec3,
+        ground: Option<BodyId>,
+        pose: impl Fn(BodyId) -> Option<Pose>,
+        ray: impl Fn(DVec3, DVec3) -> Option<Found>,
+    ) {
+        let Stride { walking, steps, feet, .. } = &mut self.stride;
+        let Some(ground) = ground else { return self.gait.lift(feet) };
+        let man = Body { place, ground, gets: moved / DT, told: walk, walking: *walking, height };
+        self.gait.step(&man, steps, feet, &pose, &ray);
+    }
+
+    /// Whether both feet stand where they can stay.
+    pub(crate) fn feet_are_done(&self) -> bool {
+        self.gait.is_done(&self.stride.feet)
     }
 }
 
@@ -98,7 +137,7 @@ mod tests {
                 let told = ship.rotation * DVec3::NEG_Z * walk;
                 counter.step(told, ship.point_to_world(feet), Some(DECK), |_| Some(ship));
             }
-            counter.stride
+            counter.stride.clone()
         };
         let walked = run(0..601, 1.2, 1.2, 0.0);
         assert!(walked.walking && (walked.distance - 12.0).abs() < 1e-6, "{walked:?}");

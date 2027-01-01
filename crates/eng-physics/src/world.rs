@@ -816,7 +816,11 @@ impl PhysicsApi for World {
             let state = character.state(&self.jolt)?;
             let pose = |id| Some(Ground::of(&self.jolt.body(self.bodies.get(&id)?.jolt).ok()?).pose);
             let ground = state.ground.filter(|_| state.grounded);
-            character.strides.step(character.input.walk, state.position, ground, pose);
+            let walk = character.input.walk;
+            let moved = character.strides.step(walk, state.position, ground, pose);
+            let ray = |from, to| character::ground_between(&self.jolt, from, to);
+            let who = (walk, moved, character.full_height);
+            character.strides.place_feet(who, state.position, ground, pose, ray);
             character.settle(&self.jolt, before)?;
             rests(character);
         }

@@ -16,6 +16,7 @@ mod room;
 mod save;
 mod shape;
 mod stride;
+mod feet;
 mod units;
 mod world;
 
@@ -23,6 +24,7 @@ pub use ground::HeightGround;
 pub use parts::Parts;
 pub use save::Loaded;
 pub use shape::center_of_mass;
+pub use feet::{Coming, Foot, Footprint, step_length};
 pub use stride::{STEP_LENGTH, Stride, StrideCounter};
 pub use world::World;
 
@@ -316,7 +318,7 @@ pub struct Changed {
     pub lost_joints: Vec<JointId>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct CharacterState {
     /// World position of the feet.
     pub position: DVec3,
