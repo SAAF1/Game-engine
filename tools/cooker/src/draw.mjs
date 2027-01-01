@@ -11,8 +11,8 @@ import { readSurface } from './surfaces.mjs';
 const REGION = 250;
 /** A side this close to others, in metres, counts as covered by them, and each of those reaches `SPREAD` further for it. */
 const REACH = 0.005, SPREAD = 0.0025;
-/** How far edges are rounded, and how far wear goes in from them. */
-const ROUND = 0.006, WORN = 0.022;
+/** How far edges are rounded, how far wear goes in from them, how far what closes a seam goes into the stone beside it. */
+const ROUND = 0.006, WORN = 0.022, INTO = 0.001;
 /** What is narrower, in metres, each level may leave out or flatten. It begins where that is two dots of a picture 1,440 high. */
 const NARROW = [0.0015, ROUND, 2 * WORN, 0.11], DOTS = 2, LINES = 1440;
 /** Nothing is drawn further from its solid. */
@@ -140,12 +140,19 @@ function rounded(faces, hides, layers, put, neighbourDrawn) {
     const after = new Map(around.map((one) => [edges.get(`${key(faces[one.f].ring[one.i])};${one.next}`).other.f, one])), ring = [around[0]];
     while (ring.length < around.length) ring.push(after.get(ring.at(-1).f));
     put(together(...ring.map(({ f }) => hides[f])), ring.map((one) => at(one, layers[around[0].f])));
+    for (const one of around) shutCorner(one);
   }
 
-  /**
-   * Looks out of side f, where the rounding of its edge ends, over the seam beside the covered side there. It goes as far
-   * into the stones as these are rounded, as their upright edges are cut back too where four of them meet.
-   */
+  /** Where two seams meet, the edge between them is cut back too. Each stone closes that place itself, as deep as the strips. */
+  function shutCorner({ f, i }) {
+    const { n, ring } = faces[f], k = (i + ring.length - 1) % ring.length, p = ring[i];
+    const beside = [[p, ring[(i + 1) % ring.length]], [ring[k], p]].map(([a, b]) => hides[edges.get(`${key(a)};${key(b)}`).other.f]);
+    if (!beside.every((hide) => hide && !hide.ground)) return;
+    const deep = add(p, n, -by), three = [deep, add(deep, unit(sub(ring[(i + 1) % ring.length], p)), by + INTO), add(deep, unit(sub(ring[k], p)), by + INTO)];
+    shut(f, three, beside);
+  }
+
+  /** Looks out of side f, where the rounding of its edge ends, over the seam beside the covered side there. */
   function strip({ f, p, q, a, b, other }) {
     const beside = hides[other.f], { n } = faces[f], out = faces[other.f].n;
     if (!beside || beside.ground || !(ownsSeam(out) || neighbourDrawn(beside))) return;
@@ -154,16 +161,21 @@ function rounded(faces, hides, layers, put, neighbourDrawn) {
       const ends = corners.get(corner).at.map((one) => one.f).filter((g) => g !== f && g !== other.f && dot(faces[g].n, way) * sign > 0.01);
       const shut = ends.map((g) => hides[g]);
       gaps.push(...shut.filter(Boolean));
-      return shut.length && shut.every((hide) => hide) ? Math.max(0, ...shut.map((hide) => hide.gap)) + ROUND : -by;
+      return shut.length && shut.every((hide) => hide) ? Math.max(0, ...shut.map((hide) => hide.gap)) + INTO : -by;
     };
-    const from = add(add(p, n, -by), way, -reach(a, -1)), to = add(add(q, n, -by), way, reach(b, 1)), wide = beside.gap + ROUND;
+    const from = add(add(p, n, -by), way, -reach(a, -1)), to = add(add(q, n, -by), way, reach(b, 1)), wide = beside.gap + INTO;
     // Seen from side f, side f is left of the way from p to q, and the seam is right of it.
-    const four = [add(from, out, -by), add(from, out, wide), add(to, out, wide), add(to, out, -by)], uv = layers[f];
-    put(hides[f], four.map((c) => ({ p: c, n, uv: uv(c), look: DARK })), true);
+    shut(f, [add(from, out, -INTO), add(from, out, wide), add(to, out, wide), add(to, out, -INTO)], [beside, ...gaps]);
+  }
+
+  /** What closes the seams beside side f, between it and those that cover `beside`. */
+  function shut(f, ring, beside) {
+    const { n } = faces[f], uv = layers[f];
+    put(hides[f], ring.map((c) => ({ p: c, n, uv: uv(c), look: DARK })), true);
     // Its back shows only out of the hole that is left when what covers the other side is gone, and only if its front is
     // there. A tenth of a millimetre behind, as both at one place would be a matter of luck.
-    const back = n.map((c) => -c), { covers } = together(beside, ...gaps), seen = hides[f] ? covers.filter((cover) => hides[f].covers.includes(cover)) : covers;
-    put({ covers: seen }, four.toReversed().map((c) => ({ p: add(c, n, -1e-4), n: back, uv: uv(c), look: DARK })), true);
+    const back = n.map((c) => -c), { covers } = together(...beside), seen = hides[f] ? covers.filter((cover) => hides[f].covers.includes(cover)) : covers;
+    put({ covers: seen }, ring.toReversed().map((c) => ({ p: add(c, n, -1e-4), n: back, uv: uv(c), look: DARK })), true);
   }
 }
 
@@ -192,8 +204,8 @@ function plain(faces, hides, layers, put, reach, lines = false) {
     const inner = tries.reduce((found, part) => found ?? inset({ n, ring: outer }, wide.map((by) => by * part)), null);
     put(hides[f], (inner ?? outer).map((p) => corner(p, PLAIN)));
     if (inner) beside.forEach((hide, i) => {
-      // Lit as if it were rounded.
-      const k = (i + 1) % ring.length, look = hide ? DARK : EDGE, turned = hide ? unit(add(n, faces[next[i]].n, 2)) : n;
+      // Lit as if it were rounded: a free edge less strongly, as its strip is wider than the rounding.
+      const k = (i + 1) % ring.length, look = hide ? DARK : EDGE, turned = unit(add(n, faces[next[i]].n, hide ? 2 : 0.2));
       put(hides[f], [corner(outer[i], look, turned), corner(outer[k], look, turned), corner(inner[k], PLAIN), corner(inner[i], PLAIN)]);
     });
   });
@@ -240,9 +252,9 @@ function round(turned, ends, level, surface, put) {
     }
   }
   const steps = profile.slice(1).map((end, i) => unit([end.radius - profile[i].radius, end.distance - profile[i].distance]));
-  // Across a step the shade goes on evenly, unless it is a real corner.
+  // Across a step the shade goes on evenly, unless it is a real corner, or the whole side would look bulged.
   const normalAt = (i, step) => {
-    const beside = steps[i === step ? i - 1 : i], own = steps[step];
+    const beside = profile[i].look === EDGE ? null : steps[i === step ? i - 1 : i], own = steps[step];
     const [out, ahead] = beside && beside[0] * own[0] + beside[1] * own[1] > 0.7 ? [own[0] + beside[0], own[1] + beside[1]] : own;
     return unit([ahead, -out]);
   };
