@@ -105,7 +105,7 @@ Metres, up is +Y, the front looks towards -Z. `stands` is `ground` or `loose`.
 - In [`src/pieces.mjs`](./src/pieces.mjs), `build(text)` does it all: text in, text out, no files. `lay(text)` stops once the pieces lie there: it neither looks for fastenings nor checks how pieces fit together.
 
 ### What holds them
-The cooker finds it. Two solids at most **5 mm** apart touch, and so does a piece and the ground (y = 0) if the model stands on it. Their face is all the area where they are that close, seen square to it. Under 0.25 cm² it is none. `at` is its middle, half-way between the two, `a` is the piece that comes first in the file, and what several solids of one piece touch in one plane is one face.
+The cooker finds it. Two solids at most **5 mm** apart touch, and so does a piece and the ground (y = 0) if the model stands on it. Their face is all the area where they are that close, seen square to it. Where a flat side lies on another, only those two count, not what leans away beside them. Under 0.25 cm² it is none. `at` is its middle, half-way between the two, `a` is the piece that comes first in the file, and what several solids of one piece touch in one plane is one face.
 
 [`fastenings.json`](./fastenings.json) says what a face means. Its strengths are round numbers, in newtons: mortar as [measured](../../docs/specs/BREAKING.md#what-to-hold-it-against), a nail 5 cm deep in pine, a peg of 2 cm, the seam a guess.
 

@@ -4,6 +4,8 @@ import { add, cross, dot, sub, unit } from './detail.mjs';
 
 /** Room for rounding, in metres. */
 const NEAR = 1e-6;
+/** The cosine of half a degree: closer than that, a side counts as square to a direction. */
+const FLAT = 0.99996;
 const length = (v) => Math.hypot(...v);
 
 /** The point that a turn, as [x, y, z, w], brings `p` to. */
@@ -147,12 +149,14 @@ export function facing(a, b, reach, way) {
   // The side of a that looks at b, and the other way round, as heights over the plane: h = c - a·x - b·y.
   const heights = (solid, sign) => solid.faces.flatMap(({ n: out, d }) => {
     const steep = dot(out, n);
-    return steep * sign > 1e-4 ? [[dot(out, right) / steep, dot(out, up) / steep, (d - dot(out, origin)) / steep]] : [];
+    return steep * sign > 1e-4 ? [[dot(out, right) / steep, dot(out, up) / steep, (d - dot(out, origin)) / steep, Math.abs(steep) > FLAT]] : [];
   });
   const tops = heights(a, 1), bottoms = heights(b, -1);
-  for (const [ax, ay, ac] of tops) for (const [bx, by, bc] of bottoms) {
+  // Where a flat side lies on another, what leans away beside it doesn't bear, however close it is.
+  const lies = [tops, bottoms].every((side) => side.some((height) => height[3]));
+  for (const [ax, ay, ac, aFlat] of tops) for (const [bx, by, bc, bFlat] of bottoms) {
     if (!outline.length) return null;
-    const x = ax - bx, y = ay - by, c = reach + NEAR + ac - bc;
+    const x = ax - bx, y = ay - by, c = (lies && !(aFlat && bFlat) ? Math.max(0, apart) : reach) + NEAR + ac - bc;
     if (Math.hypot(x, y) < 1e-9) { if (c < 0) return null; } else outline = cut(outline, x, y, c);
   }
   let twice = 0, middle = [0, 0];

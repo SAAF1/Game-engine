@@ -144,6 +144,9 @@ function heaviest(links, weight) {
   return best;
 }
 
+/** Up first, then all round. */
+const ROUND = [1, 0, -1].flatMap((y) => [0, 1, -1].flatMap((x) => [0, 1, -1].map((z) => [x, y, z]))).filter((way) => way.some(Boolean)).map(unit);
+
 /** Lines that get out. Whoever can see out sees past some edge, so it looks right beside each of them. */
 function leaks({ pieces, bodies, wanted, wallOpenings, stands }) {
   if (!wanted.closed) return [];
@@ -170,6 +173,9 @@ function leaks({ pieces, bodies, wanted, wallOpenings, stands }) {
       if (shut) { last = shut; return false; }
       return !openings.some((opening) => met(opening, from, way, thicker) !== null);
     };
+    // Where nothing is near, as over a low wall, no line leads past an edge.
+    const free = ROUND.find(getsOut);
+    if (free) { faults.push(`it is not closed: from ${place(from)} one sees out towards ${place(free)}`); continue; }
     for (const { part, i } of around) {
       if (told.has(i)) continue;
       for (const [p, q, beside] of edgesOf(part)) {
