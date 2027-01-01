@@ -5,6 +5,7 @@ scenarios/come_and_go.scenario.ron [not compared]: things that come while it run
 scenarios/yard.scenario.ron [not compared]: joints are new, so main can't read it
 scenarios/joints_at_sea.scenario.ron [balls, fingerprint, goes on, names and turns, physics, report, splashes]: a new scene; its rudder is held by a drive that now really holds its place
 sandboxes/naval/scenarios/lifted_people_leaned_on_1.scenario.ron [goes on, physics]: only the text of its save, where a contact also says which part was hit and how fast; the same without those two
+sandboxes/naval/scenarios/lifted_waves_4.scenario.ron [physics]: only the text of its save, where a contact also says which part was hit and how fast; the same without those two
 sandboxes/naval/scenarios/people_knocked_1.scenario.ron [goes on]: only the text of its save, where a contact also says which part was hit and how fast; the same without those two
 sandboxes/naval/scenarios/people_knocked_2.scenario.ron [goes on, physics]: only the text of its save, where a contact also says which part was hit and how fast; the same without those two
 sandboxes/naval/scenarios/people_leaned_on_2.scenario.ron [goes on, physics]: only the text of its save, where a contact also says which part was hit and how fast; the same without those two
@@ -18,3 +19,4 @@ scenarios/benchmark-people.scenario.ron [goes on, physics]: only the text of its
 scenarios/benchmark.scenario.ron [goes on, physics]: only the text of its save, where a contact also says which part was hit and how fast; the same without those two
 scenarios/m1.scenario.ron [physics]: only the text of its save, where a contact also says which part was hit and how fast; the same without those two
 scenarios/m1_stress.scenario.ron [goes on, physics]: only the text of its save, where a contact also says which part was hit and how fast; the same without those two
+scenarios/target.scenario.ron [goes on]: only the text of its save, where a contact also says which part was hit and how fast; the same without those two
