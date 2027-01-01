@@ -125,7 +125,7 @@ fn a_taut_rope_that_is_cut_says_all_about_it() {
 /// One load is just too much when it hangs there. The other falls into the rope and pulls four times as hard.
 #[test]
 fn a_jerk_stores_no_more_than_the_strength() {
-    let strength = 20000.0;
+    let strength = 3000.0;
     let slowly = {
         let (mut sim, _) = hung("slowly", strength * 1.05 / GRAVITY, LONG, rope(Some(strength)));
         parts(&mut sim)
