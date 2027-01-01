@@ -3,6 +3,7 @@
 use bevy::{
     asset::RenderAssetUsages, mesh::Indices, mesh::PrimitiveTopology, platform::collections::HashSet, prelude::*,
 };
+use eng_core::Pose;
 use eng_physics::{HeightGround, Shape};
 
 /// Every part of a shape with its place in the body, and the parts that couldn't be drawn.
@@ -10,6 +11,16 @@ pub fn meshes(shape: &Shape) -> (Vec<(Mesh, Transform)>, Vec<String>) {
     let (mut out, mut problems) = (Vec::new(), Vec::new());
     collect(shape, Transform::IDENTITY, &mut out, &mut problems);
     (out, problems)
+}
+
+fn collect_part(
+    (pose, part): &(Pose, Shape),
+    at: Transform,
+    out: &mut Vec<(Mesh, Transform)>,
+    problems: &mut Vec<String>,
+) {
+    let local = Transform::from_translation(pose.position.as_vec3()).with_rotation(pose.rotation.as_quat());
+    collect(part, at * local, out, problems);
 }
 
 fn collect(shape: &Shape, at: Transform, out: &mut Vec<(Mesh, Transform)>, problems: &mut Vec<String>) {
@@ -22,13 +33,8 @@ fn collect(shape: &Shape, at: Transform, out: &mut Vec<(Mesh, Transform)>, probl
             Some(triangles) => triangle_mesh(points, &triangles),
             None => return problems.push(format!("a hull of {} points has no volume", points.len())),
         },
-        Shape::Compound { parts } => {
-            for (pose, part) in parts {
-                let local = Transform::from_translation(pose.position.as_vec3()).with_rotation(pose.rotation.as_quat());
-                collect(part, at * local, out, problems);
-            }
-            return;
-        }
+        Shape::Compound { parts } => return parts.iter().for_each(|part| collect_part(part, at, out, problems)),
+        Shape::Parts(parts) => return parts.there().for_each(|part| collect_part(part, at, out, problems)),
         Shape::Ground(ground) => ground_mesh(ground),
         Shape::FromModel => return problems.push("the model has no collision shape".into()),
     };

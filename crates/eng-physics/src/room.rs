@@ -25,6 +25,15 @@ fn each_piece<'a>(shape: &'a Shape, pose: Pose, found: &mut Vec<(Pose, &'a Shape
                 each_piece(shape, place, found);
             }
         }
+        Shape::Parts(parts) => {
+            for (part, shape) in parts.there() {
+                let place = Pose {
+                    position: pose.point_to_world(part.position),
+                    rotation: (pose.rotation * part.rotation).normalize(),
+                };
+                each_piece(shape, place, found);
+            }
+        }
         Shape::Mesh { .. } | Shape::Ground(_) | Shape::FromModel => {}
         _ => found.push((pose, shape)),
     }
@@ -51,7 +60,9 @@ fn outline(piece: &Shape) -> (Vec<DVec3>, f64) {
         }
         Shape::Hull { points } => (points.iter().map(|point| point.as_dvec3()).collect(), 0.0),
         // Not in one piece.
-        Shape::Compound { .. } | Shape::Mesh { .. } | Shape::Ground(_) | Shape::FromModel => (Vec::new(), 0.0),
+        Shape::Compound { .. } | Shape::Parts(_) | Shape::Mesh { .. } | Shape::Ground(_) | Shape::FromModel => {
+            (Vec::new(), 0.0)
+        }
     }
 }
 

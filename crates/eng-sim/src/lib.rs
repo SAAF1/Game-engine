@@ -12,6 +12,7 @@ mod loose;
 mod metrics;
 mod news;
 mod parts;
+mod pieces;
 mod players;
 mod register;
 mod sim;
@@ -23,7 +24,8 @@ pub use metrics::{
     ShotsReport, StepTime, play,
 };
 pub use news::{Born, Change, KEPT, News, Since, Thing};
-pub use parts::{Part, Parts};
+pub use parts::{Part, PartTimes};
+pub use pieces::{PieceName, Stretches};
 pub use players::{Replay, replay};
 pub use register::{Entry, Name, Register, State};
 pub use sim::{Answer, Buoyancy, Flight, Resumed, Runner, Sim, Target};
@@ -55,6 +57,9 @@ pub struct Scenario {
     /// one plays. So don't keep a copy and count on it. See "Known weak spots" in `docs/LATER.md`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sea: Option<PathBuf>,
+    /// The folder with the `*.material.ron` files. Only what is made of pieces needs it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub materials: Option<PathBuf>,
     pub objects: Vec<Object>,
     pub characters: Vec<Person>,
     /// What holds two of the objects together.
@@ -226,6 +231,10 @@ pub struct Object {
     /// What its collision shape is painted with when that is drawn. A model brings its own materials.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paint: Option<Paint>,
+    /// It is made of pieces that can let go: `<name>.pieces.ron` beside the scenario. They are its shape and say what it
+    /// weighs, so the file has `shape: FromModel` and `mass: 0`. Once loaded, both are filled in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pieces: Option<String>,
 }
 
 /// One plain material. Only changes the pictures, never the simulation.
@@ -436,6 +445,19 @@ pub enum Event {
         object: Whom,
         to: Box<NewBody>,
     },
+    /// All that holds some pieces of a thing lets go, see [`Object::pieces`]. Whatever doesn't hang on to the rest any more
+    /// is a thing of its own from now on, or later if much falls apart at once or physics has no room for more bodies. Until
+    /// then [`Runner::waiting`] names what it is still part of.
+    LetGo {
+        at: f64,
+        object: Whom,
+        /// What they are called in the list, such as `seat/0`. Those that have gone by then don't matter.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pieces: Vec<String>,
+        /// Only what holds the two together, for each pair. The second may be `ground`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        between: Vec<(String, String)>,
+    },
     /// Holds two objects together from now on.
     Join {
         at: f64,
@@ -558,6 +580,7 @@ impl Event {
             | Event::Away { at, .. }
             | Event::Back { at, .. }
             | Event::Change { at, .. }
+            | Event::LetGo { at, .. }
             | Event::Join { at, .. }
             | Event::Work { at, .. }
             | Event::Play { at, .. } => *at,
@@ -675,13 +698,30 @@ pub enum Lost {
 /// A projectile hit during this step. `object` is the scenario name of what it hit.
 ///
 /// **Weak spot:** the same as in [`Lost`]: later another thing can be called `object`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Impact {
     pub projectile: u64,
     pub object: String,
     pub point: DVec3,
     pub normal: DVec3,
     pub impulse: f64,
+    /// Which piece it struck first, if that object is made of any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub piece: Option<PieceName>,
+}
+
+/// As derived, but without a piece it reads as it did before there were any: `cargo xtask same` compares this text.
+impl std::fmt::Debug for Impact {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self { projectile, object, point, normal, impulse, piece } = self;
+        let mut text = f.debug_struct("Impact");
+        text.field("projectile", projectile).field("object", object);
+        text.field("point", point).field("normal", normal).field("impulse", impulse);
+        if let Some(piece) = piece {
+            text.field("piece", piece);
+        }
+        text.finish()
+    }
 }
 
 /// Something met the water during this step: it fell in, was fired in or was dropped. Things that float in it or bob about

@@ -1,3 +1,4 @@
+mod breaking;
 mod coming;
 mod joints;
 mod save;
@@ -11,7 +12,9 @@ use crate::players::{self, Player};
 use crate::register::{close_up, open_up};
 use crate::splash::Meeting;
 use crate::*;
+use breaking::MadeOf;
 use coming::{Traffic, refusal, seen_from};
+use eng_assets::HeldBy;
 use joints::Joints;
 pub use save::Resumed;
 use std::collections::{BTreeMap, BTreeSet};
@@ -62,6 +65,10 @@ pub struct Runner<P> {
     /// What was born, except balls, and what got another body. Of all others the scenario knows it.
     about: BTreeMap<Sequence, Arc<Born>>,
     joints: Joints,
+    /// Of everything made of pieces.
+    made_of: BTreeMap<Sequence, MadeOf>,
+    /// See [`Self::waiting`].
+    waiting: Vec<Sequence>,
     /// Of everything that floats.
     floats: Listed<Floating>,
     /// Of every person, like the next two. All three have the same places.
@@ -267,7 +274,7 @@ impl<P: PhysicsApi> Runner<P> {
         ocean: impl FnOnce(SeaState) -> Result<Box<dyn WaterSurface>, OceanError>,
         buoyancy: Buoyancy,
     ) -> Result<Self, SimError> {
-        let scenario = Scenario::load(path)?;
+        let mut scenario = Scenario::load(path)?;
         let (sea, ocean) = match &scenario.sea {
             Some(file) => {
                 let file = Scenario::beside(path, file);
@@ -278,6 +285,7 @@ impl<P: PhysicsApi> Runner<P> {
             None => (None, None),
         };
         let models = Models::load(path, &scenario)?;
+        models.fit_all(path, &mut scenario)?;
         let highest_water = sea.as_ref().map_or(0.0, splash::highest);
         let fastest_water = sea.as_ref().map_or(0.0, splash::fastest);
         Ok(Self {
@@ -298,6 +306,8 @@ impl<P: PhysicsApi> Runner<P> {
             ladders: Listed::default(),
             about: BTreeMap::new(),
             joints: Joints::default(),
+            made_of: BTreeMap::new(),
+            waiting: Vec::new(),
             floats: Listed::default(),
             characters: Listed::default(),
             inputs: Listed::default(),
@@ -373,7 +383,7 @@ impl<P: PhysicsApi> Runner<P> {
     }
 
     /// How long each part of the last step took. `None` before the first one after [`Self::time_parts`].
-    pub fn parts(&self) -> Option<&Parts> {
+    pub fn parts(&self) -> Option<&PartTimes> {
         self.watch.as_ref()?.last()
     }
 
@@ -475,6 +485,7 @@ impl<P: PhysicsApi> Runner<P> {
         }
         let orders = std::mem::take(&mut self.orders);
         self.answers = self.carry_out(orders, &mut changed)?;
+        self.fall_apart()?;
         self.close_lists();
         // Physics has forgotten what people who were away were to do.
         changed.append(&mut self.traffic.risen);
@@ -634,6 +645,7 @@ impl<P: PhysicsApi> Runner<P> {
             | Event::Away { .. }
             | Event::Back { .. }
             | Event::Change { .. }
+            | Event::LetGo { .. }
             | Event::Join { .. }
             | Event::Work { .. } => {}
         }
@@ -978,9 +990,9 @@ impl<P: PhysicsApi> Runner<P> {
         self.frame.impacts.clear();
         for contact in self.physics.contacts().iter().filter(|c| c.started) {
             let ball = |id| before.iter().find(|(body, ..)| *body == id);
-            let (Some((_, flight, velocity)), other) = (match ball(contact.a) {
-                Some(found) => (Some(found), contact.b),
-                None => (ball(contact.b), contact.a),
+            let (Some((_, flight, velocity)), other, part) = (match ball(contact.a) {
+                Some(found) => (Some(found), contact.b, contact.parts[1]),
+                None => (ball(contact.b), contact.a, contact.parts[0]),
             }) else {
                 continue;
             };
@@ -1005,6 +1017,7 @@ impl<P: PhysicsApi> Runner<P> {
                 point: contact.point,
                 normal,
                 impulse: contact.impulse,
+                piece: self.piece_at(object, part),
             });
         }
     }

@@ -546,6 +546,7 @@ mod tests {
             point: DVec3::new(10.0, 2.0, -3.0),
             normal: DVec3::NEG_Z,
             impulse: 1.0,
+            piece: None,
         });
         let hit = new_hits(&frame(0.0, 10.0, std::f64::consts::FRAC_PI_2, &[(1, 5.0)]), &now).next().unwrap();
         assert!(hit.path.distance(DVec3::new(8.0, 2.0, 10.0).normalize()) < 1e-9, "{:?}", hit.path);

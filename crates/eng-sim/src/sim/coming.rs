@@ -185,6 +185,7 @@ impl<P: PhysicsApi> Runner<P> {
     ) {
         self.register.body(body, sequence, 0);
         self.bodies.add(sequence, body);
+        self.list_pieces(object, sequence);
         if !ladders.is_empty() {
             self.ladders.add(sequence, ladders);
         }
@@ -216,9 +217,10 @@ impl<P: PhysicsApi> Runner<P> {
     /// After loading a save, everything that follows from what each object is.
     pub(super) fn know_again(&mut self) -> Result<(), String> {
         let models = &self.models;
-        Arc::make_mut(&mut self.frame.news).find_models(|model| {
-            models.ready(model).cloned().ok_or_else(|| format!("the model `{model}` isn't ready"))
-        })?;
+        Arc::make_mut(&mut self.frame.news).find_models(
+            |model| models.ready(model).cloned().ok_or_else(|| format!("the model `{model}` isn't ready")),
+            |object| models.fit(object).map_err(|why| format!("`{}` isn't made of its pieces: {why:?}", object.name)),
+        )?;
         for born in self.frame.there() {
             let name = Whom::Named(born.name);
             let sequence = self.register.listed(&name).ok_or("its news don't fit its register")?;
@@ -312,6 +314,7 @@ impl<P: PhysicsApi> Runner<P> {
                 Event::Away { object, holder, place, .. } => self.put_away(&object, holder.as_ref(), place)?,
                 Event::Back { object, place, motion, .. } => self.back(&object, place, motion, &mut answers)?,
                 Event::Change { object, to, .. } => self.change(&object, *to)?,
+                Event::LetGo { object, pieces, between, .. } => self.let_go(&object, &pieces, &between),
                 Event::Join { joint, .. } => self.join(&joint)?,
                 Event::Work { joint, drive, effort, grip, .. } => {
                     self.work(&joint, &JointWork { drive: drive.map(Drive::from), effort, grip })?
@@ -342,6 +345,11 @@ impl<P: PhysicsApi> Runner<P> {
         fine
     }
 
+    /// How many could still come or go in this step.
+    pub(super) fn room_for_more(&self) -> usize {
+        MOST.saturating_sub(self.traffic.count)
+    }
+
     /// After physics has taken its step.
     pub(super) fn count_anew(&mut self) {
         self.traffic.count = 0;
@@ -350,7 +358,7 @@ impl<P: PhysicsApi> Runner<P> {
     /// Its answer can still change when it gets its body.
     fn add_object(
         &mut self,
-        object: Box<Object>,
+        mut object: Box<Object>,
         joints: Vec<Joint>,
         answers: &mut [Answer],
     ) -> Result<Answer, SimError> {
@@ -359,6 +367,9 @@ impl<P: PhysicsApi> Runner<P> {
         }
         if let Err(why) = self.register.free(&object.name) {
             return Ok(Answer::NotNow(why));
+        }
+        if let Err(answer) = self.models.fit(&mut object) {
+            return Ok(answer);
         }
         let ends = match self.hanging(&object, &joints) {
             Ok(ends) => ends,
@@ -590,7 +601,7 @@ impl<P: PhysicsApi> Runner<P> {
         Ok(at)
     }
 
-    fn vanish(&mut self, whom: &Whom, drop: bool) -> Result<Answer, SimError> {
+    pub(super) fn vanish(&mut self, whom: &Whom, drop: bool) -> Result<Answer, SimError> {
         let Some(sequence) = self.register.listed(whom) else {
             return match self.joint_called(whom) {
                 Some(joint) => self.take_off(joint),
@@ -785,9 +796,16 @@ impl<P: PhysicsApi> Runner<P> {
         Ok(Answer::Done)
     }
 
-    /// Either all of it happens, or nothing.
     fn change(&mut self, whom: &Whom, to: NewBody) -> Result<Answer, SimError> {
         let Some(sequence) = self.register.listed(whom) else { return Ok(Answer::Gone) };
+        if self.made_of.contains_key(&sequence) {
+            return Ok(Answer::Refused(format!("{whom} is made of pieces, and only `LetGo` takes them off")));
+        }
+        self.change_to(sequence, to)
+    }
+
+    /// Either all of it happens, or nothing.
+    pub(super) fn change_to(&mut self, sequence: Sequence, to: NewBody) -> Result<Answer, SimError> {
         let not_now = |why: &str| Ok(Answer::NotNow(why.into()));
         let Some((before, model)) = self.object_of(sequence) else {
             return not_now("only an object can get another body");
@@ -852,6 +870,9 @@ impl<P: PhysicsApi> Runner<P> {
                 Ok(model) => model,
                 Err(answer) => return Ok(answer),
             };
+            if let Err(answer) = self.models.fit(&mut piece) {
+                return Ok(answer);
+            }
             let place = piece.body.pose;
             let at = carried(&from, &place, &Motion::default());
             let own = piece.body.motion;
@@ -959,7 +980,7 @@ impl<P: PhysicsApi> Runner<P> {
         Ok(Answer::Changed(names))
     }
 
-    fn remove_waiting(&mut self) -> Result<(), SimError> {
+    pub(super) fn remove_waiting(&mut self) -> Result<(), SimError> {
         if !self.traffic.removing.is_empty() {
             self.physics.remove_bodies(&self.traffic.removing)?;
             self.traffic.removing.clear();
@@ -1016,7 +1037,9 @@ impl<P: PhysicsApi> Runner<P> {
         }
         for gone in &gone {
             self.about.remove(gone);
+            self.made_of.remove(gone);
         }
+        self.waiting.retain(|thing| gone.binary_search(thing).is_err());
         self.register.close_up(&gone);
     }
 
