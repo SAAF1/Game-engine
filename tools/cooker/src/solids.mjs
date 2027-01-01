@@ -6,6 +6,8 @@ import { add, cross, dot, sub, unit } from './detail.mjs';
 const NEAR = 1e-6;
 /** The cosine of half a degree: closer than that, a side counts as square to a direction. */
 const FLAT = 0.99996;
+/** A space thinner than this has room for nothing, in metres. */
+const THIN = 1e-4;
 const length = (v) => Math.hypot(...v);
 
 /** The point that a turn, as [x, y, z, w], brings `p` to. */
@@ -90,12 +92,12 @@ function between(a, b) {
     if (!best || way.apart > best.apart + more) best = way;
   };
   for (const n of [...a.normals, ...b.normals]) look(n, 1e-9);
-  // Two edges that cross. Only where no face says already that they are apart as far.
+  // Two edges that cross and at least touch. Only where no face says already that they are apart as far.
   for (const u of a.edges) for (const v of b.edges) {
     const n = cross(u, v);
     if (length(n) < 1e-6) continue;
     const way = alongWay(a, b, unit(n));
-    if (way.apart > Math.max(0, best.apart) + NEAR) best = way;
+    if (way.apart > Math.max(-NEAR, best.apart + NEAR)) best = way;
   }
   return best;
 }
@@ -148,25 +150,44 @@ export function overlap(one, other, n) {
   return areaOf(edgesOf(b).reduce((left, edge) => cut(left, ...edge), a));
 }
 
+/** What is left of a flat outline, in parts, without what `over`, `more` metres larger all round, covers of it. */
+function minus(outline, over, more = 0) {
+  const left = [];
+  let rest = outline;
+  for (const [a, b, c] of edgesOf(over, more)) {
+    left.push(cut(rest, -a, -b, -c));
+    rest = cut(rest, a, b, c);
+  }
+  // Less than a square millimetre is rounding.
+  return areaOf(rest) > 1e-6 ? left.filter((part) => areaOf(part) > 1e-6) : [outline];
+}
+
 /** What is left of flat outlines without what `other`, `more` metres larger all round, covers of them along `n`. */
 export function without(outlines, other, n, more) {
   return outlines.flatMap((outline) => {
-    const { rings: [whole, over], back } = onPlane(n, outline, other), left = [];
-    let rest = whole;
-    for (const [a, b, c] of edgesOf(over, more)) {
-      left.push(cut(rest, -a, -b, -c));
-      rest = cut(rest, a, b, c);
-    }
-    // Less than a square millimetre is rounding.
-    return left.filter((part) => areaOf(part) > 1e-6).map((part) => part.map(back));
+    const { rings: [whole, over], back } = onPlane(n, outline, other);
+    return minus(whole, over, more).map((part) => part.map(back));
   });
+}
+
+/** The part of a solid from `low` to `high` along `n`, as the points round it. None if it only reaches in by rounding. */
+function slice({ points, faces }, n, low, high) {
+  const at = points.map((p) => dot(p, n));
+  if (Math.max(...at) <= low || Math.min(...at) >= high) return [];
+  const found = points.filter((_, i) => at[i] >= low && at[i] <= high);
+  for (const { ring } of faces) ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length], here = dot(p, n), there = dot(q, n);
+    for (const level of [low, high]) if (here < level !== there < level) found.push(add(p, sub(q, p), (level - here) / (there - here)));
+  });
+  return found;
 }
 
 /**
  * The face where two solids are at most `reach` apart: { apart, toward: out of a into b, area, at: its middle, half-way
- * between them }, or null. `way`: the direction to look in, if it is known.
+ * between them }, or null. `way`: the direction to look in, if it is known. `others`: solids that may lie between the two.
+ * Where one does, they don't face each other.
  */
-export function facing(a, b, reach, way) {
+export function facing(a, b, reach, way, others = []) {
   if ([0, 1, 2].some((k) => a.low[k] - b.high[k] > reach + NEAR || b.low[k] - a.high[k] > reach + NEAR)) return null;
   const { n, apart } = way ? alongWay(a, b, way) : between(a, b);
   if (apart > reach + NEAR) return null;
@@ -192,16 +213,24 @@ export function facing(a, b, reach, way) {
     const x = ax - bx, y = ay - by, c = (lies && !(aFlat && bFlat) ? Math.max(0, apart) : reach) + NEAR + ac - bc;
     if (Math.hypot(x, y) < 1e-9) { if (c < 0) return null; } else outline = cut(outline, x, y, c);
   }
+  const at = ([a, b, c], [x, y]) => c - a * x - b * y, above = (p) => Math.min(...tops.map((top) => at(top, p))), below = (p) => Math.max(...bottoms.map((bottom) => at(bottom, p)));
+  let parts = [outline];
+  if (others.length && outline.length) {
+    const from = dot(origin, n), low = from + Math.min(...outline.map(above)) + THIN / 2, high = from + Math.max(...outline.map(below)) - THIN / 2;
+    if (low < high) for (const other of others) {
+      const over = slice(other, n, low, high);
+      if (over.length > 2) parts = parts.flatMap((part) => minus(part, over.map(flat)));
+    }
+  }
   let twice = 0, middle = [0, 0];
-  outline.forEach((p, i) => {
-    const q = outline[(i + 1) % outline.length], part = p[0] * q[1] - q[0] * p[1];
-    twice += part;
-    middle = add(middle, add(p, q), part / 3);
+  for (const part of parts) part.forEach((p, i) => {
+    const q = part[(i + 1) % part.length], piece = p[0] * q[1] - q[0] * p[1];
+    twice += piece;
+    middle = add(middle, add(p, q), piece / 3);
   });
   if (!(twice > 1e-12)) return null;
-  const [x, y] = middle.map((v) => v / twice), at = ([a, b, c]) => c - a * x - b * y;
-  const height = (Math.min(...tops.map(at)) + Math.max(...bottoms.map(at))) / 2;
-  return { apart, toward: n, area: twice / 2, at: add(add(add(origin, right, x), up, y), n, height) };
+  const [x, y] = middle.map((v) => v / twice), height = (above([x, y]) + below([x, y])) / 2;
+  return { apart, toward: n, area: twice / 2, at: add(add(add(origin, right, x), up, y), n, height), ...(parts[0] !== outline && { filled: true }) };
 }
 
 /** m3 inside faces that close round something. */

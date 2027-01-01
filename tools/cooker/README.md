@@ -107,6 +107,10 @@ Metres, up is +Y, the front looks towards -Z. `stands` is `ground` or `loose`.
 ### What holds them
 The cooker finds it. Two solids at most **5 mm** apart touch, and so does a piece and the ground (y = 0) if the model stands on it. Their face is all the area where they are that close, seen square to it. Where a flat side lies on another, only those two count, not what leans away beside them. Under 0.25 cm² it is none. `at` is its middle, half-way between the two, `a` is the piece that comes first in the file, and what several solids of one piece touch in one plane is one face.
 
+**What lies between two pieces parts them,** however thin it is. Where a third one fills some of the space, the two don't face each other there: a steel plate between two stones leaves mortar only beside it. A gap of 5 to 20 mm with something in it is meant, such as a board between joist and post, and each pair is still asked by itself.
+
+Two weak spots: where two directions are as good as each other, `toward` depends on the order in the file. And an outline with many corners is slow: 3.7 s for one with 100.
+
 [`fastenings.json`](./fastenings.json) says what a face means. Its strengths are round numbers, in newtons: mortar as [measured](../../docs/specs/BREAKING.md#what-to-hold-it-against), a nail 5 cm deep in pine, a peg of 2 cm, the seam a guess.
 
 | Touching | By | Bears pulled, slid |
