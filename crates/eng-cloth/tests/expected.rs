@@ -342,7 +342,7 @@ fn gap(pole: &Pole, place: DVec3) -> f64 {
     place.distance(pole.from + part * along) - pole.radius
 }
 
-/// No point is inside, but for rounding. Gives whether any lies on the pole, which is within 2 cm of it.
+/// No point is inside, but for rounding. Gives whether any lies on the pole, which is within 1 mm of it.
 fn outside(pole: &Pole, net: &Net, step: usize) -> bool {
     let mut touches = false;
     for (point, place) in net.places().iter().enumerate() {
