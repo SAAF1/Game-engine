@@ -140,6 +140,7 @@ I ran a throwaway test of limp bodies with our joints: 1 to 200 men on a floor, 
 - [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app): CC0, 40 or so walks and runs, plain quality.
 - [Gait Motion](https://github.com/na-bey/gait-motion): MIT, makes walks and runs by rule.
 - [Kimodo](https://github.com/nv-tlabs/kimodo): makes a movement from a sentence. Needs a graphics card we don't have in the cloud.
+- [Crayon Humans](../RESOURCES.md#four-tools-for-moving-characters): 2,000+ pre-retargeted clips on one rig (including HOLD loco-manipulation for pickup/carry/interact + Microsoft Rocketbox + Mesh2Motion + CMU; Apache-2.0 code / CC BY 4.0 art — needs credit in `assets/CREDITS.md`, skip GPL Blender add-on).
 
 One smoothing tool joins clips, falls and getting up. PR 100's feet and knees stay, its clip mixer goes.
 
