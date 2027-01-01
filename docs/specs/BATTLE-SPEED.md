@@ -62,6 +62,7 @@ The server drifts by up to 20%, so let runs take turns.
 | Questions to the sea | 2,596 | 2,709 | 2,469 | 0 |
 
 - The flooded ships begin with 16,900 pieces each. The storm adds to that: the fullest has 25,700 at the end.
+- Later runs on the same busy Mac read 10.1 to 11.8 for the battle, 53.2 to 56.9 awake, 12.3 to 12.9 flooded and 5.4 to 6.0 on land. Fingerprints, pieces and questions were the same each time. So a gain under a fifth needs several runs that take turns.
 - Everyone awake walks at 5 cm a second, so they stay about where they are.
 - Compare fingerprints only on the same machine.
 - There is no switch for the number of threads yet. Steps 3 and 4 need one, to be judged with 1, 2, 4 and 8.
