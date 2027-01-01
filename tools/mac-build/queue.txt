@@ -2,15 +2,16 @@
 # name        from              model effort limit
 models-seam   main              opus  high   10
 battle-1      main              opus  high   10
+battle-1b     main              opus  high   10
 sound-3-4     main              opus  high   14
-breaking-b    build/models-seam opus  high   22
-models-1      build/models-seam opus  high   14
-sound-5a      build/sound-3-4   opus  high   12
-wind-a3       main              opus  high   12
-models-2      build/models-1    opus  high   12
-wind-a4b      build/wind-a3     opus  high   12
+breaking-b    main              opus  high   24
+models-1      main              opus  high   18
+sound-5a      build/sound-3-4   opus  high   16
+wind-a3       main              opus  high   16
+models-2      build/models-1    opus  high   16
+wind-a4b      build/wind-a3     opus  high   16
 breaking-c    build/breaking-b  opus  high   20
 # Spare: these stand on nothing above, so there is work even if a step gets stuck.
-rules-1       main              opus  high   10
-rules-2       build/rules-1     opus  high   10
-controls-1    build/rules-2     opus  high   12
+rules-1       main              opus  high   16
+rules-2       build/rules-1     opus  high   16
+controls-1    build/rules-2     opus  high   16

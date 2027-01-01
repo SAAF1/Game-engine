@@ -1,0 +1,3 @@
+Finish step 1 of docs/specs/BATTLE-SPEED.md, a stopwatch and four fixed scenes. Task file: collab/tasks/TASK-build-3-own-ground.md. An earlier builder wrote it all and ran out of room during the last checks. Their work is the local branch build/battle-1. Your very first command: git checkout -B build/battle-1b build/battle-1
+
+Read their three commits against the plan, run the last checks, mend only what is wrong, and write the text of the pull request. Only step 1: measure, make nothing faster. The results of every scene must stay the same with and without the stopwatch. Commit at least one change, such as the numbers you measured or the ticked task, if there is anything to say.
