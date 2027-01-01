@@ -32,18 +32,28 @@ Three builders side by side: [how we build](./HOW-WE-BUILD.md). When one is stuc
 
 All of it is *approved*, except the spare plans. **Written, reviewed hard, and waiting for a yes from `@saaf1`,** to come after everything above, in this order:
 
-| Plan | Pull requests | May start early, without the pen |
-|---|---|---|
-| [Wings, keels and rudders](./FOILS-AND-AERO.md) | 6 | F1, F2. Wind A2 uses F1's reader |
-| [Menus](./MENUS-AND-SETTINGS.md) | 5 | M1, if nobody else changes `eng-bevy/src/lib.rs` |
-| [Sounds that last](./LASTING-SOUNDS.md) | 5 | S1, S2, then all of it |
-| [Saving while playing](./SAVING-WHILE-PLAYING.md) P1 to P3 | 3 | a draft of P3 |
-| The rest of [machines](./MACHINES.md): M1, M4, M6 | 6 | the numbers for M6 |
-| [Living weather](./LIVING-WEATHER.md) | 7 | LW1 |
-| [Hits on people](./HITS-ON-PEOPLE.md) | 9 | H0 |
-| [A world](./A-WORLD.md), the last one | 14 | L1, L8, the numbers for L9 |
+| Plan | Pull requests |
+|---|---|
+| [Wings, keels and rudders](./FOILS-AND-AERO.md) | 6 |
+| [Menus](./MENUS-AND-SETTINGS.md) | 5 |
+| [Sounds that last](./LASTING-SOUNDS.md) | 5 |
+| [Saving while playing](./SAVING-WHILE-PLAYING.md) P1 to P3 | 3 |
+| The rest of [machines](./MACHINES.md): M1, M4, M6 | 6 |
+| [Living weather](./LIVING-WEATHER.md) | 7 |
+| [Hits on people](./HITS-ON-PEOPLE.md) | 9 |
+| [A world](./A-WORLD.md), the last one | 14 |
 
- [A place for a game's rules](./GAME-RULES.md) and [sound and controls](./SOUND-AND-CONTROLS.md) passed their hard review and are approved.
+**Who takes what,** so that nobody stands in line for the pen (worked out by Gemini; each step still waits for what its plan names):
+
+| Builder | Steps, in order |
+|---|---|
+| 1, with the pen of `eng-sim` | Foils F3a, F3b. Saving P2. Machines M1 (scenarios), M4. Weather LW2, LW3a, LW3b, LW4a. Hits H4, H2, H3b, H5a, H5b. World L0a, L0b, then L3b to L7 |
+| 2, with the pen of `eng-physics` | Saving P1 and machines M1 (physics) before builder 1 needs them. Menus M1 to M5. Hits H3a. World L3a. Foils F4, F5. Machines M6 |
+| 3, without a pen | Foils F1, F2. Sounds S1 to S5. Saving P3. Weather LW1, LW2b, LW4b. Hits H0, H1, H6. World L1, L2, L8, L9 |
+
+A builder who has run dry during the rows above takes the steps of builder 3 first. Near the end, L3b to L7 are one line of work: builders 2 and 3 then write the next step in files of their own, and review. Three plans touch the root `Cargo.toml`: the lead puts those lines in, one after the other.
+
+[A place for a game's rules](./GAME-RULES.md) and [sound and controls](./SOUND-AND-CONTROLS.md) passed their hard review and are approved.
 
 **Why this order** (reviewed twice by Gemini, [first](https://github.com/SAAF1/Game-engine/blob/docs/next-round-review/docs/research/next-round/1-problems.md) and [again](https://github.com/SAAF1/Game-engine/blob/docs/build-plan-review/docs/research/build-plan-review/README.md), checked against the plans):
 - **Nothing waits for something in its own row.** Rows 6 and 7 did until the second review.

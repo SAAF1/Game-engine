@@ -22,15 +22,15 @@ Today a ball flies through people, and nothing knows where somebody was hit. Now
    - `Flight` remembers, saved, whom it has struck, so nobody is hit twice.
    - People's places are gathered only while a ball flies.
 3. **Strength:** four numbers from 0 to 1, for both arms and both legs. Changed only by the order `SetLimbStrength`, healing too. Saved, and kept while away.
-4. **Legs.** The speed physics gets is scaled by 0.35 + 0.65 × the weaker leg (g), and the weak leg's step is shorter. The recorded order keeps its speed. With a leg at 0 he can't stand: he falls as A2 or A3 says, **stays awake**, and M4 answers "too weak". On a ladder or rail he stays while his hands bear him.
+4. **Legs.** The speed physics gets is scaled by 0.35 + 0.65 × the weaker leg (g), and each leg's step is as long as 0.2 + 0.8 × its own strength (g): at 0.4 against 1 that is 0.52. The recorded order keeps its speed. With a leg at 0 he can't stand: he falls as A2 or A3 says, **stays awake**, and M4 answers "too weak". On a ladder or rail he stays while his hands bear him.
 5. **Hands.** Each bears its strength × the 400 N of People A5. A grip with two hands holds while both are above 0 and their sum bears the pull; otherwise both let go.
 
 ## Steps: 9 pull requests
-Files without a folder are in `crates/eng-sim/src/`.
+Files without a folder are in `crates/eng-sim/src/`. `people/` there comes with People A1 and A2.
 
 | Step | After | Pen | Files | Done when |
 |---|---|---|---|---|
-| **H0. Flesh, and the numbers** | - | none | `assets/materials/flesh.material.ron`, `words.ron`, a page of expected numbers | 1,050 kg/m³, crushes at 2 MPa, 24 cm deep (g). Ball of 0.5 kg at 80 m/s sticks, 40 N s; at 200 m/s it leaves at 105, 47 N s; 5.4 kg at 400 m/s leaves at 311, 485 N s (m) |
+| **H0. Flesh, and the numbers** | - | none | `assets/materials/flesh.material.ron`, `words.ron`, a page of expected numbers | 1,050 kg/m³, crushes at 2 MPa, 24 cm deep (g). Ball of 0.5 kg at 80 m/s sticks, 40 N s; at 200 m/s it leaves at 105, 47 N s; 5.4 kg at 400 m/s leaves at 310, 485 N s (m) |
 | **H1. The fact** | A2 | a line in `lib.rs` | `people/hits.rs` | A level shot at 1.65 m hits the head, 1.15 the torso, 0.70 a thigh, 0.35 a shin |
 | **H2. Balls** | H0, H1, Breaking d | eng-sim | `sim.rs`, `people/hits.rs`, `lib.rs`, `sim/save.rs` | H0's first two rows within 5%, and the man sways or falls by A2's table. Somebody behind a wall isn't hit; two in a row both are, the second more slowly. Nobody is struck twice, also over a save |
 | **H3a. Physics reports hits on people** | - | eng-physics | `contacts.rs`, `character.rs`, `world.rs`, `save.rs`, `lib.rs`, `fake.rs` | Today a contact with a person is dropped. A **list of its own**, so `contacts()` stays as it is: `CharacterId`, body, its part, place, direction, push, speed. New hits only, and only where the thing itself moves over 1 m/s (g). Saved worlds from before still load |
