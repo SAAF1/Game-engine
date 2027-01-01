@@ -68,6 +68,17 @@ I ran a throwaway test of limp bodies with our joints: 1 to 200 men on a floor, 
 *First,* as a small pull request of its own: the simulation keeps, for each walking person, a step counter and the last footprint of each foot: on which body, where and turned how. It is a list as long as the body has feet, so an animal fits in later. They are saved. The picture works out legs and hip height from these alone, and the sound of footsteps uses the same counter. It touches `eng-physics` and `eng-sim`, so the builder who owns them agrees first.
 *Right:* **planted** means from heel touch to toe lift, measured at the lowest point of the drawn sole. A planted foot slides at most 1 cm and sinks or floats at most 1 cm: on flat ground, on stairs 17 cm high and 29 deep, on a moving cart and on a floor rolling 15 degrees, also while he starts, stops and turns. Drawn hips never rise or sink faster than 1.5 m/s (g). On stairs he keeps the speed he was told, within 5%. Knees never bend backwards. A man of 1.75 m takes steps of 0.68 m at 1.2 m/s (w), growing with the square root of speed and with height to the power 0.75, within 5%. Today it is always 0.63 m. Sizes: 1.20, 1.50, 1.65, 1.75 and 1.95 m.
 *Clip:* five sizes of people cross stairs, a moving cart and the rolling floor.
+*Where it stands:* the footprints are done, on `build/ground-feet`. The legs are a draft nothing uses yet, [`legs.rs`](../../crates/eng-bevy/src/character/legs.rs): 7 of the 11 [expected answers](../../crates/eng-bevy/src/character/legs/expected.rs) pass (m).
+
+| Passes | Fails | How badly |
+|---|---|---|
+| A planted foot doesn't slide, sink or float | Hips rise and sink at most 1.5 m/s | Flat 3.1, slope 3.6, rolling deck 4.4, turns 5.6, stairs 8.7. Passes on flat ground at 1.2 m/s and slower, and on the cart |
+| A foot in the air stays above level ground | Feet and knees never jump | Too fast by up to 20 m/s turning on the spot, 12 in sharp corners, 4 going upstairs, 0.9 down a slope |
+| Knees bend only forwards, soles only up at the ball | Whoever stands still has flat soles | Stopping halfway down the stairs at 1.50 m, one sole is 8 cm off |
+| Bones keep their length, silly input is harmless | A sole lies along the ground | 1.2 cm instead of 1, once: halfway up the stairs at 1.65 m |
+
+*Why:* on a stair someone's place hops by up to 11 cm in one step of the simulation. The legs are a formula without memory, so the hips hop along. That explains the stairs. What goes wrong in turns, on slopes and on the flat isn't found yet.
+*Next,* once the footprints are in `main`: the simulation gives a smooth place beside the exact one, a small step with its own expected answers. Collisions, footprints and rules keep the exact one. Then find the cause in turns, and only then measure the legs again. The eleven answers and their limits stay.
 
 **A2. Pushes.** Who sways, steps or falls follows from one [published formula](https://pmc.ncbi.nlm.nih.gov/articles/PMC7952635): place of his weight + speed ÷ 3.1. The 3.1 isn't fixed: it is the root of gravity ÷ height of his weight (1.0 m for a man of 1.75 m), so children and giants follow from their size. If that point is over his feet, he sways. If a quick step (0.35 s, up to 1 m) can still reach it, he steps. If not, he falls. For a standing 75 kg man pushed forward (w):
 

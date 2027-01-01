@@ -20,6 +20,9 @@ The systems beside breaking: scenes one can hear, wind that pushes, people who s
   - [ ] A4, the net drawn
 - [ ] **Wind A4b,** thin things that hang, lie and whip: ropes, cables, chains, strips. One way for all, from text
 - [ ] **People A1,** feet. The footprints are the small first pull request and need the pen
+  - [ ] Footprints, built and tested on `build/ground-feet`. Waits for the pen
+  - [ ] A smooth place for people, beside the exact one. Needs the pen, after the footprints
+  - [ ] Legs, parked on `build/ground-legs` with 7 of 11 answers right. [What fails and why](../../docs/specs/PEOPLE.md#part-a-right-answers)
 - [ ] **Rules 1 to 3.** Step 1 needs the pen
 - [ ] **Wind A1, A2 and A5.** With the pen
 - [ ] **Wind A6,** ropes and ties

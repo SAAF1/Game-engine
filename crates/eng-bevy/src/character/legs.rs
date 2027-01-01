@@ -1,9 +1,7 @@
 //! From footprints to legs: where the hips, knees, ankles and soles of someone are. A formula, with no memory: the same
 //! moment gives the same picture, whatever was drawn before it. Metres, in the world, +Y up.
 //!
-//! Draft, not used yet: 7 of the 11 tests in `expected.rs` pass. Hips still rise and sink faster than 1.5 m/s on stairs
-//! (up to 7) and in turns (up to 6), and knees jump at a few moments there. A cause: the place of someone hops by 11 cm in
-//! one step on a stair, and a formula without memory passes that on. Next try: the simulation also gives a smooth place.
+//! Draft, not used yet: 7 of the 11 tests in `expected.rs` pass. What fails and why is in `docs/specs/PEOPLE.md`, A1.
 
 use bevy::math::{DQuat, DVec3};
 
