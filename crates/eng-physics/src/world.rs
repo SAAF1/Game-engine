@@ -2,6 +2,7 @@ use crate::character::{Character, Ground, SeenFrom};
 use crate::climbing::Ladder;
 use crate::contacts::{Approach, Before, COLLISION_STEPS, Contacts};
 use crate::joints::Joints;
+use crate::parts::Editor;
 use crate::rest::{self, Grounds, Stood};
 use crate::save::Places;
 use crate::units::*;
@@ -81,6 +82,9 @@ pub struct Body {
     /// Whether it would for a new body of this shape.
     pub usual: bool,
     swept: bool,
+    /// Of a flat list, how many parts it has. 0 for anything else.
+    listed: u32,
+    editor: Option<Editor>,
 }
 
 impl Body {
@@ -89,9 +93,19 @@ impl Body {
         let shape = if ground.is_some() { Shape::FromModel } else { desc.shape.clone() };
         let (size, bounds) = (shape::size(&desc.shape), shape::bounds(&desc.shape));
         let (center, inertia) = (vec_out(built.center_of_mass()), inertia_per_kg(desc.kind, built));
+        let listed = if let Shape::Compound { parts } = &desc.shape { parts.len() as u32 } else { 0 };
         // Not `desc.clone()`, which would copy a whole map.
         let desc = BodyDesc { shape, ..*desc };
-        Self { jolt, swept: is_swept(&desc), desc, ground, size, bounds, center, inertia, merges, usual: merges }
+        let (swept, editor) = (is_swept(&desc), None);
+        Self { jolt, swept, desc, ground, size, bounds, center, inertia, merges, usual: merges, listed, editor }
+    }
+
+    /// Which of its parts a place in its shape is in, by [`Contact::parts`].
+    pub fn part(&self, raw: u32) -> u32 {
+        match &self.desc.shape {
+            Shape::Parts(parts) => parts.part(raw),
+            _ => parts::child(raw, self.listed).0,
+        }
     }
 }
 
@@ -107,7 +121,7 @@ fn inertia_per_kg(kind: BodyKind, built: &oxijolt::Shape) -> DMat3 {
 /// Merged, things rock for ever where parts meet at an angle. The ground of a map does without the cure, also with other
 /// parts beside it: it would cost several times as much there.
 pub(crate) fn merges(shape: &Shape, merge_contacts: bool) -> bool {
-    merge_contacts || !matches!(shape, Shape::Compound { .. }) || shape.has_ground()
+    merge_contacts || !matches!(shape, Shape::Compound { .. } | Shape::Parts(_)) || shape.has_ground()
 }
 
 fn is_swept(desc: &BodyDesc) -> bool {
@@ -215,7 +229,8 @@ impl World {
     }
 
     /// Takes note of a body that Jolt has now.
-    pub(crate) fn list(&mut self, id: BodyId, body: Body) {
+    pub(crate) fn list(&mut self, id: BodyId, mut body: Body) {
+        body.editor = Editor::of(&body.desc.shape);
         if body.desc.kind == BodyKind::Kinematic
             || (body.desc.kind == BodyKind::Dynamic && body.desc.layer == Layer::Hull)
         {
@@ -450,7 +465,8 @@ impl PhysicsApi for World {
         let moves = desc.kind != BodyKind::Static;
         let wakes = if moves { Activation::Activate } else { Activation::DontActivate };
         let mass = moves.then_some(mass_in(desc.mass));
-        let built = shape::build(&desc)?;
+        let editor = &mut self.bodies.get_mut(&id).ok_or(PhysicsError::NotFound)?.editor;
+        let built = shape::build_from(&desc, Some(editor))?;
         // Everything that can be refused is looked at before any joint is taken off.
         let farthest = places.iter().map(|(low, high)| low.abs().max(high.abs()).max_element()).fold(0.0, f64::max);
         if farthest.is_nan() || farthest > oxijolt::limits::MAX_POSITION {
@@ -479,7 +495,8 @@ impl PhysicsApi for World {
         })?;
         self.contacts.renew(jolt, &pieces);
         let usual = self::merges(&desc.shape, self.merge_contacts);
-        let body = Body { merges, ..Body::new(jolt, &desc, &built, usual) };
+        let editor = self.bodies.get_mut(&id).and_then(|body| body.editor.take());
+        let body = Body { merges, editor, ..Body::new(jolt, &desc, &built, usual) };
         self.known.touched.insert(id);
         if Self::noticed(&body, &place).is_some() {
             self.wake_those_near(id, &places)?;
@@ -732,7 +749,7 @@ impl PhysicsApi for World {
         self.before_step(awake);
         let report = self.step_jolt()?;
         self.arrived = std::mem::take(&mut self.moving);
-        self.contacts.update(&mut self.jolt, &self.known.before);
+        self.contacts.update(&mut self.jolt, &self.known.before, &self.bodies);
         self.keep_passengers_awake()?;
         if !report.is_complete() {
             return Err(invalid(format!("too many contacts, so some were ignored: {report:?}")));

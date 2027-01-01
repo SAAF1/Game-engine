@@ -80,7 +80,7 @@ struct SavedBody {
     id: BodyId,
     raw: Raw,
     asleep: bool,
-    /// The checksum of big ground. Its shape isn't in the save.
+    /// The checksum of big ground, or of a body of many parts. Its shape isn't in the save.
     ground: Option<u64>,
     /// Whether Jolt merges its contacts, if that isn't what it would do for a new body of this shape.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -273,8 +273,12 @@ impl Saved {
             }
             check_place(format_args!("body {}", id.0), desc.pose.position)?;
             let asleep = desc.kind != BodyKind::Static && !now.is_active();
+            let ground = if let Shape::Parts(parts) = &desc.shape { Some(parts.sum()) } else { body.ground };
+            if ground.is_some() {
+                desc.shape = Shape::FromModel;
+            }
             let merges = (body.merges != body.usual).then_some(body.merges);
-            Ok(SavedBody { id: *id, raw: body.jolt.to_raw(), asleep, ground: body.ground, merges, desc })
+            Ok(SavedBody { id: *id, raw: body.jolt.to_raw(), asleep, ground, merges, desc })
         });
         let characters = world.characters.iter().map(|(id, who)| {
             let me = world.jolt.character(who.jolt).map_err(invalid)?;
@@ -364,12 +368,12 @@ impl Saved {
         })
     }
 
-    /// Puts back the shapes of big ground.
+    /// Puts back the shapes of big ground and of bodies of many parts.
     fn fill_in(&mut self, ground: &dyn Fn(BodyId) -> Option<Shape>) -> Result<(), PhysicsError> {
         for body in &mut self.bodies {
             let Some(sum) = body.ground else { continue };
             body.desc.shape = ground(body.id).ok_or(PhysicsError::GroundMissing(body.id))?;
-            if shape::ground_checksum(&body.desc) != Some(sum) {
+            if shape::left_out(&body.desc) != Some(sum) {
                 return Err(PhysicsError::GroundChanged(body.id));
             }
         }
@@ -546,8 +550,8 @@ impl World {
 
     /// Refuses a file that is damaged, cut off, of another version or makes no sense.
     ///
-    /// Static meshes and height maps aren't in the file. `ground` is asked for the shape of each, by the id of its body,
-    /// and must give the same one as before.
+    /// Static meshes, height maps and [`Shape::Parts`] aren't in the file. `ground` is asked for the shape of each, by the id
+    /// of its body, and must give the same one as before.
     pub fn load(text: &str, ground: &dyn Fn(BodyId) -> Option<Shape>) -> Result<Loaded, PhysicsError> {
         let (head, body) = text.split_once('\n').ok_or_else(|| bad("it isn't a save"))?;
         let words = head.strip_prefix(NAME).ok_or_else(|| bad("it isn't a save"))?;

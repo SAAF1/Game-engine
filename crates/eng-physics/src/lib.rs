@@ -10,6 +10,7 @@ mod ground;
 mod joints;
 mod ladder;
 mod layers;
+mod parts;
 mod rest;
 mod room;
 mod save;
@@ -19,6 +20,7 @@ mod units;
 mod world;
 
 pub use ground::HeightGround;
+pub use parts::Parts;
 pub use save::Loaded;
 pub use shape::center_of_mass;
 pub use stride::{STEP_LENGTH, Stride, StrideCounter};
@@ -61,6 +63,8 @@ pub enum Shape {
     },
     /// Static bodies only.
     Ground(HeightGround),
+    /// Very many parts, of which some can go at next to no cost. Shared by all bodies made of the same list.
+    Parts(Parts),
     /// Scenario files only: `eng-sim` swaps in the model's colliders. Physics rejects it.
     FromModel,
 }
@@ -133,6 +137,18 @@ pub struct Contact {
     pub impulse: f64,
     /// A new hit: these two weren't touching here before this step, or came down hard on another corner.
     pub started: bool,
+    /// Which part of `a` and which of `b`: the place in the list of a [`Shape::Compound`], the number in [`Shape::Parts`],
+    /// and 0 for what is in one piece. Where contacts are merged it is one of those that touch.
+    #[serde(default, skip_serializing_if = "is_nothing")]
+    pub parts: [u32; 2],
+    /// How `b` came at the place as seen from `a`, just before a new hit, m/s. Zero for contacts that last.
+    #[serde(default, skip_serializing_if = "is_nothing")]
+    pub speed: DVec3,
+}
+
+/// Saves from before these were there read the same, and resting contacts take no more room.
+fn is_nothing<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -330,7 +346,7 @@ pub enum PhysicsError {
     /// Something is in the way, or physics has as many bodies as it takes, or as many hang together. There may be room later.
     #[error("there is no room for it")]
     NoRoom,
-    /// A save doesn't hold the mesh or height map of this body, and nobody handed it over.
+    /// A save doesn't hold the mesh, height map or many parts of this body, and nobody handed them over.
     #[error("can't load this save: it needs the ground of body {}", .0.0)]
     GroundMissing(BodyId),
     #[error("can't load this save: the ground of body {} has changed since", .0.0)]

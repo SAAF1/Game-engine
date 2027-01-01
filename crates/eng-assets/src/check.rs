@@ -149,6 +149,7 @@ pub(crate) fn check_shape(shape: &Shape, place: &str) -> Check {
             })
         }
         Shape::Ground(ground) => ground.check().map_err(|e| format!("{place}: {e}")),
+        Shape::Parts(_) => Err(format!("{place}: Parts is only for what a simulation writes itself")),
         Shape::FromModel => Err(format!("{place}: FromModel is only for scenarios; a model needs a real shape")),
     }
 }

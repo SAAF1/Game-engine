@@ -337,7 +337,7 @@ fn stretch(shape: &mut Shape, by: f64) {
             pose.position *= by;
             stretch(part, by);
         }),
-        Shape::Ground(_) | Shape::FromModel => {}
+        Shape::Ground(_) | Shape::Parts(_) | Shape::FromModel => {}
     }
 }
 
