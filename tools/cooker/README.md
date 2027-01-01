@@ -101,7 +101,7 @@ Metres, up is +Y, the front looks towards -Z. `stands` is `ground` or `loose`.
   - Upright joints are at least a quarter of a stone from those of the next course. At a corner that works best with a wall about half a stone thick; where joints come closer than that quarter, it is refused.
   - An opening goes `from` and `to` so many metres after the start of its `stretch` of the path, counted from 0, and from course `rows[0]` up to, not with, course `rows[1]`. The stone above it reaches a quarter of a stone past both sides or more.
 - **A mistake is refused with the piece's name,** never mended: an unknown word, a missing or bad number, an outline with a dent, an opening that leaves less than half a stone beside it.
-- **Not yet, and refused aloud:** sticks that bend, walls that close in a ring, `trim` and `moves`. There is no picture before [step 3](../../docs/specs/MODELS.md#the-steps).
+- **Not yet, and refused aloud:** sticks that bend, and walls that close in a ring.
 - In [`src/pieces.mjs`](./src/pieces.mjs), `build(text)` does it all: text in, text out, no files. `lay(text)` stops once the pieces lie there: it neither looks for fastenings nor checks how pieces fit together.
 
 ### What holds them
@@ -129,6 +129,33 @@ Kinds such as wood are those of [`words.ron`](../../assets/materials/words.ron).
 - `a` and `b` are a whole entry of `pieces`, one of its pieces, or `ground`. The line counts for every face between the two, and is refused if there is none.
 - `by` is a way from the table, with `count` if it goes by number. Or any other word, with `pull` and `slide` in newtons for each face.
 - `nothing` leaves the faces out and allows a gap there: the two are apart on purpose. `let_in` allows them to be in each other.
+
+### What moves
+`moves` on a stick, block or turned piece makes it an object of its own, on a real hinge:
+
+```json
+"wheel": { "turned": [[0, 0.45], [0.08, 0.45]], "at": [0.7, 0.45, 0.8], "along": [1, 0, 0], "of": "elm", "look": "spar",
+           "mirror": "x", "moves": { "hinge_on": "beam" } },
+"stile": { "stick": [[0.1, 0.1, 0], [0.1, 1.3, 0]], "wide": 0.1, "thick": 0.05, "of": "oak", "look": "spar",
+           "moves": { "hinge_on": "post", "at": [[0.03, 0.3, 0], [0.03, 1.1, 0]], "axis": [0, 1, 0], "limits": [-100, 100], "grip": 2 } }
+```
+
+- **`hinge_on`** is the piece that carries it, or an entry of `pieces`: then the one of it whose solid is nearest to the first `at`, and the first in the file of two alike. The two needn't touch. What the table finds between the moving piece and any piece of `hinge_on` is left out, as the hinge holds there.
+- **`at`** lists where the hinges sit: one point, or several on one line along `axis`. One joint each. A `turned` piece needs neither: it turns about its own axis, at the middle of its length.
+- **`axis`** is the line it turns about. `limits`, in degrees, says how far, from below or at 0 to above or at 0, and 0 is as it is drawn: above 0 is counter-clockwise for somebody whom `axis` points at. Without them it goes round and round. `grip` in N m is how hard it is to turn. `strength: { "pull": N, "bend": N m }` is what tears it off; without it nothing does.
+- **What is fastened only to it goes along,** whatever holds it, `weight` too. If that leads back to a piece that stays, or to a second piece that `moves`, the model is refused, and the message says which two hold each other. `held` with `nothing` parts them. What moves may carry something that moves on it.
+- **`row` and `mirror`** repeat the hinges too. In the mirror the same `limits` open the other way, as the two wings of a gate do, and two wheels have the same `axis`.
+- Between two objects a gap is never a fault, but being in each other is. [Hanging in the air](#what-is-refused) is asked of each object by itself, and what moves counts as `loose`.
+
+`build` gives `objects`: first the one that stays, called as the model, then each that moves in the file's order. Each has its `name`, `file`, `origin`, `stands`, `pieces`, `fastenings`, `mass` and `text`. `origin` is where its own [0, 0, 0] lies in the model: the first hinge, or [0, 0, 0] for the one that stays. `joints` lists `{ name, a, b, at, axis, limits, grip, strength }`, with `a` the carrier's object, `b` the moving one and `at` seen from `a`.
+
+| | The cart | Its second wheel |
+|---|---|---|
+| Object in the scenario | `cart` | `cart wheel/1` |
+| Files | `cart.pieces.ron`, `cart.model.ron` … | `cart_wheel_1.pieces.ron` … |
+| Joint | | `cart wheel/1 hinge`, and with several `at`: `cart wheel/1 hinge 1`, `… 2` |
+
+`cook.mjs` also writes `<name>.scenario.ron` then: all its objects and joints on flat ground, as they are drawn. It runs by itself, and is the text to copy into a scene.
 
 ### What is refused
 Never mended. A message names the kind of fault, each piece and its place. Only the first kind in this list is told, because others often follow from it.
