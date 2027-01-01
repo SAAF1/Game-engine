@@ -98,7 +98,7 @@ Metres, up is +Y, the front looks towards -Z. `stands` is `ground` or `loose`.
   - `path` is the wall's middle line from above, as `[x, z]`, with right angles only. It stands on y = 0. At a corner the stones of one stretch run through, and in the next course those of the other.
   - `rows` is how many courses. `stone` is `[length, height]` of a stone. Lengths give a little, so that each stretch is a whole number of half stones.
   - `gap` is the space between two stones everywhere, above and beside. At most 0.005, as pieces further apart don't touch.
-  - Upright joints are at least a quarter of a stone from those of the next course.
+  - Upright joints are at least a quarter of a stone from those of the next course. At a corner that needs a wall about half a stone thick; others are refused.
   - An opening goes `from` and `to` so many metres after the start of its `stretch` of the path, counted from 0, and from course `rows[0]` up to, not with, course `rows[1]`. The stone above it reaches a quarter of a stone past both sides or more.
 - **A mistake is refused with the piece's name,** never mended: an unknown word, a missing or bad number, an outline with a dent, an opening that leaves less than half a stone beside it.
 - **Not yet, and refused aloud:** sticks that bend, walls that close in a ring, `trim`, `moves` and `held`. `fastenings` stays empty until [step 2](../../docs/specs/MODELS.md#the-steps) finds them, and there is no picture before step 3.
