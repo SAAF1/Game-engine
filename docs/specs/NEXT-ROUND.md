@@ -41,13 +41,13 @@ All of it is *approved*. **Eight more plans, approved by `@saaf1` on 2027-01-01,
 | The rest of [machines](./MACHINES.md): M1, M4, M6 | 6 |
 | [Living weather](./LIVING-WEATHER.md) | 7 |
 | [Hits on people](./HITS-ON-PEOPLE.md) | 9 |
-| [A world](./A-WORLD.md), the last one | 14 |
+| [A world](./A-WORLD.md), the last one. Only its L0a and L0b come first of all eight, so that each later system says at once what "untouched" means for it | 14 |
 
 **Who takes what,** so that nobody stands in line for the pen (worked out by Gemini; each step still waits for what its plan names):
 
 | Builder | Steps, in order |
 |---|---|
-| 1, with the pen of `eng-sim` | Foils F3a, F3b. Saving P2. Machines M1 (scenarios), M4. Weather LW2, LW3a, LW3b, LW4a. Hits H4, H2, H3b, H5a, H5b. World L0a, L0b, then L3b to L7 |
+| 1, with the pen of `eng-sim` | World L0a, L0b. Foils F3a, F3b. Saving P2. Machines M1 (scenarios), M4. Weather LW2, LW3a, LW3b, LW4a. Hits H4, H2, H3b, H5a, H5b. World L3b to L7 |
 | 2, with the pen of `eng-physics` | Saving P1 and machines M1 (physics) before builder 1 needs them. Menus M1 to M5. Hits H3a. World L3a. Foils F4, F5. Machines M6 |
 | 3, without a pen | Foils F1, F2. Sounds S1 to S5. Saving P3. Weather LW1, LW2b, LW4b. Hits H0, H1, H6. World L1, L2, L8, L9 |
 
