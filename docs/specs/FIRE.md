@@ -1,18 +1,18 @@
 # Fire that spreads: build plan
 
-- **Status:** Proposed, waits for `@saaf1`'s yes. Nothing is built.
+- **Status:** Proposed, waits for `@saaf1`'s yes. Hard review on 2027-01-01 by an agent who didn't write it: eight faults, mended below. Nothing is built.
 - **Rests on:** [Breaking](./BREAKING.md), [Wind](./WIND-AND-CLOTH.md), measured fires, a throwaway trial.
 
 ## The idea
 Fire is heat that eats thickness. Breaking knows how much of a beam is left and when it snaps. So fire only takes millimetres away, and what burns through falls by itself.
 
 ## Rules
-1. **Patches.** Only what gets hot is split into half-metre patches, per side. Each knows its heat, its water and whether it burns.
-2. **One order for any cause:** place, heat, size, seconds. Water too.
-3. **A material that burns has five more numbers:** heat below which it never catches, heat it must collect, millimetres charred a minute, heat in a kilogram, creeping speed for cloth.
+1. **Patches.** Only what gets hot is split into half-metre patches, per side. Each knows its heat, whether it burns, and **a list of what lies on it with amounts,** such as water in kg/m², by the words [Coats](./COATS.md) uses. Char isn't on that list: it is thickness lost, kept once, in Breaking. A patch belongs to the original piece, its face and the place along it, so it outlives a split and a save.
+2. **One order for any cause:** `Heat { at, place, kw_per_m2, size, seconds, by }`. Its seconds run on the fire's clock, so pace never changes what catches. `by` is the lasting `Name` of who did it, as in `Strike`. What catches from a neighbour inherits it, and so do "caught" and the break. Water has an order of the same form.
+3. **A material that burns has one more block of five numbers,** left out when it doesn't burn: heat below which it never catches, heat it must collect, millimetres charred a minute, heat in a kilogram, creeping speed for cloth.
 4. **Heat travels three ways:** flames touch what is above or downwind and spread under ceilings; burning sides shine on what faces them; edges creep. Just before something catches, one ray asks if a wall is between.
 5. **Thick wood goes out alone.** Kindling, cloth, or timbers facing each other burn on.
-6. **Char carries nothing,** nor do the 7 mm behind it. Fire tells Breaking: "so much off this side of this stretch".
+6. **Char carries nothing,** nor do the 7 mm behind it. Fire tells Breaking: "so much off this side of this stretch". **Breaking can't take that yet:** it keeps four scars a piece, and each counts only near its place. Step A4b adds it.
 7. **Water** must boil away first. What is under water goes out.
 8. **Facts out:** caught, went out, flames here. What bursts from it is for [Explosions](./EXPLOSIONS.md) or a game's rules to say.
 
@@ -20,23 +20,23 @@ Fire is heat that eats thickness. Breaking knows how much of a beam is left and 
 
 | Real | How known |
 |---|---|
-| Wood needs about 12 kW/m² to catch from a flame | measured |
-| At 50 kW/m², pine catches in 25 s, oak in 36 | measured, one study |
+| Wood needs about 12 kW/m² to catch from a flame | measured. Background only, no test uses it |
+| At 20, 30 and 50 kW/m², pine catches in 302, 50 and 25 s, oak in 451, 81 and 36 | measured, one study, read as a summary |
 | Pine chars 0.65 mm a minute, oak 0.50 | Eurocode 5 |
 | A lone plate over 7.5 mm goes out; thick timber below about 31 kW/m² (24 to 57) | measured |
 | Water under 2 g/m² a second saves nothing | measured |
 | Tarred rope, heavy canvas | **nothing found**, a guess to start |
 
-So a sail lasts minutes, a 25 mm pine door burning on both sides 19. An oak beam 20 cm square, burning all round with a tenth of the load it could bear, falls after an hour and a half; with half, after half an hour (worked out).
+So a sail lasts minutes, a 25 mm pine door burning on both sides 19 until there is a hole, though it carries nothing after 8 or 9. An oak beam 20 cm square, burning all round with a tenth of the load it could bear, falls after an hour and a half; with half, after half an hour (worked out).
 
 *HMS Bombay*, 1864: mainmast down after 45 minutes, magazine after five hours. Char takes 3 cm in 45 minutes, so masts probably fall because ropes burn.
 
 **One setting:** `fire_pace`, how fast the fire's clock runs. Catching, charring, drying and rain follow it. **Default 1, as in life.** At 10 that beam falls in nine minutes. No other number is bent to hurry things.
 
 ## Limits and costs
-2,000 burning patches (500 m²), others wait. One fire step per second of the fire's clock, spread over the simulation's steps.
+2,000 burning patches (500 m²). Others wait in order, and a fact says how many. Pace is 1 to 60, anything else is refused. One fire step per second of the fire's clock, spread over the simulation's steps.
 
-**Trial, one core, outside the engine:** under 0.001 ms when nothing burns. With 2,000 patches 3.3 ms a fire step, so 0.06 a simulation step, or 0.6 at pace 10. Lone oak went out, two facing walls burned on, and wind carried fire one way. Sideways spread on wood looked slow. Rays and ceilings weren't tried.
+**Trial, one core, outside the engine:** under 0.001 ms when nothing burns. With 2,000 patches 3.3 ms a fire step, so 0.06 a simulation step, or 0.6 at pace 10. Lone oak went out, two facing walls burned on, and wind carried fire one way. Sideways spread on wood looked slow. Rays and ceilings weren't tried, so the cost is unproven until A2.
 
 # Part A: right answers
 
@@ -44,25 +44,26 @@ So a sail lasts minutes, a 25 mm pine door burning on both sides 19. An oak beam
 
 | Step | Files | Done when |
 |---|---|---|
-| **A1. One patch** catches, chars, dries, goes out. Needs nothing | New `crates/eng-fire`, root `Cargo.toml` | Catching within 20% of published times at three heats, char within 5%; stone never burns; wet oak waits until its water has boiled |
-| **A2. Spread,** wind as plain input, limits, pace, saving. Needs nothing | `eng-fire` | Lone 10 cm oak goes out, two facing burn on; up beats down, downwind beats upwind; a wall stops it; pace 10 ends as pace 1; 10 g/m² of water a second puts facing walls out |
-| **A3. Materials.** Needs Breaking a | Its material files and check | A bad file is refused by name; without the five numbers nothing burns |
-| **A4. In the simulation:** orders, pieces, facts, saving. Needs Breaking b | New `eng-sim/src/fire.rs`; **`sim.rs`, `lib.rs`, `save.rs`** | A burning cart rolls and keeps its fire; sunk, it goes out; old scenes end the same, as fast |
-| **A5. It falls.** Needs Breaking c, e | `fire.rs`, Breaking's file | Beams fall within 10% of times worked out by hand; a burnt-through plank leaves an opening; a shed's roof comes down with no falling code in fire |
-| **A6. Weather.** Needs Wind A1 | `fire.rs` | Leans with the scenario's wind; 5 mm of rain an hour changes little, 40 puts open wood out, none falls under a roof |
-| **A7. Cloth and ropes.** Needs Wind A2, A6; replaces the burning in Wind A7 | `fire.rs`, cloth's file | A lit sail loses push as its area burns; a burnt rope hands its load on like a cut one |
+| **A1. One patch** catches, chars, dries, goes out. Needs nothing | New `crates/eng-fire`, root `Cargo.toml` | Least heat and heat to collect are fitted to the study's three heats, and its times come out within 20% at each. That checks the sum, it predicts nothing. Tried: pine 17.3 kW/m² and 715 kJ/m², oak 17.4 and 1,092. Char within 5%; stone never burns; wet oak waits until its water has boiled |
+| **A2. Spread.** Three pull requests: shining, flames and ceilings, with "is something between?" as an input; going out, water, wind as plain input; limits, pace, saving. Needs A1 | `eng-fire` | Two sides of 1 m² that face each other: the share received is 0.20 at 1 m, 0.42 at 50 cm, 0.63 at 25 cm, within 10%, never above 1. Lone 10 cm oak goes out, two facing burn on; up beats down, downwind beats upwind; a wall stops it; pace 10 ends as pace 1; 10 g/m² of water a second puts facing walls out |
+| **A3. Materials.** Needs A1, and builder 1's yes | Breaking's material files and check | Saves from before are refused if the scenario uses a changed material, and the message says so. A bad file is refused by name; without the five numbers nothing burns |
+| **A4. In the simulation:** orders, pieces, facts, saving. Two or three pull requests. Needs A2, A3. Only things made of pieces burn | New `eng-sim/src/fire.rs`; **`sim.rs`, `lib.rs`, `save.rs`** | A burning cart rolls and keeps its fire; sunk, it goes out; old scenes end the same, as fast |
+| **A4b. Thinning,** for any cause. Needs nothing unbuilt, but builder 1's files | `snapping.rs`, `sim/breaking.rs` | Beside its scars each original piece keeps the millimetres lost for each face and half metre, saved. `left`, `bears` and `notch` read them; on one face the deeper of scar and loss counts. Where nothing is left, the stretch is taken out and its fastenings let go. Pieces that aren't long go whole. Weight and solid stay. A beam of width b thinned by d on four sides keeps (1 − 2d/b)³ of its strength within 1%, also after a snap and a load |
+| **A5. It falls.** Two pull requests. Needs A4, A4b, Breaking e | `fire.rs`, Breaking's file | Beams fall within 10% of times worked out by hand, with 50 kW/m² held on all four sides at pace 10, since a beam left alone goes out. The sum: 0.50 mm a minute, square corners, 7 mm; a burnt-through plank leaves an opening; a shed's roof comes down with no falling code in fire |
+| **A6. Weather.** Needs Wind A1 | `fire.rs` | Leans with the scenario's wind; 5 mm of rain an hour changes little, 40 puts out sides that look up, none falls under a roof. The simulation asks with a ray of its own: the rain one sees asks on the graphics card, and physics never reads a picture |
+| **A7. Cloth and ropes.** Needs Wind A2, A6; the same pull request strikes the burning out of Wind A7. Two pull requests | `fire.rs`, cloth's file | A lit sail loses push as its area burns; a burnt rope hands its load on like a cut one |
 
-**Only A4 touches the three shared files.**
+**About 14 pull requests.** Only A4 touches the three shared files, A4b those of Breaking. **A1 to A3 are spare work for a builder who waits. The rest comes last,** after Breaking e.
 
 # Part B: looks
 
-**B1. The simplest thing** (after A4, `eng-bevy/src/fire.rs`). At most eight plain lights without shadows and eight sources of today's smoke. **Done when** each flame has its light, a jump in time gives the same picture, and without fire nothing changes.
+**B1. The simplest thing** (after A4 and Wind A1, `eng-bevy/src/fire.rs`). At most eight plain lights without shadows, for the largest flames, and eight sources of today's smoke. **Done when** each flame has its light, a jump in time gives the same picture, and without fire nothing changes.
 
 **B2. Flames and charred wood worth looking at** wait for `@saaf1`'s eye.
 
 ## When to stop
 - A step misses after two honest tries: park it with its numbers.
-- Sideways spread stays wrong: keep only flames and facing sides.
+- Sideways spread has no measured number here, so only its direction is tested. If it stays wrong: keep only flames and facing sides.
 - Fire needs a strength of its own beside Breaking's: stop, the idea is wrong.
 
 ## Turned down
