@@ -1,14 +1,19 @@
 #!/bin/bash
 # Lets Claude build the jobs of queue.txt on the owner's Mac, with the owner's own key. README.md explains it.
-# `run.sh [DOLLARS]`: stops before that much is spent, after "stop" in queue.txt, or with Ctrl-C. Start it again to go on.
+# `run.sh [DOLLARS]`: stops before that much more is spent, counted from this start, after "stop" in queue.txt, or with
+# Ctrl-C. Without a number it asks. Start it again to go on.
 # Everything stays in ~/ship-speed-hour. Written for the old bash 3.2 of macOS.
 set -u
-most=${1:-95}
+most=${1:-}
 base=${SHIP_FOLDER:-$HOME/ship-speed-hour}
 home=claude/relaxed-mccarthy-flg182
 url=${SHIP_URL:-https://github.com/SAAF1/Game-engine.git}
 wait_s=${SHIP_WAIT:-60}
-[[ $most =~ ^[0-9]+$ ]] || { echo "Use it like this: run.sh 95"; exit 1; }
+if [ -z "$most" ]; then
+  printf 'How many dollars of credit are left? Only the whole number, like 35, then Enter: '
+  read -r most < /dev/tty
+fi
+[[ $most =~ ^[0-9]+$ ]] || { echo "STOPPED: that should be a whole number, like 35. Paste the same line again."; exit 1; }
 mkdir -p "$base" && base=$(cd "$base" && pwd) && cd "$base" || exit 1
 work=$base/build
 mkdir -p "$work"/{claimed,done,spent,report,logs}
@@ -54,6 +59,8 @@ if [ "$free" -lt 50 ] && [ -f "$base/target/CACHEDIR.TAG" ]; then
 fi
 lanes="a b"
 [ "$free" -ge 45 ] || lanes=a
+# What the builders built here before can go: it is built again.
+[ "$free" -ge 20 ] || { rm -rf "$work"/target-[ab]; free=$(free_gb); }
 [ "$free" -ge 20 ] || stop "only $free GB are free on this Mac, and it needs 20."
 
 # The project. Pushed with the sign-in that already pushes the speed results.
@@ -119,7 +126,7 @@ export CARGO_INCREMENTAL=1 CARGO_BUILD_JOBS=4
 
 allowed="Read,Edit,Write,Glob,Grep,Agent"
 for word in cargo node npm python3 cd ls cat head tail sed awk grep find sort uniq wc cut tr diff echo printf test mkdir touch cp mv sleep date which time xargs \
-  "git add" "git commit" "git status" "git diff" "git log" "git show" "git grep" "git rev-parse" "git merge-base" "git ls-files" "git restore" "git checkout" "git stash" "git branch" "git blame" "git mv" "git rm"; do
+  "git add" "git commit" "git status" "git diff" "git log" "git show" "git grep" "git rev-parse" "git merge-base" "git ls-files" "git restore" "git checkout" "git stash" "git branch" "git blame" "git mv" "git rm" "git merge"; do
   allowed="$allowed,Bash($word *),Bash($word)"
 done
 refused="Bash(git push *),Bash(sudo *),Bash(curl *),Bash(wget *),Bash(ssh *),Bash(security *),Bash(osascript *),Bash(open *),Bash(claude *),WebFetch"
@@ -143,7 +150,8 @@ ask() {
       --allowedTools "$allowed" --disallowedTools "$refused$more" "$@" < "$work/logs/$label.prompt") \
       > "$work/logs/$label.json" 2> "$work/logs/$label.err"
     cost=$(field "$work/logs/$label.json" total_cost_usd)
-    [ -n "$cost" ] && echo "$cost" > "$work/spent/$label-$try"
+    # A run that goes on from an earlier one may name the price of both together, but never costs much above its limit.
+    [ -n "$cost" ] && awk "BEGIN {c = $cost; m = $dollars * 1.25; print (c < m ? c : m)}" > "$work/spent/$label-$try"
     [ "$(field "$work/logs/$label.json" is_error)" = False ] && return 0
     [ "$(field "$work/logs/$label.json" subtype)" = error_max_budget_usd ] && return 2
     # It did real work before it failed: starting over would pay twice.
@@ -243,6 +251,7 @@ TEXT
       | ask "$name-4-look" "$folder" "$(part 0.05)" "$model" "$effort" ",Edit,Write,Bash(git commit *),Bash(git add *),Bash(git checkout *),Bash(git restore *),Bash(git stash *)" --resume "$reviewer"
     git -C "$folder" checkout -q -- . 2> /dev/null
     keep_text "$name-4-look"
+    grep -q VERDICT "$work/report/$name-4-look.txt" || { say_it "$name: the second look broke off"; report "$name: SECOND LOOK BROKE OFF"; }
   fi
   echo ok > "$work/done/$name"
   say_it "$name: done after $(( ($(date +%s) - start) / 60 )) minutes. About \$$(sum) of \$$most used"
@@ -284,6 +293,8 @@ lane() {
 
 # A run that was cut off gives its jobs back. The commits it made stay.
 rm -rf "$work/claimed" "$work/reporting"; mkdir -p "$work/claimed"
+# The dollars count from now: what earlier runs cost is already gone from the credit.
+mv "$work/spent" "$work/spent-before-$(date +%s)" && mkdir "$work/spent" || stop "the count could not be started."
 say_it "trying the key"
 if ! echo "Answer with the word ok." | ask first-try "$work" 1 haiku low ",Bash,Edit,Write"; then
   stop "the key was refused, or the account has no credit. See the line above."
