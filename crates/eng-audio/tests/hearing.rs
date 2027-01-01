@@ -207,6 +207,32 @@ fn metal_stays_metal_with_another_body_and_after_it_was_away() {
 }
 
 #[test]
+fn the_last_word_on_a_material_counts_at_once() {
+    let mut scene = Scene::new("last-word", sounds(bank(), &[("box", "wood")]));
+    scene.add("new", DVec3::new(4.0, 12.0, 0.0), Some("wood"));
+    scene.add("other", DVec3::new(10.0, 12.0, 0.0), None);
+    scene.hits(5);
+    // `new` still falls and `other` will land on the box. All keep their bodies.
+    let born = *scene.sim.frame().names.iter().find(|name| name.is_born()).unwrap();
+    for name in [born, Name::made("box")] {
+        scene.hearing.made_of(name, "metal").unwrap();
+    }
+    let hits = scene.hits(120);
+    assert!(!hits.iter().any(|hit| has(hit, "wood")), "{hits:?}");
+    assert!(hits.iter().any(|hit| has(hit, "metal") && has(hit, "stone")), "nobody hears it land: {hits:?}");
+    assert!(hits.iter().any(|hit| has(hit, "metal") && has(hit, "")), "nobody hears the box hit: {hits:?}");
+}
+
+#[test]
+fn a_name_that_no_object_has_is_refused() {
+    let mut scene = Scene::new("nobody", sounds(bank(), &[]));
+    let (wrong, before) = (Name::made("bxo"), scene.hearing.remembers());
+    let problem = scene.hearing.made_of(wrong, "metal").expect_err("it takes a wrong name").to_string();
+    assert!(problem.contains(&wrong.to_string()), "{problem}");
+    assert_eq!(scene.hearing.remembers(), before);
+}
+
+#[test]
 fn a_new_thing_with_an_old_name_starts_afresh() {
     for deaf in [false, true] {
         let mut scene = Scene::new("afresh", sounds(bank(), &[]));

@@ -4,7 +4,7 @@ use crate::*;
 use eng_env::{Climate, Environment};
 use eng_physics::{CharacterId, PhysicsApi, World};
 use eng_sim::{Change, Frame, Name, Scenario, Sim, SimApi, Since};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// From the ground up to the ears, as a share of someone's height.
@@ -84,6 +84,8 @@ pub struct Hearing {
     player: Player,
     foley: Foley,
     air: Option<Environment>,
+    /// Those of the scenario.
+    objects: BTreeSet<Name>,
     /// Of everything declared that hasn't gone.
     materials: BTreeMap<Name, String>,
     /// The bodies that `foley` was told about.
@@ -121,7 +123,8 @@ impl Hearing {
         let air = weather.map(|climate| Environment::new(climate, scenario.seed)).transpose();
         let air = air.map_err(|e| AudioError::Invalid(e.to_string()))?;
         let materials = surfaces.into_iter().map(|(name, material)| (Name::made(&name), material)).collect();
-        Ok(Self { player: player(bank)?, foley, air, materials, bodies: BTreeMap::new(), read: None })
+        let objects = scenario.objects.iter().map(|object| Name::made(&object.name)).collect();
+        Ok(Self { player: player(bank)?, foley, air, objects, materials, bodies: BTreeMap::new(), read: None })
     }
 
     pub fn player(&self) -> &Player {
@@ -129,9 +132,16 @@ impl Hearing {
     }
 
     /// Says what something is made of that came while the scene ran. Call it between the step in which it came and
-    /// [`Self::step`]. It stays so until the thing is gone for good, also with another body.
+    /// [`Self::step`]. It stays so until the thing is gone for good, also with another body, or until somebody says
+    /// something else.
+    ///
+    /// Refuses the name of something made in the scenario that the scenario doesn't have. Only the simulation gives names
+    /// to what is born in play, so one that isn't there has gone already, and nothing is kept about it.
     pub fn made_of(&mut self, name: Name, material: &str) -> Result<(), AudioError> {
         self.foley.check(material)?;
+        if !name.is_born() && !self.objects.contains(&name) {
+            return Err(AudioError::Invalid(format!("the scenario has no object with the name {name}")));
+        }
         self.materials.insert(name, material.into());
         self.read = None;
         Ok(())
@@ -203,9 +213,12 @@ impl Hearing {
         let mut before = std::mem::take(&mut self.bodies);
         for (name, body) in now.frame.names.iter().zip(now.bodies) {
             let Some(material) = self.material(*name).map(str::to_owned) else { continue };
-            if before.get(name) == Some(body) {
+            let known = before.get(name) == Some(body);
+            if known {
                 before.remove(name);
-            } else {
+            }
+            // Somebody may have said something else about it since.
+            if !known || self.foley.material(*body) != material {
                 self.foley.made_of(*body, &material)?;
             }
             self.bodies.insert(*name, *body);

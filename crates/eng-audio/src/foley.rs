@@ -245,7 +245,7 @@ impl Foley {
         heard
     }
 
-    fn material(&self, body: BodyId) -> String {
+    pub(crate) fn material(&self, body: BodyId) -> String {
         self.materials.get(&body).cloned().unwrap_or_default()
     }
 

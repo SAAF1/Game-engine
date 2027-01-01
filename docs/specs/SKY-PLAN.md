@@ -33,7 +33,7 @@
 | Spray, smoke, films | Each reads the haze formula itself (`cinema/through_air.wesl:28`) | Partly. Glass and hair get no haze |
 | Exposure | One fixed value per hour. Opens up to 7 stops indoors (`indoors/mod.rs:490-496`) | Yes |
 
-**Where the weather and the picture disagree.** `crates/eng-env` works out cloud cover, rain and sight for any place and time (`src/lib.rs:197`). Nothing drawn reads it. Only the land scene's sound does (`sandboxes/land/src/lib.rs:69`).
+**Where the weather and the picture disagree.** `crates/eng-env` works out cloud cover, rain and sight for any place and time (`src/lib.rs:197`). Nothing drawn reads it. Only sound does (`Hearing::step` in `crates/eng-audio/src/hearing.rs`).
 - **Clouds:** eng-env has a *share* of cover in patches of 1.25 km and up. That isn't a cloud shape. The drawn sky knows nothing of it.
 - **Sight:** the land scene says 20 km, the look files 2 to 6 km. The laws differ too: eng-env leaves 2% contrast at that distance (`src/air.rs:7`), the haze 5%.
 - **Wind:** mist drifts at 3 m/s, beam dust at 0.8 m/s, low clouds never. The real wind is ignored.
