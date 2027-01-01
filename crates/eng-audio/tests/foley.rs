@@ -438,6 +438,8 @@ fn a_thing_that_breaks_when_it_hits_is_still_heard() {
             let listener = Listener { position: NEAR, rotation: DQuat::IDENTITY };
             scene.player.step(&listener, &events, &Weather::default(), &Open).unwrap();
             if hits {
+                // From 4 m away it takes one step more.
+                scene.player.step(&listener, &[], &Weather::default(), &Open).unwrap();
                 break;
             }
         }
@@ -664,6 +666,9 @@ fn a_paused_world_is_silent_and_nobody_counts_twice() {
         scene.step(NEAR);
     }
     assert!(scene.foley.listen(&scene.world, &[], scene.tick).is_empty(), "the same hit again");
+    // From 4 m away it takes one step more.
+    let listener = Listener { position: NEAR, rotation: DQuat::IDENTITY };
+    scene.player.step(&listener, &[], &Weather::default(), &Open).unwrap();
     assert!(loudest(scene.player.recording()) > 10.0 * AUDIBLE);
 
     let mut scene = Scene::on(only(&["step"]), "grass");

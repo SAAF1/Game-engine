@@ -59,7 +59,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         events.clear();
         let mut say = |sound: &str, position: DVec3, strength: f64| {
             let id = step * 1000 + 900 + events.len() as u64;
-            events.push(Event { id, position, kind: Kind::Named { sound: sound.into(), strength }, bodies: vec![] });
+            let kind = Kind::Named { sound: sound.into(), strength };
+            events.push(Event { id, position, kind, bodies: vec![], mass: None });
         };
         // Walks to the right under the roof at the end.
         let x = (t - 23.0).clamp(0.0, 5.0) * 2.0;
@@ -84,7 +85,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         for (i, hit) in world.contacts().iter().filter(|c| c.started).enumerate() {
             let kind =
                 Kind::Impact { materials: [hit.a, hit.b].map(|id| materials[&id].to_owned()), impulse: hit.impulse };
-            events.push(Event { id: step * 1000 + i as u64, position: hit.point, kind, bodies: vec![hit.a, hit.b] });
+            let (id, bodies) = (step * 1000 + i as u64, vec![hit.a, hit.b]);
+            events.push(Event { id, position: hit.point, kind, bodies, mass: None });
         }
         let gust = 6.0 + 2.5 * (t * 0.7).sin() + 1.5 * (t * 1.9).sin();
         let rain_mm_h = ((t - 19.0) * 8.0).clamp(0.0, 25.0);

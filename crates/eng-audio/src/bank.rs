@@ -14,10 +14,18 @@ pub struct Bank {
     pub impacts: Vec<Impact>,
     /// For pairs that aren't listed.
     pub other_impacts: String,
-    /// Newton-seconds at which an impact is as loud as its sound says. Half as much is 6 dB less.
+    /// Newton-seconds at which an impact is as loud as its sound says. Half as much is 6 dB less. From 10 times as much on
+    /// loudness grows more gently, and from 1000 times on no more.
     pub impact_reference: f64,
     /// Weaker impacts make no sound. Keeps things that rest or roll from rattling.
     pub impact_least: f64,
+    /// How strongly a hit gets lower with the mass of what fell: the power of the mass that the pitch falls with. At 0.33
+    /// it falls as the size grows, as it does for things of one shape. 0 turns it off.
+    #[serde(default)]
+    pub pitch_falls: f64,
+    /// Things of this mass, kg, sound as the samples do.
+    #[serde(default = "a_crate")]
+    pub pitch_mass_kg: f64,
     pub walls: Muffling,
     pub weather: WeatherSounds,
     /// Footsteps. Without it nobody makes any.
@@ -122,6 +130,10 @@ pub struct WeatherSounds {
     pub rain_db: f64,
 }
 
+fn a_crate() -> f64 {
+    20.0
+}
+
 fn one() -> f64 {
     1.0
 }
@@ -174,6 +186,8 @@ impl Bank {
         within("bank", "voices", self.voices as f64, 1.0, 256.0)?;
         within("bank", "impact_reference", self.impact_reference, 1e-6, 1e9)?;
         within("bank", "impact_least", self.impact_least, 0.0, self.impact_reference)?;
+        within("bank", "pitch_falls", self.pitch_falls, 0.0, 1.0)?;
+        within("bank", "pitch_mass_kg", self.pitch_mass_kg, 1e-3, 1e6)?;
         within("walls", "quieter_db", self.walls.quieter_db, 0.0, 60.0)?;
         within("walls", "cutoff_hz", self.walls.cutoff_hz, 50.0, HIGHEST_HZ)?;
         within("weather", "wind_db", self.weather.wind_db, -100.0, 0.0)?;

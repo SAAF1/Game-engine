@@ -132,8 +132,10 @@ impl Foley {
                 heard.extend(self.footstep(world, *person));
             }
         }
-        let event =
-            |(place, (position, kind, bodies))| Event { id: Event::id(tick, place as u64), position, kind, bodies };
+        let event = |(place, (position, kind, bodies, mass))| {
+            let id = Event::id(tick, place as u64);
+            Event { id, position, kind, bodies, mass }
+        };
         heard.into_iter().enumerate().map(event).collect()
     }
 
@@ -190,7 +192,8 @@ impl Foley {
             let away = if falling == contact.b { contact.normal } else { -contact.normal };
             let position = contact.point + away * (LIFT + contact.depth.max(0.0) / 2.0);
             let kind = Kind::Impact { materials: [self.material(falling), struck], impulse: strength * most / sum };
-            heard.push((position, kind, vec![falling]));
+            let mass = world.body(falling).ok().and_then(|body| body.mass);
+            heard.push((position, kind, vec![falling], mass));
             self.sounded.push((falling, -away));
         }
         // Those that collisions can't move need no watching. Those nobody declared are watched from their first contact.
@@ -276,12 +279,12 @@ impl Foley {
         let material = on.and_then(|id| self.materials.get(&id));
         let sound = material.and_then(|m| steps.on.get(m)).unwrap_or(&steps.other).clone();
         let kind = Kind::Named { sound, strength: strength.clamp(0.0, STAMP) };
-        sounds.then(|| (state.position + DVec3::Y * LIFT, kind, vec![]))
+        sounds.then(|| (state.position + DVec3::Y * LIFT, kind, vec![], None))
     }
 }
 
-/// Where, what, and what makes it.
-type Noise = (DVec3, Kind, Vec<BodyId>);
+/// Where, what, what makes it, and the mass of what fell.
+type Noise = (DVec3, Kind, Vec<BodyId>, Option<f64>);
 
 fn same_side(a: DVec3, b: DVec3) -> bool {
     a.dot(b) > 0.7

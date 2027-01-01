@@ -41,6 +41,8 @@ pub struct Event {
     pub kind: Kind,
     /// Things that don't muffle this sound, because they make it.
     pub bodies: Vec<BodyId>,
+    /// Of the thing that fell, kg: heavy things sound lower. `None` if nobody knows.
+    pub mass: Option<f64>,
 }
 
 impl Event {
