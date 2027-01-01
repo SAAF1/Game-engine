@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::blows::{Bending, Blow, End, Fails, Outcome, Struck};
+use crate::letting_go::{Member, Section, Stored, Way};
 use crate::snapping::{Apart, Marked, Whole, covered, is_through};
 use std::collections::btree_map::Entry;
 
@@ -125,6 +126,7 @@ impl<P: PhysicsApi> Runner<P> {
     }
 
     fn waits(&mut self, thing: Sequence) {
+        self.joints.bend_anew(thing);
         if !self.waiting.contains(&thing) {
             self.waiting.push(thing);
         }
@@ -132,6 +134,32 @@ impl<P: PhysicsApi> Runner<P> {
 
     fn is_fixed(&self, thing: Sequence) -> bool {
         self.object_of(thing).is_some_and(|(object, _)| object.body.kind == BodyKind::Static)
+    }
+
+    /// Where the fastenings that still hold this piece of a thing are, in m along it.
+    fn holds_of(&self, thing: Sequence, unit: u32) -> Vec<f64> {
+        let Some((made_of, whole, parts)) = self.parts_of(thing) else { return Vec::new() };
+        let (fixed, stick) = (self.is_fixed(thing), whole.kit.stick(whole.piece(unit)));
+        let holds = whole.holds(unit).iter().copied();
+        let holds = holds.filter(|number| !made_of.lost.contains(number) && whole.is_held(&parts, fixed, *number));
+        holds.map(|number| stick.place(whole.kit.list.fastenings[number as usize].at)[0]).collect()
+    }
+
+    /// The same by its name. `None` if it has broken.
+    pub(super) fn held_along(&self, thing: Sequence, piece: PieceName) -> Option<Vec<f64>> {
+        self.whole_of(piece).map(|(_, unit)| self.holds_of(thing, unit))
+    }
+
+    /// What a joint at this place of a thing bends, if that is a long piece that is held elsewhere.
+    pub(super) fn bend_at(&self, joint: Name, thing: Sequence, place: DVec3) -> Option<Bend> {
+        let (_, whole, parts) = self.parts_of(thing)?;
+        let unit = whole.nearest(&parts, place)?;
+        let (stick, material) = (whole.kit.stick(whole.piece(unit)), whole.kit.material(whole.piece(unit)));
+        if !stick.is_long() {
+            return None;
+        }
+        let name = (joint, self.register.at(thing).name, whole.name(unit));
+        Bend::new(name, stick, whole.reach(unit), stick.place(place)[0], &self.holds_of(thing, unit), material)
     }
 
     /// One blow to the piece nearest to a place. All of it in the thing's own space.
@@ -156,6 +184,7 @@ impl<P: PhysicsApi> Runner<P> {
         // A hair further on, so that of two that touch there it is the one that is flown into.
         let Some(unit) = whole.nearest(&parts, place + flies * 1e-3) else { return Ok(Answer::Gone) };
         let material = whole.kit.material(whole.piece(unit)).clone();
+        let of = whole.kit.list.pieces[whole.piece(unit) as usize].of.clone();
         let stick = *whole.kit.stick(whole.piece(unit));
         let (from, to) = whole.reach(unit);
         let (low, high) = ([from, 0.0, 0.0], [to, stick.size[1], stick.size[2]]);
@@ -211,13 +240,7 @@ impl<P: PhysicsApi> Runner<P> {
             return Ok(Answer::Struck(nothing));
         };
         let meets = Blow { wide: met, blunt: blow.blunt.min(met / 2.0), ..blow };
-        let fixed = self.is_fixed(thing);
-        let hold = whole
-            .holds(unit)
-            .iter()
-            .filter(|number| !made_of.lost.contains(number) && whole.is_held(&parts, fixed, **number));
-        let hold = hold.map(|number| stick.place(whole.kit.list.fastenings[*number as usize].at)[0]);
-        let bends = bends(whole, unit, way, along, hold.collect());
+        let bends = bends(whole, unit, way, along, self.holds_of(thing, unit));
         let mut bending = Bending { wide, thick, ..bends.bending };
         if !stick.is_long() && material.fails != Fails::Tears {
             // It can't break in two, so nothing may get through it that way.
@@ -237,6 +260,8 @@ impl<P: PhysicsApi> Runner<P> {
             self.wears.insert(made_in);
         }
         // What is as thick as a ball takes a piece out of it, a blade only parts it.
+        let torn = Torn { material: &material, left, by_bending: bent };
+        let load_and_stored = if outcome.snaps { torn.sets_free(&bending, &outcome) } else { Default::default() };
         let gap = if cut { meets.thick(left + meets.blunt) * outcome.back / meets.wide } else { 0.0 };
         let places = match (outcome.snaps || is_through(whole.left(unit, along)), bent) {
             (false, _) => vec![],
@@ -306,11 +331,15 @@ impl<P: PhysicsApi> Runner<P> {
             self.wears.insert(made_in);
             let pose = self.bodies.get(thing).map(|body| self.physics.body(*body)).transpose()?.map(|body| body.pose);
             let pose = pose.unwrap_or(Pose::IDENTITY);
+            let (load, stored) = load_and_stored;
+            // Two breaks at once share it.
+            let stored = Stored { energy: stored.energy / broke.len() as f64, ..stored };
             for snapped in broke {
                 let middle = [snapped.along, stick.size[1] / 2.0, stick.size[2] / 2.0];
                 let place = (0..3).map(|i| stick.axes[i] * (stick.low[i] + middle[i])).sum();
                 let (place, direction) = (pose.point_to_world(place), pose.rotation * flies);
-                self.frame.snapped.push(SnapReport { snapped, place, direction, by });
+                let of = of.clone();
+                self.frame.snapped.push(SnapReport { snapped, place, direction, by, of, load, stored });
             }
             self.waits(thing);
         }
@@ -390,7 +419,7 @@ impl<P: PhysicsApi> Runner<P> {
         for (thing, MadeOf { made_in, .. }) in self.made_of.iter().filter(|(_, made_of)| wears.contains(&made_of.made_in)) {
             let Some((object, _)) = self.object_of(*thing) else { continue };
             let (Some(whole), Shape::Parts(there)) = (self.wholes.get(made_in), &object.body.shape) else { continue };
-            let (name, now) = (self.register.at(*thing).name, whole.worn(there));
+            let (name, now) = (self.register.at(*thing).name, whole.worn(there, &self.bent));
             if now.is_empty() {
                 worn.remove(&name);
             } else if worn.get(&name).is_none_or(|before| **before != now) {
@@ -559,6 +588,10 @@ impl<P: PhysicsApi> Runner<P> {
             }
         }
 
+        // So does what is left of joints that broke.
+        let remains = self.frame.remains.iter().enumerate().filter(|(_, remain)| remain.thing == name);
+        let remains: Vec<_> = remains.filter_map(|(at, remain)| Some((at, group_at(remain.place)?))).collect();
+
         // If nothing stays, it gets the first body only until it goes, so that what touched it hasn't landed on the others.
         let (left, mass, center_of_mass) = place(if stays.is_empty() { &loose[0] } else { &stays }, object.body.kind);
         let to = NewBody {
@@ -581,6 +614,10 @@ impl<P: PhysicsApi> Runner<P> {
             Answer::Full => return Ok(false),
             answer => return Err(SimError::Input(format!("`{text}` can't fall apart: {answer:?}"))),
         };
+        for (at, group) in remains {
+            Arc::make_mut(&mut self.frame.remains)[at].thing = names[group];
+        }
+        self.joints.bend_anew(thing);
         for (born, lost) in names.into_iter().zip(still) {
             let sequence = self.register.listed(&Whom::Named(born)).ok_or(PhysicsError::NotFound)?;
             self.made_of.insert(sequence, MadeOf { made_in, lost });
@@ -689,6 +726,41 @@ impl<P: PhysicsApi> Runner<P> {
         self.wears = self.wholes.keys().copied().collect();
         self.show_wear();
         Ok(())
+    }
+}
+
+/// A blow that broke a piece.
+struct Torn<'a> {
+    material: &'a blows::Material,
+    /// How thick it still was there, m.
+    left: f64,
+    /// Whether all of that was torn. Otherwise some of it was cut.
+    by_bending: bool,
+}
+
+impl Torn<'_> {
+    /// The push at which it broke, N, and what the bend sets free once tearing has taken its part.
+    fn sets_free(&self, bending: &Bending, outcome: &Outcome) -> (f64, Stored) {
+        let &Self { material, left, by_bending } = self;
+        let Bending { wide, thick, lever, long, bears } = *bending;
+        // What a blow cuts through holds nothing by then.
+        let share = if by_bending { 1.0 } else { (1.0 - outcome.front / wide).max(0.0) };
+        if lever <= 0.0 || share < blows::LEAST {
+            return Default::default();
+        }
+        // The same bend as in a stick that is held at one end, but it may go on to the other side.
+        let member = Member {
+            section: Section::Flat(wide, thick),
+            long: lever,
+            way: Way::End,
+            stiffness: material.stiffness * 1e9,
+            density: material.density,
+        };
+        let load = member.load_at(material.strength.bending * 1e6) * bears;
+        let Stored { energy, gave, speed } = member.under(load);
+        let energy = (energy * long / lever * share).min(outcome.taken);
+        let stored = Stored { energy, gave: gave * long / lever, speed };
+        (load * share, stored.after(material.toughness.across * wide * left * share))
     }
 }
 

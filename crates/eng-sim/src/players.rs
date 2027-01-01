@@ -121,6 +121,11 @@ impl<P: PhysicsApi> Runner<P> {
             let known = (seed, objects, characters, events, &self.sea, models());
             // Without joints it stays what it was before there were any, for recordings and saves from then.
             let kits: Vec<_> = self.models.kits.iter().map(|(list, kit)| (list, &kit.hash)).collect();
+            // Nor without joints that are made of something.
+            let materials = self.models.materials_of(&self.scenario);
+            if !materials.is_empty() {
+                return load::hash(&(known, joints, kits, materials));
+            }
             match (joints.is_empty(), kits.is_empty()) {
                 (true, true) => load::hash(&known),
                 (false, true) => load::hash(&(known, joints)),

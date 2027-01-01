@@ -430,7 +430,7 @@ fn ladders_and_joints_go_with_the_nearest_piece() {
             let (a, b, at) = ("it".into(), name.into(), DVec3::new(at, 1.25, 0.0));
             let (name, drive) = (format!("{name} tie"), Turns::Off);
             let (grip, effort, strength, touch) = (0.0, 0.0, None, None);
-            scene.joints.push(Joint { name, a, b, at, kind: Tie::Ball, grip, drive, effort, strength, touch });
+            scene.joints.push(Joint { name, a, b, at, kind: Tie::Ball, grip, drive, effort, strength, touch, made: None });
         }
     });
     sim.step().unwrap();

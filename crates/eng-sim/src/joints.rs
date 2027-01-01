@@ -1,6 +1,8 @@
 //! Joints between two objects, as a scenario writes them and as a [`Frame`] shows them. See `docs/specs/JOINTS.md`.
 
+use crate::letting_go::{Member, Section, Stored, Way};
 use crate::*;
+use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
 /// How far apart, metres, and how far turned, radians, two ends may be and still be tied together again.
@@ -32,9 +34,37 @@ pub struct Joint {
     /// Whether the two still push each other. If not said: ropes yes, all others no.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub touch: Option<bool>,
+    /// What it is made of. Without it nobody knows how it springs back, and a rope gives as much as its `gives` says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made: Option<Made>,
 }
 
-fn is_none(number: &f64) -> bool {
+/// What a joint is made of, for how it gives under a load and springs back once that is gone.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Made {
+    /// A file in the scenario's `materials` folder, such as `hemp`.
+    pub of: String,
+    pub section: Section,
+    /// How much of it carries the load, m. A rope is as long as it says already.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub long: Option<f64>,
+    /// A rope is always pulled.
+    #[serde(default, skip_serializing_if = "Way::is_pulled")]
+    pub way: Way,
+}
+
+/// [`Made`] with its material looked up.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stuff {
+    pub of: String,
+    pub member: Member,
+    /// What it takes to tear it apart, J.
+    pub tearing: f64,
+}
+
+pub(crate) fn is_none(number: &f64) -> bool {
     *number == 0.0
 }
 
@@ -114,6 +144,8 @@ pub struct Tied {
     /// In radians.
     pub kind: JointKind,
     pub strength: Option<Strength>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made: Option<Stuff>,
 }
 
 /// How a joint is doing, see [`Frame::strained`].
@@ -125,25 +157,36 @@ pub struct Strained {
     pub held: Held,
 }
 
-/// A joint has gone without anybody asking for it, see [`Frame::broken`].
+/// A joint has gone without anybody asking for it, or was cut: see [`Frame::broken`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Break {
     pub name: Name,
     pub text: String,
     /// Its two things.
     pub between: [Name; 2],
-    /// In the world, on the first of them.
+    /// In the world: on the first of them, or somewhere along a rope.
     pub place: DVec3,
     /// The way the second was pulled from the first, with length 1. 0 if nothing pulled it.
     pub direction: DVec3,
     pub held: Held,
     pub why: Why,
+    /// Its material, if the joint said so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<String>,
+    /// What was in it and is free now, without what tearing took. One without a strength isn't measured, so it has nothing.
+    #[serde(default, skip_serializing_if = "Stored::is_nothing")]
+    pub stored: Stored,
+    /// Who or what cut it, if anybody knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<Name>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Why {
     /// It was pulled or bent too hard.
     TooHard,
+    /// See [`Event::Cut`].
+    Cut,
     /// One of the two was away, and came back where the joint doesn't reach.
     Apart,
     /// Physics can't hold it any more where it is, such as too far from what is left of its thing.
@@ -176,6 +219,21 @@ impl Joint {
         Ok(JointDesc { ends, kind, strength, touch: self.touches() })
     }
 
+    /// What it is made of, with its material.
+    pub(crate) fn stuff(&self, materials: &BTreeMap<String, blows::Material>) -> Result<Option<Stuff>, String> {
+        let Some(Made { of, section, long, way }) = &self.made else { return Ok(None) };
+        let material = materials.get(of).ok_or_else(|| format!("nobody knows the material `{of}`"))?;
+        let long = if let Tie::Rope { longest, .. } = self.kind { Some(longest) } else { *long };
+        let member = Member {
+            section: *section,
+            long: long.ok_or("`made` needs to say how `long` it is")?,
+            way: *way,
+            stiffness: material.stiffness * 1e9,
+            density: material.density,
+        };
+        Ok(Some(Stuff { of: of.clone(), member, tearing: material.toughness.across * section.area() }))
+    }
+
     pub(crate) fn touches(&self) -> bool {
         self.touch.unwrap_or(matches!(self.kind, Tie::Rope { .. }))
     }
@@ -192,6 +250,19 @@ impl Joint {
         if !self.at.is_finite() {
             wrong("at", "`at` must be finite numbers".into());
             return;
+        }
+        if let Some(Made { section, long, way, .. }) = &self.made {
+            let rope = matches!(self.kind, Tie::Rope { .. });
+            let fine = |number: f64| number > 0.0 && number.is_finite();
+            if !section.is_sound() {
+                wrong("section", format!("nothing is as thick as {section:?}"));
+            }
+            if rope && (long.is_some() || *way != Way::Pulled) {
+                wrong("made", "a rope is pulled, and its `longest` says how long it is".into());
+            }
+            if !rope && !long.is_some_and(fine) {
+                wrong("made", "`made` needs to say how `long` it is, in metres".into());
+            }
         }
         let stand = |body| (BodyId(body), Pose::IDENTITY);
         let desc = self.between(stand(0), stand(1));
@@ -226,6 +297,29 @@ pub(crate) fn fits(desc: &JointDesc, stand: [Pose; 2]) -> bool {
     }
 }
 
+/// What a joint held when it let go, with nothing taken off for tearing. Its load is the one at that moment, but never more
+/// than it can hold: a jerk is over before more than that is in it.
+pub(crate) fn stored(
+    kind: &JointKind,
+    strength: Option<&Strength>,
+    made: Option<&Stuff>,
+    held: &Held,
+) -> Stored {
+    let Some(strength) = strength else { return Stored::default() };
+    let pull = held.pull.min(strength.pull);
+    match (made, kind) {
+        (Some(Stuff { member, .. }), _) => {
+            let bent = strength.bend.and_then(|most| member.bent_by(held.bend.min(most)));
+            member.under(bent.unwrap_or(pull))
+        }
+        (None, JointKind::Rope { longest, gives }) => {
+            let gave = longest * gives * pull / strength.pull;
+            Stored { energy: pull * gave / 2.0, gave, speed: 0.0 }
+        }
+        _ => Stored::default(),
+    }
+}
+
 /// Joints that come with a thing have to be joints of that thing.
 pub(crate) fn not_on(joint: &Joint, object: &str) -> String {
     format!("the joint `{}` must have `{object}` as one of its two things, and only as one", joint.name)
@@ -252,6 +346,7 @@ mod tests {
                 effort: 0.0,
                 strength,
                 touch: None,
+                made: None,
             };
             // Both turned, so that nothing holds only for a post that stands straight.
             let post = Pose { position: DVec3::new(5.0, 1.0, 2.0), rotation: DQuat::from_rotation_z(1.0) };

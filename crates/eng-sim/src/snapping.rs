@@ -2,6 +2,7 @@
 //! and 3. A break is a short note. What is left of the stick follows from it, and is cut again when a save is loaded.
 
 use crate::blows::LEAST;
+use crate::letting_go::Stored;
 use crate::pieces::{Kit, weigh};
 use crate::*;
 use eng_assets::{Fastening, HeldBy};
@@ -65,10 +66,12 @@ pub struct Worn {
     pub ends: [Option<Snapped>; 2],
     pub scars: Vec<Scar>,
     pub inside: blows::Inside,
+    /// Whether something bends it, so that it has to be drawn with a bend: see [`Frame::bent`].
+    pub bends: bool,
 }
 
 /// A break in the step in which it happened, see [`Frame::snapped`].
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SnapReport {
     pub snapped: Snapped,
     /// In the world.
@@ -78,6 +81,13 @@ pub struct SnapReport {
     /// Who or what did it, if anybody knows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<Name>,
+    /// Its material.
+    pub of: String,
+    /// The push at which it broke, N.
+    pub load: f64,
+    /// What the bend set free, without what tearing took.
+    #[serde(default, skip_serializing_if = "Stored::is_nothing")]
+    pub stored: Stored,
 }
 
 /// How many scars a piece keeps. One more goes into the nearest of them.
@@ -665,10 +675,15 @@ impl Whole {
     }
 
     /// All in this thing that has marks or broke off something.
-    pub fn worn(&self, there: &Parts) -> Vec<Worn> {
+    /// Also what is `bent` by something.
+    pub fn worn(&self, there: &Parts, bent: &BTreeSet<PieceName>) -> Vec<Worn> {
         let stretches = (self.first_stretch() as u32..).zip(&self.stretches);
         let left = stretches.filter(|(_, stretch)| stretch.into.is_none()).map(|(unit, _)| unit);
-        let marked = self.scars.keys().copied().filter(|unit| self.stretch(*unit).is_none());
+        let bends = |unit: u32| bent.contains(&self.name(unit));
+        let from = PieceName { made_in: self.made_in, piece: 0, stretch: 0 };
+        let bent = bent.range(from..).take_while(|name| name.made_in == self.made_in).filter_map(|name| self.unit(*name));
+        let whole = self.scars.keys().copied().chain(bent).filter(|unit| self.stretch(*unit).is_none());
+        let marked = whole.filter(|unit| !self.has_broken(*unit)).collect::<BTreeSet<_>>().into_iter();
         let units = marked.chain(left).filter(|unit| self.has(there, *unit));
         units
             .map(|unit| {
@@ -688,6 +703,7 @@ impl Whole {
                     ends: [from, to].map(broke),
                     scars: self.scars.get(&unit).cloned().unwrap_or_default(),
                     inside: self.kit.material(piece).inside,
+                    bends: bends(unit),
                 }
             })
             .collect()

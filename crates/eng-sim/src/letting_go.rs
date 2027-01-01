@@ -18,6 +18,19 @@ pub enum Section {
 }
 
 impl Section {
+    pub(crate) fn is_sound(self) -> bool {
+        let fine = |number: f64| number > 0.0 && number.is_finite();
+        match self {
+            Self::Round(thick) => fine(thick),
+            Self::Flat(wide, thick) => fine(wide) && fine(thick),
+        }
+    }
+
+    /// From its middle to its outside, on average, m.
+    pub fn radius(self) -> f64 {
+        (self.area() / PI).sqrt()
+    }
+
     /// m².
     pub fn area(self) -> f64 {
         match self {
@@ -43,9 +56,10 @@ impl Section {
 }
 
 /// How it is held and where its load is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Way {
     /// Along its length.
+    #[default]
     Pulled,
     /// Bent: held at both ends, with the load in the middle.
     Middle,
@@ -56,6 +70,10 @@ pub enum Way {
 }
 
 impl Way {
+    pub(crate) fn is_pulled(&self) -> bool {
+        *self == Self::Pulled
+    }
+
     /// The bend is the load times the length times the first. Where it gives the most, that is load x length³ / (the second
     /// x stiffness).
     fn bends(self) -> Option<(f64, f64)> {
@@ -108,6 +126,10 @@ pub struct Stored {
 }
 
 impl Stored {
+    pub(crate) fn is_nothing(&self) -> bool {
+        *self == Self::default()
+    }
+
     /// What is left of it once tearing has taken so many J. Less than that, and nothing springs back.
     pub fn after(self, tearing: f64) -> Self {
         let left = (self.energy - tearing.max(0.0)).max(0.0);
@@ -137,6 +159,11 @@ impl Member {
             }
         };
         Stored { energy: load * gave * self.way.mean() / 2.0, gave, speed }
+    }
+
+    /// The load, N, that bends it with so many N m. `None` if it is pulled.
+    pub fn bent_by(&self, bend: f64) -> Option<f64> {
+        self.way.bends().map(|(share, _)| bend / (share * self.long))
     }
 
     /// The load, N, at which the stress somewhere in it is this much, Pa.
