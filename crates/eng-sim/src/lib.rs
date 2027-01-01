@@ -24,7 +24,7 @@ pub use metrics::{
     ShotsReport, StepTime, play,
 };
 pub use news::{Born, Change, KEPT, News, Since, Thing};
-pub use parts::{Part, Parts};
+pub use parts::{Part, PartTimes};
 pub use pieces::{PieceName, Stretches};
 pub use players::{Replay, replay};
 pub use register::{Entry, Name, Register, State};

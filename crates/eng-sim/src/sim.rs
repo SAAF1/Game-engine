@@ -383,7 +383,7 @@ impl<P: PhysicsApi> Runner<P> {
     }
 
     /// How long each part of the last step took. `None` before the first one after [`Self::time_parts`].
-    pub fn parts(&self) -> Option<&Parts> {
+    pub fn parts(&self) -> Option<&PartTimes> {
         self.watch.as_ref()?.last()
     }
 

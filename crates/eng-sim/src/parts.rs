@@ -44,14 +44,14 @@ impl From<StepPart> for Part {
 
 /// What one step cost, on this machine.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Parts {
+pub struct PartTimes {
     /// In the order of [`Part::ALL`].
     pub took: [Duration; Part::ALL.len()],
     /// How many questions were put to the sea: how high it stands at a place, or how it moves below.
     pub asked: u64,
 }
 
-impl Parts {
+impl PartTimes {
     pub fn took(&self, part: Part) -> Duration {
         self.took[part as usize]
     }
@@ -60,23 +60,23 @@ impl Parts {
 pub(crate) struct Watch {
     /// When the last part was done.
     last: Instant,
-    now: Parts,
+    now: PartTimes,
     asked: Arc<AtomicU64>,
-    before: Option<Parts>,
+    before: Option<PartTimes>,
 }
 
 impl Watch {
     pub fn new(asked: Arc<AtomicU64>) -> Self {
-        Self { last: Instant::now(), now: Parts::default(), asked, before: None }
+        Self { last: Instant::now(), now: PartTimes::default(), asked, before: None }
     }
 
-    pub fn last(&self) -> Option<&Parts> {
+    pub fn last(&self) -> Option<&PartTimes> {
         self.before.as_ref()
     }
 
     pub fn begin(&mut self) {
         self.asked.store(0, Relaxed);
-        (self.now, self.last) = (Parts::default(), Instant::now());
+        (self.now, self.last) = (PartTimes::default(), Instant::now());
     }
 
     pub fn done(&mut self, part: Part) {
