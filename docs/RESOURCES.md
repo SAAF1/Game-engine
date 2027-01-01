@@ -240,6 +240,9 @@ Vetted on 2026-12-31 (`Cargo.toml`, READMEs, and licenses read; nothing was run)
 - **[`procedural-island-skills`](https://github.com/proyecto26/procedural-island-skills) (MIT, ★37, JS — algorithm reference only):** bit-exact deterministic `(recipe, seed)` generation of eroded islands, rivers/waterfalls/bridges, flattened village lots, and enterable multi-floor timber/brick houses with stairs & rooms. Ignore the Three.js/PixiJS renderer; borrow the layout & erosion algorithms in Rust for [Milestone 6](./specs/OUTLINE-M4-M6.md#6-a-world).
 - **[`lightyear`](https://github.com/cBournhonesque/lightyear) (MIT / Apache-2.0, ★1,276):** #1 Bevy multiplayer + deterministic rollback + snapshot replication library when we ever enable LAN/online play under [ADR-010](./decisions/ADR-010-keep-multiplayer-possible.md).
 
+## Procedural materials & coats from photos (`COATS.md` / Parametric DNA)
+- **[`EddizEge/photoskin`](https://github.com/EddizEge/photoskin) (MIT, ★52, Python/JS, added 2026-12-31 — workflow reference only):** Claude Code skill that renders 6 views of a plain 3D model, uses Gemini paintovers for wear/materials (wood, charcoal, rust, frost, moss, cuts), and fits them into **text numbers + procedural shaders with zero image textures** (33.2 MB 4K textures → 1.2 MB, sharp at any close-up). **Ignore its Three.js/WebGL runtime** (experimental, Windows-only, no GLB import/export yet); borrow the photo-to-procedural-shader fitting workflow for [`COATS.md`](./specs/COATS.md) (step 3: coats from a photo) and [Parametric DNA](./AI-NATIVE-ENGINE-BRAINSTORMS.md#3-the-7-master-primitives-small-foundations-infinite-unlocks). Check back mid-Jan 2027 for GLB/WGSL/macOS progress.
+
 
 
 
