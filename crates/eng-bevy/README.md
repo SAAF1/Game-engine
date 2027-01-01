@@ -20,6 +20,7 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 | `walls` | Which people the planks of a ship hide, so that they rest until a hatch, a gun port or the camera shows them |
 | `skins` | Gives each mesh of a man only the bones that it hangs on |
 | `play` | Steps a simulation and blends between steps |
+| `controls` | Keys, mouse and gamepads become commands of people, whatever the picture rate. Nothing in the window uses it yet |
 | `models` | glTF files, detail levels, and `SceneStatus`: when everything has loaded |
 | `look` | Sun, sky, haze, exposure and the quality presets |
 | `lamps` | Lights with a glass that glows, from the `lamps` of a scenario. [Below](#lamps) |

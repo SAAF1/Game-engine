@@ -25,8 +25,9 @@ use std::{
 /// The first player has the keyboard and the mouse, the second the first gamepad.
 const KEYS: &str = include_str!("controls.ron");
 
-/// Two taps of a button may wait for the steps that they need. More of them in so short a time count as two.
-const WAITING: usize = 4;
+/// Two taps of a button may wait for the steps that they need, and the end of a press before them. More of them in so
+/// short a time count as two.
+const TAPS: usize = 2;
 
 /// The keys that come with the engine. With `pad` the first player has the gamepad, and the second the keyboard.
 pub fn usual_keys(pad: bool) -> Mapping {
@@ -69,7 +70,7 @@ impl Controls {
         if button.then.back().copied().unwrap_or(button.down) == down {
             return;
         }
-        if button.then.len() == WAITING {
+        if button.then.len() == 2 * TAPS + usize::from(button.down) {
             // Without its last change it is as it is to be now.
             button.then.pop_back();
         } else {
