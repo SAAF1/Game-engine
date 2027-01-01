@@ -10,6 +10,7 @@ Rigid bodies, contacts and characters behind `PhysicsApi`. The only crate that m
 
 ## Good to know
 - **The same inputs give the same bits** with the same build on the same kind of processor. Not between Intel and AMD, or a PC and a Mac: [why](../../collab/requests/REQ-same-bits-on-other-processors.md).
+- `Contact::patch` is how far a new contact reaches around its point, half its length and half its width. `motion_before` is how a body was about to move in the last step, without what it hit. Whoever works out blows needs both.
 - `Contact::impulse` is the blow of a **new** contact. Contacts that last report 0: Jolt doesn't tell us resting weight.
 - `change_body` gives a body another shape in place. Whatever lies on it stays, and only what is near the change wakes. A body that began as a single shape goes on merging its contacts, so give whatever will break parts from the start.
 - **`Shape::Parts` is for what breaks:** up to 524,288 numbered parts, each with a kept shape, of which any can go. A part's number never changes, also in what came off.

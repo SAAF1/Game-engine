@@ -466,8 +466,9 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         between: Vec<(String, String)>,
     },
-    /// A blow to a thing made of pieces, whatever it comes from: see [`Object::pieces`]. It strikes the one piece that is
-    /// nearest to `place`, and leaves a mark or breaks it. [`Answer::Struck`] says how the striker goes on.
+    /// A blow to a thing made of pieces, whatever it comes from: see [`Object::pieces`]. It strikes the piece
+    /// nearest to `place`, and all others that a wide striker meets there at once, each with its share. Each gets a mark,
+    /// breaks or is knocked out. [`Answer::Struck`] says how the striker goes on.
     Strike {
         at: f64,
         object: Whom,

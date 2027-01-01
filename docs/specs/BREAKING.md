@@ -40,6 +40,15 @@ A thing is one solid body and a list of which piece holds which. A blow writes d
 - **Two numbers are set to fit:** how hard a hole grips what follows the tip, by the arrow, and how much a bullet slows when it turns over, by sand.
 - **A striker's length is a guess,** as nobody says it: at least as long as if it were of iron. Above 20 times its width, such as a heavy pick with a narrow tip, it counts as no shaft at all: nothing rubs behind its tip, and it doesn't turn over. Better would be a blow that says its length.
 
+**Built in step d:** [walls, fences and carts](../../crates/eng-sim/README.md) that balls and heavy things strike, against [answers written first](../research/breaking/expected-wall.md). What that showed:
+- **Mortar decides.** A ball at 50 m/s goes 2 cm into a brick, and the brick still flies out whole, because its joints hold less than the ball brings.
+- **What physics already took from a striker has to come back.** It stops a car at the first brick before anybody asks whether that brick holds. Each struck thing gives back only its own part, or a splinter gets the push meant for a whole wall.
+- **Known misses, each in a test that fails if it gets worse or better:** a car at 20 m/s comes out of a fence at 18.2 m/s (expected 18.5 to 19.4). Moving a front by 1 cm changes what comes out by up to 11% (10). Brick of 33 cm lets a ball out at 217 m/s (at most 206), and stone of 60 cm at 69 (nearly always stuck): each leaf takes what it should, but nothing makes a thick wall harder than its leaves.
+- A loose ram of 60 kg knocks about 30 bricks out of a wall of 21.5 cm (8 to 15).
+- **A ball that stops in a wall falls out in front.** In reality it stays in there.
+- After a blow, what flies about can differ in the last digits if other bodies are in the scene or the scene is turned. The blow itself doesn't.
+- **Cracked stones (rule 4) went on to d2,** as they need a rough face too. So a sledge still only dents a brick.
+
 ### 2. A hit that doesn't break it leaves a mark that counts
 Up to four scars a piece, and how much of its thickness is left along its length. The next blow starts at the bottom of the last one. When too little is left for what it carries, it snaps there.
 
