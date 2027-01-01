@@ -36,21 +36,28 @@ function neighbours(bodies) {
   return close;
 }
 
+/** The sides of others that a side touches, at REACH or less: { number, side, gap }. */
+const touching = (face, others) => others.flatMap(([number, sides]) => sides.flatMap((side) => {
+  if (dot(side.n, face.n) > -0.999) return [];
+  const gap = -Math.min(...face.ring.map((p) => side.d - dot(side.n, p)));
+  return Math.abs(gap) <= REACH + 1e-6 && overlap(face.ring, side.ring, face.n) > 1e-6 ? [{ number, side, gap }] : [];
+}));
+
 /** Who covers a side whole, and how far away: { covers, gap, by: their sides, ground }, or null if some of it can be seen. */
-function covered(face, others, stands) {
+function covered(face, touches, stands) {
   if (stands === 'ground' && face.n[1] < -0.999 && face.ring.every((p) => p[1] <= REACH)) return { covers: [], gap: 0, by: [], ground: true };
-  const found = { covers: [], gap: 0, by: [], ground: false };
-  let left = [face.ring];
-  for (const [number, sides] of others) for (const side of sides) {
-    if (dot(side.n, face.n) > -0.999) continue;
-    const gap = Math.max(...face.ring.map((p) => side.d - dot(side.n, p)).map((v) => -v));
-    if (Math.abs(gap) > REACH + 1e-6 || !(overlap(face.ring, side.ring, face.n) > 1e-6)) continue;
-    if (!found.covers.includes(number)) found.covers.push(number);
-    found.by.push(side);
-    found.gap = Math.max(found.gap, gap);
-    left = without(left, side.ring, face.n, SPREAD);
-  }
-  return found.covers.length && !left.length ? found : null;
+  if (!touches.length || touches.reduce((left, { side }) => without(left, side.ring, face.n, SPREAD), [face.ring]).length) return null;
+  return { covers: [...new Set(touches.map(({ number }) => number))], gap: Math.max(0, ...touches.map(({ gap }) => gap)), by: touches.map(({ side }) => side), ground: false };
+}
+
+/** From where to where a line `p + way t` along a flat outline runs inside it. Empty if the second is less. */
+function inside({ n, ring }, p, way) {
+  let [from, to] = [-Infinity, Infinity];
+  ring.forEach((a, i) => {
+    const inward = cross(n, unit(sub(ring[(i + 1) % ring.length], a))), at = dot(inward, sub(p, a)), rise = dot(inward, way);
+    if (Math.abs(rise) < 1e-9) { if (at < 0) to = -Infinity; } else if (rise > 0) from = Math.max(from, -at / rise); else to = Math.min(to, -at / rise);
+  });
+  return [from, to];
 }
 
 // ---- One solid with flat sides.
@@ -106,9 +113,67 @@ const OPEN = null;
 /** What is drawn if any of these sides can be seen, or else with whoever covers one of them. */
 const together = (...hides) => (hides.includes(OPEN) ? OPEN : { covers: [...new Set(hides.flatMap((hide) => hide.covers))] });
 
+/**
+ * Strips that close the gaps between touching sides, `by` under the sides that one sees them from. Only what touches at the
+ * very spot counts, not what else lies on the rest of a side. `touches[f]` is from `touching`. `cut`: what is rounded off.
+ */
+function seams(faces, hides, touches, layers, put, { edges, corners }, by, cut) {
+  const inner = by + INTO, holds = (side, p) => side.ring.every((a, i) => dot(cross(side.n, sub(side.ring[(i + 1) % side.ring.length], a)), sub(p, a)) > 0);
+  /** What touches side f near one of its corners, `inner` from both its edges there. */
+  const beside = (f, p, one, other) => (hides[f]?.ground ? [] : touches[f].filter(({ side }) => holds(side, add(add(p, one, inner), other, inner))));
+  const deepest = (found) => Math.max(0, ...found.map(({ gap }) => gap)) + INTO;
+  for (const { f, p, q, a, b, other } of edges.values()) {
+    const { n } = faces[f], out = faces[other.f].n, long = length(sub(q, p)), way = unit(sub(q, p));
+    if (hides[other.f]?.ground) continue;
+    const runs = [];
+    for (const touch of touches[other.f]) {
+      const [from, to] = inside(touch.side, add(p, n, -inner), way).map((t) => Math.min(long, Math.max(0, t)));
+      if (to - from > inner) runs.push({ from, to, found: [touch] });
+    }
+    runs.sort((one, two) => one.from - two.from);
+    for (let i = 1; i < runs.length;) {
+      // Side by side: one strip.
+      if (runs[i].from > runs[i - 1].to + REACH + 2 * by) { i++; continue; }
+      runs[i - 1].to = Math.max(runs[i - 1].to, runs[i].to);
+      runs[i - 1].found.push(...runs.splice(i, 1)[0].found);
+    }
+    for (const { from, to, found } of runs) {
+      // If the others end here too, only one of the two closes the seam.
+      const middle = add(add(p, way, (from + to) / 2), n, INTO);
+      if (!ownsSeam(out) && !found.some(({ side }) => inside(side, middle, way).every((t, i) => (i ? t > 0 : t < 0)))) continue;
+      const all = [...found], reach = (corner, at, sign) => {
+        const sides = corners.get(corner).at.map((one) => one.f).filter((g) => g !== f && g !== other.f && dot(faces[g].n, way) * sign > 0.01);
+        const next = sides.map((g) => beside(g, at, n.map((c) => -c), out.map((c) => -c)));
+        if (!next.length || next.some((one) => !one.length)) return -cut;
+        all.push(...next.flat());
+        return deepest(next.flat());
+      };
+      const start = from < inner ? -reach(a, p, -1) : from + cut, end = to > long - inner ? long + reach(b, q, 1) : to - cut, base = add(p, n, -by);
+      // Seen from side f, side f is left of the way from p to q, and the seam is right of it.
+      shut(f, [[start, -INTO], [start, deepest(found)], [end, deepest(found)], [end, -INTO]].map(([t, u]) => add(add(base, way, t), out, u)), all);
+    }
+  }
+  // Where two seams meet, the edge between them is cut back too. Each stone closes that place itself, as deep as the strips.
+  if (cut) for (const { p, at } of corners.values()) for (const { f, i } of at) {
+    const { n, ring } = faces[f], before = ring.at(i - 1), after = ring[(i + 1) % ring.length], ways = [unit(sub(after, p)), unit(sub(before, p))], down = n.map((c) => -c);
+    const sides = [[p, after], [before, p]].map(([a, b]) => edges.get(`${key(a)};${key(b)}`).other.f), next = sides.map((g, k) => beside(g, p, ways[k], down));
+    if (next.every((one) => one.length)) shut(f, [add(p, n, -by), ...ways.map((way) => add(add(p, n, -by), way, cut + INTO))], next.flat());
+  }
+
+  /** What closes the seams beside side f, between it and those that touch it there. */
+  function shut(f, ring, found) {
+    const { n } = faces[f], uv = layers[f], covers = [...new Set(found.map(({ number }) => number))];
+    put(hides[f], ring.map((c) => ({ p: c, n, uv: uv(c), look: DARK })), true);
+    // Its back shows only out of the hole that is left when what covers the other side is gone, and only if its front is
+    // there. A tenth of a millimetre behind, as both at one place would be a matter of luck.
+    const back = n.map((c) => -c), seen = hides[f] ? covers.filter((cover) => hides[f].covers.includes(cover)) : covers;
+    put({ covers: seen }, ring.toReversed().map((c) => ({ p: add(c, n, -1e-4), n: back, uv: uv(c), look: DARK })), true);
+  }
+}
+
 /** With rounded edges, and strips that shut the seams. `hides[f]` is from `covered`. */
-function rounded(faces, hides, layers, put, neighbourDrawn) {
-  const { edges, corners } = jointsOf(faces);
+function rounded(faces, hides, touches, layers, put) {
+  const joints = jointsOf(faces), { edges, corners } = joints;
   let by = ROUND, rings;
   for (let tries = 0; tries < 8 && !rings; tries++) {
     const all = faces.map((face) => inset(face, by));
@@ -134,49 +199,13 @@ function rounded(faces, hides, layers, put, neighbourDrawn) {
   for (const edge of edges.values()) {
     const { f, i, a, b, other } = edge, end = (i + 1) % rings[f].length, uv = layers[f];
     if (a < b) put(together(hides[f], hides[other.f]), [at({ f, i: end }, uv), at({ f, i }, uv), at({ f: other.f, i: (other.i + 1) % rings[other.f].length }, uv), at({ f: other.f, i: other.i }, uv)]);
-    strip(edge);
   }
   for (const { at: around } of corners.values()) {
     const after = new Map(around.map((one) => [edges.get(`${key(faces[one.f].ring[one.i])};${one.next}`).other.f, one])), ring = [around[0]];
     while (ring.length < around.length) ring.push(after.get(ring.at(-1).f));
     put(together(...ring.map(({ f }) => hides[f])), ring.map((one) => at(one, layers[around[0].f])));
-    for (const one of around) shutCorner(one);
   }
-
-  /** Where two seams meet, the edge between them is cut back too. Each stone closes that place itself, as deep as the strips. */
-  function shutCorner({ f, i }) {
-    const { n, ring } = faces[f], k = (i + ring.length - 1) % ring.length, p = ring[i];
-    const beside = [[p, ring[(i + 1) % ring.length]], [ring[k], p]].map(([a, b]) => hides[edges.get(`${key(a)};${key(b)}`).other.f]);
-    if (!beside.every((hide) => hide && !hide.ground)) return;
-    const deep = add(p, n, -by), three = [deep, add(deep, unit(sub(ring[(i + 1) % ring.length], p)), by + INTO), add(deep, unit(sub(ring[k], p)), by + INTO)];
-    shut(f, three, beside);
-  }
-
-  /** Looks out of side f, where the rounding of its edge ends, over the seam beside the covered side there. */
-  function strip({ f, p, q, a, b, other }) {
-    const beside = hides[other.f], { n } = faces[f], out = faces[other.f].n;
-    if (!beside || beside.ground || !(ownsSeam(out) || neighbourDrawn(beside))) return;
-    const way = unit(sub(q, p)), gaps = [];
-    const reach = (corner, sign) => {
-      const ends = corners.get(corner).at.map((one) => one.f).filter((g) => g !== f && g !== other.f && dot(faces[g].n, way) * sign > 0.01);
-      const shut = ends.map((g) => hides[g]);
-      gaps.push(...shut.filter(Boolean));
-      return shut.length && shut.every((hide) => hide) ? Math.max(0, ...shut.map((hide) => hide.gap)) + INTO : -by;
-    };
-    const from = add(add(p, n, -by), way, -reach(a, -1)), to = add(add(q, n, -by), way, reach(b, 1)), wide = beside.gap + INTO;
-    // Seen from side f, side f is left of the way from p to q, and the seam is right of it.
-    shut(f, [add(from, out, -INTO), add(from, out, wide), add(to, out, wide), add(to, out, -INTO)], [beside, ...gaps]);
-  }
-
-  /** What closes the seams beside side f, between it and those that cover `beside`. */
-  function shut(f, ring, beside) {
-    const { n } = faces[f], uv = layers[f];
-    put(hides[f], ring.map((c) => ({ p: c, n, uv: uv(c), look: DARK })), true);
-    // Its back shows only out of the hole that is left when what covers the other side is gone, and only if its front is
-    // there. A tenth of a millimetre behind, as both at one place would be a matter of luck.
-    const back = n.map((c) => -c), { covers } = together(...beside), seen = hides[f] ? covers.filter((cover) => hides[f].covers.includes(cover)) : covers;
-    put({ covers: seen }, ring.toReversed().map((c) => ({ p: add(c, n, -1e-4), n: back, uv: uv(c), look: DARK })), true);
-  }
+  seams(faces, hides, touches, layers, put, joints, by, by);
 }
 
 /** Of two sides that look at each other, the one that closes the seam between them. */
@@ -352,8 +381,9 @@ export function draw(pieces, { stands, library, melted = true }) {
   const sides = bodies.map(({ parts }) => parts.flatMap((part) => part.faces));
   // A turned piece's own sides are its two ends; the rest of it can't be covered.
   const faces = pieces.map(({ turned }, i) => (turned ? endsOf(turned) : bodies[i].parts.map((part) => part.faces)));
-  const hide = (face, i) => face && covered(face, close[i].map((k) => [k, sides[k]]), stands);
-  const hides = faces.map((all, i) => all.map((one) => (Array.isArray(one) ? one.map((face) => hide(face, i)) : hide(one, i))));
+  const each = (all, what) => all.map((one, k) => (Array.isArray(one) ? one.map((face, f) => what(face, k, f)) : what(one, k)));
+  const touches = faces.map((all, i) => { const others = close[i].map((k) => [k, sides[k]]); return each(all, (face) => face && touching(face, others)); });
+  const hides = faces.map((all, i) => each(all, (face, k, f) => face && covered(face, f === undefined ? touches[i][k] : touches[i][k][f], stands)));
   const hidden = new Set(hides.flatMap((all, i) => all.flatMap((one, part) => (Array.isArray(one) ? one.flatMap((hide, f) => (hide ? [faces[i][part][f]] : [])) : []))));
   /** Whether one of the sides that cover a side is drawn itself. */
   const drawn = ({ by }) => by.some((side) => !hidden.has(side));
@@ -393,8 +423,10 @@ export function draw(pieces, { stands, library, melted = true }) {
       if (turned) round(turned, hides[number], level, surface, put);
       else faces[number].forEach((part, k) => {
         const layers = layersOf(part, grain, surface), own = hides[number][k];
-        if (level === 0) rounded(part, own, layers, put, drawn);
+        if (level === 0) rounded(part, own, touches[number][k], layers, put);
         else plain(part, own, layers, put, (hide) => (hide.ground ? 0 : drawn(hide) ? hide.gap : Math.max(0, hide.gap) / 2 + 0.00025), level === 1);
+        // Two that each cover only a part of the other don't meet: a strip closes that too.
+        if (level) seams(part, own, touches[number][k].map((all, f) => (own[f] ? [] : all.filter(({ side }) => !hidden.has(side)))), layers, put, jointsOf(part), ROUND, 0);
       });
       checkDrawn(mesh, piece.solid, name, level < 2);
       trim.forEach((one, k) => {
@@ -402,7 +434,11 @@ export function draw(pieces, { stands, library, melted = true }) {
         const { parts } = trims[number][k], from = surfaceOf(one.look, name), into = putter(level, one.look, number);
         restart(`${name} ${k}`);
         if (one.turned) round(one.turned, [OPEN, OPEN], level, from, into);
-        else for (const { faces: each } of parts) (level ? plain : rounded)(each, each.map(() => OPEN), layersOf(each, one.grain, from), into, () => 0, level === 1);
+        else for (const { faces: each } of parts) {
+          const open = each.map(() => OPEN), layers = layersOf(each, one.grain, from);
+          if (level === 0) rounded(each, open, each.map(() => []), layers, into);
+          else plain(each, open, layers, into, () => 0, level === 1);
+        }
       });
     }
   });
