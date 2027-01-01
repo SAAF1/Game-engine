@@ -6,7 +6,7 @@ battle-1b     main              opus  high   10
 sound-3-4     main              opus  high   14
 breaking-b    main              opus  high   24
 models-1      main              opus  high   18
-sound-5a      build/sound-3-4   opus  high   16
+sound-5a      main                opus  high   16
 wind-a3       main              opus  high   16
 models-2      build/models-1    opus  high   16
 wind-a4b      build/wind-a3     opus  high   16
