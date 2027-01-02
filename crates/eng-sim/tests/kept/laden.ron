@@ -1,0 +1,19 @@
+#![enable(implicit_some)]
+// A boat in a flat calm with a fifth of her own weight aboard, for the kept save in `load_on_hulls.rs`. Changing it makes
+// that save useless. It isn't called `.scenario.ron`, or `cargo xtask same` would play it too.
+(
+    seed: 1,
+    duration: 100.0,
+    sea: "laden.sea.ron",
+    objects: [
+        (name: "hull", body: (kind: Dynamic, layer: Hull, shape: Box(half: (2.0, 0.25, 6.0)), pose: (position: (0.0, -1.3208, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 77283.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: (drag_vertical: 0.0, drag_horizontal: 0.0, slices: (bow: -6.0, stern: 6.0, count: 2), columns: [
+            (bottom: (-1.0, -0.25, -3.0), height: 4.0, area: 12.0), (bottom: (1.0, -0.25, -3.0), height: 4.0, area: 12.0),
+            (bottom: (-1.0, -0.25, 3.0), height: 4.0, area: 12.0), (bottom: (1.0, -0.25, 3.0), height: 4.0, area: 12.0),
+        ]), model: None),
+        (name: "load", body: (kind: Dynamic, layer: Prop, shape: Box(half: (1.0, 0.5, 1.0)), pose: (position: (0.0, -0.5708, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 15456.6, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false), float: None, model: None),
+    ],
+    characters: [],
+    events: [],
+    cameras: [],
+    shots: [],
+)
