@@ -902,7 +902,7 @@ mod tests {
                 });
                 assert_eq!(drawn.count(), 1, "at {:.2} s", sim.time());
                 let worn = sim.frame().names.iter().any(|name| {
-                    sim.frame().text(*name) == Some(&"pole".to_owned()) && sim.frame().worn.contains_key(name)
+                    sim.frame().text(*name).is_some_and(|text| text == "pole") && sim.frame().worn.contains_key(name)
                 });
                 if seen.last() != Some(&worn) {
                     seen.push(worn);
