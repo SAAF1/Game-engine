@@ -243,6 +243,24 @@ After the faults in [the list above](#what-is-refused) come three of the picture
 
 In [`src/draw.mjs`](./src/draw.mjs), `draw(pieces, { stands, library, melted = true })` gives `{ document, levels, draws, triangles }`, where `levels` has the node names of each level, and `draws` and `triangles` a number for each. `melted: false` makes a node for each piece, to compare. `library` is the folder of surfaces. `checkDrawn(mesh, solid, name)` refuses one piece, where `mesh` is `{ p, index }` with three numbers a corner and three corners a triangle.
 
+### Craft and age
+No two pieces alike, but not by dice: [the plan](../../docs/specs/COATS.md#no-two-pieces-alike). Only what is drawn changes, never a solid, a fastening or a weight.
+
+```json
+{ "name": "wall", "stands": "ground", "craft": "rough", "age": "weathered",
+  "repairs": [{ "at": [1.2, 1.5, 0], "within": 0.7 }],
+  "pieces": { "stone": { "courses": { … }, "load": 30, "of": "stone", "look": "stone" },
+              "lintel": { "stick": [ … ], "craft": "trade", "age": "used", "of": "oak", "look": "spar" } } }
+```
+
+- **`craft`:** `machine`, `trade` or `rough`: how even the sides are and how straight the edges. **`age`:** `new`, `used`, `weathered` or `ruin`: how far wear and dirt have gone. Both go on the model, on an entry of `pieces`, or both, and then the entry's counts. Said nowhere, they are `trade` and `used`.
+- **`load`** (an entry only): how many of its pieces came in one load, 24 unless told, a whole number of 1 or more. Pieces of a load share a shade. An entry with n pieces has n ÷ `load` loads, rounded up, but never fewer than 2 if it has 8 pieces or more and its craft isn't `machine`. Each load lies together in a patch with a ragged border, its first piece near its middle. Every load has at least one piece.
+- **`repairs`** (the model only): pieces whose middle is `within` so many metres of `at` are one load of their own for each repair and entry, and their age is one step younger, `new` at the least. Where two reach a piece, the first counts. One that reaches no piece is refused: `repairs/0 reaches no piece`.
+- **Trim** looks like the piece it is on.
+- **In the picture** every corner has a `COLOR_0` of four bytes, the same all over a piece, in every level and where it is hidden: red is the shade of its load, 0 to 255, green the age (0, 85, 170, 255), blue the craft (0, 128, 255), and alpha 0, which tells the surface that this isn't a sail. The shades of an entry's loads are spread evenly over red in an order without a pattern, so two loads of one entry are never the same shade as long as there are 64 or fewer, and two loads are at least 80 apart if there are just two.
+- The same text gives the same bytes. Another `name` of the model deals other loads.
+- `draw(pieces, { …, dress })` takes what `dress(text, pieces)` of [`src/dress.mjs`](./src/dress.mjs) gives: a list with `{ load, shade, age, craft }` for each piece in the list's order, where `load` is `"<entry>/<number>"`, or `"<entry>/repair <number>"`, and the other three are the bytes above. Without `dress` all are like the defaults, and the shade is 128.
+
 **One picture sheet** of a model, with the real renderer: whole, pulled apart, by material, what hangs on what, from 2.5 m, and with a piece missing from 10, 80 and 300 m. If anything `moves`, also with its hinges turned. Look at it after every change of a `.build.json`.
 
 ```sh
