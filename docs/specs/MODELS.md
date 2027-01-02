@@ -1,6 +1,6 @@
 # Models made of pieces: the design before the code
 
-- **Status:** Approved by `@saaf1`, 2026-12-30. [Step 1](#the-steps) is built: [what a file says](../../tools/cooker/README.md#models-made-of-pieces). It is the plan that [Breaking](./BREAKING.md#what-a-model-has-to-bring) asks for.
+- **Status:** Approved by `@saaf1`, 2026-12-30. [Steps 1 and 2](#the-steps) are built: [what a file says](../../tools/cooker/README.md#models-made-of-pieces), [what holds the pieces](../../tools/cooker/README.md#what-holds-them) and [what is refused](../../tools/cooker/README.md#what-is-refused). It is the plan that [Breaking](./BREAKING.md#what-a-model-has-to-bring) asks for.
 - **Rests on:** Breaking, [Joints](./JOINTS.md), today's cooker, and counts on the present ship. "Estimate" means a sum on paper.
 
 ## The idea

@@ -1,0 +1,6 @@
+{ "name": "closed", "stands": "ground", "pieces": {
+  "side": {"block":[[0.4,0],[0.5,0],[0.5,0.5],[0.4,0.5]],"at":[0,0,0],"thick":1,"of":"stone","look":"stone","mirror":"x"},
+  "front": {"block":[[-0.4,0],[0.4,0],[0.4,0.5],[-0.4,0.5]],"at":[0,0,-0.45],"thick":0.1,"of":"stone","look":"stone"},
+  "back": {"block":[[-0.4,0],[0.4,0],[0.4,0.5],[-0.4,0.5]],"at":[0,0,0.45],"thick":0.1,"of":"stone","look":"stone"},
+  "lid": {"stick":[[0.25,0.55,-0.5],[0.25,0.55,0.5]],"wide":0.46,"thick":0.1,"of":"stone","look":"stone","mirror":"x"}
+}, "expect": {"closed":{"from":[[0,0.25,0]],"openings":[]}} }
