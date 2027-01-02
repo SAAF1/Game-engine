@@ -89,6 +89,8 @@ Metres, up is +Y, the front looks towards -Z. `stands` is `ground` or `loose`.
 | `stick` | `[from, to]`, its middle line. `wide` lies level across it, `thick` is the other way: up, for a stick that lies. An upright stick is `wide` along X and `thick` along Z | One box |
 | `block` | Corners `[right, up]` of an outline without dents, in either order, and `thick`. `at` is where `[0, 0]` is, half-way through the thickness. `along` is the way the thickness goes, `[0, 0, 1]` unless you say so, and `right` is what somebody sees who looks against it | One hull |
 | `turned` | `[distance, radius]`, two or more, with growing distance from `at` along `along` | A hull of 16 sides for each stretch |
+| `stick` that bends | [Three points or more](#bent-sticks) | One hull a stretch |
+| `skin`, `ribs` | [Strips over a frame](#a-skin-on-a-frame): a boat's planks and what they are nailed to | One hull a stretch |
 | `lump` | [A solid thing cut into chunks](#lumps), for what nobody builds: a rock, a stump | One hull a chunk |
 | `courses` | A wall with staggered stones, `thick` through | One box a stone |
 
@@ -102,8 +104,36 @@ Metres, up is +Y, the front looks towards -Z. `stands` is `ground` or `loose`.
   - Upright joints are at least a quarter of a stone from those of the next course. At a corner that works best with a wall about half a stone thick; where joints come closer than that quarter, it is refused.
   - An opening goes `from` and `to` so many metres after the start of its `stretch` of the path, counted from 0, and from course `rows[0]` up to, not with, course `rows[1]`. The stone above it reaches a quarter of a stone past both sides or more.
 - **A mistake is refused with the piece's name,** never mended: an unknown word, a missing or bad number, an outline with a dent, an opening that leaves less than half a stone beside it.
-- **Not yet, and refused aloud:** sticks that bend, and walls that close in a ring.
+- **Not yet, and refused aloud:** walls that close in a ring.
 - In [`src/pieces.mjs`](./src/pieces.mjs), `build(text)` does it all: text in, text out, no files. `lay(text)` stops once the pieces lie there: it neither looks for fastenings nor checks how pieces fit together.
+
+### Bent sticks
+```json
+"plank": { "stick": [[0, 0, 0], [0.1, 0, 1], [0.3, 0.1, 2]], "wide": [0.15, 0.18, 0.12], "thick": 0.02, "facing": [0, 1, 0], "of": "oak", "look": "spar" }
+```
+
+- **The middle line** goes straight from point to point. At a point between two stretches the cut lies half-way between their two ways, so they share that end: no gap and no overlap. More points make a rounder bend.
+- **`wide` and `thick`** are one number, or a list with one for each point. In between they change evenly.
+- **`facing`** is the way the thickness goes, one direction or a list with one for each point, so a stick can twist. It is made square to the middle line there; one within 5° of that line is refused. Without it the rule of the straight stick holds for each point, and a stick that is upright anywhere between two that aren't needs `facing`. A straight stick may have it too.
+- **Grain** runs from the first point to the last.
+- **Refused:** a point that turns by over 45°; a stretch that leaves that way by over 60°, as its wood would be cut across (make it of pieces); and a bend so tight that the inside of the stick folds over itself. Each says at which point.
+
+### A skin on a frame
+One way for a boat, a ship's side, a plane's body or a barrel. They differ only in numbers and material.
+
+```json
+"plank": { "skin": { "sections": [[[0, 0, -2], [0, 0.6, -2.3]], [[0, 0, 0], [0.5, 0.1, 0], [0.7, 0.6, 0]], [[0, 0.1, 2], [0.5, 0.6, 2]]],
+                     "strips": 8, "long": 2.2, "step": 0.2 }, "thick": 0.02, "mirror": "x", "of": "pine", "look": "spar" },
+"rib": { "ribs": { "under": "plank", "every": 0.4, "parts": 2 }, "wide": 0.04, "thick": 0.04, "mirror": "x", "of": "oak", "look": "spar" }
+```
+
+- **`sections`** are two or more lines across the skin's inner side, each of two points or more and all running the same way, from keel to rail. The skin goes through all of them and bends smoothly in between, both along and across. How far a place is along its section counts in shares of that section's length, so strips get narrower where sections are shorter and all of them run from end to end.
+- **Outside** is on the left of somebody who looks from the first section to the last and whose up is the way the sections run, as in the example, where it is +X. `thick` goes outwards from the sections.
+- **`strips`** is how many lie side by side. They share their edges, so nothing shows between them. **`long`** is how long a plank is at most; each strip is cut into as few equal planks as that allows, and joints of neighbouring strips are at least a fifth of a plank apart. **`step`** is the longest straight stretch, 0.25 m unless told.
+- Planks are counted strip by strip from the first point of the sections, and in a strip from the first section: `plank/0`, `plank/1` and so on, then the mirror's.
+- **`ribs`** lie on the inner side of the skin called `under`, across its strips. The first and the last are half a gap from the ends, and the gaps are even and at most `every`, measured along the middle of the skin. `wide` goes along the skin and `thick` inwards. `parts` cuts each rib into so many equal lengths that touch end to end, 1 unless told. They are counted rib by rib, each from the first point of the sections.
+- **Grain** runs along each plank and each rib's part.
+- **Refused:** fewer than two strips, sections that cross or meet in more than one end, a skin that bends tighter than it is thick, ribs under something that is no skin.
 
 ### Lumps
 The fallback for things without parts of their own. What is made of boards, staves or stones is better made from those.
