@@ -1,5 +1,5 @@
-//! Ships that fight each other by themselves. All of it is rules of a game: the engine only steers, launches, blows smoke
-//! and says what was hit.
+//! Ships that fight each other by themselves. All of it is rules of a game, see [`eng_rules`]: the engine only steers,
+//! launches, blows smoke and says what was hit.
 
 pub mod captain;
 pub mod film;
@@ -8,9 +8,11 @@ pub mod rules;
 use captain::*;
 use eng_core::*;
 use eng_physics::PhysicsApi;
-use eng_sim::{Event, Scenario, Sim, SimApi, SimError};
+use eng_rules::{Loaded, Now, Told};
+use eng_sim::{Event, Scenario, Sim, SimApi};
 use rules::*;
-use std::path::Path;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::path::{Path, PathBuf, absolute};
 
 /// Steps between two decisions of a captain.
 const THINKS: u64 = 30;
@@ -18,6 +20,7 @@ const THINKS: u64 = 30;
 const TURNS: f64 = 4.0;
 
 /// One ship of the battle.
+#[derive(Serialize, Deserialize)]
 pub struct Ship {
     pub name: String,
     pub side: usize,
@@ -42,11 +45,10 @@ impl Ship {
 }
 
 /// A battle that is being fought. Everything in it comes from its files, so it goes the same way every time.
-pub struct Battle {
-    pub sim: Sim,
+pub struct Battle<C = Plain> {
     pub ships: Vec<Ship>,
     rules: Rules,
-    captains: Vec<Box<dyn Captain>>,
+    captains: Vec<C>,
     random: Random,
     /// Balls that have hit something.
     spent: Vec<u64>,
@@ -54,41 +56,107 @@ pub struct Battle {
     pub orders: Vec<Event>,
 }
 
-impl Battle {
-    /// `play` is where the scene as it starts is written, beside the original so that it finds the same files.
-    pub fn load(path: &Path, seconds: f64, play: &Path) -> Result<Self, Problem> {
-        let setup: Setup = read(path)?;
-        let beside = |file: &Path| path.parent().unwrap_or(Path::new("")).join(file);
-        let mut scene = arrange(read(&beside(&setup.scene))?, &setup)?;
-        scene.duration = seconds;
-        write(&scene, play)?;
-        let rules: Rules = read(&beside(&setup.rules))?;
-        let sim = Sim::load(play)?;
-        let guns = || vec![Some(0.0); rules.ports.len()];
-        let ships = setup.ships.iter().map(|ship| Ship {
-            name: ship.name.clone(),
-            side: ship.side,
-            hits: 0,
-            fired: 0,
-            beaten_at: None,
-            wish: None,
-            course: None,
-            share: 1.0,
-            guns: [guns(), guns()],
-            next: [0.0; 2],
-            burns: 0.0,
-        });
-        let ships: Vec<Ship> = ships.collect();
-        let captains = ships.iter().map(|_| Box::new(Plain::default()) as Box<dyn Captain>).collect();
-        let random = Random(setup.seed);
-        Ok(Self { sim, ships, rules, captains, random, spent: Vec::new(), orders: Vec::new() })
+/// `*.game.ron`: a battle that is ready to begin. Paths are relative to it.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Game {
+    /// From [`arrange`], with the ships of the battle and no others.
+    scene: PathBuf,
+    battle: PathBuf,
+}
+
+/// Writes the scene of a battle as it starts, and beside it the file for [`eng_rules::Ruled::load`], whose path this gives.
+/// `scene` has to lie beside the one in the battle, so that it finds the same files.
+pub fn prepare(battle: &Path, seconds: f64, scene: &Path) -> Result<PathBuf, Problem> {
+    let setup: Setup = read(battle)?;
+    let mut arranged = arrange(read(&beside(battle, &setup.scene))?, &setup)?;
+    arranged.duration = seconds;
+    write(&arranged, scene)?;
+    let name = scene.file_name().ok_or("the scene needs a name")?;
+    let file = scene.with_file_name(name.to_string_lossy().replace(".scenario.ron", "") + ".game.ron");
+    let game = Game { scene: name.into(), battle: absolute(battle)? };
+    std::fs::write(&file, ron::to_string(&game)?).map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(file)
+}
+
+fn beside(path: &Path, file: &Path) -> PathBuf {
+    path.parent().unwrap_or(Path::new("")).join(file)
+}
+
+fn load<C: Captain + Default>(file: &Path) -> Result<Loaded<Battle<C>>, Problem> {
+    let Game { scene, battle } = read(file)?;
+    let (scenario, battle) = (beside(file, &scene), beside(file, &battle));
+    let setup: Setup = read(&battle)?;
+    let numbers = beside(&battle, &setup.rules);
+    let rules: Rules = read(&numbers)?;
+    let scene: Scenario = read(&scenario)?;
+    if !scene.objects.iter().map(|object| &object.name).eq(setup.ships.iter().map(|ship| &ship.name)) {
+        return Err(format!("{}: its objects aren't the ships of the battle", scenario.display()).into());
+    }
+    let guns = || vec![Some(0.0); rules.ports.len()];
+    let ships = setup.ships.iter().map(|ship| Ship {
+        name: ship.name.clone(),
+        side: ship.side,
+        hits: 0,
+        fired: 0,
+        beaten_at: None,
+        wish: None,
+        course: None,
+        share: 1.0,
+        guns: [guns(), guns()],
+        next: [0.0; 2],
+        burns: 0.0,
+    });
+    let ships: Vec<Ship> = ships.collect();
+    let captains = ships.iter().map(|_| C::default()).collect();
+    let (random, spent, orders) = (Random(setup.seed), Vec::new(), Vec::new());
+    let rules = Battle { ships, rules, captains, random, spent, orders };
+    let files = vec![file.into(), battle, numbers];
+    Ok(Loaded { rules, scenario, files, players: Vec::new(), models: Vec::new() })
+}
+
+/// What a battle remembers, apart from its numbers.
+type Kept<S, C, B, O> = (S, C, Random, B, O);
+
+impl<C: Captain + Default + Serialize + DeserializeOwned> eng_rules::Rules for Battle<C> {
+    const NAME: &'static str = "skirmish";
+    const NUMBER: u32 = 1;
+    /// A battle is over in minutes.
+    const SHORT: bool = true;
+
+    fn load(file: &Path) -> Result<Loaded<Self>, String> {
+        load(file).map_err(|e| e.to_string())
     }
 
-    /// Somebody else takes command, such as a player.
-    pub fn give_command(&mut self, ship: usize, captain: Box<dyn Captain>) {
-        self.captains[ship] = captain;
+    fn step(&mut self, now: &Now, orders: &mut Vec<Event>, _: &mut Vec<Told>) {
+        self.count_hits(now.sim, orders);
+        let seen = self.seen(now.sim);
+        if now.sim.tick().is_multiple_of(THINKS) {
+            (0..self.ships.len()).for_each(|own| self.command(own, now.time(), &seen, orders));
+        }
+        (0..self.ships.len()).for_each(|own| self.fire(own, now.sim, &seen, orders));
+        self.orders.extend(orders.iter().cloned());
     }
 
+    fn save(&self) -> Result<String, String> {
+        let kept: Kept<_, _, _, _> = (&self.ships, &self.captains, self.random, &self.spent, &self.orders);
+        ron::to_string(&kept).map_err(|e| e.to_string())
+    }
+
+    fn resume(&mut self, state: &str) -> Result<(), String> {
+        let kept: Kept<_, _, _, _> = ron::from_str(state).map_err(|e| e.to_string())?;
+        (self.ships, self.captains, self.random, self.spent, self.orders) = kept;
+        Ok(())
+    }
+}
+
+fn body(sim: &Sim, ship: usize) -> (Pose, Motion) {
+    // The scene holds nothing but ships, in the same order.
+    let state = sim.physics().body(sim.bodies()[ship]).expect("no ship ever leaves the battle");
+    (state.pose, state.motion)
+}
+
+impl<C: Captain> Battle<C> {
     /// The side that has won, once nobody else can fight.
     pub fn winner(&self) -> Option<usize> {
         let mut left = self.ships.iter().filter(|ship| ship.beaten_at.is_none()).map(|ship| ship.side);
@@ -96,16 +164,10 @@ impl Battle {
         left.all(|side| side == first).then_some(first)
     }
 
-    fn body(&self, ship: usize) -> (Pose, Motion) {
-        // The scene holds nothing but ships, in the same order.
-        let state = self.sim.physics().body(self.sim.bodies()[ship]).expect("no ship ever leaves the battle");
-        (state.pose, state.motion)
-    }
-
-    pub fn seen(&self) -> Vec<Seen> {
+    pub fn seen(&self, sim: &Sim) -> Vec<Seen> {
         let ships = self.ships.iter().enumerate();
         let seen = ships.map(|(i, ship)| {
-            let state = self.body(i);
+            let state = body(sim, i);
             Seen {
                 side: ship.side,
                 place: state.0.position,
@@ -117,32 +179,12 @@ impl Battle {
         seen.collect()
     }
 
-    fn order(&mut self, event: Event) -> Result<(), SimError> {
-        self.sim.order(event.clone())?;
-        self.orders.push(event);
-        Ok(())
-    }
-
-    pub fn step(&mut self) -> Result<(), SimError> {
-        let seen = self.seen();
-        if self.sim.tick().is_multiple_of(THINKS) {
-            for own in 0..self.ships.len() {
-                self.command(own, &seen)?;
-            }
-        }
-        for own in 0..self.ships.len() {
-            self.fire(own, &seen)?;
-        }
-        self.sim.step()?;
-        self.count_hits()
-    }
-
     /// Asks a captain, and passes on what is new.
-    fn command(&mut self, own: usize, seen: &[Seen]) -> Result<(), SimError> {
-        let (at, object) = (self.sim.time(), self.ships[own].name.clone());
+    fn command(&mut self, own: usize, at: f64, seen: &[Seen], orders: &mut Vec<Event>) {
+        let object = self.ships[own].name.clone();
         let ship = &mut self.ships[own];
         if ship.beaten_at.is_some() {
-            return Ok(());
+            return;
         }
         let ready = |side: usize| {
             let guns = &ship.guns[side];
@@ -157,43 +199,41 @@ impl Battle {
         let new_way = ship.course.is_none_or(|old| old.angle_between(wish.way).to_degrees() > TURNS);
         if new_share {
             ship.share = share;
-            self.order(Event::Drive { at, object: object.clone(), share })?;
+            orders.push(Event::Drive { at, object: object.clone(), share });
         }
         if new_way {
             self.ships[own].course = Some(wish.way);
             let far = seen[own].place + wish.way * 5000.0;
-            self.order(Event::Steer { at, object, course: vec![(far.x, far.z)] })?;
+            orders.push(Event::Steer { at, object, course: vec![(far.x, far.z)] });
         }
-        Ok(())
     }
 
     /// Every gun that is ready and bears fires, one after the other: at the ship the captain named, or else at another.
-    fn fire(&mut self, own: usize, seen: &[Seen]) -> Result<(), SimError> {
+    fn fire(&mut self, own: usize, sim: &Sim, seen: &[Seen], orders: &mut Vec<Event>) {
         let ship = &self.ships[own];
-        let Some(wish) = ship.wish.filter(|_| ship.beaten_at.is_none()) else { return Ok(()) };
+        let Some(wish) = ship.wish.filter(|_| ship.beaten_at.is_none()) else { return };
         // Somebody who names nobody wants no shots.
-        let Some(named) = wish.target else { return Ok(()) };
+        let Some(named) = wish.target else { return };
         let side = ship.side;
         let others = (0..seen.len()).filter(|i| *i != named && seen[*i].side != side);
         for target in std::iter::once(named).chain(others) {
-            self.fire_at(own, target, seen)?;
+            self.fire_at(own, target, sim, seen, orders);
         }
-        Ok(())
     }
 
-    fn fire_at(&mut self, own: usize, target: usize, seen: &[Seen]) -> Result<(), SimError> {
-        let (at, ship) = (self.sim.time(), &self.ships[own]);
+    fn fire_at(&mut self, own: usize, target: usize, sim: &Sim, seen: &[Seen], orders: &mut Vec<Event>) {
+        let (at, ship) = (sim.time(), &self.ships[own]);
         if seen[target].beaten || (seen[target].place - seen[own].place).length() > self.rules.gun.reach {
-            return Ok(());
+            return;
         }
-        let ((pose, motion), (goal, moves)) = (self.body(own), self.body(target));
+        let ((pose, motion), (goal, moves)) = (body(sim, own), body(sim, target));
         let right = seen[own].ahead.cross(DVec3::Y).dot(seen[target].place - seen[own].place) > 0.0;
         let (side, out) = if right { (1, DVec3::X) } else { (0, DVec3::NEG_X) };
         if at < ship.next[side] {
-            return Ok(());
+            return;
         }
         let ready = |gun: &usize| ship.guns[side][*gun].is_some_and(|ready| ready <= at);
-        let Some(gun) = (0..self.rules.ports.len()).find(ready) else { return Ok(()) };
+        let Some(gun) = (0..self.rules.ports.len()).find(ready) else { return };
         let Gun { mass, radius, speed, reload, gap, error_deg, turn_deg, tilt_deg, aim, smoke, .. } = self.rules.gun;
         let offset = self.rules.ports[gun] * DVec3::new(out.x, 1.0, 1.0);
         let muzzle = pose.point_to_world(offset);
@@ -218,7 +258,7 @@ impl Battle {
         });
         // The ship rolls, so what doesn't bear now may do so in a moment.
         if turned.abs() > turn_deg || tilted.abs() > tilt_deg || friend_in_the_way {
-            return Ok(());
+            return;
         }
         let off = (random.normal() * error_deg.to_radians(), random.normal() * error_deg.to_radians());
         let direction = DQuat::from_rotation_y(off.0) * DQuat::from_rotation_z(off.1) * direction;
@@ -230,25 +270,26 @@ impl Battle {
         ship.guns[side][gun] = Some(loaded);
         ship.fired += 1;
         let from = ship.name.clone();
-        self.order(Event::Launch { at, from: from.clone(), offset, direction, speed, radius, mass })?;
-        self.order(Event::Smoke { at, from, offset, direction: out, smoke })
+        orders.push(Event::Launch { at, from: from.clone(), offset, direction, speed, radius, mass });
+        orders.push(Event::Smoke { at, from, offset, direction: out, smoke });
     }
 
-    fn count_hits(&mut self) -> Result<(), SimError> {
-        let at = self.sim.time();
-        for impact in self.sim.frame().impacts.clone() {
+    /// What the last step brought.
+    fn count_hits(&mut self, sim: &Sim, orders: &mut Vec<Event>) {
+        let at = sim.time();
+        for impact in &sim.frame().impacts {
             let Some(hit) = self.ships.iter().position(|ship| ship.name == impact.object) else { continue };
             // A ball that bounces about on deck did its harm the first time.
             if self.spent.contains(&impact.projectile) {
                 continue;
             }
             self.spent.push(impact.projectile);
-            let (pose, _) = self.body(hit);
+            let (pose, _) = body(sim, hit);
             let place = pose.point_to_local(impact.point);
             let out = pose.rotation.inverse() * impact.normal;
             let from = self.ships[hit].name.clone();
             let smoke = self.rules.dust;
-            self.order(Event::Smoke { at, from, offset: place + out * 0.1, direction: out, smoke })?;
+            orders.push(Event::Smoke { at, from, offset: place + out * 0.1, direction: out, smoke });
 
             let side = usize::from(place.x > 0.0);
             let beside = |port: &DVec3| (port.z - place.z).abs() < 1.0;
@@ -263,7 +304,7 @@ impl Battle {
                 ship.beaten_at = Some(at);
                 ship.burns = at;
                 let object = ship.name.clone();
-                self.order(Event::Drive { at, object, share: 0.0 })?;
+                orders.push(Event::Drive { at, object, share: 0.0 });
             }
         }
         let Burning { every, at: place, smoke } = self.rules.burning;
@@ -272,15 +313,14 @@ impl Battle {
                 self.ships[i].burns = at + every;
                 let offset = place + DVec3::new(self.random.even(-1.0, 1.0), 0.0, self.random.even(-3.0, 3.0));
                 let from = self.ships[i].name.clone();
-                self.order(Event::Smoke { at, from, offset, direction: DVec3::Y, smoke })?;
+                orders.push(Event::Smoke { at, from, offset, direction: DVec3::Y, smoke });
             }
         }
-        Ok(())
     }
 
     /// The scene with everything that was ordered: any program that plays scenes can now show this battle.
-    pub fn recording(&self) -> Scenario {
-        let mut scene = self.sim.scenario().clone();
+    pub fn recording(&self, sim: &Sim) -> Scenario {
+        let mut scene = sim.scenario().clone();
         // Nothing starts at the very end.
         let steps = (scene.duration / DT).round() as u64;
         scene.events.extend(self.orders.iter().filter(|order| order.step() < steps).cloned());
@@ -298,7 +338,7 @@ pub fn write(scene: &Scenario, path: &Path) -> Result<(), Problem> {
 }
 
 /// The same numbers on every machine.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 struct Random(u64);
 
 impl Random {

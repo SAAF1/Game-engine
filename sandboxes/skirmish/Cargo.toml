@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 eng-core.workspace = true
 eng-physics.workspace = true
+eng-rules.workspace = true
 eng-sim.workspace = true
 clap.workspace = true
 ron.workspace = true

@@ -1,12 +1,16 @@
 //! Two plain test hulls that fight. The detailed ship is made on request and isn't in the repository.
 
+mod old;
+
 use eng_core::*;
+use eng_rules::Ruled;
 use eng_sim::*;
-use skirmish::{Battle, captain::*, rules::*, write};
+use serde::{Deserialize, Serialize};
+use skirmish::{Battle, captain::*, prepare, rules::*, write};
 use std::path::{Path, PathBuf};
 
-/// A battle of two ships beside each other that give up after `strength` hits.
-fn battle(name: &str, strength: u32) -> Battle {
+/// The files of a battle of two ships beside each other that give up after `strength` hits.
+fn files(name: &str, strength: u32) -> PathBuf {
     let own = Path::new(env!("CARGO_MANIFEST_DIR"));
     let naval = own.join("../naval/scenarios");
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
@@ -48,50 +52,94 @@ fn battle(name: &str, strength: u32) -> Battle {
     };
     let file = folder.join("test.battle.ron");
     std::fs::write(&file, ron::to_string(&setup).unwrap()).unwrap();
-    Battle::load(&file, 60.0, &folder.join("fought.scenario.ron")).unwrap()
+    file
+}
+
+fn battle<C>(file: &Path) -> Ruled<Battle<C>>
+where
+    Battle<C>: eng_rules::Rules,
+{
+    Ruled::load(&prepare(file, 60.0, &file.with_file_name("fought.scenario.ron")).unwrap()).unwrap()
+}
+
+fn poses(sim: &Sim) -> Vec<Pose> {
+    sim.frame().objects.iter().map(|object| object.value).collect()
 }
 
 #[test]
 fn they_fight_until_one_gives_up_and_the_recording_shows_the_same() {
-    let mut fought = battle("whole", 6);
-    let mut poses = Vec::new();
-    while fought.winner().is_none() && fought.sim.time() < 55.0 {
+    let mut fought = battle::<Plain>(&files("whole", 6));
+    let mut all = Vec::new();
+    while fought.rules().winner().is_none() && fought.sim().time() < 55.0 {
         fought.step().unwrap();
-        poses.push(fought.sim.frame().objects.iter().map(|o| o.value).collect::<Vec<_>>());
+        all.push(poses(fought.sim()));
     }
-    let winner = fought.winner().expect("nobody gave up in 55 s");
-    let loser = &fought.ships[1 - winner];
+    let fight = fought.rules();
+    let winner = fight.winner().expect("nobody gave up in 55 s");
+    let loser = &fight.ships[1 - winner];
     assert!(loser.hits >= 6 && loser.fired > 0, "{} hits, {} fired", loser.hits, loser.fired);
     assert!(loser.guns_left() < 8);
+    assert!(fought.missed().is_empty());
 
     let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join("whole/recording.scenario.ron");
-    write(&fought.recording(), &file).unwrap();
+    write(&fight.recording(fought.sim()), &file).unwrap();
     let mut again = Sim::load(&file).unwrap();
-    for (step, poses) in poses.iter().enumerate() {
+    for (step, all) in all.iter().enumerate() {
         again.step().unwrap();
-        let now: Vec<_> = again.frame().objects.iter().map(|o| o.value).collect();
-        assert_eq!(&now, poses, "step {step}");
+        assert_eq!(&poses(&again), all, "step {step}");
     }
 }
 
-/// A player, for example, who only sails away.
-struct Leaves;
+/// Saved and loaded again every 500 steps, on top of it.
+#[test]
+fn it_goes_as_it_did_before_battles_were_rules() {
+    let file = files("old", 6);
+    let mut before = old::Battle::load(&file, 60.0, &file.with_file_name("before.scenario.ron")).unwrap();
+    let mut now = battle::<Plain>(&file);
+    for step in 1..=3300 {
+        before.step().unwrap();
+        now.step().unwrap();
+        assert_eq!(format!("{:?}", before.sim.frame()), format!("{:?}", now.sim().frame()), "step {step}");
+        if step % 500 == 0 {
+            let (resumed, exact) =
+                Ruled::resume(&file.with_file_name("fought.game.ron"), &now.save().unwrap()).unwrap();
+            assert!(exact);
+            now = resumed;
+        }
+    }
+    // What the last step brought, the rules only see before the next.
+    now.step().unwrap();
+    let (old, new) = (&before.orders, &now.rules().orders);
+    assert!(old.len() > 50, "{}", old.len());
+    assert_eq!(format!("{old:?}"), format!("{:?}", &new[..old.len()]));
+    let (old, new) = (&before.ships, &now.rules().ships);
+    for (old, new) in old.iter().zip(new) {
+        assert_eq!((old.hits, old.fired, old.beaten_at), (new.hits, new.fired, new.beaten_at));
+    }
+}
 
-impl Captain for Leaves {
-    fn decide(&mut self, _: &View) -> Wish {
-        Wish { way: DVec3::NEG_X, sails: 0.5, target: None }
+/// A player, for example, commands the first ship and only sails away.
+#[derive(Default, Serialize, Deserialize)]
+struct FirstLeaves(Plain);
+
+impl Captain for FirstLeaves {
+    fn decide(&mut self, view: &View) -> Wish {
+        match view.own {
+            0 => Wish { way: DVec3::NEG_X, sails: 0.5, target: None },
+            _ => self.0.decide(view),
+        }
     }
 }
 
 #[test]
 fn anybody_can_take_command() {
-    let mut battle = battle("command", 1000);
-    battle.give_command(0, Box::new(Leaves));
+    let mut battle = battle::<FirstLeaves>(&files("command", 1000));
     for _ in 0..40 * 60 {
         battle.step().unwrap();
     }
-    assert_eq!(battle.ships[0].fired, 0);
-    assert!(battle.ships[1].fired > 0);
-    let seen = battle.seen();
+    let fight = battle.rules();
+    assert_eq!(fight.ships[0].fired, 0);
+    assert!(fight.ships[1].fired > 0);
+    let seen = fight.seen(battle.sim());
     assert!(seen[0].ahead.x < -0.3, "{}", seen[0].ahead);
 }
