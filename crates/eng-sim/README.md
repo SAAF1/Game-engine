@@ -89,4 +89,9 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 
 **Each step:** start the events that are due, sample the ocean and push the hulls, step physics, build the `Frame`. An event at time `t` belongs to the step that starts nearest to `t`.
 
+**What touches a floating hull moves her water too** ([`touched.rs`](src/touched.rs)). Physics shares a contact or a pull with her bare mass only, because it doesn't know of the water that she carries along. So:
+- **A step later the water gets its part.** What nothing else explains of her change of speed in a step is what touched her. In the next step it counts as a force on her and her water together, and the speed that she had from it alone is taken back. For that one step she has moved with all of it as if she carried no water.
+- **What lies on her is expected.** It presses in every step, so each step also counts what it expects to touch her in that same step: the push of the step before the last, times the square of how much of it was left in the last one (at most 1, and 0 if it turned round). A push that doesn't change is expected in full, one that fades is expected to fade further, and nothing is expected of one that has just begun. So the water learns of a push that stays only after it came twice, and after a hard knock still later, because the knock hides it.
+- **Nothing is counted twice or lost.** The next step puts right whatever came otherwise than expected.
+
 **Loading** checks names, times, sizes and spelling, and lists every problem with its line. New fields need a check in [`load.rs`](./src/load.rs) if a wrong value would only show up later.
