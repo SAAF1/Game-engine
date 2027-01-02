@@ -14,6 +14,8 @@ const RAYS = 4;
 const FIELDS = [6, 24], EXACT = 0.005;
 /** Dry air below this share of what the thing pushes aside is only a puddle. */
 const PUDDLE = 0.01;
+/** The floor of what is dry inside is known at so much wider steps along the thing than across it. */
+const LONGER = 4;
 const TINY = 1e-6;
 
 /** The lowest and highest place of a solid over a rectangle, or null if it isn't there. */
@@ -106,11 +108,14 @@ function airAround(solids, low, high) {
       cell.free.push({ low: height(first), high: height(j + FINER), wet: level < 0 ? Infinity : level > first + 2 ? height(level) : -Infinity });
     }
   });
-  return { start, size, step, nx, ny, nz, cells };
+  const near = (i, k) => [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => (i + a >= 0 && i + a < nx && k + b >= 0 && k + b < nz ? [cells[(i + a) * nz + k + b]] : [])));
+  cells.forEach((cell, at) => { let all; cell.around = () => (all ??= near(Math.floor(at / nz), at % nz)); });
+  const cellAt = (x, z) => cells[Math.floor((x - start[0]) / size) * nz + Math.floor((z - start[2]) / size)];
+  return { start, size, step, nx, ny, nz, cells, cellAt };
 }
 
 /** What is taken up along an upright line, as [low, high, wet]: `wet` only for dry air. */
-function takenAt(x, z, cell, around) {
+function takenAt(x, z, cell) {
   const inside = cell.solids.map((solid) => through(solid, x, z)).filter(Boolean).sort((a, b) => a[0] - b[0]), taken = [];
   const dry = (low, high, wet) => { if (Math.min(high, wet) > low) taken.push([low, Math.min(high, wet), wet]); };
   const gap = (low, high) => {
@@ -124,9 +129,9 @@ function takenAt(x, z, cell, around) {
     }
     // Something fills the rest of this cell. Then it is as wet as what it is open to beside it, and shut if that is nothing.
     let wet = Infinity;
-    for (const other of around()) for (const each of other.free) {
+    for (const other of cell.around()) for (const each of other.free) {
       const from = Math.max(low, each.low), to = Math.min(high, each.high), y = (from + to) / 2;
-      if (to - from > TINY && each.wet < wet && !around().some(({ solids }) => solids.some((solid) => parts(solid, [x, y, z], [other.middle[0], y, other.middle[1]])))) wet = each.wet;
+      if (to - from > TINY && each.wet < wet && !cell.around().some(({ solids }) => solids.some((solid) => parts(solid, [x, y, z], [other.middle[0], y, other.middle[1]])))) wet = each.wet;
     }
     dry(low, high, wet);
   };
@@ -156,23 +161,72 @@ function corners(curve, room) {
 /** What `columns` push aside with the sea at `y`, m3. */
 const pushed = (columns, y) => columns.reduce((sum, { bottom, height, area }) => sum + area * Math.min(Math.max(y - bottom[1], 0), height), 0);
 
+/**
+ * The closed volume in which no sea is drawn: the dry air up to `lid`, and a little way into the wood around it. Its floor
+ * is a net that is fine across the thing and wider along it, its sides are upright, and its lid is flat.
+ */
+function dryInside({ start, size, nx, nz, cellAt }, lid) {
+  const steps = [size, size * LONGER], counts = [nx, nz].map((n, i) => Math.ceil(((n - 0.02) * size) / steps[i]) + 1);
+  const place = (...node) => node.map((n, i) => start[2 * i] + Math.min(0.01 * size + n * steps[i], ([nx, nz][i] - 0.01) * size));
+  /** How low the floor is there, or null where no air stays dry. */
+  const floorAt = ([x, z]) => {
+    const taken = takenAt(x, z, cellAt(x, z)), i = taken.findIndex(([low, , wet]) => Number.isFinite(wet) && wet !== null && wet > lid - TINY && low < lid - TINY);
+    if (i < 0) return null;
+    let first = i;
+    while (first && taken[first][0] - taken[first - 1][1] < TINY) first--;
+    return taken[i][0] - Math.min((taken[i][0] - taken[first][0]) / 2, size / 2);
+  };
+  const isFull = ([x, z]) => cellAt(x, z).solids.some((solid) => { const on = through(solid, x, z); return on && on[0] < lid - TINY && on[1] > lid - size; });
+  const vertices = [], triangles = [], put = ([x, z], y) => vertices.push([x, y, z]) - 1;
+  const nodes = Array.from({ length: counts[0] }, (_, i) => Array.from({ length: counts[1] }, (__, k) => { const y = floorAt(place(i, k)); return y === null ? null : put(place(i, k), y); }));
+  /** Where the floor ends between two nodes: in the middle of the wood that stands there. */
+  const ends = new Map(), endOf = ([i, k], [m, n]) => {
+    const key = [i, k, m, n].join();
+    if (!ends.has(key)) {
+      const from = place(i, k), to = place(m, n), far = Math.hypot(to[0] - from[0], to[1] - from[1]), at = (t) => from.map((v, axis) => v + (to[axis] - v) * t);
+      let [dry, wet] = [0, 1], floor = vertices[nodes[i][k]][1];
+      for (let pass = 0; pass < 12; pass++) { const t = (dry + wet) / 2, y = floorAt(at(t)); if (y === null) wet = t; else { dry = t; floor = y; } }
+      let on = 0;
+      while (on < size && dry + (on + size / 20) / far < 1 && isFull(at(dry + (on + size / 20) / far))) on += size / 20;
+      ends.set(key, put(at(dry + on / 2 / far), Math.min(floor, lid - 0.001)));
+    }
+    return ends.get(key);
+  };
+  const rim = [];
+  for (let i = 0; i + 1 < counts[0]; i++) for (let k = 0; k + 1 < counts[1]; k++) {
+    const around = [[i, k], [i + 1, k], [i + 1, k + 1], [i, k + 1]], ring = [];
+    around.forEach((a, n) => {
+      const b = around[(n + 1) % 4], [u, v] = [a, b].map(([p, q]) => nodes[p][q]);
+      if (u !== null) ring.push([u, false]);
+      // True for a corner after which the floor ends.
+      if (u !== null && v === null) ring.push([endOf(a, b), true]);
+      if (u === null && v !== null) ring.push([endOf(b, a), false]);
+    });
+    for (let n = 2; n < ring.length; n++) triangles.push([ring[0][0], ring[n - 1][0], ring[n][0]]);
+    ring.forEach(([a, last], n) => { if (last) rim.push([a, ring[(n + 1) % ring.length][0]]); });
+  }
+  if (!triangles.length) return null;
+  const above = new Map(), top = (a) => { if (!above.has(a)) above.set(a, put([vertices[a][0], vertices[a][2]], lid)); return above.get(a); };
+  const middle = put([0, 1].map((axis) => rim.reduce((sum, [a]) => sum + vertices[a][2 * axis], 0) / rim.length), lid);
+  for (const [a, b] of rim) triangles.push([b, a, top(a)], [b, top(a), top(b)], [top(b), top(a), middle]);
+  return { vertices, triangles };
+}
+
 /** `bodies`: all solids of the thing, see `bodyOf`. `mass` with all that lies in it, kg. */
 export function floatOf(bodies, mass, read) {
   const solids = bodies.flatMap((body) => body.parts), reach = (pick, side) => [0, 1, 2].map((k) => solids.reduce((best, solid) => pick(best, solid[side][k]), solids[0][side][k]));
-  const low = reach(Math.min, 'low'), high = reach(Math.max, 'high'), { start, size, step, nx, ny, nz, cells } = airAround(solids, low, high);
+  const low = reach(Math.min, 'low'), high = reach(Math.max, 'high'), air = airAround(solids, low, high), { start, size, step, nx, ny, nz, cells } = air;
   const count = FIELDS.map((most, i) => Math.min(most, Math.ceil((high[2 * i] - low[2 * i]) / size - TINY)));
   // For each field and height: area, and area times x and z.
   const fields = Array.from({ length: count[0] * count[1] }, () => [0, 1, 2].map(() => new Float64Array(ny + 1)));
   const basins = new Map(), area = (size / RAYS) ** 2;
   for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
     const cell = cells[i * nz + k];
-    let near;
-    const around = () => (near ??= [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => (i + a >= 0 && i + a < nx && k + b >= 0 && k + b < nz ? [cells[(i + a) * nz + k + b]] : []))));
     if (!cell.solids.length && cell.free.every(({ wet }) => wet === -Infinity)) continue;
     for (let a = 0; a < RAYS; a++) for (let b = 0; b < RAYS; b++) {
       const x = start[0] + (i + (a + 0.5) / RAYS) * size, z = start[2] + (k + (b + 0.5) / RAYS) * size;
       const [u, v] = [x, z].map((at, n) => Math.min(count[n] - 1, Math.max(0, Math.floor(((at - low[2 * n]) / (high[2 * n] - low[2 * n])) * count[n])))), sums = fields[u * count[1] + v];
-      for (const [from, to, wet] of takenAt(x, z, cell, around)) {
+      for (const [from, to, wet] of takenAt(x, z, cell)) {
         if (Number.isFinite(wet) && wet !== null) basins.set(wet, (basins.get(wet) ?? 0) + (to - from) * area);
         const first = (from - start[1]) / step, last = (to - start[1]) / step;
         for (let j = Math.floor(first); j < last; j++) {
@@ -195,5 +249,6 @@ export function floatOf(bodies, mass, read) {
   let [under, over] = [low[1], start[1] + (ny + 1) * step];
   for (let i = 0; i < 50; i++) { const y = (under + over) / 2; if (pushed(columns, y) < wanted) under = y; else over = y; }
   const entries = [...basins].filter(([, held]) => held > PUDDLE * wanted).map(([wet]) => wet);
-  return { columns, slices: { bow: low[2], stern: high[2], count: FIELDS[1] }, level: over, entry: entries.length ? Math.min(...entries) : null };
+  const entry = entries.length ? Math.min(...entries) : null;
+  return { columns, slices: { bow: low[2], stern: high[2], count: FIELDS[1] }, level: over, entry, mask: entry === null ? null : dryInside(air, entry) };
 }

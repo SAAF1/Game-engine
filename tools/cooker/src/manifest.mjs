@@ -41,14 +41,16 @@ const floatText = (float, deep = '        ') => `    float: (
 ${float.slices ? `        slices: (bow: ${number(float.slices.bow)}, stern: ${number(float.slices.stern)}, count: ${float.slices.count}),\n` : ''}        columns: ${list(float.columns.map((c) => `(bottom: ${vector(c.bottom)}, height: ${number(c.height)}, area: ${number(c.area)})`), deep)},
     ),`;
 
+const maskText = (mask) => `    interior_mask: (
+        vertices: [${mask.vertices.map(vector).join(', ')}],
+        triangles: [${mask.triangles.map((t) => `(${t.join(', ')})`).join(', ')}],
+    ),`;
+
 function shipText({ shapes, center, float, mask, holes, sockets }) {
   return `    colliders: Compound(parts: ${list(shapes.map((s) => hull(s.points)), '    ')}),
     center_of_mass: ${vector(center)},
 ${floatText(float)}
-    interior_mask: (
-        vertices: [${mask.vertices.map(vector).join(', ')}],
-        triangles: [${mask.triangles.map((t) => `(${t.join(', ')})`).join(', ')}],
-    ),
+${maskText(mask)}
     holes: ${list(holes.map((h) => `(middle: ${vector(h.middle)}, half: ${vector(h.half)})`), '    ')},
     sockets: ${list(sockets.map((s) => `(name: ${text(s.name)}, pose: (position: ${vector(s.at)}, rotation: ${vector(s.rotation)}))`), '    ')},`;
 }
@@ -56,7 +58,7 @@ ${floatText(float)}
 const stillText = (shapes) => (shapes ? `    colliders: Compound(parts: ${list(shapes.map((s) => hull(s.points)), '    ')}),` : '    colliders: None,');
 const noShip = (float) => `    center_of_mass: None,
 ${float ? floatText({ drag_vertical: 0, drag_horizontal: 0, ...float }) : '    float: None,'}
-    interior_mask: None,
+${float?.mask ? maskText(float.mask) : '    interior_mask: None,'}
     sockets: [],`;
 
 export function manifestText({ gltf, astc, lods, ship, still, ground, pieces, float }) {
