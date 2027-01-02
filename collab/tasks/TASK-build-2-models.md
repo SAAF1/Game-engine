@@ -22,6 +22,7 @@ A wall, a cart, a shed and a boat are made of single pieces that know what holds
   - [ ] **6. A post held by ropes, and the mast on land.** *Built on `build/models-6`, on step 5: [ropes](../../tools/cooker/README.md#ropes) and things that are loose by themselves. The post and the mast stand when shoved and fall without their ropes. The mast is only text. Left: an agent's look at the pictures, then the pull request. For Breaking: a rope with both ends on one object*
 - [ ] **Coats 1 and 2,** on the wall, on planks and on a steel plate
 - [ ] **The rough cut**
+- [x] **Round things roll:** a `turned` piece has a real cylinder for a solid. *Branch `build/round-things`, on `main`. Left: cones, balls, and a wheel's grip in soft ground*
 - [ ] **Models 7:** an open boat, and the check "too weak" with the sum from Breaking e
 - [ ] **From a finished model:** the open boat, then the house. Each is melted into a skin and read back, so the right answer is known
 - [ ] **Coats 3,** after Breaking part g: thick plaster [from a photo](../../docs/specs/COATS.md#how-a-thick-coat-is-drawn), not cut as real shape
