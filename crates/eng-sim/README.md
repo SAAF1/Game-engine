@@ -52,7 +52,7 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 - 20,000 pieces cost a step nothing more than a plain shape of as many parts. A cut adds 0.7 ms to a step if the thing is fixed, 0.9 if it isn't (Mac, with little else running). Once cut, a save holds which pieces are where, never their shapes.
 - Not yet: `Change` refuses such a thing, and a list that the scenario doesn't use can't be added while it runs (`NotReady`).
 
-**Snapping:** the order `Strike` gives one blow to the piece nearest to a place, all in the thing's own space. `Answer::Struck` says how the striker goes on. Whoever swings, throws or drops something gives this order; a ball from `Launch` doesn't yet.
+**Snapping:** the order `Strike` gives one blow at a place, all in the thing's own space. `Answer::Struck` says how the striker goes on. Whoever swings something gives this order. Balls from `Launch` and heavy things that physics moves strike by themselves, see below.
 - It leaves a `Scar`: at most four a piece, each with its depth in 8 strips across. The next blow there starts at its bottom. `Runner::left` is the share of the section that is still there.
 - A piece at least twice as long as it is wide snaps when less than 12% is left, or when the blow bends it further than the rest bears. It is held where its fastenings are. A blade parts it, something thick takes a bit out.
 - A break is a short note, `Snapped`. `Frame::snapped` has those of the step, `Runner::breaks` all of them, `Runner::openings` the holes. The picture is made from the note alone, by [`eng-bevy`](../eng-bevy/README.md#what-breaks-and-lets-go).
@@ -60,7 +60,7 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 - A save holds the notes and the scars, and cuts again when loaded.
 - At most about 200 bits lie about. Twice a second the smallest that lie still go. Still is meant in the world, so on a moving deck none goes yet.
 - 2,000 boards (Mac): a mark adds 0.02 ms to its step, a hole 1.1.
-- Not yet: what is less than twice as long as it is wide never breaks, such as a square pane of glass. A blow on the end of a stick leaves no mark, a load doesn't help to snap it, and nothing strikes two pieces at once.
+- Not yet: what is less than twice as long as it is wide never breaks, such as a square pane of glass. A blow on the end of a stick leaves no mark, and a load doesn't help to snap it.
 
 **Letting go:** whatever holds a load is stretched or bent like a spring, and letting go sets that free ([rule 10](../../docs/specs/BREAKING.md#10-when-something-lets-go)). [`letting_go`](./src/letting_go.rs) has the sums, one way for all.
 - The order `Cut` parts a joint where it says. A joint's `made` says what it is of and how thick. Then it gives by its own stiffness, and its break knows what was stored and how fast the ends spring back. Without `made` all is as before. What is pulled can't have a `strength` above its material's: that is refused by name.
@@ -69,6 +69,17 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 - `Frame::bends` says how far each stick gives under what hangs on it now, and `Frame::swinging` which ones just lost that and swing back. `Frame::bent` puts both together for one moment. Only for drawing: nothing collides with a bent stick.
 - [`section`](./src/snapping/section.rs) measures what a piece looks like cut across, so nobody has to say that it is round or hollow. A joint can say it with `Other(area, stiff, half)`.
 - Not yet: a blow goes into a hollow piece as if it were full, a load that fades over some time is followed without a swing, a scar doesn't make a stick bend more, and a changed material file isn't noticed when a saved run orders a new joint made of it.
+
+**What strikes what is made of pieces:**
+- A striker wider than a piece meets all in its way at once, each by the area it covers (`snapping/front.rs`). `Blow::high` makes it a flat front, such as a car. Without it, it is an edge or a ball.
+- What is struck gives way where its fastenings hold less than the blow. Then it comes off whole, with the speed that this gives it. Nothing knocked out is faster than what is left behind it allows.
+- **Balls** go through piece by piece, in one step if they are fast enough. What one piece leaves of a ball goes into the next. What they take along is theirs: a slow ball knocks a brick out of a wall that it barely dents.
+- **Heavy slow things** strike through the contacts that physics reports, and go on through what they break. One rule holds for both sides (`Runner::answer` in `sim/hits.rs`): what physics moved between the two goes back once, and the push of the blow takes its place. If nothing broke, physics' own push stands and the blow gives none. Nothing leaves faster than what struck it. `tests/strikers.rs` adds it all up after every step.
+- **Not limited yet:** balls. At most 16 heavy hits are worked out in a step, but every ball is. 20 balls of 0.3 m radius that hit a wall in one step took 192 ms. The limit should be about 2 ms of work for all balls in a step, counted in pieces met and not in time, so that it ends the same everywhere. Those over it would wait for the next step, in the order they were launched. Its place is the loop over the balls in `sim/balls.rs`.
+- `Frame::pieces` lists which pieces a thing holds, once it has lost some or came off another. Also right after loading.
+- **Two walls, or none, don't change a blow:** what comes loose and how the ball goes on is the same to the bit. What flies about afterwards can differ in the last digits if there are other bodies in the scene, as Jolt solves contacts in the order of their bodies.
+- A wall of 2,000 bricks (cloud machine): a ball through it adds 0.3 ms to its step. A car that knocks 139 out adds about 11, and then 5 in every step while they tumble, which is physics itself. Nobody limits yet how much may come loose at once.
+- Not yet: a stone never cracks through. Thick walls slow a ball too little, as each leaf counts for itself. A ball that stops inside a wall falls out in front.
 
 **Blows:** [`blows`](./src/blows.rs) says what one blow does to one piece: how deep, stuck, bounced or through, how fast it goes on, how far it split.
 - `Struck::strike` for one piece, `strike_held` for one that is held and can be bent, `strike_all` for one behind another. A blow is a mass, a velocity, a width, how blunt it is and which way its edge lies.

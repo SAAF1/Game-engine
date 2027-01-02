@@ -5,6 +5,7 @@ use crate::world::Body;
 use crate::*;
 use oxijolt::{ContactEvent, ContactManifold, ContactPoint, ContactSettings, PhysicsWorld, SubShapeIdPair};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
 
 /// Rounds of collision detection and solving in each `DT`. With one, a crate that falls over at 5 m/s
 /// is 8 cm into the deck before Jolt notices.
@@ -29,8 +30,35 @@ const BLOW_ROUNDS: u32 = 20;
 /// If Jolt's depth of a contact is this much more than its points say, it is wrong, metres.
 const SURE: f64 = 0.01;
 
+/// For ids and numbers that come from here and not from outside, so nobody can choose them badly on purpose. A step looks up
+/// tens of thousands when a wall falls, and the usual one takes most of that time.
+#[derive(Default)]
+pub struct Quick(u64);
+
+impl Hasher for Quick {
+    fn write(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|byte| self.write_u64(u64::from(*byte)));
+    }
+
+    fn write_u32(&mut self, number: u32) {
+        self.write_u64(u64::from(number));
+    }
+
+    fn write_u64(&mut self, number: u64) {
+        self.0 = (self.0.rotate_left(5) ^ number).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    /// The lists look at the lowest and at the highest bits, and only the highest are well mixed.
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 32)
+    }
+}
+
+pub type Set<T> = HashSet<T, BuildHasherDefault<Quick>>;
+pub type Map<K, T> = HashMap<K, T, BuildHasherDefault<Quick>>;
+
 /// How the moving bodies were about to move before the step.
-pub type Before = HashMap<oxijolt::BodyId, Approach>;
+pub type Before = Map<oxijolt::BodyId, Approach>;
 
 #[derive(Debug, PartialEq)]
 pub struct Approach {
@@ -94,13 +122,13 @@ impl OfTwo for [oxijolt::BodyId; 2] {
 
 /// What is asleep, and which of it each body has. So a step only looks at bodies that are awake, however many sleep.
 pub struct Asleep<P> {
-    all: HashSet<P>,
-    of: HashMap<oxijolt::BodyId, HashSet<P>>,
+    all: Set<P>,
+    of: Map<oxijolt::BodyId, Set<P>>,
 }
 
 impl<P> Default for Asleep<P> {
     fn default() -> Self {
-        Self { all: HashSet::new(), of: HashMap::new() }
+        Self { all: Set::default(), of: Map::default() }
     }
 }
 
@@ -153,7 +181,7 @@ impl<P: OfTwo> Asleep<P> {
     }
 
     /// Takes out what isn't asleep any more. Only `bodies` may have woken or gone.
-    fn woken(&mut self, world: &PhysicsWorld, bodies: &HashSet<oxijolt::BodyId>) -> Vec<P> {
+    fn woken(&mut self, world: &PhysicsWorld, bodies: &Set<oxijolt::BodyId>) -> Vec<P> {
         if self.all.is_empty() {
             return Vec::new();
         }
@@ -164,19 +192,44 @@ impl<P: OfTwo> Asleep<P> {
     }
 }
 
+/// A body that got another shape since the last step, with what came off it, and whatever touched it. Any of the former
+/// may now touch any of them all. That is a pair for every two, and nearly all are awake and forgotten a step later, so
+/// they aren't written down one by one.
+struct Fresh {
+    ones: Set<oxijolt::BodyId>,
+    others: Set<oxijolt::BodyId>,
+}
+
+impl Fresh {
+    fn contains(&self, [a, b]: [oxijolt::BodyId; 2]) -> bool {
+        let goes = |one, other| self.ones.contains(one) && (self.ones.contains(other) || self.others.contains(other));
+        goes(&a, &b) || goes(&b, &a)
+    }
+
+    /// May name a pair twice.
+    fn pairs(&self) -> impl Iterator<Item = [oxijolt::BodyId; 2]> {
+        let all = move || self.ones.iter().chain(&self.others);
+        self.ones
+            .iter()
+            .flat_map(move |one| all().filter(move |other| *other != one).map(|other| sorted([*one, *other])))
+    }
+}
+
 #[derive(Default)]
 pub struct Contacts {
     pub list: Vec<Contact>,
     /// Pairs that touch, so a contact that starts again after a sleep isn't reported as new.
     /// Only looked up, never walked in an order that matters.
-    pub touching: HashSet<Pair>,
+    pub touching: Set<Pair>,
     /// The part of `touching` that Jolt stopped reporting because a body fell asleep.
     pub sleeping: Asleep<Pair>,
     /// Bodies that touched when one of them got another shape, the lower one first. Its parts have other numbers now, so
     /// until they are seen awake again, nobody knows which ones touch.
     pub renewed: Asleep<[oxijolt::BodyId; 2]>,
+    /// The same, of what changed since the last step.
+    fresh: Vec<Fresh>,
     /// Bodies that have gone since the last step, or may have.
-    gone: HashSet<oxijolt::BodyId>,
+    gone: Set<oxijolt::BodyId>,
 }
 
 fn sorted([a, b]: [oxijolt::BodyId; 2]) -> [oxijolt::BodyId; 2] {
@@ -192,26 +245,40 @@ impl Contacts {
     /// A body got another shape, and these came off it. Whatever touched it still does, and may now touch them instead.
     pub fn renew(&mut self, body: oxijolt::BodyId, pieces: &[oxijolt::BodyId]) {
         let touched = self.touching.iter().map(|pair| pair.bodies).chain(self.renewed.iter().copied());
-        let others = touched.filter(|bodies| bodies.contains(&body)).map(|[a, b]| if a == body { b } else { a });
-        let others: HashSet<_> = others.collect();
-        for (i, one) in std::iter::once(&body).chain(pieces).enumerate() {
-            let theirs = others.iter().chain(&pieces[i.min(pieces.len())..]).filter(|other| *other != one);
-            self.renewed.extend(theirs.map(|other| sorted([*one, *other])));
+        let others = touched.filter(|pair| pair.contains(&body)).map(|[a, b]| if a == body { b } else { a });
+        let mut others: Set<_> = others.collect();
+        for fresh in &self.fresh {
+            if fresh.ones.contains(&body) {
+                others.extend(fresh.ones.iter().chain(&fresh.others).filter(|other| **other != body));
+            } else if fresh.others.contains(&body) {
+                others.extend(&fresh.ones);
+            }
         }
+        let ones = std::iter::once(&body).chain(pieces).copied().collect();
+        self.fresh.push(Fresh { ones, others: others.clone() });
         self.gone.extend(others);
         self.touching.retain(|pair| !pair.bodies.contains(&body));
         self.sleeping.having(&body).iter().for_each(|pair| self.sleeping.remove(pair));
     }
 
+    fn is_renewed(&self, pair: [oxijolt::BodyId; 2]) -> bool {
+        self.renewed.contains(&sorted(pair)) || self.fresh.iter().any(|fresh| fresh.contains(pair))
+    }
+
+    /// Everything in `renewed`, in no order, also what came since the last step.
+    pub fn all_renewed(&self) -> Set<[oxijolt::BodyId; 2]> {
+        self.renewed.iter().copied().chain(self.fresh.iter().flat_map(Fresh::pairs)).collect()
+    }
+
     pub fn update(&mut self, world: &mut PhysicsWorld, before: &Before, bodies: &BTreeMap<BodyId, Body>) {
         // Where each pair is in `found`, and its gap there. A pair comes up once for every collision step.
-        let mut seen = HashMap::new();
+        let mut seen = Map::default();
         let mut found: Vec<Contact> = Vec::new();
         // Whether a pair touched before this step, if that has changed.
-        let mut touched_before = HashMap::new();
+        let mut touched_before = Map::default();
         // How often each pair came together, less how often it parted. Something quick can do both
         // within a step, and Jolt doesn't say in which order.
-        let mut changes: HashMap<Pair, i32> = HashMap::new();
+        let mut changes: Map<Pair, i32> = Map::default();
         for event in world.take_events().contacts {
             let (manifold, settings, added) = match event {
                 ContactEvent::Added { manifold, settings, .. } => (manifold, settings, true),
@@ -225,7 +292,7 @@ impl Contacts {
                 *changes.entry(manifold.pair.into()).or_default() += 1;
             }
             let pair = Pair::from(manifold.pair);
-            let known = self.touching.contains(&pair) || self.renewed.contains(&sorted(pair.bodies));
+            let known = self.touching.contains(&pair) || self.is_renewed(pair.bodies);
             // Jolt also reports bodies that are only near each other, up to 20 mm apart.
             let gap = -f64::from(manifold.penetration_depth);
             let (coming, closing, stopped) = meeting(world, &manifold, before);
@@ -282,7 +349,7 @@ impl Contacts {
                 continue;
             }
             let near = world.were_bodies_in_contact(pair.bodies[0], pair.bodies[1]).unwrap_or(false);
-            let before = touched_before.get(&pair) != Some(&false) || self.renewed.contains(&sorted(pair.bodies));
+            let before = touched_before.get(&pair) != Some(&false) || self.is_renewed(pair.bodies);
             if !near || change < 0 || (change == 0 && !before) {
                 self.touching.remove(&pair);
             }
@@ -295,6 +362,11 @@ impl Contacts {
             }
         }
         self.renewed.woken(world, &look);
+        for mut fresh in std::mem::take(&mut self.fresh) {
+            fresh.ones.retain(|one| sleeps(world, one));
+            fresh.others.retain(|one| sleeps(world, one));
+            self.renewed.extend(fresh.pairs());
+        }
         // Jolt's order depends on its own ids, which it reuses. Ours are never reused. The sort is
         // stable, so contacts of one pair keep Jolt's order, which doesn't depend on threads.
         self.list = found;
@@ -321,7 +393,11 @@ impl Contacts {
 
 /// Whether neither of two bodies is awake. False if either is gone.
 fn is_asleep(world: &PhysicsWorld, bodies: &[oxijolt::BodyId; 2]) -> bool {
-    bodies.iter().all(|id| world.body(*id).is_ok_and(|b| !b.is_active()))
+    bodies.iter().all(|id| sleeps(world, id))
+}
+
+fn sleeps(world: &PhysicsWorld, body: &oxijolt::BodyId) -> bool {
+    world.body(*body).is_ok_and(|body| !body.is_active())
 }
 
 fn middle(manifold: &ContactManifold) -> DVec3 {
@@ -442,12 +518,24 @@ fn contact(
     let part = |id, raw: oxijolt::SubShapeId| bodies.get(&id).map_or(0, |body: &Body| body.part(raw.to_raw()));
     let parts = [part(a, manifold.pair.sub_shape1), part(b, manifold.pair.sub_shape2)];
     let (point, depth) = (middle(manifold), depth(manifold));
+    let patch = if started { patch(manifold, point, normal) } else { Default::default() };
     Some(if a < b {
-        Contact { a, b, point, normal, depth, impulse, started, parts, speed }
+        Contact { a, b, point, normal, depth, impulse, started, parts, speed, patch }
     } else {
         let parts = [parts[1], parts[0]];
-        Contact { a: b, b: a, point, normal: -normal, depth, impulse, started, parts, speed: -speed }
+        Contact { a: b, b: a, point, normal: -normal, depth, impulse, started, parts, speed: -speed, patch }
     })
+}
+
+/// How far the points of a contact reach around its middle, along their longest side and across.
+fn patch(manifold: &ContactManifold, middle: DVec3, normal: DVec3) -> [DVec3; 2] {
+    let points: Vec<DVec3> =
+        manifold.points.iter().map(|p| (point_out(p.point_on1) + point_out(p.point_on2)) / 2.0).collect();
+    let sides = (0..points.len()).map(|i| (points[(i + 1) % points.len()] - points[i]).reject_from_normalized(normal));
+    let longest = sides.reduce(|a, b| if b.length() > a.length() * (1.0 + 1e-6) { b } else { a });
+    let Some(along) = longest.and_then(DVec3::try_normalize) else { return Default::default() };
+    [along, normal.cross(along)]
+        .map(|way| way * points.iter().map(|point| (*point - middle).dot(way).abs()).fold(0.0, f64::max))
 }
 
 #[cfg(test)]

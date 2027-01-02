@@ -40,6 +40,17 @@ A thing is one solid body and a list of which piece holds which. A blow writes d
 - **Two numbers are set to fit:** how hard a hole grips what follows the tip, by the arrow, and how much a bullet slows when it turns over, by sand.
 - **A striker's length is a guess,** as nobody says it: at least as long as if it were of iron. Above 20 times its width, such as a heavy pick with a narrow tip, it counts as no shaft at all: nothing rubs behind its tip, and it doesn't turn over. Better would be a blow that says its length.
 
+**Built in step d:** [walls, fences and carts](../../crates/eng-sim/README.md) that balls and heavy things strike, against [answers written first](../research/breaking/expected-wall.md). What that showed:
+- **Mortar decides.** A ball at 50 m/s goes 2 cm into a brick, and the brick still flies out whole, because its joints hold less than the ball brings.
+- **What physics already took from a striker has to come back.** It stops a car at the first brick before anybody asks whether that brick holds. Each struck thing gives back only its own part, or a splinter gets the push meant for a whole wall.
+- **Known misses, each in a test that fails if it gets worse or better:** a car at 20 m/s comes out of a fence at 18.2 m/s (expected 18.5 to 19.4). Moving a front by 1 cm changes what comes out by up to 11% (10). Brick of 33 cm lets a ball out at 217 m/s (at most 206), and stone of 60 cm at 69 (nearly always stuck): each leaf takes what it should, but nothing makes a thick wall harder than its leaves.
+- A loose ram of 60 kg knocks about 30 bricks out of a wall of 21.5 cm (8 to 15).
+- **A ball that stops in a wall falls out in front.** In reality it stays in there.
+- After a blow, what flies about can differ in the last digits if other bodies are in the scene or the scene is turned. The blow itself doesn't.
+- **A car into a wall is dear:** 139 bricks at once take about 11 ms in that step, and 5 in each one after it while they tumble. Two tries brought it down from 20. The rest is mostly physics moving that many loose things, so fewer or calmer bits are the way on, not faster sums. A ball costs 0.3.
+- **A car pushes one slab out of the foot of the wall,** and what is above stays up until part e lets it fall by its weight.
+- **Cracked stones (rule 4) went on to d2,** as they need a rough face too. So a sledge still only dents a brick.
+
 ### 2. A hit that doesn't break it leaves a mark that counts
 Up to four scars a piece, and how much of its thickness is left along its length. The next blow starts at the bottom of the last one. When too little is left for what it carries, it snaps there.
 
@@ -125,7 +136,7 @@ So a rope whips, wood jumps and stone just drops, without anybody writing that d
 - **A load that fades** is followed as it goes. Only what goes at once leaves a swing.
 - **The form across** is measured from a piece's own solids, in the middle of its length. A round stick is 0.59 times as stiff as the box around it, and a tube much less. Blows use the same for how a piece bends. How deep they go into a hollow one still takes it for full.
 - The eight things: six were right by text alone. A round snare and a hollow bamboo pole both missed for that one reason, and needed code once. Then all were within 13%, and two is the most this rule allows. **That was measured with tests that aren't in this repo yet.** Until they are, nothing here proves those 13%.
-- **What is in the repo:** the energy of a stick that snaps, and how its loose piece flies, against four cases worked out without this code ([`snapped_energy`](../../crates/eng-sim/tests/snapped_energy/README.md)). Three fit. In the fourth the loose piece gets 17 J and should get at least 44: a blow gives it only the push that broke the stick, not what the striker still pushes on its way. That is for d2, and the test says so as soon as it is mended.
+- **What is in the repo:** the energy of a stick that snaps, and how its loose piece flies, against four cases worked out without this code ([`snapped_energy`](../../crates/eng-sim/tests/snapped_energy/README.md)). Three fit. In the fourth the loose piece gets 17 J and should get at least 44: it gets only half the push that the striker lost, and the other half goes to the stub, which is bolted down. With all of it B would fly with 66 J, but stick A with 313, more than its blow has left. So d2 gives the whole push, never more than the energy that is there, and the test says so as soon as it is mended.
 - **A rope is never stronger than its material.** One that is `made` too thin for its `strength` is refused by name.
 
 **Proof that it is general:** eight unlike things, chosen after the code is done by an agent that didn't write it. **Only text for each, no new code.** If more than two need code, stop and rethink the rule.

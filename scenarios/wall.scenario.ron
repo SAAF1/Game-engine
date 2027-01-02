@@ -1,0 +1,45 @@
+#![enable(implicit_some)]
+// A wall of stones in mortar. A ball goes through it, then a car. Then a ball knocks a board off a cart that rolls by, and
+// its wheels stay on. Part d of docs/specs/BREAKING.md.
+// cargo xtask shot scenarios/wall.scenario.ron
+(
+    seed: 1,
+    duration: 16.0,
+    materials: "../assets/materials",
+    objects: [
+        (name: "field", body: (kind: Static, layer: World, shape: Box(half: (300.0, 1.0, 300.0)), pose: (position: (0, -1, 0), rotation: (0, 0, 0, 1)), motion: (linear: (0, 0, 0), angular: (0, 0, 0)), mass: 0, friction: 0.8, restitution: 0.0, continuous: false), paint: (color: (0.3, 0.33, 0.22), roughness: 0.8)),
+        (name: "wall", body: (kind: Static, layer: World, shape: FromModel, pose: (position: (0, 0, 0), rotation: (0, 0, 0, 1)), motion: (linear: (0, 0, 0), angular: (0, 0, 0)), mass: 0, friction: 0.8, restitution: 0.0, continuous: false), pieces: "../crates/eng-assets/tests/wall", paint: (color: (0.5, 0.48, 0.43), roughness: 0.8)),
+        (name: "car", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.9, 0.3, 2.0)), pose: (position: (-0.55, 0.45, -77.15), rotation: (0, 0, 0, 1)), motion: (linear: (0, 0, 15), angular: (0, 0, 0)), mass: 1300, friction: 0.0, restitution: 0.0, continuous: false), paint: (color: (0.35, 0.1, 0.08), roughness: 0.8)),
+        (name: "cart", body: (kind: Dynamic, layer: Prop, shape: FromModel, pose: (position: (-27.0, 0.45, -7.0), rotation: (0, 0, 0, 1)), motion: (linear: (3.0, 0, 0), angular: (0, 0, 0)), mass: 0, friction: 0.8, restitution: 0.0, continuous: false), pieces: "cart", paint: (color: (0.36, 0.25, 0.16), roughness: 0.8)),
+        (name: "wheel 0", body: (kind: Dynamic, layer: Prop, shape: Sphere(radius: 0.3), pose: (position: (-26.35, 0.3, -6.2), rotation: (0, 0, 0, 1)), motion: (linear: (3.0, 0, 0), angular: (0, 0, -10.0)), mass: 10, friction: 0.8, restitution: 0.0, continuous: false), paint: (color: (0.2, 0.2, 0.22), roughness: 0.8)),
+        (name: "wheel 1", body: (kind: Dynamic, layer: Prop, shape: Sphere(radius: 0.3), pose: (position: (-26.35, 0.3, -7.8), rotation: (0, 0, 0, 1)), motion: (linear: (3.0, 0, 0), angular: (0, 0, -10.0)), mass: 10, friction: 0.8, restitution: 0.0, continuous: false), paint: (color: (0.2, 0.2, 0.22), roughness: 0.8)),
+        (name: "wheel 2", body: (kind: Dynamic, layer: Prop, shape: Sphere(radius: 0.3), pose: (position: (-27.65, 0.3, -6.2), rotation: (0, 0, 0, 1)), motion: (linear: (3.0, 0, 0), angular: (0, 0, -10.0)), mass: 10, friction: 0.8, restitution: 0.0, continuous: false), paint: (color: (0.2, 0.2, 0.22), roughness: 0.8)),
+        (name: "wheel 3", body: (kind: Dynamic, layer: Prop, shape: Sphere(radius: 0.3), pose: (position: (-27.65, 0.3, -7.8), rotation: (0, 0, 0, 1)), motion: (linear: (3.0, 0, 0), angular: (0, 0, -10.0)), mass: 10, friction: 0.8, restitution: 0.0, continuous: false), paint: (color: (0.2, 0.2, 0.22), roughness: 0.8)),
+    ],
+    characters: [],
+    joints: [
+        (name: "axle 0", a: "cart", b: "wheel 0", at: (0.65, -0.15, 0.8), kind: Hinge(axis: (0, 0, 1))),
+        (name: "axle 1", a: "cart", b: "wheel 1", at: (0.65, -0.15, -0.8), kind: Hinge(axis: (0, 0, 1))),
+        (name: "axle 2", a: "cart", b: "wheel 2", at: (-0.65, -0.15, 0.8), kind: Hinge(axis: (0, 0, 1))),
+        (name: "axle 3", a: "cart", b: "wheel 3", at: (-0.65, -0.15, -0.8), kind: Hinge(axis: (0, 0, 1))),
+    ],
+    events: [
+        Launch(at: 1.0, from: "field", offset: (2.05, 2.6, -30.0), direction: (0, 0, 1), speed: 320.0, radius: 0.056, mass: 5.0),
+        Launch(at: 9.0, from: "field", offset: (0.05, 1.59, -11.0), direction: (0, 0, 1), speed: 60.0, radius: 0.03, mass: 1.0),
+    ],
+    cameras: [
+        (name: "front", follow: World, position: (-4.6, 2.6, -6.6), look_at: (-0.1, 1.3, 0.0), fov_deg: 50.0),
+        (name: "behind", follow: World, position: (-4.2, 2.8, 7.4), look_at: (-0.2, 1.1, 0.6), fov_deg: 50.0),
+        (name: "cart", follow: World, position: (1.6, 1.7, -11.0), look_at: (0.4, 0.6, -6.6), fov_deg: 50.0),
+    ],
+    shots: [
+        (at: 0.9, camera: "front"),
+        (at: 1.3, camera: "behind"),
+        (at: 4.0, camera: "front"),
+        (at: 5.3, camera: "behind"),
+        (at: 8.0, camera: "behind"),
+        (at: 9.2, camera: "cart"),
+        (at: 15.0, camera: "front"),
+    ],
+    light: Morning,
+)

@@ -466,8 +466,9 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         between: Vec<(String, String)>,
     },
-    /// A blow to a thing made of pieces, whatever it comes from: see [`Object::pieces`]. It strikes the one piece that is
-    /// nearest to `place`, and leaves a mark or breaks it. [`Answer::Struck`] says how the striker goes on.
+    /// A blow to a thing made of pieces, whatever it comes from: see [`Object::pieces`]. It strikes the piece
+    /// nearest to `place`, and all others that a wide striker meets there at once, each with its share. Each gets a mark,
+    /// breaks or is knocked out. [`Answer::Struck`] says how the striker goes on.
     Strike {
         at: f64,
         object: Whom,
@@ -831,7 +832,12 @@ pub struct Frame {
     /// Of each thing, its pieces that have marks or broke, and how to draw them. It is another `Arc` only if one changed, and
     /// so is each list in it. No save keeps it: it follows from the breaks and the scars.
     #[serde(skip)]
-    pub worn: Arc<std::collections::BTreeMap<Name, Arc<Vec<Worn>>>>,
+    pub worn: Arc<std::collections::BTreeMap<Name, Arc<Vec<Arc<Worn>>>>>,
+    /// Which pieces a thing holds: of each that no longer holds all it was made of, and of each that came off one. Whole
+    /// things aren't in it. Of a piece that broke, its stretches are. It is another `Arc` only if one changed, and so is
+    /// each list in it. No save keeps it: it follows from the shapes, so it is right after loading too.
+    #[serde(skip)]
+    pub pieces: Arc<std::collections::BTreeMap<Name, Arc<Vec<PieceName>>>>,
 }
 
 fn none(remains: &Arc<Vec<Remain>>) -> bool {

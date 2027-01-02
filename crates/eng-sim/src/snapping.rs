@@ -9,7 +9,11 @@ use eng_assets::{Fastening, HeldBy};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
+mod front;
+mod knocked;
 mod section;
+pub(crate) use front::Met;
+pub(crate) use knocked::{Flies, Knocked, Pressed, Pushed};
 pub(crate) use section::Fill;
 
 /// Of which kind a break is. Others, such as for glass or sheet metal, get their own.
@@ -173,9 +177,10 @@ impl Stick {
         Self { axes, low, size, fills: section::fills(piece, &axes, &low, &size) }
     }
 
-    /// Long enough to break across.
+    /// Long enough to break across: a stick, or a thin sheet.
     pub fn is_long(&self) -> bool {
-        self.size[0] >= 2.0 * self.size[1].max(self.size[2])
+        let [long, one, other] = self.size;
+        long >= 2.0 * one.max(other) || long >= 10.0 * one.min(other)
     }
 
     /// From its low corner, m.
@@ -202,7 +207,7 @@ fn reaches(pose: &Pose, shape: &Shape, axis: DVec3) -> (f64, f64) {
 }
 
 /// The corners of a solid. What is round gets some.
-fn corners(shape: &Shape) -> Vec<DVec3> {
+pub(crate) fn corners(shape: &Shape) -> Vec<DVec3> {
     let sides = |signs: [f64; 2], half: DVec3| signs.map(|x| signs.map(|y| signs.map(|z| DVec3::new(x, y, z) * half)));
     let ball = |radius: f64, up: f64| {
         let rings = (-3..=3).map(|ring| f64::from(ring) * std::f64::consts::FRAC_PI_6);
@@ -324,6 +329,8 @@ struct Stretch {
     beside: Vec<u32>,
     /// What it broke into.
     into: Option<[u32; 2]>,
+    /// Which of [`Whole::breaks`] are its two ends, if they are any.
+    ends: [Option<u32>; 2],
 }
 
 /// All that was made from one list at once, wherever its pieces are by now, with every break and scar. Its pieces have the
@@ -338,8 +345,15 @@ pub(crate) struct Whole {
     numbers: Stretches,
     /// What each broken piece broke into.
     broken: BTreeMap<u32, [u32; 2]>,
+    /// On which piece or stretch both ends of each fastening are now. The ground is none of them. It is the list's own
+    /// until something breaks, for whatever comes off a thing is made as if it were a whole of its own.
+    on: Arc<Vec<[u32; 2]>>,
+    /// What broke but is still in the body of its thing. All else that ever broke is in none, so nobody needs to look at it.
+    torn: BTreeSet<u32>,
     pub breaks: Vec<Snapped>,
-    pub scars: BTreeMap<u32, Vec<Scar>>,
+    scars: BTreeMap<u32, Vec<Scar>>,
+    /// What [`Self::worn`] last said of each that has the same scars as then, and whether something bent it.
+    told: BTreeMap<u32, (bool, Arc<Worn>)>,
 }
 
 /// What a save says about one.
@@ -364,14 +378,17 @@ pub(crate) struct Apart {
 impl Whole {
     pub fn new(kit: Arc<Kit>, made_in: Name) -> Self {
         Self {
+            on: kit.on.clone(),
             parts: kit.parts.clone(),
             kit,
             made_in,
             stretches: Vec::new(),
             numbers: Stretches::default(),
             broken: BTreeMap::new(),
+            torn: BTreeSet::new(),
             breaks: Vec::new(),
             scars: BTreeMap::new(),
+            told: BTreeMap::new(),
         }
     }
 
@@ -421,8 +438,16 @@ impl Whole {
         if name.stretch == 0 {
             return ((name.piece as usize) < self.first_stretch()).then_some(name.piece);
         }
-        let is_it = |stretch: &Stretch| stretch.piece == name.piece && stretch.number == name.stretch;
-        Some((self.first_stretch() + self.stretches.iter().position(is_it)?) as u32)
+        let mut open = vec![name.piece];
+        while let Some(into) = open.pop().map(|unit| self.into(unit)) {
+            for part in into.into_iter().flatten() {
+                if self.stretch(part).is_some_and(|stretch| stretch.number == name.stretch) {
+                    return Some(part);
+                }
+                open.push(part);
+            }
+        }
+        None
     }
 
     fn into(&self, unit: u32) -> Option<[u32; 2]> {
@@ -459,12 +484,37 @@ impl Whole {
 
     /// Which piece or stretch a part of a shape belongs to.
     pub fn unit_of(&self, part: u32) -> Option<u32> {
-        let stretch = || self.stretches.iter().position(|stretch| stretch.solids.contains(&part));
+        // Their solids are in the order in which they came to be.
+        let stretch = || {
+            let at = self.stretches.partition_point(|stretch| stretch.solids.end <= part);
+            self.stretches.get(at).filter(|stretch| stretch.solids.contains(&part)).map(|_| at)
+        };
         self.kit.piece_of(part).or_else(|| Some((self.first_stretch() + stretch()?) as u32))
     }
 
     pub fn has(&self, there: &Parts, unit: u32) -> bool {
         self.solids_of(unit).next().is_some_and(|part| there.has(part))
+    }
+
+    /// Whether this is everything, and none of it has broken.
+    pub fn is_all(&self, there: &Parts) -> bool {
+        self.stretches.is_empty() && self.broken.is_empty() && there.len() == self.parts.len()
+    }
+
+    /// What all in this thing is called: pieces in the order of the list, then what broke, in the order in which it did.
+    pub fn names_in(&self, there: &Parts) -> Vec<PieceName> {
+        let whole = |piece| PieceName { made_in: self.made_in, piece, stretch: 0 };
+        let mut names: Vec<PieceName> =
+            Vec::with_capacity(there.len().min(self.first_stretch()) + self.stretches.len());
+        // The solids of what broke come after all others, and those of one piece after each other.
+        for piece in there.numbers().map_while(|part| self.kit.piece_of(part)) {
+            if names.last().is_none_or(|last| last.piece != piece) {
+                names.push(whole(piece));
+            }
+        }
+        let stretches = (self.first_stretch() as u32..).take(self.stretches.len());
+        names.extend(stretches.filter(|unit| self.has(there, *unit)).map(|unit| self.name(unit)));
+        names
     }
 
     /// The shape of these.
@@ -479,10 +529,8 @@ impl Whole {
 
     /// A thing's shape with what is left of each piece that broke since it was made.
     pub fn now(&self, there: &Parts) -> Parts {
-        let stretches = (self.first_stretch() as u32..).zip(&self.stretches);
-        let broken = stretches.filter(|(_, stretch)| stretch.into.is_some()).map(|(unit, _)| unit);
-        let broken = self.broken.keys().copied().chain(broken).filter(|unit| self.has(there, *unit));
-        let (mut gone, mut left) = (BTreeSet::new(), Vec::new());
+        let broken = self.torn.iter().copied().filter(|unit| self.has(there, *unit));
+        let (mut gone, mut left) = (Vec::new(), Vec::new());
         for unit in broken {
             gone.extend(self.solids_of(unit));
             self.left_of(unit, &mut left);
@@ -490,8 +538,46 @@ impl Whole {
         if gone.is_empty() {
             return there.clone();
         }
-        let stays = there.numbers().filter(|part| !gone.contains(part));
-        self.parts.only(&stays.chain(left.into_iter().flat_map(|unit| self.solids_of(unit))).collect::<Vec<_>>())
+        there.swapped(&self.parts, &gone, &left.into_iter().flat_map(|unit| self.solids_of(unit)).collect::<Vec<_>>())
+    }
+
+    /// A thing has this shape no more, but one that [`Self::now`] gave.
+    pub fn caught_up(&mut self, before: &Parts) {
+        // Some broke once more before this. Those were never in a body as they were in between.
+        let mut left = Vec::new();
+        self.torn.iter().filter(|unit| self.has(before, **unit)).for_each(|unit| self.left_of(*unit, &mut left));
+        let left: BTreeSet<_> = left.into_iter().collect();
+        let torn = std::mem::take(&mut self.torn);
+        self.torn = torn.into_iter().filter(|unit| !self.ends_in(*unit, &left)).collect();
+    }
+
+    /// Whether what is left of this is among them.
+    fn ends_in(&self, unit: u32, left: &BTreeSet<u32>) -> bool {
+        self.into(unit).map_or_else(|| left.contains(&unit), |[first, _]| self.ends_in(first, left))
+    }
+
+    pub fn has_broken_any(&self) -> bool {
+        !self.breaks.is_empty()
+    }
+
+    /// The same as [`Self::caught_up`] after loading: these are the shapes of all things that hold any of it.
+    pub fn still_has(&mut self, things: &[&Parts]) {
+        let torn = std::mem::take(&mut self.torn);
+        self.torn = torn.into_iter().filter(|unit| things.iter().any(|there| self.has(there, *unit))).collect();
+    }
+
+    /// A part that only the thing with this piece in it can have in its body. If it broke off just now, that is still one of
+    /// what it broke off.
+    pub fn told_by(&self, unit: u32) -> Option<u32> {
+        let is_of = |torn: &u32| {
+            let mut left = Vec::new();
+            self.left_of(*torn, &mut left);
+            left.contains(&unit)
+        };
+        let piece = self.piece(unit);
+        // The first is the one that is still in a body: what broke off it has a higher number.
+        let torn = self.torn.iter().copied().filter(|torn| self.piece(*torn) == piece).find(is_of);
+        self.solids_of(torn.unwrap_or(unit)).next()
     }
 
     /// Whether all of it was knocked out of something: not one whole piece is in it.
@@ -522,14 +608,8 @@ impl Whole {
 
     /// The piece, or the stretch of it on which this fastening is.
     fn unit_at(&self, piece: u32, number: u32) -> u32 {
-        let mut unit = piece;
-        while !self.broken.is_empty()
-            && let Some(into) = self.into(unit)
-        {
-            let along = self.kit.stick(piece).place(self.kit.list.fastenings[number as usize].at)[0];
-            unit = into[usize::from(along > self.reach(into[0]).1)];
-        }
-        unit
+        let is_first = self.kit.list.fastenings[number as usize].a == piece;
+        self.on[number as usize][usize::from(!is_first)]
     }
 
     /// Both ends of a fastening. The second is the ground if it is `None`.
@@ -553,7 +633,14 @@ impl Whole {
             (place.distance(place.clamp(low, high)), place.distance((low + high) / 2.0))
         };
         let nearer = |a: &(f64, f64), b: &(f64, f64)| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1));
-        let nearest = there.numbers().map(|part| (far(part), part)).min_by(|(a, _), (b, _)| nearer(a, b));
+        let mut nearest: Option<((f64, f64), u32)> = None;
+        for (all, parts) in there.by_place() {
+            if nearest.is_some_and(|(far, _)| place.distance(place.clamp(all.low, all.high)) > far.0) {
+                continue;
+            }
+            let here = parts.map(|part| (far(part), part)).min_by(|(a, _), (b, _)| nearer(a, b));
+            nearest = nearest.into_iter().chain(here).min_by(|(a, _), (b, _)| nearer(a, b));
+        }
         self.unit_of(nearest?.1)
     }
 
@@ -606,11 +693,9 @@ impl Whole {
         }
         while let Some(unit) = found.get(next).copied() {
             next += 1;
-            for (number, piece) in self.holds(unit).iter().zip(self.beside(unit)) {
-                if !holds[*number as usize] {
-                    continue;
-                }
-                let other = self.unit_at(*piece, *number);
+            for number in self.holds(unit).iter().filter(|number| holds[**number as usize]) {
+                let [a, b] = self.on[*number as usize];
+                let other = if a == unit { b } else { a };
                 // The ground isn't among them.
                 if open.get_mut(other as usize).is_some_and(std::mem::take) {
                     found.push(other);
@@ -653,8 +738,14 @@ impl Whole {
         if is_torn_only(&snapped.notches) {
             snapped.notches = [first_notch, behind];
         }
+        let ends = self.stretch(unit).map_or([None; 2], |stretch| stretch.ends);
+        let this = Some(self.breaks.len() as u32);
         for (i, holds) in [below, above].into_iter().enumerate() {
-            let (holds, beside) = holds.into_iter().unzip();
+            let (holds, beside): (Vec<u32>, Vec<u32>) = holds.into_iter().unzip();
+            let on = Arc::make_mut(&mut self.on);
+            for hold in &holds {
+                on[*hold as usize].iter_mut().filter(|end| **end == unit).for_each(|end| *end = number + i as u32);
+            }
             let solids = begins[i]..begins[i] + counts[i];
             let weight = weigh(solids.clone().map(|part| (parts.volume(part) * density, parts.center(part))));
             let (from, to) = [(from, at), (at, to)][i];
@@ -674,6 +765,7 @@ impl Whole {
                 holds,
                 beside,
                 into: None,
+                ends: [[ends[0], this], [this, ends[1]]][i],
             });
         }
         let into = Some([number, number + 1]);
@@ -682,6 +774,8 @@ impl Whole {
             None => self.broken.extend(into.map(|into| (unit, into))),
         }
         self.parts = parts;
+        self.torn.insert(unit);
+        self.told.remove(&unit);
         snapped.into = names;
         self.breaks.push(snapped);
         Ok(Some(names))
@@ -689,38 +783,47 @@ impl Whole {
 
     /// All in this thing that has marks or broke off something.
     /// Also what is `bent` by something.
-    pub fn worn(&self, there: &Parts, bent: &BTreeSet<PieceName>) -> Vec<Worn> {
+    pub fn worn(&mut self, there: &Parts, bent: &BTreeSet<PieceName>) -> Vec<Arc<Worn>> {
+        let mut told = std::mem::take(&mut self.told);
         let stretches = (self.first_stretch() as u32..).zip(&self.stretches);
         let left = stretches.filter(|(_, stretch)| stretch.into.is_none()).map(|(unit, _)| unit);
         let bends = |unit: u32| bent.contains(&self.name(unit));
         let from = PieceName { made_in: self.made_in, piece: 0, stretch: 0 };
         let bent =
             bent.range(from..).take_while(|name| name.made_in == self.made_in).filter_map(|name| self.unit(*name));
-        let whole = self.scars.keys().copied().chain(bent).filter(|unit| self.stretch(*unit).is_none());
+        let scarred = self.scars.range(..self.first_stretch() as u32).map(|(unit, _)| *unit);
+        let whole = scarred.chain(bent).filter(|unit| self.stretch(*unit).is_none());
         let marked = whole.filter(|unit| !self.has_broken(*unit)).collect::<BTreeSet<_>>().into_iter();
         let units = marked.chain(left).filter(|unit| self.has(there, *unit));
-        units
+        let all = units
             .map(|unit| {
+                let bends = bends(unit);
+                // Nothing else of it ever changes.
+                if let Some((_, before)) = told.get(&unit).filter(|(before, _)| *before == bends) {
+                    return before.clone();
+                }
                 let (piece, (from, to)) = (self.piece(unit), self.reach(unit));
                 let Stick { axes, low, size, .. } = *self.kit.stick(piece);
-                let broke = |at: f64| {
-                    self.breaks.iter().find(|snapped| snapped.piece.piece == piece && snapped.along == at).copied()
-                };
-                Worn {
+                let ends = self.stretch(unit).map_or([None; 2], |stretch| stretch.ends);
+                let worn = Arc::new(Worn {
                     piece: self.name(unit),
                     parts: self.solids_of(unit),
-                    made: Arc::new(self.kit.list.pieces[piece as usize].solid.clone()),
+                    made: self.kit.solids[piece as usize].clone(),
                     axes,
                     low,
                     size,
                     reach: [from, to],
-                    ends: [from, to].map(broke),
+                    ends: ends.map(|end| end.map(|end| self.breaks[end as usize])),
                     scars: self.scars.get(&unit).cloned().unwrap_or_default(),
                     inside: self.kit.material(piece).inside,
-                    bends: bends(unit),
-                }
+                    bends,
+                });
+                told.insert(unit, (bends, worn.clone()));
+                worn
             })
-            .collect()
+            .collect();
+        self.told = told;
+        all
     }
 
     /// The shortest stretch that this breaks into, m.
@@ -778,8 +881,24 @@ impl Whole {
         (before, behind, at)
     }
 
+    pub fn scars(&self, unit: u32) -> &[Scar] {
+        self.scars.get(&unit).map_or(&[], |scars| scars)
+    }
+
+    pub fn has_scars(&self) -> bool {
+        !self.scars.is_empty()
+    }
+
+    /// As if nothing had marked it since it had only these.
+    pub fn unmark(&mut self, unit: u32, scars: Vec<Scar>) {
+        self.told.remove(&unit);
+        self.scars.insert(unit, scars);
+        self.scars.retain(|_, scars| !scars.is_empty());
+    }
+
     /// Leaves a mark.
     pub fn mark(&mut self, unit: u32, new: Scar) {
+        self.told.remove(&unit);
         let scars = self.scars.entry(unit).or_default();
         let joins = |into: &mut Scar, new: &Scar| {
             if new.deepest() > into.deepest() {

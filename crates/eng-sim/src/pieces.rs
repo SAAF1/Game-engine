@@ -58,6 +58,8 @@ pub(crate) struct Kit {
     pub list: PieceList,
     /// The solids of all pieces, one after the other.
     pub parts: Parts,
+    /// The solids of each piece by itself.
+    pub solids: Vec<Arc<Vec<(Pose, Shape)>>>,
     /// Where the solids of each piece begin, and where the last ones end.
     first: Vec<u32>,
     /// Of each solid, its piece.
@@ -72,6 +74,8 @@ pub(crate) struct Kit {
     beside: Vec<u32>,
     /// The fastenings to the ground, each with its piece.
     pub grounded: Vec<(u32, u32)>,
+    /// Of each fastening, the pieces at both ends while nothing has broken, or [`GROUND`].
+    pub on: Arc<Vec<[u32; 2]>>,
     sticks: Vec<Stick>,
     materials: BTreeMap<String, blows::Material>,
     pub hash: String,
@@ -101,8 +105,9 @@ impl Kit {
     }
 
     fn new(list: PieceList, materials: BTreeMap<String, blows::Material>, hash: String) -> Result<Self, String> {
-        let solids: Vec<_> = list.pieces.iter().flat_map(|piece| piece.solid.clone()).collect();
-        let parts = Parts::new(solids).map_err(|error| error.to_string())?;
+        let solids = list.pieces.iter().map(|piece| Arc::new(piece.solid.clone())).collect();
+        let all = list.pieces.iter().flat_map(|piece| piece.solid.clone()).collect();
+        let parts = Parts::new(all).map_err(|error| error.to_string())?;
         let (mut first, mut of) = (vec![0], Vec::new());
         for (number, piece) in list.pieces.iter().enumerate() {
             of.resize(of.len() + piece.solid.len(), number as u32);
@@ -123,8 +128,10 @@ impl Kit {
         let mut next = begin.clone();
         let mut holds = vec![0; begin.last().map_or(0, |all| *all as usize)];
         let (mut beside, mut grounded) = (holds.clone(), Vec::new());
+        let mut on = Vec::with_capacity(list.fastenings.len());
         for (number, fastening) in list.fastenings.iter().enumerate() {
             let b = if let HeldBy::Piece(b) = fastening.b { b } else { GROUND };
+            on.push([fastening.a, b]);
             if b == GROUND {
                 grounded.push((number as u32, fastening.a));
             }
@@ -136,7 +143,23 @@ impl Kit {
         }
         let numbers = list.pieces.iter().enumerate().map(|(i, piece)| (piece.name.clone(), i as u32)).collect();
         let sticks = list.pieces.iter().map(Stick::of).collect();
-        Ok(Self { list, parts, first, of, numbers, weights, begin, holds, beside, grounded, sticks, materials, hash })
+        Ok(Self {
+            list,
+            parts,
+            solids,
+            first,
+            of,
+            numbers,
+            weights,
+            begin,
+            holds,
+            beside,
+            grounded,
+            on: Arc::new(on),
+            sticks,
+            materials,
+            hash,
+        })
     }
 
     pub fn number(&self, name: &str) -> Option<u32> {

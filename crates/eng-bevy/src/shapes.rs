@@ -9,14 +9,14 @@ use eng_physics::{HeightGround, Shape};
 /// What draws one part, where that is, and the number of the part.
 pub(crate) type Numbered = (Mesh, Transform, Option<u32>);
 
-/// The same with the number of each part, for what is made of [`Shape::Parts`], but without those that `hidden` names.
-pub(crate) fn numbered(shape: &Shape, hidden: impl Fn(u32) -> bool) -> (Vec<Numbered>, Vec<String>) {
+/// The same with the number of each part, for what is made of [`Shape::Parts`].
+pub(crate) fn numbered(shape: &Shape) -> (Vec<Numbered>, Vec<String>) {
     let Shape::Parts(parts) = shape else {
         let (all, problems) = meshes(shape);
         return (all.into_iter().map(|(mesh, at)| (mesh, at, None)).collect(), problems);
     };
     let (mut out, mut problems) = (Vec::new(), Vec::new());
-    for number in parts.numbers().filter(|number| !hidden(*number)) {
+    for number in parts.numbers() {
         let mut one = Vec::new();
         if let Some(part) = parts.solid(number) {
             collect_part(part, Transform::IDENTITY, &mut one, &mut problems);

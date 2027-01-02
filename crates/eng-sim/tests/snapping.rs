@@ -63,11 +63,11 @@ fn named(stretch: u32) -> PieceName {
 fn axe(n: usize) -> Blow {
     let lean = if n.is_multiple_of(2) { -25.0_f64 } else { 25.0 };
     let velocity = DQuat::from_rotation_y(lean.to_radians()) * DVec3::NEG_Z * 11.2;
-    Blow { velocity, mass: 0.8, wide: 0.08, blunt: 0.0005, edge: DVec3::Y }
+    Blow { velocity, mass: 0.8, wide: 0.08, blunt: 0.0005, edge: DVec3::Y, high: 0.0 }
 }
 
 fn ball(speed: f64) -> Blow {
-    Blow { velocity: DVec3::NEG_Z * speed, mass: 5.0, wide: 0.112, blunt: 0.056, edge: DVec3::Y }
+    Blow { velocity: DVec3::NEG_Z * speed, mass: 5.0, wide: 0.112, blunt: 0.056, edge: DVec3::Y, high: 0.0 }
 }
 
 fn ask(sim: &mut Sim, whom: &str, place: DVec3, blow: Blow) -> Answer {

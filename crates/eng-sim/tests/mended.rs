@@ -49,7 +49,7 @@ fn first() -> PieceName {
 
 /// A blade that lies across the grain and comes square at the face.
 fn blade(wide: f64, mass: f64, speed: f64) -> Blow {
-    Blow { velocity: DVec3::NEG_Z * speed, mass, wide, blunt: 0.0005, edge: DVec3::X }
+    Blow { velocity: DVec3::NEG_Z * speed, mass, wide, blunt: 0.0005, edge: DVec3::X, high: 0.0 }
 }
 
 fn blow_at(sim: &Sim, place: DVec3, blow: Blow) -> Event {

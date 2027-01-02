@@ -101,6 +101,7 @@ impl Sim {
             made_of: _, // See `Self::lost_pieces`.
             wholes: _,  // See `Self::marked`.
             wears: _,   // Empty between two steps.
+            parted: _,  // The same.
             bent: _,    // Follows from the joints and what swings back.
             shoves,
             waiting,
