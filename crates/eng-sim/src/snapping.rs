@@ -503,12 +503,18 @@ impl Whole {
 
     /// What all in this thing is called: pieces in the order of the list, then what broke, in the order in which it did.
     pub fn names_in(&self, there: &Parts) -> Vec<PieceName> {
-        // The solids of what broke come after all others.
-        let mut units: Vec<_> = there.numbers().map_while(|part| self.kit.piece_of(part)).collect();
-        units.dedup();
+        let whole = |piece| PieceName { made_in: self.made_in, piece, stretch: 0 };
+        let mut names: Vec<PieceName> =
+            Vec::with_capacity(there.len().min(self.first_stretch()) + self.stretches.len());
+        // The solids of what broke come after all others, and those of one piece after each other.
+        for piece in there.numbers().map_while(|part| self.kit.piece_of(part)) {
+            if names.last().is_none_or(|last| last.piece != piece) {
+                names.push(whole(piece));
+            }
+        }
         let stretches = (self.first_stretch() as u32..).take(self.stretches.len());
-        units.extend(stretches.filter(|unit| self.has(there, *unit)));
-        units.into_iter().map(|unit| self.name(unit)).collect()
+        names.extend(stretches.filter(|unit| self.has(there, *unit)).map(|unit| self.name(unit)));
+        names
     }
 
     /// The shape of these.
@@ -687,11 +693,9 @@ impl Whole {
         }
         while let Some(unit) = found.get(next).copied() {
             next += 1;
-            for (number, piece) in self.holds(unit).iter().zip(self.beside(unit)) {
-                if !holds[*number as usize] {
-                    continue;
-                }
-                let other = self.unit_at(*piece, *number);
+            for number in self.holds(unit).iter().filter(|number| holds[**number as usize]) {
+                let [a, b] = self.on[*number as usize];
+                let other = if a == unit { b } else { a };
                 // The ground isn't among them.
                 if open.get_mut(other as usize).is_some_and(std::mem::take) {
                     found.push(other);

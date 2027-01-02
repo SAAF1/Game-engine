@@ -2,7 +2,7 @@ use crate::character::{Character, Ground, SeenFrom};
 use crate::climbing::Ladder;
 use crate::contacts::{Approach, Before, COLLISION_STEPS, Contacts};
 use crate::joints::Joints;
-use crate::parts::Editor;
+use crate::parts::{Editor, least_moment};
 use crate::rest::{self, Grounds, Stood};
 use crate::save::Places;
 use crate::units::*;
@@ -140,7 +140,7 @@ fn inertia_per_kg(kind: BodyKind, built: &oxijolt::Shape) -> DMat3 {
         return DMat3::ZERO;
     }
     let whole = built.mass_properties();
-    let inertia = fattened(built, whole.mass).unwrap_or(whole.inertia);
+    let inertia = fattened(&whole, whole.mass).unwrap_or(whole.inertia);
     let [x, y, z] = inertia.map(|row| Vec3::from(row).as_dvec3() / f64::from(whole.mass));
     DMat3::from_cols(x, y, z)
 }
@@ -151,24 +151,28 @@ const THINNEST: f64 = 6e-4;
 
 /// The inertia of something so long and thin that Jolt would refuse it, such as a rail 40 times as long as it is thick: as if
 /// it were just as thick as Jolt allows. `None` for all else.
-fn fattened(shape: &oxijolt::Shape, mass: f32) -> Option<[[f32; 3]; 3]> {
-    let own = shape.mass_properties();
+fn fattened(own: &oxijolt::MassProperties, mass: f32) -> Option<[[f32; 3]; 3]> {
     let by = f64::from(mass) / f64::from(own.mass);
-    let mut inertia = own.inertia.map(|row| row.map(|value| f64::from(value) * by));
-    let [[a, d, e], [_, b, f], [.., c]] = inertia;
-    let size = inertia.iter().flatten().map(|value| value * value).sum::<f64>().sqrt();
-    if [d, e, f] == [0.0; 3] || !(size > 0.0 && size.is_finite()) {
+    let mut inertia = DMat3::from_cols_array_2d(&own.inertia.map(|row| row.map(|value| f64::from(value) * by)));
+    let size = inertia.to_cols_array().map(|value| value * value).iter().sum::<f64>().sqrt();
+    let is_straight = [inertia.x_axis.y, inertia.x_axis.z, inertia.y_axis.z] == [0.0; 3];
+    if is_straight || !(size > 0.0 && size.is_finite()) {
         return None;
     }
-    // Nearly the smallest of the three when that is far smaller than the others, and never more than it.
-    let all = a * (b * c - f * f) - d * (d * c - f * e) + e * (d * f - b * e);
-    let least = (all / (a * b - d * d + a * c - e * e + b * c - f * f)).max(0.0);
+    let least = least_moment(inertia);
     if least >= THINNEST * size {
         return None;
     }
     let more = (THINNEST * size - least).max(f64::from(oxijolt::limits::MIN_PROVIDED_INERTIA) * 2.0);
-    (0..3).for_each(|i| inertia[i][i] += more);
-    Some(inertia.map(|row| row.map(|value| value as f32)))
+    inertia += DMat3::from_diagonal(DVec3::splat(more));
+    Some(inertia.to_cols_array_2d().map(|row| row.map(|value| value as f32)))
+}
+
+/// That of a body that falls and turns.
+fn fattened_in(desc: &BodyDesc, built: &oxijolt::Shape) -> Option<[[f32; 3]; 3]> {
+    let is_stout = matches!(&desc.shape, Shape::Parts(parts) if parts.is_stout(THINNEST));
+    let turns = desc.kind == BodyKind::Dynamic && !is_stout;
+    turns.then(|| fattened(&built.mass_properties(), mass_in(desc.mass))).flatten()
 }
 
 /// Merged, things rock for ever where parts meet at an angle. The ground of a map does without the cure, also with other
@@ -260,7 +264,7 @@ impl World {
         };
         if desc.kind != BodyKind::Static {
             let mass = mass_in(desc.mass);
-            settings = match fattened(&shape, mass).filter(|_| desc.kind == BodyKind::Dynamic) {
+            settings = match fattened_in(desc, &shape) {
                 Some(inertia) => settings.mass_and_inertia(mass, oxijolt::Inertia::Tensor(inertia)),
                 None => settings.mass(mass),
             };
@@ -540,7 +544,7 @@ impl PhysicsApi for World {
             return Err(invalid("its new shape reaches out of the world"));
         }
         // With no joints, setting the shape comes first, and that looks at the same things. In a big body it takes long.
-        let thin = mass.is_some_and(|mass| desc.kind == BodyKind::Dynamic && fattened(&built, mass).is_some());
+        let thin = fattened_in(&desc, &built).is_some();
         if !thin && !self.joints_on(id).is_empty() {
             self.jolt
                 .body_mut(jolt)

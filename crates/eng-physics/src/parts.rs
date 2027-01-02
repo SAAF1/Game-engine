@@ -81,6 +81,9 @@ struct Group {
     reach: f64,
     /// From corner to corner of the box around the biggest of them.
     biggest: f64,
+    /// Of all of them together, and that times the middle of their weight.
+    volume: f64,
+    lever: DVec3,
     shape: OnceLock<Result<oxijolt::Shape, String>>,
 }
 
@@ -202,15 +205,25 @@ fn together<'a>(parts: impl Iterator<Item = &'a Arc<Built>>) -> Result<oxijolt::
     oxijolt::Shape::new_compound(&children.collect::<Vec<_>>()).map_err(|problem| problem.to_string())
 }
 
+/// Nearly the smallest of the three moments when that is far smaller than the others, and never more than it.
+pub(crate) fn least_moment(inertia: DMat3) -> f64 {
+    let (x, y, z) = (inertia.x_axis, inertia.y_axis, inertia.z_axis);
+    let by_twos = (x.x * y.y - x.y * x.y) + (x.x * z.z - x.z * x.z) + (y.y * z.z - y.z * y.z);
+    if by_twos > 0.0 { (inertia.determinant() / by_twos).max(0.0) } else { 0.0 }
+}
+
 impl Group {
     /// `built` are those of the full group.
     fn known_by(there: u64, built: &[Arc<Built>]) -> Self {
-        let mut all = Self { there, bounds: None, reach: 0.0, biggest: 0.0, shape: OnceLock::new() };
+        let (bounds, lever, shape) = (None, DVec3::ZERO, OnceLock::new());
+        let mut all = Self { there, bounds, reach: 0.0, biggest: 0.0, volume: 0.0, lever, shape };
         for part in bits(there).filter_map(|place| built.get(place)) {
             let (low, high) = all.bounds.unwrap_or(part.bounds);
             all.bounds = Some((low.min(part.bounds.0), high.max(part.bounds.1)));
             all.reach = all.reach.max(part.reach);
             all.biggest = all.biggest.max(part.bounds.0.distance(part.bounds.1));
+            all.volume += part.volume;
+            all.lever += part.volume * part.center;
         }
         all
     }
@@ -423,6 +436,24 @@ impl Parts {
         each.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
     }
 
+    /// Whether it surely doesn't turn about any line through its middle more easily than this share of the hardest. To ask
+    /// Jolt takes a look at every part. This counts each group as a point, which makes it only easier to turn.
+    pub(crate) fn is_stout(&self, share: f64) -> bool {
+        let Some((low, high)) = self.bounds() else { return false };
+        let groups = self.groups.iter().filter(|group| group.volume > 0.0);
+        let (volume, lever) = groups
+            .clone()
+            .fold((0.0, DVec3::ZERO), |(volume, lever), group| (volume + group.volume, lever + group.lever));
+        let middle = lever / volume;
+        let inertia = groups.fold(DMat3::ZERO, |sum, group| {
+            let arm = group.lever / group.volume - middle;
+            let across = DMat3::from_cols(arm * arm.x, arm * arm.y, arm * arm.z);
+            sum + (DMat3::from_diagonal(DVec3::splat(arm.length_squared())) - across) * group.volume
+        });
+        let farthest = (middle - low).abs().max((high - middle).abs()).length_squared();
+        least_moment(inertia) >= share * 3f64.sqrt() * volume * farthest
+    }
+
     /// Whether both are some of the same full list, whatever was cut from it since.
     pub fn is_of(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.kept, &other.kept) || self.kept.sum == other.kept.sum
@@ -590,6 +621,31 @@ mod tests {
         // 64 and fewer are in one list.
         let few = parts.without(&[1, 2, 128, 4, 5, 6, 7]);
         assert_eq!([0, 1, 56, 57, 63].map(|raw| few.part(raw)), [0, 8, 63, 192, 198]);
+    }
+
+    /// The quick answer may only say yes when Jolt's own, which looks at every part, does too.
+    #[test]
+    fn what_is_called_stout_is_so() {
+        let of = |step: DVec3, wide: u32| {
+            let place = |i: u32| step * f64::from(i / wide) + DVec3::new(0.0, -1.0, 1.0) * f64::from(i % wide);
+            let all = (0..1300).map(|i| (Pose { position: place(i), ..Pose::IDENTITY }, half()));
+            let parts = Parts::new(all.collect()).unwrap();
+            let rows = parts.build().unwrap().mass_properties().inertia;
+            let inertia = DMat3::from_cols_array_2d(&rows.map(|row| row.map(f64::from)));
+            let size = inertia.to_cols_array().iter().map(|value| value * value).sum::<f64>().sqrt();
+            (parts, least_moment(inertia) / size)
+        };
+        let mut said = [0, 0];
+        for wide in [1, 2, 5, 20, 100] {
+            let (parts, real) = of(DVec3::new(1.0, 1.0, 1.0), wide);
+            for share in [1e-5, 1e-4, 1e-3, 1e-2, 0.1] {
+                let is_stout = parts.is_stout(share);
+                assert!(!is_stout || real >= share, "{wide} wide: {real}, and called more than {share}");
+                said[usize::from(is_stout)] += 1;
+            }
+        }
+        assert!(said.iter().all(|times| *times > 3), "{said:?}");
+        assert!(of(DVec3::new(1.0, 1.0, 1.0), 100).0.is_stout(6e-4), "a broad sheet");
     }
 
     /// Or a loaded world would go on with another shape than the one that was cut.
