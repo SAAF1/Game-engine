@@ -822,8 +822,7 @@ impl PhysicsApi for World {
             let ground = state.ground.filter(|_| state.grounded);
             let walk = character.input.walk;
             // Whoever rests goes nowhere, and not by a rounding error either.
-            let moved =
-                if stays { DVec3::ZERO } else { character.strides.step(walk, state.position, ground, pose) };
+            let moved = if stays { DVec3::ZERO } else { character.strides.step(walk, state.position, ground, pose) };
             let ray = |from, to| character::ground_between(&self.jolt, from, to);
             let who = (walk, moved, character.full_height);
             character.strides.place_feet(who, state.position, ground, pose, ray);

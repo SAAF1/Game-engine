@@ -2,6 +2,8 @@
 
 use crate::*;
 use eng_core::{DMat3, DQuat};
+use std::ops::{Deref, DerefMut};
+use std::sync::Arc;
 
 /// A foot stands for this many steps of two: from heel touch to toe lift.
 const STANDS: f64 = 1.24;
@@ -71,6 +73,53 @@ pub struct Foot {
     /// `None` while it stands. Where it will come down, while it is in the air. That may still change, but not in the
     /// last 30 % of the way.
     pub next: Option<Coming>,
+}
+
+/// The left foot, then the right one, or nothing for someone who has no ground below them. Read it like a list. Copies
+/// share one place in memory until a foot changes, as most people stand still and every frame has a copy.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "Vec<Foot>", into = "Vec<Foot>")]
+pub struct Feet(Option<Arc<[Foot; 2]>>);
+
+impl Deref for Feet {
+    type Target = [Foot];
+
+    fn deref(&self) -> &[Foot] {
+        self.0.as_ref().map_or(&[], |feet| feet.as_slice())
+    }
+}
+
+impl DerefMut for Feet {
+    fn deref_mut(&mut self) -> &mut [Foot] {
+        self.0.as_mut().map_or(&mut [], |feet| Arc::make_mut(feet).as_mut_slice())
+    }
+}
+
+impl<'a> IntoIterator for &'a Feet {
+    type Item = &'a Foot;
+    type IntoIter = std::slice::Iter<'a, Foot>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl From<Feet> for Vec<Foot> {
+    fn from(feet: Feet) -> Self {
+        feet.to_vec()
+    }
+}
+
+impl TryFrom<Vec<Foot>> for Feet {
+    type Error = String;
+
+    fn try_from(feet: Vec<Foot>) -> Result<Self, String> {
+        match feet.as_slice() {
+            [] => Ok(Self::default()),
+            [left, right] => Ok(Self(Some(Arc::new([*left, *right])))),
+            _ => Err(format!("someone has two feet or none, not {}", feet.len())),
+        }
+    }
 }
 
 /// What someone's feet have to know of them in a step. All of it is in the world.
@@ -191,8 +240,7 @@ impl Gait {
         let print = |p: &Footprint| p.place.is_finite() && p.turn.is_finite() && p.turn.is_normalized();
         let coming = |c: &Coming| print(&c.print) && (0.0..=1.0).contains(&c.done);
         let sound = |foot: &Foot| print(&foot.print) && foot.next.as_ref().is_none_or(coming);
-        (feet.is_empty() || feet.len() == SIDES.len())
-            && self.aims.len() == feet.len()
+        self.aims.len() == feet.len()
             && feet.iter().all(sound)
             && feet.iter().filter(|foot| foot.next.is_some()).count() < SIDES.len()
             && self.aims.iter().chain([&self.speed, &self.faces]).all(|v| v.is_finite())
@@ -200,8 +248,8 @@ impl Gait {
     }
 
     /// Someone is in the air or climbs.
-    pub fn lift(&mut self, feet: &mut Vec<Foot>) {
-        feet.clear();
+    pub fn lift(&mut self, feet: &mut Feet) {
+        *feet = Feet::default();
         self.aims.clear();
         (self.going, self.done) = (false, false);
     }
@@ -221,7 +269,7 @@ impl Gait {
         &mut self,
         man: &Body,
         steps: &mut f64,
-        feet: &mut Vec<Foot>,
+        feet: &mut Feet,
         pose: &impl Fn(BodyId) -> Option<Pose>,
         ray: &impl Fn(DVec3, DVec3) -> Option<Found>,
     ) {
@@ -337,17 +385,17 @@ impl Gait {
         &mut self,
         man: &Body,
         ground: &Ground<'_, impl Fn(BodyId) -> Option<Pose>, impl Fn(DVec3, DVec3) -> Option<Found>>,
-        feet: &mut Vec<Foot>,
+        feet: &mut Feet,
         faces: DVec3,
         right: DVec3,
     ) {
-        feet.clear();
         self.aims.clear();
         self.going = false;
-        for side in SIDES {
+        let both = SIDES.map(|side| {
             let print = ground.print(man, man.place, right * side, faces);
             self.aims.push((ground.pose)(print.on).map_or(DVec3::ZERO, |on| on.point_to_local(man.place)));
-            feet.push(Foot { print, next: None });
-        }
+            Foot { print, next: None }
+        });
+        *feet = Feet(Some(Arc::new(both)));
     }
 }

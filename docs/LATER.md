@@ -180,7 +180,7 @@ Touches: `crates/eng-audio/src/player.rs`, `crates/eng-audio/src/foley.rs`
 ## Feet of people nobody sees
 Touches: `crates/eng-physics/src/feet.rs`, `crates/eng-physics/src/stride.rs`
 
-The simulation works out where everybody's feet go, also far away and out of sight. For 3,200 people who walk that is about 0.5 ms a step on flat ground and 3.9 ms on stairs. Nothing is saved there yet. And `Stride::feet` is a list of its own, so each copy of a `Stride` takes new memory.
+The simulation works out where everybody's feet go, also far away and out of sight. For 3,200 people who walk that is about 0.5 ms a step on flat ground and 3.9 ms on stairs. Nothing is saved there yet.
 
 ## Small faults the review of pull request 157 found
 Touches: `crates/eng-bevy/src/cinema/join.rs`, `crates/eng-bevy/src/cinema/roofs.rs`, `crates/eng-bevy/src/reuse.rs`, `crates/eng-bevy/src/water/beads/engine.rs`, `crates/eng-light/src/bvh.rs`, `crates/eng-light/src/rooms.rs`

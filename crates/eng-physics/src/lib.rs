@@ -20,7 +20,7 @@ mod stride;
 mod units;
 mod world;
 
-pub use feet::{Coming, Foot, Footprint, step_length};
+pub use feet::{Coming, Feet, Foot, Footprint, step_length};
 pub use ground::HeightGround;
 pub use parts::Parts;
 pub use save::Loaded;

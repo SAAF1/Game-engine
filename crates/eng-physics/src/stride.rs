@@ -27,7 +27,7 @@ pub struct Stride {
     pub steps: f64,
     /// Left, then right. Empty in the air, on a ladder and before they first stood.
     #[serde(default)]
-    pub feet: Vec<Foot>,
+    pub feet: Feet,
 }
 
 impl Stride {
