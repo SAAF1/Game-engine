@@ -80,7 +80,7 @@ impl Bend {
         // gives the same stress, and `over` what else swings along.
         let (way, long, bent, over) = match arms {
             [Some(a), Some(b)] => {
-                let (long, all) = ((16.0 * a * a * b * b / (a + b)).cbrt(), a + b);
+                let (long, all) = (libm::cbrt(16.0 * a * a * b * b / (a + b)), a + b);
                 (Way::Middle, long, 4.0 * a * b / all, (all - long) / 2.0)
             }
             [Some(arm), None] => (Way::End, arm, arm, reach.1 - along),

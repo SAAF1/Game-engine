@@ -102,7 +102,7 @@ impl Sim {
             wholes: _,  // See `Self::marked`.
             wears: _,   // Empty between two steps.
             parted: _,  // The same.
-            bent: _,    // Follows from the joints.
+            bent: _,    // Follows from the joints and what swings back.
             shoves,
             waiting,
             // These four follow from what each object is, see `Self::know_again`.

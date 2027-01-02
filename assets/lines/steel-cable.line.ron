@@ -1,0 +1,7 @@
+(
+    of: "wire-steel",
+    thick: 0.012,
+    filled: 0.6,
+    strand: 0.0008, // a wire
+    rub: 0.3,
+)

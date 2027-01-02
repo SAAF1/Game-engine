@@ -672,8 +672,13 @@ impl<P: PhysicsApi> Runner<P> {
         }
         if !self.frame.swinging.is_empty() {
             let mut swinging = std::mem::take(&mut self.frame.swinging);
+            let before = swinging.len();
             swinging.retain(|one| !one.rests(self.frame.time) && self.is_held(&one.bend));
+            let rests = swinging.len() < before;
             self.frame.swinging = swinging;
+            if rests {
+                self.bend_all()?;
+            }
         }
         self.show_wear();
         Ok(())
@@ -701,7 +706,7 @@ impl<P: PhysicsApi> Runner<P> {
 
     /// The same, for a run that starts or goes on from a save.
     pub(super) fn bend_all(&mut self) -> Result<(), SimError> {
-        if self.made_of.is_empty() {
+        if self.made_of.is_empty() && self.bent.is_empty() {
             return Ok(());
         }
         let mut bends = Vec::new();
@@ -721,11 +726,11 @@ impl<P: PhysicsApi> Runner<P> {
                 bends.extend(bend);
             }
         }
-        for bend in &bends {
-            if self.bent.insert(bend.piece) {
-                self.wears.insert(bend.piece.made_in);
-            }
-        }
+        // What swings back is still bent, though no joint holds it any more.
+        let swinging = self.frame.swinging.iter().map(|one| &one.bend);
+        let bent = bends.iter().chain(swinging).map(|bend| bend.piece).collect();
+        self.wears.extend(self.bent.symmetric_difference(&bent).map(|piece| piece.made_in));
+        self.bent = bent;
         if *self.frame.bends != bends {
             self.frame.bends = Arc::new(bends);
         }

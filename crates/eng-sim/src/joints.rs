@@ -231,6 +231,15 @@ impl Joint {
             stiffness: material.stiffness * 1e9,
             density: material.density,
         };
+        // What is pulled bears its material's strength and no more. Else a thread could hold what a rope does, and fly off
+        // at any speed.
+        let bears = member.load_at(material.strength.bending * 1e6);
+        if let (Way::Pulled, Some(strength)) = (way, &self.strength)
+            && strength.pull > bears
+        {
+            let (name, pull) = (&self.name, strength.pull);
+            return Err(format!("joint `{name}`: {of} as thick as {section:?} bears {bears:.3} N, not {pull} N"));
+        }
         Ok(Some(Stuff { of: of.clone(), member, tearing: material.toughness.across * section.area() }))
     }
 
