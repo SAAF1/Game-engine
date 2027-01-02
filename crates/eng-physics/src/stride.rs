@@ -2,6 +2,7 @@
 
 use crate::feet::{Body, Found, Gait};
 use crate::*;
+use std::collections::BTreeSet;
 
 /// Someone stands until they get along this fast, and walks until they are slower than the second, m/s.
 const STARTS: f64 = 0.15;
@@ -103,6 +104,13 @@ impl StrideCounter {
         let Some(ground) = ground else { return self.gait.lift(feet) };
         let man = Body { place, ground, gets: moved / DT, told: walk, walking: *walking, height };
         self.gait.step(&man, steps, feet, &pose, &ray);
+    }
+
+    /// These bodies go. Feet on one of them look for ground again, also those of someone who rests.
+    pub(crate) fn lose(&mut self, going: &BTreeSet<BodyId>) {
+        if self.stride.feet.iter().any(|foot| going.contains(&foot.print.on)) {
+            self.gait.look_again();
+        }
     }
 
     /// Whether both feet stand where they can stay.

@@ -410,6 +410,7 @@ impl World {
 
     fn wake_those_on(&mut self, going: &BTreeSet<BodyId>) -> Result<(), PhysicsError> {
         for who in self.characters.values_mut() {
+            who.strides.lose(going);
             if who.rest.as_ref().is_some_and(|rest| going.contains(&rest.ground)) {
                 who.wake(&mut self.jolt)?;
             }
@@ -820,7 +821,9 @@ impl PhysicsApi for World {
             let pose = |id| Some(Ground::of(&self.jolt.body(self.bodies.get(&id)?.jolt).ok()?).pose);
             let ground = state.ground.filter(|_| state.grounded);
             let walk = character.input.walk;
-            let moved = character.strides.step(walk, state.position, ground, pose);
+            // Whoever rests goes nowhere, and not by a rounding error either.
+            let moved =
+                if stays { DVec3::ZERO } else { character.strides.step(walk, state.position, ground, pose) };
             let ray = |from, to| character::ground_between(&self.jolt, from, to);
             let who = (walk, moved, character.full_height);
             character.strides.place_feet(who, state.position, ground, pose, ray);

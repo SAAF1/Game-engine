@@ -416,3 +416,121 @@ fn a_thousand_people_who_stand_all_rest() {
     let same = before.iter().zip(look(&world)).all(|(a, b)| a.stride == b.stride && b.stride.feet.len() == 2);
     assert!(same, "feet of people at rest changed");
 }
+
+// The rest was written after the code, for faults that none of the tests above noticed.
+
+/// A slab 10 m square whose top is at 0, turned about its own middle.
+fn slab(x: f64, z: f64, turned: f64) -> BodyDesc {
+    let pose = Pose { position: v(x, -0.5, z), rotation: DQuat::from_rotation_y(turned) };
+    body(BodyKind::Kinematic, Layer::World, cuboid(5.0, 0.5, 5.0), pose, 1e4)
+}
+
+/// Someone at the origin, on the first of these slabs, and where his soles are in the world.
+fn on_slabs(slabs: &[BodyDesc]) -> (World, Vec<BodyId>, CharacterId) {
+    let mut world = World::new();
+    let ids = slabs.iter().map(|slab| world.add_body(slab).unwrap()).collect();
+    let desc = CharacterDesc { height: USUAL, radius: 0.3, mass: 75.0, position: DVec3::ZERO };
+    let who = world.add_character(&desc).unwrap();
+    (world, ids, who)
+}
+
+fn told(world: &mut World, who: CharacterId, walk: DVec3) -> CharacterState {
+    world.set_character_input(who, CharacterInput { walk, ..Default::default() }).unwrap();
+    world.step().unwrap();
+    world.character(who).unwrap()
+}
+
+#[test]
+fn an_even_footfall_is_the_left_foot() {
+    let past = Scene::flat(USUAL).walk(DVec3::NEG_Z * 1.2, 10.0).past;
+    let all = landings(&past);
+    assert!(all.len() > 10, "{all:?}");
+    for (i, foot) in all {
+        assert_eq!(past[i].man.stride.footfalls() % 2, foot as u64, "step {i}");
+    }
+}
+
+#[test]
+fn nobody_keeps_a_foot_on_what_is_gone() {
+    // The seam is 5 cm beside him, so one foot is on the other slab: the right one, then the left one.
+    for (foot, side) in [(1, 1.0), (0, -1.0)] {
+        for together in [false, true] {
+            let (mut world, slabs, who) = on_slabs(&[slab(-4.95 * side, 0.0, 0.0), slab(5.05 * side, 0.0, 0.0)]);
+            run(&mut world, ticks(2.0));
+            let before = world.character(who).unwrap();
+            assert!(before.resting && before.stride.feet[foot].print.on == slabs[1], "{before:?}");
+            if together {
+                world.remove_bodies(&slabs[1..]).unwrap();
+            } else {
+                world.remove_body(slabs[1]).unwrap();
+            }
+            // At once, as nothing is there to draw the foot on.
+            world.step().unwrap();
+            let after = world.character(who).unwrap();
+            let on = |man: &CharacterState| man.stride.feet.iter().all(|f| f.next.is_none() && f.print.on == slabs[0]);
+            assert!(on(&after), "{after:?}");
+            run(&mut world, ticks(1.0));
+            let end = world.character(who).unwrap();
+            assert!(on(&end) && end.resting && end.position == before.position, "{end:?}");
+        }
+    }
+}
+
+#[test]
+fn no_foot_goes_off_without_its_owner() {
+    for (foot, side) in [(1, 1.0), (0, -1.0)] {
+        let (mut world, slabs, who) = on_slabs(&[slab(-4.95 * side, 0.0, 0.0), slab(5.05 * side, 0.0, 0.0)]);
+        run(&mut world, ticks(2.0));
+        assert_eq!(world.character(who).unwrap().stride.feet[foot].print.on, slabs[1]);
+        for i in 1..=ticks(1.0) {
+            // The other slab is pulled away at 9 m/s.
+            let mut pose = slab(5.05 * side, 0.0, 0.0).pose;
+            pose.position.x += side * 9.0 * f64::from(i) * DT;
+            world.move_kinematic(slabs[1], pose).unwrap();
+            let man = told(&mut world, who, DVec3::ZERO);
+            for foot in man.stride.feet.iter().filter(|foot| foot.next.is_none()) {
+                let place = world.body(foot.print.on).unwrap().pose.point_to_world(foot.print.place);
+                let reach = (place - man.position).with_y(0.0).length();
+                assert!(reach <= 0.6 * USUAL, "step {i}: a foot {reach} m away");
+            }
+        }
+    }
+}
+
+#[test]
+fn ground_that_faces_another_way_changes_no_step() {
+    // The second slab is the same to walk on, but its own axes are turned.
+    for turned in [90f64, 180.0, -90.0] {
+        let slabs = [slab(0.0, 3.0, 0.0), slab(0.0, -7.0, turned.to_radians())];
+        // Walking, then shoved from behind, when nothing but his memory says where he faces.
+        for shoved in [false, true] {
+            let (mut world, slabs, who) = on_slabs(&slabs);
+            let wall = |t: f64| at(0.0, 1.0, 1.0 - 0.6 * t);
+            let desc = body(BodyKind::Kinematic, Layer::World, cuboid(2.0, 0.5, 0.1), wall(0.0), 1e4);
+            let wall_id = shoved.then(|| world.add_body(&desc).unwrap());
+            let (mut last, mut crossed) = ([None; 2], false);
+            for i in 1..=ticks(6.0) {
+                if let Some(id) = wall_id {
+                    world.move_kinematic(id, wall(f64::from(i) * DT)).unwrap();
+                }
+                let man = told(&mut world, who, if shoved { DVec3::ZERO } else { DVec3::NEG_Z * 1.2 });
+                crossed |= man.ground == Some(slabs[1]);
+                for (foot, last) in man.stride.feet.iter().zip(&mut last) {
+                    let print = foot.next.map_or(foot.print, |next| next.print);
+                    let on = world.body(print.on).unwrap().pose;
+                    let toes = on.rotation * print.turn * DVec3::NEG_Z;
+                    let name = format!("{turned} degrees, shoved: {shoved}, step {i}");
+                    assert!(toes.z < -0.99, "{name}: toes to {toes}");
+                    // Once he is under way, an aim doesn't jump while the foot is in the air.
+                    let aim = foot.next.map(|_| on.point_to_world(print.place));
+                    if let (Some(before), Some(now), true) = (*last, aim, i > ticks(1.5)) {
+                        let jump = now.distance(before);
+                        assert!(jump < 0.05, "{name}: the aim jumped {jump} m");
+                    }
+                    *last = aim;
+                }
+            }
+            assert!(crossed, "{turned} degrees, shoved: {shoved}: he never got there");
+        }
+    }
+}

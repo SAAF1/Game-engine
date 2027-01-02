@@ -1,4 +1,4 @@
-//! Where feet come down, stand and lift. Pictures work out legs from this, and footsteps are heard when a foot lands.
+//! Where feet come down, stand and lift. Pictures work out legs from this, and a footfall is counted when a foot lands.
 
 use crate::*;
 use eng_core::{DMat3, DQuat};
@@ -66,7 +66,7 @@ pub struct Coming {
 /// One foot.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Foot {
-    /// Where it stands, or stood last.
+    /// Where it stands, or stood last. What a foot in the air stood on may be gone by now.
     pub print: Footprint,
     /// `None` while it stands. Where it will come down, while it is in the air. That may still change, but not in the
     /// last 30 % of the way.
@@ -209,6 +209,11 @@ impl Gait {
     /// Whether the feet have nothing left to do for someone who stands.
     pub fn is_done(&self) -> bool {
         self.done
+    }
+
+    /// What a foot stands on goes.
+    pub fn look_again(&mut self) {
+        self.done = false;
     }
 
     /// Call once for each step that someone stands or walks. `steps` counts the times a foot came down.
