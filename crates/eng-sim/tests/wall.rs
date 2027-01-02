@@ -97,8 +97,9 @@ fn a_car_or_a_ram_strikes_all_that_its_front_meets() {
 }
 
 /// What is less than expected, and how much has to be left at least, m/s, so that it doesn't get worse. The blow itself
-/// leaves 19.17 as expected. Then the halves of the planks stick at the rails, and the car takes them along once more.
-const KNOWN: [(&str, f64); 1] = [("car at 20 runs into fence", 18.2)];
+/// leaves 19.17 as expected. Then the halves of the planks stick at the rails, and the car takes them along once more. It
+/// was 18.23 while bits could still get several pushes and fly off faster than the car came.
+const KNOWN: [(&str, f64); 1] = [("car at 20 runs into fence", 18.15)];
 
 /// The same with a body of its own that runs into it, and strikes through what physics reports.
 #[test]

@@ -95,3 +95,6 @@ sandboxes/land/tests/shed/shed.scenario.ron [not compared]: new scene
 scenarios/letting-go.scenario.ron [not compared]: a new scene, its ropes say what they are `made` of, which the older version can't read
 scenarios/chopped.scenario.ron [fingerprint, names and turns, physics, report]: both planks break in the same step and at the same place, but the piece that comes off gets its push now, where physics used to refuse it and it only dropped; the save also has the notches of a break
 scenarios/wall.scenario.ron [balls, fingerprint, impacts, lost and gone, names and turns, physics, report]: a new scene where balls and a car break a wall and a cart; the older version can read it, but nothing in it breaks
+sandboxes/naval/scenarios/people_knocked_2.scenario.ron [goes on, physics]: only the text of its save, where a hit that is new in that very step also says how far it reaches (`patch`); the same without that field
+sandboxes/naval/scenarios/waves_3.scenario.ron [goes on]: only the text of its save, where a hit that is new in that very step also says how far it reaches (`patch`); the same without that field
+scenarios/benchmark-people.scenario.ron [goes on]: only the text of its save, where a hit that is new in that very step also says how far it reaches (`patch`); the same without that field

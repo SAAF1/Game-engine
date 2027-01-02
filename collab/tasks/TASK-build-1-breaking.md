@@ -21,7 +21,8 @@ Things break where they are hit and fall under their own weight, for any game an
   - Left: the test of the eight things is still to be committed (its files are with the helper), and the review
 - [ ] **d. The wall on land** (#208)**.** If the wall from builder 2 is late, build one in test code. Never wait for it
   - Done, on `build/breaking-d`: wide strikers, balls through walls, cars and crates through their contacts, the cart, `Frame::pieces` for whoever draws, the scene `scenarios/wall.scenario.ron`. [What that showed and what misses](../../docs/specs/BREAKING.md#the-rules)
-  - Left: GitHub's checks and the review of #208. `cargo xtask same` with the wall scene hasn't been run
+  - The review found three faults where heavy things strike as bodies. One rule in `sim/hits.rs` mends them, and `tests/strikers.rs` adds up the whole sum after every step
+  - Left: GitHub's checks and the second review of #208. All balls together have no upper limit yet, see the README of `eng-sim`
 - [ ] **d2. Rough cuts and flying bits,** right after d: its row in [the plan](../../docs/specs/BREAKING.md#the-order-and-when-each-is-done)
   - Begin with the push: what flies off gets all that the striker lost, capped by the energy that is there, and a test that flight, tearing and what is stored never add up to more than the blow brought (`snapped_energy.rs`, stick B)
   - Also here: stone that cracks through (rule 4). The least energy is about 0.010 to 0.011 x bending strength x volume, where no side counts for more than about three times the thickness. Blows add up as (energy / need)², above a tenth of the need. At 5 times the need it breaks twice. A sledge with 250 J always breaks a brick that lies on a floor, and one in a wall in 1 or 2 blows, with a dent of 2 to 8 mm
