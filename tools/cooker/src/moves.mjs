@@ -7,8 +7,13 @@ import { isObject } from './reader.mjs';
 const BESIDE = 1e-3;
 const flat = (v) => v.map((c) => c + 0);
 
+/** What `moves` says of a piece that is loose by itself, without a hinge. */
+const FREE = { free: true, at: [[0, 0, 0]] };
+
 /** `moves` of one piece, read. `turned` is what its shape says about its own axis, if it has one. */
 export function readMoves(value, turned, outer) {
+  if (value === 'free') return FREE;
+  if (!isObject(value)) outer.wrong(`\`moves\` is ${JSON.stringify(value)}; it must be settings in { } or "free"`);
   const read = outer.within('`moves`'), has = (key) => Object.hasOwn(value, key);
   read.keys(value, ['hinge_on', ...(turned ? [] : ['at', 'axis'])], [...(turned ? ['at', 'axis'] : []), 'limits', 'grip', 'strength']);
   const on = read.word(value.hinge_on, 'hinge_on'), axis = has('axis') ? read.direction(value.axis, 'axis') : turned.along;
@@ -37,11 +42,11 @@ export function readMoves(value, turned, outer) {
 }
 
 /** How a hinge looks a step further, and in the mirror. There the same limits turn it the other way round. */
-export const stepped = (moves, by) => ({ ...moves, at: moves.at.map((p) => add(p, by)) });
-export const inMirror = (moves, flip) => ({ ...moves, at: moves.at.map(flip), axis: flat(flip(moves.axis).map((v) => -v)) });
+export const stepped = (moves, by) => (moves.free ? moves : { ...moves, at: moves.at.map((p) => add(p, by)) });
+export const inMirror = (moves, flip) => (moves.free ? moves : { ...moves, at: moves.at.map(flip), axis: flat(flip(moves.axis).map((v) => -v)) });
 
 /** How far a point is from a solid without dents: 0 inside. */
-function distance({ faces }, p) {
+export function distance({ faces }, p) {
   if (faces.every(({ n, ring }) => dot(n, sub(p, ring[0])) <= 1e-9)) return 0;
   return Math.min(...faces.map(({ n, ring }) => {
     const middle = ring.reduce((sum, q) => add(sum, q), [0, 0, 0]).map((v) => v / ring.length);
@@ -78,7 +83,7 @@ export function partObjects({ name, stands, pieces, bodies, fastenings, outer })
   if (!movers.length) return { objects: [{ name, file: name, origin: [0, 0, 0], stands, members: pieces.map((_, i) => i) }], joints: [], fastenings, home: pieces.map(() => 0) };
   const wrong = (i, message) => outer.within(`piece \`${pieces[i].name}\`, \`moves\``).wrong(message);
   const carries = (i) => (piece) => piece.name === pieces[i].moves.on || piece.entry === pieces[i].moves.on;
-  const carrier = new Map(movers.map((i) => {
+  const carrier = new Map(movers.filter((i) => !pieces[i].moves.free).map((i) => {
     const { on, at } = pieces[i].moves, those = pieces.flatMap((piece, j) => (carries(i)(piece) ? [j] : []));
     if (!those.length) wrong(i, `\`hinge_on\`: no piece or entry of \`pieces\` is called \`${on}\``);
     if (those.includes(i)) wrong(i, `\`hinge_on\`: it can't hinge on \`${on}\`, as that is itself`);
@@ -101,27 +106,30 @@ export function partObjects({ name, stands, pieces, bodies, fastenings, outer })
     };
     const cure = 'If two of them only stand close, part them with `nothing` in `held`';
     for (const i of queue) for (const j of links[i]) {
-      if (before.has(j)) continue;
+      // What is free may stand on the ground itself. What else stands there stays.
+      if (before.has(j) || j === GROUND && i === start && pieces[start].moves.free) continue;
       before.set(j, i);
-      if (j === GROUND || j === carrier.get(start)) wrong(start, `it can't turn, as what stays holds it: ${told(j)}. ${cure}`);
+      if (j === GROUND || j === carrier.get(start)) wrong(start, `it can't ${pieces[start].moves.free ? 'be free' : 'turn'}, as what stays holds it: ${told(j)}. ${cure}`);
       if (pieces[j].moves) wrong(start, `\`${pieces[j].name}\` moves too, and the two hold each other: ${told(j)}. ${cure}`);
       queue.push(j);
     }
     for (const i of queue) home[i] = k + 1;
     return queue.sort((a, b) => a - b);
   });
-  // Every hinge must lead to what stays in the end.
+  const free = movers.find((i) => pieces[i].moves.free);
+  if (free !== undefined && home.every(Boolean)) wrong(free, 'it can\'t be `free`, as nothing of the model would stay. Something must');
+  // Every hinge must lead to what stays, or is free, in the end.
   movers.forEach((start) => {
     const seen = new Set();
-    for (let i = start; home[i]; i = carrier.get(movers[home[i] - 1])) {
+    for (let i = start; home[i] && !pieces[movers[home[i] - 1]].moves.free; i = carrier.get(movers[home[i] - 1])) {
       if (seen.has(home[i])) wrong(start, `it hangs on itself in a ring: ${[...seen].map((k) => `\`${pieces[movers[k - 1]].name}\``).join(', ')}. Something must stay`);
       seen.add(home[i]);
     }
   });
   const objects = [{ name, file: name, origin: [0, 0, 0], stands, members: pieces.flatMap((_, i) => (home[i] ? [] : [i])) },
-    ...movers.map((i, k) => ({ name: `${name} ${pieces[i].name}`, file: `${name}_${pieces[i].name.replace(/[^\w-]/g, '_')}`, origin: pieces[i].moves.at[0], stands: 'loose', members: groups[k] }))];
+    ...movers.map((i, k) => ({ name: `${name} ${pieces[i].name}`, file: `${name}_${pieces[i].name.replace(/[^\w-]/g, '_')}`, origin: pieces[i].moves.at[0], stands: left.some(({ a, b }) => b === GROUND && home[number.get(a)] === k + 1) ? GROUND : 'loose', members: groups[k] }))];
   // A joint in a scene names two things, not two pieces. So the engine goes by what is nearest when one of them breaks.
-  for (const i of movers) for (const [whose, should] of [[home[carrier.get(i)], carrier.get(i)], [home[i], i]]) for (const p of pieces[i].moves.at) {
+  for (const i of movers.filter((i) => !pieces[i].moves.free)) for (const [whose, should] of [[home[carrier.get(i)], carrier.get(i)], [home[i], i]]) for (const p of pieces[i].moves.at) {
     const is = enginePick(bodies, objects[whose].members, p);
     if (is !== should) wrong(i, `\`${pieces[is].name}\` is nearer to the hinge at [${p.map((v) => +v.toFixed(3)).join(', ')}] than \`${pieces[should].name}\`, which it is on. When something comes off, the hinge would go with \`${pieces[is].name}\`. Put \`at\` nearer to \`${pieces[should].name}\``);
   }
@@ -133,10 +141,11 @@ export function partObjects({ name, stands, pieces, bodies, fastenings, outer })
     files.set(key, called);
   }
   const joints = movers.flatMap((i, k) => {
+    if (pieces[i].moves.free) return [];
     const { at, axis, limits, grip, strength } = pieces[i].moves, from = objects[home[carrier.get(i)]], b = objects[k + 1].name;
     return at.map((p, n) => ({
       name: `${b} hinge${at.length > 1 ? ` ${n + 1}` : ''}`, a: from.name, b, at: flat(sub(p, from.origin)), axis, ...(limits && { limits }), ...(grip !== undefined && { grip }), ...(strength && { strength }),
     }));
   });
-  return { objects, joints, fastenings: left, home, turns: movers.map((i) => `${pieces[i].name} turns on ${pieces[carrier.get(i)].name}`) };
+  return { objects, joints, fastenings: left, home, turns: movers.map((i) => `${pieces[i].name} ${pieces[i].moves.free ? 'is loose by itself' : `turns on ${pieces[carrier.get(i)].name}`}`) };
 }

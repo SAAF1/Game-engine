@@ -1,0 +1,24 @@
+// Written by tools/cooker. Change the .build.json it comes from, not this file.
+(
+    pieces: [
+        (name: "door", of: "pine", solid: [((position: (-0.1, 0.615, 0.012), rotation: (-0.707107, 0.0, 0.0, 0.707107)), Box(half: (0.0985, 0.01, 0.865)))], grain: Some((0.0, 1.0, 0.0))),
+        (name: "door board/0", of: "pine", solid: [((position: (-0.697, 0.615, 0.012), rotation: (-0.707107, 0.0, 0.0, 0.707107)), Box(half: (0.0985, 0.01, 0.865)))], grain: Some((0.0, 1.0, 0.0))),
+        (name: "door board/1", of: "pine", solid: [((position: (-0.498, 0.615, 0.012), rotation: (-0.707107, 0.0, 0.0, 0.707107)), Box(half: (0.0985, 0.01, 0.865)))], grain: Some((0.0, 1.0, 0.0))),
+        (name: "door board/2", of: "pine", solid: [((position: (-0.299, 0.615, 0.012), rotation: (-0.707107, 0.0, 0.0, 0.707107)), Box(half: (0.0985, 0.01, 0.865)))], grain: Some((0.0, 1.0, 0.0))),
+        (name: "door ledge/0", of: "oak", solid: [((position: (-0.3985, 0.0, 0.042), rotation: (0.0, 0.707107, 0.0, 0.707107)), Box(half: (0.02, 0.05, 0.393)))], grain: Some((1.0, 0.0, 0.0))),
+        (name: "door ledge/1", of: "oak", solid: [((position: (-0.3985, 1.25, 0.042), rotation: (0.0, 0.707107, 0.0, 0.707107)), Box(half: (0.02, 0.05, 0.393)))], grain: Some((1.0, 0.0, 0.0))),
+    ],
+    fastenings: [
+        (a: "door", b: "door board/2", by: "seam", at: (-0.1995, 0.615, 0.012), toward: (-1.0, 0.0, 0.0), area: 0.0346, pull: 3.46, slide: 3.46),
+        (a: "door", b: "door ledge/0", by: "iron nail", at: (-0.102, 0.0, 0.022), toward: (0.0, 0.0, 1.0), area: 0.0193, pull: 1000.0, slide: 1600.0),
+        (a: "door", b: "door ledge/1", by: "iron nail", at: (-0.102, 1.25, 0.022), toward: (0.0, 0.0, 1.0), area: 0.0193, pull: 1000.0, slide: 1600.0),
+        (a: "door board/0", b: "door board/1", by: "seam", at: (-0.5975, 0.615, 0.012), toward: (1.0, 0.0, 0.0), area: 0.0346, pull: 3.46, slide: 3.46),
+        (a: "door board/0", b: "door ledge/0", by: "iron nail", at: (-0.695, 0.0, 0.022), toward: (0.0, 0.0, 1.0), area: 0.0193, pull: 1000.0, slide: 1600.0),
+        (a: "door board/0", b: "door ledge/1", by: "iron nail", at: (-0.695, 1.25, 0.022), toward: (0.0, 0.0, 1.0), area: 0.0193, pull: 1000.0, slide: 1600.0),
+        (a: "door board/1", b: "door board/2", by: "seam", at: (-0.3985, 0.615, 0.012), toward: (1.0, 0.0, 0.0), area: 0.0346, pull: 3.46, slide: 3.46),
+        (a: "door board/1", b: "door ledge/0", by: "iron nail", at: (-0.498, 0.0, 0.022), toward: (0.0, 0.0, 1.0), area: 0.0197, pull: 1000.0, slide: 1600.0),
+        (a: "door board/1", b: "door ledge/1", by: "iron nail", at: (-0.498, 1.25, 0.022), toward: (0.0, 0.0, 1.0), area: 0.0197, pull: 1000.0, slide: 1600.0),
+        (a: "door board/2", b: "door ledge/0", by: "iron nail", at: (-0.299, 0.0, 0.022), toward: (0.0, 0.0, 1.0), area: 0.0197, pull: 1000.0, slide: 1600.0),
+        (a: "door board/2", b: "door ledge/1", by: "iron nail", at: (-0.299, 1.25, 0.022), toward: (0.0, 0.0, 1.0), area: 0.0197, pull: 1000.0, slide: 1600.0),
+    ],
+)

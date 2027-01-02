@@ -181,7 +181,7 @@ export async function cookPieces(path, out, link = '../surfaces') {
     const each = pictures[k], lods = each.levels.map((nodes, i) => ({ nodes, min_screen_height: each.heights[i] }));
     reports.push((await cook({ source: path, name: file, surfaces: { from: '.', link }, folder: LIBRARY, made: { ...each, lods, text, bytes: source.length } }, out)).report);
   }
-  if (made.joints.length) {
+  if (made.joints.length || made.objects.length > 1) {
     const bodies = made.pieces.map(bodyOf), on = (pick, side) => [0, 1, 2].map((k) => pick(...bodies.map((each) => each[side][k])));
     const scene = join(out, `${made.name}.scenario.ron`);
     protect(scene, path);

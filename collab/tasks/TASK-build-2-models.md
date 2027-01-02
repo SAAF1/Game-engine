@@ -19,7 +19,7 @@ A wall, a cart, a shed and a boat are made of single pieces that know what holds
 - [ ] **Models 4 to 6**
   - [x] **4. A cart and a gate:** [`moves`](../../tools/cooker/README.md#what-moves) makes a piece an object of its own on real hinges. Wheels roll, the gate swings 100 degrees, and a board that comes off takes none of them along (`sandboxes/land/tests/moving.rs`). *Branch `build/models-4`, on step 3*
   - [ ] **5. A shed** (only text, no new cooker code). *Begun on `build/models-5`: it stands, and falls where it lost its hold. Left: the picture of what fell, which waits for builder 1's list of parts in the frame*
-  - [ ] **6. A post held by ropes, and the mast on land.** *Begun on `build/models-6`: ropes, things that are loose by themselves, the post*
+  - [ ] **6. A post held by ropes, and the mast on land.** *Built on `build/models-6`, on step 5: [ropes](../../tools/cooker/README.md#ropes) and things that are loose by themselves. The post and the mast stand when shoved and fall without their ropes. The mast is only text. Left: an agent's look at the pictures, then the pull request. For Breaking: a rope with both ends on one object*
 - [ ] **Coats 1 and 2,** on the wall, on planks and on a steel plate
 - [ ] **The rough cut**
 - [ ] **Models 7:** an open boat, and the check "too weak" with the sum from Breaking e

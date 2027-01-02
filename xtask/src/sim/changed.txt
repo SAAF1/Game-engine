@@ -89,5 +89,8 @@ tools/cooker/shore.scenario.ron [goes on, physics]: only the text of its save, w
 xtask/scenarios/guard.scenario.ron [goes on, physics]: only the text of its save, where a contact also says which part was hit and how fast; the same without those two
 sandboxes/land/tests/moving/cart.scenario.ron [not compared]: new scene
 sandboxes/land/tests/moving/gate.scenario.ron [not compared]: new scene
+sandboxes/land/tests/moving/held-post.scenario.ron [not compared]: new scene
+sandboxes/land/tests/moving/ship-mast.scenario.ron [not compared]: new scene
+sandboxes/land/tests/shed/shed.scenario.ron [not compared]: new scene
 scenarios/letting-go.scenario.ron [not compared]: a new scene, its ropes say what they are `made` of, which the older version can't read
 scenarios/chopped.scenario.ron [fingerprint, names and turns, physics, report]: both planks break in the same step and at the same place, but the piece that comes off gets its push now, where physics used to refuse it and it only dropped; the save also has the notches of a break
