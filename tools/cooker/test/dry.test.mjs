@@ -49,3 +49,8 @@ test('the dry room in the rowing boat is closed and ends at her rail', () => {
   assert.ok(room(mask) > 1, 'about two bathtubs are dry in her at least');
   assert.ok(reach(mask, 1)[1] < 0.56, 'and nothing above her rail');
 });
+
+test('no column of the rowing boat rounds to nothing in the text', () => {
+  const { float: { columns } } = build(readFileSync(new URL('../boat.build.json', import.meta.url), 'utf8'));
+  for (const { height, area } of columns) assert.ok(+height.toFixed(6) > 0 && +area.toFixed(6) > 0, `${height} m high, ${area} m2`);
+});

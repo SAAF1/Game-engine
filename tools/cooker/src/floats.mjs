@@ -241,7 +241,8 @@ export function floatOf(bodies, mass, read) {
     sums[0].forEach((each, j) => volume.push(volume[j] + each * step));
     return corners(volume, EXACT * across).slice(1).flatMap((to, i, all) => {
       const from = i ? all[i - 1] : 0, [whole, x, z] = sums.map((each) => each.subarray(from, to).reduce((sum, one) => sum + one, 0));
-      return whole > 1e-9 ? [{ bottom: [x / whole, start[1] + from * step, z / whole], height: (to - from) * step, area: whole / (to - from) }] : [];
+      // Under 1 mm2 it pushes less than a gram, and the text would round it to nothing.
+      return whole > (to - from) * 1e-6 ? [{ bottom: [x / whole, start[1] + from * step, z / whole], height: (to - from) * step, area: whole / (to - from) }] : [];
     });
   });
   const wanted = mass / SEA, most = pushed(columns, Infinity);
