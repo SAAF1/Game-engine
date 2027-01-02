@@ -1,0 +1,3 @@
+{ "name": "costs-bytes", "stands": "ground", "pieces": {
+  "post": {"stick":[[0,0,0],[0,1,0]],"wide":0.1,"thick":0.1,"of":"oak","look":"spar"}
+}, "expect": {"most":{"bytes":100}} }

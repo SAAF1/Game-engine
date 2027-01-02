@@ -1,0 +1,5 @@
+{ "name": "gap-ground", "stands": "ground", "pieces": {
+  "foot": {"block":[[0.9,0],[1.1,0],[1.1,1],[0.9,1]],"at":[0,0,0],"thick":0.2,"of":"stone","look":"stone","mirror":"x"},
+  "beam": {"stick":[[-1.1,1.05,0],[1.1,1.05,0]],"wide":0.2,"thick":0.1,"of":"oak","look":"spar"},
+  "leg": {"stick":[[0,0.012,0],[0,1,0]],"wide":0.1,"thick":0.1,"of":"oak","look":"spar"}
+} }

@@ -1,0 +1,10 @@
+// Wire drawn hard, as cables are laid from. Strength and stiffness are those of a whole cable, not of one wire:
+// EN 12385-4 gives a cable of six strands around a steel core 0.356 x 1770 MPa x its thickness squared.
+(
+    density: 7850, // kg/m3
+    strength: (crushing: 800, bending: 800), // MPa
+    toughness: (along: 60000, across: 60000), // J/m2
+    stiffness: 100, // GPa
+    fails: Dents,
+    inside: (color: (0.56, 0.57, 0.58), roughness: 0.35),
+)

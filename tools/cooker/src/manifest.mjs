@@ -22,13 +22,15 @@ function hull(points) {
 const solidText = ({ box, hull: points }) => (points ? hull(points) : `((position: ${vector(box.at)}, rotation: ${vector(box.turn)}), Box(half: ${vector(box.half)}))`);
 
 /** `<name>.pieces.ron`, the `PieceList` in crates/eng-assets. */
-export function piecesText(pieces) {
+export function piecesText(pieces, fastenings) {
   const line = ({ name: called, of, solid, grain }) => `        (name: ${text(called)}, of: ${text(of)}, solid: [${solid.map(solidText).join(', ')}]${grain ? `, grain: Some(${vector(grain)})` : ''}),\n`;
+  const face = ({ a, b, by, at, toward, area, pull, slide }) => `        (a: ${text(a)}, b: ${text(b)}, by: ${text(by)}, at: ${vector(at)}, toward: ${vector(toward)}, area: ${number(area)}, pull: ${number(pull)}, slide: ${number(slide)}),\n`;
   return `// Written by tools/cooker. Change the .build.json it comes from, not this file.
 (
     pieces: [
 ${pieces.map(line).join('')}    ],
-    fastenings: [],
+    fastenings: [
+${fastenings.map(face).join('')}    ],
 )
 `;
 }

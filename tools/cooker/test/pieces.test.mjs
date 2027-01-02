@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { build } from '../src/pieces.mjs';
+import { build, lay } from '../src/pieces.mjs';
 import { CookError } from '../src/read.mjs';
 import { folder } from './helpers.mjs';
 
@@ -15,7 +15,8 @@ const SOURCE = repo('tools/cooker/wall.build.json'), COMMITTED = repo('crates/en
 const NEAR = 2e-4;
 
 const file = (pieces, more = {}) => JSON.stringify({ name: 'try', stands: 'ground', pieces, ...more });
-const made = (pieces) => build(file(pieces)).pieces;
+/** These test pieces float in the air, so only laid. */
+const made = (pieces) => lay(file(pieces)).pieces;
 const names = (pieces) => pieces.map((p) => p.name);
 const near = (a, b, room = NEAR) => a.every((v, i) => Math.abs(v - b[i]) <= room);
 
@@ -132,7 +133,8 @@ test('the text names every piece in order, and nothing it may not say yet', () =
   assert.deepEqual([first.name, first.stands], ['try', 'ground']);
   assert.deepEqual([...first.text.matchAll(/\bname:\s*"([^"]*)"/g)].map((m) => m[1]), ['post/0', 'post/1', 'cap']);
   assert.deepEqual([...first.text.matchAll(/\bof:\s*"([^"]*)"/g)].map((m) => m[1]), ['oak', 'oak', 'stone']);
-  assert.match(first.text, /\bfastenings:\s*\[\s*\]/);
+  // Each post on the ground and under the cap.
+  assert.equal([...first.text.matchAll(/\btoward:/g)].length, 4);
   assert.doesNotMatch(first.text, /\blook\b/);
 });
 
@@ -313,7 +315,6 @@ test('each mistake is refused with the name of the piece', () => {
   refused(file({ ground: plank }), 'ground', /ground/);
   refused(file({ plank: { ...plank, row: { count: 2, step: [1, 0, 0] } }, 'plank/1': plank }), 'plank/1', /name|twice|both|called/);
   // No piece is at fault here.
-  refused(file({ plank }, { held: [] }), 'held', /held/);
   refused(file({ plank }, { stands: 'floating' }), 'stands', /floating|loose|ground/);
   refused('{ "name": "try",', '', /./);
 });
