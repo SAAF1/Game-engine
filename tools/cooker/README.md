@@ -146,12 +146,12 @@ A finished model is nearly always a skin with nothing behind it. Instead of a li
 ```
 
 - **`model`** is a `.glb` beside the `.build.json`, in metres. Only its triangles count, as a loose heap: open edges, double skins and faces turned either way are fine.
-- **`first` and `last`** are two straight lines up, each of two points, where the skin begins and ends. Between them lie more, each the same share of the way from the one to the other, at most `every` metres apart. Through each goes a flat cut, along the line and straight outwards, and the model is read in it from outside.
-- **A section begins** as far outwards as its line's first point lies, here 3 cm beside the middle, where the keel has its room. **It ends** where the model ends, at the rail, or as high as its line if the model goes on.
+- **`first` and `last`** are two straight lines up, each of two points, where the skin begins and ends. Between them lie more, each the same share of the way from the one to the other, at most `every` metres apart where the two lines are furthest from each other. Through each goes a flat cut, along the line and straight outwards, and the model is read in it from outside.
+- **A section begins** as far outwards as its line's first point lies, here 3 cm beside the middle, where the keel has its room. That is measured on the model's outside. What sticks out of the skin there, such as a wale, is read as skin, so end the line below it. **It ends** where the model ends, at the rail, or as high as its line if the model goes on.
 - What is read is the model's **outside**, so the sections lie `thick` further in. At the two ends the model is read 1 cm inside, and carried on to the line.
-- A place with a hole in it is filled from what lies round it. The cooker says how much was missing.
+- A place with a hole in it is filled from what lies round it. The cooker says how much was missing: the share of its looks between keel and rail that met nothing. What was read is smoothed along the skin, by at most 5 mm.
 - **Then it is checked** half-way between the sections, at places a few centimetres apart: 99 of 100 must lie at most 2 cm from the outside of the new planks, and the cooker lists the worst. And the edges of the strips may not zigzag: in 30 cm an edge bends at most 5° more or less than the mean of the 30 cm before and behind, except in the last 30 cm of each end.
-- **Refused:** a model that isn't there, lines that cross or have no length, more than 5% that can't be read (`can't be read`), planks that don't lie on the model (`not where the model is`) and edges that zigzag (`zigzags`).
+- **Refused:** a model that isn't there (`there is no model`), lines that `cross` or have no `length`, more than 5% that can't be read (`can't be read`), planks that don't lie on the model (`not where the model is`) and edges that zigzag (`zigzags`).
 
 ### Lumps
 The fallback for things without parts of their own. What is made of boards, staves or stones is better made from those.

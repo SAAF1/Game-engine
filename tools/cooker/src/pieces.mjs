@@ -237,7 +237,7 @@ export function lay(source, models = {}) {
  * Makes all of it: the pieces, what holds them, their `mass` in kg, and `said`, what was found in words. Refuses a model
  * with a fault. `objects` and `joints`: one object, or more if something `moves`. `text` is the `.pieces.ron` of the one
  * that stays. `tables`: strengths and materials, as in tables.mjs.
- * `models`: by the name of each finished model that it reads, all corners of its triangles in one list. `readings`: what was read.
+ * `models`: by the name of each finished model that it reads, its triangles, three corners each. `readings`: what was read.
  */
 export function build(source, tables = TABLES, models = {}) {
   const { name, stands, pieces, list, read, readings, shaped } = laidOut(source, models), bodies = pieces.map(bodyOf);

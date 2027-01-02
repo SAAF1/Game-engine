@@ -77,7 +77,7 @@ function withJson(bytes, json) {
   return made;
 }
 
-/** All triangles of a model where they stand in it, their corners one after the other: nine numbers each. */
+/** All triangles of a model where they stand in it, three corners each. */
 export async function shapeIn(path) {
   const bytes = unzipped(new Uint8Array(readFileSync(path))), all = [];
   let json;
@@ -90,12 +90,10 @@ export async function shapeIn(path) {
     const m = node.getWorldMatrix();
     for (const primitive of node.getMesh()?.listPrimitives() ?? []) {
       if (primitive.getMode() !== 4) continue;
-      const places = primitive.getAttribute('POSITION'), order = primitive.getIndices()?.getArray(), count = order?.length ?? places.getCount(), p = [];
-      for (let i = 0; i < count - (count % 3); i++) {
-        places.getElement(order ? order[i] : i, p);
-        for (const k of [0, 1, 2]) all.push(m[k] * p[0] + m[4 + k] * p[1] + m[8 + k] * p[2] + m[12 + k]);
-      }
+      const places = primitive.getAttribute('POSITION'), order = primitive.getIndices()?.getArray(), count = order?.length ?? places.getCount();
+      const corner = (i) => { const p = places.getElement(order ? order[i] : i, []); return [0, 1, 2].map((k) => m[k] * p[0] + m[4 + k] * p[1] + m[8 + k] * p[2] + m[12 + k]); };
+      for (let i = 0; i + 2 < count; i += 3) all.push([corner(i), corner(i + 1), corner(i + 2)]);
     }
   }
-  return new Float64Array(all);
+  return all;
 }

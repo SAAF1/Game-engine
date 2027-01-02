@@ -23,7 +23,7 @@ const place = (p) => `(${p.map((c) => c.toFixed(2)).join(', ')})`;
 /** Whether the `sections` of a skin are to be read from a model. */
 export const isMoulded = (piece) => isObject(piece) && isObject(piece.skin) && isObject(piece.skin.sections);
 
-/** Reads them. Gives the piece with its sections as lists, and what there is to say about it. `models`: the triangles of each file, one after the other. */
+/** Reads them. Gives the piece with its sections as lists, and what there is to say about it. `models`: the triangles of each file, three corners each. */
 export function moulded(piece, models, read) {
   const own = read.within('`skin`').within('`sections`'), { sections } = piece.skin, thick = read.above0(piece.thick, 'thick');
   own.keys(sections, ['model', 'first', 'last'], ['every']);
@@ -40,7 +40,7 @@ export function moulded(piece, models, read) {
   if (!Object.hasOwn(models, name)) own.wrong(`there is no model \`${name}\` beside this file`);
 
   const count = Math.max(1, Math.ceil(far / every - 1e-9)), edge = INSIDE / far, shares = Array.from({ length: count + 1 }, (_, i) => Math.min(1 - edge, Math.max(edge, i / count)));
-  const cut = (share) => cutAt(models[name], mix(first[0], last[0], share), mix(first[1], last[1], share), along);
+  const triangles = Float64Array.from(models[name].flat(2)), cut = (share) => cutAt(triangles, mix(first[0], last[0], share), mix(first[1], last[1], share), along);
   const { contours, missing } = readAll(shares.map(cut), shares.map((share) => share * far));
   const percent = (part) => `${(100 * part).toFixed(part && part < 0.1 ? 1 : 0)}%`;
   if (!contours || missing > MISSING) own.wrong(`\`${name}\` can't be read there: ${contours ? percent(missing) : 'all'} of it is missing between \`first\` and \`last\``);
@@ -49,6 +49,11 @@ export function moulded(piece, models, read) {
   const on = (row, next, by) => row.map((p, j) => add(p, sub(p, next[j]), by));
   if (count > 1) { const by = edge / (1 / count - edge); [rows[0], rows[count]] = [on(rows[0], rows[1], by), on(rows[count], rows[count - 1], by)]; }
   const even = faired(rows), out = outwards(even, own), lists = even.map((row, i) => row.map((p, j) => add(p, out[i][j], -thick)));
+  // Further in, a slanting end lies short of its line's cut, or past it.
+  for (const [end, next, line] of [[0, 1, first], [count, count - 1, last]]) {
+    const { normal } = frameOf(...line, along);
+    lists[end] = lists[end].map((p, j) => { const way = sub(p, lists[next][j]), by = dot(sub(line[0], p), normal) / dot(way, normal); return add(p, way, by); });
+  }
   const made = { ...piece, skin: { ...piece.skin, sections: lists } };
   // Checked where nothing was read: half-way between, against the outside of the planks as they come out.
   const skin = skinOf(made, read), outer = skin.inner.map((row, i) => row.map((p, j) => add(p, skin.outward[i][j], thick)));
@@ -64,9 +69,15 @@ export function moulded(piece, models, read) {
   };
 }
 
+/** The ways of a cut: up along its line, straight outwards, and square through it. */
+function frameOf(from, to, along) {
+  const up = unit(sub(to, from)), out = unit(cross(up, along));
+  return { up, out, normal: cross(out, up) };
+}
+
 /** A flat cut along a line and straight outwards: its parts as `[u, v]`, outwards from the line's first point and up along it. */
 function cutAt(triangles, from, to, along) {
-  const up = unit(sub(to, from)), out = unit(cross(up, along)), normal = cross(out, up), high = length(sub(to, from)), parts = [];
+  const { up, out, normal } = frameOf(from, to, along), high = length(sub(to, from)), parts = [];
   for (let t = 0; t < triangles.length; t += 9) {
     const far = [0, 3, 6].map((k) => (triangles[t + k] - from[0]) * normal[0] + (triangles[t + k + 1] - from[1]) * normal[1] + (triangles[t + k + 2] - from[2]) * normal[2]);
     if (far[0] >= 0 === far[1] >= 0 && far[1] >= 0 === far[2] >= 0) continue;
@@ -142,21 +153,17 @@ function readAll(cuts, marks) {
       if (sum) points.push(cut.at(fan[i][j], ways.reduce((total, { far, value }) => total + value / far ** 2, 0) / sum));
     }
     if (points.length < 2) return null;
-    // From exactly as far out as the line, and to the model's very edge.
-    const before = from[i] && begun[i] === from[i] ? rays[i][from[i] - 1] : null, lead = before ?? points[0], next = before ? points[0] : points.find(([u]) => u > points[0][0] + 1e-4);
-    if (points[0][0] > 1e-6 && next && next[0] - lead[0] > 1e-9) points.unshift([0, lead[1] + ((next[1] - lead[1]) * -lead[0]) / (next[0] - lead[0])]);
-    if (ends[i] !== null && ended[i] < count - 1) {
-      let [hit, miss] = [fan[i][ended[i]], fan[i][ended[i] + 1]];
-      for (let n = 0; n < 16; n++) { const middle = (hit + miss) / 2; if (cut.hit(middle) === null) miss = middle; else hit = middle; }
-      points.push(...railOf(points, cut, hit));
-    }
+    // Both ends on the model itself: from as far out as the line, or where the skin begins, up to its rail.
+    const limit = (hit, miss) => { for (let n = 0; n < 16; n++) { const middle = (hit + miss) / 2, r = cut.hit(middle); if (r === null || cut.at(middle, r)[0] < 0) miss = middle; else hit = middle; } return hit; };
+    if (starts[i] !== null && begun[i] > 0) points.reverse().push(...edgeOf(points, cut, limit(fan[i][begun[i]], fan[i][begun[i] - 1]))), points.reverse();
+    if (ends[i] !== null && ended[i] < count - 1) points.push(...edgeOf(points, cut, limit(fan[i][ended[i]], fan[i][ended[i] + 1])));
     return points.map(cut.place);
   });
   return contours.includes(null) ? {} : { contours, missing: holes / all };
 }
 
-/** The last bit of a section, up to where the model's rail turns inwards over its edge. Takes the coarse one off `points`. `level`: the last ray that hits. */
-function railOf(points, cut, level) {
+/** The last bit of a section, up to where the skin ends and its own thickness, a rail or a keel turns off. Takes the coarse one off `points`. `level`: the last ray that hits. */
+function edgeOf(points, cut, level) {
   const end = points.at(-1), back = points.findLastIndex((p) => Math.hypot(p[0] - end[0], p[1] - end[1]) > RAIL), before = points.findLastIndex((p, k) => k < back && Math.hypot(p[0] - points[back][0], p[1] - points[back][1]) > RAIL);
   if (before < 0) return [cut.at(level, cut.hit(level))];
   const [from, on] = [points[before], points[back]], way = [on[0] - from[0], on[1] - from[1]], steep = cut.angle(...on), fine = [];
