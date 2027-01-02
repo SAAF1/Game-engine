@@ -31,7 +31,6 @@ export function readCoat(folder, name) {
 
 function readList(list, folder, read) {
   if (!Array.isArray(list)) read.wrong('`coats` must be a list in [ ]');
-  if (list.length > MOST) read.wrong(`it has ${list.length} \`coats\`; at most ${MOST} can lie on one thing`);
   const known = listCoats(folder), before = [];
   const all = list.map((one, i) => {
     const own = read.within(`coats[${i}]`), settings = typeof one === 'string' ? { coat: one } : one;
@@ -48,6 +47,7 @@ function readList(list, folder, read) {
   // What lies on a coat that isn't there isn't there either.
   const there = [];
   for (const one of all) if (one.amount > 0 && (one.on === null || there.some(({ name }) => name === one.on))) there.push(one);
+  if (there.length > MOST) read.wrong(`it has ${there.length} \`coats\`; at most ${MOST} can lie on one thing`);
   return there;
 }
 
