@@ -86,7 +86,7 @@ impl FakeSim {
             })
             .collect();
         let projectiles = self.shots.iter().map(|(p, ..)| *p).collect();
-        let strides = self.strides.iter().map(|counter| counter.stride).collect();
+        let strides = self.strides.iter().map(|counter| counter.stride.clone()).collect();
         let names = self.scenario.objects.iter().map(|o| Name::made(&o.name)).collect();
         let people = self.scenario.characters.iter().map(|c| Name::made(&c.name)).collect();
         let (time, step) = (t, self.ticks);

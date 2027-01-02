@@ -652,13 +652,19 @@ fn a_net_that_went_far_is_still_drawn() {
 
 /// A room with the engine's own surface material, and the cloth made of it.
 fn room_with_surface() -> (Room, MeshMaterial3d<SurfaceMaterial>) {
-    const LOOK: &str = r#"{"surface": {"variation": 0.3, "wear": 0.4, "wearColor": [0.4, 0.3, 0.2], "grime": 0.3,
-        "soak": 0.5, "patina": 0.0, "patinaColor": [0, 0, 0], "translucent": 0, "grain": [0, 0], "untile": false}}"#;
+    room_with(
+        r#"{"surface": {"variation": 0.3, "wear": 0.4, "wearColor": [0.4, 0.3, 0.2], "grime": 0.3,
+        "soak": 0.5, "patina": 0.0, "patinaColor": [0, 0, 0], "translucent": 0, "grain": [0, 0], "untile": false}}"#,
+    )
+}
+
+/// The words are what a model says about its surface.
+fn room_with(look: &str) -> (Room, MeshMaterial3d<SurfaceMaterial>) {
     let mut room = Room::with(|app| {
         app.init_resource::<SceneStatus>().init_resource::<Arrivals>().add_plugins(SurfacePlugin);
     });
     // As models get it: from the words that the cooker leaves in them.
-    let part = (MeshMaterial3d(room.cloth.clone()), GltfMaterialExtras { value: LOOK.into() });
+    let part = (MeshMaterial3d(room.cloth.clone()), GltfMaterialExtras { value: look.into() });
     let part = room.app.world_mut().spawn(part).id();
     room.draw();
     let surface = room.app.world().get::<MeshMaterial3d<SurfaceMaterial>>(part).expect("it gets the surface").clone();
@@ -845,6 +851,49 @@ fn a_normal_map_looks_as_on_an_ordinary_model() {
             room.change_cloth(|cloth| cloth.normal_map_texture = None);
             same(&format!("{what}, map taken away"), &room.picture(), &plain);
             room.despawn(net);
+        }
+    }
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_normal_map_works_with_our_own_surface() {
+    let _alone = alone();
+    // Without marks: ours lie as seen from the middle of a net, and from the origin of a model.
+    let (mut room, surface) = room_with(
+        r#"{"surface": {"variation": 0, "wear": 0, "wearColor": [0, 0, 0], "grime": 0, "soak": 0, "patina": 0,
+        "patinaColor": [0, 0, 0], "translucent": 0, "grain": [0, 0], "untile": false}}"#,
+    );
+    let (places, normals) = sheet(POINTS);
+    let bumpy = normal_map(&mut room, 0.4);
+    // Only so that the ordinary model gets tangents.
+    room.change_cloth(|cloth| cloth.normal_map_texture = Some(bumpy.clone()));
+    let map = |room: &mut Room, map: Option<Handle<Image>>| {
+        let mut surfaces = room.app.world_mut().resource_mut::<Assets<SurfaceMaterial>>();
+        surfaces.get_mut(&surface.0).unwrap().base.normal_map_texture = map;
+    };
+    for (what, look, sun) in
+        [("front", FRONT, Vec3::new(-0.4, -1.0, 0.7)), ("back", BEHIND, Vec3::new(0.5, -1.0, -0.7))]
+    {
+        room.look(look);
+        room.shine(sun);
+        for shadows in [true, false] {
+            let what = format!("our surface, {what}, {}", if shadows { "shadows" } else { "no shadows" });
+            room.app.world_mut().get_mut::<DirectionalLight>(room.sun).unwrap().shadow_maps_enabled = shadows;
+            let net = room.net_of(POINTS, &places, surface.clone());
+            let plain = room.picture();
+            map(&mut room, Some(bumpy.clone()));
+            let added = room.picture();
+            room.despawn(net);
+            let model = room.model(&places, &normals);
+            room.app.world_mut().entity_mut(model).remove::<MeshMaterial3d<StandardMaterial>>().insert(surface.clone());
+            let expected = room.picture();
+            room.despawn(model);
+            let (bumps, _) = different(&expected, &plain);
+            println!("{what}: the bumps change {bumps} dots");
+            assert!(bumps > 1000, "{what}: the bumps change only {bumps} dots");
+            same(&what, &added, &expected);
+            map(&mut room, None);
         }
     }
 }

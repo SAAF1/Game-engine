@@ -92,5 +92,54 @@ sandboxes/land/tests/moving/gate.scenario.ron [not compared]: new scene
 sandboxes/land/tests/moving/held-post.scenario.ron [not compared]: new scene
 sandboxes/land/tests/moving/ship-mast.scenario.ron [not compared]: new scene
 sandboxes/land/tests/shed/shed.scenario.ron [not compared]: new scene
+sandboxes/land/scene/land.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+sandboxes/naval/scenarios/lifted_people.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+sandboxes/naval/scenarios/lifted_people_knocked_1.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+sandboxes/naval/scenarios/lifted_people_knocked_2.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+sandboxes/naval/scenarios/lifted_people_leaned_on_1.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+sandboxes/naval/scenarios/lifted_people_leaned_on_2.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+sandboxes/naval/scenarios/lifted_people_leaned_on_3.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+sandboxes/naval/scenarios/lifted_people_leaned_on_4.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+sandboxes/naval/scenarios/people.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+sandboxes/naval/scenarios/people_knocked_1.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+sandboxes/naval/scenarios/people_knocked_2.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+sandboxes/naval/scenarios/people_leaned_on_1.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+sandboxes/naval/scenarios/people_leaned_on_2.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+sandboxes/naval/scenarios/people_leaned_on_3.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+sandboxes/naval/scenarios/people_leaned_on_4.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/battle.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/battle_four_ships.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/battle_four_ships_new_men.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/battle_four_ships_old_men.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/battle_guns.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/battle_new_men.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/battle_old_men.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/benchmark-detailed.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/benchmark-people.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/benchmark.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/breeze.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/breeze_from_above.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/come_and_go.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/crowd.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/day.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/fake.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/flat_calm.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/land.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/live_sunset.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/look-motion.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/m1.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/m1_stress.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/m2_detailed.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/m2_detailed_shore.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/m2_overcast.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/seas_breeze.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/seas_calm.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/seas_storm.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/seas_strong.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/storm.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/target.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/target_storm.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/yard.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+xtask/scenarios/guard.scenario.ron [goes on, physics, steps]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
 scenarios/letting-go.scenario.ron [not compared]: a new scene, its ropes say what they are `made` of, which the older version can't read
 scenarios/chopped.scenario.ron [fingerprint, names and turns, physics, report]: both planks break in the same step and at the same place, but the piece that comes off gets its push now, where physics used to refuse it and it only dropped; the save also has the notches of a break

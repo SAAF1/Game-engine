@@ -6,6 +6,7 @@ mod climbing;
 mod contacts;
 mod exact;
 pub mod fake;
+mod feet;
 mod ground;
 mod joints;
 mod ladder;
@@ -19,6 +20,7 @@ mod stride;
 mod units;
 mod world;
 
+pub use feet::{Coming, Feet, Foot, Footprint, step_length};
 pub use ground::HeightGround;
 pub use parts::Parts;
 pub use save::Loaded;
@@ -316,7 +318,7 @@ pub struct Changed {
     pub lost_joints: Vec<JointId>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct CharacterState {
     /// World position of the feet.
     pub position: DVec3,

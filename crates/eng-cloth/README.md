@@ -65,7 +65,8 @@ Ropes, by `tests/thin.rs` and `tests/taut.rs`, also written beforehand by other 
 - A flag that hangs perfectly flat in a perfectly even wind stays flat, as the sums say. Any gust starts it.
 - The air taken along is heavy in all directions, also edge on, where real cloth slips through.
 - **A whip cracks too softly.** Towards its thin end the speed grows 1.5 times for hemp; a sum with very small steps gives 2.0. Nothing is tuned to hide it.
-- **A rope's brake is chosen, not real** (`WASTED`, `MOST_WASTED`, `STICKS`): with air and bending alone, 4.6 m of hemp still swings at 7 m/s after 10 s and at 0.7 after two minutes. The brake ends the slow swinging and takes at most 1.8 m/s from the whip in a second. Nobody has measured a real one well.
+- **A rope's brake is chosen, not real** (`WASTED`, `MOST_WASTED`, `STICKS`): with air and bending alone, 4.6 m of hemp still swings at 7 m/s after 10 s and at 0.7 after two minutes. The brake ends the slow swinging and takes at most 1.8 m/s from the whip in a second. Nobody has measured a real one well. Slack that is still tied at one end falls at only 0.83 to 0.85 g because of it. What falls free isn't braked.
+- **Rest within 12 s holds for the plan's lengths.** 20 m take 13 to 17 s, 50 m 20 to 27 s, and a cable of only 8 points 12.4 s.
 - A rope stretches only as its ties ask, and by nothing if a pole pushes a tight one aside. It rubs on no pole. It passes through other ropes. Cloth doesn't lie on a floor yet, only ropes do.
 - A rope looks at three of its points in each step while it rests. So a 60-point one may notice after 20 steps that the floor under one point has gone.
 - A tight rope whose tie moves to and fro gets slack and tight in turn, and then its middle is much faster than the tie, as a real one's.

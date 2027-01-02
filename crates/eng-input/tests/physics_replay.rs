@@ -125,7 +125,7 @@ fn two_people_on_ground_record_and_replay_bit_exact() {
 
     // Confirm both players actually moved meaningfully across the ground.
     assert!((trace[599][0].position - DVec3::new(-2.0, 0.0, 0.0)).length() > 3.0);
-    let (tall, ben) = (|s: usize| trace[s][0].height, |s: usize| trace[s][1]);
+    let (tall, ben) = (|s: usize| trace[s][0].height, |s: usize| trace[s][1].clone());
     assert!(tall(400) < 1.2 && tall(599) > 1.7, "ann crouched and stood up: {} {}", tall(400), tall(599));
     assert!(ben(110).ladder.is_some() && ben(110).position == ben(150).position, "ben held still on the ladder");
     assert!((ben(500).position.y - 3.0).abs() < 0.05, "ben got to the top: {}", ben(500).position);
@@ -150,8 +150,8 @@ fn two_people_on_ground_record_and_replay_bit_exact() {
         world_play.set_character_input(chars_play[1], to_physics_input(&cmds[1])).unwrap();
         world_play.step().unwrap();
         let got = [world_play.character(chars_play[0]).unwrap(), world_play.character(chars_play[1]).unwrap()];
-        assert_state_bits_eq(step as u64, 0, want[0], got[0]);
-        assert_state_bits_eq(step as u64, 1, want[1], got[1]);
+        assert_state_bits_eq(step as u64, 0, want[0].clone(), got[0].clone());
+        assert_state_bits_eq(step as u64, 1, want[1].clone(), got[1].clone());
         fp_play = hash_states(fp_play, &got);
     }
     assert!(player.is_over());

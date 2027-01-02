@@ -619,6 +619,38 @@ fn loading_after_many_volleys() {
     println!("after 250 volleys of 1,000 balls: loaded in {:.0?}", start.elapsed());
 }
 
+/// Where a named value starts and ends in the text of a save, without the comma behind it.
+fn field(text: &str, name: &str) -> (usize, usize) {
+    let from = text.find(&format!("{name}: ")).unwrap_or_else(|| panic!("no {name} in the save"));
+    let mut deep = 0;
+    let end = text[from..].find(|c| {
+        deep += i32::from("([{".contains(c)) - i32::from(")]}".contains(c));
+        deep < 0 || (deep == 0 && c == ',')
+    });
+    (from, from + end.unwrap())
+}
+
+#[test]
+fn a_save_from_before_people_had_feet_goes_on() {
+    let mut walker = World::new();
+    walker.add_body(&floor()).unwrap();
+    let desc = CharacterDesc { height: 1.8, radius: 0.3, mass: 80.0, position: DVec3::ZERO };
+    let who = walker.add_character(&desc).unwrap();
+    walker.set_character_input(who, CharacterInput { walk: DVec3::X, ..Default::default() }).unwrap();
+    (0..60).for_each(|_| walker.step().unwrap());
+    let mut text = walker.save().unwrap();
+    for name in ["steps", "feet", "gait"] {
+        let (from, to) = field(&text, name);
+        text.replace_range(from..to + usize::from(text[to..].starts_with(',')), "");
+    }
+    let mut old = World::load(&mend(&text), &|_| None).unwrap().world;
+    assert!(old.character(who).unwrap().stride.feet.is_empty());
+    (0..120).for_each(|_| [&mut walker, &mut old].into_iter().for_each(|world| world.step().unwrap()));
+    let (was, is) = (walker.character(who).unwrap(), old.character(who).unwrap());
+    assert_eq!(was.position, is.position, "feet don't change where people go");
+    assert!(is.stride.feet.len() == 2 && is.stride.steps > 1.0, "{:?}", is.stride);
+}
+
 #[test]
 fn silly_numbers_are_refused() {
     let mut world = World::new();
@@ -649,6 +681,13 @@ fn silly_numbers_are_refused() {
     for to in ["distance: 1e999", "distance: -1.0"] {
         assert!(World::load(&mend(&text.replacen(&distance, to, 1)), &|_| None).is_err(), "loaded {to}");
     }
+    let lifted = (0..60).find_map(|_| {
+        walker.step().unwrap();
+        walker.save().ok().filter(|text| text.contains("done: "))
+    });
+    let text = lifted.expect("a foot is in the air now and then");
+    let (from, to) = field(&text, "done");
+    assert!(World::load(&mend(&[&text[..from], "done: 7.0", &text[to..]].concat()), &|_| None).is_err());
     // What couldn't be read back isn't let in.
     let nest = |shape| Shape::Compound { parts: vec![(Pose::IDENTITY, shape)] };
     let deep = |levels: u32| (0..levels).fold(cuboid(0.5, 0.5, 0.5), |shape, _| nest(shape));

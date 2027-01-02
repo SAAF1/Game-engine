@@ -9,7 +9,7 @@ use crate::{
     surface::SurfaceMaterial,
 };
 use bevy::{
-    asset::RenderAssetUsages,
+    asset::{AssetEventSystems, RenderAssetUsages},
     camera::{
         primitives::Aabb,
         visibility::{NoAutoAabb, VisibilitySystems},
@@ -81,7 +81,10 @@ impl Plugin for NetPlugin {
     fn build(&self, app: &mut App) {
         app.add_observer(hang)
             .add_observer(take_down)
-            .add_systems(PostUpdate, (place, map).before(TransformSystems::Propagate))
+            .add_systems(PostUpdate, place.before(TransformSystems::Propagate))
+            // The new mesh has to reach the part that draws in the same frame as the news that the net has it. Bevy
+            // asks for it once, and a net whose mesh comes later is never drawn.
+            .add_systems(PostUpdate, map.before(AssetEventSystems))
             .add_systems(
                 PostUpdate,
                 stand.after(TransformSystems::Propagate).before(VisibilitySystems::CheckVisibility),

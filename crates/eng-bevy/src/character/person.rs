@@ -38,7 +38,7 @@ fn lead(
     let all = || data.iter().flat_map(|data| &data.scenario.characters).chain(added());
     let stands: HashMap<_, _> = all().filter_map(|c| Some((&c.name, c.stands.as_deref()?))).collect();
     for (entity, person, old, one_of_many) in &mut people {
-        let stride = strides.get(&person.0).copied().copied().unwrap_or_default();
+        let stride = strides.get(&person.0).copied().cloned().unwrap_or_default();
         let clip = stands.get(&person.0).copied().unwrap_or(STAND);
         // Whoever has a model of his own stays as it was made.
         let shares = |model: &str| all().filter(|c| c.model.as_deref() == Some(model)).nth(1).is_some();
@@ -98,7 +98,11 @@ mod tests {
             app.insert_resource(CurrentFrame(Frame {
                 time: f64::from(*step) / 60.0,
                 characters: vec![Named { name: "man".into(), value: default() }],
-                strides: vec![Stride { walking: (100..200).contains(step), distance: along * along * 1e-4 }],
+                strides: vec![Stride {
+                    walking: (100..200).contains(step),
+                    distance: along * along * 1e-4,
+                    ..default()
+                }],
                 ..default()
             }));
             app.update();

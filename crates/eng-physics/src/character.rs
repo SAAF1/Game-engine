@@ -136,6 +136,16 @@ pub fn solid() -> [oxijolt::ObjectLayer; 3] {
     layers::SOLID.map(layers::object_layer)
 }
 
+/// The first thing that people stand on between two places: which body, where, and which way it faces there.
+pub fn ground_between(world: &PhysicsWorld, from: DVec3, to: DVec3) -> Option<(BodyId, DVec3, DVec3)> {
+    let ray = oxijolt::RayCast::new(point_in(from), vec_in(to - from));
+    // All hits, in a fixed order, as in `World::cast_ray`.
+    let hits = world.cast_ray_all(&ray, &QueryFilter::new().object_layers(&solid())).ok()?;
+    let hit = hits.first()?;
+    let body = BodyId(world.body(hit.body).ok()?.user_data());
+    Some((body, from + (to - from) * f64::from(hit.fraction), vec_out(hit.normal)))
+}
+
 /// The body under someone's feet, as it moves now.
 pub struct Ground {
     pub pose: Pose,
@@ -971,7 +981,7 @@ impl Character {
             grounded: self.footing.is_some(),
             ladder: self.hold.as_ref().map(|h| h.ladder),
             height: self.height,
-            stride: self.strides.stride,
+            stride: self.strides.stride.clone(),
             resting: self.rest.is_some(),
         })
     }

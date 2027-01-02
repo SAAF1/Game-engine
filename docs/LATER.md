@@ -35,6 +35,8 @@ They work today, and we know that they will change. Don't rebuild them early. On
 | **Sails push with a wind written in the scenario** (`Push::sails`, `Sails::wind`), not with the weather | It stands in for the real wind | Ask the one wind of [Wind](./specs/WIND-AND-CLOTH.md) A1. No new scene with `sails` in it | Wind A1 and A2, in the next round |
 | **Sound has a list of its own of what things are made of** (`*.surfaces.ron`, `Foley::made_of`) | Two lists drift apart: a thing breaks as oak and sounds as stone | Don't start another list. As soon as things carry a material, take it from the thing (rule 1 above) | [Models of pieces](./specs/MODELS.md) bring the material. Then sound asks for it, in `Hearing::material` alone, no step yet |
 | **Round things have 16 flat sides** as their solid: every `turned` piece of the [cooker](../tools/cooker/README.md#what-moves) | A cart stays put without a brake on slopes of 1° to 5° and stops 4.7 m after a push to 3 m/s. Barrels and logs are the same | Drive the wheels, as the cart's test does. Don't tune grip or friction until something rolls right | A small step of its own, if the physics library offers a real cylinder |
+| **The back of a net with a normal map is dark in the sun,** if the sun casts shadows | Bevy turns only the bumps to the side that is seen. It looks for the shadow off the front (`world_normal` in its `pbr_functions.wesl`) | Give cloth no normal map | To be mended before sails get normal maps |
+| **Grime and wear slide over a net that waves,** with our own surface material | They are painted by place, as seen from the middle of the net (`surface.wesl`, `at`) | Give cloth a surface without marks | To be mended before sails get marks, with the place each point has on the flat cloth |
 
 ## Sailors who decide for themselves
 Touches: `crates/eng-physics/src/lib.rs`, `crates/eng-physics/src/character.rs`, `crates/eng-sim/src/lib.rs`, `crates/eng-sim/src/players.rs`, `crates/eng-input/src/`
@@ -175,6 +177,11 @@ Touches: `crates/eng-sim/src/sim.rs`, `crates/eng-sim/src/players.rs`, `crates/e
 Engines, sails, water, rolling wheels, things that slide or creak are silent. [Sound and controls](./specs/SOUND-AND-CONTROLS.md) leaves room for them. Missing are a sample without an end, a pitch that changes, and somebody who says where the sound is now: about 250 lines by a guess.
 
 Touches: `crates/eng-audio/src/player.rs`, `crates/eng-audio/src/foley.rs`
+
+## Feet of people nobody sees
+Touches: `crates/eng-physics/src/feet.rs`, `crates/eng-physics/src/stride.rs`
+
+The simulation works out where everybody's feet go, also far away and out of sight. For 3,200 people who walk that is about 0.5 ms a step on flat ground and 3.9 ms on stairs. Nothing is saved there yet.
 
 ## Small faults the review of pull request 157 found
 Touches: `crates/eng-bevy/src/cinema/join.rs`, `crates/eng-bevy/src/cinema/roofs.rs`, `crates/eng-bevy/src/reuse.rs`, `crates/eng-bevy/src/water/beads/engine.rs`, `crates/eng-light/src/bvh.rs`, `crates/eng-light/src/rooms.rs`

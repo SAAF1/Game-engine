@@ -327,7 +327,7 @@ impl Saved {
                 slipping: who.slipping,
                 last_ground: who.last_ground.and_then(raw),
                 hull: who.hull.and_then(raw),
-                strides: who.strides,
+                strides: who.strides.clone(),
                 still: who.still,
                 stuck: who.stuck,
                 rest,

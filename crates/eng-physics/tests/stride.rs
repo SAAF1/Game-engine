@@ -129,7 +129,7 @@ fn a_wall_stops_the_steps_and_a_slanting_way_goes_on_along_it() {
         let who = person(&mut world, DVec3::ZERO, 1.5);
         (0..ticks(3.0)).for_each(|_| world.step().unwrap());
         let start = world.character(who).unwrap();
-        let (mut went, mut last, mut changes) = (0.0, start, 0);
+        let (mut went, mut last, mut changes) = (0.0, start.clone(), 0);
         for _ in 0..ticks(3.0) {
             world.step().unwrap();
             let now = world.character(who).unwrap();

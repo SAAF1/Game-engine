@@ -924,7 +924,7 @@ impl<P: PhysicsApi> Runner<P> {
         {
             let person = self.physics.character(*id)?;
             slot.value.position = person.position;
-            *stride = person.stride;
+            *stride = person.stride.clone();
             slot.value.rotation = facing.rotation();
             check(&slot.name, &slot.value)?;
             if slot.value.position.y < bottom && self.lost.insert(who) {

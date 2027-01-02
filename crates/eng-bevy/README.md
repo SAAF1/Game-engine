@@ -74,7 +74,7 @@ The folder holds a `*.sounds.ron`, and maybe a `*.surfaces.ron` (what each objec
 ## Nets
 Give an entity a `DrawnNet` and a material. Whenever its points have moved, call `show`. Where they are comes from [`eng-cloth`](../eng-cloth/README.md) or anywhere else.
 
-Each point is a bone of Bevy's skinning, turned the way the net faces there. So every material, shadow and smoothing that works for people works for a net. It has two sides, so its material needs `double_sided` and no `cull_mode`. A normal map works with `StandardMaterial` and `SurfaceMaterial`; on any other material a net has no tangents. The places are in the world, whatever the net is a child of. A net of N points costs N bones of the same room that people share.
+Each point is a bone of Bevy's skinning, turned the way the net faces there. So every material, shadow and smoothing that works for people works for a net. It has two sides, so its material needs `double_sided` and no `cull_mode`. A normal map works with `StandardMaterial` and `SurfaceMaterial`; on any other material a net has no tangents. **With a normal map and sun shadows on, the sunny back goes dark:** it falls into its own shadow, as the back of an ordinary model does. Bevy turns only the bumps to the side that is seen, not the way it looks for the shadow. The marks that `SurfaceMaterial` paints, such as grime and wear, lie as seen from the middle of the net, so they slide over cloth that waves or folds. The places are in the world, whatever the net is a child of. A net of N points costs N bones of the same room that people share.
 
 Moving nets cost the main thread 2.4 ms for 50 and 11.9 ms for 500, against 1.3 with none (m).
 
