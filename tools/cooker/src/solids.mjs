@@ -28,18 +28,20 @@ function ringRound(points, n) {
 function facesRound(points) {
   const faces = [], known = [];
   for (let i = 0; i < points.length; i++) for (let j = i + 1; j < points.length; j++) for (let k = j + 1; k < points.length; k++) {
-    if (known.some((face) => face.has(i) && face.has(j) && face.has(k))) continue;
-    const u = sub(points[j], points[i]), v = sub(points[k], points[i]), square = cross(u, v);
-    if (length(square) <= 1e-6 * length(u) * length(v)) continue;
-    let n = unit(square), low = 0, high = 0;
-    for (const p of points) {
-      const off = dot(n, sub(p, points[i]));
-      low = Math.min(low, off);
-      high = Math.max(high, off);
-      if (low < -NEAR && high > NEAR) break;
+    // This runs for every three corners, and most are left after a few others, so it makes as few lists as it can.
+    const [a, b, c] = [points[i], points[j], points[k]];
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, long = Math.sqrt(x * x + y * y + z * z);
+    if (long <= 1e-6 * Math.sqrt((ux * ux + uy * uy + uz * uz) * (vx * vx + vy * vy + vz * vz))) continue;
+    const room = NEAR * long;
+    let below = false, above = false;
+    for (let at = 0; at < points.length && !(below && above); at++) {
+      const p = points[at], off = x * (p[0] - a[0]) + y * (p[1] - a[1]) + z * (p[2] - a[2]);
+      if (off < -room) below = true; else if (off > room) above = true;
     }
-    if (low < -NEAR && high > NEAR) continue;
-    if (high > NEAR) n = n.map((c) => -c);
+    if (below && above || known.some((face) => face.has(i) && face.has(j) && face.has(k))) continue;
+    let n = [x / long, y / long, z / long];
+    if (above) n = n.map((c) => -c);
     const on = points.flatMap((p, at) => (Math.abs(dot(n, sub(p, points[i]))) <= NEAR ? [at] : []));
     known.push(new Set(on));
     faces.push({ n, d: dot(n, points[i]), ring: ringRound(on.map((at) => points[at]), n) });

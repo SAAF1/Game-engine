@@ -15,6 +15,8 @@ const TRIED = 40;
 const SAME = 1e-6;
 const length = (v) => Math.hypot(...v), scale = (v, k) => v.map((c) => c * k);
 
+const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
 /** Six times what lies between a flat shape and the origin, below 0 if it is seen from inside. */
 const under = (ring) => ring.slice(2).reduce((sum, c, i) => sum + dot(ring[0], cross(ring[i + 1], c)), 0);
 const volume = (rings) => rings.reduce((sum, ring) => sum + under(ring), 0) / 6;
@@ -130,27 +132,34 @@ function cut({ shell, triangles, all, into, grain, whole, own, name }) {
     seeds = seeds.map((seed, k) => (counts[k] ? scale(sums[k], 1 / counts[k]) : seed));
     if (round < 3 || round > 3 && round % 6) continue;
     const chunks = chunksOf({ shell, triangles, low, high, seeds, near });
-    if (chunks.every(({ size, hull }) => hull && size >= (LEAST * whole) / into && size <= (MOST * whole) / into)) return chunks.map(({ hull }) => hull);
+    if (!chunks.every(({ size }) => size >= (LEAST * whole) / into && size <= (MOST * whole) / into)) continue;
+    // Working out a hull takes long, so only the cut that is kept gets them.
+    const hulls = chunks.map(({ points }) => cornersOf(points));
+    if (hulls.every(Boolean)) return hulls;
   }
   return own.wrong(`it can't be cut into ${into} chunks of about one size`);
 }
 
-/** What lies nearest to each of `seeds`, places as `near` sees them: the corners of its hull, and how large it is without the hull's reach over dents. */
+/** What lies nearest to each of `seeds`, places as `near` sees them: points its hull goes round, and how large it is without the hull's reach over dents. */
 function chunksOf({ shell, triangles, low, high, seeds, near }) {
   const room = solidOf({ box: { at: low.map((v, k) => (v + high[k]) / 2), half: low.map((v, k) => (high[k] - v) / 2 + 0.01), turn: [0, 0, 0, 1] } }).faces.map(({ ring }) => ring);
   return seeds.map((seed, k) => {
-    const others = seeds.flatMap((other, i) => (i === k ? [] : [{ way: sub(other, seed), far: length(sub(other, seed)) }])).sort((a, b) => a.far - b.far);
-    let skin = shell, closed = shell, cell = room;
-    for (const { way, far } of others) {
-      if (far / 2 > Math.max(...cell.flat().map((p) => length(sub(near(p), seed))))) break;
+    const others = seeds.flatMap((other, i) => (i === k ? [] : [{ other, far: apart(other, seed) }])).sort((a, b) => a.far - b.far);
+    // How far the corners of the cell are from the place: once no other place is within twice that, it is done.
+    const reach = () => { let most = 0; for (const ring of cell) for (const p of ring) most = Math.max(most, apart(near(p), seed)); return most; };
+    let skin = shell, closed = shell, cell = room, widest = Infinity;
+    for (const { other, far } of others) {
+      if (far / 2 > widest) break;
       // Half-way between the two: dot(way, near(p)) is below this. `near` is the same to both sides of a dot.
-      const n = near(way), d = dot(way, add(seed, way, 0.5)), by = 1 / length(n);
+      const way = sub(other, seed), n = near(way), d = dot(way, add(seed, way, 0.5)), by = 1 / length(n);
       const plane = [scale(n, by), d * by];
+      if (cell.every((ring) => ring.every((p) => dot(plane[0], p) <= plane[1]))) continue;
       skin = skin.map((ring) => below(ring, ...plane)).filter(Boolean);
       closed = cutShell(closed, ...plane);
       cell = cutShell(cell, ...plane);
+      widest = reach();
     }
     const inside = cell.flat().filter((p) => p.every((v, i) => v > low[i] && v < high[i]) && around(triangles, p) > 0.5);
-    return { size: volume(closed), hull: cornersOf([...skin.flat(), ...inside]) };
+    return { size: volume(closed), points: [...skin.flat(), ...inside] };
   });
 }
