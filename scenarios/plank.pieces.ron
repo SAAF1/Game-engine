@@ -1,0 +1,10 @@
+// One oak plank, 2.4 m long, 10 by 5 cm, bolted down on one side.
+(
+    pieces: [
+        (name: "plank", of: "oak", solid: [((position: (0, 0, 0), rotation: (0, 0, 0, 1)), Box(half: (1.2, 0.025, 0.05)))], grain: Some((1, 0, 0))),
+    ],
+    fastenings: [
+        (a: "plank", b: "ground", by: "bolt", at: (-1.1, -0.025, 0), toward: (0, -1, 0), area: 0.01, pull: 50000, slide: 50000),
+        (a: "plank", b: "ground", by: "bolt", at: (-0.45, -0.025, 0), toward: (0, -1, 0), area: 0.01, pull: 50000, slide: 50000),
+    ],
+)

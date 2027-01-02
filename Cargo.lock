@@ -2746,6 +2746,7 @@ dependencies = [
  "core-graphics",
  "eng-assets",
  "eng-audio",
+ "eng-cloth",
  "eng-core",
  "eng-env",
  "eng-light",
@@ -2770,6 +2771,8 @@ name = "eng-cloth"
 version = "0.1.0"
 dependencies = [
  "eng-core",
+ "ron",
+ "serde",
  "thiserror 2.0.24",
 ]
 
@@ -3128,19 +3131,6 @@ dependencies = [
  "futures-task",
  "pin-project-lite",
  "slab",
-]
-
-[[package]]
-name = "gate"
-version = "0.1.0"
-dependencies = [
- "eng-core",
- "eng-input",
- "eng-physics",
- "eng-rules",
- "eng-sim",
- "ron",
- "serde",
 ]
 
 [[package]]
