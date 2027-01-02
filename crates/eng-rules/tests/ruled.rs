@@ -425,3 +425,31 @@ fn things_and_people_are_found_while_they_are_there() {
     let orders = vec![vanish(at, "new"), add(at, 12.0), back(at, "dropped"), back(at, "ann")];
     assert_eq!(look(&mut run, orders), "ann ben dropped eve field gate new post");
 }
+
+#[test]
+fn what_is_wrong_in_a_games_file_names_the_file() {
+    let folder = Folder::new("wrong-file", LONG, |_| {});
+    let file = &folder.game;
+    let save = Fine::load(file).unwrap().save().unwrap();
+    let fine = std::fs::read_to_string(file).unwrap();
+    let says = |why: String, part: &str| {
+        assert!(why.starts_with(&file.display().to_string()) && why.contains(part), "{why}");
+    };
+    for (from, to, part) in [("seed", "sede", "`seed`"), ("words.txt", "gone.txt", "can't read")] {
+        let wrong = fine.replacen(from, to, 1);
+        assert_ne!(wrong, fine);
+        std::fs::write(file, wrong).unwrap();
+        says(error(Fine::load(file)), part);
+        says(error(Fine::load_short(file)), part);
+        says(error(Fine::resume(file, &save)), part);
+    }
+    // The game's file can be read, but names somebody or a model that isn't there.
+    for (test, change) in [("nobody", true), ("no-model", false)] {
+        let folder = Folder::new(test, LONG, |game| match change {
+            true => game.players[0] = "nobody here".into(),
+            false => game.models.push("no-model".into()),
+        });
+        let why = error(Fine::load(&folder.game));
+        assert!(why.starts_with(&folder.game.display().to_string()) && why.contains("no"), "{why}");
+    }
+}

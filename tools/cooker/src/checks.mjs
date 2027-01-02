@@ -94,12 +94,14 @@ function stuck({ pairs, bodies, pieces }) {
   });
 }
 
-function gaps({ pairs, pieces }) {
-  return pairs.flatMap(({ a, b, gap, apart }) => (gap && !apart ? [`a gap of ${millimetres(gap.apart)} between \`${pieces[a].name}\` and ${b === null ? 'the ground' : `\`${pieces[b].name}\``} at ${place(gap.at)}. Touching is up to ${millimetres(TOUCHING)}, clearly apart is over ${millimetres(GAP)}. If it is meant, say \`nothing\` in \`held\``] : []));
+function gaps({ pairs, pieces, home }) {
+  // What turns needs room.
+  const together = (a, b) => home[a] === (b === null ? 0 : home[b]);
+  return pairs.flatMap(({ a, b, gap, apart }) => (gap && !apart && together(a, b) ? [`a gap of ${millimetres(gap.apart)} between \`${pieces[a].name}\` and ${b === null ? 'the ground' : `\`${pieces[b].name}\``} at ${place(gap.at)}. Touching is up to ${millimetres(TOUCHING)}, clearly apart is over ${millimetres(GAP)}. If it is meant, say \`nothing\` in \`held\``] : []));
 }
 
 /** Pieces that nothing holds up. What counts as held: README.md. */
-function hanging({ pieces, bodies, masses, fastenings, stands }) {
+function hanging({ pieces, bodies, masses, fastenings, stands, home }) {
   const number = new Map(pieces.map(({ name }, i) => [name, i])), links = pieces.map(() => []), fromGround = [];
   for (const { a, b, toward, pull, slide } of fastenings) {
     const i = number.get(a), up = toward[1];
@@ -114,7 +116,8 @@ function hanging({ pieces, bodies, masses, fastenings, stands }) {
   const hold = (i) => { if (!held[i]) { held[i] = true; next.push(i); } };
   const lend = ({ to, lies, bears }) => { borne[to] += bears; if (lies || borne[to] >= weight[to] * (1 - 1e-9)) hold(to); };
   if (stands === 'ground') fromGround.forEach(lend);
-  else for (const i of heaviest(links, weight)) hold(i);
+  // Each loose object hangs on its own heaviest part.
+  for (let k = stands === 'ground' ? 1 : 0; k <= Math.max(...home); k++) heaviest(links, weight, (i) => home[i] === k).forEach(hold);
   while (next.length) links[next.pop()].forEach(lend);
   return pieces.flatMap(({ name }, i) => {
     if (held[i]) return [];
@@ -126,8 +129,8 @@ function hanging({ pieces, bodies, masses, fastenings, stands }) {
 }
 
 /** Of a loose thing: the heaviest group of pieces whose fastenings bear the lighter of each two. */
-function heaviest(links, weight) {
-  const seen = weight.map(() => false);
+function heaviest(links, weight, asked) {
+  const seen = weight.map((_, i) => !asked(i));
   let best = [], most = -1;
   weight.forEach((_, start) => {
     if (seen[start]) return;
@@ -206,7 +209,7 @@ function over(has, wanted) {
   return (wanted.most ?? []).flatMap(([what, most]) => (has[what] > most ? [`it costs too much: ${has[what]} ${what}, and the file allows ${most}`] : []));
 }
 
-const costly = ({ pieces, fastenings, text, wanted }) => over({ pieces: pieces.length, fastenings: fastenings.length, bytes: Buffer.byteLength(text) }, wanted);
+const costly = ({ pieces, fastenings, objects, wanted }) => over({ pieces: pieces.length, fastenings: fastenings.length, bytes: objects.reduce((sum, { text }) => sum + Buffer.byteLength(text), 0) }, wanted);
 
 /** The same for its picture, which is made after everything else. */
 export function checkCost({ draws, triangles }, wanted, outer) {
