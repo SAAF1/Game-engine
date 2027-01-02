@@ -20,7 +20,6 @@ The systems beside breaking: scenes one can hear, wind that pushes, people who s
   - [x] A4, the net drawn: `nets` in [`eng-bevy`](../../crates/eng-bevy/README.md#nets). [196](https://github.com/SAAF1/Game-engine/pull/196)
 - [x] **Wind A4b,** thin things that hang, lie and whip: ropes, cables, chains, strips. One way for all, from text. [#197](https://github.com/SAAF1/Game-engine/pull/197). Only the sums: nothing in a scene has one yet, so nothing draws them
 - [ ] **People A1,** feet. The footprints are the small first pull request and need the pen
-  - [ ] After them a smooth place beside the exact one, for pictures. Seen from within, crouching and stairs are sudden too
 - [ ] **Rules 1 to 3**
   - [x] 1, rules can see what players want and what hit what. [#204](https://github.com/SAAF1/Game-engine/pull/204)
   - [ ] 2, rules run beside the simulation, in saves, recordings and replays. On `build/ground-rules2`
@@ -28,9 +27,6 @@ The systems beside breaking: scenes one can hear, wind that pushes, people who s
 - [ ] **Wind A6,** ropes and ties
 - [ ] **People A2 and A5,** pushes and holding
 - [ ] **Rules 4,** then **Sound 1, 2 and 5b:** controls, and sound in the window
-  - [ ] Sound 1, built on `build/ground-sound1`. Waits for Rules 1 and 2
-  - [ ] Sound 2, a walk through a scenario, seen, recorded and filmed: on top of it on `build/ground-sound2`
-  - [ ] Sound 5b, sound in the window: on top of that on `build/ground-sound5b`
 - [ ] **People A3, A6, A4, A7:** limp, carrying, getting up, water
 
 Ask for the pen a part ahead, with a line on which files and how much, and build all that can be built without it first. While you wait for it, take the next row that needs none.
