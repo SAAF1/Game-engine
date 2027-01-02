@@ -29,7 +29,7 @@ The systems beside breaking: scenes one can hear, wind that pushes, people who s
 - [ ] **Wind A6,** ropes and ties
 - [ ] **People A2 and A5,** pushes and holding
 - [ ] **Rules 4,** then **Sound 1, 2 and 5b:** controls, and sound in the window. Also on branches, `build/ground-rules4`, `-sound1`, `-sound2` and `-sound5b`.
-  Left: Sound 5b's own tests haven't passed yet, and all of them need the newest `main`. They stand on each other like this: Rules 1, 2, 3. Rules 4 and Sound 1 on Rules 2, then Sound 2, then Sound 5b
+  All are finished and wait for their turn. Rules 4 and Sound 1 stand on Rules 2, then Sound 2, then Sound 5b
 - [ ] **People A3, A6, A4, A7:** limp, carrying, getting up, water
 
 Ask for the pen a part ahead, with a line on which files and how much, and build all that can be built without it first. While you wait for it, take the next row that needs none.
