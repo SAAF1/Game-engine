@@ -122,8 +122,10 @@ impl AssetManifest {
         let text = std::fs::read_to_string(path).map_err(|e| fail(e.to_string()))?;
         let mut manifest: Self = ron::from_str(&text).map_err(|e| fail(e.to_string()))?;
         manifest.check().map_err(fail)?;
-        if let (None, Some(pieces)) = (&manifest.colliders, &manifest.pieces) {
-            manifest.colliders = Some(PieceList::load(&path.parent().unwrap_or(Path::new("")).join(pieces))?.shape());
+        if let Some(pieces) = &manifest.pieces {
+            // Read even if it has colliders of its own, or its faults would show only when something breaks.
+            let list = PieceList::load(&path.parent().unwrap_or(Path::new("")).join(pieces))?;
+            manifest.colliders.get_or_insert_with(|| list.shape());
         }
         if let Some(ground) = manifest.ground.take() {
             let ground = (ground.pose, Shape::Ground(ground.read(path)?));

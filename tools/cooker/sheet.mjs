@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// One picture sheet of a model made of pieces: whole, pulled apart, by material, what hangs on what, and with a piece missing.
+// One picture sheet of a model made of pieces: whole, pulled apart, by material, what hangs on what, with a piece missing, and, if anything
+// moves, how it does.
 import { Document } from '@gltf-transform/core';
 import sharp from 'sharp';
 import { spawnSync } from 'node:child_process';
@@ -75,7 +76,9 @@ if (!at.has(gone)) throw new Error(`no piece is called \`${gone}\``);
 // A scene with all of them, far enough apart that none is in another's picture.
 const WAY = 400 + 4 * size, number = (v) => v.toFixed(3), place = (p) => `(${p.map(number).join(', ')})`;
 const body = (shape, p) => `(kind: Static, layer: World, shape: ${shape}, pose: (position: ${place(p)}, rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 1.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false)`;
-const shown = ['whole', 'apart', 'material', 'hangs', 'holed'], file = { whole: name, holed: name }, floor = low[1] - 0.25;
+// What moves has a picture of its own, and lies where its joint is.
+const alone = (each) => [[each, each, [0, 0, 0]]], parted = (each) => made.objects.map(({ name, file, origin }) => [`${each} ${name}`, file, origin]);
+const shown = [parted('whole'), alone('apart'), alone('material'), alone('hangs'), parted('holed')], floor = low[1] - 0.25;
 const seen = Object.fromEntries(pieces.map((piece, i) => [piece.name, bodies[i]]))[gone], views = [];
 const slant = unit([0.45, 0.28, -1]), FOV = 40, near = size / 2 / Math.tan((FOV * Math.PI) / 360) * 1.05;
 const look = (view, k, way, distance, target, fov = FOV) => views.push([view, add([k * WAY, 0, 0], add(target, way, distance)), add([k * WAY, 0, 0], target), fov]);
@@ -93,7 +96,7 @@ writeFileSync(join(out, 'sheet.scenario.ron'), `#![enable(implicit_some)]
 // Written by tools/cooker/sheet.mjs.
 (seed: 1, duration: 1.0, sea: None, characters: [], events: [], light: Morning,
  objects: [
-${shown.map((each, k) => `   (name: "${each}", body: ${body('Box(half: (0.1, 0.1, 0.1))', [k * WAY, 0, 0])}, float: None, model: "${file[each] ?? each}"),`).join('\n')}
+${shown.flatMap((all, k) => all.map(([each, file, at]) => `   (name: "${each}", body: ${body('Box(half: (0.1, 0.1, 0.1))', add([k * WAY, 0, 0], at))}, float: None, model: "${file}"),`)).join('\n')}
    (name: "floor", body: ${body(`Box(half: (${number(WAY * 4)}, 0.25, ${number(WAY * 2)}))`, [WAY * 2, floor, 0])}, float: None, model: None, paint: (color: (0.55, 0.6, 0.68), roughness: 1.0, metallic: 0.0)),
  ],
  cameras: [
@@ -101,8 +104,21 @@ ${views.map(([view, p, to, fov]) => `   (name: "${view.replaceAll(' ', '_')}", f
  ],
  shots: [${views.map(([view]) => `(at: 0.2, camera: "${view.replaceAll(' ', '_')}")`).join(', ')}])
 `);
-const shots = join(out, 'shots'), run = spawnSync('cargo', ['xtask', 'shot', resolve(out, 'sheet.scenario.ron'), '--out', shots, '--without', `holed:${gone}`], { cwd: root, stdio: 'inherit' });
-if (run.status) process.exit(run.status);
+const shots = join(out, 'shots'), holed = `holed ${made.objects.find((each) => each.pieces.some((piece) => piece.name === gone)).name}`;
+function shoot(scene, ...more) {
+  const run = spawnSync('cargo', ['xtask', 'shot', resolve(out, scene), '--out', shots, ...more], { cwd: root, stdio: 'inherit' });
+  if (run.status) process.exit(run.status);
+}
+shoot('sheet.scenario.ron', '--without', `${holed}:${gone}`);
+
+// Its own scene, where every hinge is turned the way it can go: 45 degrees a second from the first second on.
+const times = made.joints.length ? [0.5, 2, 3.5] : [];
+if (times.length) {
+  const turns = made.joints.map(({ name, limits }) => `(Work(at: 1.0, joint: ${JSON.stringify(name)}, drive: Speed(${limits && Math.abs(limits[0]) > Math.abs(limits[1]) ? '-45.0' : '45.0'}), effort: 100000.0))`.slice(1, -1));
+  const own = readFileSync(join(out, `${name}.scenario.ron`), 'utf8');
+  writeFileSync(join(out, 'moving.scenario.ron'), own.replace('events: []', () => `events: [${turns.join(', ')}]`).replace('characters: []', 'sea: None, light: Morning, characters: []').replace(/shots: .*/, `shots: [${times.map((at) => `(at: ${number(at)}, camera: "near")`).join(', ')}],`));
+  shoot('moving.scenario.ron');
+}
 
 // Far ones are enlarged dot by dot, so that one sees what is really drawn.
 const wide = (view) => (view.startsWith('hole') ? Math.min(size, (view.endsWith(' 10 m') ? 2 : 8) * Math.hypot(...sub(seen.high, seen.low))) : view.startsWith('from') ? Infinity : size);
@@ -112,13 +128,18 @@ const WIDE = 1920, tile = async ([view, from, to, fov], [x, y, w, h]) => {
   const cut = { width: Math.floor(width / times), height: Math.floor(height / times) };
   const label = `${view}${view.startsWith('hole') ? `, without ${gone}` : ''}${times > 1 ? `, ${times} times enlarged` : ''}`;
   const picture = await sharp(source).extract({ ...cut, left: Math.floor((width - cut.width) / 2), top: Math.floor((height - cut.height) / 2) }).resize(w, h, { kernel: times > 1 ? 'nearest' : 'lanczos3', fit: 'cover' }).toBuffer();
+  return named(label, picture, [x, y, w]);
+};
+const named = (label, picture, [x, y, w]) => {
   const text = Buffer.from(`<svg width="${w}" height="34"><rect width="100%" height="100%" fill="#000" fill-opacity="0.6"/><text x="10" y="23" font-family="sans-serif" font-size="18" fill="#fff">${label.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</text></svg>`);
   return [{ input: picture, left: x, top: y }, { input: text, left: x, top: y }];
 };
 const places = [[0, 0, 960, 540], [960, 0, 960, 540], [0, 540, 960, 540], [960, 540, 960, 540], [0, 1080, 960, 540], [960, 1080, 960, 540], [0, 1620, 960, 540], [960, 1620, 960, 540]];
 const words = `${name}: ${pieces.length} pieces, ${fastenings.length} fastenings, ${Math.round(made.mass)} kg. ${materials.map((of) => `${of} ${colourOf(of)}`).join(', ')}. Hangs: red holds, grey only lies there, blue on the ground.`;
 const foot = Buffer.from(`<svg width="${WIDE}" height="40"><rect width="100%" height="100%" fill="#111"/><text x="10" y="26" font-family="sans-serif" font-size="18" fill="#fff">${words}</text></svg>`);
-await sharp({ create: { width: WIDE, height: 2200, channels: 3, background: '#111' } })
-  .composite([...(await Promise.all(views.map((view, i) => tile(view, places[i])))).flat(), { input: foot, left: 0, top: 2160 }])
+const moving = await Promise.all(times.map(async (at, i) => named(`turned by its hinges from 1 s on, after ${at} s`, await sharp(join(shots, `near_${at.toFixed(2)}s.png`)).resize(640, 360).toBuffer(), [640 * i, 2160, 640])));
+const end = moving.length ? 2520 : 2160;
+await sharp({ create: { width: WIDE, height: end + 40, channels: 3, background: '#111' } })
+  .composite([...(await Promise.all(views.map((view, i) => tile(view, places[i])))).flat(), ...moving.flat(), { input: foot, left: 0, top: end }])
   .jpeg({ quality: 90 }).toFile(join(out, 'sheet.jpg'));
 console.log(`wrote ${join(out, 'sheet.jpg')}`);

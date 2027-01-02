@@ -1,0 +1,17 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the recipe, not this file.
+(
+    gltf_path: "gate.glb",
+    gltf_path_astc: "gate.astc.glb",
+    pieces: "gate.pieces.ron",
+    lods: [
+        (nodes: ["stone_0_LOD0"], min_screen_height: 0.601407),
+        (nodes: ["stone_0_LOD1"], min_screen_height: 0.08201),
+        (nodes: ["stone_0_LOD2"], min_screen_height: 0.0),
+    ],
+    colliders: None,
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)
