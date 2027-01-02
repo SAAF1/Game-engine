@@ -288,7 +288,7 @@ test('each mistake is refused with the name of the piece', () => {
       [{ ...plank, wide: -0.1 }, /wide/],
       [{ ...plank, wide: '0.1' }, /wide/],
       [{ ...plank, stick: [[0, 0, 0], [0, 0]] }, /stick|number|point/],
-      [{ ...plank, stick: [[0, 0, 0], [0, 0, 1], [0, 1, 2]] }, /bend|bent|straight|two|2|stick/],
+      [{ ...plank, stick: [[0, 0, 0], [0, 0, 1], [0, 1, 1]] }, /bend|bent|straight|two|2|stick/],
       [{ ...plank, mirror: 'w' }, /mirror/],
       [{ ...plank, row: { count: 2.5, step: [1, 0, 0] } }, /row|count/],
       [{ ...plank, row: { count: 2 } }, /row|step/],

@@ -117,7 +117,7 @@ function cut(outline, a, b, c) {
 
 /** The outline round flat points, against the clock. */
 function outlineOf(points) {
-  const sorted = points.toSorted((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const sorted = points.toSorted((p, q) => (Math.abs(p[0] - q[0]) > 1e-9 ? p[0] - q[0] : p[1] - q[1]));
   const half = (list) => {
     const line = [];
     for (const p of list) {

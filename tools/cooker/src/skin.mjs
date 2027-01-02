@@ -6,6 +6,8 @@ import { add, cross, dot, sub, unit } from './detail.mjs';
 const STEP = 0.25;
 /** Places looked at between two given ones to measure a curve. */
 const FINE = 16;
+/** The cosine of how far the skin may turn from one corner to the next: a little over a right angle, as half a pipe of two strips does. */
+const CROSSED = -0.2;
 const length = (v) => Math.hypot(...v), scale = (v, k) => v.map((c) => c * k), mix = (a, b, t) => add(scale(a, 1 - t), b, t);
 
 /** Up to which entry of a growing list `at` has come, and how far into the next, 0 to 1. */
@@ -37,16 +39,24 @@ function paced(line, marks) {
   return { long, at: (share) => { const [i, t] = spot(far, share * long); return places[i] + (places[i + 1] - places[i]) * t; } };
 }
 
+/** The way of a line at one of its points, from both neighbours. At an end, as the bend goes on there. */
+function tangent(line, i) {
+  const last = line.length - 1;
+  if (i > 0 && i < last) return sub(line[i + 1], line[i - 1]);
+  const [end, next, third] = i ? [line[last], line[last - 1], line[last - 2]] : line, way = third ? sub(add(scale(next, 4), end, -3), third) : sub(next, end);
+  return i ? scale(way, -1) : way;
+}
+
 /** The ways out of the skin at each corner of `inner`, one list for each station. Square to it, from both neighbours each way. */
 function outwards(inner, own) {
   const ways = inner.map((row, i) => row.map((_, j) => {
-    const along = sub((inner[i + 1] ?? row)[j], (inner[i - 1] ?? row)[j]), up = sub(row[j + 1] ?? row[j], row[j - 1] ?? row[j]), out = cross(up, along);
+    const along = tangent(inner.map((each) => each[j]), i), up = tangent(row, j), out = cross(up, along);
     return length(out) > 1e-9 * length(along) * length(up) && length(along) > 1e-9 ? unit(out) : null;
   }));
   // Where sections meet in one end, all lines run into one point there, and the next one shows the way.
   const all = ways.map((row) => row.map((way, j) => way ?? row[j - 1] ?? row[j + 1] ?? own.wrong('`sections` meet in more than one end')));
   all.forEach((row, i) => row.forEach((way, j) => {
-    for (const next of [all[i + 1]?.[j], row[j + 1]]) if (next && dot(way, next) < 0.5) own.wrong('the `sections` cross, or the skin turns too sharply between two strips or stretches');
+    for (const next of [all[i + 1]?.[j], row[j + 1]]) if (next && dot(way, next) < CROSSED) own.wrong('the `sections` cross, or the skin turns too sharply between two strips or stretches');
   }));
   return all;
 }
