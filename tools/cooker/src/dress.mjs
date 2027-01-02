@@ -7,7 +7,7 @@ import { Reader, quoted } from './reader.mjs';
 const CRAFTS = { machine: 0, trade: 128, rough: 255 }, AGES = { new: 0, used: 85, weathered: 170, ruin: 255 };
 /** What a piece is without a word about it. */
 export const PLAIN_DRESS = { shade: 128, age: AGES.used, craft: CRAFTS.trade };
-const LOAD = 24, STEP = 85;
+const LOAD = 24, STEP = 85, MANY = 8;
 /** Loads are laid in rows, so they are wider than high. How ragged their borders are, as a share of the distance. */
 const HIGH = 1.7, RAGGED = 0.35;
 
@@ -62,7 +62,7 @@ export function dressOf(list, pieces, read = new Reader('the list of pieces')) {
     const own = new Reader(`piece \`${entry}\``), numbers = pieces.flatMap((piece, i) => (piece.entry === entry ? [i] : []));
     const craft = oneOf(CRAFTS, settings, 'craft', own, model.craft), age = oneOf(AGES, settings, 'age', own, model.age);
     const size = Object.hasOwn(settings, 'load') ? own.whole(settings.load, 'load', 1, 65536) : LOAD;
-    const least = numbers.length >= 8 && craft !== CRAFTS.machine ? 2 : 1, sound = numbers.filter((i) => repaired[i] < 0);
+    const least = numbers.length >= MANY && craft !== CRAFTS.machine ? 2 : 1, sound = numbers.filter((i) => repaired[i] < 0);
     const count = Math.min(sound.length, Math.max(least, Math.ceil(numbers.length / size)));
     restart(`${list.name} ${entry}`);
     const home = patches(sound.map((i) => middles[i]), count), loads = Array.from({ length: count }, (_, k) => `${entry}/${k}`);
@@ -77,3 +77,18 @@ export function dressOf(list, pieces, read = new Reader('the list of pieces')) {
 
 /** The same from the text of a `.build.json`. */
 export const dress = (text, pieces) => dressOf(JSON.parse(text), pieces);
+
+/** Loads that differ by less than this look like one flat face: the share of the shades they span, times what the surface makes of it. */
+const ALIKE = 0.05;
+/** Refuses many pieces made by hand that would look all alike. `variationOf(look)` is the surface's `variation`. */
+export function checkVariety(pieces, dressed, variationOf, read = new Reader('the list of pieces')) {
+  const groups = Map.groupBy(pieces.keys(), (i) => `${pieces[i].entry}|${pieces[i].look}`);
+  for (const numbers of groups.values()) {
+    const { entry, look } = pieces[numbers[0]], shades = numbers.map((i) => dressed[i].shade);
+    if (!look || numbers.length < MANY || numbers.some((i) => dressed[i].craft === CRAFTS.machine)) continue;
+    const span = (Math.max(...shades) - Math.min(...shades)) / 255, variation = variationOf(look);
+    if (span * variation < ALIKE) {
+      read.wrong(`alike: the ${numbers.length} pieces of \`${entry}\` would look like one flat face. ${span === 0 ? 'They are all of one load' : `\`${look}\` has a \`variation\` of ${variation}`}; if that is meant, its \`craft\` is \`machine\``);
+    }
+  }
+}
