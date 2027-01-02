@@ -1,0 +1,7 @@
+// One pane of glass, 70 by 40 cm and 6 mm thick, held by nothing.
+(
+    pieces: [
+        (name: "pane", of: "glass", solid: [((position: (0, 0, 0), rotation: (0, 0, 0, 1)), Box(half: (0.35, 0.003, 0.2)))], grain: Some((1, 0, 0))),
+    ],
+    fastenings: [],
+)

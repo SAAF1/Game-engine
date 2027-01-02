@@ -1,0 +1,7 @@
+// One stone slab, 70 by 15 by 8 cm, held by nothing.
+(
+    pieces: [
+        (name: "slab", of: "stone", solid: [((position: (0, 0, 0), rotation: (0, 0, 0, 1)), Box(half: (0.35, 0.04, 0.075)))], grain: Some((1, 0, 0))),
+    ],
+    fastenings: [],
+)

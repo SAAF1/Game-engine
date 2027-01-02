@@ -3,7 +3,7 @@
 //! breaks into in `snapping.rs`.
 
 use super::*;
-use crate::blows::{Bending, Blow, End, Fails, Outcome, Struck};
+use crate::blows::{Bending, Blow, End, Face, Fails, Material, Outcome, Struck};
 use crate::letting_go::{Member, Stored, Way};
 use crate::snapping::{Apart, Fill, Flies, Knocked, Marked, Met, Pressed, Pushed, Whole, covered, is_through};
 use std::collections::btree_map::Entry;
@@ -414,7 +414,7 @@ impl<P: PhysicsApi> Runner<P> {
             kind: BreakKind::Snap,
             velocity: blow.velocity,
             pulled: if bends.far_side { -face } else { face },
-            deep: tears(material.fails) * left,
+            deep: strays(&material, left, wide),
         };
         let broke = break_at(whole, unit, &fits, &how)?;
         outcome.snaps = !broke.is_empty();
@@ -1051,14 +1051,17 @@ struct How {
     deep: f64,
 }
 
-/// How far the ends of what broke splinter, as so many times the thickness that tore.
-fn tears(fails: Fails) -> f64 {
-    match fails {
+/// How far the ends of what broke are uneven, m. `thick` is what tore, and `wide` how far the break goes across.
+fn strays(material: &Material, thick: f64, wide: f64) -> f64 {
+    let times = match material.fails {
         Fails::Splits => 3.0,
         Fails::Tears => 1.0,
         Fails::Dents => 0.2,
+        // A crack in a pane wanders across all of it, however thin that is.
+        Fails::Shatters if material.inside.face == Face::Shards => return 0.12 * thick.max(wide),
         Fails::Shatters => 0.1,
-    }
+    };
+    times * thick
 }
 
 /// Breaks a piece at some places along it, the lowest first. Gives the breaks that there was room for.

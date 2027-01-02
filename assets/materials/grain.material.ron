@@ -5,5 +5,5 @@
     toughness: (along: 0, across: 0), // J/m2
     stiffness: 0.01, // GPa
     fails: Tears,
-    inside: (color: (0.80, 0.64, 0.36), roughness: 0.9),
+    inside: (color: (0.80, 0.64, 0.36), roughness: 0.9, face: Crumbs),
 )

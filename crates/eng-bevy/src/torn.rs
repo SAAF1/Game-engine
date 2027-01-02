@@ -11,7 +11,7 @@ use bevy::{
     prelude::*,
 };
 use eng_core::DVec3;
-use eng_sim::{Name, PieceName, Scar, Snapped, Worn};
+use eng_sim::{Name, PieceName, Scar, Snapped, Worn, blows::Face};
 use std::sync::Arc;
 
 /// So many splinters lie side by side across the wider side of a piece, and across the other at least so many.
@@ -19,6 +19,9 @@ const WIDE: usize = 16;
 const THICK: usize = 5;
 /// A piece has no more corners than this across it, so that what is round stays cheap.
 const MOST: usize = 28;
+/// A crumbled face has so many lumps across its thinner side, and a crack through shards so many corners on its way.
+const LUMPS: f64 = 2.5;
+const CORNERS: f64 = 6.0;
 /// What a blow took less of isn't shown as a fresh face, m.
 const SHOWS: f64 = 5e-4;
 
@@ -51,6 +54,16 @@ fn chance(seed: u64, i: usize, j: usize, what: u64) -> f64 {
         x ^= x >> 31;
     }
     (x >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// From -1 to 1, smooth, with lumps about 1 wide.
+fn lumps(seed: u64, [u, v]: [f64; 2], what: u64) -> f64 {
+    // Never below 0, as `chance` counts from there.
+    let (u, v) = (u.max(0.0), v.max(0.0));
+    let (i, j) = (u.floor() as usize, v.floor() as usize);
+    let [x, y] = [u.fract(), v.fract()].map(|x| x * x * (3.0 - 2.0 * x));
+    let row = |j: usize| chance(seed, i, j, what) * (1.0 - x) + chance(seed, i + 1, j, what) * x;
+    (row(j) * (1.0 - y) + row(j + 1) * y) * 2.0 - 1.0
 }
 
 /// One solid of the piece. Its corners along the piece and across it, and which of them lie side by side.
@@ -221,7 +234,7 @@ impl Stick {
 
     /// How far the torn face of a break is from its flat cut at every place of the grid, along the piece. `up` is for the
     /// half above it.
-    fn torn(&self, snapped: &Snapped, up: bool) -> Torn {
+    fn torn(&self, snapped: &Snapped, face: Face, up: bool) -> Torn {
         let section = self.section(snapped.along);
         let last = self.columns.len() - 1;
         let pulled = [snapped.pulled.dot(self.axes[1]), snapped.pulled.dot(self.axes[2])];
@@ -239,12 +252,29 @@ impl Stick {
                 // From -1 at the side that was pressed to 1 at the side that was pulled.
                 let lean = [0, 1].map(|k| (place[k] - self.low[k]) / self.size[k] * 2.0 - 1.0);
                 let side = (lean[0] * pulled[0] + lean[1] * pulled[1]).clamp(-1.0, 1.0);
-                let long = snapped.splinters * (0.65 + 0.35 * side);
-                let r = chance(snapped.seed, i, j, 3) * 2.0 - 1.0;
+                let across = [0, 1].map(|k| place[k] - self.low[k]);
+                let stands = match face {
+                    Face::Splinters => {
+                        let r = chance(snapped.seed, i, j, 3) * 2.0 - 1.0;
+                        r.signum() * r.abs().powf(0.8) * (0.65 + 0.35 * side)
+                    }
+                    Face::Crumbs => {
+                        let wide = self.size[0].min(self.size[1]) / LUMPS;
+                        let low = lumps(snapped.seed, across.map(|x| x / wide), 3);
+                        let small = lumps(snapped.seed, across.map(|x| x / wide * 2.7), 8);
+                        0.55 * low + 0.25 * small + 0.4 * (chance(snapped.seed, i, j, 9) - 0.5)
+                    }
+                    Face::Shards => {
+                        // Straight from corner to corner, and the same right through it.
+                        let at = across[0] / self.size[0] * CORNERS;
+                        let corner = |i: usize| chance(snapped.seed, i, 0, 3) * 2.0 - 1.0;
+                        let one = at.max(0.0).floor();
+                        corner(one as usize) + (corner(one as usize + 1) - corner(one as usize)) * (at - one)
+                    }
+                };
                 let slant = lean[0] * self.size[0] / 2.0 * snapped.slant.tan();
                 let slant = slant.clamp(-snapped.splinters, snapped.splinters) * 0.5;
-                let mut height =
-                    (r.signum() * r.abs().powf(0.8) * long + slant).clamp(-snapped.splinters, snapped.splinters);
+                let mut height = (stands * snapped.splinters + slant).clamp(-snapped.splinters, snapped.splinters);
                 for scar in snapped.notches.iter().flatten() {
                     let (deep, lies, ..) = self.notch(scar, place);
                     if lies < deep {
@@ -265,7 +295,8 @@ impl Stick {
     fn draw(&self, worn: &Worn, out: &mut Triangles) {
         let [from, to] = worn.reach;
         let middle = (from + to) / 2.0;
-        let torn = [0, 1].map(|end| worn.ends[end].as_ref().map(|snapped| self.torn(snapped, end == 0)));
+        let torn =
+            [0, 1].map(|end| worn.ends[end].as_ref().map(|snapped| self.torn(snapped, worn.inside.face, end == 0)));
         // Behind every splinter the piece is whole.
         let whole = [0, 1].map(|end| match &torn[end] {
             Some(torn) if end == 0 => (from + torn.heights.iter().copied().fold(0.0, f64::max) + 1e-3).min(middle),

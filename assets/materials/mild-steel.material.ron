@@ -5,5 +5,5 @@
     toughness: (along: 200000, across: 200000), // J/m2
     stiffness: 210, // GPa
     fails: Dents,
-    inside: (color: (0.56, 0.57, 0.58), roughness: 0.35),
+    inside: (color: (0.56, 0.57, 0.58), roughness: 0.35, face: Crumbs),
 )

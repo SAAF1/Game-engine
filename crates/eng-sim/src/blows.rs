@@ -63,6 +63,20 @@ pub struct Inside {
     /// Red, green, blue, each from 0 to 1.
     pub color: [f32; 3],
     pub roughness: f32,
+    #[serde(default)]
+    pub face: Face,
+}
+
+/// How a torn face is uneven.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Face {
+    /// Long ones along the grain, as in wood.
+    #[default]
+    Splinters,
+    /// Low lumps with grains on them, as in stone.
+    Crumbs,
+    /// A few smooth slants with sharp corners, as in glass.
+    Shards,
 }
 
 impl Material {

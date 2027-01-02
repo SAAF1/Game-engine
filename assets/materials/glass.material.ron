@@ -1,0 +1,9 @@
+// Common window glass. Its bending strength is that of a pane with small scratches, as every used one has.
+(
+    density: 2500, // kg/m3
+    strength: (crushing: 1000, bending: 45), // MPa
+    toughness: (along: 8, across: 8), // J/m2
+    stiffness: 70, // GPa
+    fails: Shatters,
+    inside: (color: (0.7, 0.85, 0.8), roughness: 0.05, face: Shards),
+)

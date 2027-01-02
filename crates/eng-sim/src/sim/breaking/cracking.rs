@@ -81,12 +81,8 @@ impl<P: PhysicsApi> Runner<P> {
             let flies = met.blow.velocity.normalize_or_zero();
             let way = if flies.dot(stick.axes[1]).abs() > flies.dot(stick.axes[2]).abs() { 1 } else { 2 };
             let pulled = stick.axes[way] * flies.dot(stick.axes[way]).signum();
-            let how = How {
-                kind: BreakKind::Crack,
-                velocity: met.blow.velocity,
-                pulled,
-                deep: tears(material.fails) * stick.size[way],
-            };
+            let deep = strays(&material, stick.size[way], stick.size[3 - way]);
+            let how = How { kind: BreakKind::Crack, velocity: met.blow.velocity, pulled, deep };
             let broke = break_at(whole, unit, &places, &how)?;
             if broke.is_empty() {
                 continue;

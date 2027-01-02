@@ -1,0 +1,7 @@
+// One oak beam, 70 by 15 by 4 cm, held by nothing.
+(
+    pieces: [
+        (name: "beam", of: "oak", solid: [((position: (0, 0, 0), rotation: (0, 0, 0, 1)), Box(half: (0.35, 0.02, 0.075)))], grain: Some((1, 0, 0))),
+    ],
+    fastenings: [],
+)
