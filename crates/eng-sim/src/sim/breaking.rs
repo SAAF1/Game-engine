@@ -8,6 +8,8 @@ use crate::letting_go::{Member, Stored, Way};
 use crate::snapping::{Apart, Fill, Flies, Knocked, Marked, Met, Pressed, Pushed, Whole, covered, is_through};
 use std::collections::btree_map::Entry;
 
+mod cracking;
+
 /// A step cuts one thing of any size. More only while all of them together have no more solids than this. It counts work and
 /// never time, so that every replay does the same.
 const WORK: usize = 4096;
@@ -202,6 +204,7 @@ impl<P: PhysicsApi> Runner<P> {
         let mut now = blow;
         let mut units: BTreeSet<u32> = met.iter().map(|met| met.unit).collect();
         let mut held = units.clone();
+        let mut cracks = BTreeMap::new();
         for round in 1..=ROUNDS {
             let Some((_, whole, parts)) = self.parts_of(thing) else { break };
             let Some(first) = units.get(&unit).or(units.first()).copied() else { break };
@@ -235,6 +238,7 @@ impl<P: PhysicsApi> Runner<P> {
                 break;
             }
             let pooled = together(&struck, &now);
+            self.may_crack(thing, &struck, &now, &mut cracks);
             held = struck.iter().filter(|hit| hit.whole && !hit.ahead.is_empty()).map(|hit| hit.met.unit).collect();
             // A part of it that got through pulls the rest along, so what held that meets all that is left of it.
             let pulls = blow.high == 0.0
@@ -272,7 +276,8 @@ impl<P: PhysicsApi> Runner<P> {
                 break;
             }
         }
-        Ok(all.map_or(Answer::Gone, Answer::Struck))
+        let cracked = self.crack(thing, cracks, by)?;
+        Ok(all.map_or(Answer::Gone, |all| Answer::Struck(Outcome { snaps: all.snaps || cracked, ..all })))
     }
 
     /// One blow to one piece. What it gives to one that stays whole is left to the caller.
@@ -357,7 +362,9 @@ impl<P: PhysicsApi> Runner<P> {
         let front = if blow.high > 0.0 { front } else { 0.0 };
         let bends = bends(whole, unit, way, along, front, self.holds_of(thing, unit));
         let mut bending = Bending { wide, thick, fill: stick.fills[way - 1], ..bends.bending };
-        if !might || (!stick.is_long() && material.fails != Fails::Tears) {
+        // A stone in its mortar is held all along, and too short between what holds it to bend. It cracks instead.
+        let is_short = material.fails == Fails::Shatters && bending.long < 2.0 * thick;
+        if !might || is_short || (!stick.is_long() && material.fails != Fails::Tears) {
             // It can't break in two, so nothing may get through it that way.
             bending.lever = 0.0;
         }
@@ -403,33 +410,13 @@ impl<P: PhysicsApi> Runner<P> {
         if fits.is_empty() && !places.is_empty() && first <= last {
             fits.push(along.clamp(first, last));
         }
-        let tears = match material.fails {
-            Fails::Splits => 3.0,
-            Fails::Tears => 1.0,
-            Fails::Dents => 0.2,
-            Fails::Shatters => 0.1,
+        let how = How {
+            kind: BreakKind::Snap,
+            velocity: blow.velocity,
+            pulled: if bends.far_side { -face } else { face },
+            deep: tears(material.fails) * left,
         };
-        let (mut next, mut broke) = (unit, Vec::new());
-        for along in fits {
-            let (from, to) = whole.reach(next);
-            let text = format!("{:?} {along:?} {:?}", whole.name(next), blow.velocity);
-            let seed = load::checksum(&text);
-            let snapped = Snapped {
-                kind: BreakKind::Snap,
-                piece: whole.name(next),
-                into: [whole.name(next); 2],
-                along,
-                slant: ((seed % 1000) as f64 / 999.0 - 0.5) * 0.6,
-                pulled: if bends.far_side { -face } else { face },
-                splinters: (tears * left).min((along - from).min(to - along).max(0.0) / 2.0),
-                seed,
-                notches: [None; 2],
-            };
-            if let Some([_, above]) = whole.snap(next, snapped).map_err(SimError::Input)? {
-                broke.extend(whole.breaks.last().copied());
-                next = whole.unit(above).unwrap_or(next);
-            }
-        }
+        let broke = break_at(whole, unit, &fits, &how)?;
         outcome.snaps = !broke.is_empty();
 
         // If that covers the whole width, and it was only bent, the bits are still in the way. Not in that of an edge: it is
@@ -1052,6 +1039,51 @@ impl Torn<'_> {
     fn share(&self, bending: &Bending, outcome: &Outcome) -> f64 {
         if self.by_bending { 1.0 } else { (1.0 - outcome.front / bending.wide).max(0.0) }
     }
+}
+
+/// How a piece breaks, whatever did it.
+struct How {
+    kind: BreakKind,
+    velocity: DVec3,
+    /// The side that was pulled.
+    pulled: DVec3,
+    /// How far it splinters, where there is room, m.
+    deep: f64,
+}
+
+/// How far the ends of what broke splinter, as so many times the thickness that tore.
+fn tears(fails: Fails) -> f64 {
+    match fails {
+        Fails::Splits => 3.0,
+        Fails::Tears => 1.0,
+        Fails::Dents => 0.2,
+        Fails::Shatters => 0.1,
+    }
+}
+
+/// Breaks a piece at some places along it, the lowest first. Gives the breaks that there was room for.
+fn break_at(whole: &mut Whole, unit: u32, places: &[f64], how: &How) -> Result<Vec<Snapped>, SimError> {
+    let (mut next, mut broke) = (unit, Vec::new());
+    for &along in places {
+        let (from, to) = whole.reach(next);
+        let seed = load::checksum(&format!("{:?} {along:?} {:?}", whole.name(next), how.velocity));
+        let snapped = Snapped {
+            kind: how.kind,
+            piece: whole.name(next),
+            into: [whole.name(next); 2],
+            along,
+            slant: ((seed % 1000) as f64 / 999.0 - 0.5) * 0.6,
+            pulled: how.pulled,
+            splinters: how.deep.min((along - from).min(to - along).max(0.0) / 2.0),
+            seed,
+            notches: [None; 2],
+        };
+        if let Some([_, above]) = whole.snap(next, snapped).map_err(SimError::Input)? {
+            broke.extend(whole.breaks.last().copied());
+            next = whole.unit(above).unwrap_or(next);
+        }
+    }
+    Ok(broke)
 }
 
 /// What a striker lost to what it struck, N s.

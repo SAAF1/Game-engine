@@ -21,6 +21,8 @@ pub(crate) use section::Fill;
 pub enum BreakKind {
     /// A stick broke across its long direction.
     Snap,
+    /// Something brittle cracked through where a blow landed, however long it is.
+    Crack,
 }
 
 /// Where and how a piece broke. All in the space of the thing it was made in.
@@ -352,6 +354,8 @@ pub(crate) struct Whole {
     torn: BTreeSet<u32>,
     pub breaks: Vec<Snapped>,
     scars: BTreeMap<u32, Vec<Scar>>,
+    /// How near to cracking through blows have brought a piece. At 1 it does.
+    cracks: BTreeMap<u32, f64>,
     /// What [`Self::worn`] last said of each that has the same scars as then, and whether something bent it.
     told: BTreeMap<u32, (bool, Arc<Worn>)>,
 }
@@ -365,6 +369,9 @@ pub(crate) struct Marked {
     breaks: Vec<Snapped>,
     /// Of pieces and stretches, by their numbers.
     scars: BTreeMap<u32, Vec<Scar>>,
+    /// The same of those that blows have nearly cracked.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    cracks: BTreeMap<u32, f64>,
 }
 
 /// What a thing that lets go of some of its pieces falls into.
@@ -388,15 +395,22 @@ impl Whole {
             torn: BTreeSet::new(),
             breaks: Vec::new(),
             scars: BTreeMap::new(),
+            cracks: BTreeMap::new(),
             told: BTreeMap::new(),
         }
     }
 
     /// `None` if there is nothing to say.
     pub fn marked(&self, list: &str) -> Option<Marked> {
-        let Self { made_in, breaks, scars, .. } = self;
-        let marked = !(breaks.is_empty() && scars.is_empty());
-        marked.then(|| Marked { made_in: *made_in, list: list.into(), breaks: breaks.clone(), scars: scars.clone() })
+        let Self { made_in, breaks, scars, cracks, .. } = self;
+        let marked = !(breaks.is_empty() && scars.is_empty() && cracks.is_empty());
+        marked.then(|| Marked {
+            made_in: *made_in,
+            list: list.into(),
+            breaks: breaks.clone(),
+            scars: scars.clone(),
+            cracks: cracks.clone(),
+        })
     }
 
     /// Breaks it again the way it was.
@@ -408,10 +422,18 @@ impl Whole {
                 return Err("something broke into other stretches".into());
             }
         }
-        if marked.scars.keys().any(|unit| *unit as usize >= whole.first_stretch() + whole.stretches.len()) {
-            return Err("something has scars that was never there".into());
+        if marked
+            .scars
+            .keys()
+            .chain(marked.cracks.keys())
+            .any(|unit| *unit as usize >= whole.first_stretch() + whole.stretches.len())
+        {
+            return Err("something has scars or cracks that was never there".into());
         }
-        whole.scars = marked.scars;
+        if marked.cracks.values().any(|worn| !(0.0..1.0).contains(worn)) {
+            return Err("something has cracked through and is still whole".into());
+        }
+        (whole.scars, whole.cracks) = (marked.scars, marked.cracks);
         Ok((marked.made_in, whole))
     }
 
@@ -705,12 +727,15 @@ impl Whole {
     }
 
     /// Breaks a piece or a stretch in two at [`Snapped::along`], and gives the names of both. `None` if it can't break
-    /// there: it isn't long, or one of the two would be next to nothing.
+    /// there: it isn't long and bent, or one of the two would be next to nothing.
     pub fn snap(&mut self, unit: u32, mut snapped: Snapped) -> Result<Option<[PieceName; 2]>, String> {
         let (piece, (from, to)) = (self.piece(unit), self.reach(unit));
         let (stick, at) = (*self.kit.stick(piece), snapped.along);
         let least = self.least(unit);
-        if !stick.is_long() || self.has_broken(unit) || !(from + least..=to - least).contains(&at) {
+        if !(stick.is_long() || snapped.kind == BreakKind::Crack)
+            || self.has_broken(unit)
+            || !(from + least..=to - least).contains(&at)
+        {
             return Ok(None);
         }
         let (axis, plane) = (stick.axes[0], stick.low[0] + at);
@@ -775,6 +800,7 @@ impl Whole {
         }
         self.parts = parts;
         self.torn.insert(unit);
+        self.cracks.remove(&unit);
         self.told.remove(&unit);
         snapped.into = names;
         self.breaks.push(snapped);
@@ -883,6 +909,17 @@ impl Whole {
 
     pub fn scars(&self, unit: u32) -> &[Scar] {
         self.scars.get(&unit).map_or(&[], |scars| scars)
+    }
+
+    /// Adds to what blows have done to something brittle, and gives all of it.
+    pub fn wear_out(&mut self, unit: u32, by: f64) -> f64 {
+        let worn = self.cracks.entry(unit).or_default();
+        *worn += by;
+        let now = *worn;
+        if now >= 1.0 {
+            self.cracks.remove(&unit);
+        }
+        now
     }
 
     pub fn has_scars(&self) -> bool {
