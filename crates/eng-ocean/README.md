@@ -42,7 +42,7 @@ Waves (`WaterSurface`) and `buoyancy`, as pure math. Knows nothing about physics
 | Holds back rolling, more than a steady flow would | Keulegan and Carpenter 1958, Graham 1980. The number, 2.0, was chosen within their range so that a 29 m hull loses 2 to 10% of critical |
 
 - The sources are from memory, because their pages couldn't be opened. [How her movements die out](../../sandboxes/naval/README.md#how-movements-die-out-in-calm-water) is measured against ranges for a real ship.
-- **The water she carries weighs about as much as she does,** so it is sped up in the same step, in one 6 by 6 system. For that `hull_water` has to come after everything else that pushes her. It doesn't know about people, cargo and the ground: those feel her without that water.
+- **The water she carries weighs about as much as she does,** so it is sped up in the same step, in one 6 by 6 system. For that `hull_water` has to come after everything else that pushes her. What people, cargo, ropes and the ground do to her is only known after the step: [`touched.rs`](../eng-sim/src/touched.rs) brings it into the next one.
 - She can capsize, and nothing helps her back: [`tests/hull.rs`](tests/hull.rs).
 - **Cost for one step and hull,** 60 columns in 12 slices, `cargo bench` on a shared cloud machine: 83 µs before and 104 µs with it in three waves, 1.99 ms and 2.16 ms in 112.
 - **Left out:** the bow slamming down on the water, the waves she makes by rolling and by sliding aside, the small forces from turning several ways at once, and shallow water. One look at the waves per slice, so waves shorter than she is wide count as slopes.

@@ -210,7 +210,7 @@ impl<P: PhysicsApi> Runner<P> {
         }
         if let Some(float) = plan.float {
             let mass = object.body.mass;
-            self.floats.add(sequence, Floating { float, mass, forces: Vec::new(), pushes: Vec::new() });
+            self.floats.add(sequence, Floating { float, mass, forces: Vec::new(), pushes: Vec::new(), free: None });
         }
     }
 
@@ -257,7 +257,11 @@ impl<P: PhysicsApi> Runner<P> {
                 self.holds.know(sequence, hold, away);
             }
             if let Some(float) = plan.float {
-                self.floats.know(sequence, Floating { float, mass, forces: Vec::new(), pushes: Vec::new() }, away);
+                self.floats.know(
+                    sequence,
+                    Floating { float, mass, forces: Vec::new(), pushes: Vec::new(), free: None },
+                    away,
+                );
             }
         }
         Ok(())
@@ -488,6 +492,12 @@ impl<P: PhysicsApi> Runner<P> {
         self.swings.bring_back(&back);
         self.driven.bring_back(&back);
         self.floats.bring_back(&back);
+        // They come at a speed of their own.
+        for sequence in &back {
+            if let Some(floating) = self.floats.get_mut(*sequence) {
+                floating.free = None;
+            }
+        }
         self.loose.bring_back(&back);
         self.meetings.bring_back(&back);
         self.holds.bring_back(&back);
@@ -955,9 +965,9 @@ impl<P: PhysicsApi> Runner<P> {
         }
         if let Some(float) = float.filter(|_| self.sea.is_some()) {
             if let Some(floating) = self.floats.get_mut(sequence) {
-                (floating.float, floating.mass) = (float, new.mass);
+                (floating.float, floating.mass, floating.free) = (float, new.mass, None);
             } else {
-                let floating = Floating { float, mass: new.mass, forces: Vec::new(), pushes: Vec::new() };
+                let floating = Floating { float, mass: new.mass, forces: Vec::new(), pushes: Vec::new(), free: None };
                 self.floats.put_back(vec![(sequence, floating)]);
             }
         }
