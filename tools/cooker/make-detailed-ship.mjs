@@ -8,7 +8,7 @@ import { Document } from '@gltf-transform/core';
 import sharp from 'sharp';
 import { lines, makeShip } from './make-ship.mjs';
 import { Parts, X, Y, Z, add, addParts, between, buildFittings, buildGun, buildLid, cross, random, restart, unit } from './src/detail.mjs';
-import { buildRig } from './src/rig.mjs';
+import { buildRig, spars } from './src/rig.mjs';
 import { newIO } from './src/read.mjs';
 import { lookOf, readSurface } from './src/surfaces.mjs';
 
@@ -363,6 +363,13 @@ export function rigging(library) {
   const m = Object.assign(new Parts(library, 0), { ship: { rail, skin }, settled: (_, make) => make(), drawn: { lines: [], sails: [] } });
   buildRig(m);
   return { ...m.drawn, iron: m.parts.get('surface:iron').p, ports: PORTS.map((i) => OPENING.map((v) => zAt(i + v))) };
+}
+
+/** One mast, `fore` or `main`, without its ropes: a list of triangles, each three corners in the ship's metres. */
+export function mastAlone(library, name, level = 0) {
+  const m = Object.assign(new Parts(library, level), { far: level > 0 });
+  spars(m, name);
+  return [...m.parts.values()].flatMap(({ p, index }) => Array.from({ length: index.length / 3 }, (_, k) => [0, 1, 2].map((c) => { const i = index[3 * k + c] * 3; return [p[i], p[i + 1], p[i + 2]]; })));
 }
 
 export async function makeDetailedShip(library, plainBytes) {

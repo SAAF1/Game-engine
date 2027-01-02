@@ -63,6 +63,11 @@ fn by<R: Rules>(why: impl Display) -> SimError {
     SimError::Input(format!("the rules `{}`: {why}", R::NAME))
 }
 
+/// What is wrong with a game's file, or with what it names. It's the file that somebody has to mend, so it comes first.
+fn in_file<R: Rules>(file: &Path, why: impl Display) -> SimError {
+    SimError::Input(format!("{}: the rules `{}`: {why}", file.display(), R::NAME))
+}
+
 /// FNV-1a. It finds changes and damage, not tampering.
 fn add(sum: u64, bytes: &[u8]) -> u64 {
     bytes.iter().fold(sum, |sum, byte| (sum ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3))
@@ -79,16 +84,18 @@ fn digest(files: &[PathBuf]) -> Result<u64, SimError> {
 }
 
 impl<R: Rules> Ruled<R> {
-    fn begin(loaded: Loaded<R>, short: bool) -> Result<Self, SimError> {
+    /// `file` is the game's.
+    fn begin(file: &Path, loaded: Loaded<R>, short: bool) -> Result<Self, SimError> {
         let Loaded { rules, scenario, files, players, models } = loaded;
         let mut sim = Sim::load(&scenario)?;
         let duration = sim.scenario().duration;
         if !short && duration < HOUR {
             let scenario = scenario.display();
-            return Err(by::<R>(format!("{scenario} lasts {duration} s, and a game's has to last an hour or more")));
+            let why = format!("{scenario} lasts {duration} s, and a game's has to last an hour or more");
+            return Err(in_file::<R>(file, why));
         }
-        sim.set_players(&players)?;
-        models.iter().try_for_each(|model| sim.announce(model))?;
+        sim.set_players(&players).map_err(|why| in_file::<R>(file, why))?;
+        models.iter().try_for_each(|model| sim.announce(model)).map_err(|why| in_file::<R>(file, why))?;
         Ok(Self::with(rules, sim, digest(&files)?))
     }
 
@@ -97,14 +104,18 @@ impl<R: Rules> Ruled<R> {
         Self { rules, sim, files, recording: None, waiting, own: 0, told, missed, misses: 0, over: None }
     }
 
+    fn read(file: &Path) -> Result<Loaded<R>, SimError> {
+        R::load(file).map_err(|why| in_file::<R>(file, why))
+    }
+
     /// A new start from a game's file. A scenario under one hour is refused unless the rules allow it, see [`Rules::SHORT`].
     pub fn load(file: &Path) -> Result<Self, SimError> {
-        Self::begin(R::load(file).map_err(by::<R>)?, R::SHORT)
+        Self::begin(file, Self::read(file)?, R::SHORT)
     }
 
     /// The same for a test: the scenario may be short.
     pub fn load_short(file: &Path) -> Result<Self, SimError> {
-        Self::begin(R::load(file).map_err(by::<R>)?, true)
+        Self::begin(file, Self::read(file)?, true)
     }
 
     /// What players want in the coming step, see [`eng_sim::Runner::command`]. The rules see it before that step.
@@ -269,7 +280,7 @@ impl<R: Rules> Ruled<R> {
         if number != R::NUMBER {
             return Err(bad(format!("it is from number {number} of the rules `{rules}`, and this is {}", R::NUMBER)));
         }
-        let mut loaded = R::load(file).map_err(by::<R>)?;
+        let mut loaded = Self::read(file)?;
         if files != digest(&loaded.files)? {
             return Err(bad(format!("a file of the rules `{rules}` has changed since")));
         }
@@ -285,8 +296,8 @@ impl<R: Rules> Ruled<R> {
 impl Ruled<NoRules> {
     /// A plain scenario, long or short, with these people for players.
     pub fn plain(scenario: &Path, players: &[String]) -> Result<Self, SimError> {
-        let loaded = NoRules::load(scenario).map_err(by::<NoRules>)?;
-        Self::begin(Loaded { players: players.to_vec(), ..loaded }, true)
+        let loaded = Self::read(scenario)?;
+        Self::begin(scenario, Loaded { players: players.to_vec(), ..loaded }, true)
     }
 }
 
