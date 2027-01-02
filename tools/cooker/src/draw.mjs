@@ -118,7 +118,9 @@ function layer(surface, n, grain, wide) {
   const along = unit(lies ? flat(grain) : Math.abs(n[1]) > 0.9 ? flat([1, 0, 0]) : cross([0, 1, 0], n)), across = cross(n, along);
   const strip = surface.boards ? pick(surface.boards) : [0, 1], room = (strip[1] - strip[0]) * surface.size;
   const squeeze = surface.boards ? Math.min(1, (room * 0.96) / wide(across)[1]) : 1, [least, span] = wide(across);
-  const start = strip[0] * surface.size + between(0, Math.max(0, room - span * squeeze)), down = between(0, surface.size), flip = random() < 0.5 ? -1 : 1;
+  const free = room - span * squeeze;
+  // What is wider than the scan shows all of it, and would otherwise always start at its edge.
+  const start = strip[0] * surface.size + between(0, free > 0 ? free : surface.size), down = between(0, surface.size), flip = random() < 0.5 ? -1 : 1;
   return (p) => {
     const a = (start + (dot(p, across) - least) * squeeze) / surface.size, b = (down + flip * dot(p, along)) / surface.size;
     return surface.grain === 'u' ? [b, a] : [a, b];

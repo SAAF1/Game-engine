@@ -6,7 +6,9 @@ mod camera;
 mod facing;
 pub mod fake;
 mod flying;
+mod hanging;
 mod joints;
+pub mod letting_go;
 mod load;
 mod loose;
 mod metrics;
@@ -15,10 +17,12 @@ mod parts;
 mod pieces;
 mod players;
 mod register;
+mod remains;
 mod sim;
 mod snapping;
 mod solid;
 mod splash;
+mod touched;
 
 pub use metrics::{
     CharacterReport, ContactReport, Depths, FellOff, FloatReport, PropReport, Recorder, Report, ShotReport,
@@ -31,12 +35,14 @@ pub use players::{Replay, replay};
 pub use register::{Entry, Name, Register, State};
 pub use sim::{Answer, Buoyancy, Flight, Resumed, Runner, Sim, Target};
 
-pub use snapping::{BreakKind, Opening, Scar, SnapReport, Snapped};
+pub use snapping::{BreakKind, Opening, Scar, SnapReport, Snapped, Worn};
 
 pub use eng_assets::Hole;
 pub use flying::Flying;
-pub use joints::{Break, Joint, Strained, Tie, Tied, Turns, Why};
+pub use hanging::curve;
+pub use joints::{Break, Joint, Made, Strained, Stuff, Tie, Tied, Turns, Why};
 pub use loose::{Came, Loose, Rise};
+pub use remains::{Bend, Bent, LetsGo, REMAINS, Remain, Swinging};
 
 pub(crate) use load::{Models, read_ron};
 pub(crate) use register::{Listed, Sequence};
@@ -479,6 +485,17 @@ pub enum Event {
         at: f64,
         joint: Joint,
     },
+    /// Parts a joint for good, such as an axe a rope. What it held springs back: see [`Frame::broken`].
+    Cut {
+        at: f64,
+        joint: Whom,
+        /// Where on a rope, in m from its first end. What is beyond the other end is that end. No other joint asks.
+        #[serde(default, skip_serializing_if = "joints::is_none")]
+        along: f64,
+        /// Who or what did it, if anybody knows.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<Name>,
+    },
     /// Changes what a hinge does, and only what this names. Both its things wake up.
     Work {
         at: f64,
@@ -600,6 +617,7 @@ impl Event {
             | Event::Strike { at, .. }
             | Event::Join { at, .. }
             | Event::Work { at, .. }
+            | Event::Cut { at, .. }
             | Event::Play { at, .. } => *at,
         }
     }
@@ -712,9 +730,7 @@ pub enum Lost {
     Projectile(u64),
 }
 
-/// A projectile hit during this step. `object` is the scenario name of what it hit.
-///
-/// **Weak spot:** the same as in [`Lost`]: later another thing can be called `object`.
+/// A projectile hit during this step. `object` is the everyday name of what it hit, which later another thing can have.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Impact {
     pub projectile: u64,
@@ -725,12 +741,16 @@ pub struct Impact {
     /// Which piece it struck first, if that object is made of any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub piece: Option<PieceName>,
+    /// What the projectile and the object are called for good. Only an impact from an older save has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names: Option<[Name; 2]>,
 }
 
-/// As derived, but without a piece it reads as it did before there were any: `cargo xtask same` compares this text.
+/// As derived, but without a piece it reads as it did before there were any, and the lasting names never show:
+/// `cargo xtask same` compares this text.
 impl std::fmt::Debug for Impact {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let Self { projectile, object, point, normal, impulse, piece } = self;
+        let Self { projectile, object, point, normal, impulse, piece, names: _ } = self;
         let mut text = f.debug_struct("Impact");
         text.field("projectile", projectile).field("object", object);
         text.field("point", point).field("normal", normal).field("impulse", impulse);
@@ -770,9 +790,10 @@ pub struct Frame {
     /// What they are called for good, in the same order. A text can go to another thing once its own is gone.
     pub names: Vec<Name>,
     /// Each position is at the feet, and -Z is where they look. People stay upright.
-    ///
-    /// **Weak spot:** only their everyday names, which can go to another person. Lasting ones are in [`Sim::register`].
     pub characters: Vec<Named<Pose>>,
+    /// What they are called for good, in the same order.
+    #[serde(default)]
+    pub people: Vec<Name>,
     /// How they walk, in the same order.
     pub strides: Vec<Stride>,
     pub projectiles: Vec<Projectile>,
@@ -792,12 +813,30 @@ pub struct Frame {
     /// How they are doing, in the same order.
     #[serde(default)]
     pub strained: Vec<Strained>,
-    /// Joints that went in this step without anybody asking for it, once each.
+    /// Joints that went in this step without anybody asking for it, and those that were cut, once each.
     #[serde(default)]
     pub broken: Vec<Break>,
     /// Pieces that broke in this step. All there ever were: [`Runner::breaks`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub snapped: Vec<SnapReport>,
+    /// What is left of ropes and other joints that broke or were cut: both ends of each, the oldest first. At most
+    /// [`REMAINS`], and then the oldest goes. It is another `Arc` only if one came or went.
+    #[serde(default, skip_serializing_if = "none")]
+    pub remains: Arc<Vec<Remain>>,
+    /// Sticks that lost a load and swing now. Drawn only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub swinging: Vec<Swinging>,
+    /// Sticks that a joint can bend. No save keeps it, as it follows from the joints. See [`Self::bent`].
+    #[serde(skip)]
+    pub bends: Arc<Vec<Bend>>,
+    /// Of each thing, its pieces that have marks or broke, and how to draw them. It is another `Arc` only if one changed, and
+    /// so is each list in it. No save keeps it: it follows from the breaks and the scars.
+    #[serde(skip)]
+    pub worn: Arc<std::collections::BTreeMap<Name, Arc<Vec<Worn>>>>,
+}
+
+fn none(remains: &Arc<Vec<Remain>>) -> bool {
+    remains.is_empty()
 }
 
 impl Frame {

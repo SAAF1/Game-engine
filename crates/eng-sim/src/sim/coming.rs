@@ -210,7 +210,7 @@ impl<P: PhysicsApi> Runner<P> {
         }
         if let Some(float) = plan.float {
             let mass = object.body.mass;
-            self.floats.add(sequence, Floating { float, mass, forces: Vec::new(), pushes: Vec::new() });
+            self.floats.add(sequence, Floating { float, mass, forces: Vec::new(), pushes: Vec::new(), touched: None });
         }
     }
 
@@ -243,6 +243,8 @@ impl<P: PhysicsApi> Runner<P> {
                 self.register.body(body, sequence, 0);
             }
         }
+        // Older saves don't have them.
+        self.frame.people = self.characters.iter().map(|(who, _)| self.register.at(who).name).collect();
         let there: Vec<_> =
             self.register.entries_by_sequence().filter(|(_, entry)| entry.state != State::Gone).collect();
         for (sequence, entry) in there {
@@ -257,7 +259,11 @@ impl<P: PhysicsApi> Runner<P> {
                 self.holds.know(sequence, hold, away);
             }
             if let Some(float) = plan.float {
-                self.floats.know(sequence, Floating { float, mass, forces: Vec::new(), pushes: Vec::new() }, away);
+                self.floats.know(
+                    sequence,
+                    Floating { float, mass, forces: Vec::new(), pushes: Vec::new(), touched: None },
+                    away,
+                );
             }
         }
         Ok(())
@@ -281,6 +287,7 @@ impl<P: PhysicsApi> Runner<P> {
         self.meetings.add(sequence, falling);
         self.people += 1;
         self.frame.characters.push(Named { name: person.name.clone(), value: standing(person) });
+        self.frame.people.push(self.register.at(sequence).name);
         self.frame.strides.push(Stride::default());
     }
 
@@ -325,6 +332,7 @@ impl<P: PhysicsApi> Runner<P> {
                 Event::Work { joint, drive, effort, grip, .. } => {
                     self.work(&joint, &JointWork { drive: drive.map(Drive::from), effort, grip })?
                 }
+                Event::Cut { joint, along, by, .. } => self.cut(&joint, along, by)?,
                 event => self.happen(event, changed)?,
             };
             answers.push(match joint {
@@ -487,6 +495,12 @@ impl<P: PhysicsApi> Runner<P> {
         self.swings.bring_back(&back);
         self.driven.bring_back(&back);
         self.floats.bring_back(&back);
+        // They come at a speed of their own.
+        for sequence in &back {
+            if let Some(floating) = self.floats.get_mut(*sequence) {
+                floating.touched = None;
+            }
+        }
         self.loose.bring_back(&back);
         self.meetings.bring_back(&back);
         self.holds.bring_back(&back);
@@ -793,9 +807,10 @@ impl<P: PhysicsApi> Runner<P> {
         if let Some(input) = self.inputs.get_mut(sequence) {
             input.jump = false;
         }
-        let name = self.register.at(sequence).text.clone();
+        let Entry { name: lasting, text, .. } = self.register.at(sequence);
         let value = Pose { rotation: facing.rotation(), ..place };
-        open_up(&mut self.frame.characters, &places, vec![Named { name, value }]);
+        open_up(&mut self.frame.people, &places, vec![*lasting]);
+        open_up(&mut self.frame.characters, &places, vec![Named { name: text.clone(), value }]);
         open_up(&mut self.frame.strides, &places, vec![Stride::default()]);
         self.traffic.risen.insert(sequence);
         self.note(Change::Back(self.register.at(sequence).name));
@@ -954,9 +969,10 @@ impl<P: PhysicsApi> Runner<P> {
         }
         if let Some(float) = float.filter(|_| self.sea.is_some()) {
             if let Some(floating) = self.floats.get_mut(sequence) {
-                (floating.float, floating.mass) = (float, new.mass);
+                (floating.float, floating.mass, floating.touched) = (float, new.mass, None);
             } else {
-                let floating = Floating { float, mass: new.mass, forces: Vec::new(), pushes: Vec::new() };
+                let floating =
+                    Floating { float, mass: new.mass, forces: Vec::new(), pushes: Vec::new(), touched: None };
                 self.floats.put_back(vec![(sequence, floating)]);
             }
         }
@@ -1004,6 +1020,7 @@ impl<P: PhysicsApi> Runner<P> {
     fn strike(&mut self, sequence: Sequence, body: Option<BodyId>, place: Pose) {
         self.forget_joints_of(sequence);
         let name = self.register.at(sequence).name;
+        self.clear_remains(name);
         self.register.remove(sequence, body, place, self.tick);
         self.note(Change::Went(name));
     }
@@ -1033,6 +1050,7 @@ impl<P: PhysicsApi> Runner<P> {
         self.facings.remove_many(&left);
         let people = self.characters.remove_many(&left);
         close_up(&mut self.frame.characters, &people);
+        close_up(&mut self.frame.people, &people);
         close_up(&mut self.frame.strides, &people);
         let born: Vec<_> = left.iter().copied().filter(|left| self.register.at(*left).name.is_born()).collect();
         let objects = self.bodies.remove_many(&born);

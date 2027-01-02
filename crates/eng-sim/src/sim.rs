@@ -12,6 +12,7 @@ use crate::players::{self, Player};
 use crate::register::{close_up, open_up};
 use crate::snapping::Whole;
 use crate::splash::Meeting;
+use crate::touched::Touched;
 use crate::*;
 use breaking::{MadeOf, Shove};
 use coming::{Traffic, refusal, seen_from};
@@ -69,6 +70,10 @@ pub struct Runner<P> {
     made_of: BTreeMap<Sequence, MadeOf>,
     /// What those were made from, by the thing that they were made in.
     wholes: BTreeMap<Name, Whole>,
+    /// Things whose pieces got marks, broke or went elsewhere in this step. See [`Self::show_wear`].
+    wears: BTreeSet<Name>,
+    /// Pieces that something bends, or that swing back. Only how they are drawn hangs on it.
+    bent: BTreeSet<PieceName>,
     /// What blows gave to pieces that wait for a body of their own.
     shoves: Vec<Shove>,
     /// See [`Self::waiting`].
@@ -212,6 +217,8 @@ struct Floating {
     forces: Vec<ForceAt>,
     /// What else pushes it in this step, except gravity and what it touches.
     pushes: Vec<ForceAt>,
+    /// What touches a hull with slices. `None` before her first step.
+    touched: Option<Touched>,
 }
 
 /// One shot, from the start to its first hit.
@@ -314,6 +321,8 @@ impl<P: PhysicsApi> Runner<P> {
             joints: Joints::default(),
             made_of: BTreeMap::new(),
             wholes: BTreeMap::new(),
+            wears: BTreeSet::new(),
+            bent: BTreeSet::new(),
             shoves: Vec::new(),
             waiting: Vec::new(),
             floats: Listed::default(),
@@ -367,6 +376,17 @@ impl<P: PhysicsApi> Runner<P> {
     /// Physics ids, in the order of [`Frame::objects`].
     pub fn bodies(&self) -> &[BodyId] {
         self.bodies.values()
+    }
+
+    /// What the thing with this body is called for good. People have no bodies.
+    pub fn name_of(&self, body: BodyId) -> Option<Name> {
+        self.register.whose(body).map(|thing| self.register.at(thing).name)
+    }
+
+    /// The body of an object or a ball. `None` for anything else, and while it is away.
+    pub fn body_named(&self, name: Name) -> Option<BodyId> {
+        let thing = self.register.listed(&Whom::Named(name)).filter(|thing| self.register.is_solid(*thing))?;
+        self.bodies.get(thing).copied().or_else(|| self.flights.get(thing)?.body)
     }
 
     /// Physics ids, in the order of [`Frame::characters`].
@@ -496,6 +516,7 @@ impl<P: PhysicsApi> Runner<P> {
         self.answers = self.carry_out(orders, &mut changed)?;
         self.fall_apart()?;
         self.close_lists();
+        self.show_wear();
         // Physics has forgotten what people who were away were to do.
         changed.append(&mut self.traffic.risen);
         let (mut person, mut input) = (0, 0);
@@ -657,7 +678,8 @@ impl<P: PhysicsApi> Runner<P> {
             | Event::LetGo { .. }
             | Event::Strike { .. }
             | Event::Join { .. }
-            | Event::Work { .. } => {}
+            | Event::Work { .. }
+            | Event::Cut { .. } => {}
         }
         Ok(Answer::Done)
     }
@@ -725,7 +747,7 @@ impl<P: PhysicsApi> Runner<P> {
         let (t, buoyancy, ocean) = (self.time(), self.buoyancy, ocean.as_ref());
         let mut hulls = Vec::new();
         let mut body = 0;
-        for (object, Floating { float, mass, forces, pushes }) in self.floats.iter_mut() {
+        for (object, Floating { float, mass, forces, pushes, touched }) in self.floats.iter_mut() {
             let (id, mass) = (self.bodies.number(&mut body, object)?, *mass);
             let state = self.physics.body(id)?;
             let (pose, center_of_mass, motion) = (state.pose, state.center_of_mass, state.motion);
@@ -737,12 +759,20 @@ impl<P: PhysicsApi> Runner<P> {
             let work = move || {
                 buoyancy(ocean, float, mass, &pose, center_of_mass, &motion, t, forces);
                 if float.slices.is_some() {
+                    let body = Afloat { mass, inverse_inertia, pose, center_of_mass, motion };
+                    let mut before = body;
+                    let (mut touches, touch) = Touched::weighs(*touched, &mut before);
                     let own = forces.len();
                     forces.extend(pushes);
-                    let body = Afloat { mass, inverse_inertia, pose, center_of_mass, motion };
-                    hull_water(ocean, float, &body, t, forces);
-                    // They are on their way already.
-                    forces.drain(own..own + pushes.len());
+                    forces.extend(touch.iter().flatten());
+                    hull_water(ocean, float, &before, t, forces);
+                    // What touches her, physics finds by itself.
+                    let known = own + pushes.len();
+                    forces.drain(known..known + touch.iter().flatten().count());
+                    touches.leaves(&body, forces);
+                    *touched = Some(touches);
+                    // These are on their way already.
+                    forces.drain(own..known);
                 }
             };
             hulls.push((float.columns.len(), work));
@@ -1028,6 +1058,7 @@ impl<P: PhysicsApi> Runner<P> {
                 normal,
                 impulse: contact.impulse,
                 piece: self.piece_at(object, part),
+                names: self.flights.nth(*flight).map(|ball| [ball, object].map(|it| self.register.at(it).name)),
             });
         }
     }

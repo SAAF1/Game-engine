@@ -240,11 +240,12 @@ Kinds such as wood are those of [`words.ron`](../../assets/materials/words.ron).
 ```
 
 - **`hinge_on`** is the piece that carries it, or an entry of `pieces`: then the one of it whose solid is nearest to the first `at`, and the first in the file of two alike. The two needn't touch. What the table finds between the moving piece and any piece of `hinge_on` is left out, as the hinge holds there.
-- **`at`** lists where the hinges sit: one point, or several on one line along `axis`. One joint each. A `turned` piece needs neither: it turns about its own axis, at the middle of its length.
+- **`at`** lists where the hinges sit: one point, or several on one line along `axis`. One joint each. A `turned` piece needs neither: it turns about its own axis, at the middle of its length. Of all pieces of the two objects, those that the hinge is on must be the nearest to each point, by the boxes round their solids: once something comes off, the engine lets a joint go with what is nearest. Else the model is refused, and the message names the one that is nearer.
 - **`axis`** is the line it turns about. `limits`, in degrees, says how far, from below or at 0 to above or at 0, and 0 is as it is drawn: above 0 is counter-clockwise for somebody whom `axis` points at. Without them it goes round and round. `grip` in N m is how hard it is to turn. `strength: { "pull": N, "bend": N m }` is what tears it off; without it nothing does.
 - **What is fastened only to it goes along,** whatever holds it, `weight` too. If that leads back to a piece that stays, or to a second piece that `moves`, the model is refused, and the message says which two hold each other. `held` with `nothing` parts them. What moves may carry something that moves on it.
 - **`row` and `mirror`** repeat the hinges too. In the mirror the same `limits` open the other way, as the two wings of a gate do, and two wheels have the same `axis`.
 - Between two objects a gap is never a fault, but being in each other is. [Hanging in the air](#what-is-refused) is asked of each object by itself, and what moves counts as `loose`.
+- **Wheels don't roll freely yet.** Their solid has 16 flat sides, not a round one. So the cart stays put without a brake on slopes of 1° to 5°, and after a push to 3 m/s it stops within 4.7 m. Its test drives all four wheels, so it doesn't notice. See [the weak spots](../../docs/LATER.md#known-weak-spots-build-nothing-new-on-these).
 
 `build` gives `objects`: first the one that stays, called as the model, then each that moves in the file's order. Each has its `name`, `file`, `origin`, `stands`, `pieces`, `fastenings`, `mass` and `text`. `origin` is where its own [0, 0, 0] lies in the model: the first hinge, or [0, 0, 0] for the one that stays. `joints` lists `{ name, a, b, at, axis, limits, grip, strength }`, with `a` the carrier's object, `b` the moving one and `at` seen from `a`.
 
@@ -259,7 +260,7 @@ Kinds such as wood are those of [`words.ron`](../../assets/materials/words.ron).
 **Loose by itself:** `"moves": "free"` makes a piece, with what is fastened only to it, an object without a hinge, such as a stone that lies there or a mast that only stands. The piece itself may stand on the ground: what the table finds there stays in its own list, and its object `stands` on `ground`, else it is `loose`. If it touches another piece that stands on the ground, that one stays, and the model is refused until `held` parts them with `nothing`. If nothing would be left that isn't free, the model is refused. Its `origin` is [0, 0, 0].
 
 ### Ropes
-`ropes`, beside `pieces`, lists what hangs between two objects, or between one and the ground:
+`ropes`, beside `pieces`, lists what hangs between two objects, or between one and the ground. One of the two has to be able to move:
 
 ```json
 "ropes": { "stay": { "ends": [["post", [0.05, 3, 0]], ["ground", [2, 0, 0]]], "longest": 3.6, "pull": 12000, "gives": 0.03, "mirror": "x" } }
@@ -356,6 +357,7 @@ No two pieces alike, but not by dice: [the plan](../../docs/specs/COATS.md#no-tw
 - **In the picture** every corner has a `COLOR_0` of four bytes, the same all over a piece, in every level and where it is hidden: red is the shade of its load, 0 to 255, green the age (0, 85, 170, 255), blue the craft (0, 128, 255), and alpha 0, which tells the surface that this isn't a sail. The shades of an entry's loads are spread evenly over red in an order without a pattern, so two loads of one entry are never the same shade as long as there are 64 or fewer, and two loads are at least 80 apart if there are just two.
 - The same text gives the same bytes. Another `name` of the model deals other loads.
 - `draw(pieces, { …, dress })` takes what `dress(text, pieces)` of [`src/dress.mjs`](./src/dress.mjs) gives: a list with `{ load, shade, age, craft }` for each piece in the list's order, where `load` is `"<entry>/<number>"`, or `"<entry>/repair <number>"`, and the other three are the bytes above. Without `dress` all are like the defaults, and the shade is 128.
+- What is torn in the game gets plain colors, so craft and age aren't carried over to the parts yet ([`torn.rs`](../../crates/eng-bevy/src/torn.rs)).
 
 ### Coats
 `coats` on the model or on an entry says what lies on its pieces: [which there are, and how to say it](../../assets/coats/README.md). Trim has those of its piece. An empty list on an entry takes the model's away.
@@ -420,7 +422,7 @@ cargo run -p cooker-load-check -- draw x.model.ron --eye 1,1.5,-3 --at 0,1,0 --l
 ```
 
 ## Test models
-- Made of pieces, as `.build.json`: `wall`, `cart`, `gate`, `shed`, `held-post` and `ship-mast`. The mast is the ship's main mast on land: [the same outline within a pixel of 2 cm, and the same 17 ropes](./test/ship-mast.test.mjs). Its ratlines and its foot inside the hull aren't there. Two things in it are only drawn: the topmast shrouds, as both ends are on the mast, and one cross-tree that touches nothing on the old mast either.
+- Made of pieces, as `.build.json`: `wall`, `cart`, `gate`, `shed`, `held-post` and `ship-mast`. The mast is the ship's main mast on land: [the same outline within a pixel of 2 cm, and the same 17 ropes](./test/ship-mast.test.mjs). Its ratlines and its foot inside the hull aren't there. Two things in it are only drawn: the topmast shrouds, as both ends are on the mast, and one cross-tree that touches nothing on the old mast either. The lower shrouds pass through plank 1 of the platform.
 - `make-character.mjs`: 32 joints, 2 animations, 30 face shapes, 3 detail levels, 5 textures, meshopt and quantization.
 - `make-ship.mjs`: a 30 m brig with gun ports, two decks, a hatch and a ladder.
 

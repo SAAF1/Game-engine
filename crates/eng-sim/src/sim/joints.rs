@@ -2,7 +2,14 @@
 //! What a joint is, physics knows. This keeps it only while the joint waits.
 
 use super::*;
-use crate::joints::{fits, not_on};
+use crate::hanging::curve;
+use crate::joints::{fits, not_on, stored};
+use crate::letting_go::SWINGS;
+
+/// How finely a rope's curve is cut up to find a place on it.
+const PARTS: usize = 32;
+/// What is shorter than this leaves no end to see, m.
+const SHORT: f64 = 0.01;
 
 /// In the order of their names. Only joints that are there, so what goes leaves nothing.
 #[derive(Default)]
@@ -14,6 +21,8 @@ pub(super) struct Joints {
     places: BTreeMap<JointId, usize>,
     /// Whether those have to be made anew.
     changed: bool,
+    /// What each can bend, at either end, as far as that was looked up. What changes how a piece is held forgets it.
+    bends: BTreeMap<(Name, usize), Option<Bend>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -25,6 +34,22 @@ pub(super) struct Kept {
     /// Which piece of each thing it sits on, once pieces have names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pieces: Option<[Name; 2]>,
+    /// What it is made of, if it said so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    made: Option<Stuff>,
+}
+
+/// How a joint went.
+struct Went {
+    /// As it was in physics.
+    desc: JointDesc,
+    /// Where its two things stand.
+    stand: [Pose; 2],
+    held: Held,
+    why: Why,
+    /// Where on a rope, if somebody chose.
+    along: Option<f64>,
+    by: Option<Name>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -35,7 +60,10 @@ enum Hold {
 }
 
 /// A joint in physics, and its two things.
-type Tied2 = (JointId, [Sequence; 2]);
+type Tied2 = (Made, [Sequence; 2]);
+
+/// A joint that physics has made, and what it is made of.
+pub(super) type Made = (JointId, Option<Stuff>);
 
 /// A joint of a thing that is on its way.
 pub(super) struct Hanging {
@@ -59,7 +87,7 @@ impl Joints {
                 of.entry(end).or_default().insert(*name);
             }
         }
-        Self { list, of, places: BTreeMap::new(), changed: true }
+        Self { list, of, places: BTreeMap::new(), changed: true, bends: BTreeMap::new() }
     }
 
     fn add(&mut self, name: Name, kept: Kept) {
@@ -81,7 +109,22 @@ impl Joints {
             }
         }
         self.changed = true;
+        self.forget_bends(name);
         Some(kept)
+    }
+
+    fn forget_bends(&mut self, name: Name) {
+        for end in 0..2 {
+            self.bends.remove(&(name, end));
+        }
+    }
+
+    /// Something holds the pieces of this thing in another way now.
+    pub fn bend_anew(&mut self, thing: Sequence) {
+        for name in self.on(thing) {
+            self.forget_bends(name);
+            self.changed = true;
+        }
     }
 
     fn on(&self, thing: Sequence) -> Vec<Name> {
@@ -108,9 +151,10 @@ impl<P: PhysicsApi> Runner<P> {
                 Ok(ends) => self.tie_two(joint, ends)?,
                 Err(answer) => Err(answer),
             };
-            let named = made.and_then(|(id, ends)| -> Result<(), Answer> {
+            let named = made.and_then(|((id, made), ends)| -> Result<(), Answer> {
                 let name = self.register.name_joint(&joint.name, true).map_err(Answer::NotNow)?;
-                self.joints.add(name, Kept { text: joint.name.clone(), ends, hold: Hold::There(id), pieces: None });
+                let kept = Kept { text: joint.name.clone(), ends, hold: Hold::There(id), pieces: None, made };
+                self.joints.add(name, kept);
                 Ok(())
             });
             named.map_err(|answer| {
@@ -161,18 +205,24 @@ impl<P: PhysicsApi> Runner<P> {
     }
 
     /// Makes it in physics. The error inside is an answer, the one outside a fault of ours.
-    fn tie(&mut self, joint: &Joint, [a, b]: [BodyId; 2]) -> Result<Result<JointId, Answer>, SimError> {
+    fn tie(&mut self, joint: &Joint, [a, b]: [BodyId; 2]) -> Result<Result<Made, Answer>, SimError> {
         let (a, b) = (self.stand(a)?, self.stand(b)?);
-        let desc = match joint.between(a, b) {
-            Ok(desc) => desc,
+        let both = joint.stuff(&self.models.materials).and_then(|made| Ok((joint.between(a, b)?, made)));
+        let (mut desc, made) = match both {
+            Ok(both) => both,
             Err(why) => return Ok(Err(Answer::Refused(why))),
         };
+        if let (JointKind::Rope { gives, .. }, Some(strength), Some(Stuff { member, .. })) =
+            (&mut desc.kind, &desc.strength, &made)
+        {
+            *gives = strength.pull / (member.stiffness * member.section.area());
+        }
         if !fits(&desc, [a.1, b.1]) {
             let why = format!("the rope `{}` is too short: its two ends are farther apart", joint.name);
             return Ok(Err(Answer::NotNow(why)));
         }
         Ok(match self.physics.add_joint(&desc) {
-            Ok(id) => Ok(id),
+            Ok(id) => Ok((id, made)),
             Err(error) => Err(refusal(error)?),
         })
     }
@@ -188,13 +238,30 @@ impl<P: PhysicsApi> Runner<P> {
         if !self.one_more() {
             return Ok(Answer::Full);
         }
-        let (id, ends) = match self.tie_two(joint, ends)? {
+        let ((id, made), ends) = match self.tie_two(joint, ends)? {
             Ok(tied) => tied,
             Err(answer) => return Ok(answer),
         };
         let name = self.register.name_joint(&joint.name, false).map_err(SimError::Input)?;
-        self.joints.add(name, Kept { text: joint.name.clone(), ends, hold: Hold::There(id), pieces: None });
+        self.joints.add(name, Kept { text: joint.name.clone(), ends, hold: Hold::There(id), pieces: None, made });
         Ok(Answer::Added(name))
+    }
+
+    /// Parts it, whatever it is, with all that it held.
+    pub(super) fn cut(&mut self, whom: &Whom, along: f64, by: Option<Name>) -> Result<Answer, SimError> {
+        let Some(name) = self.joint_called(whom) else {
+            let thing = self.register.listed(whom).is_some();
+            return Ok(if thing { Answer::NotNow("only a joint can be cut".into()) } else { Answer::Gone });
+        };
+        if !(along >= 0.0 && along.is_finite()) {
+            return Ok(Answer::Refused(format!("a joint can't be cut {along} m from its first end")));
+        }
+        let Hold::There(id) = self.joints.list[&name].hold else { return Ok(away()) };
+        let JointState { desc, held, .. } = self.physics.joint(id)?;
+        let stand = [self.stand(desc.ends[0].body)?.1, self.stand(desc.ends[1].body)?.1];
+        self.physics.remove_joint(id)?;
+        self.report_break(name, Went { desc, stand, held, why: Why::Cut, along: Some(along), by });
+        Ok(Answer::Done)
     }
 
     pub(super) fn work(&mut self, whom: &Whom, work: &JointWork) -> Result<Answer, SimError> {
@@ -242,7 +309,7 @@ impl<P: PhysicsApi> Runner<P> {
             Event::Play { person, .. } => whom(person.as_ref()?),
             Event::Join { joint, .. } => whom(&joint.a).or_else(|| whom(&joint.b)),
             Event::Add { joints, .. } => joints.iter().find_map(|joint| whom(&joint.a).or_else(|| whom(&joint.b))),
-            Event::AddPerson { .. } | Event::Vanish { .. } | Event::Work { .. } => None,
+            Event::AddPerson { .. } | Event::Vanish { .. } | Event::Work { .. } | Event::Cut { .. } => None,
         }
     }
 
@@ -317,8 +384,8 @@ impl<P: PhysicsApi> Runner<P> {
             let made = if fits(&desc, stand) { self.physics.add_joint(&desc).map(Some) } else { Ok(None) };
             match made {
                 Ok(Some(id)) => self.hold(name, Hold::There(id)),
-                Ok(None) => self.report(name, &desc, stand[0], Why::Apart),
-                Err(error) => self.report(name, &desc, stand[0], cannot(error)?),
+                Ok(None) => self.report(name, desc, stand, Why::Apart),
+                Err(error) => self.report(name, desc, stand, cannot(error)?),
             }
         }
         Ok(())
@@ -331,16 +398,81 @@ impl<P: PhysicsApi> Runner<P> {
         self.joints.changed = true;
     }
 
-    /// It has gone from physics by itself, and here is why. `at` is where its first thing stands.
-    fn report(&mut self, name: Name, desc: &JointDesc, at: Pose, why: Why) {
-        self.report_break(name, at.point_to_world(desc.ends[0].place.position), DVec3::ZERO, Held::default(), why);
+    /// It has gone from physics by itself, and here is why. `stand` is where its two things do.
+    fn report(&mut self, name: Name, desc: JointDesc, stand: [Pose; 2], why: Why) {
+        self.report_break(name, Went { desc, stand, held: Held::default(), why, along: None, by: None });
     }
 
-    fn report_break(&mut self, name: Name, place: DVec3, direction: DVec3, held: Held, why: Why) {
-        let Some(Kept { text, ends, .. }) = self.joints.remove(name) else { return };
+    fn report_break(&mut self, name: Name, went: Went) {
+        let Some(Kept { text, ends, made, .. }) = self.joints.remove(name) else { return };
         self.register.forget_joint(&text);
-        let between = ends.map(|end| self.register.at(end).name);
-        self.frame.broken.push(Break { name, text, between, place, direction, held, why });
+        let Went { desc: JointDesc { ends: places, kind, strength, .. }, stand, held, why, along, by } = went;
+        let things = ends.map(|end| self.register.at(end).name);
+        let at = [0, 1].map(|end| stand[end].point_to_world(places[end].place.position));
+        let rope = if let JointKind::Rope { longest, .. } = kind { Some(longest) } else { None };
+        let way = match rope {
+            Some(_) if held.pull > 0.0 => at[1] - at[0],
+            Some(_) => DVec3::ZERO,
+            None => -held.on_second,
+        };
+        let direction = way.normalize_or_zero();
+        let tears = if why == Why::TooHard { made.as_ref().map_or(0.0, |made| made.tearing) } else { 0.0 };
+        let stored = stored(&kind, strength.as_ref(), made.as_ref(), &held).after(tears);
+
+        // A rope parts where somebody cut it, or anywhere but close to its ends. Without chance, so that it is the same again.
+        // One that doesn't say what it is made of parts at its first end.
+        let number = || (load::checksum(&format!("{name} {}", self.tick)) % 1000) as f64 / 999.0;
+        let chosen = || if made.is_some() { 0.1 + 0.8 * number() } else { 0.0 };
+        let long = rope.or_else(|| Some(made.as_ref()?.member.long));
+        let share = match (rope, long) {
+            (Some(_), Some(long)) => along.map_or_else(chosen, |along| (along / long).min(1.0)),
+            _ => 0.5,
+        };
+        let line = rope.map(|longest| curve(at[1] - at[0], longest, PARTS));
+        let place = line.as_ref().map_or(at[0], |line| {
+            let (number, part) = ((share * PARTS as f64) as usize, (share * PARTS as f64).fract());
+            at[0] + line[number].lerp(line[(number + 1).min(PARTS)], part)
+        });
+        // Each end goes on the way it went before.
+        let ways = match &line {
+            Some(line) => [line[1], line[PARTS - 1] - line[PARTS]],
+            None if direction == DVec3::ZERO => {
+                [0, 1].map(|end| stand[end].rotation * places[end].place.rotation * DVec3::X)
+            }
+            None => [direction, -direction],
+        };
+        let (of, section) = (made.as_ref().map(|made| made.of.clone()), made.as_ref().map(|made| made.member.section));
+        for (end, share) in [share, 1.0 - share].into_iter().enumerate() {
+            let Some(long) = long.map(|long| long * share).filter(|long| *long >= SHORT) else { continue };
+            self.stays(Remain {
+                joint: name,
+                thing: things[end],
+                place: places[end].place.position,
+                way: (stand[end].rotation.inverse() * ways[end]).normalize_or(DVec3::NEG_Y),
+                long,
+                hangs: rope.is_some(),
+                of: of.clone(),
+                section,
+                step: self.tick,
+                speed: stored.speed,
+            });
+        }
+        self.frame.broken.push(Break { name, text, between: things, place, direction, held, why, of, stored, by });
+    }
+
+    fn stays(&mut self, remain: Remain) {
+        let remains = Arc::make_mut(&mut self.frame.remains);
+        if remains.len() >= REMAINS {
+            remains.remove(0);
+        }
+        remains.push(remain);
+    }
+
+    /// What was left of joints on something that has gone goes too.
+    pub(super) fn clear_remains(&mut self, thing: Name) {
+        if self.frame.remains.iter().any(|remain| remain.thing == thing) {
+            Arc::make_mut(&mut self.frame.remains).retain(|remain| remain.thing != thing);
+        }
     }
 
     /// Looks up the joints of something that is still to be added.
@@ -391,22 +523,22 @@ impl<P: PhysicsApi> Runner<P> {
         &mut self,
         body: BodyId,
         hanging: &[Hanging],
-    ) -> Result<Result<Vec<JointId>, Answer>, SimError> {
+    ) -> Result<Result<Vec<Made>, Answer>, SimError> {
         let mut made = Vec::with_capacity(hanging.len());
         for Hanging { joint, other, first, .. } in hanging {
             let other = self.body_of(*other)?;
             match self.tie(joint, if *first { [body, other] } else { [other, body] })? {
-                Ok(id) => made.push(id),
+                Ok(one) => made.push(one),
                 Err(answer) => return Ok(Err(answer)),
             }
         }
         Ok(Ok(made))
     }
 
-    pub(super) fn list_hanging(&mut self, thing: Sequence, hanging: Vec<Hanging>, made: Vec<JointId>) {
-        for (Hanging { name, joint, other, first }, id) in hanging.into_iter().zip(made) {
+    pub(super) fn list_hanging(&mut self, thing: Sequence, hanging: Vec<Hanging>, made: Vec<Made>) {
+        for (Hanging { name, joint, other, first }, (id, made)) in hanging.into_iter().zip(made) {
             let ends = if first { [thing, other] } else { [other, thing] };
-            self.joints.add(name, Kept { text: joint.name, ends, hold: Hold::There(id), pieces: None });
+            self.joints.add(name, Kept { text: joint.name, ends, hold: Hold::There(id), pieces: None, made });
         }
     }
 
@@ -469,8 +601,8 @@ impl<P: PhysicsApi> Runner<P> {
             if off.contains(name) {
                 self.hold(*name, Hold::Waiting(Box::new(*desc)));
             } else {
-                let at = self.stand(desc.ends[0].body)?.1;
-                self.report(*name, desc, at, Why::Refused("it is too far from what is left of its thing".into()));
+                let stand = [self.stand(desc.ends[0].body)?.1, self.stand(desc.ends[1].body)?.1];
+                self.report(*name, *desc, stand, Why::Refused("it is too far from what is left of its thing".into()));
             }
         }
         off.iter().try_for_each(|name| self.take_off(*name).map(std::mem::drop))
@@ -507,8 +639,8 @@ impl<P: PhysicsApi> Runner<P> {
                 if !lost.contains(&id) {
                     self.physics.remove_joint(id)?;
                 }
-                let at = self.stand(desc.ends[0].body)?.1;
-                self.report(name, &desc, at, why);
+                let stand = [self.stand(desc.ends[0].body)?.1, self.stand(desc.ends[1].body)?.1];
+                self.report(name, desc, stand, why);
             }
         }
         Ok(())
@@ -531,16 +663,76 @@ impl<P: PhysicsApi> Runner<P> {
         }
         torn.sort_unstable_by_key(|(name, ..)| *name);
         for (name, id, JointState { desc, held, .. }) in torn {
-            let mut ends = [DVec3::ZERO; 2];
-            for (end, at) in ends.iter_mut().zip(desc.ends) {
-                *end = self.stand(at.body)?.1.point_to_world(at.place.position);
-            }
-            let way = if matches!(desc.kind, JointKind::Rope { .. }) { ends[1] - ends[0] } else { -held.on_second };
+            let stand = [self.stand(desc.ends[0].body)?.1, self.stand(desc.ends[1].body)?.1];
             self.physics.remove_joint(id)?;
-            self.report_break(name, ends[0], way.normalize_or_zero(), held, Why::TooHard);
+            self.report_break(name, Went { desc, stand, held, why: Why::TooHard, along: None, by: None });
         }
         if self.joints.changed {
             self.list_joints()?;
+        }
+        if !self.frame.swinging.is_empty() {
+            let mut swinging = std::mem::take(&mut self.frame.swinging);
+            let before = swinging.len();
+            swinging.retain(|one| !one.rests(self.frame.time) && self.is_held(&one.bend));
+            let rests = swinging.len() < before;
+            self.frame.swinging = swinging;
+            if rests {
+                self.bend_all()?;
+            }
+        }
+        self.show_wear();
+        Ok(())
+    }
+
+    /// Whether what this bends is still in the same thing, in one piece, and held by something.
+    fn is_held(&self, bend: &Bend) -> bool {
+        let thing = || self.register.listed(&Whom::Named(bend.thing));
+        self.holder_of(bend.piece) == Some(bend.thing)
+            && thing().is_some_and(|thing| self.held_along(thing, bend.piece).is_some_and(|holds| !holds.is_empty()))
+    }
+
+    /// Notes what joints can bend now. What one bent that has gone swings back.
+    fn list_bends(&mut self) -> Result<(), SimError> {
+        let there = |kept: &Kept| matches!(kept.hold, Hold::There(_));
+        let lost = self.frame.bends.iter().filter(|bend| !self.joints.list.get(&bend.joint).is_some_and(there));
+        let lost: Vec<_> = lost.filter(|bend| bend.swings.iter().any(|swings| *swings <= SWINGS)).copied().collect();
+        for one in self.frame.pulls_of(&lost) {
+            if !one.rests(self.frame.time) && self.is_held(&one.bend) {
+                self.frame.swinging.push(one);
+            }
+        }
+        self.bend_all()
+    }
+
+    /// The same, for a run that starts or goes on from a save.
+    pub(super) fn bend_all(&mut self) -> Result<(), SimError> {
+        if self.made_of.is_empty() && self.bent.is_empty() {
+            return Ok(());
+        }
+        let mut bends = Vec::new();
+        for (name, Kept { ends, hold, .. }) in &self.joints.list {
+            let Hold::There(id) = hold else { continue };
+            for (end, thing) in ends.iter().enumerate() {
+                let bend = match self.joints.bends.get(&(*name, end)) {
+                    Some(bend) => *bend,
+                    None => {
+                        let desc = self.physics.joint(*id)?.desc;
+                        let bend =
+                            desc.strength.and_then(|_| self.bend_at(*name, *thing, desc.ends[end].place.position));
+                        self.joints.bends.insert((*name, end), bend);
+                        bend
+                    }
+                };
+                bends.extend(bend);
+            }
+        }
+        // What swings back is still bent, though no joint holds it any more.
+        let swinging = self.frame.swinging.iter().map(|one| &one.bend);
+        let bent = bends.iter().chain(swinging).map(|bend| bend.piece).collect();
+        self.wears.extend(self.bent.symmetric_difference(&bent).map(|piece| piece.made_in));
+        self.bent = bent;
+        if *self.frame.bends != bends {
+            self.frame.bends = Arc::new(bends);
         }
         Ok(())
     }
@@ -548,6 +740,7 @@ impl<P: PhysicsApi> Runner<P> {
     /// Makes the frame's two lists anew.
     fn list_joints(&mut self) -> Result<(), SimError> {
         let mut all = Vec::with_capacity(self.joints.list.len());
+        self.list_bends()?;
         self.joints.places.clear();
         self.frame.strained.clear();
         for (name, kept) in &self.joints.list {
@@ -555,7 +748,7 @@ impl<P: PhysicsApi> Runner<P> {
             let JointState { desc: JointDesc { ends, kind, strength, .. }, open, held, .. } = self.physics.joint(id)?;
             let ends = [0, 1].map(|end| (self.register.at(kept.ends[end]).name, ends[end].place));
             self.joints.places.insert(id, all.len());
-            all.push(Tied { name: *name, text: kept.text.clone(), ends, kind, strength });
+            all.push(Tied { name: *name, text: kept.text.clone(), ends, kind, strength, made: kept.made.clone() });
             self.frame.strained.push(Strained { open, held });
         }
         self.frame.joints = Arc::new(all);
