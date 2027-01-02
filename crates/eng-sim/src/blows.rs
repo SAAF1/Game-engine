@@ -3,6 +3,8 @@
 //! Nothing here knows a weapon or a material. Each kind of failing has a few numbers of its own, set once against real
 //! trials: `docs/research/breaking/expected-blows.md`.
 
+pub mod bits;
+
 use crate::snapping::Fill;
 use eng_core::DVec3;
 use serde::{Deserialize, Serialize};

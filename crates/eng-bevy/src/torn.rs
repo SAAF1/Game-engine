@@ -46,7 +46,7 @@ struct Triangles {
 }
 
 /// The same number from 0 to 1 for the same break and the same splinter.
-fn chance(seed: u64, i: usize, j: usize, what: u64) -> f64 {
+pub(crate) fn chance(seed: u64, i: usize, j: usize, what: u64) -> f64 {
     let mut x = seed ^ ((i as u64) << 40 | (j as u64) << 20 | what).wrapping_mul(0x9e37_79b9_7f4a_7c15);
     for _ in 0..2 {
         x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);

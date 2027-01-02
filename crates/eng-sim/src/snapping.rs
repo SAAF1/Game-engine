@@ -102,7 +102,7 @@ pub struct SnapReport {
 /// How many scars a piece keeps. One more goes into the nearest of them.
 const SCARS: usize = 4;
 /// A scar knows its depth in so many strips side by side.
-const STRIPS: usize = 8;
+pub(crate) const STRIPS: usize = 8;
 
 /// A notch across a piece that blows have left. The next one there starts at its bottom.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]

@@ -1,7 +1,7 @@
 //! What a blow breaks out of a thing and throws about: chips, crumbs and shards. Rule 10 of `docs/specs/BREAKING.md`. Only
 //! where, how much and how fast. They are drawn, and nothing ever runs into them.
 
-use crate::blows::{Blow, Inside, Material, Outcome};
+use super::{Blow, End, Inside, Material, Outcome};
 use crate::snapping::{STRIPS, Scar};
 use eng_core::DVec3;
 use serde::{Deserialize, Serialize};
@@ -14,9 +14,13 @@ const LEAST: f64 = 1e-8;
 /// What came off one place in one step. The same replay gives the same, and the seed says how it falls into single bits.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Bits {
+    /// The step in which it happened.
+    pub step: u64,
     /// The material.
     pub of: String,
     pub inside: Inside,
+    /// kg/m3.
+    pub density: f64,
     /// In the world, like the directions.
     pub place: DVec3,
     /// Where they fly on the whole, with length 1.
@@ -29,6 +33,8 @@ pub struct Bits {
     pub volume: f64,
     /// None is faster, m/s. If all were, they would have no more energy than the blow left for them.
     pub speed: f64,
+    /// How high the ground is around there, m. `None` if there is none near.
+    pub floor: Option<f64>,
     pub seed: u64,
 }
 
@@ -68,7 +74,7 @@ pub(crate) fn sides(
     if volume < LEAST {
         return Vec::new();
     }
-    let gets_out = outcome.end == crate::blows::End::Through && outcome.velocity.dot(face) < 0.0;
+    let gets_out = outcome.end == End::Through && outcome.velocity.dot(face) < 0.0;
     // It breaks out wider behind than it went in.
     let behind = if gets_out { outcome.back / (outcome.back + outcome.front).max(1e-9) } else { 0.0 };
     let one = |way: DVec3, part: f64, driven: Option<f64>| {
