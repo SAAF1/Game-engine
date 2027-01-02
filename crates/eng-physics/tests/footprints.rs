@@ -513,7 +513,8 @@ fn ground_that_faces_another_way_changes_no_step() {
                 if let Some(id) = wall_id {
                     world.move_kinematic(id, wall(f64::from(i) * DT)).unwrap();
                 }
-                let man = told(&mut world, who, if shoved { DVec3::ZERO } else { DVec3::NEG_Z * 1.2 });
+                let walks = !shoved || i < ticks(0.5);
+                let man = told(&mut world, who, if walks { DVec3::NEG_Z * 1.2 } else { DVec3::ZERO });
                 crossed |= man.ground == Some(slabs[1]);
                 for (foot, last) in man.stride.feet.iter().zip(&mut last) {
                     let print = foot.next.map_or(foot.print, |next| next.print);
