@@ -78,6 +78,8 @@ pub struct CaptureSettings {
     pub saving: Vec<Saving>,
     /// Only this camera's shots. If it has none, one at the time of the first shot.
     pub camera: Option<String>,
+    /// See [`SceneData::take_out`].
+    pub without: Vec<String>,
     /// Draw a collision shape where a model file is missing, instead of failing.
     pub allow_stand_ins: bool,
     /// Then stay open and take pictures on request. See [`crate::studio`].
@@ -105,6 +107,7 @@ impl Default for CaptureSettings {
             loose_without: Vec::new(),
             share: 1.0,
             sea_rays: false,
+            without: Vec::new(),
             coarse_shore: false,
             many_skies: false,
             no_card_clusters: false,
@@ -287,7 +290,8 @@ pub fn capture<S: SimApi + Send + Sync + 'static>(sim: S, path: &Path, settings:
         return AppExit::error();
     }
     let began = Instant::now();
-    let data = match SceneData::new(&sim, path, settings.allow_stand_ins) {
+    let data = SceneData::new(&sim, path, settings.allow_stand_ins);
+    let data = match data.and_then(|data| data.take_out(&settings.without)) {
         Ok(data) => data,
         Err(problem) => {
             eprintln!("the scene can't be drawn: {problem}");

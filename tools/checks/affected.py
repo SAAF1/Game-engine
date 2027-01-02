@@ -193,8 +193,9 @@ def look_at(path, repo, to):
         to.add(["xtask"], path)
         to.cooker = to.same_all = True
     elif path.startswith("assets/materials/"):
-        # Values that the simulation reckons with, as if they stood in its code.
+        # Values that the simulation reckons with, as if they stood in its code. The cooker weighs pieces with them.
         code("eng-sim", path, repo, to)
+        to.cooker = True
     elif path.startswith("assets/lines/"):
         # The same for ropes, and `xtask` looks up their materials.
         code("eng-cloth", path, repo, to)

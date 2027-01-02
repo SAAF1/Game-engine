@@ -365,6 +365,9 @@ function pieces({ p, n, uv, look, index }, region) {
   return [...found].sort(([a], [b]) => (a < b ? -1 : 1));
 }
 
+/** The material called `name`, tinted if its surface has a tint. */
+export const materialOf = (document, name) => document.getRoot().listMaterials().find((x) => x.getName() === name) ?? document.createMaterial(name).setBaseColorFactor([...(TINTS[name.replace('surface:', '')] ?? [1, 1, 1]), 1]);
+
 /** Adds everything built to `document`, one node for each material and level. With `region`, one for each region too, so that those out of sight aren't drawn. */
 export function addParts(document, m, suffix = '', region = null) {
   const buffer = document.getRoot().listBuffers()[0] ?? document.createBuffer(), scene = document.getRoot().listScenes()[0] ?? document.createScene('ship');
@@ -372,7 +375,7 @@ export function addParts(document, m, suffix = '', region = null) {
   for (const [name, whole] of [...m.parts].sort(([a], [b]) => (a < b ? -1 : 1))) {
     if (!whole.index.length) continue;
     faceOutward(whole);
-    const material = document.getRoot().listMaterials().find((x) => x.getName() === name) ?? document.createMaterial(name).setBaseColorFactor([...(TINTS[name.replace('surface:', '')] ?? [1, 1, 1]), 1]);
+    const material = materialOf(document, name);
     for (const [where, part] of region ? pieces(whole, region) : [['', whole]]) {
       const primitive = document.createPrimitive().setMaterial(material).setIndices(store('SCALAR', new Uint32Array(part.index)))
         .setAttribute('POSITION', store('VEC3', new Float32Array(part.p))).setAttribute('NORMAL', store('VEC3', new Float32Array(part.n)))

@@ -22,9 +22,13 @@ pub struct AssetManifest {
     /// Use [`AssetManifest::gltf_for`] to choose.
     #[serde(default)]
     pub gltf_path_astc: Option<PathBuf>,
+    /// The single pieces of a model made of pieces, a [`PieceList`], relative to the manifest. Its corners then carry the
+    /// numbers of their pieces, see [`PieceList::number_at`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pieces: Option<PathBuf>,
     /// Most detailed first. Empty means "draw the whole file".
     pub lods: Vec<Lod>,
-    /// `None` for models that are only drawn.
+    /// `None` for models that are only drawn. [`AssetManifest::load`] takes it from `pieces` if it isn't written.
     pub colliders: Option<Shape>,
     /// Ground from a picture of heights. [`AssetManifest::load`] adds it to `colliders` and leaves `None` here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -118,6 +122,9 @@ impl AssetManifest {
         let text = std::fs::read_to_string(path).map_err(|e| fail(e.to_string()))?;
         let mut manifest: Self = ron::from_str(&text).map_err(|e| fail(e.to_string()))?;
         manifest.check().map_err(fail)?;
+        if let (None, Some(pieces)) = (&manifest.colliders, &manifest.pieces) {
+            manifest.colliders = Some(PieceList::load(&path.parent().unwrap_or(Path::new("")).join(pieces))?.shape());
+        }
         if let Some(ground) = manifest.ground.take() {
             let ground = (ground.pose, Shape::Ground(ground.read(path)?));
             manifest.colliders = Some(match manifest.colliders.take() {
