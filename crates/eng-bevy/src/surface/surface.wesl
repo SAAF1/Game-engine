@@ -163,6 +163,10 @@ const CORNERS_IN_SUN: f32 = 0.7;
 /// Faces less steep than this, from 0 to 1, count as level: about 5 degrees. What runs down them would be lost in rounding.
 const LEVEL: f32 = 0.004;
 
+/// How much of a piece's shade is its own, and not that of its load.
+const OWN: f32 = 0.3;
+/// Metres to a pixel from which on lumps of a hand's width are left out.
+const EVEN_FACE: f32 = 0.03;
 /// Metres to a pixel from which on the finest lumps are all alike.
 const EVEN_GRAIN: f32 = 0.17;
 
@@ -244,8 +248,21 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
     var in = given;
     // How far down its sail this is, see `sails.rs`. Below 0 on everything else.
     var down = -1.0;
+    // Which load a piece came in, how far wear and dirt have gone, and how uneven it was made.
+    var load = -1.0;
+    var aged = 1.0;
+    var craft = 0.0;
 @if(VERTEX_COLORS) {
-    down = in.color.r;
+    // Pieces of a model say with an alpha of 0 that this is their load, age and craft, see the cooker's README.
+    if in.color.a < 0.5 {
+        load = in.color.r;
+        // 1 is used, as all else is: 0 is new, 3 a ruin.
+        let old = 3.0 * in.color.g;
+        aged = min(0.3 + 0.7 * old, 1.0) + 0.35 * max(old - 1.0, 0.0);
+        craft = in.color.b;
+    } else {
+        down = in.color.r;
+    }
     in.color = vec4(1.0);
 }
     // Where this is on the model, in metres, so that the marks move with it.
@@ -331,9 +348,19 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
 
     // No two pieces have aged alike: brightness, then a little towards warm or cold.
     let ground = f32(terms.untile != 0u);
-    let tone = fract(piece * 7.31) - 0.5;
-    color *= 1.0 + terms.variation * (2.0 * (piece - 0.5) + 0.9 * (broad - 0.5));
+    var tone = fract(piece * 7.31) - 0.5;
+    var shade = piece;
+    if load >= 0.0 {
+        // Pieces of one load look alike, and differ only a little. Each alone would look like dice.
+        shade = mix(load, piece, OWN);
+        tone = mix(fract(load * 7.31) - 0.5, tone, OWN);
+    }
+    color *= 1.0 + terms.variation * (2.0 * (shade - 0.5) + 0.9 * (broad - 0.5));
     color *= 1.0 + terms.variation * tone * vec3(0.35, 0.0, -0.4);
+
+    let wears = min(terms.wear * aged, 1.0);
+    let grime = terms.grime * aged;
+    let patinas = terms.patina * aged;
 
     // Streaks along the grain of wood, as long as a hand to an arm. They come from the picture's own coordinates, so they
     // stay with each plank and are the same at every detail level.
@@ -351,6 +378,24 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
         color *= mix(1.0, 0.62, (1.0 - smoothstep(0.08, 0.32, age)) * saturate(terms.variation * 1.4));
         // Feet and brushes have polished some more than others.
         rough = saturate(rough + 0.18 * (fract(piece * 11.3) - 0.5));
+    }
+
+    // What hands have made isn't flat: dents and bulges as wide as a hand, longer along the grain of wood. And edges aren't
+    // straight: here and there they have crumbled, and the seam's shade gets in.
+    if craft > 0.0 {
+        let uneven = craft * (1.0 - smoothstep(0.3 * EVEN_FACE, EVEN_FACE, pixel));
+        if uneven > 0.0 {
+            let apart = 0.02;
+            let from = at * 6.0 + 20.0 * piece;
+            let fine = pixel * 6.0;
+            let here = rough_noise(from, fine);
+            let slope = vec3(rough_noise(from + vec3(6.0 * apart, 0.0, 0.0), fine), rough_noise(from + vec3(0.0, 6.0 * apart, 0.0), fine),
+                rough_noise(from + vec3(0.0, 0.0, 6.0 * apart), fine)) - here;
+            let bend = mat3x3(normalize(place[0].xyz), normalize(place[1].xyz), normalize(place[2].xyz)) * slope;
+            pbr.N = normalize(pbr.N - uneven * 1.6 * (bend - pbr.N * dot(bend, pbr.N)));
+        }
+        let crumbled = smoothstep(0.0, 0.1, min(edge, 0.24) - 0.24 + 0.55 * craft * (grain * 0.5 + patches * 0.9 - 0.42));
+        color *= 1.0 - 0.55 * crumbled * smoothstep(0.0, 0.03, edge);
     }
 
     // Ground changes over tens of metres: straw and green, light and dark, whatever grows or lies there.
@@ -374,14 +419,14 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
     // sound, and the scan's own light and dark breaks up the outline. Away from edges only a few areas have chipped.
     let light = dot(pbr.material.base_color.rgb, vec3(0.3, 0.6, 0.1));
     var sound = 0.5;
-    if terms.wear > 0.0 {
+    if wears > 0.0 {
         sound = rough_noise(at * vec3(1.7, 2.6, 1.7) + 40.0, pixel * 2.2) + (fract(piece * 3.7) - 0.5) * 0.25;
     }
     let reach = edge * 0.75 + smoothstep(0.62, 0.8, sound) * 0.22;
-    let worn = reach + (sound - 0.5) * 1.1 + (chips - 0.5) * 1.1 + (terms.wear - 0.5) * 0.6 - 0.56;
-    let wear = smoothstep(0.0, 0.1 + 0.1 * broad, worn) * saturate(terms.wear * 2.0) * (1.0 - corner);
+    let worn = reach + (sound - 0.5) * 1.1 + (chips - 0.5) * 1.1 + (wears - 0.5) * 0.6 - 0.56;
+    let wear = smoothstep(0.0, 0.1 + 0.1 * broad, worn) * saturate(wears * 2.0) * (1.0 - corner);
     // Paint that is about to go has thinned already.
-    color = mix(color, color * 0.8 + terms.wear_color * 0.12, smoothstep(-0.16, 0.0, worn) * terms.wear);
+    color = mix(color, color * 0.8 + terms.wear_color * 0.12, smoothstep(-0.16, 0.0, worn) * wears);
     color = mix(color, terms.wear_color * (0.55 + 0.9 * grain) * mix(1.0, saturate(light * 4.0), 0.35), wear);
     rough = mix(rough, mix(0.75, 0.38, pbr.material.metallic), wear);
 
@@ -391,7 +436,7 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
     let side = dark * (1.0 - abs(up)) * (1.0 - corner);
     if repeat > 0.0 && side > LEVEL {
         let stripped = rough_noise(at * vec3(0.4, 0.9, 0.4) + 80.0, pixel * 0.9) + 0.35 * (chips - 0.5) + 0.25 * tone;
-        let bare = smoothstep(0.44, 0.68, stripped) * side * saturate(2.4 * terms.wear);
+        let bare = smoothstep(0.44, 0.68, stripped) * side * saturate(2.4 * wears);
         // Old tar is dull, or low sun would shine on it in one even color.
         rough = mix(rough, max(rough, 0.85), side);
         color *= 1.0 - 0.45 * side * (1.0 - smoothstep(0.3, 0.46, stripped));
@@ -406,7 +451,7 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
         run = rough_noise(vec3(at.x * 14.0, at.y * 0.9 + 7.0 * piece, at.z * 14.0), pixel * 14.0);
     }
     let runs = smoothstep(0.55, 0.8, run + (broad - 0.5) * 0.5) * steep;
-    let dirt = saturate(terms.grime * (corner * 1.3 * (1.0 - ground) + smoothstep(0.55, 0.85, broad) * 0.35 + runs * 0.8));
+    let dirt = saturate(grime * (corner * 1.3 * (1.0 - ground) + smoothstep(0.55, 0.85, broad) * 0.35 + runs * 0.8));
     color = mix(color, color * vec3(0.3, 0.26, 0.21) + vec3(0.006, 0.005, 0.003), dirt);
     rough = mix(rough, 0.92, dirt * 0.6);
 
@@ -414,8 +459,8 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
     let outside = max(ground, 1.0 - smoothstep(0.5, 0.75, corner));
 
     // Patina: green on copper, rust on iron, green growth on wood, earth or sand on ground. It starts in corners and in the runs, on some pieces first.
-    if terms.patina > 0.0 {
-        let grown = terms.patina * 1.1 + corner * mix(0.4, 1.1, ground) + edge * 0.12 + (run - 0.5) * 1.3 * steep + (broad - 0.5) * 1.5 + (patches - 0.5) * 0.9 + tone * 0.35 - 0.78;
+    if patinas > 0.0 {
+        let grown = patinas * 1.1 + corner * mix(0.4, 1.1, ground) + edge * 0.12 + (run - 0.5) * 1.3 * steep + (broad - 0.5) * 1.5 + (patches - 0.5) * 0.9 + tone * 0.35 - 0.78;
         // On ground it is what lies underneath.
         let patina = smoothstep(0.0, 0.35, grown) * 0.85 * outside;
         color = mix(color, terms.patina_color * (0.6 + 0.8 * grain), patina);
