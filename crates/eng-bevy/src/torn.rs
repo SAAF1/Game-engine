@@ -3,6 +3,7 @@
 //! The simulation cuts a broken stick flat. Here each half gets its flat end replaced by splinters that carry the old outside
 //! on to their tips. Both halves read the same heights from the seed of the break, so they fit each other.
 
+use crate::holes::OfPieces;
 use crate::let_go::RINGS;
 use crate::scene::{CurrentFrame, Look, Solid, Thing};
 use crate::shapes::{convex_hull, corners};
@@ -19,6 +20,8 @@ const WIDE: usize = 16;
 const THICK: usize = 5;
 /// A piece has no more corners than this across it, so that what is round stays cheap.
 const MOST: usize = 28;
+/// How bright the outside of a worn piece of a model is, as a share of its inside.
+const WEATHERED: f32 = 0.6;
 /// What a blow took less of isn't shown as a fresh face, m.
 const SHOWS: f64 = 5e-4;
 
@@ -434,7 +437,8 @@ type Drawn = HashMap<Name, (Entity, Arc<Vec<Worn>>)>;
 pub(crate) fn tear(
     mut commands: Commands,
     frame: Res<CurrentFrame>,
-    things: Query<(Entity, &Thing, &Look, Option<&Children>)>,
+    things: Query<(Entity, &Thing, Option<&Look>, Option<&Children>)>,
+    models: Query<&OfPieces>,
     solids: Query<&Solid>,
     tears: Query<(), With<Tear>>,
     (mut meshes, mut materials): (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>),
@@ -460,7 +464,10 @@ pub(crate) fn tear(
         let (Some(worn), Some(text)) = (now.get(&name), frame.0.text(name)) else { continue };
         let one = things.iter().find(|(_, thing, ..)| matches!(thing, Thing::Object(name) if name == text));
         // It comes with a later picture then.
-        let Some((thing, _, Look(look), children)) = one else { continue };
+        let Some((thing, _, look, children)) = one else { continue };
+        // A model has no look of its own for a single piece, so that gets the colour of its inside, but darker.
+        let modelled = children.into_iter().flatten().any(|child| models.get(*child).is_ok_and(|of| of.count > 0));
+        let look = look.filter(|_| !modelled).map(|Look(look)| look.clone());
         clear(&mut commands, children);
         let hidden: HashSet<u32> = worn.iter().flat_map(|worn| worn.parts.clone()).collect();
         for child in children.into_iter().flatten() {
@@ -468,20 +475,23 @@ pub(crate) fn tear(
                 commands.entity(*child).despawn();
             }
         }
-        let mut insides: Vec<([f32; 3], Handle<StandardMaterial>)> = Vec::new();
+        let mut insides: Vec<([f32; 3], [Handle<StandardMaterial>; 2])> = Vec::new();
         for worn in worn.iter() {
-            let [red, green, blue] = worn.inside.color;
-            let known = insides.iter().find(|(color, _)| *color == worn.inside.color).map(|(_, inside)| inside.clone());
-            let inside = known.unwrap_or_else(|| {
-                let inside = materials.add(StandardMaterial {
-                    base_color: Color::srgb(red, green, blue),
-                    perceptual_roughness: worn.inside.roughness,
-                    ..default()
-                });
-                insides.push((worn.inside.color, inside.clone()));
-                inside
+            let known = insides.iter().find(|(color, _)| *color == worn.inside.color).map(|(_, looks)| looks.clone());
+            let [outside, inside] = known.unwrap_or_else(|| {
+                let mut painted = |bright: f32| {
+                    let [red, green, blue] = worn.inside.color.map(|part| part * bright);
+                    materials.add(StandardMaterial {
+                        base_color: Color::srgb(red, green, blue),
+                        perceptual_roughness: worn.inside.roughness,
+                        ..default()
+                    })
+                };
+                let looks = [look.clone().unwrap_or_else(|| painted(WEATHERED)), painted(1.0)];
+                insides.push((worn.inside.color, looks.clone()));
+                looks
             });
-            for (mesh, look) in self::meshes(worn).into_iter().zip([look.clone(), inside]) {
+            for (mesh, look) in self::meshes(worn).into_iter().zip([outside, inside]) {
                 if mesh.count_vertices() > 0 {
                     let places = mesh.attribute(Mesh::ATTRIBUTE_POSITION).and_then(|all| all.as_float3());
                     let straight = places.filter(|_| worn.bends).unwrap_or_default().to_vec();

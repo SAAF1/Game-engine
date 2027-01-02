@@ -5,17 +5,72 @@
 //! `<..>_hidden_LOD<n>`, which are drawn only where there is a hole.
 
 use crate::models::Model;
+use crate::scene::{CurrentFrame, Thing};
 use bevy::{
     mesh::{Indices, VertexAttributeValues},
+    platform::collections::HashMap,
     prelude::*,
 };
 use eng_assets::PieceList;
-use std::collections::BTreeSet;
+use eng_sim::{Name as Called, PieceName, Worn};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 /// Put this beside a [`Model`] made of pieces. Their numbers are their places in its `<name>.pieces.ron`. It may change at
 /// any time, also before the model has loaded, and a piece that comes back is drawn again.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct Missing(pub BTreeSet<u32>);
+
+/// Beside the [`Model`] of an object that can lose pieces, or that came off one. [`lose`] then keeps its [`Missing`].
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub(crate) struct OfPieces {
+    /// How many the model is made of. 0 for one that loses none.
+    pub count: u32,
+    /// Those that are never drawn, see `SceneData::take_out`.
+    pub out: BTreeSet<u32>,
+}
+
+impl OfPieces {
+    /// What isn't drawn of something that holds these pieces, or all if the frame doesn't say. `torn.rs` draws the worn ones.
+    fn missing(&self, held: Option<&[PieceName]>, worn: &[Worn]) -> Missing {
+        let mut missing: BTreeSet<u32> = if held.is_some() { (0..self.count).collect() } else { BTreeSet::new() };
+        held.into_iter().flatten().filter(|held| held.stretch == 0).for_each(|held| {
+            missing.remove(&held.piece);
+        });
+        missing.extend(worn.iter().map(|worn| worn.piece.piece));
+        missing.extend(&self.out);
+        Missing(missing)
+    }
+}
+
+/// The lists of the frame that say which pieces a thing holds, and which of them are worn.
+type Lists = (Arc<BTreeMap<Called, Arc<Vec<PieceName>>>>, Arc<BTreeMap<Called, Arc<Vec<Worn>>>>);
+
+/// Draws of each model made of pieces only those that it still holds.
+pub(crate) fn lose(
+    frame: Res<CurrentFrame>,
+    mut models: Query<(&mut Missing, Ref<OfPieces>, &ChildOf)>,
+    things: Query<&Thing>,
+    mut before: Local<Option<Lists>>,
+) {
+    let (pieces, worn) = (&frame.0.pieces, &frame.0.worn);
+    let same = before.as_ref().is_some_and(|(p, w)| Arc::ptr_eq(p, pieces) && Arc::ptr_eq(w, worn));
+    if same && !models.iter().any(|(_, of, _)| of.is_added()) {
+        return;
+    }
+    let named: HashMap<&str, Called> =
+        pieces.keys().chain(worn.keys()).filter_map(|name| Some((frame.0.text(*name)?, *name))).collect();
+    for (mut missing, of, thing) in &mut models {
+        let (1.., Ok(Thing::Object(text))) = (of.count, things.get(thing.parent())) else { continue };
+        let name = named.get(text.as_str());
+        let held = name.and_then(|name| pieces.get(name)).map(|held| held.as_slice());
+        let worn = name.and_then(|name| worn.get(name)).map_or(&[][..], |worn| worn);
+        missing.set_if_neq(of.missing(held, worn));
+    }
+    *before = Some((pieces.clone(), worn.clone()));
+}
 
 /// How the look of a side that had been covered is written in its corners: a little dirt, and no wear.
 const BARE: f32 = 0.34;

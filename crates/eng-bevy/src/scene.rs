@@ -2,7 +2,7 @@
 
 use crate::{
     character::Person,
-    holes::Missing,
+    holes::{Missing, OfPieces},
     let_go::{Bends, Ends, bend, place_ends, read_bends},
     models::{Late, Model, SceneStatus, Slice},
     ropes::{Ropes, place_ropes},
@@ -40,6 +40,8 @@ pub struct SceneData {
     pub stand_ins: Vec<String>,
     /// Pieces that are not drawn, by object name.
     missing: HashMap<String, Missing>,
+    /// How many pieces the models have, of objects that can lose some, by object name.
+    pieces: HashMap<String, u32>,
 }
 
 impl SceneData {
@@ -48,6 +50,7 @@ impl SceneData {
     pub fn new(sim: &impl SimApi, path: &Path, allow_stand_ins: bool) -> Result<Self, String> {
         let scenario = sim.scenario().clone();
         let (mut models, mut files, mut stand_ins) = (HashMap::default(), HashMap::default(), Vec::new());
+        let mut pieces = HashMap::default();
         for camera in &scenario.cameras {
             if let Follow::FollowPosition(name) | Follow::FollowPose(name) = &camera.follow
                 && !scenario.objects.iter().any(|o| o.name == *name)
@@ -63,6 +66,10 @@ impl SceneData {
                 let file = Scenario::beside(&manifest_file, &manifest.gltf_path);
                 if file.is_file() {
                     manifest.check_pieces(&manifest_file).map_err(|e| e.to_string())?;
+                    let falls_apart = scenario.objects.iter().any(|o| o.name == *thing && o.pieces.is_some());
+                    if falls_apart && let Some(count) = count(manifest, &manifest_file)? {
+                        pieces.insert(thing.clone(), count);
+                    }
                     files.insert(thing.clone(), manifest_file);
                 } else if allow_stand_ins {
                     stand_ins.push(thing.clone());
@@ -86,6 +93,7 @@ impl SceneData {
             files,
             stand_ins,
             missing: default(),
+            pieces,
         })
     }
 
@@ -113,6 +121,13 @@ impl SceneData {
         }
     }
 
+    fn of_pieces(&self, object: &str) -> OfPieces {
+        OfPieces {
+            count: self.pieces.get(object).copied().unwrap_or_default(),
+            out: self.missing.get(object).map(|missing| missing.0.clone()).unwrap_or_default(),
+        }
+    }
+
     fn manifest_file(&self, model: &str) -> PathBuf {
         Scenario::beside(&self.path, format!("{model}.model.ron"))
     }
@@ -122,6 +137,13 @@ impl SceneData {
             println!("drawn as collision shapes, model missing: {}", self.stand_ins.join(", "));
         }
     }
+}
+
+/// How many pieces a model is made of. `None` if it isn't made of any.
+fn count(manifest: &AssetManifest, file: &Path) -> Result<Option<u32>, String> {
+    let Some(list) = &manifest.pieces else { return Ok(None) };
+    let list = PieceList::load(&Scenario::beside(file, list)).map_err(|e| e.to_string())?;
+    Ok(Some(list.pieces.len() as u32))
 }
 
 /// The moment being drawn. Whoever owns the simulation replaces it.
@@ -207,7 +229,7 @@ impl Plugin for ScenePlugin {
             .add_systems(Startup, spawn_scene.run_if(resource_exists::<SceneData>))
             .add_systems(
                 Update,
-                (come_and_go, crate::torn::tear, relieve)
+                (come_and_go, crate::holes::lose, crate::torn::tear, relieve)
                     .chain()
                     .run_if(resource_exists::<SceneData>)
                     .after(SceneSet::Camera)
@@ -314,15 +336,16 @@ impl Painter<'_, '_> {
         &mut self,
         object: &Object,
         model: Option<(&AssetManifest, &Path)>,
-        missing: Option<&Missing>,
+        pieces: Option<OfPieces>,
         late: bool,
     ) -> Entity {
         let thing = (Thing::Object(object.name.clone()), Transform::default(), Visibility::default());
         let thing = self.commands.spawn(thing).id();
         if let Some((manifest, file)) = model {
             let model = Model::load(&self.assets, &self.gltf(file, manifest), manifest.lods.clone());
-            let missing = missing.cloned().unwrap_or_default();
-            self.commands.spawn((model, missing, ChildOf(thing))).insert_if(Late, || late);
+            let pieces = pieces.unwrap_or_default();
+            let missing = Missing(pieces.out.clone());
+            self.commands.spawn((model, missing, pieces, ChildOf(thing))).insert_if(Late, || late);
         }
         thing
     }
@@ -384,8 +407,11 @@ impl Painter<'_, '_> {
         self.commands.spawn((Mesh3d(mesh), MeshMaterial3d(self.plain.person.clone()), up, ChildOf(thing))).id()
     }
 
-    /// Something that came while the scene ran. Nothing waits for its model.
-    fn born(&mut self, data: &SceneData, born: &Born) -> Option<Entity> {
+    /// Something that came while the scene ran. Nothing waits for its model. What came off a model made of pieces is that
+    /// model again without all others: its space is the same, see `holes.rs`.
+    fn born(&mut self, data: &SceneData, made: &HashMap<Name, Made>, born: &Born) -> Option<Entity> {
+        let frame = self.frame.as_ref().map(|frame| &frame.0);
+        let from = frame.and_then(|frame| made.get(&frame.pieces.get(&born.name)?.first()?.made_in)).cloned();
         let manifest = born.model.as_deref();
         let model = |model: &Option<String>| {
             let file = data.manifest_file(model.as_ref()?);
@@ -393,9 +419,11 @@ impl Painter<'_, '_> {
         };
         let (thing, stand_ins, drawn) = match &born.what {
             eng_sim::Thing::Object(object) => {
-                let model = model(&object.model);
-                let thing =
-                    self.object(object, model.as_ref().map(|(manifest, file)| (*manifest, &**file)), None, true);
+                let whole = || from.as_ref().map(|from| (&*from.manifest, from.file.clone()));
+                let model = model(&object.model).or_else(whole);
+                let pieces = from.as_ref().or_else(|| made.get(&born.name)).map(|made| made.pieces.clone());
+                let drawn = model.as_ref().map(|(manifest, file)| (*manifest, &**file));
+                let thing = self.object(object, drawn, pieces, true);
                 let (parts, problems) = self.shape(object, manifest, thing);
                 problems.iter().for_each(|problem| warn!("{problem}"));
                 (thing, parts, model.is_some())
@@ -422,7 +450,7 @@ fn spawn_scene(mut painter: Painter, data: Res<SceneData>, mut status: ResMut<Sc
     let model = |name: &String| Some((models.get(name)?, files.get(name)?.as_path()));
     for object in &scenario.objects {
         let drawn = model(&object.name);
-        let thing = painter.object(object, drawn, data.missing.get(&object.name), false);
+        let thing = painter.object(object, drawn, Some(data.of_pieces(&object.name)), false);
         if drawn.is_none() {
             let (_, problems) = painter.shape(object, models.get(&object.name), thing);
             if let Some(problem) = problems.into_iter().next_back() {
@@ -445,6 +473,44 @@ struct Drawn {
     born: HashMap<Name, (Entity, Arc<Born>)>,
     /// Of the scenario's things, those with another body.
     changed: HashMap<Name, Arc<Born>>,
+    /// The models made of pieces that something can come off. What is gone stays here, for what came off it may be there.
+    made: HashMap<Name, Made>,
+}
+
+/// A model made of pieces, and where it lies.
+#[derive(Clone)]
+struct Made {
+    manifest: Arc<AssetManifest>,
+    file: PathBuf,
+    pieces: OfPieces,
+}
+
+impl Drawn {
+    /// Those of the scenario. They never change.
+    fn from_scenario(data: &SceneData) -> HashMap<Name, Made> {
+        let made = data.pieces.keys().map(|object| {
+            let manifest = Arc::new(data.models[object].clone());
+            (Name::made(object), Made { manifest, file: data.files[object].clone(), pieces: data.of_pieces(object) })
+        });
+        made.collect()
+    }
+
+    /// Something born that can fall apart too.
+    fn keep(made: &mut HashMap<Name, Made>, data: &SceneData, born: &Born) {
+        let (eng_sim::Thing::Object(object), Some(manifest)) = (&born.what, &born.model) else { return };
+        let (Some(model), Some(_), false) = (&object.model, &object.pieces, made.contains_key(&born.name)) else {
+            return;
+        };
+        let file = data.manifest_file(model);
+        match count(manifest, &file) {
+            Ok(Some(count)) => {
+                let pieces = OfPieces { count, ..default() };
+                made.insert(born.name, Made { manifest: manifest.clone(), file, pieces });
+            }
+            Ok(None) => {}
+            Err(problem) => warn!("{problem}"),
+        }
+    }
 }
 
 type Pictures<'w, 's> = (
@@ -477,9 +543,13 @@ fn come_and_go(
     mut read: Local<Option<u64>>,
     mut drawn: Local<Drawn>,
 ) {
-    let Drawn { born: drawn, changed: others } = &mut *drawn;
-    let come = |painter: &mut Painter, drawn: &mut HashMap<_, _>, born: &Arc<Born>| {
-        if let Some(entity) = painter.born(&data, born) {
+    let Drawn { born: drawn, changed: others, made } = &mut *drawn;
+    if read.is_none() {
+        *made = Drawn::from_scenario(&data);
+    }
+    let mut come = |painter: &mut Painter, drawn: &mut HashMap<_, _>, born: &Arc<Born>| {
+        Drawn::keep(made, &data, born);
+        if let Some(entity) = painter.born(&data, made, born) {
             drawn.insert(born.name, (entity, born.clone()));
         }
     };
