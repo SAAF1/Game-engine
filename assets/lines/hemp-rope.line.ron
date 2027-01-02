@@ -1,0 +1,8 @@
+// A thick laid rope, as for a well or a ship.
+(
+    of: "hemp",
+    thick: 0.03,
+    filled: 0.9,
+    strand: 0.0005, // a yarn
+    rub: 0.6,
+)

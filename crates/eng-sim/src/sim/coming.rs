@@ -328,6 +328,7 @@ impl<P: PhysicsApi> Runner<P> {
                 Event::Work { joint, drive, effort, grip, .. } => {
                     self.work(&joint, &JointWork { drive: drive.map(Drive::from), effort, grip })?
                 }
+                Event::Cut { joint, along, by, .. } => self.cut(&joint, along, by)?,
                 event => self.happen(event, changed)?,
             };
             answers.push(match joint {
@@ -1008,6 +1009,7 @@ impl<P: PhysicsApi> Runner<P> {
     fn strike(&mut self, sequence: Sequence, body: Option<BodyId>, place: Pose) {
         self.forget_joints_of(sequence);
         let name = self.register.at(sequence).name;
+        self.clear_remains(name);
         self.register.remove(sequence, body, place, self.tick);
         self.note(Change::Went(name));
     }

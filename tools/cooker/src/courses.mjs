@@ -93,19 +93,28 @@ function jointsOf(runs, { first, last, start, end }, gap) {
   return [...(!first && a > start ? [a - gap / 2] : []), ...runs.flatMap((run) => run.joints), ...(!last && b < end ? [b + gap / 2] : [])];
 }
 
+/** Where a stretch of the wall is, from `a` to `b` along it and from `low` to `high`, as one box. */
+function boxOf({ from, way }, { thick }, [a, b], [low, high]) {
+  const angle = Math.atan2(-way[1], way[0]) / 2, middle = (a + b) / 2;
+  return { at: [from[0] + way[0] * middle, (low + high) / 2, from[1] + way[1] * middle], half: [(b - a) / 2, (high - low) / 2, thick / 2], turn: [0, Math.sin(angle), 0, Math.cos(angle)] };
+}
+
+/** The openings as boxes through the wall. */
+export function wallOpenings(piece, outer) {
+  const wall = readCourses(piece, outer), { tall, gap } = wall;
+  return openingsOf(wall, stretchesOf(wall)).map(({ stretch, from, to, low, high }) => ({ box: boxOf(stretch, wall, [from, to], [low * (tall + gap), high * (tall + gap)]) }));
+}
+
 /** One box a stone, course by course from the bottom, and along the path in each. */
 export function layCourses(piece, outer) {
-  const wall = readCourses(piece, outer), { read, thick, rows, tall, gap } = wall;
+  const wall = readCourses(piece, outer), { read, rows, tall, gap } = wall;
   const stretches = stretchesOf(wall), openings = openingsOf(wall, stretches), stones = [], below = [];
   for (let row = 0; row < rows; row++) stretches.forEach((stretch, i) => {
-    const { from, way, half } = stretch, angle = Math.atan2(-way[1], way[0]) / 2, turn = [0, Math.sin(angle), 0, Math.cos(angle)];
-    const runs = runsOf(stretch, row, openings, wall), height = row * (tall + gap) + tall / 2;
+    const { half } = stretch, runs = runsOf(stretch, row, openings, wall), low = row * (tall + gap);
     for (const { a, b, joints } of runs) {
       const lefts = [a, ...joints.map((x) => x + gap / 2)], rights = [...joints.map((x) => x - gap / 2), b];
       lefts.forEach((left, k) => {
-        const right = rights[k], middle = (left + right) / 2;
-        const at = [from[0] + way[0] * middle, height, from[1] + way[1] * middle];
-        stones.push({ grain: null, solid: [{ box: { at, half: [(right - left) / 2, tall / 2, thick / 2], turn } }] });
+        stones.push({ grain: null, solid: [{ box: boxOf(stretch, wall, [left, rights[k]], [low, low + tall]) }] });
       });
     }
     const joints = jointsOf(runs, stretch, gap), close = joints.find((x) => below[i]?.some((y) => Math.abs(x - y) < half / 2 - NEAR));

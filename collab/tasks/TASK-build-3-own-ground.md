@@ -15,12 +15,15 @@ The systems beside breaking: scenes one can hear, wind that pushes, people who s
 - [x] **Sound 3, 4 and 5a.** From then on every clip has sound
   - [x] 3, far sounds come later and big things sound big, and 4, `Hearing` in `eng-audio`. On `build/sound-3-4`
   - [x] 5a, sound in videos: `cargo xtask video --sounds <folder>`. On `build/sound-5a`
-- [ ] **Wind A3 and A4,** the net and its picture, in a crate of its own
-  - [x] A3, the net alone: [`eng-cloth`](../../crates/eng-cloth/README.md). On `build/wind-a3`. Its clip, strip against exact curve, isn't made: it comes with the picture
-  - [ ] A4, the net drawn
-- [ ] **Wind A4b,** thin things that hang, lie and whip: ropes, cables, chains, strips. One way for all, from text
+- [x] **Wind A3 and A4,** the net and its picture, in a crate of its own
+  - [x] A3, the net alone: [`eng-cloth`](../../crates/eng-cloth/README.md). On `build/wind-a3`. Its clip came with A4
+  - [x] A4, the net drawn: `nets` in [`eng-bevy`](../../crates/eng-bevy/README.md#nets). [196](https://github.com/SAAF1/Game-engine/pull/196)
+- [x] **Wind A4b,** thin things that hang, lie and whip: ropes, cables, chains, strips. One way for all, from text. [#197](https://github.com/SAAF1/Game-engine/pull/197). Only the sums: nothing in a scene has one yet, so nothing draws them
 - [ ] **People A1,** feet. The footprints are the small first pull request and need the pen
-- [ ] **Rules 1 to 3.** Step 1 needs the pen. Draft on `build/ground-rules1`, and step 2 on top of it on `build/ground-rules2`
+- [ ] **Rules 1 to 3**
+  - [ ] 1, rules can see what players want and what hit what. On `build/ground-rules1`
+  - [ ] 2, rules run beside the simulation, in saves, recordings and replays. On `build/ground-rules2`
+  - [ ] 3, a lever that opens a gate: the smallest game. On `build/ground-rules3`
 - [ ] **Wind A1, A2 and A5.** With the pen
 - [ ] **Wind A6,** ropes and ties
 - [ ] **People A2 and A5,** pushes and holding

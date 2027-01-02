@@ -19,6 +19,7 @@ fn rope(name: &str, a: &str, b: &str) -> Joint {
         effort: 0.0,
         strength: None,
         touch: None,
+        made: None,
     }
 }
 
