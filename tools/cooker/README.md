@@ -262,6 +262,7 @@ No two pieces alike, but not by dice: [the plan](../../docs/specs/COATS.md#no-tw
 - **In the picture** every corner has a `COLOR_0` of four bytes, the same all over a piece, in every level and where it is hidden: red is the shade of its load, 0 to 255, green the age (0, 85, 170, 255), blue the craft (0, 128, 255), and alpha 0, which tells the surface that this isn't a sail. The shades of an entry's loads are spread evenly over red in an order without a pattern, so two loads of one entry are never the same shade as long as there are 64 or fewer, and two loads are at least 80 apart if there are just two.
 - The same text gives the same bytes. Another `name` of the model deals other loads.
 - `draw(pieces, { …, dress })` takes what `dress(text, pieces)` of [`src/dress.mjs`](./src/dress.mjs) gives: a list with `{ load, shade, age, craft }` for each piece in the list's order, where `load` is `"<entry>/<number>"`, or `"<entry>/repair <number>"`, and the other three are the bytes above. Without `dress` all are like the defaults, and the shade is 128.
+- What is torn in the game gets plain colors, so craft and age aren't carried over to the parts yet ([`torn.rs`](../../crates/eng-bevy/src/torn.rs)).
 
 ### Coats
 `coats` on the model or on an entry says what lies on its pieces: [which there are, and how to say it](../../assets/coats/README.md). Trim has those of its piece. An empty list on an entry takes the model's away.

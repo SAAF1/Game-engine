@@ -21,8 +21,8 @@ A wall, a cart, a shed and a boat are made of single pieces that know what holds
   - [ ] **5. A shed** (only text, no new cooker code). *Begun on `build/models-5`: it stands, and falls where it lost its hold. Left: the picture of what fell, which waits for builder 1's list of parts in the frame*
   - [ ] **6. A post held by ropes, and the mast on land.** *Built on `build/models-6`, on step 5: [ropes](../../tools/cooker/README.md#ropes) and things that are loose by themselves. The post and the mast stand when shoved and fall without their ropes. The mast is only text. Left: an agent's look at the pictures, then the pull request. For Breaking: a rope with both ends on one object*
 - [ ] **Coats 1 and 2,** on the wall, on planks and on a steel plate
-  - [ ] **1. Craft and age:** *begun on `build/coats-1`, on step 6: [each piece's shade, age and craft](../../tools/cooker/README.md#craft-and-age), [the test piece](../../tools/cooker/swatches.build.json). Left: look at the pictures, tune the shader, measure, and the check that refuses too little variety*
-  - [ ] **2. Coats:** *begun on `build/coats-2`, on `build/coats-1`: [five of them as text](../../assets/coats/README.md), cooked into the material and drawn by the surface shader. Left: look at the pictures, tune, measure with and without*
+  - [ ] **Coats 1, craft and age.** *Branch `build/coats-1`, on step 6. Left for the pictures to gain most: rust from dark brown to orange with darker rims and stains below it, and oak stains that follow the grain. The same scratches come back on iron plates*
+  - [ ] **Coats 2.** *Begun on `build/coats-2`, on that: [five of them as text](../../assets/coats/README.md), cooked into the material and drawn by the surface shader. Left: look at the pictures, tune, measure with and without*
 - [ ] **The rough cut**
 - [ ] **Models 7:** an open boat, and the check "too weak" with the sum from Breaking e
 - [ ] **From a finished model:** the open boat, then the house. Each is melted into a skin and read back, so the right answer is known
