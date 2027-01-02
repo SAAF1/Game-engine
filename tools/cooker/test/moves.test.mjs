@@ -221,3 +221,17 @@ test('cooked: a file for each object, and a scenario with all of them, the same 
   assert.equal(readFileSync(join(again, 'cart.scenario.ron'), 'utf8'), scenario);
   for (const name of [...names(all), ...names(hinges)]) assert.ok(scenario.includes(`name: "${name}"`), `${name} isn't in the scenario`);
 });
+
+// The engine keeps a hinge with the piece nearest to it, see `nearest` in crates/eng-sim/src/snapping.rs.
+test('a hinge sits nearest to the pieces it is on, or it would go with another when something comes off', () => {
+  const at = [[0.22, 0.3, 0.1], [0.22, 1.1, 0.1]];
+  const gate = (more = {}) => ({
+    post: box([0, 0, 0], [0.2, 1.5, 0.2]),
+    stile: stick([0.3, 0.1, 0.1], [0.3, 1.4, 0.1], 0.1, 0.05, { moves: { hinge_on: 'post', at, axis: UP } }),
+    ...more,
+  });
+  assert.equal(made(gate()).joints.length, 2);
+  // 2 cm of stone between the post and the upper hinge, and a board that hangs on the stile round the lower one.
+  refused(gate({ bracket: box([0.2, 1, 0], [0.215, 1.2, 0.2]) }), /nearer to the hinge at \[0\.22, 1\.1, 0\.1\]/, ['stile', 'bracket', 'post']);
+  refused(gate({ board: stick([0.21, 0.3, 0.135], [0.6, 0.3, 0.135], 0.08, 0.02, {}) }), /nearer to the hinge at \[0\.22, 0\.3, 0\.1\]/, ['stile', 'board']);
+});
