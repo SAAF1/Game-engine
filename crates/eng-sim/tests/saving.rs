@@ -60,7 +60,7 @@ impl Rules {
         let touch = (self.below(4) == 0).then_some(true);
         let grip = if hinge { self.below(3) as f64 } else { 0.0 };
         let (name, at) = (self.joint_name(), DVec3::Y * 0.3);
-        Joint { name, a, b, at, kind, grip, drive: Turns::Off, effort: 0.0, strength, touch }
+        Joint { name, a, b, at, kind, grip, drive: Turns::Off, effort: 0.0, strength, touch, made: None }
     }
 
     fn event(&mut self, sim: &Sim) -> Event {
