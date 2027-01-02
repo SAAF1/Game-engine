@@ -170,7 +170,7 @@ export async function cookPieces(path, out, link = '../surfaces') {
   try {
     source = readFileSync(path);
     made = build(source.toString('utf8'));
-    pictures = made.objects.map(({ pieces, stands }) => draw(pieces, { stands, library: LIBRARY }));
+    pictures = made.objects.map(({ pieces, stands, dress }) => draw(pieces, { stands, library: LIBRARY, dress }));
     // What moves is drawn by itself, and all of it is paid for.
     const sum = (key) => pictures[0][key].map((_, i) => pictures.reduce((all, each) => all + (each[key][i] ?? each[key].at(-1)), 0));
     picture = { ...pictures[0], triangles: sum('triangles'), draws: sum('draws') };

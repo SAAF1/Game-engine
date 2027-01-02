@@ -3,6 +3,7 @@
 import { Document } from '@gltf-transform/core';
 import { bodyOf } from './checks.mjs';
 import { add, between, cross, dot, materialOf, pick, random, restart, sub, unit } from './detail.mjs';
+import { PLAIN_DRESS } from './dress.mjs';
 import { overlap, solidOf, without } from './solids.mjs';
 import { CookError } from './read.mjs';
 import { readSurface } from './surfaces.mjs';
@@ -391,8 +392,9 @@ export function checkDrawn({ p, index }, solid, name, near = true) {
 /**
  * What is drawn of `pieces`, as a glTF `document`. `levels` has the names of the nodes of each level, and `draws` and
  * `triangles` a number for each. `library`: the folder of surfaces. Without `melted` each piece is a node, to compare.
+ * `dress`: the craft, age and load of each piece, from dress.mjs.
  */
-export function draw(pieces, { stands, library, melted = true }) {
+export function draw(pieces, { stands, library, melted = true, dress = pieces.map(() => PLAIN_DRESS) }) {
   const bodies = pieces.map(bodyOf), close = neighbours(bodies), region = regionsOf(bodies), surfaces = new Map();
   const surfaceOf = (look, name) => {
     if (!surfaces.has(look)) {
@@ -414,15 +416,17 @@ export function draw(pieces, { stands, library, melted = true }) {
   const nodes = NARROW.map(() => new Map()), triangles = NARROW.map(() => 0), trims = pieces.map(({ trim = [] }) => trim.map(bodyOf));
   const nodeOf = (level, look, number, under) => {
     const where = `${look}|${String(region[number]).padStart(6, '0')}|${melted ? '' : String(number).padStart(6, '0')}|${under ? 1 : 0}`;
-    if (!nodes[level].has(where)) nodes[level].set(where, { look, number, under, p: [], n: [], uv: [], look2: [], index: [] });
+    if (!nodes[level].has(where)) nodes[level].set(where, { look, number, under, p: [], n: [], uv: [], look2: [], marks: [], index: [] });
     return nodes[level].get(where);
   };
-  const store = (node, corners, first, second) => {
+  const marks = dress.map(({ shade, age, craft }) => [shade, age, craft, 0]);
+  const store = (node, number, corners, second) => {
+    const first = shuffled(number);
     // Flat shapes that go on into each other share corners, within a piece.
     if (node.last !== first) Object.assign(node, { last: first, known: new Map() });
     const at = corners.map(({ p, n, uv, look }) => {
       const same = [...p, ...n, ...uv, second ?? look].join();
-      if (!node.known.has(same)) { node.known.set(same, node.p.length / 3); node.p.push(...p); node.n.push(...n); node.uv.push(...uv); node.look2.push(first, second ?? look); }
+      if (!node.known.has(same)) { node.known.set(same, node.p.length / 3); node.p.push(...p); node.n.push(...n); node.uv.push(...uv); node.look2.push(first, second ?? look); node.marks.push(...marks[number]); }
       return node.known.get(same);
     });
     for (let i = 2; i < at.length; i++) node.index.push(at[0], at[i - 1], at[i]);
@@ -434,8 +438,8 @@ export function draw(pieces, { stands, library, melted = true }) {
       for (const { p } of corners) mesh.p.push(...p);
       for (let i = 2; i < corners.length; i++) mesh.index.push(start, start + i - 1, start + i);
     }
-    if (hide) for (const cover of hide.covers) store(nodeOf(level, look, number, true), corners, shuffled(number), shuffled(cover));
-    else { store(nodeOf(level, look, number, false), corners, shuffled(number)); triangles[level] += corners.length - 2; }
+    if (hide) for (const cover of hide.covers) store(nodeOf(level, look, number, true), number, corners, shuffled(cover));
+    else { store(nodeOf(level, look, number, false), number, corners); triangles[level] += corners.length - 2; }
   };
 
   pieces.forEach((piece, number) => {
@@ -473,13 +477,14 @@ export function draw(pieces, { stands, library, melted = true }) {
   const accessor = (type, array) => document.createAccessor().setType(type).setArray(array).setBuffer(buffer);
   for (const [at, level] of levels.entries()) {
     names.push([]);
-    for (const [, { look, number, under, p, n, uv, look2, index }] of [...nodes[level]].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    for (const [, { look, number, under, p, n, uv, look2, marks: colors, index }] of [...nodes[level]].sort(([a], [b]) => (a < b ? -1 : 1))) {
       const name = `${look.replaceAll('/', '_')}_${region[number]}${melted ? '' : `_${number}`}${under ? '_hidden' : ''}_LOD${at}`;
       if (taken.has(name)) throw new CookError(`the looks \`${taken.get(name)}\` and \`${look}\` would have parts of the same name; rename one`);
       taken.set(name, look);
       const primitive = document.createPrimitive().setMaterial(materialOf(document, `surface:${look}`)).setIndices(accessor('SCALAR', new Uint32Array(index)))
         .setAttribute('POSITION', accessor('VEC3', new Float32Array(p))).setAttribute('NORMAL', accessor('VEC3', new Float32Array(n)))
-        .setAttribute('TEXCOORD_0', accessor('VEC2', new Float32Array(uv))).setAttribute('TEXCOORD_1', accessor('VEC2', new Float32Array(look2)));
+        .setAttribute('TEXCOORD_0', accessor('VEC2', new Float32Array(uv))).setAttribute('TEXCOORD_1', accessor('VEC2', new Float32Array(look2)))
+        .setAttribute('COLOR_0', accessor('VEC4', new Uint8Array(colors)).setNormalized(true));
       scene.addChild(document.createNode(name).setMesh(document.createMesh(name).addPrimitive(primitive)));
       if (!under) names[at].push(name);
     }
