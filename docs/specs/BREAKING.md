@@ -47,6 +47,8 @@ A thing is one solid body and a list of which piece holds which. A blow writes d
 - A loose ram of 60 kg knocks about 30 bricks out of a wall of 21.5 cm (8 to 15).
 - **A ball that stops in a wall falls out in front.** In reality it stays in there.
 - After a blow, what flies about can differ in the last digits if other bodies are in the scene or the scene is turned. The blow itself doesn't.
+- **A car into a wall is dear:** 139 bricks at once take about 11 ms in that step, and 5 in each one after it while they tumble. Two tries brought it down from 20. The rest is mostly physics moving that many loose things, so fewer or calmer bits are the way on, not faster sums. A ball costs 0.3.
+- **A car pushes one slab out of the foot of the wall,** and what is above stays up until part e lets it fall by its weight.
 - **Cracked stones (rule 4) went on to d2,** as they need a rough face too. So a sledge still only dents a brick.
 
 ### 2. A hit that doesn't break it leaves a mark that counts

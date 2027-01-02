@@ -833,11 +833,15 @@ impl<P: PhysicsApi> Runner<P> {
             lost_joints: Vec::new(),
             pieces,
         };
-        let still = |there: &Parts, fixed: bool| {
-            lost.iter().copied().filter(|number| whole.is_held(there, fixed, *number)).collect::<BTreeSet<_>>()
-        };
-        let left = still(&left, fixed);
-        let still: Vec<_> = parts_of_loose.iter().map(|parts| still(parts, false)).collect();
+        let left = lost.iter().copied().filter(|number| whole.is_held(&left, fixed, *number)).collect();
+        // Each only asks about its own fastenings: many little ones come off a thing that has lost many.
+        let still = loose.iter().zip(&parts_of_loose).map(|(group, parts)| {
+            let holds = group.iter().flat_map(|unit| whole.holds(*unit)).copied();
+            holds
+                .filter(|number| lost.contains(number) && whole.is_held(parts, false, *number))
+                .collect::<BTreeSet<_>>()
+        });
+        let still: Vec<_> = still.collect();
         let made_in = *made_in;
         let names = match self.change_to(thing, to)? {
             Answer::Changed(names) => names,

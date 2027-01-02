@@ -345,8 +345,9 @@ pub(crate) struct Whole {
     numbers: Stretches,
     /// What each broken piece broke into.
     broken: BTreeMap<u32, [u32; 2]>,
-    /// On which piece or stretch both ends of each fastening are now. The ground is none of them.
-    on: Vec<[u32; 2]>,
+    /// On which piece or stretch both ends of each fastening are now. The ground is none of them. It is the list's own
+    /// until something breaks, for whatever comes off a thing is made as if it were a whole of its own.
+    on: Arc<Vec<[u32; 2]>>,
     /// What broke but is still in the body of its thing. All else that ever broke is in none, so nobody needs to look at it.
     torn: BTreeSet<u32>,
     pub breaks: Vec<Snapped>,
@@ -376,9 +377,8 @@ pub(crate) struct Apart {
 
 impl Whole {
     pub fn new(kit: Arc<Kit>, made_in: Name) -> Self {
-        let other = |b: &HeldBy| if let HeldBy::Piece(b) = b { *b } else { u32::MAX };
         Self {
-            on: kit.list.fastenings.iter().map(|fastening| [fastening.a, other(&fastening.b)]).collect(),
+            on: kit.on.clone(),
             parts: kit.parts.clone(),
             kit,
             made_in,
@@ -742,8 +742,9 @@ impl Whole {
         let this = Some(self.breaks.len() as u32);
         for (i, holds) in [below, above].into_iter().enumerate() {
             let (holds, beside): (Vec<u32>, Vec<u32>) = holds.into_iter().unzip();
+            let on = Arc::make_mut(&mut self.on);
             for hold in &holds {
-                self.on[*hold as usize].iter_mut().filter(|end| **end == unit).for_each(|end| *end = number + i as u32);
+                on[*hold as usize].iter_mut().filter(|end| **end == unit).for_each(|end| *end = number + i as u32);
             }
             let solids = begins[i]..begins[i] + counts[i];
             let weight = weigh(solids.clone().map(|part| (parts.volume(part) * density, parts.center(part))));

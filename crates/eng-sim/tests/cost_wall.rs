@@ -12,8 +12,10 @@ use eng_sim::*;
 use std::time::Instant;
 use walls::*;
 
-/// The most that one hit may add to its step, ms.
-const MOST: f64 = 1.5;
+/// The most that one hit may add to its step, ms. A car knocks out some 140 bricks at once. Moving those costs about 5 ms
+/// in every step while they tumble, and the step of the hit about twice that. It has to stay within one picture.
+const MOST_FOR_A_BALL: f64 = 1.5;
+const MOST_FOR_A_CAR: f64 = 16.0;
 const TRIES: usize = 8;
 
 fn millis(sim: &mut Sim) -> f64 {
@@ -24,6 +26,7 @@ fn millis(sim: &mut Sim) -> f64 {
 
 /// How much longer the dearest step of a hit takes than one before it. The least of some tries.
 fn added(name: &str, pieces: usize, is_car: bool) {
+    let most = if is_car { MOST_FOR_A_CAR } else { MOST_FOR_A_BALL };
     let (mut best, mut out_of_it) = (f64::MAX, 0);
     for i in 0..TRIES {
         let wall = Wall { high: 3.0, long: 7.0, ..Wall::brick(2) };
@@ -48,8 +51,8 @@ fn added(name: &str, pieces: usize, is_car: bool) {
         out_of_it = out(&sim).len();
         best = best.min(dearest - plain);
     }
-    println!("{name}: {out_of_it} out, {best:.3} ms more than a step without, {MOST:.1} allowed");
-    assert!(out_of_it > 0 && best < MOST, "{name}: {best:.3} ms");
+    println!("{name}: {out_of_it} out, {best:.3} ms more than a step without, {most:.1} allowed");
+    assert!(out_of_it > 0 && best < most, "{name}: {best:.3} ms");
 }
 
 #[test]

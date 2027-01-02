@@ -360,7 +360,8 @@ impl Saved {
             touching: pairs(&mut world.contacts.touching.iter()),
             sleeping: pairs(&mut world.contacts.sleeping.iter()),
             renewed: {
-                let there = world.contacts.renewed.iter().filter_map(|[a, b]| Some([raw(*a)?, raw(*b)?]));
+                let all = world.contacts.all_renewed();
+                let there = all.iter().filter_map(|[a, b]| Some([raw(*a)?, raw(*b)?]));
                 let mut list: Vec<_> = there.collect();
                 list.sort_unstable();
                 list

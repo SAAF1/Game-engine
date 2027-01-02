@@ -77,6 +77,7 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 - **Heavy slow things** strike through the contacts that physics reports, and go on through what they break. What physics took from them too early they get back, from each thing only its own part.
 - `Frame::pieces` lists which pieces a thing holds, once it has lost some or came off another. Also right after loading.
 - **Two walls, or none, don't change a blow:** what comes loose and how the ball goes on is the same to the bit. What flies about afterwards can differ in the last digits if there are other bodies in the scene, as Jolt solves contacts in the order of their bodies.
+- A wall of 2,000 bricks (cloud machine): a ball through it adds 0.3 ms to its step. A car that knocks 139 out adds about 11, and then 5 in every step while they tumble, which is physics itself. Nobody limits yet how much may come loose at once.
 - Not yet: a stone never cracks through. Thick walls slow a ball too little, as each leaf counts for itself. A ball that stops inside a wall falls out in front.
 
 **Blows:** [`blows`](./src/blows.rs) says what one blow does to one piece: how deep, stuck, bounced or through, how fast it goes on, how far it split.

@@ -192,6 +192,29 @@ impl<P: OfTwo> Asleep<P> {
     }
 }
 
+/// A body that got another shape since the last step, with what came off it, and whatever touched it. Any of the former
+/// may now touch any of them all. That is a pair for every two, and nearly all are awake and forgotten a step later, so
+/// they aren't written down one by one.
+struct Fresh {
+    ones: Set<oxijolt::BodyId>,
+    others: Set<oxijolt::BodyId>,
+}
+
+impl Fresh {
+    fn contains(&self, [a, b]: [oxijolt::BodyId; 2]) -> bool {
+        let goes = |one, other| self.ones.contains(one) && (self.ones.contains(other) || self.others.contains(other));
+        goes(&a, &b) || goes(&b, &a)
+    }
+
+    /// May name a pair twice.
+    fn pairs(&self) -> impl Iterator<Item = [oxijolt::BodyId; 2]> {
+        let all = move || self.ones.iter().chain(&self.others);
+        self.ones
+            .iter()
+            .flat_map(move |one| all().filter(move |other| *other != one).map(|other| sorted([*one, *other])))
+    }
+}
+
 #[derive(Default)]
 pub struct Contacts {
     pub list: Vec<Contact>,
@@ -203,6 +226,8 @@ pub struct Contacts {
     /// Bodies that touched when one of them got another shape, the lower one first. Its parts have other numbers now, so
     /// until they are seen awake again, nobody knows which ones touch.
     pub renewed: Asleep<[oxijolt::BodyId; 2]>,
+    /// The same, of what changed since the last step.
+    fresh: Vec<Fresh>,
     /// Bodies that have gone since the last step, or may have.
     gone: Set<oxijolt::BodyId>,
 }
@@ -220,15 +245,29 @@ impl Contacts {
     /// A body got another shape, and these came off it. Whatever touched it still does, and may now touch them instead.
     pub fn renew(&mut self, body: oxijolt::BodyId, pieces: &[oxijolt::BodyId]) {
         let touched = self.touching.iter().map(|pair| pair.bodies).chain(self.renewed.iter().copied());
-        let others = touched.filter(|bodies| bodies.contains(&body)).map(|[a, b]| if a == body { b } else { a });
-        let others: Set<_> = others.collect();
-        for (i, one) in std::iter::once(&body).chain(pieces).enumerate() {
-            let theirs = others.iter().chain(&pieces[i.min(pieces.len())..]).filter(|other| *other != one);
-            self.renewed.extend(theirs.map(|other| sorted([*one, *other])));
+        let others = touched.filter(|pair| pair.contains(&body)).map(|[a, b]| if a == body { b } else { a });
+        let mut others: Set<_> = others.collect();
+        for fresh in &self.fresh {
+            if fresh.ones.contains(&body) {
+                others.extend(fresh.ones.iter().chain(&fresh.others).filter(|other| **other != body));
+            } else if fresh.others.contains(&body) {
+                others.extend(&fresh.ones);
+            }
         }
+        let ones = std::iter::once(&body).chain(pieces).copied().collect();
+        self.fresh.push(Fresh { ones, others: others.clone() });
         self.gone.extend(others);
         self.touching.retain(|pair| !pair.bodies.contains(&body));
         self.sleeping.having(&body).iter().for_each(|pair| self.sleeping.remove(pair));
+    }
+
+    fn is_renewed(&self, pair: [oxijolt::BodyId; 2]) -> bool {
+        self.renewed.contains(&sorted(pair)) || self.fresh.iter().any(|fresh| fresh.contains(pair))
+    }
+
+    /// Everything in `renewed`, in no order, also what came since the last step.
+    pub fn all_renewed(&self) -> Set<[oxijolt::BodyId; 2]> {
+        self.renewed.iter().copied().chain(self.fresh.iter().flat_map(Fresh::pairs)).collect()
     }
 
     pub fn update(&mut self, world: &mut PhysicsWorld, before: &Before, bodies: &BTreeMap<BodyId, Body>) {
@@ -253,7 +292,7 @@ impl Contacts {
                 *changes.entry(manifold.pair.into()).or_default() += 1;
             }
             let pair = Pair::from(manifold.pair);
-            let known = self.touching.contains(&pair) || self.renewed.contains(&sorted(pair.bodies));
+            let known = self.touching.contains(&pair) || self.is_renewed(pair.bodies);
             // Jolt also reports bodies that are only near each other, up to 20 mm apart.
             let gap = -f64::from(manifold.penetration_depth);
             let (coming, closing, stopped) = meeting(world, &manifold, before);
@@ -310,7 +349,7 @@ impl Contacts {
                 continue;
             }
             let near = world.were_bodies_in_contact(pair.bodies[0], pair.bodies[1]).unwrap_or(false);
-            let before = touched_before.get(&pair) != Some(&false) || self.renewed.contains(&sorted(pair.bodies));
+            let before = touched_before.get(&pair) != Some(&false) || self.is_renewed(pair.bodies);
             if !near || change < 0 || (change == 0 && !before) {
                 self.touching.remove(&pair);
             }
@@ -323,6 +362,11 @@ impl Contacts {
             }
         }
         self.renewed.woken(world, &look);
+        for mut fresh in std::mem::take(&mut self.fresh) {
+            fresh.ones.retain(|one| sleeps(world, one));
+            fresh.others.retain(|one| sleeps(world, one));
+            self.renewed.extend(fresh.pairs());
+        }
         // Jolt's order depends on its own ids, which it reuses. Ours are never reused. The sort is
         // stable, so contacts of one pair keep Jolt's order, which doesn't depend on threads.
         self.list = found;
@@ -349,7 +393,11 @@ impl Contacts {
 
 /// Whether neither of two bodies is awake. False if either is gone.
 fn is_asleep(world: &PhysicsWorld, bodies: &[oxijolt::BodyId; 2]) -> bool {
-    bodies.iter().all(|id| world.body(*id).is_ok_and(|b| !b.is_active()))
+    bodies.iter().all(|id| sleeps(world, id))
+}
+
+fn sleeps(world: &PhysicsWorld, body: &oxijolt::BodyId) -> bool {
+    world.body(*body).is_ok_and(|body| !body.is_active())
 }
 
 fn middle(manifold: &ContactManifold) -> DVec3 {
