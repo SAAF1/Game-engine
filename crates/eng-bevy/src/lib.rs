@@ -2,7 +2,7 @@
 //!
 //! | Module | Lane |
 //! |---|---|
-//! | `scene`, `play`, `changed`, `saving`, `models`, `options`, `shapes`, `shifted`, `snapshot`, `bench`, `studio`, `remote`, `look`, `stats`, `capture`, `heard`, `view`, `shaders` | Render |
+//! | `scene`, `play`, `changed`, `saving`, `models`, `nets`, `options`, `shapes`, `shifted`, `snapshot`, `bench`, `studio`, `remote`, `look`, `stats`, `capture`, `heard`, `view`, `shaders` | Render |
 //! | `bench_physics` | Physics |
 //! | `water` | Ocean |
 //! | `cinema` | Sky and camera |
@@ -28,6 +28,7 @@ mod let_go;
 pub mod look;
 mod marks;
 pub mod models;
+pub mod nets;
 pub mod options;
 pub mod orbit;
 pub mod play;
@@ -117,6 +118,7 @@ impl PluginGroup for EnginePlugins {
             .add(surface::SurfacePlugin)
             .add(stats::StatsPlugin)
             .add(water::WaterPlugin)
+            .add(nets::NetPlugin)
             .add(smoke::SmokePlugin)
             .add(character::CharacterPlugin)
             .add(indoors::IndoorsPlugin)
