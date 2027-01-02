@@ -2,6 +2,7 @@
 // A plain function: no files, clock or network in here, so that one day a thing can be made while somebody plays.
 import { bodyOf, check, readExpected } from './checks.mjs';
 import { layCourses, wallOpenings } from './courses.mjs';
+import { coatsFrom } from './coats.mjs';
 import { add, cross, sub, unit } from './detail.mjs';
 import { dressOf } from './dress.mjs';
 import { GROUND, fasten, pairsOf, told } from './fastenings.mjs';
@@ -15,7 +16,7 @@ import { TABLES } from './tables.mjs';
 const SIDES = 16;
 /** Kept in 16 bits by the picture. */
 const MOST = 65536;
-const ALWAYS = ['of', 'look'], REPEATS = ['row', 'mirror', 'grain', 'trim', 'moves'], DRESS = ['craft', 'age', 'load'];
+const ALWAYS = ['of', 'look'], REPEATS = ['row', 'mirror', 'grain', 'trim', 'moves'], DRESS = ['craft', 'age', 'load', 'coats'];
 
 const SHAPES = {
   stick: { needs: ['wide', 'thick'], may: REPEATS, lay: stick },
@@ -189,7 +190,7 @@ function laidOut(source) {
   let list;
   try { list = JSON.parse(source); } catch (error) { read.wrong(error.message); }
   refuseTwice(source, read);
-  read.keys(list, ['name', 'stands', 'pieces'], ['held', 'ropes', 'expect', 'craft', 'age', 'repairs']);
+  read.keys(list, ['name', 'stands', 'pieces'], ['held', 'ropes', 'expect', 'craft', 'age', 'repairs', 'coats']);
   const { name, stands } = list;
   if (typeof name !== 'string' || !/^[\w-]+$/.test(name)) read.wrong('`name` must have only letters, digits, `_` and `-`, as the file is called so');
   if (!['ground', 'loose'].includes(stands)) read.wrong(`\`stands\` is ${JSON.stringify(stands)}; it must be "ground" or "loose"`);
@@ -227,8 +228,8 @@ export function build(source, tables = TABLES) {
     return { ...object, pieces: own, fastenings: holds, mass: members.reduce((sum, i) => sum + masses[i], 0), text: piecesText(own, holds) };
   });
   const ropes = ropeJoints(Object.hasOwn(list, 'ropes') ? ropesOf(list.ropes, read) : [], { ...parted, name, stands, pieces, bodies, outer: read }), joints = [...parted.joints, ...ropes];
-  const dressed = dressOf(list, pieces, read), own = new Map(pieces.map(({ name: each }, i) => [each, dressed[i]]));
-  for (const object of objects) object.dress = object.pieces.map((piece) => own.get(piece.name));
+  const dressed = dressOf(list, pieces, read), coats = coatsFrom(list, pieces, undefined, read);
+  for (const object of objects) for (const [key, all] of Object.entries({ dress: dressed, coats })) object[key] = object.pieces.map((piece) => all[number.get(piece.name)]);
   const twice = joints.find((joint, i) => joints.findIndex((other) => other.name === joint.name) !== i);
   if (twice) read.wrong(`two joints are called \`${twice.name}\`; rename one`);
   const wallsOpen = Object.entries(list.pieces).flatMap(([each, piece]) => (Object.hasOwn(piece, 'courses') ? wallOpenings(piece, new Reader(`piece \`${each}\``)) : []));

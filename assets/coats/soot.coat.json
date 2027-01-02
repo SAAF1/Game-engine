@@ -1,0 +1,6 @@
+{
+  "about": "Smoke, thickest under what stands in its way",
+  "color": [0.012, 0.011, 0.01], "roughness": 0.97, "metal": 0, "hides": 0.9, "levels": 0.1,
+  "patchy": 0.5, "size": 0.9, "soft": 1,
+  "where": { "all": 0.35, "down": 0.6, "up": -0.3, "joints": 0.2, "runs": -0.1 }
+}

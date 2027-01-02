@@ -6,10 +6,10 @@ import sharp from 'sharp';
 import { CookError } from './read.mjs';
 import { Pool, packImage } from './textures.mjs';
 
-const number = (low, high) => ({ ok: (v) => typeof v === 'number' && v >= low && v <= high, want: `a number from ${low} to ${high}` });
-const three = (low, high) => ({ ok: (v) => Array.isArray(v) && v.length === 3 && v.every(number(low, high).ok), want: `three numbers from ${low} to ${high}` });
+export const number = (low, high) => ({ ok: (v) => typeof v === 'number' && v >= low && v <= high, want: `a number from ${low} to ${high}` });
+export const three = (low, high) => ({ ok: (v) => Array.isArray(v) && v.length === 3 && v.every(number(low, high).ok), want: `three numbers from ${low} to ${high}` });
 const rising = (v) => Array.isArray(v) && v.length === 2 && v.every(number(0, 1).ok) && v[0] < v[1];
-const text = { ok: (v) => typeof v === 'string' && v.length > 0, want: 'some text' }, share = number(0, 1);
+export const text = { ok: (v) => typeof v === 'string' && v.length > 0, want: 'some text' }, share = number(0, 1);
 /** Every setting, what it may be, and whether it can be left out. A list of settings inside a setting is checked the same way. */
 const SURFACE = {
   about: [text], scan: [{ ok: (v) => /^\w+$/.test(v), want: 'the name of a scan' }], size: [number(0.01, 100)],
@@ -22,7 +22,8 @@ const SURFACE = {
   variants: [{ ok: (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).every((k) => /^\w+$/.test(k)), want: 'names, each with some settings of `look`' }, true],
 };
 
-function check(value, rules, at, fail) {
+/** Refuses, with `fail`, a value that breaks a rule. */
+export function check(value, rules, at, fail) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) fail(`${at || 'the file'} must hold settings in { }`);
   const inside = (key) => (at ? `${at}.${key}` : key);
   for (const key of Object.keys(value)) if (!Object.hasOwn(rules, key)) fail(`unknown setting \`${inside(key)}\`. Use ${Object.keys(rules).join(', ')}`);

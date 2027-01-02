@@ -3,6 +3,7 @@
 import { Document } from '@gltf-transform/core';
 import { bodyOf } from './checks.mjs';
 import { add, between, cross, dot, materialOf, pick, random, restart, sub, unit } from './detail.mjs';
+import { coated } from './coats.mjs';
 import { PLAIN_DRESS } from './dress.mjs';
 import { overlap, solidOf, without } from './solids.mjs';
 import { CookError } from './read.mjs';
@@ -392,13 +393,14 @@ export function checkDrawn({ p, index }, solid, name, near = true) {
 /**
  * What is drawn of `pieces`, as a glTF `document`. `levels` has the names of the nodes of each level, and `draws` and
  * `triangles` a number for each. `library`: the folder of surfaces. Without `melted` each piece is a node, to compare.
- * `dress`: the craft, age and load of each piece, from dress.mjs.
+ * `dress`: the craft, age and load of each piece, from dress.mjs. `coats`: what lies on each, from coats.mjs. Gives back
+ * `coated`, the coats of each material that has any, by its name, and `foot`, how low the thing reaches.
  */
-export function draw(pieces, { stands, library, melted = true, dress = pieces.map(() => PLAIN_DRESS) }) {
+export function draw(pieces, { stands, library, melted = true, dress = pieces.map(() => PLAIN_DRESS), coats = pieces.map(() => []) }) {
   const bodies = pieces.map(bodyOf), close = neighbours(bodies), region = regionsOf(bodies), surfaces = new Map();
   const surfaceOf = (look, name) => {
     if (!surfaces.has(look)) {
-      try { surfaces.set(look, readSurface(library, look.split('/')[0])); } catch (error) { throw error instanceof CookError ? new CookError(`piece \`${name}\`: \`look\`: ${error.message}`) : error; }
+      try { surfaces.set(look, readSurface(library, look.split(/[/+]/)[0])); } catch (error) { throw error instanceof CookError ? new CookError(`piece \`${name}\`: \`look\`: ${error.message}`) : error; }
     }
     return surfaces.get(look);
   };
@@ -414,7 +416,10 @@ export function draw(pieces, { stands, library, melted = true, dress = pieces.ma
   const drawn = ({ by }) => by.some((side) => !hidden.has(side));
 
   const nodes = NARROW.map(() => new Map()), triangles = NARROW.map(() => 0), trims = pieces.map(({ trim = [] }) => trim.map(bodyOf));
-  const nodeOf = (level, look, number, under) => {
+  const on = coats.map(coated), coatsBy = new Map();
+  const nodeOf = (level, plainLook, number, under) => {
+    const look = plainLook + on[number];
+    if (on[number]) coatsBy.set(`surface:${look}`, coats[number]);
     const where = `${look}|${String(region[number]).padStart(6, '0')}|${melted ? '' : String(number).padStart(6, '0')}|${under ? 1 : 0}`;
     if (!nodes[level].has(where)) nodes[level].set(where, { look, number, under, p: [], n: [], uv: [], look2: [], marks: [], index: [] });
     return nodes[level].get(where);
@@ -478,7 +483,7 @@ export function draw(pieces, { stands, library, melted = true, dress = pieces.ma
   for (const [at, level] of levels.entries()) {
     names.push([]);
     for (const [, { look, number, under, p, n, uv, look2, marks: colors, index }] of [...nodes[level]].sort(([a], [b]) => (a < b ? -1 : 1))) {
-      const name = `${look.replaceAll('/', '_')}_${region[number]}${melted ? '' : `_${number}`}${under ? '_hidden' : ''}_LOD${at}`;
+      const name = `${look.replace(/[/+:@.]/g, '_')}_${region[number]}${melted ? '' : `_${number}`}${under ? '_hidden' : ''}_LOD${at}`;
       if (taken.has(name)) throw new CookError(`the looks \`${taken.get(name)}\` and \`${look}\` would have parts of the same name; rename one`);
       taken.set(name, look);
       const primitive = document.createPrimitive().setMaterial(materialOf(document, `surface:${look}`)).setIndices(accessor('SCALAR', new Uint32Array(index)))
@@ -492,5 +497,6 @@ export function draw(pieces, { stands, library, melted = true, dress = pieces.ma
   const all = [...bodies, ...trims.flat()], reach = (pick, side) => [0, 1, 2].map((k) => all.reduce((best, body) => pick(best, body[side][k]), all[0][side][k]));
   const across = length(sub(reach(Math.max, 'high'), reach(Math.min, 'low')));
   const heights = [...levels.slice(1).map((level) => Math.min(20, (DOTS * across) / (LINES * NARROW[level]))), 0];
-  return { document, levels: names, draws: names.map((list) => list.length), triangles: levels.map((level) => triangles[level]), heights };
+  const foot = bodies.reduce((low, body) => Math.min(low, body.low[1]), Infinity);
+  return { document, coated: coatsBy, foot, levels: names, draws: names.map((list) => list.length), triangles: levels.map((level) => triangles[level]), heights };
 }

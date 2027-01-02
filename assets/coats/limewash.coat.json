@@ -1,0 +1,6 @@
+{
+  "about": "Lime and water, brushed on, and gone where rain and hands get at it",
+  "color": [0.82, 0.79, 0.7], "roughness": 0.92, "metal": 0, "hides": 0.92, "levels": 0.25,
+  "patchy": 0.5, "size": 0.35, "soft": 0.25,
+  "where": { "all": 0.95, "edges": -0.6, "foot": -0.5, "high": 0.5, "runs": -0.25 }
+}

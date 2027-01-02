@@ -366,7 +366,7 @@ function pieces({ p, n, uv, look, index }, region) {
 }
 
 /** The material called `name`, tinted if its surface has a tint. */
-export const materialOf = (document, name) => document.getRoot().listMaterials().find((x) => x.getName() === name) ?? document.createMaterial(name).setBaseColorFactor([...(TINTS[name.replace('surface:', '')] ?? [1, 1, 1]), 1]);
+export const materialOf = (document, name) => document.getRoot().listMaterials().find((x) => x.getName() === name) ?? document.createMaterial(name).setBaseColorFactor([...(TINTS[name.replace('surface:', '').replace(/\+.*/, '')] ?? [1, 1, 1]), 1]);
 
 /** Adds everything built to `document`, one node for each material and level. With `region`, one for each region too, so that those out of sight aren't drawn. */
 export function addParts(document, m, suffix = '', region = null) {

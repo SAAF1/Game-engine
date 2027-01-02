@@ -1,0 +1,6 @@
+{
+  "about": "Brushed on hot and thick, worn off at edges",
+  "color": [0.016, 0.014, 0.012], "roughness": 0.5, "metal": 0, "hides": 0.97, "levels": 0.5,
+  "patchy": 0.35, "size": 0.5, "soft": 0.2,
+  "where": { "all": 0.95, "edges": -0.5, "joints": 0.4 }
+}

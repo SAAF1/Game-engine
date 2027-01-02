@@ -13,6 +13,25 @@ import bevy_pbr::render::{
 };
 
 // Filled in by `mod.rs`.
+/// What lies on a surface, see assets/coats/README.md.
+struct Coat {
+    color: vec3<f32>,
+    roughness: f32,
+    /// How much it lies everywhere, at free edges, at joints and at the foot.
+    there: vec4<f32>,
+    /// In runs, on what looks up and what looks down, and how high the foot goes.
+    also: vec4<f32>,
+    metal: f32,
+    hides: f32,
+    levels: f32,
+    patchy: f32,
+    size: f32,
+    soft: f32,
+    amount: f32,
+    /// The place of the coat it lies on, or below 0.
+    lies_on: f32,
+}
+
 struct SurfaceTerms {
     wear_color: vec3<f32>,
     wear: f32,
@@ -23,6 +42,10 @@ struct SurfaceTerms {
     patina: f32,
     untile: u32,
     grain: vec2<f32>,
+    coat_count: u32,
+    /// The lowest place of the model.
+    foot: f32,
+    coats: array<Coat, 4>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> terms: SurfaceTerms;
@@ -451,6 +474,32 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
         run = rough_noise(vec3(at.x * 14.0, at.y * 0.9 + 7.0 * piece, at.z * 14.0), pixel * 14.0);
     }
     let runs = smoothstep(0.55, 0.8, run + (broad - 0.5) * 0.5) * steep;
+
+    // Coats, each on those before it. Dirt and damp come on top of them all.
+    if terms.coat_count > 0u {
+        // Between two pieces an edge wears less than a free one: 0.24, see `SEAM` in the cooker's `draw.mjs`.
+        let joint = max(corner, smoothstep(0.04, 0.2, edge) * (1.0 - smoothstep(0.26, 0.42, edge)));
+        let free = smoothstep(0.26, 0.7, edge);
+        var lies = vec4(0.0);
+        for (var i = 0u; i < min(terms.coat_count, 4u); i++) {
+            let coat = terms.coats[i];
+            let foot = 1.0 - smoothstep(0.0, 1.0, (at.y - terms.foot) / coat.also.w);
+            let sum = dot(coat.there, vec4(1.0, free, joint, foot)) + dot(coat.also.xyz, vec3(runs, max(up, 0.0), max(-up, 0.0)));
+            // The lumps are as wide as `size` at most, and go through the whole of what is patchy at 1.
+            let lump = rough_noise(at / coat.size + 17.0 * f32(i + 1u), pixel / coat.size) - 0.5;
+            let over = sum - 1.5 + coat.amount + 2.2 * coat.patchy * lump + 0.25 * coat.patchy * (chips - 0.5);
+            var lie = smoothstep(-0.5, 0.5, over / coat.soft) * coat.hides;
+            if coat.lies_on >= 0.0 {
+                lie *= lies[u32(coat.lies_on)];
+            }
+            lies[i] = lie;
+            color = mix(color, coat.color * (0.85 + 0.3 * grain), lie);
+            rough = mix(rough, coat.roughness, lie);
+            pbr.material.metallic = mix(pbr.material.metallic, coat.metal, lie);
+            pbr.N = normalize(mix(pbr.N, pbr.world_normal, lie * coat.levels));
+        }
+    }
+
     let dirt = saturate(grime * (corner * 1.3 * (1.0 - ground) + smoothstep(0.55, 0.85, broad) * 0.35 + runs * 0.8));
     color = mix(color, color * vec3(0.3, 0.26, 0.21) + vec3(0.006, 0.005, 0.003), dirt);
     rough = mix(rough, 0.92, dirt * 0.6);

@@ -142,10 +142,59 @@ struct SurfaceLook {
 #[derive(Deserialize)]
 struct Extras {
     surface: Option<SurfaceLook>,
+    coats: Option<Coats>,
 }
 
-fn read(extras: &str) -> Result<Option<SurfaceLook>, serde_json::Error> {
-    serde_json::from_str::<Extras>(extras).map(|extras| extras.surface)
+/// What lies on a surface, out of a `.coat.json` file, as the cooker copies it into the model.
+#[derive(Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(deny_unknown_fields)]
+struct Coats {
+    /// The lowest place of the thing, in metres on the model.
+    foot: f32,
+    list: Vec<Coat>,
+}
+
+/// See `assets/coats/README.md`.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct Coat {
+    color: [f32; 3],
+    roughness: f32,
+    metal: f32,
+    hides: f32,
+    levels: f32,
+    patchy: f32,
+    size: f32,
+    soft: f32,
+    r#where: Where,
+    amount: f32,
+    /// The place in the list of the coat it lies on, or -1.
+    on: i32,
+}
+
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct Where {
+    all: f32,
+    edges: f32,
+    joints: f32,
+    foot: f32,
+    high: f32,
+    runs: f32,
+    up: f32,
+    down: f32,
+}
+
+/// At most so many lie on one thing.
+const MOST_COATS: usize = 4;
+
+fn read(extras: &str) -> Result<Option<(SurfaceLook, Coats)>, serde_json::Error> {
+    let Extras { surface, coats } = serde_json::from_str(extras)?;
+    let coats = coats.unwrap_or_default();
+    if coats.list.len() > MOST_COATS {
+        return Err(serde::de::Error::custom(format!("{} coats, and at most {MOST_COATS} fit", coats.list.len())));
+    }
+    Ok(surface.map(|look| (look, coats)))
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
@@ -199,6 +248,46 @@ struct SurfaceTerms {
     patina: f32,
     untile: u32,
     grain: Vec2,
+    coat_count: u32,
+    foot: f32,
+    coats: [CoatTerms; MOST_COATS],
+}
+
+/// A [`Coat`] as the shader reads it.
+#[derive(ShaderType, Clone, Copy, Debug, Default)]
+struct CoatTerms {
+    color: Vec3,
+    roughness: f32,
+    there: Vec4,
+    also: Vec4,
+    metal: f32,
+    hides: f32,
+    levels: f32,
+    patchy: f32,
+    size: f32,
+    soft: f32,
+    amount: f32,
+    lies_on: f32,
+}
+
+impl From<&Coat> for CoatTerms {
+    fn from(coat: &Coat) -> Self {
+        let Where { all, edges, joints, foot, high, runs, up, down } = coat.r#where;
+        Self {
+            color: coat.color.into(),
+            roughness: coat.roughness,
+            there: Vec4::new(all, edges, joints, foot),
+            also: Vec4::new(runs, up, down, high),
+            metal: coat.metal,
+            hides: coat.hides,
+            levels: coat.levels,
+            patchy: coat.patchy,
+            size: coat.size,
+            soft: coat.soft,
+            amount: coat.amount,
+            lies_on: coat.on as f32,
+        }
+    }
 }
 
 impl MaterialExtension for Surface {
@@ -262,8 +351,8 @@ fn dress(
 ) {
     let mut cloth = Vec::new();
     for (entity, material, extras, mesh) in &parts {
-        let look = match read(&extras.value) {
-            Ok(Some(look)) => look,
+        let (look, coats) = match read(&extras.value) {
+            Ok(Some(both)) => both,
             Ok(None) => continue,
             Err(error) => {
                 arrivals.fail(&mut status, format!("a model's surface settings can't be read: {error}"));
@@ -282,6 +371,9 @@ fn dress(
                 patina: look.patina,
                 untile: look.untile.into(),
                 grain: look.grain.into(),
+                coat_count: coats.list.len() as u32,
+                foot: coats.foot,
+                coats: std::array::from_fn(|i| coats.list.get(i).map(CoatTerms::from).unwrap_or_default()),
             };
             let base = StandardMaterial { diffuse_transmission: look.translucent, ..base.clone() };
             let (block, rough) = (noise::LUMPS, blocks.rough.clone());
@@ -367,10 +459,18 @@ mod tests {
     #[test]
     fn reads_what_the_cooker_writes() {
         let look = r#""variation":0.3,"wear":0.5,"wearColor":[0.4,0.3,0.2],"grime":0.6,"soak":0.7,"patina":0.1,"patinaColor":[0,0,0],"translucent":0,"grain":[0,1.5],"untile":false"#;
-        let read_look = read(&format!(r#"{{"surface":{{{look}}},"other":1}}"#)).unwrap().unwrap();
+        let (read_look, none) = read(&format!(r#"{{"surface":{{{look}}},"other":1}}"#)).unwrap().unwrap();
+        assert!(none.list.is_empty());
         assert_eq!((read_look.wear, read_look.wear_color[0]), (0.5, 0.4));
         assert!(read(&format!(r#"{{"surface":{{{}}}}}"#, look.replace("0.5", "\"a lot\""))).is_err());
         assert!(read(r#"{"other":1}"#).unwrap().is_none());
         assert!(read(&format!(r#"{{"surface":{{{look},"shine":1}}}}"#)).is_err());
+
+        let coat = r#"{"color":[0.1,0.2,0.3],"roughness":0.9,"metal":0,"hides":1,"levels":0.5,"patchy":0.4,"size":0.3,"soft":0.2,"where":{"all":0,"edges":1,"joints":0,"foot":0.5,"high":0.6,"runs":0,"up":0,"down":0},"amount":0.5,"on":-1}"#;
+        let with = |list: &str| read(&format!(r#"{{"surface":{{{look}}},"coats":{{"foot":-1.5,"list":[{list}]}}}}"#));
+        let (_, coats) = with(coat).unwrap().unwrap();
+        assert_eq!((coats.foot, coats.list[0].r#where.high, coats.list[0].on), (-1.5, 0.6, -1));
+        assert!(with(&coat.replace("soft", "hard")).is_err());
+        assert!(with(&[coat; MOST_COATS + 1].join(",")).is_err());
     }
 }

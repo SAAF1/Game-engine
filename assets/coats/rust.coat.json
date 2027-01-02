@@ -1,0 +1,6 @@
+{
+  "about": "Eats iron from seams, edges and the foot, where water stays, and runs down from there",
+  "color": [0.2, 0.065, 0.022], "roughness": 0.95, "metal": 0, "hides": 0.95, "levels": 0,
+  "patchy": 0.8, "size": 0.12, "soft": 0.5,
+  "where": { "all": 0.1, "edges": 0.45, "joints": 0.55, "foot": 0.5, "high": 0.4, "runs": 0.4 }
+}

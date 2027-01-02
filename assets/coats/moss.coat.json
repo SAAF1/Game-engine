@@ -1,0 +1,6 @@
+{
+  "about": "Grows where it stays damp: in joints, at the foot and on top",
+  "color": [0.055, 0.085, 0.02], "roughness": 1, "metal": 0, "hides": 1, "levels": 0.3,
+  "patchy": 0.9, "size": 0.18, "soft": 0.3,
+  "where": { "joints": 0.45, "foot": 0.55, "high": 0.9, "up": 0.5, "runs": 0.1, "edges": -0.1 }
+}

@@ -13,6 +13,7 @@ import { findLods, nameDrawnNodes } from './lods.mjs';
 import { manifestText, scenarioText } from './manifest.mjs';
 import { build } from './pieces.mjs';
 import { Reader } from './reader.mjs';
+import { coatTerms } from './coats.mjs';
 import { linkSurfaces, surfaceUses } from './surfaces.mjs';
 import { Poser, comparePoses, expectedPoses } from './poses.mjs';
 import { CookError, glbJson, newIO, readModel } from './read.mjs';
@@ -164,13 +165,22 @@ function protect(path, source) {
   if (!known) throw new CookError(`${path} exists and the cooker didn't write it; choose another --out or move it away`);
 }
 
+/** Tells each material what lies on it. */
+function withCoats(picture) {
+  for (const material of picture.document.getRoot().listMaterials()) {
+    const coats = picture.coated.get(material.getName());
+    if (coats) material.setExtras({ coats: { foot: picture.foot, list: coatTerms(coats) } });
+  }
+  return picture;
+}
+
 /** Makes the pieces of a `.build.json` and their picture, and writes both into `out`. */
 export async function cookPieces(path, out, link = '../surfaces') {
   let made, picture, source, pictures;
   try {
     source = readFileSync(path);
     made = build(source.toString('utf8'));
-    pictures = made.objects.map(({ pieces, stands, dress }) => draw(pieces, { stands, library: LIBRARY, dress }));
+    pictures = made.objects.map(({ pieces, stands, dress, coats }) => withCoats(draw(pieces, { stands, library: LIBRARY, dress, coats })));
     // What moves is drawn by itself, and all of it is paid for.
     const sum = (key) => pictures[0][key].map((_, i) => pictures.reduce((all, each) => all + (each[key][i] ?? each[key].at(-1)), 0));
     picture = { ...pictures[0], triangles: sum('triangles'), draws: sum('draws') };
