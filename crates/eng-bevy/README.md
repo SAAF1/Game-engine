@@ -59,7 +59,8 @@ cargo xtask video scenarios/yard.scenario.ron --replay /tmp/walk.ron            
 ```
 - The file is written every 10 s and when the window closes. One that is finished ends with a fingerprint, and a replay that doesn't end the same is an error.
 - A recording belongs to its scenario. Where somebody stands or looks comes from the simulation, so nothing of the camera is in the file.
-- The player's own body isn't drawn, and so casts no shadow. What the camera sees is as steep as the head is turned: it doesn't bob.
+- The player's own body isn't drawn, and so casts no shadow. The view doesn't bob.
+- Crouching and standing up take a single step, in the simulation and so in the view. Stairs are as sudden.
 - Whoever is played stops doing what the scenario tells them.
 
 ## Sound in videos

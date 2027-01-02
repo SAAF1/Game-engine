@@ -137,19 +137,8 @@ fn go(
 
 /// Opens a window and plays `sim`, which was loaded from the scenario in `settings`.
 pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Result<AppExit, String> {
-    let ViewSettings {
-        scene,
-        start,
-        from,
-        camera,
-        benchmark,
-        around,
-        tour,
-        in_line,
-        own_screen: own,
-        capped,
-        through,
-    } = settings;
+    let ViewSettings { scene, start, from, camera, benchmark, around, tour, in_line, own_screen: own, capped, through } =
+        settings;
     let path = &scene.scenario;
     let mut data = SceneData::new(&sim, path, scene.allow_stand_ins())?;
     if let Some(name) = camera {

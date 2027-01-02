@@ -119,12 +119,6 @@ impl Eyes {
             ..Eye::default()
         })
     }
-
-    /// Whom the picture leaves out, because it is seen from within.
-    pub(crate) fn whose(&self) -> Option<String> {
-        let steps = self.past.steps();
-        Some(steps.steps.back()?.players.get(self.player.0 as usize)?.as_ref()?.name.clone())
-    }
 }
 
 /// The shorter way round.

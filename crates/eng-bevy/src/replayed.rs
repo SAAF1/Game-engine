@@ -70,9 +70,8 @@ fn beside(file: &Path) -> PathBuf {
 fn write(recording: &Recording, file: &Path) {
     let new = beside(file);
     let text = recording.to_ron().map_err(|why| why.to_string());
-    let done = text.and_then(|text| {
-        fs::write(&new, text).and_then(|()| fs::rename(&new, file)).map_err(|why| why.to_string())
-    });
+    let done = text
+        .and_then(|text| fs::write(&new, text).and_then(|()| fs::rename(&new, file)).map_err(|why| why.to_string()));
     // Nobody should have to stop playing for this.
     if let Err(why) = done {
         error!("the recording can't be written to {}: {why}", file.display());

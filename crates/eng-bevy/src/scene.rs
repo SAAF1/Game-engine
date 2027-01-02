@@ -609,12 +609,10 @@ pub(crate) struct LeftOut;
 /// Hides people while neither they nor their shadows can be in the picture, and leaves them where they are: everything
 /// that moves with a man, about sixty bones, then costs nothing. The planks of a ship
 /// hide him too, see [`crate::walls`]. The view is taken a little wider, so that he is in place and moving before he
-/// comes into it. Someone whom the camera is inside of is hidden as well, always, and so is whoever it sees
-/// through the eyes of.
+/// comes into it. Someone whom the camera is inside of is hidden as well, always.
 #[allow(clippy::type_complexity)]
 pub(crate) fn place_things(
     (frame, origin, status, crowd): (Res<CurrentFrame>, Res<Origin>, Res<SceneStatus>, Res<Crowd>),
-    eyes: Option<Res<Eyes>>,
     mut things: Query<(&Thing, &mut Transform, &mut Visibility, Has<LeftOut>)>,
     cameras: Query<(&Transform, &Projection), (With<SceneCamera>, Without<Thing>)>,
     suns: Query<&GlobalTransform, With<DirectionalLight>>,
@@ -667,7 +665,6 @@ pub(crate) fn place_things(
         (inside || shines) && !walls::hidden(&mut around, feet, turned, *eye, inside, (shadows, lamps))
     };
     let gone: HashSet<&String> = frame.0.gone.iter().collect();
-    let own = eyes.and_then(|eyes| eyes.whose());
     for (thing, mut transform, mut shown, left_out) in &mut things {
         let (now, person) = match thing {
             Thing::Object(name) => (objects.get(name), false),
@@ -678,10 +675,7 @@ pub(crate) fn place_things(
             shown.set_if_neq(Visibility::Hidden);
             continue;
         };
-        let gone = match thing {
-            Thing::Object(name) => gone.contains(name),
-            Thing::Character(name) => own.as_ref() == Some(name),
-        };
+        let gone = matches!(thing, Thing::Object(name) if gone.contains(name));
         let place = to_render(now.position, &origin);
         let too_far = || *crowd == Crowd::OnlyNear && eye.is_some_and(|eye| far(eye, place));
         if left_out || gone || person && (!seen(place, now.rotation.as_quat()) || too_far()) {

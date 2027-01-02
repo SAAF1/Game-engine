@@ -151,11 +151,7 @@ pub enum From {
 /// Every picture of a film that starts at `start`, `film_00000.png` onwards.
 pub fn film(from: &From, fps: u32, start: f64, seconds: f64) -> Vec<Take> {
     (0..(seconds * fps as f64).round() as u32)
-        .map(|i| Take {
-            at: start + i as f64 / fps as f64,
-            from: from.clone(),
-            file: format!("film_{i:05}.png"),
-        })
+        .map(|i| Take { at: start + i as f64 / fps as f64, from: from.clone(), file: format!("film_{i:05}.png") })
         .collect()
 }
 
