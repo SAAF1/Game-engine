@@ -249,10 +249,9 @@ fn arrows_and_bullets_still_stop() {
     }
 }
 
-/// KNOWN LIMIT, not how it should be: a pebble of 50 g at 15 m/s breaks a real pane of 50 by 50 cm and 4 mm, see
-/// `blow_limits.rs`. In a scene only sticks break. Once glass has a break of its own, turn this around.
+/// A pebble of 50 g at 15 m/s breaks a real pane of 50 by 50 cm and 4 mm, see `blow_limits.rs`.
 #[test]
-fn known_limit_a_square_pane_in_a_scene_does_not_break_yet() {
+fn a_square_pane_in_a_scene_breaks() {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("mended-materials");
     std::fs::create_dir_all(&folder).unwrap();
     let strength = "strength: (crushing: 1000, bending: 45), toughness: (along: 8, across: 8), stiffness: 70";
@@ -268,8 +267,7 @@ fn known_limit_a_square_pane_in_a_scene_does_not_break_yet() {
     let pebble = Blow { blunt: 0.0165, ..blade(0.033, 0.05, 15.0) };
     let strike = blow_at(&sim, DVec3::new(0.0, 1.0, 0.002), pebble);
     let answers = order(&mut sim, vec![strike]);
-    assert!(matches!(&answers[..], [Answer::Struck(outcome)] if !outcome.snaps), "{answers:?}");
+    assert!(matches!(&answers[..], [Answer::Struck(outcome)] if outcome.snaps), "{answers:?}");
     steps(&mut sim, 60);
-    assert_eq!(sim.holder_of(first()), Some(it()));
-    assert!(sim.breaks(it()).is_empty());
+    assert!(!sim.breaks(it()).is_empty());
 }

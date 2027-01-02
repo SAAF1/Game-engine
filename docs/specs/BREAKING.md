@@ -49,7 +49,12 @@ A thing is one solid body and a list of which piece holds which. A blow writes d
 - After a blow, what flies about can differ in the last digits if other bodies are in the scene or the scene is turned. The blow itself doesn't.
 - **A car into a wall is dear:** 139 bricks at once take about 11 ms in that step, and 5 in each one after it while they tumble. Two tries brought it down from 20. The rest is mostly physics moving that many loose things, so fewer or calmer bits are the way on, not faster sums. A ball costs 0.3.
 - **A car pushes one slab out of the foot of the wall,** and what is above stays up until part e lets it fall by its weight.
-- **Cracked stones (rule 4) went on to d2,** as they need a rough face too. So a sledge still only dents a brick.
+
+**Built for step d2 so far:** [cracking](../../crates/eng-sim/README.md), rule 4. What that showed:
+- One rule fits a brick, a stone of 20 cm and one of 50, in a wall and on a floor: 41, 840 and 12,600 J, all inside [what was expected](../research/breaking/expected-wall.md).
+- **A brick in mortar doesn't bend.** It did in step d, so 1 J broke it. Now nothing brittle bends whose holds are closer together than twice its thickness.
+- A square pane breaks too, but in two, like a stone. Shards are still to come.
+- **Just below what gets a ball through, rubble decides.** Of a ball of 5 kg at 30 m/s, 1.2 m/s are left behind a wall of 21.5 cm. At 60 m/s it bounces back off the bricks it knocked out.
 
 ### 2. A hit that doesn't break it leaves a mark that counts
 Up to four scars a piece, and how much of its thickness is left along its length. The next blow starts at the bottom of the last one. When too little is left for what it carries, it snaps there.
@@ -63,7 +68,7 @@ Up to four scars a piece, and how much of its thickness is left along its length
 - A hole in a hull is several planks, each broken at two places. There is no separate way to make holes.
 
 ### 4. Stone lets go at the mortar, then cracks
-Mortar is weaker than stone, so most hits knock out whole stones. A hard hit cuts the stone itself through the place that was struck, with the same cut and a rough face instead of splinters. *Not tried yet.*
+Mortar is weaker than stone, so most hits knock out whole stones. A hard hit cuts the stone itself through the place that was struck, with the same cut and a rough face instead of splinters. Many weaker blows do it too, but not the weakest.
 
 ### 5. What falls
 1. **Always:** whatever no longer hangs on to the ground comes loose as one body with the motion it had. On a thing that isn't fixed, such as a ship or a cart, the heaviest part stays the ship. If two weigh the same, it is the one with the lowest piece number.
