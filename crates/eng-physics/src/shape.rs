@@ -53,6 +53,7 @@ pub fn convert(shape: &Shape, kind: BodyKind) -> Result<oxijolt::Shape, PhysicsE
         Shape::Box { half } => oxijolt::Shape::new_box((*half).into()).map_err(invalid),
         Shape::Sphere { radius } => oxijolt::Shape::new_sphere(*radius).map_err(invalid),
         Shape::Capsule { half_height, radius } => oxijolt::Shape::new_capsule(*half_height, *radius).map_err(invalid),
+        Shape::Cylinder { half_height, radius } => oxijolt::Shape::new_cylinder(*half_height, *radius).map_err(invalid),
         Shape::Hull { points } => {
             let points: Vec<_> = points.iter().map(|p| (*p).into()).collect();
             oxijolt::Shape::new_convex_hull(&points).map_err(invalid)
@@ -102,6 +103,7 @@ pub fn size(shape: &Shape) -> (bool, f64) {
         Shape::Box { half } => (true, half.length().into()),
         Shape::Sphere { radius } => (true, (*radius).into()),
         Shape::Capsule { half_height, radius } => (true, (half_height + radius).into()),
+        Shape::Cylinder { half_height, radius } => (true, half_height.hypot(*radius).into()),
         Shape::Hull { points } => (true, furthest(points)),
         Shape::Compound { parts } => {
             let reach = parts.iter().map(|(pose, part)| pose.position.length() + size(part).1);
@@ -117,6 +119,15 @@ pub fn size(shape: &Shape) -> (bool, f64) {
     }
 }
 
+/// Corners for a cylinder, where only what has corners will do: `sides` on the rim of each end. They lie on it, so what they
+/// enclose is a little smaller.
+pub fn rims(half_height: f32, radius: f32, sides: u32) -> impl Iterator<Item = Vec3> {
+    (0..sides * 2).map(move |i| {
+        let (z, x) = ((i / 2) as f32 / sides as f32 * std::f32::consts::TAU).sin_cos();
+        Vec3::new(x * radius, if i % 2 == 0 { half_height } else { -half_height }, z * radius)
+    })
+}
+
 /// The corners of a box around a shape, in its own space.
 pub fn bounds(shape: &Shape) -> (DVec3, DVec3) {
     let around = |points: &[Vec3]| {
@@ -127,6 +138,7 @@ pub fn bounds(shape: &Shape) -> (DVec3, DVec3) {
         Shape::Box { half } => half.as_dvec3(),
         Shape::Sphere { radius } => DVec3::splat((*radius).into()),
         Shape::Capsule { half_height, radius } => Vec3::new(*radius, half_height + radius, *radius).as_dvec3(),
+        Shape::Cylinder { half_height, radius } => Vec3::new(*radius, *half_height, *radius).as_dvec3(),
         Shape::Hull { points } => return around(points),
         Shape::Mesh { vertices, .. } => return around(vertices),
         Shape::Compound { parts } => {

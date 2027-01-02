@@ -134,6 +134,9 @@ fn gather(shape: &Shape, pose: &Pose, all: &mut Vec<Solid>) {
             all.push(hull(&(0..8).map(|n| at(corner(n))).collect::<Vec<_>>()));
         }
         Shape::Hull { points } => all.push(hull(&points.iter().map(|point| at(*point)).collect::<Vec<_>>())),
+        Shape::Cylinder { half_height, radius } => {
+            all.push(hull(&eng_physics::rims(*half_height, *radius, 16).map(at).collect::<Vec<_>>()));
+        }
         Shape::Sphere { radius } => all.push(Solid::Round([at(Vec3::ZERO); 2], *radius)),
         Shape::Capsule { half_height, radius } => {
             all.push(Solid::Round([at(Vec3::Y * *half_height), at(Vec3::NEG_Y * *half_height)], *radius));

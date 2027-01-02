@@ -24,7 +24,7 @@ pub struct Piece {
     pub name: String,
     /// The exact material, by the name of its file in `assets/materials`: `oak`, never a kind such as `wood`.
     pub of: String,
-    /// One or more of `Box`, `Sphere`, `Capsule` and `Hull`. A bent plank has several.
+    /// One or more of `Box`, `Sphere`, `Capsule`, `Cylinder` and `Hull`. A bent plank has several.
     pub solid: Vec<(Pose, Shape)>,
     /// Which way the grain runs, with length 1. `None` for what has no grain.
     #[serde(default)]
@@ -234,9 +234,17 @@ fn check_piece(Piece { name, of, solid, grain }: &Piece) -> Check {
     ensure(!solid.is_empty(), || format!("piece `{name}`: `solid` is empty, so nothing could hit it"))?;
     for (i, (pose, shape)) in solid.iter().enumerate() {
         let place = format!("piece `{name}`, solid[{i}]");
-        let simple =
-            matches!(shape, Shape::Box { .. } | Shape::Sphere { .. } | Shape::Capsule { .. } | Shape::Hull { .. });
-        ensure(simple, || format!("{place}: a solid is made of Box, Sphere, Capsule and Hull, nothing else"))?;
+        let simple = matches!(
+            shape,
+            Shape::Box { .. }
+                | Shape::Sphere { .. }
+                | Shape::Capsule { .. }
+                | Shape::Cylinder { .. }
+                | Shape::Hull { .. }
+        );
+        ensure(simple, || {
+            format!("{place}: a solid is made of Box, Sphere, Capsule, Cylinder and Hull, nothing else")
+        })?;
         check_pose(pose, &place)?;
         check_shape(shape, &place)?;
     }

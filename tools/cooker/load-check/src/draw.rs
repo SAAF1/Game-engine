@@ -243,6 +243,7 @@ fn outlines(shape: &Shape, at: Transform) -> Vec<(Transform, Mesh)> {
         Shape::Box { half } => vec![(at, Cuboid::from_size(*half * 2.0).into())],
         Shape::Sphere { radius } => vec![(at, Sphere::new(*radius).into())],
         Shape::Capsule { half_height, radius } => vec![(at, Capsule3d::new(*radius, half_height * 2.0).into())],
+        Shape::Cylinder { half_height, radius } => vec![(at, Cylinder::new(*radius, half_height * 2.0).into())],
         Shape::Hull { points } => vec![(at, solid(points))],
         Shape::Compound { parts } => {
             let place = |pose: &eng_core::Pose| {

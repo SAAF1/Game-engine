@@ -48,6 +48,7 @@ fn collect(shape: &Shape, at: Transform, out: &mut Vec<(Mesh, Transform)>, probl
         Shape::Box { half } => Cuboid::from_size(*half * 2.0).into(),
         Shape::Sphere { radius } => Sphere::new(*radius).into(),
         Shape::Capsule { half_height, radius } => Capsule3d::new(*radius, half_height * 2.0).into(),
+        Shape::Cylinder { half_height, radius } => Cylinder::new(*radius, half_height * 2.0).into(),
         Shape::Mesh { vertices, triangles } => triangle_mesh(vertices, triangles),
         Shape::Hull { points } => match convex_hull(points) {
             Some(triangles) => triangle_mesh(points, &triangles),
@@ -80,6 +81,7 @@ pub(crate) fn corners(shape: &Shape) -> Vec<Vec3> {
     match shape {
         Shape::Box { half } => (0..8).map(|i| Vec3::new(sign(i), sign(i >> 1), sign(i >> 2)) * *half).collect(),
         Shape::Hull { points } => points.clone(),
+        Shape::Cylinder { half_height, radius } => eng_physics::rims(*half_height, *radius, 16).collect(),
         Shape::Sphere { radius } => round(*radius, 0.0),
         Shape::Capsule { half_height, radius } => round(*radius, *half_height),
         _ => Vec::new(),

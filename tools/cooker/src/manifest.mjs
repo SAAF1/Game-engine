@@ -19,7 +19,15 @@ function hull(points) {
   return `((position: ${vector(middle)}, ${STILL}), Hull(points: [${points.map((p) => vector(p.map((v, k) => v - middle[k]))).join(', ')}]))`;
 }
 
-const solidText = ({ box, hull: points }) => (points ? hull(points) : `((position: ${vector(box.at)}, rotation: ${vector(box.turn)}), Box(half: ${vector(box.half)}))`);
+/** The turn that brings Y to a direction. */
+function upTo([x, y, z]) {
+  if (y < -1 + 1e-9) return [1, 0, 0, 0];
+  const long = Math.hypot(z, x, 1 + y);
+  return [z / long, 0, -x / long, (1 + y) / long];
+}
+
+const cylinder = ({ at, along, half, radius }) => `((position: ${vector(at)}, rotation: ${vector(upTo(along))}), Cylinder(half_height: ${number(half)}, radius: ${number(radius)}))`;
+const solidText = ({ box, hull: points, round }) => (round ? cylinder(round) : points ? hull(points) : `((position: ${vector(box.at)}, rotation: ${vector(box.turn)}), Box(half: ${vector(box.half)}))`);
 
 /** `<name>.pieces.ron`, the `PieceList` in crates/eng-assets. */
 export function piecesText(pieces, fastenings) {

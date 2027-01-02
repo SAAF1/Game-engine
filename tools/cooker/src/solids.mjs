@@ -55,7 +55,7 @@ function different(ways) {
 }
 
 /** A box or hull of a piece, with all that is asked below: corners, faces that look outward, edges, and its reach. */
-export function solidOf({ box, hull }) {
+export function solidOf({ box, hull, round }) {
   let points = hull, faces;
   if (box) {
     const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((axis) => turnedBy(box.turn, axis));
@@ -70,7 +70,7 @@ export function solidOf({ box, hull }) {
   const on = (pick) => [0, 1, 2].map((k) => points.reduce((best, p) => pick(best, p[k]), points[0][k]));
   const low = on(Math.min), high = on(Math.max);
   const edges = different(faces.flatMap(({ ring }) => ring.map((p, i) => unit(sub(ring[(i + 1) % ring.length], p)))));
-  return { points, faces, edges, normals: different(faces.map((face) => face.n)), low, high };
+  return { points, faces, edges, normals: different(faces.map((face) => face.n)), low, high, round };
 }
 
 /** Everything below y = 0, as wide as it has to be. */
@@ -240,7 +240,7 @@ function volumeIn(faces) {
   for (const { ring } of faces) for (let i = 2; i < ring.length; i++) six += dot(sub(ring[0], from), cross(sub(ring[i - 1], from), sub(ring[i], from)));
   return six / 6;
 }
-export const volumeOf = (solid) => volumeIn(solid.faces);
+export const volumeOf = ({ faces, round }) => (round ? 2 * Math.PI * round.half * round.radius ** 2 : volumeIn(faces));
 
 /** m3 that two solids share. */
 export function shared(a, b) {

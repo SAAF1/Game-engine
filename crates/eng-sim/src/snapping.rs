@@ -191,6 +191,9 @@ fn reaches(pose: &Pose, shape: &Shape, axis: DVec3) -> (f64, f64) {
         Shape::Box { half } => half.as_dvec3().dot(own.abs()),
         Shape::Sphere { radius } => f64::from(*radius),
         Shape::Capsule { half_height, radius } => f64::from(*half_height) * own.y.abs() + f64::from(*radius),
+        Shape::Cylinder { half_height, radius } => {
+            f64::from(*half_height) * own.y.abs() + f64::from(*radius) * own.x.hypot(own.z)
+        }
         _ => {
             let ends = corners(shape).into_iter().map(|corner| corner.dot(own));
             return ends.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), end| {
@@ -217,6 +220,9 @@ fn corners(shape: &Shape) -> Vec<DVec3> {
     match shape {
         Shape::Box { half } => sides([-1.0, 1.0], half.as_dvec3()).into_iter().flatten().flatten().collect(),
         Shape::Hull { points } => points.iter().map(|point| point.as_dvec3()).collect(),
+        Shape::Cylinder { half_height, radius } => {
+            eng_physics::rims(*half_height, *radius, 16).map(|point| point.as_dvec3()).collect()
+        }
         Shape::Sphere { radius } => ball(f64::from(*radius), 0.0).collect(),
         Shape::Capsule { half_height, radius } => {
             let (up, radius) = (f64::from(*half_height), f64::from(*radius));
@@ -261,6 +267,14 @@ fn cut(pose: &Pose, shape: &Shape, axis: DVec3, at: f64) -> Option<(Pose, Shape)
         half[side] = keeps;
         let pose = Pose { position: pose.position + pose.rotation * middle, ..*pose };
         return Some((pose, Shape::Box { half: half.as_vec3() }));
+    }
+    if let Shape::Cylinder { half_height, radius } = *shape
+        && own.y.abs() > 1.0 - 1e-9
+    {
+        // Sawn straight through: what is left still rolls.
+        let keeps = (f64::from(half_height) + at) / 2.0;
+        let pose = Pose { position: pose.position + pose.rotation * own * (at - keeps), ..*pose };
+        return Some((pose, Shape::Cylinder { half_height: keeps as f32, radius }));
     }
     let (right, up) = own.any_orthonormal_pair();
     let outline = outline(shape, [own, right, up], at).into_iter().map(|(x, y)| right * x + up * y + own * at);
@@ -855,16 +869,23 @@ mod tests {
         let turned = Pose { position: DVec3::new(1.0, 2.0, 3.0), rotation: DQuat::from_rotation_z(0.4) };
         let half = Vec3::new(1.0, 0.1, 0.2);
         let hull = Shape::Hull { points: corners(&Shape::Box { half }).iter().map(|p| p.as_vec3() * 1.5).collect() };
-        for shape in [Shape::Box { half }, hull, Shape::Capsule { half_height: 1.0, radius: 0.2 }] {
-            let round = matches!(shape, Shape::Capsule { .. });
+        let (half_height, radius) = (1.0, 0.2);
+        let (capsule, cylinder) = (Shape::Capsule { half_height, radius }, Shape::Cylinder { half_height, radius });
+        for shape in [Shape::Box { half }, hull, capsule, cylinder] {
+            let round = matches!(shape, Shape::Capsule { .. } | Shape::Cylinder { .. });
             let whole = volume(&[(turned, shape.clone())]);
             for way in [DVec3::X, DVec3::Y, DVec3::new(1.0, 0.3, -0.2)] {
                 let axis = turned.rotation * way.normalize();
                 let at = axis.dot(turned.position) + 0.03;
                 let halves = [(axis, at), (-axis, -at)].map(|(axis, at)| cut(&turned, &shape, axis, at).unwrap());
                 let share = volume(&halves) / whole;
-                // What is round gets corners.
-                assert!((if round { 0.9 } else { 0.998 }..1.002).contains(&share), "{shape:?} {way}: {share}");
+                let rolls = halves.iter().all(|(_, half)| matches!(half, Shape::Cylinder { .. }));
+                assert_eq!(rolls, way == DVec3::Y && matches!(shape, Shape::Cylinder { .. }), "{shape:?} {way}");
+                // What is round gets corners, unless it is sawn straight through.
+                assert!(
+                    (if round && !rolls { 0.9 } else { 0.998 }..1.002).contains(&share),
+                    "{shape:?} {way}: {share}"
+                );
             }
         }
     }

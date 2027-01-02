@@ -332,7 +332,9 @@ fn stretch(shape: &mut Shape, by: f64) {
     match shape {
         Shape::Box { half } => *half *= each,
         Shape::Sphere { radius } => *radius *= each,
-        Shape::Capsule { half_height, radius } => (*half_height, *radius) = (*half_height * each, *radius * each),
+        Shape::Capsule { half_height, radius } | Shape::Cylinder { half_height, radius } => {
+            (*half_height, *radius) = (*half_height * each, *radius * each);
+        }
         Shape::Hull { points } | Shape::Mesh { vertices: points, .. } => points.iter_mut().for_each(|at| *at *= each),
         Shape::Compound { parts } => parts.iter_mut().for_each(|(pose, part)| {
             pose.position *= by;

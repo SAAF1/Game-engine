@@ -588,6 +588,7 @@ pub(crate) fn outline(shape: &Shape) -> Option<(DVec3, DVec3)> {
             let radius = f64::from(*radius);
             half(DVec3::new(radius, radius + f64::from(*half_height), radius))
         }
+        Shape::Cylinder { half_height, radius } => half(Vec3::new(*radius, *half_height, *radius).as_dvec3()),
         Shape::Hull { points } | Shape::Mesh { vertices: points, .. } => {
             around(&mut points.iter().map(|p| p.as_dvec3()))
         }
