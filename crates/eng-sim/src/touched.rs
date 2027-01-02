@@ -28,7 +28,7 @@ pub(crate) fn touched(body: &eng_ocean::Afloat, free: &Motion) -> Option<[ForceA
         return None;
     }
     let inertia = body.inverse_inertia;
-    if !(inertia.determinant() > 0.0) {
+    if inertia.determinant() <= 0.0 {
         return None;
     }
     let (force, turning) = (linear * body.mass / DT, inertia.inverse() * angular / DT);
