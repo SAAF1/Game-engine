@@ -87,3 +87,8 @@ scenarios/yard.scenario.ron [goes on, physics]: only the text of its save, where
 tools/cooker/detailed-ship.scenario.ron [goes on, physics]: only the text of its save, where a contact also says which part was hit and how fast; the same without those two
 tools/cooker/shore.scenario.ron [goes on, physics]: only the text of its save, where a contact also says which part was hit and how fast; the same without those two
 xtask/scenarios/guard.scenario.ron [goes on, physics]: only the text of its save, where a contact also says which part was hit and how fast; the same without those two
+sandboxes/land/tests/moving/cart.scenario.ron [not compared]: new scene
+sandboxes/land/tests/moving/gate.scenario.ron [not compared]: new scene
+sandboxes/land/tests/moving/held-post.scenario.ron [not compared]: new scene
+sandboxes/land/tests/moving/ship-mast.scenario.ron [not compared]: new scene
+sandboxes/land/tests/shed/shed.scenario.ron [not compared]: new scene
