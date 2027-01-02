@@ -1,0 +1,10 @@
+// One oak board, 3.2 m long, 25 by 2.5 cm, bolted down at both ends.
+(
+    pieces: [
+        (name: "board", of: "oak", solid: [((position: (0, 0, 0), rotation: (0, 0, 0, 1)), Box(half: (1.6, 0.0125, 0.125)))], grain: Some((1, 0, 0))),
+    ],
+    fastenings: [
+        (a: "board", b: "ground", by: "bolt", at: (-1.55, -0.0125, 0), toward: (0, -1, 0), area: 0.01, pull: 50000, slide: 50000),
+        (a: "board", b: "ground", by: "bolt", at: (1.55, -0.0125, 0), toward: (0, -1, 0), area: 0.01, pull: 50000, slide: 50000),
+    ],
+)

@@ -3,6 +3,7 @@
 //! Nothing here knows a weapon or a material. Each kind of failing has a few numbers of its own, set once against real
 //! trials: `docs/research/breaking/expected-blows.md`.
 
+use crate::snapping::Fill;
 use eng_core::DVec3;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
@@ -149,6 +150,8 @@ pub(crate) struct Bending {
     pub long: f64,
     /// How much it is weaker than an untouched one, at its weakest place and with the moment that this has: 1 is as strong.
     pub bears: f64,
+    /// How much of a box as big as that it fills.
+    pub fill: Fill,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -383,8 +386,10 @@ impl Struck<'_> {
             (false, false) => (0.0, 0.0),
             _ => (a.min(b), a.min(b)),
         };
-        let outcome =
-            self.strike_bending(blow, &Bending { wide: span.wide, thick: self.thick, lever, long, bears: 1.0 })?;
+        let outcome = self.strike_bending(
+            blow,
+            &Bending { wide: span.wide, thick: self.thick, lever, long, bears: 1.0, fill: Fill::BOX },
+        )?;
         Ok(outcome.0)
     }
 
@@ -392,7 +397,7 @@ impl Struck<'_> {
     fn breaks(&self, bending: &Bending, reach: f64) -> Option<(f64, f64)> {
         let strength = self.material.strength.bending * 1e6;
         let stiff = self.material.stiffness * 1e9;
-        let Bending { wide, thick, bears, .. } = *bending;
+        let Bending { wide, thick, bears, fill, .. } = *bending;
         // A quick blow is over before the far ends know of it.
         let part = (reach / bending.long).min(1.0);
         let (lever, long) = (bending.lever * part, bending.long * part);
@@ -401,12 +406,13 @@ impl Struck<'_> {
         }
         if self.material.fails == Fails::Tears {
             // Too limp to bend, so it is pulled.
-            let push = 4.0 * strength * wide * thick * (strength / (2.0 * stiff)).sqrt();
-            return Some((push * bears, wide * thick * long * strength * strength / (2.0 * stiff) * bears));
+            let push = 4.0 * strength * wide * thick * (strength / (2.0 * stiff)).sqrt() * fill.area;
+            let stored = wide * thick * long * strength * strength / (2.0 * stiff) * fill.area;
+            return Some((push * bears, stored * bears));
         }
-        let push = strength * wide * thick * thick / 6.0 / lever * bears;
+        let push = strength * wide * thick * thick / 6.0 / lever * bears * (fill.stiff / fill.half);
         let moment = push * lever;
-        Some((push, moment * moment * long / (6.0 * stiff * wide * thick.powi(3) / 12.0)))
+        Some((push, moment * moment * long / (6.0 * stiff * wide * thick.powi(3) / 12.0 * fill.stiff)))
     }
 
     /// `thick` is what is left at the place of the blow. Also whether it was only bent when it broke, and not cut through: then
@@ -430,14 +436,18 @@ impl Struck<'_> {
             let wave = (strength / self.material.density).sqrt();
             bending.long * 2.0 * wave * (strength / (2.0 * stiff)).sqrt() / into.length()
         } else {
-            (1.8 * (stiff / self.material.density).sqrt() * bending.thick * takes).sqrt()
+            (1.8 * (stiff / self.material.density).sqrt()
+                * bending.thick
+                * (bending.fill.stiff / bending.fill.area).sqrt()
+                * takes)
+                .sqrt()
         };
         let on = |outcome: &mut Outcome, taken: f64| {
             outcome.velocity = blow.velocity * (1.0 - taken / came).max(0.0).sqrt();
             outcome.taken = taken.min(came);
         };
         // What tears the rest of the section apart.
-        let tears = self.material.toughness.across * bending.wide * self.thick * (1.0 - hole);
+        let tears = self.material.toughness.across * bending.wide * self.thick * (1.0 - hole) * bending.fill.area;
         let Some((push, stored)) = self.breaks(bending, reach) else {
             outcome.snaps = through && hole > 1.0 - LEAST;
             return Ok((outcome, false));
@@ -473,7 +483,12 @@ impl Struck<'_> {
         let square = 0.5 * blow.mass * into.length_squared();
         let snaps = [f64::INFINITY, reach].into_iter().find_map(|reach| {
             let (push, stored) = self.breaks(bending, reach)?;
-            let moves = 0.5 * self.material.density * bending.wide * bending.thick * bending.long.min(reach);
+            let moves = 0.5
+                * self.material.density
+                * bending.wide
+                * bending.thick
+                * bending.long.min(reach)
+                * bending.fill.area;
             let crushed = square * (push / peak).powi(2);
             let needs = crushed + stored * (1.0 + moves / blow.mass);
             (peak >= push && square >= needs).then_some((push, needs))
