@@ -256,11 +256,7 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
     let strides = b.strides.iter().zip(&people).map(|(new, place)| {
         let old = place.and_then(|place| a.strides.get(place)).unwrap_or(new);
         let between = |old: f64, new: f64| old + (new - old) * part;
-        Stride {
-            distance: between(old.distance, new.distance),
-            steps: between(old.steps, new.steps),
-            ..new.clone()
-        }
+        Stride { distance: between(old.distance, new.distance), steps: between(old.steps, new.steps), ..new.clone() }
     });
     let strides = strides.collect();
     let projectiles = b

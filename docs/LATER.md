@@ -34,6 +34,7 @@ They work today, and we know that they will change. Don't rebuild them early. On
 | **Water inside a hull can't be saved** (`Loose`) | A sinking ship has to be in a save | Say so aloud. Tests around it replay from the start. Keep all that is new about it in one place | The new water, Milestone 4. [More](#saving-during-a-big-battle-and-with-water-aboard) |
 | **Sails push with a wind written in the scenario** (`Push::sails`, `Sails::wind`), not with the weather | It stands in for the real wind | Ask the one wind of [Wind](./specs/WIND-AND-CLOTH.md) A1. No new scene with `sails` in it | Wind A1 and A2, in the next round |
 | **Sound has a list of its own of what things are made of** (`*.surfaces.ron`, `Foley::made_of`) | Two lists drift apart: a thing breaks as oak and sounds as stone | Don't start another list. As soon as things carry a material, take it from the thing (rule 1 above) | [Models of pieces](./specs/MODELS.md) bring the material. Then sound asks for it, in `Hearing::material` alone, no step yet |
+| **The back of a net with a normal map is dark in the sun,** if the sun casts shadows | Bevy turns only the bumps to the side that is seen. It looks for the shadow off the front (`world_normal` in its `pbr_functions.wesl`) | Give cloth no normal map | To be mended before sails get normal maps |
 
 ## Sailors who decide for themselves
 Touches: `crates/eng-physics/src/lib.rs`, `crates/eng-physics/src/character.rs`, `crates/eng-sim/src/lib.rs`, `crates/eng-sim/src/players.rs`, `crates/eng-input/src/`

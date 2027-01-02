@@ -98,7 +98,11 @@ mod tests {
             app.insert_resource(CurrentFrame(Frame {
                 time: f64::from(*step) / 60.0,
                 characters: vec![Named { name: "man".into(), value: default() }],
-                strides: vec![Stride { walking: (100..200).contains(step), distance: along * along * 1e-4, ..default() }],
+                strides: vec![Stride {
+                    walking: (100..200).contains(step),
+                    distance: along * along * 1e-4,
+                    ..default()
+                }],
                 ..default()
             }));
             app.update();

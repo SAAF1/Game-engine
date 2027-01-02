@@ -851,6 +851,45 @@ fn a_normal_map_looks_as_on_an_ordinary_model() {
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
+fn a_normal_map_works_with_our_own_surface() {
+    let _alone = alone();
+    let (mut room, surface) = room_with_surface();
+    let (places, normals) = sheet(POINTS);
+    let bumpy = normal_map(&mut room, 0.4);
+    // Only so that the ordinary model gets tangents.
+    room.change_cloth(|cloth| cloth.normal_map_texture = Some(bumpy.clone()));
+    let map = |room: &mut Room, map: Option<Handle<Image>>| {
+        let mut surfaces = room.app.world_mut().resource_mut::<Assets<SurfaceMaterial>>();
+        surfaces.get_mut(&surface.0).unwrap().base.normal_map_texture = map;
+    };
+    for (what, look, sun) in
+        [("front", FRONT, Vec3::new(-0.4, -1.0, 0.7)), ("back", BEHIND, Vec3::new(0.5, -1.0, -0.7))]
+    {
+        room.look(look);
+        room.shine(sun);
+        for shadows in [true, false] {
+            let what = format!("our surface, {what}, {}", if shadows { "shadows" } else { "no shadows" });
+            room.app.world_mut().get_mut::<DirectionalLight>(room.sun).unwrap().shadow_maps_enabled = shadows;
+            let net = room.net_of(POINTS, &places, surface.clone());
+            let plain = room.picture();
+            map(&mut room, Some(bumpy.clone()));
+            let added = room.picture();
+            room.despawn(net);
+            let model = room.model(&places, &normals);
+            room.app.world_mut().entity_mut(model).remove::<MeshMaterial3d<StandardMaterial>>().insert(surface.clone());
+            let expected = room.picture();
+            room.despawn(model);
+            let (bumps, _) = different(&expected, &plain);
+            println!("{what}: the bumps change {bumps} dots");
+            assert!(bumps > 1000, "{what}: the bumps change only {bumps} dots");
+            same(&what, &added, &expected);
+            map(&mut room, None);
+        }
+    }
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "only the Linux machines are sure to have a GPU driver")]
 fn a_net_can_change_its_grid() {
     let _alone = alone();
     let mut room = Room::new();
