@@ -1,0 +1,25 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the .build.json it comes from, not this file.
+(
+    seed: 1,
+    duration: 10.0,
+    materials: "../../../../assets/materials",
+    objects: [
+        (name: "the field", body: (kind: Static, layer: World, shape: Box(half: (60.0, 1.0, 60.0)), pose: (position: (0.0, -1.0, -0.725), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, friction: 0.8, restitution: 0.0, continuous: false), paint: (color: (0.3, 0.33, 0.24))),
+        (name: "cart", body: (kind: Dynamic, layer: Prop, shape: FromModel, pose: (position: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, friction: 0.8, restitution: 0.0, continuous: false), model: "cart", pieces: "cart"),
+        (name: "cart wheel/0", body: (kind: Dynamic, layer: Prop, shape: FromModel, pose: (position: (0.74, 0.35, -0.6), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, friction: 0.8, restitution: 0.0, continuous: false), model: "cart_wheel_0", pieces: "cart_wheel_0"),
+        (name: "cart wheel/1", body: (kind: Dynamic, layer: Prop, shape: FromModel, pose: (position: (0.74, 0.35, 0.6), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, friction: 0.8, restitution: 0.0, continuous: false), model: "cart_wheel_1", pieces: "cart_wheel_1"),
+        (name: "cart wheel/2", body: (kind: Dynamic, layer: Prop, shape: FromModel, pose: (position: (-0.74, 0.35, -0.6), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, friction: 0.8, restitution: 0.0, continuous: false), model: "cart_wheel_2", pieces: "cart_wheel_2"),
+        (name: "cart wheel/3", body: (kind: Dynamic, layer: Prop, shape: FromModel, pose: (position: (-0.74, 0.35, 0.6), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, friction: 0.8, restitution: 0.0, continuous: false), model: "cart_wheel_3", pieces: "cart_wheel_3"),
+    ],
+    joints: [
+        (name: "cart wheel/0 hinge", a: "cart", b: "cart wheel/0", at: (0.74, 0.35, -0.6), kind: Hinge(axis: (1.0, 0.0, 0.0))),
+        (name: "cart wheel/1 hinge", a: "cart", b: "cart wheel/1", at: (0.74, 0.35, 0.6), kind: Hinge(axis: (1.0, 0.0, 0.0))),
+        (name: "cart wheel/2 hinge", a: "cart", b: "cart wheel/2", at: (-0.74, 0.35, -0.6), kind: Hinge(axis: (1.0, 0.0, 0.0))),
+        (name: "cart wheel/3 hinge", a: "cart", b: "cart wheel/3", at: (-0.74, 0.35, 0.6), kind: Hinge(axis: (1.0, 0.0, 0.0))),
+    ],
+    characters: [],
+    events: [],
+    cameras: [(name: "near", follow: World, position: (2.486107, 1.947068, -5.697214), look_at: (0.0, 0.365, -0.725), fov_deg: 45.0)],
+    shots: [(at: 0.1, camera: "near"), (at: 10.0, camera: "near")],
+)

@@ -1,0 +1,17 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the recipe, not this file.
+(
+    gltf_path: "ship-mast_lower.glb",
+    gltf_path_astc: "ship-mast_lower.astc.glb",
+    pieces: "ship-mast_lower.pieces.ron",
+    lods: [
+        (nodes: ["deck_0_LOD0", "iron_0_LOD0", "painted_lime_0_LOD0", "painted_ochre_0_LOD0", "rope_tarred_0_LOD0", "spar_mast_0_LOD0", "tarred_0_LOD0"], min_screen_height: 4.878465),
+        (nodes: ["deck_0_LOD1", "iron_0_LOD1", "painted_lime_0_LOD1", "painted_ochre_0_LOD1", "rope_tarred_0_LOD1", "spar_mast_0_LOD1", "tarred_0_LOD1"], min_screen_height: 0.665245),
+        (nodes: ["deck_0_LOD2", "iron_0_LOD2", "painted_lime_0_LOD2", "painted_ochre_0_LOD2", "spar_mast_0_LOD2", "tarred_0_LOD2"], min_screen_height: 0.0),
+    ],
+    colliders: None,
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)
