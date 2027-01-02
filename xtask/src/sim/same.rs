@@ -41,6 +41,9 @@ pub fn run(args: Args) -> Outcome {
         output.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
     };
     let on_purpose = on_purpose(&show(CHANGED).unwrap_or_default(), &text(&root.join(CHANGED))?)?;
+    if let Some(path) = on_purpose.keys().find(|path| !root.join(path).is_file()) {
+        return Err(format!("{CHANGED}: there is no scenario `{path}`").into());
+    }
     // First of all, so that you see mistakes at once and can go on writing while it plays.
     let ours = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), |target| root.join(target));
     let newer = build(&root, &ours)?;
