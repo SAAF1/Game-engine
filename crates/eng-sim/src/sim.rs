@@ -749,11 +749,12 @@ impl<P: PhysicsApi> Runner<P> {
                 buoyancy(ocean, float, mass, &pose, center_of_mass, &motion, t, forces);
                 if float.slices.is_some() {
                     let body = Afloat { mass, inverse_inertia, pose, center_of_mass, motion };
-                    let (mut touches, touch) = Touched::weighs(*touched, &body);
+                    let mut before = body;
+                    let (mut touches, touch) = Touched::weighs(*touched, &mut before);
                     let own = forces.len();
                     forces.extend(pushes);
                     forces.extend(touch.iter().flatten());
-                    hull_water(ocean, float, &body, t, forces);
+                    hull_water(ocean, float, &before, t, forces);
                     // What touches her, physics finds by itself.
                     let known = own + pushes.len();
                     forces.drain(known..known + touch.iter().flatten().count());

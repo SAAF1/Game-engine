@@ -5,8 +5,7 @@
 //! what stands on her, pulls or hits her, and [`eng_ocean::hull_water`] weighs it together with all else a step later.
 //!
 //! What lies on her presses in every step. A step late is too late for that: she would be pushed down and lifted again each
-//! time, and be left with the last push when it goes. So what pressed in both of the last two steps is expected in this one
-//! too. Whatever comes otherwise is put right a step later, so nothing is counted twice or lost.
+//! time, and be left with the last push when it goes. So [`lasting`] says what to expect in this one. Whatever comes otherwise is put right a step later, so nothing is counted twice or lost.
 
 use eng_core::*;
 use eng_ocean::Afloat;
@@ -29,8 +28,9 @@ pub(crate) struct Touched {
 }
 
 impl Touched {
-    /// What the water has to weigh in the step that begins now: what it didn't know of, and what it can expect.
-    pub fn weighs(before: Option<Touched>, body: &Afloat) -> (Touched, Option<[ForceAt; 3]>) {
+    /// What the water has to weigh in the step that begins now: what it didn't know of, and what it can expect. `body` then
+    /// moves as she did before the first of these, because she can't have all of that speed with the water to move as well.
+    pub fn weighs(before: Option<Touched>, body: &mut Afloat) -> (Touched, Option<[ForceAt; 3]>) {
         let Some(Touched { free, last, expected }) = before else {
             return (Touched { free: body.motion, last: STILL, expected: STILL }, None);
         };
@@ -38,9 +38,10 @@ impl Touched {
         if now.linear.length() < ROUNDING.0 && now.angular.length() < ROUNDING.1 {
             now = STILL;
         }
-        let next = Motion { linear: lasting(now.linear, last.linear), angular: lasting(now.angular, last.angular) };
-        let weighs = add(add(now, expected, -1.0), next, 1.0);
-        (Touched { free, last: now, expected: next }, forces(body, &weighs))
+        let next = Motion { linear: lasting(last.linear, now.linear), angular: lasting(last.angular, now.angular) };
+        let unknown = add(now, expected, -1.0);
+        body.motion = add(body.motion, unknown, -1.0);
+        (Touched { free, last: now, expected: next }, forces(body, &add(unknown, next, 1.0)))
     }
 
     /// `forces` are all that push her in the step that begins now, but for gravity and what touches her.
@@ -60,10 +61,11 @@ fn add(a: Motion, b: Motion, times: f64) -> Motion {
     Motion { linear: a.linear + b.linear * times, angular: a.angular + b.angular * times }
 }
 
-/// What two pushes have in common: nothing if they pull apart, and never more than the smaller one.
-fn lasting(a: DVec3, b: DVec3) -> DVec3 {
-    let (small, big) = if a.length_squared() < b.length_squared() { (a, b) } else { (b, a) };
-    if small == DVec3::ZERO { small } else { small * (small.dot(big) / small.length_squared()).clamp(0.0, 1.0) }
+/// The push after these two. It fades as much again as it just did, like the knocks of something that lands, and one that
+/// doesn't fade stays. One that grows or has just begun may be a knock, so no more is expected than came twice.
+fn lasting(before: DVec3, now: DVec3) -> DVec3 {
+    let left = if before == DVec3::ZERO { 0.0 } else { before.dot(now) / before.length_squared() };
+    before * left.clamp(0.0, 1.0).powi(2)
 }
 
 /// What changes her speed like this in one step: a force at her centre of mass, and two that only turn her.
@@ -101,12 +103,12 @@ mod tests {
         let mut before = None;
         let mut told = vec![];
         for times in touches {
-            let (mut touched, _) = Touched::weighs(before, &body);
+            let (mut touched, _) = Touched::weighs(before, &mut body.clone());
             touched.leaves(&body, &[KNOWN]);
             let mut all = touched;
             all.leaves(&body, &[KNOWN, ForceAt { force: TOUCH.force * *times, ..TOUCH }]);
             (body.motion, before) = (all.free, Some(touched));
-            let (_, pushes) = Touched::weighs(before, &body);
+            let (_, pushes) = Touched::weighs(before, &mut body.clone());
             told.push(pushes.iter().flatten().fold((DVec3::ZERO, DVec3::ZERO), |(force, turn), push| {
                 (force + push.force, turn + (push.point - body.center_of_mass).cross(push.force))
             }));
@@ -134,7 +136,9 @@ mod tests {
         // A load: twice when it is known to last, and once less when it has gone.
         is(&[1.0, 1.0, 1.0, 0.0, 0.0], &[1.0, 2.0, 1.0, -1.0, 0.0]);
         // One that lands hard and then lies there.
-        is(&[5.0, 1.0, 1.0], &[5.0, 2.0, 1.0]);
+        is(&[5.0, 1.0, 1.0], &[5.0, 1.2, 1.8]);
+        // One that grows.
+        is(&[1.0, 3.0, 3.0], &[1.0, 4.0, 5.0]);
         // To and fro isn't expected.
         is(&[1.0, -1.0, 1.0], &[1.0, -1.0, 1.0]);
     }
