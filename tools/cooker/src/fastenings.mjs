@@ -75,6 +75,7 @@ export function pairsOf(bodies, stands) {
 
 /** What the table says about a face: the name of a way, or `nothing`. */
 function byTable({ kinds, touching }, a, b, { toward }) {
+  if (b && a.lump !== undefined && a.entry === b.entry && a.lump === b.lump) return 'itself';
   const kindOf = (piece) => (piece ? kinds.get(piece.of) ?? piece.of : GROUND), found = [kindOf(a), kindOf(b)];
   let grain = null;
   if (a.grain && b?.grain) {
@@ -87,8 +88,12 @@ function byTable({ kinds, touching }, a, b, { toward }) {
   return by === NOTHING && carries(Math.abs(toward[1])) ? 'weight' : by;
 }
 
-/** What a way bears on a face, in newtons. */
-function strength({ per_m2: wide, each, count: usual }, area, count = usual) {
+/** What a way bears on a face, in newtons. Some go by what the material of `a` bears. */
+function strength({ per_m2: wide, each, count: usual, of_bending: share, beside_grain: beside }, { area, toward }, { a, bending }, count = usual) {
+  if (share) {
+    const bears = area * (bending.get(a.of) ?? 0) * share * (a.grain && Math.abs(dot(a.grain, toward)) < ALIKE ? beside : 1);
+    return { pull: bears, slide: bears };
+  }
   return each ? { pull: each.pull * count, slide: each.slide * count } : { pull: wide.pull * area, slide: wide.slide * area };
 }
 
@@ -116,7 +121,7 @@ function heldLine(line, i, { ways, pieces, stands, outer }) {
     not(['pull', 'slide'], `fastenings.json says what \`${by}\` bears. Use another word to say it here`);
     if (!way.each) not(['count'], `\`${by}\` goes by area`);
     const count = has('count') ? read.whole(line.count, 'count', 1, 1e6) : way.count;
-    bears = (area) => strength(way, area, count);
+    bears = (face, pair) => strength(way, face, pair, count);
   } else {
     not(['count'], `\`${by}\` isn't a way in fastenings.json, so \`pull\` and \`slide\` say what the whole face bears`);
     for (const key of ['pull', 'slide']) {
@@ -142,9 +147,10 @@ export function fasten({ pieces, stands, pairs, held, tables, outer }) {
     pair.letIn = about.some((line) => line.letIn);
     pair.apart = last?.by === NOTHING;
     if (pair.apart) continue;
-    for (const { at, toward, area } of pair.faces) {
+    for (const face of pair.faces) {
+      const { at, toward, area } = face;
       const by = last?.by ?? byTable(tables, a, b, { toward });
-      if (by !== NOTHING) fastenings.push({ a: a.name, b: b?.name ?? GROUND, by, at, toward, area, ...(last ? last.bears(area) : strength(ways[by], area)) });
+      if (by !== NOTHING) fastenings.push({ a: a.name, b: b?.name ?? GROUND, by, at, toward, area, ...(last ? last.bears : (...on) => strength(ways[by], ...on))(face, { a, bending: tables.bending }) });
     }
   }
   const idle = lines.find((line) => !line.found);

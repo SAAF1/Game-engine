@@ -4,6 +4,7 @@
     "iron nail": { "each": { "pull": 500, "slide": 800 }, "count": 2 },
     "peg": { "each": { "pull": 1000, "slide": 5000 }, "count": 1 },
     "seam": { "per_m2": { "pull": 100, "slide": 100 } },
+    "itself": { "of_bending": 0.8, "beside_grain": 0.05 },
     "weight": { "per_m2": { "pull": 0, "slide": 0 } }
   },
   "touching": [

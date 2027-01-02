@@ -2,6 +2,7 @@
 // A plain function: no files, clock or network in here, so that one day a thing can be made while somebody plays.
 import { bodyOf, check, readExpected } from './checks.mjs';
 import { layCourses, wallOpenings } from './courses.mjs';
+import { layLump } from './lump.mjs';
 import { coatsFrom } from './coats.mjs';
 import { add, cross, sub, unit } from './detail.mjs';
 import { dressOf } from './dress.mjs';
@@ -22,6 +23,7 @@ const SHAPES = {
   stick: { needs: ['wide', 'thick'], may: REPEATS, lay: stick },
   block: { needs: ['thick', 'at'], may: ['along', ...REPEATS], lay: block },
   turned: { needs: ['at', 'along'], may: REPEATS, lay: turned },
+  lump: { needs: [], may: REPEATS, lay: layLump },
   courses: { needs: ['thick'], may: ['grain'], lay: layCourses },
 };
 
@@ -152,7 +154,9 @@ function laid(name, piece) {
   const of = read.word(piece.of, 'of'), look = read.word(piece.look, 'look');
   const told = Object.hasOwn(piece, 'grain') && { grain: piece.grain === null ? null : read.direction(piece.grain, 'grain') };
   const trim = Object.hasOwn(piece, 'trim') && { trim: trimOf(piece.trim, read) };
-  const all = lay(piece, read).flatMap((one) => repeated({ ...one, ...told, ...trim, ...(Object.hasOwn(piece, 'moves') && { moves: readMoves(piece.moves, one.turned, read) }) }, piece, read));
+  const ones = lay(piece, read, name).map((one) => repeated({ ...one, ...told, ...trim, ...(Object.hasOwn(piece, 'moves') && { moves: readMoves(piece.moves, one.turned, read) }) }, piece, read));
+  // One whole lump after the other, each with its number: its chunks hold each other.
+  const all = ones[0].flatMap((_, copy) => ones.map((copies) => ({ ...copies[copy], ...(kind === 'lump' && { lump: copy }) })));
   return numbered(name, all).map((one) => ({ name: one.name, entry: name, of, look, ...one }));
 }
 const numbered = (name, all) => all.map((one, i) => ({ ...one, name: all.length === 1 ? name : `${name}/${i}` }));
