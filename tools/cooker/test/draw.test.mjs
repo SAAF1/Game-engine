@@ -58,7 +58,12 @@ const hidden = (model, level) => triangles(model.document, model.document.getRoo
 
 /** Square metres of what looks exactly this way. */
 const facing = (list, way) => list.map(normal).filter((n) => dot(n, way) > 0.999 * Math.hypot(...n)).reduce((sum, n) => sum + Math.hypot(...n) / 2, 0);
-const boxes = (pieces) => pieces.map(({ solid: [{ box: { at, half } }] }, number) => ({ number, low: sub(at, half), high: at.map((v, i) => v + half[i]) }));
+/** From corner to corner, also if turned by quarters: the second stretch of a wall runs along Z. */
+const boxes = (pieces) => pieces.map(({ solid: [{ box: { at, half, turn: [x, y, z, w] } }] }, number) => {
+  const axes = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]];
+  const reach = axes.map((axis) => axis.reduce((sum, v, i) => sum + Math.abs(v) * half[i], 0));
+  return { number, low: sub(at, reach), high: at.map((v, i) => v + reach[i]) };
+});
 const within = ({ low, high }, p, more) => p.every((v, i) => v > low[i] - more && v < high[i] + more);
 
 test('every corner gives its piece back, whatever its number', () => {
@@ -242,6 +247,126 @@ test('one stone taken out: the same clean hole at each level', () => {
 const BOLT = { stick: [[0.56, 0.3, -0.15], [0.56, 0.3, -0.1]], wide: 0.05, thick: 0.05, look: 'iron', row: { count: 2, step: [0, 0.1, 0] } };
 const BLOCK = { stick: [[0.56, 0.7, -0.3], [0.56, 0.7, -0.1]], wide: 0.2, thick: 0.2, look: 'copper' };
 const POST = { stick: [[0.5, 0, 0], [0.5, 1, 0]], wide: 0.2, thick: 0.2, ...oak, row: { count: 2, step: [1, 0, 0] }, mirror: 'x' };
+
+/** What `low` to `high` holds that none of the boxes does: is there anything? */
+function bare(low, high, all, i = 0) {
+  for (; i < all.length; i++) {
+    const box = all[i];
+    if (!low.every((v, k) => v < box.high[k] - 1e-9 && high[k] > box.low[k] + 1e-9)) continue;
+    // Cut off what sticks out on each side of it, and ask the rest of the boxes about that.
+    for (let k = 0; k < 3; k++) {
+      if (low[k] < box.low[k] - 1e-9) { if (bare(low, high.with(k, box.low[k]), all, i + 1)) return true; low = low.with(k, box.low[k]); }
+      if (high[k] > box.high[k] + 1e-9) { if (bare(low.with(k, box.high[k]), high, all, i + 1)) return true; high = high.with(k, box.high[k]); }
+    }
+    return false;
+  }
+  return true;
+}
+const halton = (i, base) => { let sum = 0, part = 1; for (; i; i = Math.floor(i / base)) sum += (i % base) * (part /= base); return sum; };
+
+/**
+ * Looks from outside at every place where the edges of two touching boxes cross or end, from 3 cm away, and gives the
+ * lines that see nothing. What is right comes from the solids alone: grown by 2.5 mm they close their joints, and a line
+ * that gets 7 mm deep into all of them together, past any rounded edge, has to meet something before it is out again.
+ */
+function light(solids, lists, rays, spots = solids) {
+  const grown = solids.map(({ low, high }) => ({ low: low.map((v) => v - 0.0025), high: high.map((v) => v + 0.0025) })), places = [], found = [];
+  for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) {
+    const low = a.low.map((v, k) => Math.max(v, b.low[k])), high = a.high.map((v, k) => Math.min(v, b.high[k])), apart = low.findIndex((v, k) => v > high[k]);
+    if (low.some((v, k) => v > high[k] + 0.005) || low.filter((v, k) => v > high[k]).length !== 1) continue;
+    const middle = (low[apart] + high[apart]) / 2;
+    for (let n = 0; n < 4; n++) {
+      const at = [0, 1, 2].map((k) => (k === apart ? middle : (k === (apart + 1) % 3 ? n & 1 : n & 2) ? high[k] : low[k]));
+      if (at[1] > 0.01 && !places.some((p) => p.every((v, k) => Math.abs(v - at[k]) < 0.003))) places.push(at);
+    }
+  }
+  const holds = (p) => ({ low, high }) => p[0] > low[0] && p[0] < high[0] && p[1] > low[1] && p[1] < high[1] && p[2] > low[2] && p[2] < high[2];
+  const near = (at, far) => ({ low, high }) => at.every((v, k) => low[k] < v + far && high[k] > v - far);
+  const fast = lists.map((list) => list.filter((t) => Math.hypot(...normal(t)) > 1e-12).map(({ p, both }) => ({ p, both, e: sub(p[1], p[0]), f: sub(p[2], p[0]), low: [0, 1, 2].map((k) => Math.min(p[0][k], p[1][k], p[2][k])), high: [0, 1, 2].map((k) => Math.max(p[0][k], p[1][k], p[2][k])) })));
+  // By the half metre they come near to, so that a place only has to look at its own.
+  const cell = (v) => Math.floor(2 * v), cells = fast.map((list) => {
+    const grid = new Map();
+    for (const t of list) for (let x = cell(t.low[0] - 0.12); x <= cell(t.high[0] + 0.12); x++) for (let z = cell(t.low[2] - 0.12); z <= cell(t.high[2] + 0.12); z++) {
+      const key = `${x} ${z}`;
+      if (grid.has(key)) grid.get(key).push(t); else grid.set(key, [t]);
+    }
+    return grid;
+  });
+  let asked = 0;
+  const kinds = new Set();
+  for (const at of places) {
+    const boxes = grown.filter(near(at, 0.12)), some = cells.map((grid) => (grid.get(`${cell(at[0])} ${cell(at[2])}`) ?? []).filter(near(at, 0.12))), last = [];
+    const inside = (p) => boxes.some(holds(p));
+    // From the sides that are open there.
+    const ways = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0], [0, 1, 0]].filter((way) => [[0, 0], [0.012, 0.012], [-0.012, 0.012], [0.012, -0.012], [-0.012, -0.012]].some(([a, b]) => { const p = along(at, way, -0.02); p[way[0] ? 1 : 0] += a; p[way[2] ? 1 : 2] += b; return !inside(p); }));
+    // Many places look alike. The first of each kind is asked ten times as much.
+    const kind = boxes.map(({ low, high }) => [low, high].map((p) => p.map((v, k) => Math.round(1000 * Math.max(-0.05, Math.min(0.05, v - at[k])))))).sort().join(';'), times = kinds.has(kind) ? 1 : 10;
+    kinds.add(kind);
+    for (let i = 1; i <= times * rays * ways.length; i++) {
+      const main = ways[i % ways.length], slant = i % 3 ? halton(i, 7) : 0, turn = 2 * Math.PI * halton(i, 11), j = main.findIndex(Boolean);
+      const way = unit(main.map((v, k) => v || slant * (k === (j + 1) % 3 ? Math.cos(turn) : Math.sin(turn)))), aim = at.map((v, k) => v + 0.018 * (halton(i, [2, 3, 5][k]) - 0.5)), from = along(aim, way, -0.03);
+      if (from[1] < 0.001 || inside(from)) continue;
+      asked++;
+      // Nearly all meet something at once, mostly what the one before met, and then nothing else has to be known.
+      const open = some.flatMap((list, level) => {
+        const key = 3 * (i % ways.length) + level, meets = (t) => reaches(t, from, way, 0.05);
+        if (last[key] && meets(last[key])) return [];
+        last[key] = list.find(meets);
+        return last[key] ? [] : [level];
+      });
+      if (!open.length) continue;
+      let deep = 0;
+      for (let far = 0.0095; far < 0.08 && !deep; far += 0.003) {
+        const p = along(from, way, far);
+        if (inside(p) && !bare(p.map((v) => v - 0.0095), p.map((v) => v + 0.0095), boxes)) deep = far;
+      }
+      const dim = deep ? open.filter((level) => !some[level].some((t) => reaches(t, from, way, deep))) : [];
+      if (!dim.length) continue;
+      // A notch in a corner is not light yet, as long as something lies behind it before the line is out of the stones again.
+      let out = deep;
+      for (let box; (box = grown.find(holds(along(from, way, out))));) out = 1e-6 + Math.min(...way.map((w, k) => (w ? ((w > 0 ? box.high : box.low)[k] - from[k]) / w : Infinity)));
+      for (const level of dim) if (!fast[level].some((t) => reaches(t, from, way, out))) found.push({ at, level, from, way });
+    }
+  }
+  return { places, asked, found };
+}
+/** Whether a line from here meets the front of a triangle within `most` metres. */
+function reaches({ p: [a], e, f, both }, [x, y, z], [i, j, l], most) {
+  const hx = j * f[2] - l * f[1], hy = l * f[0] - i * f[2], hz = i * f[1] - j * f[0], k = e[0] * hx + e[1] * hy + e[2] * hz;
+  if (both ? Math.abs(k) < 1e-14 : k < 1e-14) return false;
+  const sx = x - a[0], sy = y - a[1], sz = z - a[2], u = (sx * hx + sy * hy + sz * hz) / k;
+  if (u < -1e-9 || u > 1 + 1e-9) return false;
+  const qx = sy * e[2] - sz * e[1], qy = sz * e[0] - sx * e[2], qz = sx * e[1] - sy * e[0], v = (i * qx + j * qy + l * qz) / k, far = (f[0] * qx + f[1] * qy + f[2] * qz) / k;
+  return v >= -1e-9 && u + v <= 1 + 1e-9 && far > 0 && far <= most;
+}
+function dark({ places, asked, found }, text, least) {
+  assert.ok(places.length >= least && asked > 20 * places.length, `${text}: ${places.length} places, ${asked} lines`);
+  const mm = (p) => p.map((v) => v.toFixed(4)).join(', '), spots = Map.groupBy(found, ({ at, level }) => `level ${level}, at ${mm(at)}`);
+  assert.ok(!found.length, `${text}: light at ${spots.size} places.\n${[...spots].map(([spot, [{ from, way }, ...more]]) => `${spot}: from ${mm(from)} towards ${mm(way)}, and ${more.length} more`).join('\n')}`);
+}
+const levelsOf = (model, gone) => model.levels.map((_, level) => (gone === undefined ? visible(model, level) : [...visible(model, level).filter((t) => t.number !== gone), ...hidden(model, level).filter((t) => t.cover === gone && t.number !== gone)]));
+
+test('no light at any crossing of the real wall, nor past a stone taken out but through its hole', async (t) => {
+  const model = drawn(readFileSync(repo('tools/cooker/wall.build.json'), 'utf8')), solids = boxes(model.pieces);
+  assert.equal(model.levels.length, 3);
+  await t.test('whole', () => dark(light(solids, levelsOf(model), 60), 'the wall', 500));
+  // At the corner of the wall, in the middle of it, beside the door and over it.
+  const nearest = (at) => solids.toSorted((a, b) => Math.hypot(...sub(a.low.map((v, k) => (v + a.high[k]) / 2), at)) - Math.hypot(...sub(b.low.map((v, k) => (v + b.high[k]) / 2), at)))[0];
+  for (const [name, at] of [['corner', [3.45, 1.1, 0]], ['middle', [-0.8, 1.1, 0]], ['door', [-2.5, 1.1, 0]], ['lintel', [-1.95, 2.1, 0]], ['window', [0.1, 1.4, 0]]]) {
+    const gone = nearest(at), rest = solids.filter((s) => s !== gone), round = rest.filter((s) => s.low.every((v, k) => v < gone.high[k] + 0.006 && s.high[k] > gone.low[k] - 0.006));
+    await t.test(`without stone/${gone.number}, ${name}`, () => dark(light(rest, levelsOf(model, gone.number), 60, round), `without stone/${gone.number}`, 6));
+  }
+});
+
+test('no light at the crossings of small things: a corner with a lintel, and blocks that cover each other in part', async (t) => {
+  const corner = { stone: { courses: { path: [[0, 0], [2.1, 0], [2.1, 1.5]], rows: 5, stone: [0.6, 0.246], gap: 0.004, openings: [{ name: 'door', stretch: 0, from: 0.6, to: 1.2, rows: [0, 3] }] }, thick: 0.3, ...stone } };
+  // As sticks, which are boxes. From corner to corner.
+  const beam = ([x, y, z], [X, Y, Z]) => ({ stick: [[(x + X) / 2, (y + Y) / 2, z], [(x + X) / 2, (y + Y) / 2, Z]], wide: X - x, thick: Y - y, ...stone }), low = beam([0, 0, 0], [1, 0.5, 0.5]);
+  for (const [name, pieces] of Object.entries({
+    corner, over: { low, high: beam([0.5, 0.504, 0.2], [1.5, 1, 0.7]) }, beside: { low, other: beam([1.004, 0.2, 0.2], [2, 0.8, 0.8]) },
+    flush: { low, high: beam([0.5, 0.504, 0], [1.5, 1, 0.5]) },
+  })) await t.test(name, () => { const model = drawn(file(pieces)); dark(light(boxes(model.pieces), levelsOf(model), 60), name, name === 'corner' ? 60 : 4); });
+});
 
 test('trim is only drawn, with the number of its piece, and goes where that goes', () => {
   const text = file({ post: { ...POST, trim: [BOLT, BLOCK] } }), plain = file({ post: POST }), made = build(text), without = build(plain);
