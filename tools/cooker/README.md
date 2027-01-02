@@ -153,6 +153,15 @@ The fallback for things without parts of their own. What is made of boards, stav
 - It may have `grain`, `moves`, `row`, `mirror` and `trim` like a stick. `trim` and `moves` go with every chunk, so `moves` needs `"into": 1`, and so does `trim`; with more it is refused. Chunks are called `rock/0`, `rock/1` and so on; with a `row` the numbers go on.
 - **They hold each other by `itself`:** the way of the material, a bit weaker, in place of what the table says, for two chunks of one lump. Each m² bears 0.8 of what the material bears bent, pulled and slid alike. Where the cut lies beside the grain, which is when the way through it is over 45° from the grain, it bears a twentieth of that. Two copies in a `row` hold each other as the table says. `held` overrules it as always.
 
+### What floats
+`"floats": true` beside `pieces` gives a `loose` thing what the sea needs to carry it: `float` in its `.model.ron`, upright columns that push like it does, and slices along Z for [the water around it](../../crates/eng-ocean/README.md#the-water-around-a-hull), its bow towards -Z.
+
+- **Water stays out where it can't get in.** The wood itself pushes water aside, and so does the air that it keeps dry: up to the lowest place where the sea could run in, over the rail or through a hole in the side or the bottom. Shut in all round, all of it is dry. A gap narrower than 2 cm, or than a 150th of the thing's longest side if that is more, counts as shut, so seams do.
+- **It says how it lies** in still water, if it stayed upright: `floats at y = 0.131, and the sea comes in at y = 0.497`, the second only if it keeps air dry that the sea could reach. Salt water, 1025 kg/m³. That level is within 1 cm of the exact one for things up to 5 m long.
+- `build(text)` gives `float`: `{ columns: [{ bottom: [x, y, z], height, area }], slices: { bow, stern, count }, level, entry }`, where `bow` and `stern` are the lowest and highest Z, `level` is where it floats, and `entry` is where the sea comes in, or null. Columns may lie over each other, as with two decks that have sea between them, and together hold as much under `level` as the thing weighs.
+- What `moves` by itself has no columns of its own, but its weight counts.
+- **Refused:** on something that stands on the `ground`, and `sinks`, if it weighs more than all it can push aside.
+
 ### What holds them
 The cooker finds it. Two solids at most **5 mm** apart touch, and so does a piece and the ground (y = 0) if the model stands on it. Their face is all the area where they are that close, seen square to it. Where a flat side lies on another, only those two count, not what leans away beside them. Under 0.25 cm² it is none. `at` is its middle, half-way between the two, `a` is the piece that comes first in the file, and what several solids of one piece touch in one plane is one face.
 
