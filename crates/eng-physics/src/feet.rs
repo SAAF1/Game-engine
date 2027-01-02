@@ -96,6 +96,8 @@ pub type Found = (BodyId, DVec3, DVec3);
 pub struct Gait {
     /// They take steps one after another, and don't just stand.
     going: bool,
+    /// Both feet stand where they can stay.
+    done: bool,
     /// Their usual speed just now, and where they face. Both are level, as seen from this body.
     seen_from: Option<BodyId>,
     speed: DVec3,
@@ -201,12 +203,12 @@ impl Gait {
     pub fn lift(&mut self, feet: &mut Vec<Foot>) {
         feet.clear();
         self.aims.clear();
-        self.going = false;
+        (self.going, self.done) = (false, false);
     }
 
     /// Whether the feet have nothing left to do for someone who stands.
-    pub fn is_done(&self, feet: &[Foot]) -> bool {
-        !self.going && feet.iter().all(|foot| foot.next.is_none())
+    pub fn is_done(&self) -> bool {
+        self.done
     }
 
     /// Call once for each step that someone stands or walks. `steps` counts the times a foot came down.
@@ -241,7 +243,7 @@ impl Gait {
             let share = (*steps + man.place.x + man.place.z).abs().fract();
             *steps = steps.max(lands - 0.3 - 0.16 * share);
         }
-        self.going = going;
+        (self.going, self.done) = (going, false);
 
         let left = lands - *steps;
         // How much of a step they get along now, and how much of its rest has to be over.
@@ -272,6 +274,7 @@ impl Gait {
             if going {
                 *steps = (*steps + goes).min(lands - SWINGS / 2.0);
             }
+            self.done = !going && !lifts;
             return;
         };
 

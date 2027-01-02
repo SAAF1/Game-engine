@@ -807,12 +807,15 @@ impl PhysicsApi for World {
             }
         };
         for character in self.characters.values_mut() {
-            if character.stay(&mut self.jolt, &mut grounds)? {
+            let stays = character.stay(&mut self.jolt, &mut grounds)?;
+            if stays && character.strides.feet_are_done() {
                 rests(character);
-                continue; // Their feet don't move, so there is no stride to count either.
+                continue; // Nothing of them moves, so there is no stride to count either.
             }
             let before = character.footing.as_ref().map(Stood::on);
-            character.step(&mut self.jolt, &self.seen_from, &self.ladders)?;
+            if !stays {
+                character.step(&mut self.jolt, &self.seen_from, &self.ladders)?;
+            }
             let state = character.state(&self.jolt)?;
             let pose = |id| Some(Ground::of(&self.jolt.body(self.bodies.get(&id)?.jolt).ok()?).pose);
             let ground = state.ground.filter(|_| state.grounded);
@@ -821,7 +824,10 @@ impl PhysicsApi for World {
             let ray = |from, to| character::ground_between(&self.jolt, from, to);
             let who = (walk, moved, character.full_height);
             character.strides.place_feet(who, state.position, ground, pose, ray);
-            character.settle(&self.jolt, before)?;
+            // Someone at rest may still have a foot to put beside them. That changes nothing else.
+            if !stays {
+                character.settle(&self.jolt, before)?;
+            }
             rests(character);
         }
         self.resting = Some(resting);

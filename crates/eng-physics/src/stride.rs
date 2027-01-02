@@ -9,9 +9,8 @@ const STOPS: f64 = 0.05;
 /// People can't walk where it is steeper than 50 degrees, so anything that rises more is a step up or down.
 const STEEPEST: f64 = 1.2;
 
-/// Metres from one step to the next of the clip `walk`, which
-/// pictures still move by [`Stride::distance`]. The clip `walk` decides this, because feet must not slide: 1.1 s for two steps,
-/// at 1.15 m/s.
+/// Metres from one step to the next of the clip `walk`, which pictures still move by [`Stride::distance`]. The clip
+/// decides this, because its feet must not slide: 1.1 s for two steps, at 1.15 m/s.
 pub const STEP_LENGTH: f64 = 1.15 * 1.1 / 2.0;
 
 /// Enough to choose and place a step without looking at earlier frames.
@@ -108,7 +107,7 @@ impl StrideCounter {
 
     /// Whether both feet stand where they can stay.
     pub(crate) fn feet_are_done(&self) -> bool {
-        self.gait.is_done(&self.stride.feet)
+        self.gait.is_done()
     }
 }
 

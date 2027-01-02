@@ -255,8 +255,7 @@ impl Character {
 
     /// Call after someone's step, with what they stood on before it.
     pub fn settle(&mut self, world: &PhysicsWorld, before: Option<Stood>) -> Result<(), PhysicsError> {
-        let calm =
-            self.is_idle() && self.strides.feet_are_done() && self.hold.is_none() && !self.skids && !self.slipping;
+        let calm = self.is_idle() && self.hold.is_none() && !self.skids && !self.slipping;
         let stood = self.footing.as_ref().filter(|_| calm).zip(before).filter(|(now, before)| now.body == before.body);
         let Some((footing, before)) = stood else {
             (self.still, self.stuck) = (0, 0);

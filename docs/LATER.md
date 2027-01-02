@@ -35,6 +35,7 @@ They work today, and we know that they will change. Don't rebuild them early. On
 | **Sails push with a wind written in the scenario** (`Push::sails`, `Sails::wind`), not with the weather | It stands in for the real wind | Ask the one wind of [Wind](./specs/WIND-AND-CLOTH.md) A1. No new scene with `sails` in it | Wind A1 and A2, in the next round |
 | **Sound has a list of its own of what things are made of** (`*.surfaces.ron`, `Foley::made_of`) | Two lists drift apart: a thing breaks as oak and sounds as stone | Don't start another list. As soon as things carry a material, take it from the thing (rule 1 above) | [Models of pieces](./specs/MODELS.md) bring the material. Then sound asks for it, in `Hearing::material` alone, no step yet |
 | **The back of a net with a normal map is dark in the sun,** if the sun casts shadows | Bevy turns only the bumps to the side that is seen. It looks for the shadow off the front (`world_normal` in its `pbr_functions.wesl`) | Give cloth no normal map | To be mended before sails get normal maps |
+| **Grime and wear slide over a net that waves,** with our own surface material | They are painted by place, as seen from the middle of the net (`surface.wesl`, `at`) | Give cloth a surface without marks | To be mended before sails get marks, with the place each point has on the flat cloth |
 
 ## Sailors who decide for themselves
 Touches: `crates/eng-physics/src/lib.rs`, `crates/eng-physics/src/character.rs`, `crates/eng-sim/src/lib.rs`, `crates/eng-sim/src/players.rs`, `crates/eng-input/src/`
