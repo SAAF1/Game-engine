@@ -2,6 +2,8 @@
 
 use crate::{
     character::Person,
+    holes::Missing,
+    let_go::{Bends, Ends, bend, place_ends, read_bends},
     models::{Late, Model, SceneStatus, Slice},
     ropes::{Ropes, place_ropes},
     shapes,
@@ -11,7 +13,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::image::{CompressedImageFormatSupport, CompressedImageFormats};
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
-use eng_assets::AssetManifest;
+use eng_assets::{AssetManifest, PieceList};
 use eng_core::{DQuat, DVec3, Pose};
 use eng_ocean::SeaState;
 use eng_physics::{Layer, Shape};
@@ -36,6 +38,8 @@ pub struct SceneData {
     files: HashMap<String, PathBuf>,
     /// Objects whose model file is missing, drawn as their collision shape instead.
     pub stand_ins: Vec<String>,
+    /// Pieces that are not drawn, by object name.
+    missing: HashMap<String, Missing>,
 }
 
 impl SceneData {
@@ -73,7 +77,39 @@ impl SceneData {
                 models.insert(thing.clone(), manifest.clone());
             }
         }
-        Ok(Self { scenario, path: path.to_owned(), sea: sim.sea().cloned(), models, files, stand_ins })
+        Ok(Self {
+            scenario,
+            path: path.to_owned(),
+            sea: sim.sea().cloned(),
+            models,
+            files,
+            stand_ins,
+            missing: default(),
+        })
+    }
+
+    /// Draws the models made of pieces without these: `stone/57`, or `wall:stone/57` for the object `wall` alone. To look at a hole without breaking anything.
+    pub fn take_out(mut self, pieces: &[String]) -> Result<Self, String> {
+        let mut found = vec![false; pieces.len()];
+        if pieces.is_empty() {
+            return Ok(self);
+        }
+        for (thing, file) in &self.files {
+            let Some(list) = &self.models[thing].pieces else { continue };
+            let list = PieceList::load(&Scenario::beside(file, list)).map_err(|e| e.to_string())?;
+            let missing = self.missing.entry(thing.clone()).or_default();
+            for (name, found) in pieces.iter().zip(&mut found) {
+                let name = name.strip_prefix(thing.as_str()).and_then(|name| name.strip_prefix(':')).unwrap_or(name);
+                if let Some(number) = list.number(name) {
+                    missing.0.insert(number);
+                    *found = true;
+                }
+            }
+        }
+        match pieces.iter().zip(found).find(|(_, found)| !found) {
+            Some((name, _)) => Err(format!("no model has a piece called `{name}`")),
+            None => Ok(self),
+        }
     }
 
     fn manifest_file(&self, model: &str) -> PathBuf {
@@ -163,12 +199,15 @@ impl Plugin for ScenePlugin {
             .init_resource::<Eye>()
             .init_resource::<Balls>()
             .init_resource::<Ropes>()
+            .init_resource::<Bends>()
+            .init_resource::<Ends>()
             .configure_sets(Update, (SceneSet::Camera, SceneSet::Draw).chain())
             .add_systems(PreStartup, |mut commands: Commands| commands.init_resource::<Plain>())
             .add_systems(Startup, spawn_scene.run_if(resource_exists::<SceneData>))
             .add_systems(
                 Update,
-                (come_and_go, relieve)
+                (come_and_go, crate::torn::tear, relieve)
+                    .chain()
                     .run_if(resource_exists::<SceneData>)
                     .after(SceneSet::Camera)
                     .before(SceneSet::Draw),
@@ -177,7 +216,8 @@ impl Plugin for ScenePlugin {
                 Update,
                 (
                     (follow.run_if(resource_exists::<SceneData>), place_camera).chain().in_set(SceneSet::Camera),
-                    (place_things, place_balls, place_ropes).in_set(SceneSet::Draw),
+                    (place_things, place_balls, (read_bends, (bend, place_ropes, place_ends)).chain())
+                        .in_set(SceneSet::Draw),
                 ),
             );
     }
@@ -241,6 +281,14 @@ struct StandsIn;
 #[derive(Component)]
 struct Part;
 
+/// Which part of a thing made of pieces it is.
+#[derive(Component)]
+pub(crate) struct Solid(pub u32);
+
+/// What the collision shape of a thing is drawn with.
+#[derive(Component)]
+pub(crate) struct Look(pub Handle<StandardMaterial>);
+
 /// Puts things and people into the scene.
 #[derive(SystemParam)]
 struct Painter<'w, 's> {
@@ -248,6 +296,7 @@ struct Painter<'w, 's> {
     assets: Res<'w, AssetServer>,
     textures: Option<Res<'w, CompressedImageFormatSupport>>,
     plain: Res<'w, Plain>,
+    frame: Option<Res<'w, CurrentFrame>>,
     meshes: ResMut<'w, Assets<Mesh>>,
     materials: ResMut<'w, Assets<StandardMaterial>>,
 }
@@ -260,12 +309,19 @@ impl Painter<'_, '_> {
     }
 
     /// `model` is its manifest and where that lies, if it can be drawn. Nothing waits for one that is `late`.
-    fn object(&mut self, object: &Object, model: Option<(&AssetManifest, &Path)>, late: bool) -> Entity {
+    fn object(
+        &mut self,
+        object: &Object,
+        model: Option<(&AssetManifest, &Path)>,
+        missing: Option<&Missing>,
+        late: bool,
+    ) -> Entity {
         let thing = (Thing::Object(object.name.clone()), Transform::default(), Visibility::default());
         let thing = self.commands.spawn(thing).id();
         if let Some((manifest, file)) = model {
             let model = Model::load(&self.assets, &self.gltf(file, manifest), manifest.lods.clone());
-            self.commands.spawn((model, ChildOf(thing))).insert_if(Late, || late);
+            let missing = missing.cloned().unwrap_or_default();
+            self.commands.spawn((model, missing, ChildOf(thing))).insert_if(Late, || late);
         }
         thing
     }
@@ -287,10 +343,21 @@ impl Painter<'_, '_> {
         });
         let plain = if object.body.layer == Layer::Hull { &self.plain.hull } else { &self.plain.prop };
         let look = own.unwrap_or_else(|| plain.clone());
-        let (parts, problems) = shapes::meshes(shape);
-        let parts = parts.into_iter().map(|(mesh, at)| {
+        // See `torn.rs`.
+        let frame = self.frame.as_ref().map(|frame| &frame.0);
+        let worn = frame.filter(|frame| !frame.worn.is_empty()).and_then(|frame| {
+            frame.worn.iter().find(|(name, _)| frame.text(**name) == Some(&object.name)).map(|(_, worn)| worn)
+        });
+        let hidden = |number| worn.is_some_and(|worn| worn.iter().any(|worn| worn.parts.contains(&number)));
+        let (parts, problems) = shapes::numbered(shape, hidden);
+        self.commands.entity(thing).insert(Look(look.clone()));
+        let parts = parts.into_iter().map(|(mesh, at, number)| {
             let part = (Mesh3d(self.meshes.add(mesh)), MeshMaterial3d(look.clone()), at, Part, ChildOf(thing));
-            self.commands.spawn(part).id()
+            let part = self.commands.spawn(part).id();
+            if let Some(number) = number {
+                self.commands.entity(part).insert(Solid(number));
+            }
+            part
         });
         let parts = parts.collect();
         (parts, problems.into_iter().map(|problem| format!("part of `{}`: {problem}", object.name)).collect())
@@ -326,7 +393,8 @@ impl Painter<'_, '_> {
         let (thing, stand_ins, drawn) = match &born.what {
             eng_sim::Thing::Object(object) => {
                 let model = model(&object.model);
-                let thing = self.object(object, model.as_ref().map(|(manifest, file)| (*manifest, &**file)), true);
+                let thing =
+                    self.object(object, model.as_ref().map(|(manifest, file)| (*manifest, &**file)), None, true);
                 let (parts, problems) = self.shape(object, manifest, thing);
                 problems.iter().for_each(|problem| warn!("{problem}"));
                 (thing, parts, model.is_some())
@@ -353,7 +421,7 @@ fn spawn_scene(mut painter: Painter, data: Res<SceneData>, mut status: ResMut<Sc
     let model = |name: &String| Some((models.get(name)?, files.get(name)?.as_path()));
     for object in &scenario.objects {
         let drawn = model(&object.name);
-        let thing = painter.object(object, drawn, false);
+        let thing = painter.object(object, drawn, data.missing.get(&object.name), false);
         if drawn.is_none() {
             let (_, problems) = painter.shape(object, models.get(&object.name), thing);
             if let Some(problem) = problems.into_iter().next_back() {

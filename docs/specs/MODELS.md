@@ -1,6 +1,6 @@
 # Models made of pieces: the design before the code
 
-- **Status:** Approved by `@saaf1`, 2026-12-30. [Step 1](#the-steps) is built: [what a file says](../../tools/cooker/README.md#models-made-of-pieces). It is the plan that [Breaking](./BREAKING.md#what-a-model-has-to-bring) asks for.
+- **Status:** Approved by `@saaf1`, 2026-12-30. [Steps 1 to 3](#the-steps) are built: [what a file says](../../tools/cooker/README.md#models-made-of-pieces), [what holds the pieces](../../tools/cooker/README.md#what-holds-them), [what is refused](../../tools/cooker/README.md#what-is-refused) and [how it is drawn](../../tools/cooker/README.md#how-it-is-drawn). It is the plan that [Breaking](./BREAKING.md#what-a-model-has-to-bring) asks for.
 - **Rests on:** Breaking, [Joints](./JOINTS.md), today's cooker, and counts on the present ship. "Estimate" means a sum on paper.
 
 ## The idea
@@ -56,7 +56,7 @@ With sails and the plain hull underneath she has 277,000 triangles. The next lev
 - **From list to pieces is a plain function:** text in, bytes out. No files, clock or network inside. So one day a thing could be made while somebody plays. The text stays the only source, never what was made of it.
 
 ## 2. Fastenings are found
-Pieces whose solids are at most **5 mm** apart touch: one number everywhere. The cooker measures the touching face. A text table says what it means:
+Pieces whose solids are at most **5 mm** apart touch: one number everywhere. Not where a third piece lies between them. The cooker measures the touching face. A text table says what it means:
 
 | Touching | Holds by |
 |---|---|
@@ -75,7 +75,7 @@ No silent repairs. Each message names piece and place. **For every check a small
 |---|---|
 | Inside out, or not closed | Volume below zero, or an edge with one face |
 | Hangs in the air | No way through fastenings to the ground, or to the heaviest group if it is loose |
-| Gap | Pieces 5 to 20 mm apart. If the file says "closed", no line from inside may get out except through a named opening |
+| Gap | Pieces 5 to 20 mm apart with nothing between them. If the file says "closed", no line from inside may get out except through a named opening |
 | Stuck in each other | They share over a tenth of the smaller one, unless marked as let in |
 | Already too weak | Past half of its strength untouched. **Reckoned by the engine's own code,** never by a copy in the cooker: a small command that the cooker calls, as `tools/cooker/load-check` does today |
 | Wrong size or weight | A cart of 40 t. The file may say what to expect |
@@ -100,7 +100,7 @@ Then it makes **one picture sheet:** whole, pulled apart, by material, what hang
 All ships of a model share it.
 
 ## 5. Far away
-**Every level keeps the pieces apart.** Two triangles for each of 3,000 pieces are 6,000, and the coarsest level has 36,000 today. Where one far strip stands for several small pieces, it has a number of its own, and a table in the model says which pieces those are. It goes when half of them are gone. A break is applied to all levels at once, with a flat cut and no splinters far off.
+**Every level keeps the pieces apart.** Two triangles for each of 3,000 pieces are 6,000, and the coarsest level has 36,000 today. Where one far strip stands for several small pieces, it has a number of its own, and a table in the model says which pieces those are. It goes when half of them are gone. A break is applied to all levels at once, with a flat cut and no splinters far off. What a far level may leave out is [one rule for everything](../../tools/cooker/README.md#how-it-is-drawn): only what is narrower than two dots where that level begins.
 
 ## The steps
 Letters are the parts of Breaking. **Steps 1 to 7 need neither the Mac nor `@saaf1`.** "Agent" is one that didn't build it. It gets the sheet and answers yes or no.

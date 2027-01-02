@@ -17,6 +17,9 @@ impl AssetManifest {
         if let Some(path) = &self.gltf_path_astc {
             inside("gltf_path_astc", path)?;
         }
+        if let Some(path) = &self.pieces {
+            inside("pieces", path)?;
+        }
         self.check_lods()?;
         if let Some(shape) = &self.colliders {
             check_shape(shape, "colliders")?;
@@ -242,6 +245,7 @@ mod tests {
         let lod = |height| Lod { nodes: vec!["a".into()], min_screen_height: height };
         refused(|m| m.gltf_path = "../elsewhere.glb".into(), "without `..`");
         refused(|m| m.gltf_path = "/tmp/a.glb".into(), "manifest's own folder");
+        refused(|m| m.pieces = Some("../wall.pieces.ron".into()), "without `..`");
         refused(|m| m.lods = vec![lod(0.1), lod(0.3)], "most detailed first");
         for height in [21.0, -0.1, f32::INFINITY, f32::NAN] {
             refused(|m| m.lods = vec![lod(height)], "0 to 20");
