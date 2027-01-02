@@ -470,16 +470,22 @@ impl<P: PhysicsApi> Runner<P> {
     /// An error is for what makes no sense at any time. Whatever it is about may have gone, so whether it could be done is
     /// only known after the step, from [`Self::answers`].
     pub fn order(&mut self, event: Event) -> Result<(), SimError> {
+        self.check_order(&event)?;
+        self.orders.push(event);
+        Ok(())
+    }
+
+    /// Whether [`Self::order`] would take it, without giving it.
+    pub fn check_order(&self, event: &Event) -> Result<(), SimError> {
         let mut problems = Vec::new();
         if event.step() != self.tick {
             problems.push(format!("an order for step {} can't be given in step {}", event.step(), self.tick));
         }
-        self.scenario.check_event(&event, &mut |_, message| problems.push(message));
-        if !problems.is_empty() {
-            return Err(SimError::Input(problems.join("; ")));
+        self.scenario.check_event(event, &mut |_, message| problems.push(message));
+        match problems.is_empty() {
+            true => Ok(()),
+            false => Err(SimError::Input(problems.join("; "))),
         }
-        self.orders.push(event);
-        Ok(())
     }
 
     /// What became of the orders for the last step, in the order in which they were given.

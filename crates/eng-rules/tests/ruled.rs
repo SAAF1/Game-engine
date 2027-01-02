@@ -275,13 +275,63 @@ fn an_order_that_makes_no_sense_ends_the_run() {
         go(&mut run, 4);
         ended(&mut run, &[name, object]);
     }
-    // The same from somebody else. Only the step says so.
-    let folder = Folder::new("fixed-by-others", LONG, |_| {});
-    for (object, degrees) in [("field", 90.0), ("gate", f64::NAN)] {
-        let mut run = Fine::load(&folder.game).unwrap();
-        run.order(turn(0.0, object, degrees)).unwrap();
-        ended(&mut run, &[object]);
-    }
+}
+
+#[test]
+fn a_senseless_order_from_outside_never_ends_the_run() {
+    let folder = Folder::new("by-others", 10.0, |_| {});
+    let new = || Fine::load_short(&folder.game).unwrap();
+    let (mut run, mut same) = (new(), new());
+    go(&mut run, 5);
+    go(&mut same, 5);
+    let at = 5.0 * DT;
+    // No number: refused at once, and nothing has happened.
+    assert!(error(run.order(turn(at, "gate", f64::NAN))).contains("degrees"));
+    go(&mut run, 60);
+    go(&mut same, 60);
+    assert_eq!(end(&run), end(&same));
+    // What is fixed can't be turned. That shows in the step, which goes on.
+    run.order(turn(60.0 * DT, "field", 90.0)).unwrap();
+    run.step().unwrap();
+    same.step().unwrap();
+    assert!(
+        matches!(run.missed(), [.., Missed { step: 60, by_rules: false, answer: Answer::Refused(_), .. }]),
+        "{:?}",
+        run.missed()
+    );
+    assert_eq!(run.sim().fingerprint().unwrap(), same.sim().fingerprint().unwrap());
+    // After the scene's end no order is taken any more.
+    let after = (10.0 / DT).round() as u64 + 3;
+    let steps = |run: &mut Fine, until| (run.sim().tick()..until).for_each(|_| run.step().unwrap());
+    go(&mut run, 500);
+    steps(&mut run, after);
+    assert!(error(run.order(turn(after as f64 * DT, "gate", 90.0))).contains("before the end"));
+    let mut copy = again(&folder.game, &run);
+    steps(&mut copy, after + 50);
+    steps(&mut run, after + 50);
+    assert_eq!(end(&copy), end(&run));
+}
+
+#[test]
+fn a_scenario_shortened_since_the_save_is_refused_at_loading() {
+    let folder = Folder::new("shortened", 10.0, |_| {});
+    let mut run = Fine::load_short(&folder.game).unwrap();
+    go(&mut run, 30);
+    let save = run.save().unwrap();
+    let scene = std::fs::read_to_string(&folder.scene).unwrap();
+    let lasting = |seconds: &str| {
+        let new = scene.replacen("duration:10.0", &format!("duration:{seconds}"), 1).replacen(
+            "duration: 10.0",
+            &format!("duration: {seconds}"),
+            1,
+        );
+        assert_ne!(new, scene);
+        std::fs::write(&folder.scene, new).unwrap();
+        Fine::resume(&folder.game, &save)
+    };
+    let why = error(lasting("9.0"));
+    assert!(why.contains("9 s") && why.contains("10 s"), "{why}");
+    lasting("12.0").unwrap();
 }
 
 #[test]
