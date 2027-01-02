@@ -20,14 +20,15 @@ The systems beside breaking: scenes one can hear, wind that pushes, people who s
   - [x] A4, the net drawn: `nets` in [`eng-bevy`](../../crates/eng-bevy/README.md#nets). [196](https://github.com/SAAF1/Game-engine/pull/196)
 - [x] **Wind A4b,** thin things that hang, lie and whip: ropes, cables, chains, strips. One way for all, from text. [#197](https://github.com/SAAF1/Game-engine/pull/197). Only the sums: nothing in a scene has one yet, so nothing draws them
 - [ ] **People A1,** feet
-  - [ ] Footprints: the simulation keeps where each foot stands. On `build/ground-feet`
+  - [ ] Footprints: the simulation keeps where each foot stands. In #202
   - [ ] A smooth place beside the exact one, for pictures. Collisions, footprints and rules keep the exact one
   - [ ] The legs, which follow from both
-- [ ] **Rules 1 to 3.** Step 1 needs the pen
+- [ ] **Rules 1 to 3.** Each is finished on its own branch, `build/ground-rules1` to `3`, and waits for its pull request. Rules 2 still needs the newest `main`
 - [ ] **Wind A1, A2 and A5.** With the pen
 - [ ] **Wind A6,** ropes and ties
 - [ ] **People A2 and A5,** pushes and holding
-- [ ] **Rules 4,** then **Sound 1, 2 and 5b:** controls, and sound in the window
+- [ ] **Rules 4,** then **Sound 1, 2 and 5b:** controls, and sound in the window. Also on branches, `build/ground-rules4`, `-sound1`, `-sound2` and `-sound5b`.
+  Left: Sound 5b's own tests haven't passed yet, and all of them need the newest `main`. They stand on each other like this: Rules 1, 2, 3. Rules 4 and Sound 1 on Rules 2, then Sound 2, then Sound 5b
 - [ ] **People A3, A6, A4, A7:** limp, carrying, getting up, water
 
 Ask for the pen a part ahead, with a line on which files and how much, and build all that can be built without it first. While you wait for it, take the next row that needs none.
