@@ -94,3 +94,40 @@ sandboxes/land/tests/moving/ship-mast.scenario.ron [not compared]: new scene
 sandboxes/land/tests/shed/shed.scenario.ron [not compared]: new scene
 scenarios/letting-go.scenario.ron [not compared]: a new scene, its ropes say what they are `made` of, which the older version can't read
 scenarios/chopped.scenario.ron [fingerprint, names and turns, physics, report]: both planks break in the same step and at the same place, but the piece that comes off gets its push now, where physics used to refuse it and it only dropped; the save also has the notches of a break
+scenarios/air.scenario.ron [fingerprint, loose water, names and turns, physics, report, smoke]: what touches the detailed ship now moves the water around her too
+scenarios/battle.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered, strides]: what touches the detailed ship now moves the water around her too, so she rides up to 6 cm higher
+scenarios/battle_four_ships.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered]: what touches the detailed ship now moves the water around her too, so she rides up to 6 cm higher
+scenarios/battle_four_ships_new_men.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered]: what touches the detailed ship now moves the water around her too, so she rides up to 6 cm higher
+scenarios/battle_four_ships_old_men.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered]: what touches the detailed ship now moves the water around her too, so she rides up to 6 cm higher
+scenarios/battle_guns.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, smoke, steered]: what touches the detailed ship now moves the water around her too, so she rides up to 6 cm higher
+scenarios/battle_new_men.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered, strides]: what touches the detailed ship now moves the water around her too, so she rides up to 6 cm higher
+scenarios/battle_old_men.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered, strides]: what touches the detailed ship now moves the water around her too, so she rides up to 6 cm higher
+scenarios/benchmark-detailed.scenario.ron [fingerprint, lost and gone, names and turns, physics, replay, report, splashes, steered]: what touches the detailed ship now moves the water around her too; the same ball falls into the sea, at a slightly different place
+scenarios/benchmark-people.scenario.ron [fingerprint, lost and gone, names and turns, physics, replay, report, splashes, steered]: what touches the detailed ship now moves the water around her too; the same ball falls into the sea, at a slightly different place
+scenarios/breeze.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered]: what touches the detailed ship now moves the water around her too
+scenarios/breeze_from_above.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered]: what touches the detailed ship now moves the water around her too
+scenarios/broadside.scenario.ron [fingerprint, loose water, names and turns, physics, report, smoke]: what touches the detailed ship now moves the water around her too
+scenarios/crowd.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered]: what touches the detailed ship now moves the water around her too
+scenarios/flat_calm.scenario.ron [fingerprint, names and turns, physics, replay, report, steered, strides]: what touches the detailed ship now moves the water around her too
+scenarios/gun_show.scenario.ron [fingerprint, loose water, names and turns, physics, report, smoke]: what touches the detailed ship now moves the water around her too
+scenarios/gun_show_storm.scenario.ron [fingerprint, loose water, names and turns, physics, report, smoke]: what touches the detailed ship now moves the water around her too
+scenarios/hold.scenario.ron [fingerprint, loose water, names and turns, physics, report]: what touches the detailed ship now moves the water around her too
+scenarios/live_sunset.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered]: what touches the detailed ship now moves the water around her too
+scenarios/m2_detailed.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered, strides]: what touches the detailed ship now moves the water around her too
+scenarios/m2_detailed_shore.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered, strides]: what touches the detailed ship now moves the water around her too
+scenarios/m2_overcast.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered, strides]: what touches the detailed ship now moves the water around her too
+scenarios/one_gun_night.scenario.ron [fingerprint, loose water, names and turns, physics, report, smoke]: what touches the detailed ship now moves the water around her too
+scenarios/one_gun_try.scenario.ron [fingerprint, loose water, names and turns, physics, report, smoke]: what touches the detailed ship now moves the water around her too
+scenarios/sea_day.scenario.ron [fingerprint, loose water, names and turns, physics, report]: what touches the detailed ship now moves the water around her too
+scenarios/seas_breeze.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered]: what touches the detailed ship now moves the water around her too
+scenarios/seas_calm.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered]: what touches the detailed ship now moves the water around her too
+scenarios/seas_storm.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered]: what touches the detailed ship now moves the water around her too
+scenarios/seas_strong.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered]: what touches the detailed ship now moves the water around her too
+scenarios/storm.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered]: what touches the detailed ship now moves the water around her too
+scenarios/storm_loose.scenario.ron [fingerprint, loose water, names and turns, physics, report]: what touches the detailed ship now moves the water around her too
+scenarios/storm_spyglass.scenario.ron [fingerprint, loose water, names and turns, physics, report]: what touches the detailed ship now moves the water around her too
+scenarios/storm_wide_spyglass.scenario.ron [fingerprint, loose water, names and turns, physics, report]: what touches the detailed ship now moves the water around her too
+scenarios/sunbeams.scenario.ron [fingerprint, names and turns, physics, report]: what touches the detailed ship now moves the water around her too
+scenarios/target.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered]: what touches the detailed ship now moves the water around her too
+scenarios/target_storm.scenario.ron [fingerprint, loose water, names and turns, physics, replay, report, steered]: what touches the detailed ship now moves the water around her too
+tools/cooker/detailed-ship.scenario.ron [fingerprint, names and turns, physics, report]: what touches the detailed ship now moves the water around her too
