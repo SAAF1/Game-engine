@@ -147,7 +147,7 @@ const model = (said) => file({ stone: wall(2.412, 5, said && { load: 6 }), post:
   said && { craft: 'rough', age: 'weathered', repairs: [{ at: [0.3, 0.123, 0], within: 0.35 }] });
 
 test('solids, fastenings and weights stay', () => {
-  const [plain, said] = [model(false), model(true)].map(build);
+  const [plain, said] = [model(false), model(true)].map((text) => build(text));
   for (const key of ['fastenings', 'mass', 'text', 'joints']) assert.deepEqual(said[key], plain[key], key);
   assert.deepEqual(said.pieces.map((p) => [p.name, p.solid]), plain.pieces.map((p) => [p.name, p.solid]));
   assert.deepEqual(said.objects.map((o) => [o.name, o.mass, o.text]), plain.objects.map((o) => [o.name, o.mass, o.text]));
