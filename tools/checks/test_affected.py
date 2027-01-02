@@ -131,7 +131,8 @@ class Levels(unittest.TestCase):
         self.assertEqual(chosen("xtask/src/visual/shot.rs")["pictures"], "true")
         self.assertIn(level("assets/skies/new.sky.ron"), ["few water", "all water"])
         self.assertEqual(chosen("assets/CREDITS.md")["fast"], "--tests-of xtask")
-        self.assertEqual(chosen("assets/materials/new.material.ron"), chosen("crates/eng-sim/src/blows.rs"))
+        # And the cooker weighs pieces with them.
+        self.assertEqual(chosen("assets/materials/new.material.ron"), {**chosen("crates/eng-sim/src/blows.rs"), "cooker": "true"})
         self.assertEqual(level("assets/lines/new.line.ron"), level("crates/eng-cloth/src/line.rs"))
         tested = affected.plan(["assets/lines/new.line.ron"], REPO).crates
         self.assertLessEqual({"eng-cloth", "xtask"}, tested.keys())

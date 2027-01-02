@@ -32,6 +32,9 @@ pub struct Scene {
     /// Mirror ships in the water
     #[arg(long)]
     pub mirror: bool,
+    /// Draw models made of pieces without these: `stone/57`, or `wall:stone/57` for the object `wall` alone
+    #[arg(long)]
+    pub without: Option<String>,
 }
 
 impl Scene {
@@ -57,6 +60,9 @@ impl Scene {
         }
         if let Some(rain) = &self.rain {
             options.extend(["--rain", rain]);
+        }
+        if let Some(pieces) = &self.without {
+            options.extend(["--without", pieces]);
         }
         options
     }
