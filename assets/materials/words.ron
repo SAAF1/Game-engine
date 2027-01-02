@@ -3,7 +3,7 @@
 // `cargo xtask check` refuses any other word. A new material goes into its kind's list too, if there is one.
 {
     "wood": ["oak", "pine", "elm"],
-    "metal": ["mild-steel"],
+    "metal": ["mild-steel", "wire-steel"],
     // Only walked on and heard so far. Nothing breaks it, so it has no numbers.
     "grass": [],
 }

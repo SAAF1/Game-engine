@@ -195,6 +195,10 @@ def look_at(path, repo, to):
     elif path.startswith("assets/materials/"):
         # Values that the simulation reckons with, as if they stood in its code.
         code("eng-sim", path, repo, to)
+    elif path.startswith("assets/lines/"):
+        # The same for ropes, and `xtask` looks up their materials.
+        code("eng-cloth", path, repo, to)
+        to.add(["xtask"], path)
     elif path.startswith(("assets/looks/", "assets/skies/")):
         to.add(["eng-bevy", "xtask"], path)
         water(repo.named_by(path), repo, to, path)

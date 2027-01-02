@@ -16,7 +16,7 @@ const MATERIALS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/mater
 /// Of the rope in these scenes: how thick and how long, m, and how stiff hemp is, Pa.
 const THICK: f64 = 0.02;
 const LONG: f64 = 3.0;
-const HEMP: f64 = 0.9e9;
+const HEMP: f64 = 1.5e9;
 const OAK: (f64, f64) = (11.3e9, 720.0);
 /// Where the rope is fastened.
 const TOP: DVec3 = DVec3::new(0.0, 6.0, 10.0);
@@ -105,7 +105,7 @@ fn a_taut_rope_that_is_cut_says_all_about_it() {
     near("load", one.held.pull, weight, 0.05);
     near("stored", one.stored.energy, stores(weight), 0.1);
     near("gave", one.stored.gave, 2.0 * stores(weight) / weight, 0.05);
-    let speed = weight / (PI * THICK * THICK / 4.0) / (HEMP * 900.0_f64).sqrt();
+    let speed = weight / (PI * THICK * THICK / 4.0) / (HEMP * 1000.0_f64).sqrt();
     near("end", one.stored.speed, speed, 0.05);
     assert!(one.place.distance(TOP - DVec3::Y * 1.2) < 0.03, "{}", one.place);
     assert!(one.direction.distance(DVec3::NEG_Y) < 0.01, "{}", one.direction);
@@ -125,7 +125,7 @@ fn a_taut_rope_that_is_cut_says_all_about_it() {
 /// One load is just too much when it hangs there. The other falls into the rope and pulls four times as hard.
 #[test]
 fn a_jerk_stores_no_more_than_the_strength() {
-    let strength = 2000.0;
+    let strength = 4000.0;
     let slowly = {
         let (mut sim, _) = hung("slowly", strength * 1.05 / GRAVITY, LONG, rope(Some(strength)));
         parts(&mut sim)
@@ -137,7 +137,7 @@ fn a_jerk_stores_no_more_than_the_strength() {
     println!("broke at {} and {} N", slowly.held.pull, jerked.held.pull);
     assert!(jerked.held.pull > 4.0 * strength);
     assert_eq!((slowly.stored, &slowly.why), (jerked.stored, &Why::TooHard));
-    let tears = 40000.0 * PI * THICK * THICK / 4.0;
+    let tears = 50000.0 * PI * THICK * THICK / 4.0;
     near("stored", jerked.stored.energy, stores(strength) - tears, 1e-6);
 }
 
@@ -150,9 +150,9 @@ fn a_rope_is_never_stronger_than_its_hemp() {
         let at = sim.time();
         order(&mut sim, vec![Event::Join { at, joint }]).remove(0)
     };
-    // 24 mm part at about 40 kN.
-    assert!(matches!(made("real", 0.024, 40e3), Answer::Added(_)));
-    for (name, thick, pull) in [("thread", 1e-5, 1e4), ("a little too thin", 0.0237, 40e3)] {
+    // 80 MPa: 25.2 mm part at 40 kN.
+    assert!(matches!(made("real", 0.0254, 40e3), Answer::Added(_)));
+    for (name, thick, pull) in [("thread", 1e-5, 1e4), ("a little too thin", 0.025, 40e3)] {
         let Answer::Refused(why) = made(name, thick, pull) else { panic!("{name} holds {pull} N") };
         assert!(why.contains(name) && why.contains("hemp"), "{why}");
     }
@@ -237,7 +237,7 @@ fn held(test: &str, reach: f64, [wide, thick]: [f64; 2], mass: f64) -> (Sim, Pat
         load.body.mass = mass;
         scene.objects.extend([stick, load]);
     });
-    let joint = Joint { at: tip, ..rope(Some(2.8e4)) };
+    let joint = Joint { at: tip, ..rope(Some(2.5e4)) };
     let at = sim.time();
     assert!(matches!(order(&mut sim, vec![Event::Join { at, joint }])[..], [Answer::Added(_)]));
     (sim, path)
