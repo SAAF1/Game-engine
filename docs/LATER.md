@@ -7,8 +7,8 @@ What `@saaf1` wants one day and nobody builds now, and [weak spots](#known-weak-
 **A new wish:** add a section. `Touches:` lists files or folders that exist, `Will touch:` the ones that don't yet. A wish that is built, or dropped by `@saaf1`, leaves this page.
 
 ## Rules that keep likely later games possible
-Touches: `crates/eng-sim/src/lib.rs`, `crates/eng-sim/src/joints.rs`, `crates/eng-sim/src/players.rs`, `crates/eng-sim/src/sim.rs`, `crates/eng-env/src/climate.rs`, `crates/eng-audio/src/foley.rs`, `crates/eng-bevy/src/character/moves.rs`, `assets/materials/`
-Will touch: `crates/eng-rules/`, `crates/eng-mind/`, `crates/eng-ai/`, `docs/specs/SPEC-M4`, `docs/specs/SPEC-M5`, `docs/specs/SPEC-M6`
+Touches: `crates/eng-sim/src/lib.rs`, `crates/eng-sim/src/joints.rs`, `crates/eng-sim/src/players.rs`, `crates/eng-sim/src/sim.rs`, `crates/eng-rules/`, `crates/eng-env/src/climate.rs`, `crates/eng-audio/src/foley.rs`, `crates/eng-bevy/src/character/moves.rs`, `assets/materials/`
+Will touch: `crates/eng-mind/`, `crates/eng-ai/`, `docs/specs/SPEC-M4`, `docs/specs/SPEC-M5`, `docs/specs/SPEC-M6`
 
 **Likely later** (`@saaf1`, 2026-12-31): people and game masters played by AI models, a world that changes while one plays, several players or views that each see something else, a world that remembers who did what, far battles that go on as numbers. **None of it is planned or gets built now.** These rules only keep it from being shut out. New code follows them. Old code changes only when someone works there anyway.
 
@@ -29,11 +29,12 @@ They work today, and we know that they will change. Don't rebuild them early. On
 | Weak spot | Why it will change | Do this instead | Changes with |
 |---|---|---|---|
 | **One main view.** Water, smoke, screen effects, and how finely models and people are drawn expect a single `SceneCamera`. With two, some stop and some follow only the first | Split screen, or two people who see different things | Give new effects their view as an input and keep what they remember for each view. No new `.single()` on a camera | The new water, Milestone 4 |
-| **Everyday names in reports.** `Impact::object`, `Lost`, `Splash::what`, and people in `Frame::characters` | A text can go to another thing once its own is gone, so the blame lands on the wrong one | `Name`, from `Frame::names` or the register. `Whom::Named` in orders | [Rules, step 1](./specs/GAME-RULES.md) adds the names to impacts and people. The rest when someone works there |
+| **Everyday names in reports.** `Lost` and `Splash::what` | A text can go to another thing once its own is gone, so the blame lands on the wrong one | `Name`, from `Frame::names` or the register. `Whom::Named` in orders | Impacts and people have their names since [Rules, step 1](./specs/GAME-RULES.md). The rest when someone works there |
 | **Sea, lamps, light and weather are read once, at the start.** No order changes them | A game master makes a storm, somebody blows out a lamp | Don't copy `Scenario::sea`, `lamps` or `light` at the start and count on it. Ask when you need it | Sea and weather: Milestone 4. Lamps: no plan yet |
 | **Water inside a hull can't be saved** (`Loose`) | A sinking ship has to be in a save | Say so aloud. Tests around it replay from the start. Keep all that is new about it in one place | The new water, Milestone 4. [More](#saving-during-a-big-battle-and-with-water-aboard) |
 | **Sails push with a wind written in the scenario** (`Push::sails`, `Sails::wind`), not with the weather | It stands in for the real wind | Ask the one wind of [Wind](./specs/WIND-AND-CLOTH.md) A1. No new scene with `sails` in it | Wind A1 and A2, in the next round |
 | **Sound has a list of its own of what things are made of** (`*.surfaces.ron`, `Foley::made_of`) | Two lists drift apart: a thing breaks as oak and sounds as stone | Don't start another list. As soon as things carry a material, take it from the thing (rule 1 above) | [Models of pieces](./specs/MODELS.md) bring the material. Then sound asks for it, in `Hearing::material` alone, no step yet |
+| **Round things have 16 flat sides** as their solid: every `turned` piece of the [cooker](../tools/cooker/README.md#what-moves) | A cart stays put without a brake on slopes of 1° to 5° and stops 4.7 m after a push to 3 m/s. Barrels and logs are the same | Drive the wheels, as the cart's test does. Don't tune grip or friction until something rolls right | A small step of its own, if the physics library offers a real cylinder |
 
 ## Sailors who decide for themselves
 Touches: `crates/eng-physics/src/lib.rs`, `crates/eng-physics/src/character.rs`, `crates/eng-sim/src/lib.rs`, `crates/eng-sim/src/players.rs`, `crates/eng-input/src/`

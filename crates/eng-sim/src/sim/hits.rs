@@ -36,6 +36,23 @@ struct Heavy {
     pushed: Vec<DVec3>,
 }
 
+/// A hit for which physics' own answer doesn't stand.
+struct Answered {
+    body: BodyId,
+    by: BodyId,
+    point: DVec3,
+    /// What the striker gives, N s. `None` if nothing was in its way.
+    push: Option<DVec3>,
+    pushed: Vec<DVec3>,
+}
+
+/// What physics gave a body in this step, N s and rad/s.
+#[derive(Clone, Copy)]
+struct Change {
+    push: DVec3,
+    turn: DVec3,
+}
+
 impl<P: PhysicsApi> Runner<P> {
     /// Costs nothing as long as nothing has pieces. Call it right after physics.
     pub(super) fn strike_hits(&mut self, balls: &[(BodyId, usize, DVec3)]) -> Result<(), SimError> {
@@ -77,55 +94,107 @@ impl<P: PhysicsApi> Runner<P> {
         }
         heavy.sort_by(|a, b| b.energy.total_cmp(&a.energy).then(a.weighs.total_cmp(&b.weighs)));
         heavy.truncate(HITS);
-        let (mut broke, mut given_back) = (Vec::new(), BTreeMap::new());
-        let mut passed = Vec::new();
+        let mut answers: Vec<Answered> = Vec::new();
         for Heavy { thing, by, point, blow, passes, pushed, .. } in heavy {
             let Some(body) = self.bodies.get(thing).copied() else { continue };
-            if passes {
-                passed.push((body, by, point, pushed));
+            // What already broke the other one has given its blow.
+            if answers.iter().any(|answer| (answer.body, answer.by) == (by, body)) {
                 continue;
             }
-            // What already broke the other one has given its blow.
-            if broke.contains(&(by, body)) {
+            if passes {
+                answers.push(Answered { body, by, point, push: None, pushed });
                 continue;
             }
             let (whom, pose) = (Whom::Named(self.register.at(thing).name), self.physics.body(body)?.pose);
             let inside = pose.rotation.inverse();
             let (velocity, edge) = (inside * blow.velocity, inside * blow.edge);
             let whose = self.register.whose(by).map(|by| self.register.at(by).name);
-            let before = self.broken_so_far(thing);
+            let (before, shoves) = (self.broken_so_far(thing), self.shoves.len());
             let blow = Blow { velocity, edge, ..blow };
             let Answer::Struck(outcome) = self.strike_piece(&whom, pose.point_to_local(point), blow, whose)? else {
                 continue;
             };
-            if outcome.velocity == blow.velocity {
-                passed.push((body, by, point, pushed));
-            }
-            if self.broken_so_far(thing) == before {
+            if self.broken_so_far(thing) != before {
+                let push = Some(pose.rotation * (blow.velocity - outcome.velocity) * blow.mass);
+                answers.push(Answered { body, by, point, push, pushed });
                 continue;
             }
-            broke.push((body, by));
-            let push = pose.rotation * (blow.velocity - outcome.velocity) * blow.mass;
-            self.give_back(body, by, point, push, &mut given_back)?;
+            // Nothing broke, so the push that physics gave is the only one.
+            self.shoves.truncate(shoves);
+            if outcome.velocity == blow.velocity {
+                answers.push(Answered { body, by, point, push: None, pushed });
+            }
         }
-        for (body, by, point, pushed) in passed {
-            if !given_back.contains_key(&by) && !given_back.contains_key(&body) {
-                self.pass(body, by, point, &pushed)?;
+        self.answer(answers)
+    }
+
+    /// The one rule for all that strikes: what physics moved from one to the other for a hit that it knew too little about
+    /// goes back, for both of them, and the push of the blow takes its place. What was struck gets that in
+    /// [`Self::push_struck`]. So whatever one loses the other one gets, once.
+    fn answer(&mut self, mut answers: Vec<Answered>) -> Result<(), SimError> {
+        // What can move shows how much it got. What is fixed got all the rest.
+        let is_fixed = |this: &Self, body| Ok::<_, SimError>(this.physics.body(body)?.mass.is_none());
+        let fixed: BTreeSet<BodyId> = answers
+            .iter()
+            .filter_map(|answer| is_fixed(self, answer.body).map(|is| is.then_some(answer.body)).transpose())
+            .collect::<Result<_, _>>()?;
+        answers.sort_by_key(|answer| fixed.contains(&answer.body));
+        let mut changes: BTreeMap<BodyId, Change> = BTreeMap::new();
+        for Answered { body, by, .. } in &answers {
+            for id in [*by, *body] {
+                if let (false, Some(change)) = (changes.contains_key(&id), self.changed_by_physics(id)?) {
+                    changes.insert(id, change);
+                }
+            }
+        }
+        for Answered { body, by, push, pushed, .. } in &answers {
+            let Some(striker) = changes.get(by).copied() else { continue };
+            // What only passed by gets back what pushed it aside, and nothing of what else it met.
+            let lost = if push.is_some() {
+                -striker.push
+            } else {
+                let mut rest = striker.push;
+                pushed.iter().for_each(|way| rest -= *way * rest.dot(*way).max(0.0));
+                rest - striker.push
+            };
+            let Some(way) = lost.try_normalize() else { continue };
+            let struck = changes.get(body).copied();
+            let got = match struck {
+                _ if fixed.contains(body) => lost.length(),
+                Some(struck) => struck.push.dot(way).clamp(0.0, lost.length()),
+                None => continue,
+            };
+            changes.insert(*by, self.undo(*by, striker, way * got)?);
+            if let Some(struck) = struck {
+                changes.insert(*body, self.undo(*body, struck, way * -got)?);
+            }
+        }
+        for Answered { by, point, push, .. } in answers {
+            if let Some(push) = push {
+                self.shove_at(by, point, -push)?;
             }
         }
         Ok(())
     }
 
-    /// Nothing was in the way, so what came by goes on as fast.
-    fn pass(&mut self, body: BodyId, by: BodyId, point: DVec3, pushed: &[DVec3]) -> Result<(), SimError> {
-        let now = self.physics.body(by)?;
-        let Some((mass, before)) = now.mass.zip(self.physics.motion_before(by)) else { return Ok(()) };
-        let mut linear = now.motion.linear;
-        for way in pushed {
-            linear -= *way * (linear - before.linear).dot(*way).max(0.0);
-        }
-        self.set_motion(by, Motion { linear, angular: before.angular })?;
-        self.shove_at(body, point, (now.motion.linear - linear) * mass)
+    /// What physics changed about a body in this step. `None` for what nothing moves.
+    fn changed_by_physics(&self, body: BodyId) -> Result<Option<Change>, SimError> {
+        let now = self.physics.body(body)?;
+        Ok(now.mass.zip(self.physics.motion_before(body)).map(|(mass, before)| Change {
+            push: (now.motion.linear - before.linear) * mass,
+            turn: now.motion.angular - before.angular,
+        }))
+    }
+
+    /// Gives a body this much back of what physics changed, and as much of its turning. Tells what is left of the change.
+    fn undo(&mut self, body: BodyId, change: Change, back: DVec3) -> Result<Change, SimError> {
+        let state = self.physics.body(body)?;
+        let Some(mass) = state.mass.filter(|_| back != DVec3::ZERO) else { return Ok(change) };
+        let part = (back.length() / change.push.length()).clamp(0.0, 1.0);
+        let Motion { linear, angular } = state.motion;
+        let turn = change.turn * part;
+        self.set_motion(body, Motion { linear: linear + back / mass, angular: angular - turn })?;
+        Ok(Change { push: change.push + back, turn: change.turn - turn })
     }
 
     /// As fast as physics lets it turn.
@@ -135,41 +204,6 @@ impl<P: PhysicsApi> Runner<P> {
 
     fn broken_so_far(&self, thing: Sequence) -> (usize, usize) {
         (self.made_of.get(&thing).map_or(0, |made_of| made_of.lost.len()), self.frame.snapped.len())
-    }
-
-    /// Lets the striker go on as fast as it came, less the push that it gave, and takes back what physics made of that
-    /// for the thing that was struck. The pieces that were struck get that push. The ground goes nowhere, and holds.
-    fn give_back(
-        &mut self,
-        body: BodyId,
-        by: BodyId,
-        point: DVec3,
-        push: DVec3,
-        given_back: &mut BTreeMap<BodyId, Motion>,
-    ) -> Result<(), SimError> {
-        let now = self.physics.body(by)?;
-        let Some((mass, before)) = now.mass.zip(self.physics.motion_before(by)) else { return Ok(()) };
-        let lost = given_back.get(&by).copied().unwrap_or_else(|| Motion {
-            linear: before.linear - now.motion.linear,
-            angular: before.angular - now.motion.angular,
-        });
-        // Physics may have stopped it at many things at once, and this one only has its part of that to give back.
-        let struck = self.physics.body(body)?;
-        let share = match struck.mass.zip(self.physics.motion_before(body)) {
-            _ if given_back.contains_key(&body) || lost.linear == DVec3::ZERO => 0.0,
-            Some((weighs, came)) => {
-                let got = (struck.motion.linear - came.linear) * weighs;
-                (got.dot(lost.linear) / (lost.linear.length_squared() * mass)).clamp(0.0, 1.0)
-            }
-            None if struck.mass.is_some() => 0.0,
-            None => 1.0,
-        };
-        let Motion { linear, angular } = now.motion;
-        let back = Motion { linear: lost.linear * share, angular: lost.angular * share };
-        given_back.insert(by, Motion { linear: lost.linear - back.linear, angular: lost.angular - back.angular });
-        self.set_motion(by, Motion { linear: linear + back.linear, angular: angular + back.angular })?;
-        self.shove_at(by, point, -push)?;
-        self.shove_at(body, point, -back.linear * mass)
     }
 
     /// Changes how a body moves as a push at this place does.

@@ -100,7 +100,8 @@ impl<P: PhysicsApi> Runner<P> {
             let Some((piece, behind)) = self.behind(thing, place, blow.velocity) else { break };
             let by = self.flights.nth(i).map(|ball| self.register.at(ball).name);
             let name = self.register.at(thing);
-            let (object, whom) = (name.text.clone(), Whom::Named(name.name));
+            let (object, lasting) = (name.text.clone(), name.name);
+            let whom = Whom::Named(lasting);
             let Answer::Struck(outcome) = self.strike_piece(&whom, place, blow, by)? else { break };
             let after = at.pose.rotation * outcome.velocity;
             let push = (into - after) * weighs;
@@ -118,6 +119,7 @@ impl<P: PhysicsApi> Runner<P> {
                     normal,
                     impulse: push.length(),
                     piece: Some(piece),
+                    names: by.map(|ball| [ball, lasting]),
                 }),
             }
 

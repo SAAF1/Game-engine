@@ -465,12 +465,26 @@ pub(crate) struct Tear {
 /// What is drawn of each thing, and what that was made from.
 type Drawn = HashMap<Name, (Entity, Arc<Vec<Arc<Worn>>>)>;
 
+/// How a part of a shape is shown, if what is drawn here may take its place.
+pub(crate) fn shown(hidden: bool) -> Visibility {
+    if hidden { Visibility::Hidden } else { Visibility::Inherited }
+}
+
+/// Hides the parts of a thing in whose place something else is drawn, and shows the others.
+fn show(children: Option<&Children>, solids: &mut Query<(&Solid, &mut Visibility)>, hidden: impl Fn(u32) -> bool) {
+    for child in children.into_iter().flatten() {
+        if let Ok((Solid(number), mut now)) = solids.get_mut(*child) {
+            now.set_if_neq(shown(hidden(*number)));
+        }
+    }
+}
+
 /// Draws what blows have marked and broken, each thing anew only when something of it changed.
 pub(crate) fn tear(
     mut commands: Commands,
     frame: Res<CurrentFrame>,
     things: Query<(Entity, &Thing, &Look, Option<&Children>)>,
-    solids: Query<&Solid>,
+    mut solids: Query<(&Solid, &mut Visibility)>,
     tears: Query<(), With<Tear>>,
     (mut meshes, mut materials): (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>),
     mut drawn: Local<Drawn>,
@@ -490,6 +504,8 @@ pub(crate) fn tear(
     for name in gone {
         let children = drawn.remove(&name).and_then(|(thing, _)| things.get(thing).ok()).and_then(|(.., all)| all);
         clear(&mut commands, children);
+        // It was only bent, and now it is as it was.
+        show(children, &mut solids, |_| false);
     }
     for name in changed {
         let (Some(worn), Some(text)) = (now.get(&name), frame.0.text(name)) else { continue };
@@ -498,11 +514,7 @@ pub(crate) fn tear(
         let Some((thing, _, Look(look), children)) = one else { continue };
         clear(&mut commands, children);
         let hidden: HashSet<u32> = worn.iter().flat_map(|worn| worn.parts.clone()).collect();
-        for child in children.into_iter().flatten() {
-            if solids.get(*child).is_ok_and(|Solid(number)| hidden.contains(number)) {
-                commands.entity(*child).despawn();
-            }
-        }
+        show(children, &mut solids, |number| hidden.contains(&number));
         let mut insides: Vec<([f32; 3], Handle<StandardMaterial>)> = Vec::new();
         for worn in worn.iter() {
             let [red, green, blue] = worn.inside.color;

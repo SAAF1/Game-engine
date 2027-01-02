@@ -1,0 +1,20 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the .build.json it comes from, not this file.
+(
+    seed: 1,
+    duration: 10.0,
+    materials: "../../../../assets/materials",
+    objects: [
+        (name: "the field", body: (kind: Static, layer: World, shape: Box(half: (60.0, 1.0, 60.0)), pose: (position: (0.0, -1.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, friction: 0.8, restitution: 0.0, continuous: false), paint: (color: (0.3, 0.33, 0.24))),
+        (name: "gate", body: (kind: Static, layer: World, shape: FromModel, pose: (position: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, friction: 0.8, restitution: 0.0, continuous: false), model: "gate", pieces: "gate"),
+        (name: "gate stile", body: (kind: Dynamic, layer: Prop, shape: FromModel, pose: (position: (-0.735, 0.3, -0.15), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, friction: 0.8, restitution: 0.0, continuous: false), model: "gate_stile", pieces: "gate_stile"),
+    ],
+    joints: [
+        (name: "gate stile hinge 1", a: "gate", b: "gate stile", at: (-0.735, 0.3, -0.15), kind: Hinge(axis: (0.0, 1.0, 0.0), limits: (0.0, 100.0)), grip: 2.0),
+        (name: "gate stile hinge 2", a: "gate", b: "gate stile", at: (-0.735, 1.1, -0.15), kind: Hinge(axis: (0.0, 1.0, 0.0), limits: (0.0, 100.0)), grip: 2.0),
+    ],
+    characters: [],
+    events: [],
+    cameras: [(name: "near", follow: World, position: (1.71473, 1.841192, -3.429461), look_at: (0.0, 0.75, 0.0), fov_deg: 45.0)],
+    shots: [(at: 0.1, camera: "near"), (at: 10.0, camera: "near")],
+)

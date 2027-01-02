@@ -1,0 +1,35 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the .build.json it comes from, not this file.
+(
+    seed: 1,
+    duration: 10.0,
+    materials: "../../../../assets/materials",
+    objects: [
+        (name: "the field", body: (kind: Static, layer: World, shape: Box(half: (60.0, 1.0, 60.0)), pose: (position: (0.0, -1.0, -0.3215), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, friction: 0.8, restitution: 0.0, continuous: false), paint: (color: (0.3, 0.33, 0.24))),
+        (name: "ship-mast", body: (kind: Static, layer: World, shape: FromModel, pose: (position: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, friction: 0.8, restitution: 0.0, continuous: false), model: "ship-mast", pieces: "ship-mast"),
+        (name: "ship-mast lower", body: (kind: Dynamic, layer: Prop, shape: FromModel, pose: (position: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, friction: 0.8, restitution: 0.0, continuous: false), model: "ship-mast_lower", pieces: "ship-mast_lower"),
+    ],
+    joints: [
+        (name: "ship-mast shroud 1/0", a: "ship-mast lower", b: "ship-mast", at: (0.189, 10.12, 3.45), kind: Rope(to: (3.8264, 3.0642, 3.4057), longest: 7.938322), strength: (pull: 60000.0)),
+        (name: "ship-mast shroud 1/1", a: "ship-mast lower", b: "ship-mast", at: (-0.189, 10.12, 3.45), kind: Rope(to: (-3.8264, 3.0642, 3.4057), longest: 7.938322), strength: (pull: 60000.0)),
+        (name: "ship-mast shroud 2/0", a: "ship-mast lower", b: "ship-mast", at: (0.189, 10.15, 3.5), kind: Rope(to: (3.8234, 3.0692, 3.7392), longest: 7.962651), strength: (pull: 60000.0)),
+        (name: "ship-mast shroud 2/1", a: "ship-mast lower", b: "ship-mast", at: (-0.189, 10.15, 3.5), kind: Rope(to: (-3.8234, 3.0692, 3.7392), longest: 7.962651), strength: (pull: 60000.0)),
+        (name: "ship-mast shroud 3/0", a: "ship-mast lower", b: "ship-mast", at: (0.189, 10.18, 3.55), kind: Rope(to: (3.7945, 3.084, 5.0181), longest: 8.093711), strength: (pull: 60000.0)),
+        (name: "ship-mast shroud 3/1", a: "ship-mast lower", b: "ship-mast", at: (-0.189, 10.18, 3.55), kind: Rope(to: (-3.7945, 3.084, 5.0181), longest: 8.093711), strength: (pull: 60000.0)),
+        (name: "ship-mast shroud 4/0", a: "ship-mast lower", b: "ship-mast", at: (0.189, 10.21, 3.6), kind: Rope(to: (3.7834, 3.0878, 5.3528), longest: 8.168094), strength: (pull: 60000.0)),
+        (name: "ship-mast shroud 4/1", a: "ship-mast lower", b: "ship-mast", at: (-0.189, 10.21, 3.6), kind: Rope(to: (-3.7834, 3.0878, 5.3528), longest: 8.168094), strength: (pull: 60000.0)),
+        (name: "ship-mast shroud 5/0", a: "ship-mast lower", b: "ship-mast", at: (0.189, 10.24, 3.65), kind: Rope(to: (3.7705, 3.0916, 5.688), longest: 8.251073), strength: (pull: 60000.0)),
+        (name: "ship-mast shroud 5/1", a: "ship-mast lower", b: "ship-mast", at: (-0.189, 10.24, 3.65), kind: Rope(to: (-3.7705, 3.0916, 5.688), longest: 8.251073), strength: (pull: 60000.0)),
+        (name: "ship-mast topmast backstay/0", a: "ship-mast lower", b: "ship-mast", at: (0.08, 16.7, 3.185), kind: Rope(to: (3.7639, 2.686, 6.0563), longest: 14.771854), strength: (pull: 30000.0)),
+        (name: "ship-mast topmast backstay/1", a: "ship-mast lower", b: "ship-mast", at: (-0.08, 16.7, 3.185), kind: Rope(to: (-3.7639, 2.686, 6.0563), longest: 14.771854), strength: (pull: 30000.0)),
+        (name: "ship-mast gallant backstay/0", a: "ship-mast lower", b: "ship-mast", at: (0.08, 21.5, 2.9487), kind: Rope(to: (3.7445, 2.6932, 6.407), longest: 19.470083), strength: (pull: 30000.0)),
+        (name: "ship-mast gallant backstay/1", a: "ship-mast lower", b: "ship-mast", at: (-0.08, 21.5, 2.9487), kind: Rope(to: (-3.7445, 2.6932, 6.407), longest: 19.470083), strength: (pull: 30000.0)),
+        (name: "ship-mast main stay", a: "ship-mast lower", b: "ship-mast", at: (0.0, 10.4, 3.4), kind: Rope(to: (0.0, 2.0, -6.4), longest: 12.907362), strength: (pull: 60000.0)),
+        (name: "ship-mast topmast stay", a: "ship-mast lower", b: "ship-mast", at: (0.0, 16.5, 3.085), kind: Rope(to: (0.0, 10.1, -6.7), longest: 11.692144), strength: (pull: 30000.0)),
+        (name: "ship-mast gallant stay", a: "ship-mast lower", b: "ship-mast", at: (0.0, 21.6, 2.8487), kind: Rope(to: (0.0, 15.4, -7.0), longest: 11.637736), strength: (pull: 30000.0)),
+    ],
+    characters: [],
+    events: [],
+    cameras: [(name: "near", follow: World, position: (17.957538, 22.567524, -36.236577), look_at: (0.0, 11.14, -0.3215), fov_deg: 45.0)],
+    shots: [(at: 0.1, camera: "near"), (at: 10.0, camera: "near")],
+)

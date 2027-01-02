@@ -19,9 +19,10 @@ Things break where they are hit and fall under their own weight, for any game an
 - [ ] **c2. Letting go:** [rule 10](../../docs/specs/BREAKING.md#10-when-something-lets-go), one way for everything that can break. Not a fix for the rope and the shelf in the first film: `@saaf1` doesn't want examples patched one by one. Joints and sticks now, thin things when builder 3 has A4b. What is drawn goes into `eng-bevy`: agree the files with the lead first
   - Done, on `build/breaking-c2`: the sums, the order `Cut`, what is stored, the ends that stay, bends and swings, their picture, tests for the helper's ten sentences, the real form of a stick across, and the eight things: all within 13% when they were measured, with tests that aren't in the repo yet
   - Left: the test of the eight things is still to be committed (its files are with the helper), and the review
-- [ ] **d. The wall on land.** If the wall from builder 2 is late, build one in test code. Never wait for it
+- [ ] **d. The wall on land** (#208)**.** If the wall from builder 2 is late, build one in test code. Never wait for it
   - Done, on `build/breaking-d`: wide strikers, balls through walls, cars and crates through their contacts, the cart, `Frame::pieces` for whoever draws, the scene `scenarios/wall.scenario.ron`. [What that showed and what misses](../../docs/specs/BREAKING.md#the-rules)
-  - Left: `cargo xtask check --all`, `cargo xtask same` with the wall scene, then the pull request into `main` and its review
+  - The review found three faults where heavy things strike as bodies. One rule in `sim/hits.rs` mends them, and `tests/strikers.rs` adds up the whole sum after every step
+  - Left: GitHub's checks and the second review of #208. All balls together have no upper limit yet, see the README of `eng-sim`
 - [ ] **d2. Rough cuts and flying bits,** right after d: its row in [the plan](../../docs/specs/BREAKING.md#the-order-and-when-each-is-done)
   - Done: what comes loose gets all the push that the striker lost, never more than the energy the blow has left (`snapped_energy.rs`)
   - Done: stone that cracks through (rule 4, `cracking.rs`). Blows add up as (energy / need)^1.8

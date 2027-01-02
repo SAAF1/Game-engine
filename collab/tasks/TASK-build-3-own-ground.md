@@ -20,7 +20,9 @@ The systems beside breaking: scenes one can hear, wind that pushes, people who s
   - [x] A4, the net drawn: `nets` in [`eng-bevy`](../../crates/eng-bevy/README.md#nets). [196](https://github.com/SAAF1/Game-engine/pull/196)
 - [x] **Wind A4b,** thin things that hang, lie and whip: ropes, cables, chains, strips. One way for all, from text. [#197](https://github.com/SAAF1/Game-engine/pull/197). Only the sums: nothing in a scene has one yet, so nothing draws them
 - [ ] **People A1,** feet. The footprints are the small first pull request and need the pen
-- [ ] **Rules 1 to 3.** Step 1 needs the pen
+- [ ] **Rules 1 to 3**
+  - [x] 1, rules can see what players want and what hit what. [#204](https://github.com/SAAF1/Game-engine/pull/204)
+  - [ ] 2, rules run beside the simulation, in saves, recordings and replays. On `build/ground-rules2`
 - [ ] **Wind A1, A2 and A5.** With the pen
 - [ ] **Wind A6,** ropes and ties
 - [ ] **People A2 and A5,** pushes and holding
