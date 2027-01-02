@@ -153,6 +153,26 @@ A finished model is nearly always a skin with nothing behind it. Instead of a li
 - **Then it is checked** half-way between the sections, at places a few centimetres apart: 99 of 100 must lie at most 2 cm from the outside of the new planks, and the cooker lists the worst. And the edges of the strips may not zigzag: in 30 cm an edge bends at most 5° more or less than the mean of the 30 cm before and behind, except in the last 30 cm of each end.
 - **Refused:** a model that isn't there (`there is no model`), lines that `cross` or have no `length`, more than 5% that can't be read (`can't be read`), planks that don't lie on the model (`not where the model is`) and edges that zigzag (`zigzags`).
 
+### Boards on a flat side
+One way for a shed's walls, a roof, a deck or a fence. What carries them is the text's own.
+
+```json
+"board front": { "boards": { "on": [[1.2, 0.05, -1.02], [-1.2, 0.05, -1.02], [1.2, 2.3, -1.02]], "model": "old-shed.glb",
+                             "wide": 0.25, "gap": 0.003, "joints": [1.15] }, "thick": 0.02, "of": "pine", "look": "spar" }
+```
+
+- **`on`** is three points on the outside: the left end of the foot, the right end of the foot, both for somebody who stands outside, and a point at the height where the side ends at the latest. Only its height above the foot counts. Any tilt will do. Places on the side are `[along, up]` in metres from the first point. `thick` goes inwards.
+- **What the side looks like** is told by either of two. `outline`: its corners as `[along, up]`, counter-clockwise, without a dent; with it may go `openings`, a list of `[[along, up], [along, up]]`, the lower left and the upper right corner of each. Or `model`: a finished one as in [a skin](#read-from-a-finished-model), and both are read.
+- **Strips** lie along the foot, or with `"way": "up"` upright. They begin and end at the edges of the openings, so nothing is notched: where the side and its openings have edges across the strips, each room between two such edges is parted into as few strips as `wide` allows, alike in width. Edges less than 1 cm apart count as one, the one further from the opening's middle. A strip under 4 cm is refused, `too narrow`.
+- **`gap`** is the space between two boards, 0 to 0.005, half of it taken from each. At the outline and at openings nothing is taken.
+- **Boards:** a strip ends at the outline, slanting if that slants, and at openings that it meets. `joints` are places on its way, counted as in `on`, at which every strip is parted too. What would be shorter than 1 cm or smaller than 1 cm² is left out. They are called `board front/0` and so on, strip by strip from the foot or the left, and in a strip along its way. Grain runs along the strip.
+- **Reading a model:** it is looked at from outside, square to the side, at places 1 cm apart. Where its first face lies within 2 cm of the side, there is wall. Everything else is none: an opening through which one sees a far wall, and the sky. Only what lies between both ends of the foot and up to the height of `on` is read.
+  - Gaps narrower than 3 cm, as between boards, are no openings. The outline is the tightest one without a dent round all wall, its edges straight.
+  - An opening is where the outline holds no wall, at least 5 cm wide and high. It is a rectangle along and square to the foot. It may lie at the outline, such as a door that reaches the foot. Edges are found to 2 mm where the model's are straight.
+  - What stands in an opening flush with the side, such as a shut door, is read as wall. Take it out of the model first.
+- **Then it is checked,** half-way between the places read: 99 of 100 must have a board where the model has wall and none where it has none, save within 1 cm of an edge. The cooker says how many openings it found and where.
+- **Refused:** a foot without length or a height of 0 (`length`), an outline with a dent or clockwise (`outline`), openings that overlap or stand out of the outline (`openings`), both or neither of `outline` and `model`, a model that isn't there (`there is no model`), one with no wall there (`no wall`), and an opening that isn't a rectangle (`not square`): one whose own rectangle is less than 95 of 100 open.
+
 ### Lumps
 The fallback for things without parts of their own. What is made of boards, staves or stones is better made from those.
 
