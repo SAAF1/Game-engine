@@ -272,13 +272,32 @@ fn a_load_that_lands_or_goes_moves_the_water_too() {
         // by what one step of weight and waves changes, for touching early or late in a step: 5 to 9%. The lift for it is
         // taken where she really is.
         //
-        // Her place is asked for in every step from the first. Each push J may move her as if without water for one step,
-        // which is J DT (1 / M - 1 / (M + water)) too far. All pushes together are the load's m v, and its weight for the
-        // two steps before anything can tell that it stays. That allows 5.4 mm for EVEN and 10.2 mm for LIGHT.
+        // Her place is asked for in every step from the first. A push J that the water doesn't know of yet makes her
+        // J water / (M (M + water + m)) too fast. Too deep by that come:
+        // - The knock. If it comes at the start of a step she has it for all of that step, and for 3/8 of the next
+        //   one, which takes it back bit by bit in its 4 parts: (3 + 2 + 1 + 0) / 16. The fall ends too close to the
+        //   border between two parts to say in which one it lands, so this takes the worst.
+        // - The load hits her again when she is slowed down and it isn't. Each time that is m / (M + m) of what the
+        //   water took back, water / (M + water) of the push before. Such a push counts for one step in all.
+        // - Its weight for the 4 steps in which nothing can tell that it stays: the knock, the step in which it hits
+        //   again, and the two that are judged by these.
+        // Lift and waves only make it less. That allows 6.3 mm for EVEN and 13.7 mm for LIGHT.
+        //
+        // This limit was worked out a second time, by someone who didn't know what the engine gives. The first one,
+        // 5.4 and 10.2 mm, had the knock for one step and two steps of weight. That was wrong: the knock isn't gone
+        // at once when the next step begins, the load hits her again, and the knock hides for longer that the load
+        // stays.
+        //
+        // From the 5th step on the weight is expected, so she must not get further off. One step of weight is left
+        // for the first time that it is expected. If it never were, each of the 10 steps would add that much, less
+        // what waves take.
         let (total, moves) = (mass + load, mass + hull.carried() + load);
         let waves = 2.0 * hull.heaves(total).1;
-        let came = before + 2.0 * load * GRAVITY * DT;
-        let too_far = came * DT * (1.0 / mass - 1.0 / (mass + hull.carried()));
+        let too_far = |push: f64, steps: f64| push * hull.carried() / (mass * moves) * steps * DT;
+        let again = load / total * hull.carried() / (mass + hull.carried());
+        let knock = before * mass / total;
+        let weight = too_far(load * GRAVITY * DT * (mass + hull.carried()) / moves, 1.0);
+        let too_deep = too_far(knock, 1.0 + 3.0 / 8.0) + too_far(knock * again / (1.0 - again), 1.0) + 4.0 * weight;
         // How she should go from where she is, and where she should be if she had gone right all along.
         let goes = |speed: f64, deep: f64| {
             let lift = WATER_DENSITY * GRAVITY * hull.area() * deep;
@@ -286,7 +305,7 @@ fn a_load_that_lands_or_goes_moves_the_water_too() {
         };
         let sunk = |sim: &Sim| floating.position.y - state(sim, 0).pose.position.y;
         let (mut speed, mut right, mut deep) = (before / moves, before / moves, 0.0);
-        let mut was = 0.0;
+        let (mut was, mut after_5) = (0.0, 0.0);
         for n in 1..=15 {
             if n > 1 {
                 sim.step().unwrap();
@@ -294,7 +313,10 @@ fn a_load_that_lands_or_goes_moves_the_water_too() {
             (speed, right) = (goes(speed, was), goes(right, deep));
             deep += right * DT;
             was = sunk(&sim);
-            within(&format!("too deep after step {n}, m"), was - deep, -right * DT, too_far);
+            within(&format!("too deep after step {n}, m"), was - deep, -right * DT, too_deep);
+            if n == 5 {
+                after_5 = was - deep;
+            }
             if n >= 6 {
                 let off = (load * GRAVITY / moves + waves * speed) * DT;
                 let hers = -state(&sim, 0).motion.linear.y;
@@ -308,6 +330,8 @@ fn a_load_that_lands_or_goes_moves_the_water_too() {
                 );
             }
         }
+
+        within("how much deeper still from step 5 to 15, m", was - deep - after_5, -too_deep, weight);
 
         // 0.2 M / (rho B L): 0.314 m for EVEN and 0.045 m for LIGHT.
         let (level, sinks) = (floating.position.y, hull.draught(load));
