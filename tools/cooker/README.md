@@ -261,6 +261,13 @@ No two pieces alike, but not by dice: [the plan](../../docs/specs/COATS.md#no-tw
 - The same text gives the same bytes. Another `name` of the model deals other loads.
 - `draw(pieces, { …, dress })` takes what `dress(text, pieces)` of [`src/dress.mjs`](./src/dress.mjs) gives: a list with `{ load, shade, age, craft }` for each piece in the list's order, where `load` is `"<entry>/<number>"`, or `"<entry>/repair <number>"`, and the other three are the bytes above. Without `dress` all are like the defaults, and the shade is 128.
 
+### Coats
+`coats` on the model or on an entry says what lies on its pieces: [which there are, and how to say it](../../assets/coats/README.md). Trim has those of its piece. An empty list on an entry takes the model's away.
+
+- **One surface with two lists of coats is two materials,** so two draws for each region. A material is called `surface:<look>`, and with coats `surface:<look>+<coat>+<coat>`, in the list's order. A coat with an amount under 1 is written `<coat>:<amount>`, one that lies on another `<coat>@<other>`, both `<coat>:<amount>@<other>`. Nodes are called the same way, with each of `/`, `+`, `:`, `@` and `.` as `_`.
+- **The cooked model's materials** have `coats` in their extras, beside `surface`: `{ foot, list }`, where `foot` is the lowest place of the thing in metres, and `list` has for each coat `{ color, roughness, metal, hides, levels, patchy, size, soft, where, amount, on }`, `where` always with all eight of its numbers, and `on` the other's place in the list, counted from 0, or -1. `about` and the name stay out. Materials without coats don't have `coats`.
+- `coatsOf(text, pieces, folder)` of [`src/coats.mjs`](./src/coats.mjs) gives the list for each piece in the list's order, `{ name, amount, on }` each, `on` a name or `null`, without those of amount 0. `folder` is `assets/coats` unless told. `draw(pieces, { …, coats })` takes it. `readCoat(folder, name)` reads and checks one file, and `listCoats(folder)` gives the names that there are, sorted.
+
 **One picture sheet** of a model, with the real renderer: whole, pulled apart, by material, what hangs on what, from 2.5 m, and with a piece missing from 10, 80 and 300 m. If anything `moves`, also with its hinges turned. Look at it after every change of a `.build.json`.
 
 ```sh
