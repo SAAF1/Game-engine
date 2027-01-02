@@ -276,6 +276,12 @@ impl Scenario {
                     say("takes", format!("`takes` must be more than 0, not {takes}"));
                 }
             }
+            Event::Cut { at, along, .. } => {
+                has_step(*at).into_iter().for_each(|m| say("at", m));
+                if !(*along >= 0.0 && along.is_finite()) {
+                    say("along", format!("`along` is how far from the first end, in metres, not {along}"));
+                }
+            }
             Event::Vanish { at, .. } | Event::Play { at, .. } => has_step(*at).into_iter().for_each(|m| say("at", m)),
             Event::Away { at, place, .. } => {
                 has_step(*at).into_iter().for_each(|m| say("at", m));
@@ -484,7 +490,7 @@ impl<'a> Known<'a> {
                 joints.iter().for_each(|joint| self.check_new_joint(joint, say));
             }
             Event::Join { joint, .. } => self.check_new_joint(joint, say),
-            Event::Work { joint, .. } => self.check_joint("joint", joint, say),
+            Event::Work { joint, .. } | Event::Cut { joint, .. } => self.check_joint("joint", joint, say),
             Event::AddPerson { person, .. } => self.is_free(&person.name, say),
         }
     }
@@ -867,6 +873,14 @@ pub(crate) struct Models {
     pub kits: BTreeMap<String, Arc<Kit>>,
     /// Those that a game announced and the scenario doesn't use, with the step in which it did.
     pub announced: BTreeMap<String, u64>,
+    /// Every material in the scenario's folder, as a game may join things with any of them later.
+    pub materials: BTreeMap<String, blows::Material>,
+}
+
+/// The materials that a scenario's joints are made of.
+fn made_of(scenario: &Scenario) -> impl Iterator<Item = (&Joint, &String)> {
+    let joints = scenario.joints.iter().chain(scenario.events.iter().flat_map(new_joints));
+    joints.filter_map(|joint| Some((joint, &joint.made.as_ref()?.of)))
 }
 
 impl Models {
@@ -883,6 +897,7 @@ impl Models {
         for model in added(scenario) {
             models.announce(path, model)?;
         }
+        models.read_materials(path, scenario)?;
         let objects = scenario.objects.iter().chain(scenario.events.iter().flat_map(new_objects));
         for list in objects.filter_map(|object| object.pieces.as_ref()) {
             let Some(materials) = &scenario.materials else {
@@ -895,6 +910,35 @@ impl Models {
             }
         }
         Ok(models)
+    }
+
+    /// One that no joint of the scenario uses may be missing or wrong.
+    fn read_materials(&mut self, path: &Path, scenario: &Scenario) -> Result<(), SimError> {
+        let folder = scenario.materials.as_ref().map(|folder| Scenario::beside(path, folder));
+        let mut wrong = BTreeMap::new();
+        for file in folder.iter().filter_map(|folder| std::fs::read_dir(folder).ok()).flatten().flatten() {
+            let file_name = file.file_name();
+            let Some(name) = file_name.to_str().and_then(|name| name.strip_suffix(".material.ron")) else { continue };
+            let text = std::fs::read_to_string(file.path()).map_err(|error| error.to_string());
+            match text.and_then(|text| blows::Material::read(&text)) {
+                Ok(material) => _ = self.materials.insert(name.to_owned(), material),
+                Err(why) => _ = wrong.insert(name.to_owned(), why),
+            }
+        }
+        match made_of(scenario).find(|(_, of)| !self.materials.contains_key(*of)) {
+            None => Ok(()),
+            Some((joint, of)) => {
+                let why = wrong.get(of).cloned();
+                let why = why.unwrap_or_else(|| format!("the folder in `materials` has no `{of}.material.ron`"));
+                let message = format!("joint `{}` is made of `{of}`: {why}", joint.name);
+                Err(SimError::Scenario { path: path.to_owned(), message })
+            }
+        }
+    }
+
+    /// Those that the scenario's joints are made of.
+    pub fn materials_of(&self, scenario: &Scenario) -> BTreeMap<String, blows::Material> {
+        made_of(scenario).filter_map(|(_, of)| Some((of.clone(), self.materials.get(of)?.clone()))).collect()
     }
 
     /// Gives an object made of pieces its shape and its mass. Nothing changes for any other.

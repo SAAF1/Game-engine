@@ -81,7 +81,12 @@ Moving nets cost the main thread 2.4 ms for 50 and 11.9 ms for 500, against 1.3 
 `cargo run --release -p eng-bevy --example nets -- <folder>` films a strip against the exact curve, and a flag, each beside an ordinary model of its shape. Nothing in a scene is drawn this way yet.
 
 ## Ropes
-Every rope among a scenario's `joints` is drawn in the curve it hangs in (`ropes.rs`), straight when it is tight, and gone in the step it breaks.
+Every rope among a scenario's `joints` is drawn in the curve it hangs in (`ropes.rs`), straight when it is tight.
+
+## What breaks and lets go
+- `torn.rs` draws the splintered ends of a snapped stick from its note alone.
+- `let_go.rs` bends what bears a load and lets it swing when the load goes. It also draws the ends that stay on both sides of a break. Nothing of it reaches the simulation.
+- Not yet: the ends swing like a pendulum and go through floors until [thin things](../../docs/specs/WIND-AND-CLOTH.md#a4b-thin-things-that-hang-lie-and-whip-after-a4) are in. The speed they spring back at isn't drawn either. Things with a model of their own show no bends and no tears.
 
 ## The new look
 A scenario asks for it with `look: "../assets/looks/sea.look.ron"`, or you with `--look <file>`. Without either, `cinema` does

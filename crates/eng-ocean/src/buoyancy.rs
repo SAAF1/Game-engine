@@ -10,6 +10,8 @@ pub(crate) const DRAG_FADE: f64 = 0.1;
 ///
 /// Waves push along the slope of their pressure, not only up, and less the deeper they reach: the Froude-Krylov
 /// force of linear wave theory (Newman, Marine Hydrodynamics, 1977). The hull itself doesn't disturb the waves.
+/// What floats like this rocks itself a little, because its lift is that of the beginning of the step. See "Known weak
+/// spots" in `docs/LATER.md`.
 /// Replaces the contents of `out`, with one force for each column that touches the water.
 #[allow(clippy::too_many_arguments)]
 pub fn buoyancy(

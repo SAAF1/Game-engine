@@ -55,12 +55,20 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 **Snapping:** the order `Strike` gives one blow to the piece nearest to a place, all in the thing's own space. `Answer::Struck` says how the striker goes on. Whoever swings, throws or drops something gives this order; a ball from `Launch` doesn't yet.
 - It leaves a `Scar`: at most four a piece, each with its depth in 8 strips across. The next blow there starts at its bottom. `Runner::left` is the share of the section that is still there.
 - A piece at least twice as long as it is wide snaps when less than 12% is left, or when the blow bends it further than the rest bears. It is held where its fastenings are. A blade parts it, something thick takes a bit out.
-- A break is a short note, `Snapped`. `Frame::snapped` has those of the step, `Runner::breaks` all of them, `Runner::openings` the holes. The picture is to be made from the note alone. Nobody draws it yet.
+- A break is a short note, `Snapped`. `Frame::snapped` has those of the step, `Runner::breaks` all of them, `Runner::openings` the holes. The picture is made from the note alone, by [`eng-bevy`](../eng-bevy/README.md#what-breaks-and-lets-go).
 - The solids are cut flat and square. The slant and the splinters are only for who draws them.
 - A save holds the notes and the scars, and cuts again when loaded.
 - At most about 200 bits lie about. Twice a second the smallest that lie still go. Still is meant in the world, so on a moving deck none goes yet.
 - 2,000 boards (Mac): a mark adds 0.02 ms to its step, a hole 1.1.
 - Not yet: what is less than twice as long as it is wide never breaks, such as a square pane of glass. A blow on the end of a stick leaves no mark, a load doesn't help to snap it, and nothing strikes two pieces at once.
+
+**Letting go:** whatever holds a load is stretched or bent like a spring, and letting go sets that free ([rule 10](../../docs/specs/BREAKING.md#10-when-something-lets-go)). [`letting_go`](./src/letting_go.rs) has the sums, one way for all.
+- The order `Cut` parts a joint where it says. A joint's `made` says what it is of and how thick. Then it gives by its own stiffness, and its break knows what was stored and how fast the ends spring back. Without `made` all is as before. What is pulled can't have a `strength` above its material's: that is refused by name.
+- `Frame::let_go` lists what came apart in this step, joints and sticks alike. Sound, dust and bits only need to read that. A plain `Vanish` isn't in it.
+- `Frame::remains` has the ends that stay, at most 200, the oldest go first. A save holds them.
+- `Frame::bends` says how far each stick gives under what hangs on it now, and `Frame::swinging` which ones just lost that and swing back. `Frame::bent` puts both together for one moment. Only for drawing: nothing collides with a bent stick.
+- [`section`](./src/snapping/section.rs) measures what a piece looks like cut across, so nobody has to say that it is round or hollow. A joint can say it with `Other(area, stiff, half)`.
+- Not yet: a blow goes into a hollow piece as if it were full, a load that fades over some time is followed without a swing, a scar doesn't make a stick bend more, and a changed material file isn't noticed when a saved run orders a new joint made of it.
 
 **Blows:** [`blows`](./src/blows.rs) says what one blow does to one piece: how deep, stuck, bounced or through, how fast it goes on, how far it split.
 - `Struck::strike` for one piece, `strike_held` for one that is held and can be bent, `strike_all` for one behind another. A blow is a mass, a velocity, a width, how blunt it is and which way its edge lies.
@@ -80,5 +88,11 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 **Cameras** stand still or follow a `path`. Ask `Camera::view` where one is.
 
 **Each step:** start the events that are due, sample the ocean and push the hulls, step physics, build the `Frame`. An event at time `t` belongs to the step that starts nearest to `t`.
+
+**What touches a floating hull moves her water too** ([`touched.rs`](src/touched.rs)). Physics shares a contact or a pull with her bare mass only, because it doesn't know of the water that she carries along. So:
+- **A step later the water gets its part.** What nothing else explains of her change of speed in a step is what touched her. In the next step it counts as a force on her and her water together, and the speed that she had from it alone is taken back. For that one step she has moved with all of it as if she carried no water.
+- **What lies on her is expected.** It presses in every step, so each step also counts what it expects to touch her in that same step: the push of the step before the last, times the square of how much of it was left in the last one (at most 1, and 0 if it turned round). A push that doesn't change is expected in full, one that fades is expected to fade further, and nothing is expected of one that has just begun. So the water learns of a push that stays only after it came twice, and after a hard knock still later, because the knock hides it.
+- **Nothing is counted twice or lost.** The next step puts right whatever came otherwise than expected.
+- **How far off that is:** a load of a fifth of her weight falls 46 cm onto a hull that carries 14 times her weight in water. She may go 14.0 mm deeper than if all had been shared at once (13.7 in the test, which takes the 2.94 m/s the load has in its last free step for the 3.00 of the whole fall): 10.6 from the knock, which counts for 1.4 steps until it is taken back, 1.4 from the load hitting her again, and 2.0 from its weight in the four steps before the water can know that it stays. She goes 11.1 mm too deep, which fades. An earlier sum said 10.2 mm; it had left out the second blow, and took two steps for four. A ship that carries about her own weight stays within a few millimetres ([tests](tests/load_on_hulls.rs)).
 
 **Loading** checks names, times, sizes and spelling, and lists every problem with its line. New fields need a check in [`load.rs`](./src/load.rs) if a wrong value would only show up later.

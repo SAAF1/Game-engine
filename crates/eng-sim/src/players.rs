@@ -108,6 +108,19 @@ impl<P: PhysicsApi> Runner<P> {
         Ok(())
     }
 
+    /// Whom a player moves, also while they are away. `None` if nobody, or no longer.
+    pub fn moves(&self, player: PlayerId) -> Option<Name> {
+        let who = self.players.get(player.0 as usize)?.who?;
+        (!self.register.is_gone(who)).then(|| self.register.at(who).name)
+    }
+
+    /// What a player wants in the coming step, as far as it was told. What they hold goes on, and single presses are
+    /// over. `None` if there is no such player.
+    pub fn wanted(&self, player: PlayerId) -> Option<Command> {
+        let command = &self.players.get(player.0 as usize)?.command;
+        Some(if command.step == self.tick { command.clone() } else { command.carried_to(self.tick) })
+    }
+
     /// Which way a player looks with a yaw of 0, for their camera.
     pub fn ahead(&self, player: PlayerId) -> Option<DQuat> {
         self.players.get(player.0 as usize).map(|p| p.ahead.rotation())
@@ -121,6 +134,11 @@ impl<P: PhysicsApi> Runner<P> {
             let known = (seed, objects, characters, events, &self.sea, models());
             // Without joints it stays what it was before there were any, for recordings and saves from then.
             let kits: Vec<_> = self.models.kits.iter().map(|(list, kit)| (list, &kit.hash)).collect();
+            // Nor without joints that are made of something.
+            let materials = self.models.materials_of(&self.scenario);
+            if !materials.is_empty() {
+                return load::hash(&(known, joints, kits, materials));
+            }
             match (joints.is_empty(), kits.is_empty()) {
                 (true, true) => load::hash(&known),
                 (false, true) => load::hash(&(known, joints)),
@@ -180,7 +198,7 @@ enum Asked {
         name: String,
         hash: String,
     },
-    Order(Event),
+    Order(Box<Event>),
 }
 
 fn input(error: impl std::fmt::Display) -> SimError {
@@ -216,7 +234,7 @@ impl<P: PhysicsApi> Runner<P> {
             let hash = self.models.hash(name).unwrap_or_default();
             keep(&Asked::Model { name: name.clone(), hash })?;
         }
-        self.orders.iter().try_for_each(|order| keep(&Asked::Order(order.clone())))?;
+        self.orders.iter().try_for_each(|order| keep(&Asked::Order(Box::new(order.clone()))))?;
         // Also what they still hold, for a recording that begins in the middle knows nothing of it. Only changes are kept.
         for Player { command, .. } in &self.players {
             let held = (command.step != tick).then(|| command.carried_to(tick));
@@ -275,7 +293,7 @@ impl<'a> Replay<'a> {
                         return Err(SimError::Input(format!("the model `{name}` has changed since")));
                     }
                 }
-                Asked::Order(event) => sim.order(event)?,
+                Asked::Order(event) => sim.order(*event)?,
             }
         }
         // Whoever comes later has been still until then.

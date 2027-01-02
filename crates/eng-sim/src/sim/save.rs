@@ -54,6 +54,9 @@ struct Saved<'a> {
     facings: Cow<'a, Listed<Facing>>,
     players: Cow<'a, [Player]>,
     flights: Cow<'a, Listed<Flight>>,
+    /// [`Floating::touched`] of every hull that has one. Without it she goes on as if nothing had touched her in the last step.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    touched: Vec<(Sequence, Touched)>,
     lowest: Option<f64>,
     lost: Cow<'a, BTreeSet<Sequence>>,
     meetings: Cow<'a, Listed<Falling>>,
@@ -100,11 +103,13 @@ impl Sim {
             joints,
             made_of: _, // See `Self::lost_pieces`.
             wholes: _,  // See `Self::marked`.
+            wears: _,   // Empty between two steps.
+            bent: _,    // Follows from the joints and what swings back.
             shoves,
             waiting,
-            // These four follow from what each object is, see `Self::know_again`.
+            floats,
+            // These three follow from what each object is, see `Self::know_again`. So does the rest of `floats`.
             about: _,
-            floats: _,
             holds: _,
             swings: _,
             characters,
@@ -151,6 +156,7 @@ impl Sim {
             facings: Cow::Borrowed(facings),
             players: Cow::Borrowed(players),
             flights: Cow::Borrowed(flights),
+            touched: floats.iter().filter_map(|(object, floating)| Some((object, floating.touched?))).collect(),
             lowest: *lowest,
             lost: Cow::Borrowed(lost),
             meetings: Cow::Borrowed(meetings),
@@ -235,12 +241,17 @@ impl Sim {
         sim.know_breaks(&saved.lost_pieces, saved.marked).map_err(bad)?;
         sim.shoves = saved.shoves;
         sim.know_again().map_err(bad)?;
+        for (sequence, touched) in saved.touched {
+            sim.floats.get_mut(sequence).ok_or_else(|| bad("a hull in it doesn't float"))?.touched = Some(touched);
+        }
         sim.know_pieces(saved.lost_pieces, saved.waiting).map_err(bad)?;
         sim.know_joints(saved.joints.into_owned()).map_err(bad)?;
         let ground = |body| sim.shape_of(body);
         let Loaded { world, exact } = World::load(physics, &ground)?;
         sim.physics = world;
         sim.check_joints().map_err(bad)?;
+        sim.bend_all()?;
+        sim.show_wear();
         Ok(Resumed { sim, exact })
     }
 }
