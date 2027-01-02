@@ -11,9 +11,10 @@ import { draw } from './draw.mjs';
 import { findHoles } from './holes.mjs';
 import { findLods, nameDrawnNodes } from './lods.mjs';
 import { manifestText, scenarioText } from './manifest.mjs';
+import { checkVariety } from './dress.mjs';
 import { build } from './pieces.mjs';
 import { Reader } from './reader.mjs';
-import { linkSurfaces, surfaceUses } from './surfaces.mjs';
+import { linkSurfaces, lookOf, readSurface, surfaceUses } from './surfaces.mjs';
 import { Poser, comparePoses, expectedPoses } from './poses.mjs';
 import { CookError, glbJson, newIO, readModel } from './read.mjs';
 import { buildShip, readySolid } from './ship.mjs';
@@ -170,7 +171,8 @@ export async function cookPieces(path, out, link = '../surfaces') {
   try {
     source = readFileSync(path);
     made = build(source.toString('utf8'));
-    pictures = made.objects.map(({ pieces, stands }) => draw(pieces, { stands, library: LIBRARY }));
+    pictures = made.objects.map(({ pieces, stands, dress }) => draw(pieces, { stands, library: LIBRARY, dress }));
+    for (const { pieces, dress } of made.objects) checkVariety(pieces, dress, (look) => lookOf(readSurface(LIBRARY, look.split('/')[0]), look.split('/')[1]).variation);
     // What moves is drawn by itself, and all of it is paid for.
     const sum = (key) => pictures[0][key].map((_, i) => pictures.reduce((all, each) => all + (each[key][i] ?? each[key].at(-1)), 0));
     picture = { ...pictures[0], triangles: sum('triangles'), draws: sum('draws') };
@@ -225,7 +227,8 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
   warnings.push(...nameDrawnNodes(document).map((change) => `renamed for Bevy: ${change}`));
   const before = count(document), source = new Poser(document, turn), contents = snapshot(document);
 
-  await document.transform(dequantize());
+  // Colours of whole bytes are plain glTF, and four times as small.
+  await document.transform(dequantize({ pattern: /^(?!JOINTS_|COLOR_)/ }));
   for (const extension of document.getRoot().listExtensionsUsed()) {
     if (REMOVED.includes(extension.extensionName)) extension.dispose();
   }

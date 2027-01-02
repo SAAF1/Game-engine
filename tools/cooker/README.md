@@ -165,7 +165,7 @@ Kinds such as wood are those of [`words.ron`](../../assets/materials/words.ron).
 **Loose by itself:** `"moves": "free"` makes a piece, with what is fastened only to it, an object without a hinge, such as a stone that lies there or a mast that only stands. The piece itself may stand on the ground: what the table finds there stays in its own list, and its object `stands` on `ground`, else it is `loose`. If it touches another piece that stands on the ground, that one stays, and the model is refused until `held` parts them with `nothing`. If nothing would be left that isn't free, the model is refused. Its `origin` is [0, 0, 0].
 
 ### Ropes
-`ropes`, beside `pieces`, lists what hangs between two objects, or between one and the ground:
+`ropes`, beside `pieces`, lists what hangs between two objects, or between one and the ground. One of the two has to be able to move:
 
 ```json
 "ropes": { "stay": { "ends": [["post", [0.05, 3, 0]], ["ground", [2, 0, 0]]], "longest": 3.6, "pull": 12000, "gives": 0.03, "mirror": "x" } }
@@ -244,6 +244,26 @@ After the faults in [the list above](#what-is-refused) come three of the picture
 
 In [`src/draw.mjs`](./src/draw.mjs), `draw(pieces, { stands, library, melted = true })` gives `{ document, levels, draws, triangles }`, where `levels` has the node names of each level, and `draws` and `triangles` a number for each. `melted: false` makes a node for each piece, to compare. `library` is the folder of surfaces. `checkDrawn(mesh, solid, name)` refuses one piece, where `mesh` is `{ p, index }` with three numbers a corner and three corners a triangle.
 
+### Craft and age
+No two pieces alike, but not by dice: [the plan](../../docs/specs/COATS.md#no-two-pieces-alike). Only what is drawn changes, never a solid, a fastening or a weight.
+
+```json
+{ "name": "wall", "stands": "ground", "craft": "rough", "age": "weathered",
+  "repairs": [{ "at": [1.2, 1.5, 0], "within": 0.7 }],
+  "pieces": { "stone": { "courses": { … }, "load": 30, "of": "stone", "look": "stone" },
+              "lintel": { "stick": [ … ], "craft": "trade", "age": "used", "of": "oak", "look": "spar" } } }
+```
+
+- **`craft`:** `machine`, `trade` or `rough`: how even the sides are and how straight the edges. **`age`:** `new`, `used`, `weathered` or `ruin`: how far wear and dirt have gone. Both go on the model, on an entry of `pieces`, or both, and then the entry's counts. Said nowhere, they are `trade` and `used`.
+- **`load`** (an entry only): how many of its pieces came in one load, 24 unless told, a whole number of 1 or more. Pieces of a load share a shade. An entry with n pieces has n ÷ `load` loads, rounded up, but never fewer than 2 if it has 8 pieces or more and its craft isn't `machine`. Each load lies together in a patch with a ragged border. Every load has at least one piece. Repaired pieces count in n.
+- **`repairs`** (the model only): pieces whose middle (that of the box round them) is `within` so many metres of `at` are one load of their own for each repair and entry, and their age is one step younger, `new` at the least. Where two reach a piece, the first counts. Counted from 0. One that reaches no piece is refused: `repairs/0 reaches no piece`.
+- **Too little variety is refused,** `alike`: 8 pieces or more of an entry that aren't of `machine` craft, all of one load, or on a surface that makes too little of it (the share of the shades their loads span, times the surface's `variation`, is under 0.05).
+- **Trim** looks like the piece it is on.
+- **In the picture** every corner has a `COLOR_0` of four bytes, the same all over a piece, in every level and where it is hidden: red is the shade of its load, 0 to 255, green the age (0, 85, 170, 255), blue the craft (0, 128, 255), and alpha 0, which tells the surface that this isn't a sail. The shades of an entry's loads are spread evenly over red in an order without a pattern, so two loads of one entry are never the same shade as long as there are 64 or fewer, and two loads are at least 80 apart if there are just two.
+- The same text gives the same bytes. Another `name` of the model deals other loads.
+- `draw(pieces, { …, dress })` takes what `dress(text, pieces)` of [`src/dress.mjs`](./src/dress.mjs) gives: a list with `{ load, shade, age, craft }` for each piece in the list's order, where `load` is `"<entry>/<number>"`, or `"<entry>/repair <number>"`, and the other three are the bytes above. Without `dress` all are like the defaults, and the shade is 128.
+- What is torn in the game gets plain colors, so craft and age aren't carried over to the parts yet ([`torn.rs`](../../crates/eng-bevy/src/torn.rs)).
+
 **One picture sheet** of a model, with the real renderer: whole, pulled apart, by material, what hangs on what, from 2.5 m, and with a piece missing from 10, 80 and 300 m. If anything `moves`, also with its hinges turned. Look at it after every change of a `.build.json`.
 
 ```sh
@@ -300,7 +320,7 @@ cargo run -p cooker-load-check -- draw x.model.ron --eye 1,1.5,-3 --at 0,1,0 --l
 ```
 
 ## Test models
-- Made of pieces, as `.build.json`: `wall`, `cart`, `gate`, `shed`, `held-post` and `ship-mast`. The mast is the ship's main mast on land: [the same outline within a pixel of 2 cm, and the same 17 ropes](./test/ship-mast.test.mjs). Its ratlines and its foot inside the hull aren't there. Two things in it are only drawn: the topmast shrouds, as both ends are on the mast, and one cross-tree that touches nothing on the old mast either.
+- Made of pieces, as `.build.json`: `wall`, `cart`, `gate`, `shed`, `held-post` and `ship-mast`. The mast is the ship's main mast on land: [the same outline within a pixel of 2 cm, and the same 17 ropes](./test/ship-mast.test.mjs). Its ratlines and its foot inside the hull aren't there. Two things in it are only drawn: the topmast shrouds, as both ends are on the mast, and one cross-tree that touches nothing on the old mast either. The lower shrouds pass through plank 1 of the platform.
 - `make-character.mjs`: 32 joints, 2 animations, 30 face shapes, 3 detail levels, 5 textures, meshopt and quantization.
 - `make-ship.mjs`: a 30 m brig with gun ports, two decks, a hatch and a ladder.
 
