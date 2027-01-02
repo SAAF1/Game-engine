@@ -43,7 +43,9 @@ A model [made of pieces](../../tools/cooker/README.md#models-made-of-pieces) is 
 - **The sides it covered appear,** as one more draw for each surface and region with a hole. They look unworn and a little dirty.
 - **To look at a hole without breaking anything:** `--without stone/57` in `shot` and `view`, or `--without wall:stone/57` for the object `wall` alone. More names go after commas.
 
-Nothing fills `Missing` from a simulation yet: that comes with Breaking.
+**In a scenario the simulation fills it.** What came off, broke or was struck is gone from the thing it was on, and is drawn with what fell:
+- **A thing that fell off** is drawn as the same model without all the pieces it doesn't have. So it keeps its surface, its grain and its rounded edges.
+- **A piece that is worn or broken** is drawn from its own shape by `torn`, darker outside than where it broke. It has no grain yet.
 
 ## Lamps
 ```ron
