@@ -83,12 +83,38 @@ impl AssetManifest {
                 }
             }
         }
+        self.check_pieces(path)
+    }
+
+    /// Checks that the glTF files were made with the list of pieces beside them. Their corners have its numbers, so with
+    /// another list the wrong pieces would vanish. `path` is where this manifest was read from.
+    pub fn check_pieces(&self, path: &Path) -> Result<(), AssetError> {
+        let Some(list) = &self.pieces else { return Ok(()) };
+        let folder = path.parent().unwrap_or(Path::new(""));
+        let fail = |file: &Path, message: String| AssetError { path: file.to_owned(), message };
+        let text = std::fs::read(folder.join(list)).map_err(|e| fail(&folder.join(list), e.to_string()))?;
+        // FNV-1a, as `markOf` in the cooker.
+        let mark = text.iter().fold(0x811c_9dc5_u32, |mark, byte| (mark ^ u32::from(*byte)).wrapping_mul(0x0100_0193));
+        for file in std::iter::once(&self.gltf_path).chain(&self.gltf_path_astc).map(|file| folder.join(file)) {
+            let made = gltf_json(&file).map_err(|e| fail(&file, e))?["scenes"][0]["extras"]["pieces"].as_u64();
+            ensure(made == Some(mark.into()), || {
+                format!("wasn't made with {}, which lists its pieces; cook the model again", list.display())
+            })
+            .map_err(|e| fail(&file, e))?;
+        }
         Ok(())
     }
 }
 
 /// Names of all nodes in a `.glb`.
 fn node_names(file: &Path) -> Result<HashSet<String>, String> {
+    let json = gltf_json(file)?;
+    let nodes = json["nodes"].as_array().cloned().unwrap_or_default();
+    Ok(nodes.iter().filter_map(|node| node["name"].as_str().map(str::to_owned)).collect())
+}
+
+/// What a `.glb` says of itself, without its numbers.
+fn gltf_json(file: &Path) -> Result<serde_json::Value, String> {
     use std::io::Read;
     let mut glb = std::fs::File::open(file).map_err(|e| e.to_string())?;
     let mut head = [0; 20];
@@ -97,9 +123,7 @@ fn node_names(file: &Path) -> Result<HashSet<String>, String> {
     let length = u32::from_le_bytes([head[12], head[13], head[14], head[15]]);
     let mut json = Vec::new();
     glb.take(length.into()).read_to_end(&mut json).map_err(|e| e.to_string())?;
-    let json: serde_json::Value = serde_json::from_slice(&json).map_err(|e| format!("broken .glb: {e}"))?;
-    let nodes = json["nodes"].as_array().cloned().unwrap_or_default();
-    Ok(nodes.iter().filter_map(|node| node["name"].as_str().map(str::to_owned)).collect())
+    serde_json::from_slice(&json).map_err(|e| format!("broken .glb: {e}"))
 }
 
 pub(crate) fn inside(field: &str, path: &Path) -> Check {
@@ -284,5 +308,36 @@ mod tests {
         manifest.check_gltf(&path).unwrap();
         assert_eq!(manifest.lods.len(), 3);
         assert!(manifest.gltf_for(false).ends_with("test_character.astc.glb"));
+    }
+
+    /// `name` in the folder for temporary files, with a manifest that has colliders of its own and a `list` of pieces.
+    fn with_pieces(name: &str, mark: u32) -> std::path::PathBuf {
+        let folder = std::env::temp_dir().join(format!("eng-assets-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let text = r#"#![enable(implicit_some)] (gltf_path: "a.glb", pieces: "list", lods: [], sockets: [], colliders: Box(half: (1.0, 1.0, 1.0)))"#;
+        std::fs::write(folder.join("a.model.ron"), text).unwrap();
+        let json = format!(r#"{{"scenes":[{{"extras":{{"pieces":{mark}}}}}]}}"#);
+        let sizes = [0, 0, json.len() as u32, 0].map(u32::to_le_bytes).concat();
+        std::fs::write(folder.join("a.glb"), [b"glTF", &sizes[..], json.as_bytes()].concat()).unwrap();
+        folder.join("a.model.ron")
+    }
+
+    #[test]
+    fn a_missing_list_of_pieces_is_named_even_beside_own_colliders() {
+        let error = AssetManifest::load(&with_pieces("missing", 0)).unwrap_err();
+        assert!(error.path.ends_with("list"), "{error}");
+    }
+
+    #[test]
+    fn a_picture_made_with_another_list_is_refused() {
+        // What the cooker's own test has for the same text.
+        let path = with_pieces("another", 0x1a47_e90b);
+        let list = path.with_file_name("list");
+        let manifest = AssetManifest { pieces: Some("list".into()), gltf_path: "a.glb".into(), ..fake() };
+        std::fs::write(&list, "abc").unwrap();
+        manifest.check_pieces(&path).unwrap();
+        std::fs::write(&list, "abd").unwrap();
+        let error = manifest.check_pieces(&path).unwrap_err();
+        assert!(error.message.contains("cook the model again") && error.path.ends_with("a.glb"), "{error}");
     }
 }
