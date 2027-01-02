@@ -11,7 +11,8 @@ Scanned materials that vary, wear, gather dirt and get wet. The scans and their 
   mixed by `cinema/join.wesl`). Without these coordinates the surface still varies and wets.
 - **Vertex colors with an alpha of 0** say how a [piece of a model](../../../../tools/cooker/README.md#craft-and-age) was made: red is the
   shade of its load, green its age, which scales wear, dirt and growth, and blue how uneven it is. Uneven faces have dents and bulges
-  as wide as a hand, in the light only, and edges that have crumbled here and there. That costs three looks for each dot within about 20 m.
+  as wide as a hand, in the light only, and edges that have crumbled here and there. That costs up to four looks into the
+  stored noise for each dot within about 20 m, two on wood.
 - **Marks are placed in metres on the model**, so they don't slide, repeat or follow the scan's edges.
 - **The uneven marks** (wear, dirt, puddles) read their randomness from small stored blocks, made at start and repeated
   every 128 cells ([`noise.rs`](./noise.rs)). One read gives lumps of four sizes, and a blurred copy far away. `SurfaceNoise::OneBySize`
