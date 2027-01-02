@@ -1,6 +1,6 @@
 # Build plan: a place for a game's own rules
 
-- **Status:** Approved by `@saaf1` on 2026-12-30 on condition that it survives a hard review. **Review passed the same day,** after three rounds by agents who didn't write it ([the first](../research/game-rules-review/README.md) tried it on six games). Ready to build. Nothing built. Brick 6 of the [engine plan](./ENGINE-PLAN.md#the-bricks-in-order).
+- **Status:** Approved by `@saaf1` on 2026-12-30 on condition that it survives a hard review. **Review passed the same day,** after three rounds by agents who didn't write it ([the first](../research/game-rules-review/README.md) tried it on six games). Built so far: step 1, and step 2 in [`eng-rules`](../../crates/eng-rules/README.md). Brick 6 of the [engine plan](./ENGINE-PLAN.md#the-bricks-in-order).
 - **Built for:** agents working alone. A machine judges.
 
 ## The idea

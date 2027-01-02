@@ -2838,6 +2838,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "eng-rules"
+version = "0.1.0"
+dependencies = [
+ "eng-assets",
+ "eng-core",
+ "eng-input",
+ "eng-ocean",
+ "eng-physics",
+ "eng-sim",
+ "ron",
+ "serde",
+]
+
+[[package]]
 name = "eng-sim"
 version = "0.1.0"
 dependencies = [
