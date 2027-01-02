@@ -21,6 +21,7 @@ pub mod draws;
 mod drops;
 pub mod gputime;
 pub mod heard;
+pub mod holes;
 pub mod indoors;
 mod lamps;
 pub mod look;

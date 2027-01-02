@@ -77,6 +77,7 @@ impl Snapshot {
             loose_without: Vec::new(),
             share: None,
             sea_rays: false,
+            without: Vec::new(),
             coarse_shore: false,
             rays_first: false,
             many_skies: false,

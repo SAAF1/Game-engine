@@ -26,14 +26,14 @@ enum Task {
     #[command(flatten)]
     Sim(sim::Task),
     #[command(flatten)]
-    Visual(visual::Task),
+    Visual(Box<visual::Task>),
 }
 
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Task::Check(args) => check::run(args),
         Task::Sim(task) => sim::run(task),
-        Task::Visual(task) => visual::run(task),
+        Task::Visual(task) => visual::run(*task),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

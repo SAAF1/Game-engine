@@ -45,6 +45,7 @@ fn hull_model(name: &str, extra: Option<(Pose, Shape)>) -> AssetManifest {
     AssetManifest {
         gltf_path: format!("{name}.glb").into(),
         gltf_path_astc: None,
+        pieces: None,
         lods: Vec::new(),
         colliders: Some(Shape::Compound { parts }),
         ground: None,

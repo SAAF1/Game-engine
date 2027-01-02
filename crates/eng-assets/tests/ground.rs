@@ -109,6 +109,7 @@ fn mistakes_in_the_picture_are_explained() {
     let manifest = AssetManifest {
         gltf_path: "a.glb".into(),
         gltf_path_astc: None,
+        pieces: None,
         lods: vec![],
         colliders: None,
         ground: Some(good),

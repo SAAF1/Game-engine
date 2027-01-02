@@ -282,12 +282,13 @@ fn enlarge_float(float: &mut HullFloat, by: f64) {
 
 /// Makes everything about a model but its files `by` times as large and adds `floors`. Returns its collision shape. Names
 /// every field, without `..`, so that a new one doesn't compile until someone has thought about it here: a ship with one
-/// part left small turns over.
+/// part left small turns over. An enlarged model has no list of `pieces`, so it can't be broken.
 fn enlarge(model: &mut AssetManifest, by: f64, floors: &[(DVec3, DVec3)]) -> Shape {
     let AssetManifest {
         // Files are made larger by themselves.
         gltf_path: _,
         gltf_path_astc: _,
+        pieces,
         // Shares of the picture.
         lods: _,
         colliders,
@@ -299,6 +300,8 @@ fn enlarge(model: &mut AssetManifest, by: f64, floors: &[(DVec3, DVec3)]) -> Sha
         holes,
         sockets,
     } = model;
+    // That file would still have the old sizes, and breaking a model by it would put the pieces in the wrong places.
+    *pieces = None;
     let small = by as f32;
     let mut shape = colliders.take().unwrap_or(Shape::Compound { parts: Vec::new() });
     stretch(&mut shape, by);

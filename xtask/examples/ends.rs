@@ -6,8 +6,8 @@
 
 use eng_core::DT;
 use eng_input::{Command, Look, PlayerId, Recording};
-use eng_physics::{Shape, World};
-use eng_sim::{Blown, Frame, Recorder, Sim, SimApi, replay};
+use eng_physics::{Loaded, PhysicsError, Shape, World};
+use eng_sim::{Blown, Frame, Recorder, Resumed, Sim, SimApi, replay};
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -70,6 +70,11 @@ fn play(path: &Path, kept: &Path, most: f64) -> Result<Facts, Failure> {
     let report = recorder.report(&sim)?;
     let save = sim.physics().save()?;
     std::fs::write(kept.with_extension("save"), &save)?;
+    // Not with loose water in it: that can't be saved yet. `again` says so if it misses this.
+    match sim.save() {
+        Ok(whole) => std::fs::write(kept.with_extension("whole"), whole)?,
+        Err(_) => drop(std::fs::remove_file(kept.with_extension("whole"))),
+    }
     let mut facts = vec![
         ("scenario", sim.scenario_hash()),
         ("steps", steps.to_string()),
@@ -85,6 +90,10 @@ fn play(path: &Path, kept: &Path, most: f64) -> Result<Facts, Failure> {
     Ok(facts)
 }
 
+fn whole(kept: &Path) -> Option<String> {
+    std::fs::read_to_string(kept.with_extension("whole")).ok()
+}
+
 fn again(path: &Path, kept: &Path) -> Result<Facts, Failure> {
     let mut sim = load(path)?;
     let shape = |id| -> Option<Shape> {
@@ -94,11 +103,20 @@ fn again(path: &Path, kept: &Path) -> Result<Facts, Failure> {
             shape => Some(shape.clone()),
         }
     };
-    let loaded = World::load(&std::fs::read_to_string(kept.with_extension("save"))?, &shape)?;
-    let mut world = loaded.world;
     use eng_physics::PhysicsApi;
-    (0..AFTER_LOADING).try_for_each(|_| world.step())?;
-    let mut facts = vec![("exact", loaded.exact.to_string()), ("goes on", hash(&world.save()?))];
+    let mut facts = match (World::load(&std::fs::read_to_string(kept.with_extension("save"))?, &shape), whole(kept)) {
+        (Ok(Loaded { mut world, exact }), _) => {
+            (0..AFTER_LOADING).try_for_each(|_| world.step())?;
+            vec![("exact", exact.to_string()), ("goes on", hash(&world.save()?))]
+        }
+        // What broke has other shapes than the scenario gives it. Only the save of the whole run knows them.
+        (Err(PhysicsError::GroundChanged(_)), Some(save)) => {
+            let Resumed { mut sim, exact } = Sim::resume(path, &save)?;
+            (0..AFTER_LOADING).try_for_each(|_| sim.step())?;
+            vec![("exact", exact.to_string()), ("goes on", hash(&sim.physics().save()?))]
+        }
+        (Err(error), _) => return Err(error.into()),
+    };
     let recording = kept.with_extension("recording");
     if recording.is_file() {
         // Without its fingerprint, for another end isn't the same as not playing. `cargo xtask same` compares them.
