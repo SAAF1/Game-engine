@@ -36,9 +36,6 @@ struct Stick {
 
 /// How good the loads are, by its README.
 const LOADS: f64 = 0.1;
-/// What flies off too slowly, and with how many J at least. The loose piece gets only half the push that the striker lost.
-/// The other half goes to the stub, which is bolted down, and is gone. Part d2 of `docs/specs/BREAKING.md` has this.
-const TOO_SLOW: [(&str, f64); 1] = [("B", 12.0)];
 const AT: DVec3 = DVec3::new(0.0, 6.0, 10.0);
 
 fn stands(stick: &Stick) -> Sim {
@@ -149,12 +146,10 @@ fn a_snapped_stick_sets_free_what_was_worked_out() {
         near("what is left", one.stored.energy, stick.stored_j, stick.stored_j * stick.tolerance);
         near("the place", one.snapped.along, stick.breaks_at, stick.thick);
         near("the free mass", mass, stick.free_mass_kg, stick.free_mass_kg * 0.05);
-        let mut least = stick.flies_at_least_j;
-        if let Some((_, known)) = TOO_SLOW.iter().find(|(name, _)| *name == stick.name) {
-            assert!(energy < least, "{} no longer misses: take it off the list", stick.name);
-            least = *known;
-        }
-        near("the flight", energy, energy.clamp(least, stick.flies_at_most_j), 0.0);
+        near("the flight", energy, energy.clamp(stick.flies_at_least_j, stick.flies_at_most_j), 0.0);
+        // Nothing comes from nowhere.
+        let (gone, brought) = (energy + stick.tearing_j + one.stored.energy, 0.5 * stick.mass_kg * stick.speed.powi(2));
+        near("all of it", gone, gone.min(brought), brought * 0.01);
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

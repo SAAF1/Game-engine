@@ -47,6 +47,15 @@ pub(super) struct Shove {
     place: DVec3,
     /// Nothing gets faster than what struck it, m/s.
     most: f64,
+    /// Nor does it get more than this, J: what the blow has left for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    energy: Option<f64>,
+}
+
+impl Shove {
+    fn new(piece: PieceName, push: DVec3, place: DVec3, by: &Blow) -> Self {
+        Self { piece, push, place, most: by.velocity.length(), energy: None }
+    }
 }
 
 /// What a save has to say about one: what it came off, if it did, and what it lost.
@@ -442,27 +451,39 @@ impl<P: PhysicsApi> Runner<P> {
             to.min(along + gap / 2.0) - from.max(along - gap / 2.0) > (to - from) / 2.0
         };
         let (driven, beside): (Vec<u32>, Vec<u32>) = parts.into_iter().partition(in_way);
-        let mut push = lost_push(&blow, &outcome);
+        let (push, (load, stored)) = (lost_push(&blow, &outcome), load_and_stored);
         let on = Blow { velocity: outcome.velocity, ..blow };
         let weights: Vec<_> = driven.iter().map(|unit| (whole.name(*unit), whole.weight(*unit))).collect();
         let most = weights.iter().map(|(_, (mass, _))| mass).sum::<f64>() * on.velocity.length();
         let gets = if most > 0.0 { (push.length() / most).min(1.0) } else { 0.0 };
-        let mut shoves: Vec<_> =
-            weights.into_iter().map(|(name, (mass, center))| (name, on.velocity * mass * gets, center, on)).collect();
-        push -= shoves.iter().map(|shove| shove.1).sum::<DVec3>();
-        let each = push / beside.len().max(1) as f64;
-        shoves.extend(beside.iter().map(|unit| (whole.name(*unit), each, place, blow)));
+        let carried = 0.5 * most * on.velocity.length() * gets * gets;
+        let mut shoves: Vec<_> = weights
+            .into_iter()
+            .map(|(name, (mass, center))| Shove::new(name, on.velocity * mass * gets, center, &on))
+            .collect();
+        let push = push - shoves.iter().map(|shove| shove.push).sum::<DVec3>();
+        // What has come loose flies off with all of it. What still hangs on to something gets it only if nothing came loose,
+        // as it would pass it on to what holds it.
+        let lost = self.made_of.get(&thing).map(|made_of| &made_of.lost);
+        let is_gone = |hold: &u32| lost.is_some_and(|lost| lost.contains(hold));
+        let loose: Vec<u32> = beside.iter().copied().filter(|unit| whole.holds(*unit).iter().all(is_gone)).collect();
+        let takers = if loose.is_empty() { beside } else { loose };
+        let parts = takers.len().max(1) as f64;
+        let energy = (outcome.taken - torn.takes(&bending, &outcome) - stored.energy - carried).max(0.0) / parts;
+        shoves.extend(
+            takers.iter().map(|unit| Shove {
+                energy: Some(energy),
+                ..Shove::new(whole.name(*unit), push / parts, place, &blow)
+            }),
+        );
         let holds: Vec<u32> = driven.iter().flat_map(|unit| whole.holds(*unit).to_vec()).collect();
-        for (name, push, place, by) in shoves {
-            self.shove(name, push, place, &by);
-        }
+        self.shoves.extend(shoves.into_iter().filter(|shove| shove.push != DVec3::ZERO));
         if let Some(made_of) = self.made_of.get_mut(&thing) {
             made_of.lost.extend(holds);
         }
         self.wears.insert(thing);
         let pose = self.bodies.get(thing).map(|body| self.physics.body(*body)).transpose()?.map(|body| body.pose);
         let pose = pose.unwrap_or(Pose::IDENTITY);
-        let (load, stored) = load_and_stored;
         // Two breaks at once share it.
         let stored = Stored { energy: stored.energy / broke.len() as f64, ..stored };
         for snapped in broke {
@@ -539,7 +560,7 @@ impl<P: PhysicsApi> Runner<P> {
 
     fn shove(&mut self, piece: PieceName, push: DVec3, place: DVec3, by: &Blow) {
         if push != DVec3::ZERO {
-            self.shoves.push(Shove { piece, push, place, most: by.velocity.length() });
+            self.shoves.push(Shove::new(piece, push, place, by));
         }
     }
 
@@ -561,12 +582,21 @@ impl<P: PhysicsApi> Runner<P> {
             let Some(mass) = state.mass else { continue };
             let force = state.pose.rotation * shove.push.clamp_length_max(mass * shove.most);
             let point = state.pose.point_to_world(shove.place);
+            let (arm, eased) = (point - state.center_of_mass, self.physics.inverse_inertia(body)?);
+            let force = if let Some(energy) = shove.energy {
+                // Half in moving it, half the turning that goes with it.
+                let turning = arm.cross(force).dot(eased * arm.cross(force));
+                let brings = 0.5 * (force.length_squared() / mass + turning);
+                if brings > energy { force * (energy / brings).sqrt() } else { force }
+            } else {
+                force
+            };
             match self.physics.add_impulse(body, ForceAt { force, point }) {
                 Ok(()) => {}
                 // Physics takes each push for one that turns a thing the way it turns most easily. Something long and thin
                 // would spin about itself far too fast by that, even if the push goes right through its middle.
                 Err(PhysicsError::Invalid(_)) => {
-                    let turns = self.physics.inverse_inertia(body)? * (point - state.center_of_mass).cross(force);
+                    let turns = eased * arm.cross(force);
                     let Motion { linear, angular } = state.motion;
                     let motion = Motion {
                         linear: linear + force / mass,
@@ -992,10 +1022,9 @@ struct Torn<'a> {
 impl Torn<'_> {
     /// The push at which it broke, N, and what the bend sets free once tearing has taken its part.
     fn sets_free(&self, bending: &Bending, outcome: &Outcome) -> (f64, Stored) {
-        let &Self { material, left, by_bending } = self;
+        let material = self.material;
         let Bending { wide, thick, lever, long, bears, fill } = *bending;
-        // What a blow cuts through holds nothing by then.
-        let share = if by_bending { 1.0 } else { (1.0 - outcome.front / wide).max(0.0) };
+        let share = self.share(bending, outcome);
         if lever <= 0.0 || share < blows::LEAST {
             return Default::default();
         }
@@ -1011,7 +1040,17 @@ impl Torn<'_> {
         let Stored { energy, gave, speed } = member.under(load);
         let energy = (energy * long / lever * share).min(outcome.taken);
         let stored = Stored { energy, gave: gave * long / lever, speed };
-        (load * share, stored.after(material.toughness.across * wide * left * share * fill.area))
+        (load * share, stored.after(self.takes(bending, outcome)))
+    }
+
+    /// What tearing it took, J. Not what cutting it took.
+    fn takes(&self, bending: &Bending, outcome: &Outcome) -> f64 {
+        self.material.toughness.across * bending.wide * self.left * self.share(bending, outcome) * bending.fill.area
+    }
+
+    /// How much of it tore. What a blow cuts through holds nothing by then.
+    fn share(&self, bending: &Bending, outcome: &Outcome) -> f64 {
+        if self.by_bending { 1.0 } else { (1.0 - outcome.front / bending.wide).max(0.0) }
     }
 }
 
