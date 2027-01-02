@@ -17,6 +17,8 @@ const MASTS = {
   main: { z: 3.5, r: 0.21, shrouds: [-0.1, 0.25, 1.6, 1.95, 2.3], heads: [11.3, 17.3, 22.2], foot: 1.4, yards: [[10.0, 12.2], [15.7, 8.7], [20.0, 5.2]] },
 };
 const DOUBLING = 1.3;
+/** Half the width of the top, metres. */
+const halfTop = (name) => (name === 'main' ? 1.15 : 1.0);
 const BOWSPRIT = { heel: [0, 2.35, -12.6], cap: [0, 5.0, -19.2], boom: [0, 6.6, -23.3] };
 
 /** Standing lines hold the masts, running lines move sails, small ones are ratlines. Metres of radius at each level: thinner
@@ -41,7 +43,8 @@ function spar(m, material, from, to, r, { heel = false, sides = 16 } = {}) {
   m.lathe(material, from, minus(to, from), shape, { sides, wear: 0.4, look: 0.5 });
 }
 
-function mast(m, name) {
+/** What of a mast is made of wood and iron: its three spars, bands, caps, the top and the cross-trees. No ropes. */
+export function spars(m, name) {
   const { z, r, heads, foot } = MASTS[name], ahead = [0, 0, -1];
   restart(`mast ${name}`);
   m.lathe(SPAR, [0, foot, z], Y, [[0, r * 1.05], [4, r], [heads[0] - foot - DOUBLING, r * 0.86], [heads[0] - foot, r * 0.7], [heads[0] - foot, 0.0001]], { sides: 24, look: 0.5 });
@@ -56,7 +59,7 @@ function mast(m, name) {
     m.lathe('surface:painted/ochre', [0, heads[2], z - step * 1.75], Y, [[0, 0.06], [0.02, 0.1], [0.05, 0.1], [0.08, 0.0001]], { sides: 12 });
   }
   // The top: a planked half-round platform on its cross-trees.
-  const y = heads[0] - DOUBLING, half = name === 'main' ? 1.15 : 1.0;
+  const y = heads[0] - DOUBLING, half = halfTop(name);
   for (let k = 0; k < 9; k++) {
     const x = (k - 4) * (half / 4.5), front = 0.95 * Math.sqrt(Math.max(0.1, 1 - (x / half) ** 2));
     if (Math.abs(x) < r * 1.2) { m.board('surface:deck', [x, y, z - front], [x, y, z - step - r], X, Y, half / 4.7, 0.045); m.board('surface:deck', [x, y, z + r * 1.1], [x, y, z + 0.75], X, Y, half / 4.7, 0.045); } else m.board('surface:deck', [x, y, z - front], [x, y, z + 0.75], X, Y, half / 4.7, 0.045);
@@ -65,9 +68,13 @@ function mast(m, name) {
   for (const x of [-r * 1.2, r * 1.2]) m.board(BLACK, [x, y - 0.19, z - 0.8], [x, y - 0.19, z + 0.75], X, Y, 0.1, 0.14);
   const cross2 = heads[1] - DOUBLING * 0.7;
   for (const dz of [-0.25, 0.3]) m.board(BLACK, [-0.55, cross2, z - step + dz], [0.55, cross2, z - step + dz], add([0, 0, 0], ahead, -1), Y, 0.07, 0.06);
+}
 
+function mast(m, name) {
+  spars(m, name);
+  const { z, r, heads, shrouds } = MASTS[name], step = r * 1.5, half = halfTop(name), cross2 = heads[1] - DOUBLING * 0.7;
   // Shrouds with ratlines, on channels outside the rail.
-  const { shrouds } = MASTS[name], count = shrouds.length, last = shrouds.at(-1);
+  const count = shrouds.length, last = shrouds.at(-1);
   for (const side of [1, -1]) {
     const footAt = (k) => { const at = m.ship.rail(z + shrouds[k], side); return add(add(at.p, at.out, 0.34), Y, -0.04); };
     const headAt = (k) => [side * r * 0.9, heads[0] - DOUBLING + 0.12 + k * 0.03, z - 0.05 + k * 0.05];

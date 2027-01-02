@@ -22,7 +22,7 @@ The systems beside breaking: scenes one can hear, wind that pushes, people who s
 - [ ] **People A1,** feet. The footprints are the small first pull request and need the pen
   - [ ] After them a smooth place beside the exact one, for pictures. Seen from within, crouching and stairs are sudden too
 - [ ] **Rules 1 to 3**
-  - [ ] 1, rules can see what players want and what hit what. On `build/ground-rules1`
+  - [x] 1, rules can see what players want and what hit what. [#204](https://github.com/SAAF1/Game-engine/pull/204)
   - [ ] 2, rules run beside the simulation, in saves, recordings and replays. On `build/ground-rules2`
 - [ ] **Wind A1, A2 and A5.** With the pen
 - [ ] **Wind A6,** ropes and ties

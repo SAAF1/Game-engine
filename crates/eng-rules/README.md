@@ -30,4 +30,6 @@ A game writes one type with `Rules`: what it remembers, how to read its file, wh
 ## Limits
 - Our programs don't take a game's rules. They show a game by playing its recording.
 - Ships with loose water aboard can't be saved yet, as in `eng-sim`.
+- Rules are code of the game, so nothing stops them when they loop for ever. The program hangs in that step.
+- Nothing limits how many orders they give in a step. Each costs time and a line in the recording.
 - `missed()` keeps the first 1,000. `misses()` counts all.
