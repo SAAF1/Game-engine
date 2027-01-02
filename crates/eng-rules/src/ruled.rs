@@ -128,8 +128,13 @@ impl<R: Rules> Ruled<R> {
     /// An order for the coming step from somebody else than the rules. It comes after all of theirs.
     ///
     /// One that makes no sense at any time, or is for another step, is refused here with the reason, and nothing else
-    /// happens. Whether it fits the thing it is about only the step can say. If it doesn't, such as one that turns what is
-    /// fixed, it is in [`Self::missed`]. Neither ends the run.
+    /// happens. Whether it fits the thing it is about only the step can say. If it doesn't, it is in [`Self::missed`] and
+    /// the thing is left alone: it turns what is fixed, or swings or drives something harder than physics takes.
+    /// Neither ends the run.
+    ///
+    /// What still can: a thing given by [`Event::Add`] with a [`eng_sim::Push`] that physics doesn't take, and an
+    /// [`Event::Change`] that makes a thing far lighter under its push, or moves its middle far out during a fast swing.
+    /// And the scenario's own events, if an order has made one of them impossible.
     pub fn order(&mut self, order: Event) -> Result<(), SimError> {
         self.sim.check_order(&order)?;
         self.waiting.push(order);

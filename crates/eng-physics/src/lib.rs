@@ -29,6 +29,13 @@ pub use world::World;
 use eng_core::*;
 use serde::{Deserialize, Serialize};
 
+/// Metres per second. Nothing moves faster, and [`PhysicsApi::move_kinematic`] refuses to.
+pub const TOP_SPEED: f64 = oxijolt::limits::MAX_LINEAR_VELOCITY as f64;
+/// The same for turning, in radians per second.
+pub const TOP_SPIN: f64 = oxijolt::limits::MAX_ANGULAR_VELOCITY as f64;
+/// Metres along each axis. Nothing can be farther out.
+pub const FARTHEST: f64 = oxijolt::limits::MAX_POSITION;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct BodyId(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

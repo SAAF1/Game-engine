@@ -2,6 +2,7 @@
 
 use eng_core::{DT, DVec3};
 use eng_input::{Action, PlayerId};
+use eng_physics::BodyKind;
 use eng_rules::{Loaded, Now, Place, Rules, Told};
 use eng_sim::{Event, Name, Scenario, SimApi};
 use serde::{Deserialize, Serialize};
@@ -57,10 +58,11 @@ impl Gate {
 
     /// The first player who stands near the lever and presses.
     fn opener(&self, now: &Now) -> Option<Name> {
-        let lever = self.place(now, &self.game.lever)?;
         (0..self.game.players.len() as u32).map(PlayerId).find_map(|player| {
             let pressed = matches!(now.sim.wanted(player)?.action(&self.game.press), Some(Action::Pulse(_)));
             let name = now.sim.moves(player).filter(|_| pressed)?;
+            // Only now, for the first search in a step makes a map of all that is there.
+            let lever = self.place(now, &self.game.lever)?;
             let Some(Place::Person(who)) = now.named(name) else { return None };
             let way = now.sim.frame().characters[who].value.position - lever;
             (way.x.hypot(way.z) <= self.game.reach).then_some(name)
@@ -83,7 +85,7 @@ impl Rules for Gate {
     const NAME: &'static str = "gate";
     const NUMBER: u32 = 1;
 
-    /// Every name in the file has to be in the scenario. An error says which one isn't.
+    /// Every name in the file has to be in the scenario, and the gate something that can swing. An error says what is wrong.
     fn load(file: &Path) -> Result<Loaded<Self>, String> {
         let wrong = |error: String| format!("{}: {error}", file.display());
         let text = std::fs::read_to_string(file).map_err(|error| error.to_string());
@@ -92,12 +94,18 @@ impl Rules for Gate {
         if !(game.takes > 0.0 && game.stays >= 0.0 && (game.takes + game.stays).is_finite() && game.reach >= 0.0) {
             return Err(wrong("`takes` has to be more than 0, and `stays` and `reach` at least 0".into()));
         }
+        if !(game.hinge.is_finite() && game.opens.is_finite() && game.axis.try_normalize().is_some()) {
+            return Err(wrong("`hinge` and `opens` have to be finite numbers, and `axis` needs a length".into()));
+        }
         let scenario = file.with_file_name(&game.scenario);
         let scene = Scenario::load(&scenario).map_err(|error| error.to_string())?;
         let things = [&game.lever, &game.gate].map(|name| (name, scene.objects.iter().any(|o| o.name == *name)));
         let people = game.players.iter().map(|name| (name, scene.characters.iter().any(|who| who.name == *name)));
         if let Some((name, _)) = things.into_iter().chain(people).find(|(_, there)| !there) {
             return Err(wrong(format!("`{name}` isn't in {}", scenario.display())));
+        }
+        if scene.objects.iter().any(|o| o.name == game.gate && o.body.kind != BodyKind::Kinematic) {
+            return Err(wrong(format!("`{}` has to be `Kinematic` in {} to swing", game.gate, scenario.display())));
         }
         let (players, files) = (game.players.clone(), vec![file.to_owned()]);
         Ok(Loaded { rules: Self { game, memory: Memory::default() }, scenario, files, players, models: Vec::new() })

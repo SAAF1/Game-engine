@@ -273,6 +273,24 @@ fn a_name_that_is_not_in_the_scene_is_refused() {
 }
 
 #[test]
+fn a_gate_that_can_not_swing_is_refused() {
+    for (number, (old, new, wrong)) in [
+        ("gate: \"gate\"", "gate: \"lever\"", "`lever` has to be `Kinematic`"),
+        ("axis: (0.0, 1.0, 0.0)", "axis: (0.0, 0.0, 0.0)", "`axis` needs a length"),
+        ("opens: 90.0", "opens: NaN", "`opens`"),
+        ("hinge: (-1.2,", "hinge: (inf,", "`hinge`"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        changed(&format!("no-swing-{number}"), &[(old, new)], |file| {
+            let why = Gate::load(file).err().expect("this has to be refused");
+            assert!(why.contains(wrong) && why.contains("gate.game.ron"), "{why}");
+        });
+    }
+}
+
+#[test]
 fn the_numbers_come_from_the_file() {
     // 0.51 s are 30.6 steps, so 31. With the second that it stays it begins to close after 90.6, so 91.
     let changes = [("opens: 90.0", "opens: -60.0"), ("takes: 1.5", "takes: 0.51"), ("stays: 5.0", "stays: 1.0")];

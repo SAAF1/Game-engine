@@ -12,10 +12,8 @@ workspace = true
 [dependencies]
 eng-core.workspace = true
 eng-input.workspace = true
+eng-physics.workspace = true
 eng-rules.workspace = true
 eng-sim.workspace = true
 ron.workspace = true
 serde.workspace = true
-
-[dev-dependencies]
-eng-physics.workspace = true

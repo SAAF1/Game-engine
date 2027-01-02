@@ -28,6 +28,8 @@ A game writes one type with `Rules`: what it remembers, how to read its file, wh
 - Raise `NUMBER` when older saves no longer fit.
 
 ## Limits
+- **An order from outside can still end the run in odd cases:** `Add` with a `push` harder than physics takes, and `Change` of a thing that is pushed or swung when its new body is far lighter or has its middle far out. `Turn` and `Drive` are judged when they are given. And the scenario's own events still end it if they can't happen any more, such as a shot from something that an order made too fast.
+- `Walk` with a `height` that is no number is neither refused nor reported.
 - Our programs don't take a game's rules. They show a game by playing its recording.
 - Ships with loose water aboard can't be saved yet, as in `eng-sim`.
 - Rules are code of the game, so nothing stops them when they loop for ever. The program hangs in that step.
