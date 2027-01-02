@@ -219,6 +219,18 @@ mod tests {
     use super::*;
     use bevy::{asset::RenderAssetUsages, mesh::PrimitiveTopology};
 
+    #[test]
+    fn a_thing_is_drawn_without_what_it_lost_what_is_worn_and_what_was_taken_out() {
+        let made_in = Called::made("wall");
+        let piece = |piece, stretch| PieceName { made_in, piece, stretch };
+        let of = OfPieces { count: 6, out: [5].into() };
+        let missing = |held: Option<&[PieceName]>| of.missing(held, &[]).0.into_iter().collect::<Vec<_>>();
+        assert_eq!(missing(None), [5]);
+        assert_eq!(missing(Some(&[piece(1, 0), piece(3, 0), piece(5, 0)])), [0, 2, 4, 5]);
+        // Stretches of a broken one are drawn by `torn.rs`.
+        assert_eq!(missing(Some(&[piece(1, 2), piece(3, 0)])), [0, 1, 2, 4, 5]);
+    }
+
     /// A triangle for each pair: whose it is, and who covers it.
     fn mesh(triangles: &[(u32, u32)]) -> Mesh {
         let corners = || triangles.iter().enumerate().flat_map(|(i, pair)| (0..3).map(move |k| (i, k, *pair)));

@@ -438,9 +438,7 @@ pub(crate) fn tear(
     mut commands: Commands,
     frame: Res<CurrentFrame>,
     things: Query<(Entity, &Thing, Option<&Look>, Option<&Children>)>,
-    models: Query<&OfPieces>,
-    solids: Query<&Solid>,
-    tears: Query<(), With<Tear>>,
+    (models, solids, tears): (Query<&OfPieces>, Query<&Solid>, Query<(), With<Tear>>),
     (mut meshes, mut materials): (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>),
     mut drawn: Local<Drawn>,
 ) {
