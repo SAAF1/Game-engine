@@ -335,8 +335,21 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
     corner = saturate(1.0 - look * 2.0);
 }
 
-    let broad = rough_noise(at * 0.9 + 3.1, pixel * 0.9);
-    let patches = rough_noise(at * 5.0, pixel * 5.0);
+    // Metres along the grain of wood and across it. They come from the picture's own coordinates, so they stay with each plank
+    // and are the same at every detail level.
+    let repeat = terms.grain.x + terms.grain.y;
+    let along = dot(in.uv, terms.grain);
+    let across = dot(in.uv, terms.grain.yx);
+    var broad: f32;
+    var patches: f32;
+    if repeat > 0.0 && load >= 0.0 {
+        // A board ages by itself and along its grain. Marks that run over several boards look like smudges.
+        broad = rough_noise(vec3(across * 4.0, along * 0.6, piece * 60.0 + 3.1), pixel * 4.0);
+        patches = rough_noise(vec3(across * 16.0, along * 2.0, piece * 60.0 + 23.0), pixel * 16.0);
+    } else {
+        broad = rough_noise(at * 0.9 + 3.1, pixel * 0.9);
+        patches = rough_noise(at * 5.0, pixel * 5.0);
+    }
     // This far away it is even, see the test in `noise.rs`.
     var grain = 0.5;
     if pixel < EVEN_GRAIN {
@@ -362,13 +375,9 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
     let grime = terms.grime * aged;
     let patinas = terms.patina * aged;
 
-    // Streaks along the grain of wood, as long as a hand to an arm. They come from the picture's own coordinates, so they
-    // stay with each plank and are the same at every detail level.
+    // Streaks along the grain of wood, as long as a hand to an arm.
     var chips = mix(patches, grain, 0.35 + 0.3 * tone);
-    let repeat = terms.grain.x + terms.grain.y;
     if repeat > 0.0 {
-        let along = dot(in.uv, terms.grain);
-        let across = dot(in.uv, terms.grain.yx);
         chips = rough_noise(vec3(across * 22.0, along * 2.6, piece * 60.0), pixel * 8.0);
         // Wood ages in its own way plank by plank and streak by streak: some goes silver, some stays dark with old oil.
         let age = fract(piece * 13.7) + (broad - 0.5) * 0.5 + (chips - 0.5) * 0.7;
@@ -380,18 +389,28 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
         rough = saturate(rough + 0.18 * (fract(piece * 11.3) - 0.5));
     }
 
-    // What hands have made isn't flat: dents and bulges as wide as a hand, longer along the grain of wood. And edges aren't
+    // What hands have made isn't flat: dents and bulges as wide as a hand, and in wood long flats along the grain. And edges aren't
     // straight: here and there they have crumbled, and the seam's shade gets in.
     if craft > 0.0 {
         let uneven = craft * (1.0 - smoothstep(0.3 * EVEN_FACE, EVEN_FACE, pixel));
         if uneven > 0.0 {
             let apart = 0.02;
-            let dot_at = at * 6.0 + 20.0 * piece;
             let fine = pixel * 6.0;
-            let here = rough_noise(dot_at, fine);
-            let slope = vec3(rough_noise(dot_at + vec3(6.0 * apart, 0.0, 0.0), fine), rough_noise(dot_at + vec3(0.0, 6.0 * apart, 0.0), fine),
-                rough_noise(dot_at + vec3(0.0, 0.0, 6.0 * apart), fine)) - here;
-            let bend = mat3x3(normalize(place[0].xyz), normalize(place[1].xyz), normalize(place[2].xyz)) * slope;
+            var bend = vec3(0.0);
+            if repeat > 0.0 {
+@if(VERTEX_TANGENTS) {
+                // Only across the grain: along it they are so long that the light doesn't tell.
+                let dot_at = vec3(across * 6.0, along * 0.8, piece * 60.0 + 41.0);
+                let over = rough_noise(dot_at + vec3(6.0 * apart, 0.0, 0.0), fine) - rough_noise(dot_at, fine);
+                let side = select(in.world_tangent.xyz, cross(pbr.world_normal, in.world_tangent.xyz), terms.grain.x > 0.0);
+                bend = normalize(side) * over;
+}
+            } else {
+                let dot_at = at * 6.0 + 20.0 * piece;
+                let slope = vec3(rough_noise(dot_at + vec3(6.0 * apart, 0.0, 0.0), fine), rough_noise(dot_at + vec3(0.0, 6.0 * apart, 0.0), fine),
+                    rough_noise(dot_at + vec3(0.0, 0.0, 6.0 * apart), fine)) - rough_noise(dot_at, fine);
+                bend = mat3x3(normalize(place[0].xyz), normalize(place[1].xyz), normalize(place[2].xyz)) * slope;
+            }
             pbr.N = normalize(pbr.N - uneven * 1.6 * (bend - pbr.N * dot(bend, pbr.N)));
         }
         let crumbled = smoothstep(0.0, 0.1, min(edge, 0.24) - 0.24 + 0.55 * craft * (grain * 0.5 + patches * 0.9 - 0.42));
