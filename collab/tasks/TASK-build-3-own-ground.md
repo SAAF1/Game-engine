@@ -27,7 +27,6 @@ The systems beside breaking: scenes one can hear, wind that pushes, people who s
 - [ ] **Wind A6,** ropes and ties
 - [ ] **People A2 and A5,** pushes and holding
 - [ ] **Rules 4,** then **Sound 1, 2 and 5b:** controls, and sound in the window
-  - [ ] Sound 1, built on `build/ground-sound1`. Waits for Rules 1 and 2
 - [ ] **People A3, A6, A4, A7:** limp, carrying, getting up, water
 
 Ask for the pen a part ahead, with a line on which files and how much, and build all that can be built without it first. While you wait for it, take the next row that needs none.
