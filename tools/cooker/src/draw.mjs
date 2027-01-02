@@ -124,11 +124,15 @@ function layer(surface, n, grain, wide) {
   };
 }
 
-function layersOf(faces, grain, surface) {
-  return faces.map(({ n, ring }) => layer(surface, n, grain, (way) => {
-    const at = ring.map((p) => dot(p, way)), low = Math.min(...at);
-    return [low, Math.max(...at) - low];
-  }));
+/** `lump`: the corners of the whole lump and its name, if this is a chunk of one. Then the scan goes on over the cuts. */
+function layersOf(faces, grain, surface, lump) {
+  return faces.map(({ n, ring }) => {
+    if (lump) restart(`${lump.name} ${n.map((v) => Math.round(v * 1000) + 0)}`);
+    return layer(surface, n, grain, (way) => {
+      const at = (lump?.corners ?? ring).map((p) => dot(p, way)), low = at.reduce((a, b) => Math.min(a, b));
+      return [low, at.reduce((a, b) => Math.max(a, b)) - low];
+    });
+  });
 }
 
 /** Nobody covers this. */
@@ -447,18 +451,26 @@ export function draw(pieces, { stands, library, melted = true, dress = pieces.ma
     else { store(nodeOf(level, look, number, false), number, corners); triangles[level] += corners.length - 2; }
   };
 
+  // Nobody sees where a lump will break, so its chunks are drawn with sharp edges and one scan for all.
+  const lumps = new Map(), lumpOf = (piece) => `${piece.entry} ${piece.lump}`;
+  pieces.forEach((piece, i) => {
+    if (piece.lump === undefined) return;
+    const name = lumpOf(piece);
+    if (!lumps.has(name)) lumps.set(name, { name, corners: [] });
+    for (const { ring } of sides[i]) lumps.get(name).corners.push(...ring);
+  });
   pieces.forEach((piece, number) => {
-    const { name, look, grain, turned, trim = [] } = piece, surface = surfaceOf(look, name);
+    const { name, look, grain, turned, trim = [] } = piece, lump = lumps.get(lumpOf(piece)), surface = surfaceOf(look, name);
     for (const level of NARROW.keys()) {
       const mesh = { p: [], index: [] }, put = putter(level, look, number, mesh);
       restart(name);
       if (turned) round(turned, hides[number], level, surface, put);
       else faces[number].forEach((part, k) => {
-        const layers = layersOf(part, grain, surface), own = hides[number][k];
-        if (level === 0) rounded(part, own.map(shown), touches[number][k], layers, put);
-        else plain(part, own, layers, put, (hide) => (hide.ground ? 0 : drawn(hide) ? hide.gap : Math.max(0, hide.gap) / 2 + 0.00025), level === 1);
+        const layers = layersOf(part, grain, surface, lump), own = hides[number][k];
+        if (level === 0 && !lump) rounded(part, own.map(shown), touches[number][k], layers, put);
+        else plain(part, own, layers, put, (hide) => (hide.ground ? 0 : drawn(hide) ? hide.gap : Math.max(0, hide.gap) / 2 + 0.00025), level === 1 && !lump);
         // Two that each cover only a part of the other don't meet: a strip closes that too.
-        if (level) seams(part, own, touches[number][k].map((all, f) => (own[f] ? [] : all.filter(({ side }) => !hidden.has(side)))), layers, put, jointsOf(part), ROUND, 0);
+        if (level || lump) seams(part, own, touches[number][k].map((all, f) => (own[f] ? [] : all.filter(({ side }) => !hidden.has(side)))), layers, put, jointsOf(part), ROUND, 0);
       });
       checkDrawn(mesh, piece.solid, name, level < 2);
       trim.forEach((one, k) => {

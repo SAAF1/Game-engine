@@ -18,6 +18,8 @@ const oneOf = (words, settings, what, read, otherwise) => {
   return words[word];
 };
 const apart = (a, b) => Math.hypot(a[0] - b[0], HIGH * (a[1] - b[1]), a[2] - b[2]);
+/** The chunks of a lump are one stone and came in one load, so the first of them stands for all. */
+export const firsts = (numbers, pieces) => numbers.filter((i, at) => pieces[i].lump === undefined || numbers.findIndex((k) => pieces[k].lump === pieces[i].lump) === at);
 const nearest = (at, seeds, off = () => 1) => seeds.reduce((best, seed, k) => { const far = apart(at, seed) * off(k); return far < best.far ? { far, k } : best; }, { far: Infinity, k: 0 }).k;
 const shuffle = (list) => { for (let i = list.length - 1; i > 0; i--) { const k = Math.floor(random() * (i + 1)); [list[i], list[k]] = [list[k], list[i]]; } return list; };
 
@@ -62,11 +64,11 @@ export function dressOf(list, pieces, read = new Reader('the list of pieces')) {
     const own = new Reader(`piece \`${entry}\``), numbers = pieces.flatMap((piece, i) => (piece.entry === entry ? [i] : []));
     const craft = oneOf(CRAFTS, settings, 'craft', own, model.craft), age = oneOf(AGES, settings, 'age', own, model.age);
     const size = Object.hasOwn(settings, 'load') ? own.whole(settings.load, 'load', 1, 65536) : LOAD;
-    const least = numbers.length >= MANY && craft !== CRAFTS.machine ? 2 : 1, sound = numbers.filter((i) => repaired[i] < 0);
-    const count = Math.min(sound.length, Math.max(least, Math.ceil(numbers.length / size)));
+    const stones = firsts(numbers, pieces).length, least = stones >= MANY && craft !== CRAFTS.machine ? 2 : 1, sound = numbers.filter((i) => repaired[i] < 0);
+    const first = firsts(sound, pieces), count = Math.min(first.length, Math.max(least, Math.ceil(stones / size)));
     restart(`${list.name} ${entry}`);
-    const home = patches(sound.map((i) => middles[i]), count), loads = Array.from({ length: count }, (_, k) => `${entry}/${k}`);
-    sound.forEach((i, at) => { dressed[i] = { load: loads[home[at]], craft, age }; });
+    const homes = patches(first.map((i) => middles[i]), count), loads = Array.from({ length: count }, (_, k) => `${entry}/${k}`);
+    for (const i of sound) dressed[i] = { load: loads[homes[first.findIndex((k) => k === i || (pieces[i].lump !== undefined && pieces[k].lump === pieces[i].lump))]], craft, age };
     for (const i of numbers) if (repaired[i] >= 0) dressed[i] = { load: `${entry}/repair ${repaired[i]}`, craft, age: Math.max(0, age - STEP) };
     for (const r of repairs.keys()) if (numbers.some((i) => repaired[i] === r)) loads.push(`${entry}/repair ${r}`);
     const order = shuffle(loads.map((_, k) => k)), shades = new Map(loads.map((load, k) => [load, Math.round((255 * (order[k] + 0.5)) / loads.length)]));
@@ -85,7 +87,7 @@ export function checkVariety(pieces, dressed, variationOf, read = new Reader('th
   const groups = Map.groupBy(pieces.keys(), (i) => `${pieces[i].entry}|${pieces[i].look}`);
   for (const numbers of groups.values()) {
     const { entry, look } = pieces[numbers[0]], shades = numbers.map((i) => dressed[i].shade);
-    if (!look || numbers.length < MANY || numbers.some((i) => dressed[i].craft === CRAFTS.machine)) continue;
+    if (!look || firsts(numbers, pieces).length < MANY || numbers.some((i) => dressed[i].craft === CRAFTS.machine)) continue;
     const span = (Math.max(...shades) - Math.min(...shades)) / 255, variation = variationOf(look);
     if (span * variation < ALIKE) {
       read.wrong(`alike: the ${numbers.length} pieces of \`${entry}\` would look like one flat face. ${span === 0 ? 'They are all of one load' : `\`${look}\` has a \`variation\` of ${variation}`}; if that is meant, its \`craft\` is \`machine\``);
