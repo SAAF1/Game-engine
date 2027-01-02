@@ -89,6 +89,7 @@ Metres, up is +Y, the front looks towards -Z. `stands` is `ground` or `loose`.
 | `stick` | `[from, to]`, its middle line. `wide` lies level across it, `thick` is the other way: up, for a stick that lies. An upright stick is `wide` along X and `thick` along Z | One box |
 | `block` | Corners `[right, up]` of an outline without dents, in either order, and `thick`. `at` is where `[0, 0]` is, half-way through the thickness. `along` is the way the thickness goes, `[0, 0, 1]` unless you say so, and `right` is what somebody sees who looks against it | One hull |
 | `turned` | `[distance, radius]`, two or more, with growing distance from `at` along `along` | A hull of 16 sides for each stretch |
+| `lump` | [A solid thing cut into chunks](#lumps), for what nobody builds: a rock, a stump | One hull a chunk |
 | `courses` | A wall with staggered stones, `thick` through | One box a stone |
 
 - **Repeat** a stick, block or turned piece with `row: { count, step }`, `mirror: "x"` (the other side of x = 0; also `y`, `z`), or both: first the row, then all of it again in the mirror.
@@ -103,6 +104,22 @@ Metres, up is +Y, the front looks towards -Z. `stands` is `ground` or `loose`.
 - **A mistake is refused with the piece's name,** never mended: an unknown word, a missing or bad number, an outline with a dent, an opening that leaves less than half a stone beside it.
 - **Not yet, and refused aloud:** sticks that bend, and walls that close in a ring.
 - In [`src/pieces.mjs`](./src/pieces.mjs), `build(text)` does it all: text in, text out, no files. `lay(text)` stops once the pieces lie there: it neither looks for fastenings nor checks how pieces fit together.
+
+### Lumps
+The fallback for things without parts of their own. What is made of boards, staves or stones is better made from those.
+
+```json
+"rock": { "lump": { "corners": [[0, 0, 0], [1, 0, 0], [0, 0, 1], [0.2, 0.8, 0.2]], "faces": [[0, 1, 2], [0, 3, 1], [1, 3, 2], [2, 3, 0]], "into": 14 },
+          "of": "stone", "look": "stone" }
+```
+
+- **`corners`** are places in metres, **`faces`** three corners each, counted from 0, counter-clockwise for somebody outside. Without `faces` it is the hull round the corners, at least four that aren't all in one plane. **`into`** is how many chunks, 1 to 1000.
+- **Only closed solids.** Refused, each with its word: `open`, where a side of a face isn't met by exactly one other face running the other way; `inside out`, where the volume comes out below 0; and `hollow or dented`, see below.
+- **The cuts** are flat and go right through between two chunks. Where they lie is random, but the same text gives the same chunks, and another name of the entry gives others. The chunks are about alike in size: none is under a fifth or over three times the average. With a `grain` they are about three times as long along it as across.
+- **Volumes add up:** the chunks together are as large as the lump, to a millionth of it if it has no dents.
+- **A chunk is one hull.** Where the lump has a dent, its hull reaches over it. If the hulls together are over 5% larger than the lump, it is refused as `hollow or dented`; more chunks follow the dents better.
+- It may have `grain`, `moves`, `row`, `mirror` and `trim` like a stick. `trim` and `moves` go with every chunk, so `moves` needs `"into": 1`, and so does `trim`; with more it is refused. Chunks are called `rock/0`, `rock/1` and so on; with a `row` the numbers go on.
+- **They hold each other by `itself`:** the way of the material, a bit weaker, in place of what the table says, for two chunks of one lump. Each m² bears 0.8 of what the material bears bent, pulled and slid alike. Where the cut lies beside the grain, which is when the way through it is over 45° from the grain, it bears a twentieth of that. Two copies in a `row` hold each other as the table says. `held` overrules it as always.
 
 ### What holds them
 The cooker finds it. Two solids at most **5 mm** apart touch, and so does a piece and the ground (y = 0) if the model stands on it. Their face is all the area where they are that close, seen square to it. Where a flat side lies on another, only those two count, not what leans away beside them. Under 0.25 cm² it is none. `at` is its middle, half-way between the two, `a` is the piece that comes first in the file, and what several solids of one piece touch in one plane is one face.
