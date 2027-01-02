@@ -5,6 +5,7 @@ import { bodyOf } from './checks.mjs';
 import { add, between, cross, dot, materialOf, pick, random, restart, sub, unit } from './detail.mjs';
 import { coated } from './coats.mjs';
 import { PLAIN_DRESS } from './dress.mjs';
+import { sidesOfStrip, strip } from './strip.mjs';
 import { overlap, solidOf, without } from './solids.mjs';
 import { CookError } from './read.mjs';
 import { readSurface } from './surfaces.mjs';
@@ -332,6 +333,12 @@ function round(turned, ends, level, surface, put) {
   }
 }
 
+/** How a bent stick is drawn at a level. */
+const bends = (level) => ({
+  together, reach: (hide) => (hide.ground ? 0 : hide.gap + 0.00025), off: NARROW[level] / 2,
+  round: level ? 0 : ROUND, worn: level < 2 ? WORN : 0, looks: { PLAIN, EDGE, SEAM, DEEP },
+});
+
 // ---- All of it.
 
 /** How wide a shape looks at its widest, across its narrow side: a bolt's head its whole width, a spoke what it is thick. */
@@ -406,7 +413,7 @@ export function draw(pieces, { stands, library, melted = true, dress = pieces.ma
   };
   const sides = bodies.map(({ parts }) => parts.flatMap((part) => part.faces));
   // A turned piece's own sides are its two ends; the rest of it can't be covered.
-  const faces = pieces.map(({ turned }, i) => (turned ? endsOf(turned) : bodies[i].parts.map((part) => part.faces)));
+  const faces = pieces.map(({ turned, rings }, i) => (turned ? endsOf(turned) : rings ? sidesOfStrip(rings) : bodies[i].parts.map((part) => part.faces)));
   const each = (all, what) => all.map((one, k) => (Array.isArray(one) ? one.map((face, f) => what(face, k, f)) : what(one, k)));
   const touches = faces.map((all, i) => { const others = close[i].map((k) => [k, sides[k]]); return each(all, (face) => face && touching(face, others)); });
   const hides = faces.map((all, i) => each(all, (face, k, f) => face && covered(face, f === undefined ? touches[i][k] : touches[i][k][f], stands))
@@ -448,11 +455,12 @@ export function draw(pieces, { stands, library, melted = true, dress = pieces.ma
   };
 
   pieces.forEach((piece, number) => {
-    const { name, look, grain, turned, trim = [] } = piece, surface = surfaceOf(look, name);
+    const { name, look, grain, turned, rings, trim = [] } = piece, surface = surfaceOf(look, name);
     for (const level of NARROW.keys()) {
       const mesh = { p: [], index: [] }, put = putter(level, look, number, mesh);
       restart(name);
       if (turned) round(turned, hides[number], level, surface, put);
+      else if (rings) strip(rings, hides[number], surface, put, bends(level));
       else faces[number].forEach((part, k) => {
         const layers = layersOf(part, grain, surface), own = hides[number][k];
         if (level === 0) rounded(part, own.map(shown), touches[number][k], layers, put);

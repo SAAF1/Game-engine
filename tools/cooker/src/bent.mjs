@@ -62,5 +62,11 @@ export function layBent(piece, path, read, across) {
   return bentOf(rings, grain);
 }
 
-/** A piece out of its cuts: one hull for each stretch between two of them. */
-export const bentOf = (rings, grain) => ({ grain, solid: rings.slice(1).map((ring, i) => ({ hull: [...rings[i], ...ring] })) });
+/** A piece out of its cuts: one hull for each stretch between two of them. Seen from the end that `rings` lead to, each goes round to the left. */
+export const bentOf = (rings, grain) => ({ grain, rings: toTheLeft(rings), solid: rings.slice(1).map((ring, i) => ({ hull: [...rings[i], ...ring] })) });
+
+/** The corners of each cut in an order that goes round to the left, seen from where the cuts lead to. */
+export function toTheLeft(rings) {
+  const [a, b, c, d] = rings[0], left = dot(cross(sub(c, a), sub(d, b)), sub(rings[1][0], a)) > 0;
+  return left ? rings : rings.map(([one, two, three, four]) => [two, one, four, three]);
+}

@@ -1,7 +1,7 @@
 // A thing as a list of single pieces: `<name>.build.json` in, `<name>.pieces.ron` out. docs/specs/MODELS.md.
 // A plain function: no files, clock or network in here, so that one day a thing can be made while somebody plays.
 import { bodyOf, check, readExpected } from './checks.mjs';
-import { isBent, layBent, squared } from './bent.mjs';
+import { isBent, layBent, squared, toTheLeft } from './bent.mjs';
 import { layCourses, wallOpenings } from './courses.mjs';
 import { layLump } from './lump.mjs';
 import { layRibs, laySkin } from './skin.mjs';
@@ -100,16 +100,16 @@ const moved = (solid, by) => solid.map(({ box, hull }) => (box ? { box: { ...box
 
 /** The same a step further: the solid, how it was turned, and its trim. */
 export const shifted = (one, by) => ({
-  ...one, solid: moved(one.solid, by), ...(one.turned && { turned: { ...one.turned, at: add(one.turned.at, by) } }), ...(one.trim && { trim: one.trim.map((each) => shifted(each, by)) }),
+  ...one, solid: moved(one.solid, by), ...(one.turned && { turned: { ...one.turned, at: add(one.turned.at, by) } }), ...(one.rings && { rings: one.rings.map((ring) => ring.map((p) => add(p, by))) }), ...(one.trim && { trim: one.trim.map((each) => shifted(each, by)) }),
   ...(one.moves && { moves: stepped(one.moves, by) }),
 });
 
 /** The other side of 0 on one axis. A box looks the same in the mirror, so only its turn changes. */
-function mirrored({ grain, solid, turned, trim, moves, ...rest }, axis) {
+function mirrored({ grain, solid, turned, rings, trim, moves, ...rest }, axis) {
   const flip = (p) => p.map((v, k) => (k === axis ? -v : v)), turn = (q) => q.map((v, k) => (k === axis || k === 3 ? v : -v));
   return {
     ...rest, grain: grain && flip(grain), solid: solid.map(({ box, hull }) => (box ? { box: { ...box, at: flip(box.at), turn: turn(box.turn) } } : { hull: hull.map(flip) })),
-    ...(turned && { turned: { ...turned, at: flip(turned.at), along: flip(turned.along), right: flip(turned.right), up: flip(turned.up) } }), ...(trim && { trim: trim.map((each) => mirrored(each, axis)) }),
+    ...(turned && { turned: { ...turned, at: flip(turned.at), along: flip(turned.along), right: flip(turned.right), up: flip(turned.up) } }), ...(rings && { rings: toTheLeft(rings.map((ring) => ring.map(flip))) }), ...(trim && { trim: trim.map((each) => mirrored(each, axis)) }),
     ...(moves && { moves: inMirror(moves, flip) }),
   };
 }
