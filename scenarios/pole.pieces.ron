@@ -1,0 +1,10 @@
+// One oak pole, 3 m long and 5 cm thick, bolted down at one end.
+(
+    pieces: [
+        (name: "pole", of: "oak", solid: [((position: (0, 0, 0), rotation: (0, 0, 0, 1)), Box(half: (1.5, 0.025, 0.025)))], grain: Some((1, 0, 0))),
+    ],
+    fastenings: [
+        (a: "pole", b: "ground", by: "bolt", at: (-1.4, -0.025, 0), toward: (0, -1, 0), area: 0.01, pull: 50000, slide: 50000),
+        (a: "pole", b: "ground", by: "bolt", at: (-1.0, -0.025, 0), toward: (0, -1, 0), area: 0.01, pull: 50000, slide: 50000),
+    ],
+)

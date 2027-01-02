@@ -11,6 +11,7 @@ This directory stages shared testbed models, textures, motion clips, and visual 
 | `skies/` | Scanned skies from [`tools/sky-cooker`](../tools/sky-cooker/README.md) |
 | `looks/` | How a scene is filmed: sky, exposure, film, and what each quality step pays for |
 | `materials/` | What things are made of, as real values: weight, strength, toughness, stiffness, how it fails. Read by [`eng_sim::blows`](../crates/eng-sim/README.md). [`words.ron`](./materials/words.ron) lists their kinds, such as `wood`. A file may name a material or a kind, nothing else |
+| `lines/` | How ropes, cables and chains are made: thickness, strands, rub, and the material. Read by [`eng-cloth`](../crates/eng-cloth/README.md) |
 | `references/` | Look-dev reference images, material calibration charts, and golden Mesa Lavapipe PNG screenshots for visual regression checks |
 
 ## Source Formats the Cooker Accepts (see [`ADR-001`](../docs/decisions/ADR-001-bevy-and-portable-sim-crates.md))

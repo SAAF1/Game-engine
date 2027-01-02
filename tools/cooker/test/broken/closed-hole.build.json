@@ -1,0 +1,7 @@
+{ "name": "closed-hole", "stands": "ground", "pieces": {
+  "side": {"block":[[0.4,0],[0.5,0],[0.5,0.5],[0.4,0.5]],"at":[0,0,0],"thick":1,"of":"stone","look":"stone","mirror":"x"},
+  "front": {"block":[[-0.4,0],[0.4,0],[0.4,0.5],[-0.4,0.5]],"at":[0,0,-0.45],"thick":0.1,"of":"stone","look":"stone"},
+  "back": {"block":[[0.015,0],[0.4,0],[0.4,0.5],[0.015,0.5]],"at":[0,0,0.45],"thick":0.1,"of":"stone","look":"stone","mirror":"x"},
+  "patch": {"stick":[[0,0,0.45],[0,0.46,0.45]],"wide":0.03,"thick":0.1,"of":"stone","look":"stone"},
+  "lid": {"block":[[-0.5,0.5],[0.5,0.5],[0.5,0.6],[-0.5,0.6]],"at":[0,0,0],"thick":1,"of":"stone","look":"stone"}
+}, "expect": {"closed":{"from":[[0,0.45,0]],"openings":[]}} }

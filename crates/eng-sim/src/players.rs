@@ -134,6 +134,11 @@ impl<P: PhysicsApi> Runner<P> {
             let known = (seed, objects, characters, events, &self.sea, models());
             // Without joints it stays what it was before there were any, for recordings and saves from then.
             let kits: Vec<_> = self.models.kits.iter().map(|(list, kit)| (list, &kit.hash)).collect();
+            // Nor without joints that are made of something.
+            let materials = self.models.materials_of(&self.scenario);
+            if !materials.is_empty() {
+                return load::hash(&(known, joints, kits, materials));
+            }
             match (joints.is_empty(), kits.is_empty()) {
                 (true, true) => load::hash(&known),
                 (false, true) => load::hash(&(known, joints)),
@@ -193,7 +198,7 @@ enum Asked {
         name: String,
         hash: String,
     },
-    Order(Event),
+    Order(Box<Event>),
 }
 
 fn input(error: impl std::fmt::Display) -> SimError {
@@ -229,7 +234,7 @@ impl<P: PhysicsApi> Runner<P> {
             let hash = self.models.hash(name).unwrap_or_default();
             keep(&Asked::Model { name: name.clone(), hash })?;
         }
-        self.orders.iter().try_for_each(|order| keep(&Asked::Order(order.clone())))?;
+        self.orders.iter().try_for_each(|order| keep(&Asked::Order(Box::new(order.clone()))))?;
         // Also what they still hold, for a recording that begins in the middle knows nothing of it. Only changes are kept.
         for Player { command, .. } in &self.players {
             let held = (command.step != tick).then(|| command.carried_to(tick));
@@ -288,7 +293,7 @@ impl<'a> Replay<'a> {
                         return Err(SimError::Input(format!("the model `{name}` has changed since")));
                     }
                 }
-                Asked::Order(event) => sim.order(event)?,
+                Asked::Order(event) => sim.order(*event)?,
             }
         }
         // Whoever comes later has been still until then.

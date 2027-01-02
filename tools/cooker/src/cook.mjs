@@ -3,12 +3,16 @@ import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { dequantize, mergeDocuments } from '@gltf-transform/functions';
 import { differences, snapshot } from './contents.mjs';
+import { checkCost } from './checks.mjs';
+import { draw } from './draw.mjs';
 import { findHoles } from './holes.mjs';
 import { findLods, nameDrawnNodes } from './lods.mjs';
 import { manifestText } from './manifest.mjs';
 import { build } from './pieces.mjs';
+import { Reader } from './reader.mjs';
 import { linkSurfaces, surfaceUses } from './surfaces.mjs';
 import { Poser, comparePoses, expectedPoses } from './poses.mjs';
 import { CookError, glbJson, newIO, readModel } from './read.mjs';
@@ -23,6 +27,8 @@ const TURNS = { '-Z': null, '+Z': [0, 1, 0, 0], '+X': [0, H, 0, H], '-X': [0, -H
 const REMOVED = ['EXT_meshopt_compression', 'KHR_mesh_quantization', 'EXT_texture_webp'];
 /** Marks our files, so that cooking never replaces anyone else's. */
 const MADE_BY = 'Game-engine tools/cooker';
+/** Where pieces get their surfaces. */
+export const LIBRARY = fileURLToPath(new URL('../../../assets/surfaces', import.meta.url));
 const RECIPE_KEYS = ['source', 'name', 'forward', 'textures', 'maxTextureSize', 'textureQuality', 'lodScreenHeights', 'ends', 'between', 'zstd', 'include', 'ship', 'shapesFrom', 'solids', 'ground', 'surfaces'];
 
 /** A recipe is a small JSON file. A bare model is a recipe with only a `source`. */
@@ -158,15 +164,18 @@ function protect(path, source) {
   if (!known) throw new CookError(`${path} exists and the cooker didn't write it; choose another --out or move it away`);
 }
 
-/** Makes the pieces of a `.build.json` and writes their list into `out`. */
-export function cookPieces(path, out) {
-  let made;
-  try { made = build(readFileSync(path, 'utf8')); } catch (error) { throw error instanceof CookError || error.code ? new CookError(`${path}: ${error.message}`) : error; }
-  const file = `${made.name}.pieces.ron`;
-  mkdirSync(out, { recursive: true });
-  protect(join(out, file), path);
-  writeFileSync(join(out, file), made.text);
-  return { ...made, file };
+/** Makes the pieces of a `.build.json` and their picture, and writes both into `out`. */
+export async function cookPieces(path, out, link = '../surfaces') {
+  let made, picture, source;
+  try {
+    source = readFileSync(path);
+    made = build(source.toString('utf8'));
+    picture = draw(made.pieces, { stands: made.stands, library: LIBRARY });
+    checkCost(picture, made.wanted, new Reader('the list of pieces'));
+  } catch (error) { throw error instanceof CookError || error.code ? new CookError(`${path}: ${error.message}`) : error; }
+  const lods = picture.levels.map((nodes, i) => ({ nodes, min_screen_height: picture.heights[i] }));
+  const { report } = await cook({ source: path, name: made.name, surfaces: { from: '.', link }, folder: LIBRARY, made: { ...picture, lods, text: made.text, bytes: source.length } }, out);
+  return { ...made, picture, report, file: `${made.name}.pieces.ron` };
 }
 
 /** Cooks one model into `out` and returns its report. Nothing is written if something was lost. */
@@ -179,7 +188,9 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
   const ground = recipe.ground && (await readGround(recipe));
   const turn = TURNS[recipe.forward ?? '-Z'];
   const name = recipe.name ?? basename(recipe.source).replace(/\.glb(\.gz)?$/, '');
-  const { document, fileSize, unzippedSize, warnings } = await readModel(recipe.source);
+  // What is made here of pieces comes as it is; everything else from a file.
+  const { made } = recipe;
+  const { document, fileSize, unzippedSize, warnings } = made ? { document: made.document, fileSize: made.bytes, unzippedSize: made.bytes, warnings: [] } : await readModel(recipe.source);
   const notPublic = isPublic(document) ? [] : [basename(recipe.source)];
   for (const file of recipe.include ?? []) {
     const other = await readModel(resolve(recipe.folder, file));
@@ -223,7 +234,7 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
     ship.report.holes = ship.holes.length;
   }
   const still = recipe.solids && (typeof recipe.solids === 'string' ? withSolids({ ship: recipe, folder: recipe.folder }).solids : recipe.solids).map((s, i) => readySolid(s, i, turner(recipe.forward ?? '-Z')));
-  const lods = findLods(document, recipe.lodScreenHeights, recipe.ends, recipe.between);
+  const lods = made?.lods ?? findLods(document, recipe.lodScreenHeights, recipe.ends, recipe.between);
   const { files, report: textures } = await cookTextures(document, recipe, mipLimits);
 
   document.getRoot().getAsset().generator = MADE_BY;
@@ -235,7 +246,8 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
     if (files) useTextures(document, files[format]);
     outputs.set(file, await io.writeBinary(document));
   }
-  outputs.set(`${name}.model.ron`, new TextEncoder().encode(manifestText({ gltf, astc, lods, ship, still, ground: recipe.ground })));
+  outputs.set(`${name}.model.ron`, new TextEncoder().encode(manifestText({ gltf, astc, lods, ship, still, ground: recipe.ground, pieces: made && `${name}.pieces.ron` })));
+  if (made) outputs.set(`${name}.pieces.ron`, new TextEncoder().encode(made.text));
   if (ground) outputs.set(recipe.ground.file, ground);
 
   // From here on, only what was written counts.
