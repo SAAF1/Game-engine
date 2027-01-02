@@ -88,7 +88,7 @@ Metres, up is +Y, the front looks towards -Z. `stands` is `ground` or `loose`.
 |---|---|---|
 | `stick` | `[from, to]`, its middle line. `wide` lies level across it, `thick` is the other way: up, for a stick that lies. An upright stick is `wide` along X and `thick` along Z | One box |
 | `block` | Corners `[right, up]` of an outline without dents, in either order, and `thick`. `at` is where `[0, 0]` is, half-way through the thickness. `along` is the way the thickness goes, `[0, 0, 1]` unless you say so, and `right` is what somebody sees who looks against it | One hull |
-| `turned` | `[distance, radius]`, two or more, with growing distance from `at` along `along` | A hull of 16 sides for each stretch |
+| `turned` | `[distance, radius]`, two or more, with growing distance from `at` along `along` | A round cylinder for each stretch that is as thick at both ends, which rolls. Else a hull of 16 sides, which doesn't |
 | `courses` | A wall with staggered stones, `thick` through | One box a stone |
 
 - **Repeat** a stick, block or turned piece with `row: { count, step }`, `mirror: "x"` (the other side of x = 0; also `y`, `z`), or both: first the row, then all of it again in the mirror.
@@ -150,7 +150,6 @@ Kinds such as wood are those of [`words.ron`](../../assets/materials/words.ron).
 - **What is fastened only to it goes along,** whatever holds it, `weight` too. If that leads back to a piece that stays, or to a second piece that `moves`, the model is refused, and the message says which two hold each other. `held` with `nothing` parts them. What moves may carry something that moves on it.
 - **`row` and `mirror`** repeat the hinges too. In the mirror the same `limits` open the other way, as the two wings of a gate do, and two wheels have the same `axis`.
 - Between two objects a gap is never a fault, but being in each other is. [Hanging in the air](#what-is-refused) is asked of each object by itself, and what moves counts as `loose`.
-- **Wheels don't roll freely yet.** Their solid has 16 flat sides, not a round one. So the cart stays put without a brake on slopes of 1° to 5°, and after a push to 3 m/s it stops within 4.7 m. Its test drives all four wheels, so it doesn't notice. See [the weak spots](../../docs/LATER.md#known-weak-spots-build-nothing-new-on-these).
 
 `build` gives `objects`: first the one that stays, called as the model, then each that moves in the file's order. Each has its `name`, `file`, `origin`, `stands`, `pieces`, `fastenings`, `mass` and `text`. `origin` is where its own [0, 0, 0] lies in the model: the first hinge, or [0, 0, 0] for the one that stays. `joints` lists `{ name, a, b, at, axis, limits, grip, strength }`, with `a` the carrier's object, `b` the moving one and `at` seen from `a`.
 
