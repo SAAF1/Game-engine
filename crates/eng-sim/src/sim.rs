@@ -375,6 +375,17 @@ impl<P: PhysicsApi> Runner<P> {
         self.bodies.values()
     }
 
+    /// What the thing with this body is called for good. People have no bodies.
+    pub fn name_of(&self, body: BodyId) -> Option<Name> {
+        self.register.whose(body).map(|thing| self.register.at(thing).name)
+    }
+
+    /// The body of an object or a ball. `None` for anything else, and while it is away.
+    pub fn body_named(&self, name: Name) -> Option<BodyId> {
+        let thing = self.register.listed(&Whom::Named(name)).filter(|thing| self.register.is_solid(*thing))?;
+        self.bodies.get(thing).copied().or_else(|| self.flights.get(thing)?.body)
+    }
+
     /// Physics ids, in the order of [`Frame::characters`].
     pub fn characters(&self) -> &[CharacterId] {
         self.characters.values()
@@ -1036,6 +1047,7 @@ impl<P: PhysicsApi> Runner<P> {
                 normal,
                 impulse: contact.impulse,
                 piece: self.piece_at(object, part),
+                names: self.flights.nth(*flight).map(|ball| [ball, object].map(|it| self.register.at(it).name)),
             });
         }
     }

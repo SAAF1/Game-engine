@@ -23,7 +23,8 @@ The systems beside breaking: scenes one can hear, wind that pushes, people who s
   - [ ] Footprints: the simulation keeps where each foot stands. In #202
   - [ ] A smooth place beside the exact one, for pictures. Collisions, footprints and rules keep the exact one
   - [ ] The legs, which follow from both
-- [ ] **Rules 1 to 3.** Each is finished on its own branch, `build/ground-rules1` to `3`, and waits for its pull request. Rules 2 still needs the newest `main`
+- [ ] **Rules 1 to 3**
+  - [x] 1, rules can see what players want and what hit what. [#204](https://github.com/SAAF1/Game-engine/pull/204)
 - [ ] **Wind A1, A2 and A5.** With the pen
 - [ ] **Wind A6,** ropes and ties
 - [ ] **People A2 and A5,** pushes and holding

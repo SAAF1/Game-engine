@@ -4,7 +4,8 @@
 **Making this faster, or building on it:** see the proposed savings in [SAVINGS.md](../../docs/SAVINGS.md). Optional.
 
 - `load` reads it and checks the contents. Errors say what to fix.
-- `check_gltf` also checks that the glTF files exist and have the nodes that `lods` names. For renderers and tools; a simulation doesn't need the files.
+- `check_pieces` checks that the glTF files were made with the list of pieces beside them: both carry the same mark. A scene does it before it draws.
+- `check_gltf` does that too, and checks that the glTF files exist and have the nodes that `lods` names. For renderers and tools; a simulation doesn't need the files.
 - `ground` names a picture of heights beside the manifest: a PNG with 16 bits of grey, one pixel per crossing, black at `low` and white at `high`. Columns run towards +X and rows towards +Z. `load` adds it to `colliders`, so nothing else needs to know. `GroundFile::write` makes such a picture. Over 100 m, one step of grey is 1.5 mm.
 - `gltf_for(bc7)` picks the file with textures this GPU can read.
 

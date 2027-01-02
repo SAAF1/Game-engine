@@ -2,8 +2,6 @@
 import { unit } from './detail.mjs';
 import { CookError } from './read.mjs';
 
-/** Steps of docs/specs/MODELS.md that aren't built. Refused aloud, so that nobody thinks they work. */
-const LATER = { moves: 'step 4' };
 export const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 export const quoted = (words) => words.map((word) => `\`${word}\``).join(', ');
 
@@ -16,7 +14,6 @@ export class Reader {
   keys(value, needs, may = []) {
     if (!isObject(value)) this.wrong('must be a list of settings in { }');
     for (const key of Object.keys(value)) {
-      if (Object.hasOwn(LATER, key)) this.wrong(`\`${key}\` isn't built yet; it comes with ${LATER[key]} of docs/specs/MODELS.md`);
       if (!needs.includes(key) && !may.includes(key)) this.wrong(`unknown setting \`${key}\`. Use ${quoted([...needs, ...may])}`);
     }
     const missing = needs.filter((key) => !Object.hasOwn(value, key));

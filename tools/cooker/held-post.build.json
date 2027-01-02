@@ -1,0 +1,14 @@
+{
+  "name": "held-post",
+  "stands": "ground",
+  "pieces": {
+    "stone": { "block": [[-0.3, 0], [0.3, 0], [0.3, 0.5], [-0.3, 0.5]], "at": [2.3, 0, 0], "thick": 0.6, "of": "stone", "look": "stone", "mirror": "x" },
+    "stone ahead": { "block": [[-0.3, 0], [0.3, 0], [0.3, 0.5], [-0.3, 0.5]], "at": [0, 0, 2.3], "thick": 0.6, "of": "stone", "look": "stone", "mirror": "z" },
+    "post": { "stick": [[0, 0, 0], [0, 4, 0]], "wide": 0.15, "thick": 0.15, "of": "oak", "look": "spar", "moves": "free" },
+    "arm": { "stick": [[-0.6, 3.8, 0.1], [0.6, 3.8, 0.1]], "wide": 0.05, "thick": 0.12, "of": "oak", "look": "spar" }
+  },
+  "ropes": {
+    "side": { "ends": [["post", [0.075, 3.5, 0]], ["stone", [2, 0.5, 0]]], "pull": 8000, "mirror": "x" },
+    "front": { "ends": [["post", [0, 3.5, 0.075]], ["stone ahead", [0, 0, 2]]], "pull": 8000, "mirror": "z" }
+  }
+}

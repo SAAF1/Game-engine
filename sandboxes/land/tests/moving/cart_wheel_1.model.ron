@@ -1,0 +1,18 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the recipe, not this file.
+(
+    gltf_path: "cart_wheel_1.glb",
+    gltf_path_astc: "cart_wheel_1.astc.glb",
+    pieces: "cart_wheel_1.pieces.ron",
+    lods: [
+        (nodes: ["iron_0_LOD0", "spar_0_LOD0"], min_screen_height: 0.230565),
+        (nodes: ["iron_0_LOD1", "spar_0_LOD1"], min_screen_height: 0.031441),
+        (nodes: ["iron_0_LOD2", "spar_0_LOD2"], min_screen_height: 0.012576),
+        (nodes: ["iron_0_LOD3", "spar_0_LOD3"], min_screen_height: 0.0),
+    ],
+    colliders: None,
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)
