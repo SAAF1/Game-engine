@@ -243,6 +243,8 @@ impl<P: PhysicsApi> Runner<P> {
                 self.register.body(body, sequence, 0);
             }
         }
+        // Older saves don't have them.
+        self.frame.people = self.characters.iter().map(|(who, _)| self.register.at(who).name).collect();
         let there: Vec<_> =
             self.register.entries_by_sequence().filter(|(_, entry)| entry.state != State::Gone).collect();
         for (sequence, entry) in there {
@@ -285,6 +287,7 @@ impl<P: PhysicsApi> Runner<P> {
         self.meetings.add(sequence, falling);
         self.people += 1;
         self.frame.characters.push(Named { name: person.name.clone(), value: standing(person) });
+        self.frame.people.push(self.register.at(sequence).name);
         self.frame.strides.push(Stride::default());
     }
 
@@ -804,9 +807,10 @@ impl<P: PhysicsApi> Runner<P> {
         if let Some(input) = self.inputs.get_mut(sequence) {
             input.jump = false;
         }
-        let name = self.register.at(sequence).text.clone();
+        let Entry { name: lasting, text, .. } = self.register.at(sequence);
         let value = Pose { rotation: facing.rotation(), ..place };
-        open_up(&mut self.frame.characters, &places, vec![Named { name, value }]);
+        open_up(&mut self.frame.people, &places, vec![*lasting]);
+        open_up(&mut self.frame.characters, &places, vec![Named { name: text.clone(), value }]);
         open_up(&mut self.frame.strides, &places, vec![Stride::default()]);
         self.traffic.risen.insert(sequence);
         self.note(Change::Back(self.register.at(sequence).name));
@@ -1046,6 +1050,7 @@ impl<P: PhysicsApi> Runner<P> {
         self.facings.remove_many(&left);
         let people = self.characters.remove_many(&left);
         close_up(&mut self.frame.characters, &people);
+        close_up(&mut self.frame.people, &people);
         close_up(&mut self.frame.strides, &people);
         let born: Vec<_> = left.iter().copied().filter(|left| self.register.at(*left).name.is_born()).collect();
         let objects = self.bodies.remove_many(&born);

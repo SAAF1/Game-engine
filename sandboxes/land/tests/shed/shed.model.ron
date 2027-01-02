@@ -1,0 +1,17 @@
+#![enable(implicit_some)]
+// Written by tools/cooker. Change the recipe, not this file.
+(
+    gltf_path: "shed.glb",
+    gltf_path_astc: "shed.astc.glb",
+    pieces: "shed.pieces.ron",
+    lods: [
+        (nodes: ["spar_0_LOD0"], min_screen_height: 0.968654),
+        (nodes: ["spar_0_LOD1"], min_screen_height: 0.132089),
+        (nodes: ["spar_0_LOD2"], min_screen_height: 0.0),
+    ],
+    colliders: None,
+    center_of_mass: None,
+    float: None,
+    interior_mask: None,
+    sockets: [],
+)

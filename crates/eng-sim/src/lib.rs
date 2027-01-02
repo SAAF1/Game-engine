@@ -730,9 +730,7 @@ pub enum Lost {
     Projectile(u64),
 }
 
-/// A projectile hit during this step. `object` is the scenario name of what it hit.
-///
-/// **Weak spot:** the same as in [`Lost`]: later another thing can be called `object`.
+/// A projectile hit during this step. `object` is the everyday name of what it hit, which later another thing can have.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Impact {
     pub projectile: u64,
@@ -743,12 +741,16 @@ pub struct Impact {
     /// Which piece it struck first, if that object is made of any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub piece: Option<PieceName>,
+    /// What the projectile and the object are called for good. Only an impact from an older save has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names: Option<[Name; 2]>,
 }
 
-/// As derived, but without a piece it reads as it did before there were any: `cargo xtask same` compares this text.
+/// As derived, but without a piece it reads as it did before there were any, and the lasting names never show:
+/// `cargo xtask same` compares this text.
 impl std::fmt::Debug for Impact {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let Self { projectile, object, point, normal, impulse, piece } = self;
+        let Self { projectile, object, point, normal, impulse, piece, names: _ } = self;
         let mut text = f.debug_struct("Impact");
         text.field("projectile", projectile).field("object", object);
         text.field("point", point).field("normal", normal).field("impulse", impulse);
@@ -788,9 +790,10 @@ pub struct Frame {
     /// What they are called for good, in the same order. A text can go to another thing once its own is gone.
     pub names: Vec<Name>,
     /// Each position is at the feet, and -Z is where they look. People stay upright.
-    ///
-    /// **Weak spot:** only their everyday names, which can go to another person. Lasting ones are in [`Sim::register`].
     pub characters: Vec<Named<Pose>>,
+    /// What they are called for good, in the same order.
+    #[serde(default)]
+    pub people: Vec<Name>,
     /// How they walk, in the same order.
     pub strides: Vec<Stride>,
     pub projectiles: Vec<Projectile>,

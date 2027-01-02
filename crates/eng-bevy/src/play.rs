@@ -272,6 +272,7 @@ pub fn interpolate(a: &Frame, b: &Frame, part: f64) -> Frame {
         objects: poses(&a.objects, &b.objects, &objects),
         names: b.names.clone(),
         characters: poses(&a.characters, &b.characters, &people),
+        people: b.people.clone(),
         strides,
         projectiles,
         // Events, not motion: `Hits` and `Trails` collect them once per step.
@@ -552,6 +553,7 @@ mod tests {
             normal: DVec3::NEG_Z,
             impulse: 1.0,
             piece: None,
+            names: None,
         });
         let hit = new_hits(&frame(0.0, 10.0, std::f64::consts::FRAC_PI_2, &[(1, 5.0)]), &now).next().unwrap();
         assert!(hit.path.distance(DVec3::new(8.0, 2.0, 10.0).normalize()) < 1e-9, "{:?}", hit.path);
