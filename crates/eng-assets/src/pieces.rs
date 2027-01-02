@@ -85,6 +85,23 @@ impl PieceList {
     /// The picture keeps a piece's number in 16 bits.
     pub const MOST: usize = 65_536;
 
+    /// Spreads numbers that follow each other, so that neighbours differ. Odd, so that it can be turned back.
+    const SPREAD: u32 = 40_503;
+    /// Times `SPREAD` it is 1, counted in 16 bits.
+    const BACK: u32 = 30_599;
+
+    /// How a corner of the picture carries the number of its piece: between 0 and 1, and it also serves as the piece's
+    /// random number. The cooker writes the same.
+    pub fn in_corner(number: u32) -> f32 {
+        ((number.wrapping_mul(Self::SPREAD) & 0xffff) as f32 + 0.5) / Self::MOST as f32
+    }
+
+    /// The number of the piece that a corner belongs to. Every number comes back exactly.
+    pub fn number_at(in_corner: f32) -> u32 {
+        // Always below 65,536, whatever comes in.
+        ((in_corner * Self::MOST as f32) as u32 & 0xffff).wrapping_mul(Self::BACK) & 0xffff
+    }
+
     /// Reads and checks a `<name>.pieces.ron`.
     pub fn load(path: &Path) -> Result<Self, AssetError> {
         let fail = |message: String| AssetError { path: path.to_owned(), message };
@@ -118,6 +135,11 @@ impl PieceList {
     /// The number of the piece with this name. Looks through all of them.
     pub fn number(&self, name: &str) -> Option<u32> {
         self.pieces.iter().position(|piece| piece.name == name).map(|i| i as u32)
+    }
+
+    /// All solids of all pieces as one shape.
+    pub fn shape(&self) -> Shape {
+        Shape::Compound { parts: self.pieces.iter().flat_map(|piece| piece.solid.iter().cloned()).collect() }
     }
 
     /// Checks each piece and each fastening. [`PieceList::read`] has done it already. Doesn't ask whether they fit

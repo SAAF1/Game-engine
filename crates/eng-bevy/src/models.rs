@@ -1,6 +1,7 @@
 //! Cooked models: loading, knowing when they are ready, and choosing a detail level.
 
 use crate::{
+    holes::{self, Whole, hidden_level},
     look::{Look, Quality},
     scene::{Crowd, SceneCamera, SceneSet, Thing, far},
 };
@@ -78,6 +79,10 @@ pub struct Model {
 struct Parts {
     /// Every mesh, with a flag per detail level that shows it, and whether it is worth drawing for a lamp's shadows.
     meshes: Vec<(Entity, Vec<bool>, bool)>,
+    /// Each of `meshes` as the file has it.
+    wholes: Vec<Whole>,
+    /// Whether the pieces that are missing since it loaded are taken out.
+    opened: bool,
     /// A sphere around the model, in its own space.
     center: Vec3,
     radius: f32,
@@ -112,6 +117,22 @@ impl Model {
         meshes.filter(|(_, shown, _)| shown.last() == Some(&true)).map(|(mesh, ..)| *mesh)
     }
 
+    /// Whether [`holes::open`] has something to do: once after it has loaded, and when other pieces are missing.
+    pub(crate) fn opens(&mut self, changed: bool) -> bool {
+        self.parts.as_mut().is_some_and(|parts| !std::mem::replace(&mut parts.opened, true) || changed)
+    }
+
+    /// `each` says of a mesh which levels show it from now on, or `None` if nothing changed.
+    pub(crate) fn redraw(&mut self, mut each: impl FnMut(Entity, &mut Whole) -> Option<Vec<bool>>) {
+        let Some(parts) = &mut self.parts else { return };
+        for ((entity, shown, _), whole) in parts.meshes.iter_mut().zip(&mut parts.wholes) {
+            let Some(now) = each(*entity, whole) else { continue };
+            *shown = now;
+            // So that `choose_levels` goes through all of them.
+            parts.drawn = u8::MAX;
+        }
+    }
+
     /// Of one mesh, on its only level.
     #[cfg(test)]
     pub(crate) fn of_mesh(mesh: Entity) -> Self {
@@ -123,7 +144,9 @@ impl Model {
     #[cfg(test)]
     pub(crate) fn of_height(height: f32) -> Self {
         let (center, radius) = (Vec3::ZERO, 1.0);
-        let parts = Parts { meshes: Vec::new(), center, radius, level: None, ready: None, drawn: u8::MAX, height };
+        let (meshes, wholes) = (Vec::new(), Vec::new());
+        let parts =
+            Parts { meshes, wholes, opened: false, center, radius, level: None, ready: None, drawn: u8::MAX, height };
         Self { file: Handle::default(), lods: Vec::new(), parts: Some(parts) }
     }
 }
@@ -296,7 +319,7 @@ impl Plugin for ModelPlugin {
             .init_resource::<WithoutMaps>()
             .init_resource::<LessInShadows>()
             .add_systems(PreUpdate, (add_scenes, check_status))
-            .add_systems(Update, (rest, choose_levels).chain().after(SceneSet::Draw))
+            .add_systems(Update, (rest, holes::open, choose_levels).chain().after(SceneSet::Draw))
             .add_systems(
                 PostUpdate,
                 pick_levels
@@ -395,18 +418,19 @@ fn find_parts(
     let Ok(mut model) = models.get_mut(ready.entity) else { return };
     let levels = model.lods.len();
     let mut found: Vec<Vec<bool>> = model.lods.iter().map(|lod| vec![false; lod.nodes.len()]).collect();
-    let mut meshes = Vec::new();
+    let (mut meshes, mut wholes) = (Vec::new(), Vec::new());
     let mut boxes = Vec::new();
-    let mut todo: Vec<(Entity, Transform, Vec<bool>)> = nodes
+    let mut todo: Vec<(Entity, Transform, Vec<bool>, Option<usize>)> = nodes
         .get(ready.entity)
         .ok()
         .and_then(|(_, _, children, _, _)| children)
         .into_iter()
         .flatten()
-        .map(|&child| (child, Transform::IDENTITY, vec![levels == 0; levels.max(1)]))
+        .map(|&child| (child, Transform::IDENTITY, vec![levels == 0; levels.max(1)], None))
         .collect();
-    while let Some((entity, parent, mut shown)) = todo.pop() {
+    while let Some((entity, parent, mut shown, mut under)) = todo.pop() {
         let Ok((name, local, children, bounds, mesh)) = nodes.get(entity) else { continue };
+        under = under.or_else(|| hidden_level(name?)).filter(|&level| level < levels);
         for (level, lod) in model.lods.iter().enumerate() {
             if let Some(name) = name
                 && let Some(i) = lod.nodes.iter().position(|n| n == name.as_str())
@@ -419,7 +443,9 @@ fn find_parts(
         if let Some(mesh) = mesh {
             let corners =
                 shapes.get(&mesh.0).map_or(0, |mesh| mesh.indices().map_or(mesh.count_vertices(), |i| i.len()));
-            meshes.push((entity, shown.clone(), lamplit(&shown, corners / 3)));
+            let whole = Whole::new(mesh.0.clone(), &shown, under);
+            meshes.push((entity, shown.clone(), lamplit(whole.levels(), corners / 3)));
+            wholes.push(whole);
             if let Some(bounds) = bounds {
                 let corner = |sign: Vec3| place * (Vec3::from(bounds.center) + Vec3::from(bounds.half_extents) * sign);
                 boxes.extend((0..8).map(|i| {
@@ -427,7 +453,7 @@ fn find_parts(
                 }));
             }
         }
-        todo.extend(children.into_iter().flatten().map(|&child| (child, place, shown.clone())));
+        todo.extend(children.into_iter().flatten().map(|&child| (child, place, shown.clone(), under)));
     }
 
     let missing: Vec<_> = model
@@ -448,8 +474,17 @@ fn find_parts(
         boxes.iter().fold((Vec3::MAX, Vec3::MIN), |(low, high), &corner| (low.min(corner), high.max(corner)));
     let (center, radius) =
         if boxes.is_empty() { (Vec3::ZERO, 1.0) } else { ((low + high) / 2.0, (high - low).length() / 2.0) };
-    model.parts =
-        Some(Parts { meshes, center, radius, level: None, ready: None, drawn: u8::MAX, height: f32::INFINITY });
+    model.parts = Some(Parts {
+        meshes,
+        wholes,
+        opened: false,
+        center,
+        radius,
+        level: None,
+        ready: None,
+        drawn: u8::MAX,
+        height: f32::INFINITY,
+    });
 }
 
 /// A person has about ninety meshes for all his detail levels, and Bevy keeps every one of them up to date in every
@@ -702,6 +737,8 @@ mod tests {
         for model in [own, came] {
             let parts = Parts {
                 meshes: vec![],
+                wholes: vec![],
+                opened: true,
                 center: Vec3::ZERO,
                 radius: 1.0,
                 level: None,

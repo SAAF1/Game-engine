@@ -368,6 +368,64 @@ test('stuck from a tenth on, a gap from 5 to 20 mm', () => {
   for (const x of [1.006, 1.019]) refused(two(x), /\bgap\b/, ['left', 'right']);
 });
 
+const steel = { of: 'mild-steel', look: 'iron' };
+
+test('what lies between two pieces parts them', () => {
+  // Posts to 1 m, a board of 15 mm on them, and on that a beam across.
+  const post = stick([0, 0, 0], [0, 1, 0], 0.1, 0.1), beam = stick([-0.5, 1.065, 0], [0.5, 1.065, 0], 0.1, 0.1);
+  const board = stick([0, 1.0075, -0.2], [0, 1.0075, 0.2], 0.1, 0.015);
+  refused(file({ post, beam }), /a gap of 15 mm/, ['post', 'beam']);
+  const held = made({ post, board, beam });
+  none(held, 'post', 'beam');
+  one(held, ['post', 'board', 'iron nail', [0, 1, 0], UP, 0.01, 1000, 1600]);
+  one(held, ['board', 'beam', 'iron nail', [0, 1.015, 0], UP, 0.01, 1000, 1600]);
+  // A narrower one does as well. One beside the two doesn't.
+  none(made({ post, board: { ...board, wide: 0.04 }, beam }), 'post', 'beam');
+  refused(file({ post, board: stick([-0.3, 1.0075, -0.2], [-0.3, 1.0075, 0.2], 0.1, 0.015), beam }), /a gap of 15 mm/, ['post', 'beam']);
+  // Two boards, each thin enough that one alone would leave a gap to the far side.
+  const low = { ...stick([0, 1.00375, -0.2], [0, 1.00375, 0.2], 0.1, 0.0075) }, high = { ...stick([0, 1.01125, -0.2], [0, 1.01125, 0.2], 0.1, 0.0075) };
+  none(made({ post, low, high, beam }), 'post', 'beam');
+  refused(file({ post, low, beam }), /a gap of 7.5 mm/, ['low', 'beam']);
+});
+
+test('no fastening goes straight through a thin plate', () => {
+  const below = box([0, 0, 0], [0.4, 0.3, 0.4]), above = box([0, 0.304, 0], [0.4, 0.6, 0.4]), plate = (x) => box([0, 0.3, 0], [x, 0.304, 0.4], steel);
+  const all = made({ below, plate: plate(0.4), above });
+  none(all, 'below', 'above');
+  one(all, ['below', 'plate', 'weight', [0.2, 0.3, 0.2], UP, 0.16, 0, 0]);
+  // Beside a smaller one there is mortar where there is no plate.
+  one(made({ below, plate: plate(0.1), above }), ['below', 'above', 'mortar', [0.25, 0.302, 0.2], UP, 0.12, 9600, 13200]);
+  // So it is on the ground.
+  const lifted = made({ plate: box([0, 0, 0], [0.4, 0.004, 0.4], steel), stone: box([0, 0.004, 0], [0.4, 0.3, 0.4]) });
+  none(lifted, 'stone', 'ground');
+});
+
+test('a face of exactly 5 by 5 mm counts, wherever it lies', () => {
+  for (const x of [0, 0.1, 0.3, 0.7, 1.1]) for (const z of [0, 0.3, 0.9]) {
+    const model = made({ one: box([x, 0, z], [x + 0.2, 0.2, z + 0.2]), other: box([x + 0.195, 0, z + 0.2], [x + 0.395, 0.005, z + 0.4]) });
+    assert.equal(faces(model, 'one', 'other').length, 1, `at ${x}, ${z}`);
+    none(made({ one: box([x, 0, z], [x + 0.2, 0.2, z + 0.2]), other: box([x + 0.1951, 0, z + 0.2], [x + 0.395, 0.0049, z + 0.4]) }), 'one', 'other');
+  }
+});
+
+test('edge over edge, crossing: as far apart as the edges are', () => {
+  // Square beams that stand on an edge, 0.1 m from the middle to each edge, one over the other.
+  const edge = (y, along) => ({ block: [[0, -0.1], [0.1, 0], [0, 0.1], [-0.1, 0]], at: [0, y, 0], along, thick: 1, ...stone });
+  const two = (apart, more) => file({ low: edge(0.1, [0, 0, 1]), high: edge(0.3 + apart, [1, 0, 0]) }, more);
+  refused(two(0.01), /a gap of 10 mm/, ['low', 'high']);
+  // Where |x| + |z| <= 5 mm they are at most 5 mm apart: 50 mm2.
+  const on = build(two(0));
+  one(on, ['low', 'high', 'mortar', [0, 0.2, 0], UP, 5e-5, 4, 5.5]);
+});
+
+test('a loose thing is held only by what bears the lighter part', () => {
+  // Two planks side by side, 2 m long: 0.06 m2 of seam bears 6 N, and each weighs 0.018 m3 of pine.
+  const plank = { ...stick([0, 0, -1], [0, 0, 1], 0.3, 0.03, pine), row: { count: 2, step: [0.3, 0, 0] } }, loose = { stands: 'loose' };
+  refused(file({ plank }, loose), /hangs in the air/, ['plank/1']);
+  // A batten across, nailed to both.
+  made({ plank, batten: stick([-0.1, 0.03, 0], [0.4, 0.03, 0], 0.1, 0.03, pine) }, loose);
+});
+
 test('what holds a piece up: mortar at its side, nails from above, a slope that looks up enough', () => {
   const tower = box([0, 0, 0], [0.5, 2, 0.5]);
   // 312 kg at 0.25 m2 of mortar. Then a second stone out from the first.

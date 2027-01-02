@@ -3,7 +3,7 @@ import { unit } from './detail.mjs';
 import { CookError } from './read.mjs';
 
 /** Steps of docs/specs/MODELS.md that aren't built. Refused aloud, so that nobody thinks they work. */
-const LATER = { trim: 'step 3', moves: 'step 4' };
+const LATER = { moves: 'step 4' };
 export const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 export const quoted = (words) => words.map((word) => `\`${word}\``).join(', ');
 

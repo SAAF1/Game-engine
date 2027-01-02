@@ -125,7 +125,7 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
     let ViewSettings { scene, start, from, camera, benchmark, around, tour, in_line, own_screen: own, capped } =
         settings;
     let path = &scene.scenario;
-    let mut data = SceneData::new(&sim, path, scene.allow_stand_ins())?;
+    let mut data = SceneData::new(&sim, path, scene.allow_stand_ins())?.take_out(&scene.without)?;
     if let Some(name) = camera {
         begin_with(&mut data.scenario.cameras, &name, benchmark.is_some())?;
     }
