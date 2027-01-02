@@ -36,8 +36,8 @@ struct Stick {
 
 /// How good the loads are, by its README.
 const LOADS: f64 = 0.1;
-/// What flies off too slowly, and with how many J at least. A blow gives a loose piece only the push that it lost by breaking
-/// it, and not what the striker would still give it on its way. Part d2 of `docs/specs/BREAKING.md` has this.
+/// What flies off too slowly, and with how many J at least. The loose piece gets only half the push that the striker lost.
+/// The other half goes to the stub, which is bolted down, and is gone. Part d2 of `docs/specs/BREAKING.md` has this.
 const TOO_SLOW: [(&str, f64); 1] = [("B", 12.0)];
 const AT: DVec3 = DVec3::new(0.0, 6.0, 10.0);
 
