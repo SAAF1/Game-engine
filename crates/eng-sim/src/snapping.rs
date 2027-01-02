@@ -537,8 +537,17 @@ impl Whole {
 
     /// A thing has this shape no more, but one that [`Self::now`] gave.
     pub fn caught_up(&mut self, before: &Parts) {
+        // Some broke once more before this. Those were never in a body as they were in between.
+        let mut left = Vec::new();
+        self.torn.iter().filter(|unit| self.has(before, **unit)).for_each(|unit| self.left_of(*unit, &mut left));
+        let left: BTreeSet<_> = left.into_iter().collect();
         let torn = std::mem::take(&mut self.torn);
-        self.torn = torn.into_iter().filter(|unit| !self.has(before, *unit)).collect();
+        self.torn = torn.into_iter().filter(|unit| !self.ends_in(*unit, &left)).collect();
+    }
+
+    /// Whether what is left of this is among them.
+    fn ends_in(&self, unit: u32, left: &BTreeSet<u32>) -> bool {
+        self.into(unit).map_or_else(|| left.contains(&unit), |[first, _]| self.ends_in(first, left))
     }
 
     pub fn has_broken_any(&self) -> bool {
@@ -560,6 +569,7 @@ impl Whole {
             left.contains(&unit)
         };
         let piece = self.piece(unit);
+        // The first is the one that is still in a body: what broke off it has a higher number.
         let torn = self.torn.iter().copied().filter(|torn| self.piece(*torn) == piece).find(is_of);
         self.solids_of(torn.unwrap_or(unit)).next()
     }

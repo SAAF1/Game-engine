@@ -428,7 +428,7 @@ pub(crate) struct Tear {
 }
 
 /// What is drawn of each thing, and what that was made from.
-type Drawn = HashMap<Name, (Entity, Arc<Vec<Worn>>)>;
+type Drawn = HashMap<Name, (Entity, Arc<Vec<Arc<Worn>>>)>;
 
 /// Draws what blows have marked and broken, each thing anew only when something of it changed.
 pub(crate) fn tear(
@@ -442,7 +442,7 @@ pub(crate) fn tear(
 ) {
     let now = &frame.0.worn;
     let same =
-        |name: &Name, worn: &Arc<Vec<Worn>>| drawn.get(name).is_some_and(|(_, before)| Arc::ptr_eq(before, worn));
+        |name: &Name, worn: &Arc<Vec<Arc<Worn>>>| drawn.get(name).is_some_and(|(_, before)| Arc::ptr_eq(before, worn));
     if now.len() == drawn.len() && now.iter().all(|(name, worn)| same(name, worn)) {
         return;
     }
