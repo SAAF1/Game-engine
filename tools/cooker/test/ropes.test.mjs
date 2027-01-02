@@ -89,14 +89,14 @@ test('ropes: after the hinges, each end seen from its own object, and tight unle
     stay: { ...STAY, pull: 12000, gives: 0.05 },
     line: { ...ends(['door', [-0.65, 0.8, 0]], ['mast', [1.95, 0.8, 0]]), longest: 3 },
     // 1.05 m and 1.4 m.
-    guy: { ...ends(['ground', [0.8, 0, -1.1]], ['post', [0.8, 1.4, -0.05]]), pull: 9000 },
+    guy: { ...ends(['ground', [2, 0, -1.1]], ['mast', [2, 1.4, -0.05]]), pull: 9000 },
   };
   const { joints, objects } = camp(list);
   assert.equal(joints[0].name, 'try door hinge');
   ropes(joints.slice(1), [
     ['try stay', 'try mast', 'ground', [2.05, 1.5, 0], [4.05, 0, 0], 2.5, { strength: { pull: 12000 }, gives: 0.05 }],
     ['try line', 'try door', 'try mast', [0.1, 0.3, 0], [1.95, 0.8, 0], 3],
-    ['try guy', 'ground', 'try', [0.8, 0, -1.1], [0.8, 1.4, -0.05], 1.75, { strength: { pull: 9000 } }],
+    ['try guy', 'ground', 'try mast', [2, 0, -1.1], [2, 1.4, -0.05], 1.75, { strength: { pull: 9000 } }],
   ]);
   // They are no pieces and weigh nothing.
   const without = made(CAMP, { held: PART }).objects;
@@ -104,9 +104,10 @@ test('ropes: after the hinges, each end seen from its own object, and tight unle
 });
 
 test('ropes in a row and in the mirror: first the row, then all of it again', () => {
-  const tie = { ...ends(['base', [1, 0.15, -0.25]], ['ground', [1.2, 0, -0.25]]), row: { count: 2, step: [0, 0, 0.5] }, mirror: 'x' };
-  const one = (i, x, z) => [`try tie/${i}`, 'try', 'ground', [x, 0.15, z], [x * 1.2, 0, z], 0.25];
-  ropes(made({ base: CAMP.base }, { ropes: { tie } }).joints, [one(0, 1, -0.25), one(1, 1, 0.25), one(2, -1, -0.25), one(3, -1, 0.25)]);
+  const raft = box([-1, 0, 2.5], [1, 0.2, 3.5], { moves: 'free' });
+  const tie = { ...ends(['raft', [1, 0.15, 2.75]], ['ground', [1.2, 0, 2.75]]), row: { count: 2, step: [0, 0, 0.5] }, mirror: 'x' };
+  const one = (i, x, z) => [`try tie/${i}`, 'try raft', 'ground', [x, 0.15, z], [x * 1.2, 0, z], 0.25];
+  ropes(made({ base: CAMP.base, raft }, { ropes: { tie } }).joints, [one(0, 1, 2.75), one(1, 1, 3.25), one(2, -1, 2.75), one(3, -1, 3.25)]);
 });
 
 test('an end on an entry: the piece whose solid is nearest, and the first of two alike', () => {
@@ -137,6 +138,15 @@ test('both ends on one object, or on the ground, is refused', () => {
   both(['post/0', [-0.8, 1.4, 0]], ['post/1', [0.8, 1.4, 0]]);
   both(['mast', [2, 2, 0]], ['yard', [2.3, 1.3, 0.1]]);
   refusedBy(() => stay(ends(['ground', [3, 0, 0]], STAY.ends[1])), 'stay', /object|both|ground/i);
+});
+
+test('a rope from the ground to what stands on it for good is refused: neither end can move', () => {
+  const peg = ['ground', [0.8, 0, -1.1]], post = ['post', [0.8, 1.4, -0.05]];
+  for (const list of [[peg, post], [post, peg]]) {
+    // The message names the rope and the object.
+    refusedBy(() => camp({ guy: ends(...list) }), 'guy', /\btry\b/);
+    refusedBy(() => camp({ guy: ends(...list) }), 'guy', /\bmove/);
+  }
 });
 
 test('a rope holds nothing up', () => {
