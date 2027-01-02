@@ -407,7 +407,8 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
                 let dot_at = vec3(across * 6.0, along * 0.8, piece * 60.0 + 41.0);
                 let over = rough_noise(dot_at + vec3(6.0 * apart, 0.0, 0.0), fine) - rough_noise(dot_at, fine);
                 let side = select(in.world_tangent.xyz, cross(pbr.world_normal, in.world_tangent.xyz), terms.grain.x > 0.0);
-                bend = normalize(side) * over;
+                // No direction without a tangent, and none across it where it stands on the face.
+                bend = side * inverseSqrt(max(dot(side, side), 1e-12)) * over;
 }
             } else {
                 let dot_at = at * 6.0 + 20.0 * piece;
