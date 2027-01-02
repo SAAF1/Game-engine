@@ -402,6 +402,68 @@ fn harder_is_never_less() {
     assert!(thick.windows(2).all(|pair| pair[1] <= pair[0]), "{thick:?}");
 }
 
+/// What all that leaves behind the wall has together: momentum along the shot, N s, and energy of motion, J. Also the
+/// momentum of what flew back. Without what it gains by falling.
+fn behind(wall: &str, speed: f64) -> ([f64; 2], f64) {
+    const MASS: f64 = 5.0;
+    let mut sim = stand("behind", wall, PLACE);
+    let at = sim.time();
+    order(&mut sim, vec![launch_of(at, PLACE_OF_BLOW + DVec3::Z, DVec3::NEG_Z * speed, MASS)]);
+    steps(&mut sim, (1.3 / speed / DT).ceil() as usize + 2);
+    let before = ball_at(&sim);
+    steps(&mut sim, 1);
+    let ball = (before.z - ball_at(&sim).z) / DT;
+    let bricks = loose(&sim).into_iter().map(|name| state(&sim, &name));
+    let bricks: Vec<_> = bricks.map(|brick| (brick.mass.unwrap(), -brick.motion.linear.z)).collect();
+    let all = || bricks.iter().copied().chain([(MASS, ball)]);
+    let ahead = || all().filter(|(_, speed)| *speed > 0.01);
+    let back: f64 = all().filter(|(_, speed)| *speed < 0.0).map(|(mass, speed)| -mass * speed).sum();
+    let energy = ahead().map(|(mass, speed)| mass * speed * speed / 2.0).sum();
+    ([ahead().map(|(mass, speed)| mass * speed).sum(), energy], back)
+}
+
+/// The ball alone may come out slower after a harder shot, if it hands more to the bricks. All of them together may not.
+/// Another agent wrote what physics allows before this was run: how far momentum and energy may lie below the best of any
+/// slower shot, and how much they must grow over a wider span.
+#[test]
+fn a_harder_shot_sends_more_out_behind() {
+    let wall = Wall::brick(2).list(1.0);
+    let speeds: Vec<f64> = (3..=40).map(|i| f64::from(i) * 10.0).collect();
+    let all: Vec<_> = speeds.iter().map(|speed| behind(&wall, *speed)).collect();
+    let mut wrong = String::new();
+    let mut best = [0.0_f64; 2];
+    for (speed, (now, back)) in speeds.iter().zip(&all) {
+        let (push, energy) = (5.0 * speed, 2.5 * speed * speed);
+        println!("{speed:3}: {:6.0} of {push:4.0} N s, {:7.0} of {energy:6.0} J, {back:5.0} N s back", now[0], now[1]);
+        let dips = match speed {
+            ..90.0 => [0.15, 0.3],
+            90.0..=180.0 => [0.08, 0.2],
+            _ => [0.05, 0.1],
+        };
+        for (k, what) in ["momentum", "energy"].into_iter().enumerate() {
+            if now[k] < best[k] * (1.0 - dips[k]) {
+                writeln!(wrong, "{speed}: {what} {:.0}, but {:.0} at a slower shot", now[k], best[k]).unwrap();
+            }
+            best[k] = best[k].max(now[k]);
+            for (times, least) in [(1.5, [1.25, 1.3]), (2.0, [1.7, 2.0])] {
+                let Some(other) = speeds.iter().position(|other| *other == speed * times) else { continue };
+                if *speed >= 60.0 && all[other].0[k] < now[k] * least[k] {
+                    writeln!(
+                        wrong,
+                        "{what} from {speed} to {}: {:.0} and {:.0}",
+                        speeds[other], now[k], all[other].0[k]
+                    )
+                    .unwrap();
+                }
+            }
+        }
+        if now[0] > (push + back) * 1.001 || now[1] > energy {
+            writeln!(wrong, "{speed}: {now:?} is more than there was").unwrap();
+        }
+    }
+    assert!(wrong.is_empty(), "\n{wrong}");
+}
+
 #[test]
 fn stronger_mortar_never_lets_more_go() {
     for (name, wall) in [("one", Wall::brick(1)), ("two", Wall::brick(2)), ("stones", Wall::stone())] {

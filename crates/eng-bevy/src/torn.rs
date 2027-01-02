@@ -242,7 +242,7 @@ impl Stick {
         for i in 0..=last {
             for j in 0..=self.rows {
                 let (mut share, mut row) = (self.columns[i], j as f64 / self.rows as f64);
-                if i > 0 && i < last && j > 0 && j < self.rows {
+                if face != Face::Shards && i > 0 && i < last && j > 0 && j < self.rows {
                     let moved = |what: u64| (chance(snapped.seed, i, j, what) - 0.5) * 0.7;
                     let beside = if moved(1) > 0.0 { self.columns[i + 1] - share } else { share - self.columns[i - 1] };
                     share += moved(1) * beside;
@@ -265,11 +265,15 @@ impl Stick {
                         0.55 * low + 0.25 * small + 0.4 * (chance(snapped.seed, i, j, 9) - 0.5)
                     }
                     Face::Shards => {
-                        // Straight from corner to corner, and the same right through it.
-                        let at = across[0] / self.size[0] * CORNERS;
-                        let corner = |i: usize| chance(snapped.seed, i, 0, 3) * 2.0 - 1.0;
-                        let one = at.max(0.0).floor();
-                        corner(one as usize) + (corner(one as usize + 1) - corner(one as usize)) * (at - one)
+                        // Straight from corner to corner, and the same right through it. Every corner is at a column, or
+                        // the columns beside it would cut it off.
+                        let corner = |k: usize| {
+                            let column = (k as f64 / CORNERS * last as f64).round() as usize;
+                            (self.columns[column], chance(snapped.seed, k, 0, 3) * 2.0 - 1.0)
+                        };
+                        let next = (1..CORNERS as usize).find(|k| corner(*k).0 >= share).unwrap_or(CORNERS as usize);
+                        let ((a, from), (b, to)) = (corner(next - 1), corner(next));
+                        from + (to - from) * ((share - a) / (b - a).max(1e-9)).clamp(0.0, 1.0)
                     }
                 };
                 let slant = lean[0] * self.size[0] / 2.0 * snapped.slant.tan();

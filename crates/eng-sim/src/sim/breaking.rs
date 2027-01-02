@@ -205,6 +205,8 @@ impl<P: PhysicsApi> Runner<P> {
         let mut units: BTreeSet<u32> = met.iter().map(|met| met.unit).collect();
         let mut held = units.clone();
         let mut cracks = BTreeMap::new();
+        // What held got a push in each round that something else got through.
+        let mut owed = Vec::new();
         for round in 1..=ROUNDS {
             let Some((_, whole, parts)) = self.parts_of(thing) else { break };
             let Some(first) = units.get(&unit).or(units.first()).copied() else { break };
@@ -250,7 +252,9 @@ impl<P: PhysicsApi> Runner<P> {
                 held.clear();
             }
             let knocked = if pulls {
-                self.push_on(thing, &struck);
+                owed.extend(
+                    struck.iter().filter(|hit| hit.whole).map(|hit| (hit.met, lost_push(&hit.met.blow, &hit.outcome))),
+                );
                 None
             } else {
                 self.knock(thing, &struck, &now)
@@ -275,6 +279,9 @@ impl<P: PhysicsApi> Runner<P> {
             if units.is_empty() || now.velocity.dot(flies) <= 0.0 {
                 break;
             }
+        }
+        if let Some(all) = &mut all {
+            self.hand_on(thing, &owed, &blow, all);
         }
         let cracked = self.crack(thing, cracks, by)?;
         Ok(all.map_or(Answer::Gone, |all| Answer::Struck(Outcome { snaps: all.snaps || cracked, ..all })))
@@ -423,10 +430,11 @@ impl<P: PhysicsApi> Runner<P> {
         // in the gap.
         let covers = bent && (wider || blow.is_ball() && blow.wide >= wide);
         let bits = broke.iter().flat_map(|snapped| snapped.into).filter(|_| covers);
-        let ahead = bits.filter_map(|name| whole.unit(name)).collect();
+        let ahead: Vec<u32> = bits.filter_map(|name| whole.unit(name)).collect();
         if broke.is_empty() {
             return Ok(Some(Hit::whole(blown, outcome)));
         }
+        let Some(whole) = self.wholes.get(&made_in) else { return Ok(None) };
         // The striker drives on before it what was mostly in its way, and nothing holds that any more: the striker has gone
         // where that was. The rest gets what is left of the push.
         let mut parts: Vec<u32> =
@@ -448,25 +456,66 @@ impl<P: PhysicsApi> Runner<P> {
             .into_iter()
             .map(|(name, (mass, center))| Shove::new(name, on.velocity * mass * gets, center, &on))
             .collect();
-        let push = push - shoves.iter().map(|shove| shove.push).sum::<DVec3>();
+        // What is driven may take all of it.
+        let all = most > 0.0 && gets < 1.0;
+        let push = if all { DVec3::ZERO } else { push - shoves.iter().map(|shove| shove.push).sum::<DVec3>() };
         // What has come loose flies off with all of it. What still hangs on to something gets it only if nothing came loose,
         // as it would pass it on to what holds it.
         let lost = self.made_of.get(&thing).map(|made_of| &made_of.lost);
         let is_gone = |hold: &u32| lost.is_some_and(|lost| lost.contains(hold));
         let loose: Vec<u32> = beside.iter().copied().filter(|unit| whole.holds(*unit).iter().all(is_gone)).collect();
-        let takers = if loose.is_empty() { beside } else { loose };
+        let hangs = loose.is_empty();
+        let takers = if hangs { beside } else { loose };
         let parts = takers.len().max(1) as f64;
         let energy = (outcome.taken - torn.takes(&bending, &outcome) - stored.energy - carried).max(0.0) / parts;
-        shoves.extend(
-            takers.iter().map(|unit| Shove {
+        // What still hangs on may be torn off by it. Then it goes on with the striker and with what that drives before it.
+        // What is still in the way is struck once more anyway.
+        let heavy = blow.mass + driven.iter().map(|unit| whole.weight(*unit).0).sum::<f64>();
+        let torn_off = push.try_normalize().filter(|_| hangs && ahead.is_empty()).and_then(|way| {
+            let (made_of, whole, parts) = self.parts_of(thing)?;
+            let after = on.velocity.dot(way);
+            let (one, other) = way.any_orthonormal_pair();
+            let sides = [one * blow.wide / 2.0, other * blow.wide.max(blow.high) / 2.0];
+            let places: Vec<_> = takers.iter().map(|unit| Pressed { unit: *unit, place, sides }).collect();
+            let pushed = Pushed { way, mass: heavy, before: after + push.length() / heavy, after };
+            let knocked = whole.knock(&parts, self.is_fixed(thing), &made_of.lost, &places, &pushed);
+            Some((way, after, knocked))
+        });
+        let mut let_go = BTreeSet::new();
+        let mut flies_off = None;
+        if let Some((way, after, Knocked { lost, flies })) = torn_off {
+            let_go = lost;
+            flies_off = flies.map(|flies| (way, after, flies));
+        }
+        if let Some((way, after, Flies { units, mass: flying, speed, striker, left })) = flies_off {
+            let faster = way * (striker - after);
+            outcome.velocity += faster;
+            outcome.taken = (blow.energy() - 0.5 * blow.mass * outcome.velocity.length_squared()).max(0.0);
+            let on = Blow { velocity: outcome.velocity, ..blow };
+            for (shove, unit) in shoves.iter_mut().zip(&driven) {
+                shove.push += faster * whole.weight(*unit).0;
+                shove.most = on.velocity.length();
+            }
+            let speeds = Blow { velocity: way * speed, ..blow };
+            shoves.extend(units.iter().map(|unit| {
+                let (mass, center) = whole.weight(*unit);
+                Shove::new(whole.name(*unit), way * speed * mass, center, &speeds)
+            }));
+            if let Some((unit, place)) = left {
+                let rest = push - faster * heavy - way * speed * flying;
+                shoves.push(Shove::new(whole.name(unit), rest, place, &blow));
+            }
+        } else {
+            shoves.extend(takers.iter().map(|unit| Shove {
                 energy: Some(energy),
                 ..Shove::new(whole.name(*unit), push / parts, place, &blow)
-            }),
-        );
+            }));
+        }
         let holds: Vec<u32> = driven.iter().flat_map(|unit| whole.holds(*unit).to_vec()).collect();
         self.shoves.extend(shoves.into_iter().filter(|shove| shove.push != DVec3::ZERO));
         if let Some(made_of) = self.made_of.get_mut(&thing) {
             made_of.lost.extend(holds);
+            made_of.lost.extend(let_go);
         }
         self.wears.insert(thing);
         let pose = self.bodies.get(thing).map(|body| self.physics.body(*body)).transpose()?.map(|body| body.pose);
@@ -535,6 +584,69 @@ impl<P: PhysicsApi> Runner<P> {
             self.waits(thing);
         }
         outcome
+    }
+
+    /// Gives what held the push it got while something else beside it let the striker through. If that tears it off, it goes
+    /// on with the striker.
+    fn hand_on(&mut self, thing: Sequence, owed: &[(Met, DVec3)], blow: &Blow, all: &mut Outcome) {
+        let Some((made_of, whole, parts)) = self.parts_of(thing) else { return };
+        let fixed = self.is_fixed(thing);
+        let holds = |unit: &u32| {
+            let held = |number: &u32| !made_of.lost.contains(number) && whole.is_held(&parts, fixed, *number);
+            whole.holds(*unit).iter().any(held)
+        };
+        let (mut hangs, mut pushes) = (Vec::new(), Vec::new());
+        for (met, push) in owed {
+            // It may have broken since.
+            let mut left = Vec::new();
+            whole.left_of(met.unit, &mut left);
+            let mass: f64 = left.iter().map(|unit| whole.weight(*unit).0).sum();
+            for unit in left {
+                let (part, center) = whole.weight(unit);
+                let (push, place) = (*push * (part / mass), if unit == met.unit { met.place } else { center });
+                if holds(&unit) { &mut hangs } else { &mut pushes }.push((unit, push, place, *blow));
+            }
+        }
+        let push: DVec3 = hangs.iter().map(|(_, push, ..)| push).sum();
+        let mut lost = BTreeSet::new();
+        if let Some(way) = push.try_normalize() {
+            let (one, other) = way.any_orthonormal_pair();
+            let sides = [one * blow.wide / 2.0, other * blow.wide.max(blow.high) / 2.0];
+            let mut places: Vec<Pressed> = Vec::new();
+            for (unit, _, place, _) in &hangs {
+                if places.iter().all(|pressed| pressed.unit != *unit) {
+                    places.push(Pressed { unit: *unit, place: *place, sides });
+                }
+            }
+            let after = all.velocity.dot(way);
+            let pushed = Pushed { way, mass: blow.mass, before: after + push.length() / blow.mass, after };
+            let knocked = whole.knock(&parts, fixed, &made_of.lost, &places, &pushed);
+            lost = knocked.lost;
+            if let Some(Flies { units, mass, speed, striker, left }) = knocked.flies {
+                hangs.clear();
+                let on = Blow { velocity: way * speed, ..*blow };
+                pushes.extend(units.iter().map(|unit| {
+                    let (mass, center) = whole.weight(*unit);
+                    (*unit, on.velocity * mass, center, on)
+                }));
+                let faster = way * (striker - after);
+                if let Some((unit, place)) = left {
+                    pushes.push((unit, push - on.velocity * mass - faster * blow.mass, place, *blow));
+                }
+                all.velocity += faster;
+                all.taken = (blow.energy() - 0.5 * blow.mass * all.velocity.length_squared()).max(0.0);
+            }
+        }
+        pushes.append(&mut hangs);
+        let pushes: Vec<_> =
+            pushes.into_iter().map(|(unit, push, place, by)| (whole.name(unit), push, place, by)).collect();
+        for (name, push, place, by) in pushes {
+            self.shove(name, push, place, &by);
+        }
+        if let Some(made_of) = self.made_of.get_mut(&thing).filter(|_| !lost.is_empty()) {
+            made_of.lost.extend(lost);
+            self.waits(thing);
+        }
     }
 
     /// Gives what was struck and is still whole its push.

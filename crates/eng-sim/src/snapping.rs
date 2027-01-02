@@ -481,7 +481,7 @@ impl Whole {
     }
 
     /// Whatever is left of this, in order along it.
-    fn left_of(&self, unit: u32, found: &mut Vec<u32>) {
+    pub fn left_of(&self, unit: u32, found: &mut Vec<u32>) {
         match self.into(unit) {
             Some(into) => into.into_iter().for_each(|part| self.left_of(part, found)),
             None => found.push(unit),
