@@ -5,6 +5,7 @@ import { bodyOf, check, readExpected } from './checks.mjs';
 import { isBent, layBent, squared, toTheLeft } from './bent.mjs';
 import { layCourses, wallOpenings } from './courses.mjs';
 import { layLump } from './lump.mjs';
+import { isMoulded, moulded } from './mould.mjs';
 import { layRibs, laySkin } from './skin.mjs';
 import { coatsFrom } from './coats.mjs';
 import { add, cross, sub, unit } from './detail.mjs';
@@ -195,8 +196,8 @@ function refuseTwice(text, read) {
   }
 }
 
-/** The text, read and laid out. */
-function laidOut(source) {
+/** The text, read and laid out. `models`: the triangles of the finished ones that it reads. */
+function laidOut(source, models) {
   const read = new Reader('the list of pieces');
   let list;
   try { list = JSON.parse(source); } catch (error) { read.wrong(error.message); }
@@ -210,14 +211,25 @@ function laidOut(source) {
     if (stands === 'ground') read.wrong('it `stands` on the "ground", so it can\'t have `floats`');
   }
   if (!isObject(list.pieces) || !Object.keys(list.pieces).length) read.wrong('`pieces` must be a list in { } with at least one piece');
+  const readings = {}, shaped = Object.entries(list.pieces).filter(([, piece]) => isMoulded(piece)).map(([each, piece]) => {
+    const { piece: made, reading, said } = moulded(piece, models, new Reader(`piece \`${each}\``));
+    list.pieces[each] = made;
+    readings[each] = reading;
+    return `${each}: ${said}`;
+  });
   const pieces = Object.entries(list.pieces).flatMap(([each, piece]) => laid(each, piece, list.pieces));
   if (pieces.length > MOST) read.wrong(`it has ${pieces.length} pieces; at most ${MOST} fit`);
-  return { name, stands, pieces, list, read };
+  return { name, stands, pieces, list, read, readings, shaped };
+}
+
+/** The finished models that the text reads from. None if it can't be read at all, which `build` says better. */
+export function modelsIn(source) {
+  try { return [...new Set(Object.values(JSON.parse(source).pieces).filter(isMoulded).map(({ skin }) => skin.sections.model))].filter((name) => typeof name === 'string'); } catch { return []; }
 }
 
 /** Lays the pieces that the text of a `.build.json` lists, and doesn't ask whether they fit together. */
-export function lay(source) {
-  const { name, stands, pieces } = laidOut(source);
+export function lay(source, models = {}) {
+  const { name, stands, pieces } = laidOut(source, models);
   return { name, stands, pieces };
 }
 
@@ -225,9 +237,10 @@ export function lay(source) {
  * Makes all of it: the pieces, what holds them, their `mass` in kg, and `said`, what was found in words. Refuses a model
  * with a fault. `objects` and `joints`: one object, or more if something `moves`. `text` is the `.pieces.ron` of the one
  * that stays. `tables`: strengths and materials, as in tables.mjs.
+ * `models`: by the name of each finished model that it reads, all corners of its triangles in one list. `readings`: what was read.
  */
-export function build(source, tables = TABLES) {
-  const { name, stands, pieces, list, read } = laidOut(source), bodies = pieces.map(bodyOf);
+export function build(source, tables = TABLES, models = {}) {
+  const { name, stands, pieces, list, read, readings, shaped } = laidOut(source, models), bodies = pieces.map(bodyOf);
   const masses = pieces.map((piece, i) => {
     const density = tables.density.get(piece.of);
     if (!density) new Reader(`piece \`${piece.name}\``).wrong(`no material is called \`${piece.of}\`. Use ${quoted([...tables.density.keys()])}`);
@@ -252,5 +265,5 @@ export function build(source, tables = TABLES) {
   check({ pieces, bodies, masses, mass, stands, pairs, fastenings, wanted, wallOpenings: wallsOpen, objects, home }, read);
   const float = list.floats && floatOf(bodies.filter((_, i) => home[i] === 0), mass, read);
   const floats = float ? [`floats at y = ${float.level.toFixed(3)}${float.entry === null ? '' : `, and the sea comes in at y = ${float.entry.toFixed(3)}`}`] : [];
-  return { name, stands, pieces, fastenings, mass, ...(float && { float }), said: [...floats, ...told(pieces, fastenings), ...turns, ...ropes.map(({ name: called, a, b, longest }) => `${called}: a rope of ${longest.toFixed(2)} m from ${a} to ${b}`)], text: objects[0].text, wanted, objects, joints };
+  return { name, stands, pieces, fastenings, mass, ...(float && { float }), readings, said: [...shaped, ...floats, ...told(pieces, fastenings), ...turns, ...ropes.map(({ name: called, a, b, longest }) => `${called}: a rope of ${longest.toFixed(2)} m from ${a} to ${b}`)], text: objects[0].text, wanted, objects, joints };
 }

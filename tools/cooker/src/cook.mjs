@@ -12,12 +12,12 @@ import { findHoles } from './holes.mjs';
 import { findLods, nameDrawnNodes } from './lods.mjs';
 import { manifestText, scenarioText } from './manifest.mjs';
 import { checkVariety } from './dress.mjs';
-import { build } from './pieces.mjs';
+import { build, modelsIn } from './pieces.mjs';
 import { Reader } from './reader.mjs';
 import { coatTerms } from './coats.mjs';
 import { linkSurfaces, lookOf, readSurface, surfaceUses } from './surfaces.mjs';
 import { Poser, comparePoses, expectedPoses } from './poses.mjs';
-import { CookError, glbJson, newIO, readModel } from './read.mjs';
+import { CookError, glbJson, newIO, readModel, shapeIn } from './read.mjs';
 import { buildShip, readySolid } from './ship.mjs';
 import { attachTextures, cookTextures, useTextures } from './textures.mjs';
 
@@ -180,7 +180,9 @@ export async function cookPieces(path, out, link = '../surfaces') {
   let made, picture, source, pictures;
   try {
     source = readFileSync(path);
-    made = build(source.toString('utf8'));
+    const text = source.toString('utf8'), models = {};
+    for (const name of modelsIn(text)) { const beside = resolve(dirname(path), name); if (existsSync(beside)) models[name] = await shapeIn(beside); }
+    made = build(text, undefined, models);
     pictures = made.objects.map(({ pieces, stands, dress, coats }) => withCoats(draw(pieces, { stands, library: LIBRARY, dress, coats })));
     for (const { pieces, dress } of made.objects) checkVariety(pieces, dress, (look) => lookOf(readSurface(LIBRARY, look.split('/')[0]), look.split('/')[1]).variation);
     // What moves is drawn by itself, and all of it is paid for.

@@ -11,14 +11,14 @@ const CROSSED = -0.2;
 const length = (v) => Math.hypot(...v), scale = (v, k) => v.map((c) => c * k), mix = (a, b, t) => add(scale(a, 1 - t), b, t);
 
 /** Up to which entry of a growing list `at` has come, and how far into the next, 0 to 1. */
-function spot(marks, at) {
+export function spot(marks, at) {
   let i = 0;
   while (i < marks.length - 2 && at > marks[i + 1]) i++;
   return [i, (at - marks[i]) / (marks[i + 1] - marks[i])];
 }
 
 /** How far along each point lies, from 0. */
-const marksOf = (points) => points.reduce((marks, p, i) => [...marks, i ? marks[i - 1] + length(sub(p, points[i - 1])) : 0], []);
+export const marksOf = (points) => points.reduce((marks, p, i) => [...marks, i ? marks[i - 1] + length(sub(p, points[i - 1])) : 0], []);
 
 /** A smooth line through all points: a function of the place on `marks`. Two points give a straight one, and the ends bend like what is next to them. */
 function smooth(points, marks) {
@@ -48,7 +48,7 @@ function tangent(line, i) {
 }
 
 /** The ways out of the skin at each corner of `inner`, one list for each station. Square to it, from both neighbours each way. */
-function outwards(inner, own) {
+export function outwards(inner, own) {
   const ways = inner.map((row, i) => row.map((_, j) => {
     const along = tangent(inner.map((each) => each[j]), i), up = tangent(row, j), out = cross(up, along);
     return length(out) > 1e-9 * length(along) * length(up) && length(along) > 1e-9 ? unit(out) : null;
@@ -62,7 +62,7 @@ function outwards(inner, own) {
 }
 
 /** The skin as its text says it: its corners at every station and every edge of a strip, the ways out there, and how the strips are cut. */
-function skinOf(piece, read) {
+export function skinOf(piece, read) {
   const own = read.within('`skin`'), { skin } = piece;
   own.keys(skin, ['sections', 'strips', 'long'], ['step']);
   const strips = own.whole(skin.strips, 'strips', 2, 1000), long = own.above0(skin.long, 'long'), step = Object.hasOwn(skin, 'step') ? own.above0(skin.step, 'step') : STEP;
@@ -84,7 +84,7 @@ function skinOf(piece, read) {
   // Every second strip begins with half a plank, so all are cut at halves.
   const planks = Math.ceil(longest / long - 1e-9), halves = planks === 1 ? 1 : 2 * planks, each = Math.ceil(longest / halves / step - 1e-9);
   const inner = Array.from({ length: halves * each + 1 }, (_, i) => { const at = pace.at(i / (halves * each)); return curves.map((curve) => curve(at)); });
-  return { own, strips, planks, each, inner, outward: outwards(inner, own), long: pace.long };
+  return { own, strips, planks, each, inner, outward: outwards(inner, own), long: pace.long, curves, marks };
 }
 
 /** The planks of a skin, strip by strip. */

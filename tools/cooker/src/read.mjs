@@ -64,3 +64,38 @@ export async function readModel(path) {
   const document = await (await newIO()).readBinary(bytes);
   return { document, fileSize: file.length, unzippedSize: bytes.length, warnings };
 }
+
+/** A .glb with another JSON part. */
+function withJson(bytes, json) {
+  const text = new TextEncoder().encode(JSON.stringify(json)), long = Math.ceil(text.length / 4) * 4, rest = bytes.subarray(20 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true));
+  const made = new Uint8Array(20 + long + rest.length).fill(0x20), view = new DataView(made.buffer);
+  made.set(bytes.subarray(0, 20));
+  view.setUint32(8, made.length, true);
+  view.setUint32(12, long, true);
+  made.set(text, 20);
+  made.set(rest, 20 + long);
+  return made;
+}
+
+/** All triangles of a model where they stand in it, their corners one after the other: nine numbers each. */
+export async function shapeIn(path) {
+  const bytes = unzipped(new Uint8Array(readFileSync(path))), all = [];
+  let json;
+  try { json = glbJson(bytes); } catch (error) { throw new CookError(`${path}: ${error.message}`); }
+  // Its looks are never read, so they may be anything.
+  for (const key of ['images', 'textures', 'samplers', 'materials']) delete json[key];
+  for (const mesh of json.meshes ?? []) for (const primitive of mesh.primitives) delete primitive.material;
+  const document = await (await newIO()).readBinary(withJson(bytes, json));
+  for (const node of document.getRoot().listNodes()) {
+    const m = node.getWorldMatrix();
+    for (const primitive of node.getMesh()?.listPrimitives() ?? []) {
+      if (primitive.getMode() !== 4) continue;
+      const places = primitive.getAttribute('POSITION'), order = primitive.getIndices()?.getArray(), count = order?.length ?? places.getCount(), p = [];
+      for (let i = 0; i < count - (count % 3); i++) {
+        places.getElement(order ? order[i] : i, p);
+        for (const k of [0, 1, 2]) all.push(m[k] * p[0] + m[4 + k] * p[1] + m[8 + k] * p[2] + m[12 + k]);
+      }
+    }
+  }
+  return new Float64Array(all);
+}
