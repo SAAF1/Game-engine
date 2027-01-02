@@ -349,13 +349,13 @@ impl Painter<'_, '_> {
             frame.worn.iter().find(|(name, _)| frame.text(**name) == Some(&object.name)).map(|(_, worn)| worn)
         });
         let hidden = |number| worn.is_some_and(|worn| worn.iter().any(|worn| worn.parts.contains(&number)));
-        let (parts, problems) = shapes::numbered(shape, hidden);
+        let (parts, problems) = shapes::numbered(shape);
         self.commands.entity(thing).insert(Look(look.clone()));
         let parts = parts.into_iter().map(|(mesh, at, number)| {
             let part = (Mesh3d(self.meshes.add(mesh)), MeshMaterial3d(look.clone()), at, Part, ChildOf(thing));
             let part = self.commands.spawn(part).id();
             if let Some(number) = number {
-                self.commands.entity(part).insert(Solid(number));
+                self.commands.entity(part).insert((Solid(number), crate::torn::shown(hidden(number))));
             }
             part
         });
@@ -878,6 +878,39 @@ mod tests {
         assert_eq!((after.0.as_str(), after.1, after.2), ("dropped field", before.1, before.2));
         // From the beginning.
         assert_eq!(shown(&load()), before);
+    }
+
+    /// What was bent and is straight again is drawn as it was before.
+    #[test]
+    fn what_has_swung_to_rest_is_still_drawn() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/letting-go.scenario.ron");
+        let mut sim = eng_sim::Sim::load(&file).unwrap();
+        let mut app = painted(&sim, &file);
+        app.add_systems(Update, crate::torn::tear.after(come_and_go).before(relieve));
+        let mut seen = Vec::new();
+        for step in 0..600 {
+            if step % 20 == 0 {
+                app.insert_resource(CurrentFrame(sim.frame().clone()));
+                app.update();
+                let world = app.world_mut();
+                let pole = world.query::<(&Thing, &Children)>().iter(world).find(|(thing, _)| thing.name() == "pole");
+                let parts: Vec<Entity> = pole.unwrap().1.iter().collect();
+                let drawn = parts.iter().filter(|part| {
+                    world.get::<Mesh3d>(**part).is_some()
+                        && world.get::<Visibility>(**part) != Some(&Visibility::Hidden)
+                });
+                assert_eq!(drawn.count(), 1, "at {:.2} s", sim.time());
+                let worn = sim.frame().names.iter().any(|name| {
+                    sim.frame().text(*name) == Some(&"pole".to_owned()) && sim.frame().worn.contains_key(name)
+                });
+                if seen.last() != Some(&worn) {
+                    seen.push(worn);
+                }
+            }
+            sim.step().unwrap();
+        }
+        assert_eq!(seen.last(), Some(&false), "it came to rest");
+        assert!(seen.contains(&true), "it was bent");
     }
 
     /// The children of a thing that aren't parts of its shape, those that are, and whether it is shown.
