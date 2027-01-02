@@ -1,37 +1,77 @@
-//! What touched a hull in the step before, for the water she carries along.
+//! What touches a hull, for the water she carries along.
 //!
 //! Physics works out what touches a body within its step, against her own mass alone. The water around her has to be moved
 //! too, and it can weigh many times as much as she does. So whatever of her change of speed nothing else explains came from
 //! what stands on her, pulls or hits her, and [`eng_ocean::hull_water`] weighs it together with all else a step later.
+//!
+//! What lies on her presses in every step. A step late is too late for that: she would be pushed down and lifted again each
+//! time, and be left with the last push when it goes. So what pressed in both of the last two steps is expected in this one
+//! too. Whatever comes otherwise is put right a step later, so nothing is counted twice or lost.
 
 use eng_core::*;
+use eng_ocean::Afloat;
+use serde::{Deserialize, Serialize};
 
 /// Changes of speed below these, m/s and 1/s, are rounding. Nothing touched her, and she moves as she did before there was
 /// any of this.
 const ROUNDING: (f64, f64) = (1e-5, 1e-6);
+const STILL: Motion = Motion { linear: DVec3::ZERO, angular: DVec3::ZERO };
 
-/// How a hull moves after the step that begins now if nothing touches her. `forces` are all that push her, but for gravity.
-pub(crate) fn free(body: &eng_ocean::Afloat, forces: &[ForceAt]) -> Motion {
-    let turn = |push: &ForceAt| (push.point - body.center_of_mass).cross(push.force);
-    let force: DVec3 = forces.iter().map(|push| push.force).sum();
-    let turning: DVec3 = forces.iter().map(turn).sum();
-    Motion {
-        linear: body.motion.linear + (force / body.mass - DVec3::Y * GRAVITY) * DT,
-        angular: body.motion.angular + body.inverse_inertia * turning * DT,
+/// Changes of speed in one step, against her own mass.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(crate) struct Touched {
+    /// How she would move now if nothing had touched her in the step before.
+    free: Motion,
+    /// What touched her in the step before that.
+    last: Motion,
+    /// What was expected to touch her in the step before.
+    expected: Motion,
+}
+
+impl Touched {
+    /// What the water has to weigh in the step that begins now: what it didn't know of, and what it can expect.
+    pub fn weighs(before: Option<Touched>, body: &Afloat) -> (Touched, Option<[ForceAt; 3]>) {
+        let Some(Touched { free, last, expected }) = before else {
+            return (Touched { free: body.motion, last: STILL, expected: STILL }, None);
+        };
+        let mut now = add(body.motion, free, -1.0);
+        if now.linear.length() < ROUNDING.0 && now.angular.length() < ROUNDING.1 {
+            now = STILL;
+        }
+        let next = Motion { linear: lasting(now.linear, last.linear), angular: lasting(now.angular, last.angular) };
+        let weighs = add(add(now, expected, -1.0), next, 1.0);
+        (Touched { free, last: now, expected: next }, forces(body, &weighs))
+    }
+
+    /// `forces` are all that push her in the step that begins now, but for gravity and what touches her.
+    pub fn leaves(&mut self, body: &Afloat, forces: &[ForceAt]) {
+        let turn = |push: &ForceAt| (push.point - body.center_of_mass).cross(push.force);
+        let force: DVec3 = forces.iter().map(|push| push.force).sum();
+        let turning: DVec3 = forces.iter().map(turn).sum();
+        let change = Motion {
+            linear: (force / body.mass - DVec3::Y * GRAVITY) * DT,
+            angular: body.inverse_inertia * turning * DT,
+        };
+        self.free = add(body.motion, change, 1.0);
     }
 }
 
-/// What made her move like this and not like `free`: a force at her centre of mass, and two that only turn her.
-pub(crate) fn touched(body: &eng_ocean::Afloat, free: &Motion) -> Option<[ForceAt; 3]> {
-    let (linear, angular) = (body.motion.linear - free.linear, body.motion.angular - free.angular);
-    if linear.length() < ROUNDING.0 && angular.length() < ROUNDING.1 {
+fn add(a: Motion, b: Motion, times: f64) -> Motion {
+    Motion { linear: a.linear + b.linear * times, angular: a.angular + b.angular * times }
+}
+
+/// What two pushes have in common: nothing if they pull apart, and never more than the smaller one.
+fn lasting(a: DVec3, b: DVec3) -> DVec3 {
+    let (small, big) = if a.length_squared() < b.length_squared() { (a, b) } else { (b, a) };
+    if small == DVec3::ZERO { small } else { small * (small.dot(big) / small.length_squared()).clamp(0.0, 1.0) }
+}
+
+/// What changes her speed like this in one step: a force at her centre of mass, and two that only turn her.
+fn forces(body: &Afloat, change: &Motion) -> Option<[ForceAt; 3]> {
+    if *change == STILL || body.inverse_inertia.determinant() <= 0.0 {
         return None;
     }
-    let inertia = body.inverse_inertia;
-    if inertia.determinant() <= 0.0 {
-        return None;
-    }
-    let (force, turning) = (linear * body.mass / DT, inertia.inverse() * angular / DT);
+    let (force, turning) = (change.linear * body.mass / DT, body.inverse_inertia.inverse() * change.angular / DT);
     let aside = turning.try_normalize().map_or(DVec3::X, |axis| axis.any_orthonormal_vector());
     let half = turning.cross(aside) / 2.0;
     let center = body.center_of_mass;
@@ -46,27 +86,56 @@ pub(crate) fn touched(body: &eng_ocean::Afloat, free: &Motion) -> Option<[ForceA
 mod tests {
     use super::*;
 
-    #[test]
-    fn what_touched_her_is_found_again() {
-        let body = eng_ocean::Afloat {
+    const KNOWN: ForceAt = ForceAt { force: DVec3::new(0.0, 4000.0, 10.0), point: DVec3::new(1.0, 0.0, 0.0) };
+    const TOUCH: ForceAt = ForceAt { force: DVec3::new(50.0, -700.0, 0.0), point: DVec3::new(-1.0, 1.0, 1.0) };
+
+    /// Force and turning that the water is told of in each step, if `touches` happen in the steps before.
+    fn told(touches: &[f64]) -> Vec<(DVec3, DVec3)> {
+        let mut body = Afloat {
             mass: 300.0,
             inverse_inertia: DMat3::from_diagonal(DVec3::new(0.01, 0.002, 0.005)),
             pose: Pose::IDENTITY,
             center_of_mass: DVec3::new(0.3, 1.0, -2.0),
             motion: Motion { linear: DVec3::new(1.0, 0.0, -3.0), angular: DVec3::new(0.1, 0.0, 0.2) },
         };
-        let known = [ForceAt { force: DVec3::new(0.0, 4000.0, 10.0), point: DVec3::new(1.0, 0.0, 0.0) }];
-        let touch = [ForceAt { force: DVec3::new(50.0, -700.0, 0.0), point: DVec3::new(-1.0, 1.0, 1.0) }];
-        let alone = free(&body, &known);
-        assert!(touched(&eng_ocean::Afloat { motion: alone, ..body }, &alone).is_none());
-        let motion = free(&body, &[known[0], touch[0]]);
-        let found = touched(&eng_ocean::Afloat { motion, ..body }, &alone).unwrap();
-        let sum = |pushes: &[ForceAt]| {
-            pushes.iter().fold((DVec3::ZERO, DVec3::ZERO), |(force, turn), push| {
+        let mut before = None;
+        let mut told = vec![];
+        for times in touches {
+            let (mut touched, _) = Touched::weighs(before, &body);
+            touched.leaves(&body, &[KNOWN]);
+            let mut all = touched;
+            all.leaves(&body, &[KNOWN, ForceAt { force: TOUCH.force * *times, ..TOUCH }]);
+            (body.motion, before) = (all.free, Some(touched));
+            let (_, pushes) = Touched::weighs(before, &body);
+            told.push(pushes.iter().flatten().fold((DVec3::ZERO, DVec3::ZERO), |(force, turn), push| {
                 (force + push.force, turn + (push.point - body.center_of_mass).cross(push.force))
-            })
-        };
-        let (is, wanted) = (sum(&found), sum(&touch));
-        assert!(is.0.distance(wanted.0) < 1e-6 && is.1.distance(wanted.1) < 1e-6, "{is:?}, not {wanted:?}");
+            }));
+        }
+        told
+    }
+
+    /// As many times `TOUCH`, in each step.
+    fn is(touches: &[f64], wanted: &[f64]) {
+        let arm = TOUCH.point - DVec3::new(0.3, 1.0, -2.0);
+        for (found, times) in told(touches).into_iter().zip(wanted) {
+            let (force, turn) = (TOUCH.force * *times, arm.cross(TOUCH.force) * *times);
+            assert!(
+                found.0.distance(force) < 1e-6 && found.1.distance(turn) < 1e-6,
+                "{found:?}, not {force} and {turn}"
+            );
+        }
+    }
+
+    #[test]
+    fn what_touches_her_is_told_once_in_all() {
+        is(&[0.0, 0.0], &[0.0, 0.0]);
+        // A knock, a step late.
+        is(&[1.0, 0.0, 0.0], &[1.0, 0.0, 0.0]);
+        // A load: twice when it is known to last, and once less when it has gone.
+        is(&[1.0, 1.0, 1.0, 0.0, 0.0], &[1.0, 2.0, 1.0, -1.0, 0.0]);
+        // One that lands hard and then lies there.
+        is(&[5.0, 1.0, 1.0], &[5.0, 2.0, 1.0]);
+        // To and fro isn't expected.
+        is(&[1.0, -1.0, 1.0], &[1.0, -1.0, 1.0]);
     }
 }

@@ -54,9 +54,9 @@ struct Saved<'a> {
     facings: Cow<'a, Listed<Facing>>,
     players: Cow<'a, [Player]>,
     flights: Cow<'a, Listed<Flight>>,
-    /// [`Floating::free`] of every hull that has one. Without it she goes on as if nothing had touched her in the last step.
+    /// [`Floating::touched`] of every hull that has one. Without it she goes on as if nothing had touched her in the last step.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    free: Vec<(Sequence, Motion)>,
+    touched: Vec<(Sequence, Touched)>,
     lowest: Option<f64>,
     lost: Cow<'a, BTreeSet<Sequence>>,
     meetings: Cow<'a, Listed<Falling>>,
@@ -156,7 +156,7 @@ impl Sim {
             facings: Cow::Borrowed(facings),
             players: Cow::Borrowed(players),
             flights: Cow::Borrowed(flights),
-            free: floats.iter().filter_map(|(object, floating)| Some((object, floating.free?))).collect(),
+            touched: floats.iter().filter_map(|(object, floating)| Some((object, floating.touched?))).collect(),
             lowest: *lowest,
             lost: Cow::Borrowed(lost),
             meetings: Cow::Borrowed(meetings),
@@ -241,8 +241,8 @@ impl Sim {
         sim.know_breaks(&saved.lost_pieces, saved.marked).map_err(bad)?;
         sim.shoves = saved.shoves;
         sim.know_again().map_err(bad)?;
-        for (sequence, free) in saved.free {
-            sim.floats.get_mut(sequence).ok_or_else(|| bad("a hull in it doesn't float"))?.free = Some(free);
+        for (sequence, touched) in saved.touched {
+            sim.floats.get_mut(sequence).ok_or_else(|| bad("a hull in it doesn't float"))?.touched = Some(touched);
         }
         sim.know_pieces(saved.lost_pieces, saved.waiting).map_err(bad)?;
         sim.know_joints(saved.joints.into_owned()).map_err(bad)?;

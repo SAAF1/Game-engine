@@ -210,7 +210,7 @@ impl<P: PhysicsApi> Runner<P> {
         }
         if let Some(float) = plan.float {
             let mass = object.body.mass;
-            self.floats.add(sequence, Floating { float, mass, forces: Vec::new(), pushes: Vec::new(), free: None });
+            self.floats.add(sequence, Floating { float, mass, forces: Vec::new(), pushes: Vec::new(), touched: None });
         }
     }
 
@@ -259,7 +259,7 @@ impl<P: PhysicsApi> Runner<P> {
             if let Some(float) = plan.float {
                 self.floats.know(
                     sequence,
-                    Floating { float, mass, forces: Vec::new(), pushes: Vec::new(), free: None },
+                    Floating { float, mass, forces: Vec::new(), pushes: Vec::new(), touched: None },
                     away,
                 );
             }
@@ -495,7 +495,7 @@ impl<P: PhysicsApi> Runner<P> {
         // They come at a speed of their own.
         for sequence in &back {
             if let Some(floating) = self.floats.get_mut(*sequence) {
-                floating.free = None;
+                floating.touched = None;
             }
         }
         self.loose.bring_back(&back);
@@ -965,9 +965,10 @@ impl<P: PhysicsApi> Runner<P> {
         }
         if let Some(float) = float.filter(|_| self.sea.is_some()) {
             if let Some(floating) = self.floats.get_mut(sequence) {
-                (floating.float, floating.mass, floating.free) = (float, new.mass, None);
+                (floating.float, floating.mass, floating.touched) = (float, new.mass, None);
             } else {
-                let floating = Floating { float, mass: new.mass, forces: Vec::new(), pushes: Vec::new(), free: None };
+                let floating =
+                    Floating { float, mass: new.mass, forces: Vec::new(), pushes: Vec::new(), touched: None };
                 self.floats.put_back(vec![(sequence, floating)]);
             }
         }

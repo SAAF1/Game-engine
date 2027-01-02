@@ -12,6 +12,7 @@ use crate::players::{self, Player};
 use crate::register::{close_up, open_up};
 use crate::snapping::Whole;
 use crate::splash::Meeting;
+use crate::touched::Touched;
 use crate::*;
 use breaking::{MadeOf, Shove};
 use coming::{Traffic, refusal, seen_from};
@@ -216,8 +217,8 @@ struct Floating {
     forces: Vec<ForceAt>,
     /// What else pushes it in this step, except gravity and what it touches.
     pushes: Vec<ForceAt>,
-    /// How a hull with slices would move now if nothing had touched her in the step before, see [`touched`].
-    free: Option<Motion>,
+    /// What touches a hull with slices. `None` before her first step.
+    touched: Option<Touched>,
 }
 
 /// One shot, from the start to its first hit.
@@ -735,7 +736,7 @@ impl<P: PhysicsApi> Runner<P> {
         let (t, buoyancy, ocean) = (self.time(), self.buoyancy, ocean.as_ref());
         let mut hulls = Vec::new();
         let mut body = 0;
-        for (object, Floating { float, mass, forces, pushes, free }) in self.floats.iter_mut() {
+        for (object, Floating { float, mass, forces, pushes, touched }) in self.floats.iter_mut() {
             let (id, mass) = (self.bodies.number(&mut body, object)?, *mass);
             let state = self.physics.body(id)?;
             let (pose, center_of_mass, motion) = (state.pose, state.center_of_mass, state.motion);
@@ -748,7 +749,7 @@ impl<P: PhysicsApi> Runner<P> {
                 buoyancy(ocean, float, mass, &pose, center_of_mass, &motion, t, forces);
                 if float.slices.is_some() {
                     let body = Afloat { mass, inverse_inertia, pose, center_of_mass, motion };
-                    let touch = free.and_then(|free| touched::touched(&body, &free));
+                    let (mut touches, touch) = Touched::weighs(*touched, &body);
                     let own = forces.len();
                     forces.extend(pushes);
                     forces.extend(touch.iter().flatten());
@@ -756,7 +757,8 @@ impl<P: PhysicsApi> Runner<P> {
                     // What touches her, physics finds by itself.
                     let known = own + pushes.len();
                     forces.drain(known..known + touch.iter().flatten().count());
-                    *free = Some(touched::free(&body, forces));
+                    touches.leaves(&body, forces);
+                    *touched = Some(touches);
                     // These are on their way already.
                     forces.drain(own..known);
                 }
