@@ -117,6 +117,7 @@ Metres, up is +Y, the front looks towards -Z. `stands` is `ground` or `loose`.
 - **`facing`** is the way the thickness goes, one direction or a list with one for each point, so a stick can twist. It is made square to the middle line there; one within 5° of that line is refused. Without it the rule of the straight stick holds for each point, and a stick that would twist by over 45° from one point to the next is refused, so one that bends out of upright needs `facing`. A straight stick may have it too.
 - **Grain** runs from the first point to the last.
 - **Refused:** a point that turns by over 45°; a stretch that leaves that way by over 60°, as its wood would be cut across (make it of pieces); and a bend so tight that the inside of the stick folds over itself. Each says at which point.
+- **It is drawn as one strip,** not stretch by stretch: shaded round its bends, with the scan bent along with it. A level leaves out the cuts that move no corner by more than half of what it may flatten. Sides that others cover stand over by as much, so seams stay shut.
 
 ### A skin on a frame
 One way for a boat, a ship's side, a plane's body or a barrel. They differ only in numbers and material.
