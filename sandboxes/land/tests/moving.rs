@@ -99,6 +99,28 @@ fn a_cart_rolls_on_and_loses_a_board_but_no_wheel() {
     }
 }
 
+/// A push to 3 m/s. The air takes 5% of a loose thing's spin each second and nothing else slows it. The cart weighs 173 kg
+/// with four wheels of 17 kg, each as hard to turn as half of that at its rim: 0.05 * 34 v / (173 + 34) = 0.008 v each
+/// second. So after 5 s it has gone 14.7 m and still does 2.88 m/s. Wheels with flat sides stopped it after 4.7 m.
+#[test]
+fn a_cart_rolls_on_after_a_push() {
+    let (mut sim, _) = changed("cart", "pushed", |scene| {
+        for object in scene.objects.iter_mut().filter(|object| object.name.starts_with("cart")) {
+            object.body.motion.linear.z = -3.0;
+            if object.name.contains("wheel") {
+                object.body.motion.angular.x = -3.0 / 0.35;
+            }
+        }
+    });
+    let before = place(&sim, "cart");
+    run(&mut sim, 5 * SECOND);
+    let (went, last) = (place(&sim, "cart") - before, place(&sim, "cart"));
+    run(&mut sim, SECOND / 2);
+    let speed = (place(&sim, "cart") - last).length() * 2.0;
+    assert!((-15.0..-14.0).contains(&went.z) && went.x.abs() < 0.5, "it went {went}");
+    assert!((2.7..3.0).contains(&speed), "it does {speed} m/s");
+}
+
 #[test]
 fn a_gate_swings_100_degrees_and_keeps_its_hinges_without_a_board() {
     let hinges = ["gate stile hinge 1", "gate stile hinge 2"];
