@@ -344,8 +344,8 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
     var patches: f32;
     if repeat > 0.0 && load >= 0.0 {
         // A board ages by itself and along its grain. Marks that run over several boards look like smudges.
-        broad = rough_noise(vec3(across * 4.0, along * 0.6, piece * 60.0 + 3.1), pixel * 4.0);
-        patches = rough_noise(vec3(across * 16.0, along * 2.0, piece * 60.0 + 23.0), pixel * 16.0);
+        broad = rough_noise(vec3(across * 9.0, along * 0.5, piece * 60.0 + 3.1), pixel * 9.0);
+        patches = rough_noise(vec3(across * 48.0, along * 1.1, piece * 60.0 + 23.0), pixel * 48.0);
     } else {
         broad = rough_noise(at * 0.9 + 3.1, pixel * 0.9);
         patches = rough_noise(at * 5.0, pixel * 5.0);
@@ -387,6 +387,10 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
         color *= mix(1.0, 0.62, (1.0 - smoothstep(0.08, 0.32, age)) * saturate(terms.variation * 1.4));
         // Feet and brushes have polished some more than others.
         rough = saturate(rough + 0.18 * (fract(piece * 11.3) - 0.5));
+        if load >= 0.0 {
+            // It has dried out in long thin cracks.
+            color *= 1.0 - 0.6 * smoothstep(0.64, 0.72, patches) * min(aged, 1.0);
+        }
     }
 
     // What hands have made isn't flat: dents and bulges as wide as a hand, and in wood long flats along the grain. And edges aren't
@@ -481,8 +485,14 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
     if patinas > 0.0 {
         let grown = patinas * 1.1 + corner * mix(0.4, 1.1, ground) + edge * 0.12 + (run - 0.5) * 1.3 * steep + (broad - 0.5) * 1.5 + (patches - 0.5) * 0.9 + tone * 0.35 - 0.78;
         // On ground it is what lies underneath.
-        let patina = smoothstep(0.0, 0.35, grown) * 0.85 * outside;
-        color = mix(color, terms.patina_color * (0.6 + 0.8 * grain), patina);
+        var patina = smoothstep(0.0, 0.35, grown) * 0.85 * outside;
+        var crust = 0.6 + 0.8 * grain;
+        if load >= 0.0 && pbr.material.metallic > 0.01 {
+            // It eats into metal: pits with sharp edges, dark where it is thick, and bright where it is young.
+            patina = smoothstep(0.0, 0.08, grown - 0.1 + 0.9 * (grain - 0.5) + 0.5 * (patches - 0.5)) * 0.95;
+            crust = mix(1.5, 0.35, smoothstep(0.05, 0.5, grown)) * (0.35 + 1.3 * grain);
+        }
+        color = mix(color, terms.patina_color * crust, patina);
         rough = mix(rough, 0.85, patina);
         pbr.N = normalize(mix(pbr.N, pbr.world_normal, 0.6 * patina * ground));
         pbr.material.metallic *= 1.0 - patina;
