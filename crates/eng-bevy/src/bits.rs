@@ -7,8 +7,8 @@ use crate::scene::{CurrentFrame, Origin, to_render};
 use crate::torn::chance;
 use bevy::{asset::RenderAssetUsages, mesh::PrimitiveTopology, prelude::*};
 use eng_core::{DQuat, DT, DVec3, GRAVITY};
-use eng_sim::blows::bits::Bits;
 use eng_sim::blows::Face;
+use eng_sim::blows::bits::Bits;
 
 /// One place never throws more than this.
 const MOST: usize = 60;

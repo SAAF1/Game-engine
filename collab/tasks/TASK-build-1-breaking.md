@@ -26,7 +26,9 @@ Things break where they are hit and fall under their own weight, for any game an
   - Done: what comes loose gets all the push that the striker lost, never more than the energy the blow has left (`snapped_energy.rs`)
   - Done: stone that cracks through (rule 4, `cracking.rs`). Blows add up as (energy / need)^1.8
   - **Open:** `harder_is_never_less` in `wall_laws.rs` fails: 1.2 m/s left of a ball at 30 m/s, 0 at 60. Both are stuck in rubble, and the test calls only 0.01 m/s stuck. Loosening it needs `@saaf1`'s yes; the lead has the question
-  - Next: the rough faces per material, then the bits
+  - Done, on `build/breaking-d2`: the push that vanished in the wall, stone that cracks, rough faces per material, and how bits are drawn (`eng-bevy/src/bits.rs`, three tests)
+  - Next: hook the bits in, once `lib.rs` is free. A list in `Frame` like `remains`, filled in `strike_unit` from `blows/bits.rs`, and a system that spawns a `Burst` for each and drops the oldest. Until then lint complains about unused code. Then merge part d in, and pictures
+  - Open: `harder_is_never_less` fails below the speed that gets through (the ball alone, 0 to 2 m/s). `@saaf1` decides
 - [ ] **e. Falling by weight.** Film the simple way for `@saaf1`: the wall, the tower, the beam. This was promised
 - [ ] **f. The mast,** on land first
 - [ ] **g. Holes one can use,** in the shed, then in the boat
