@@ -2,10 +2,12 @@
 
 use bevy::app::AppExit;
 use clap::Parser;
+use eng_audio::Sounds;
 use eng_bevy::{
     bench::{Benchmark, Costs, Part, Upscaler, begin, finished, loose, pace::Pace},
     bench_physics,
     controls::{Controls, Steered, usual_keys},
+    heard::{Aloud, Inside, SeenFrom, Whose, speakers},
     options::SceneOptions,
     replayed::Replayed,
     view::{CONTROLS, Through, ViewSettings, view},
@@ -93,6 +95,10 @@ struct Args {
     /// See such a recording again, through the same eyes. Closes at its end
     #[arg(long, conflicts_with_all = ["play", "benchmark", "around", "from", "camera", "fake"])]
     replay: Option<PathBuf>,
+    /// Play sound. This folder says what things sound like: a `*.sounds.ron` and, if there are any, a `*.surfaces.ron` and a
+    /// `*.weather.ron`. The ears are where the picture is seen from
+    #[arg(long, conflicts_with_all = ["benchmark", "around", "fake"])]
+    sounds: Option<PathBuf>,
     /// Open on a Mac's built-in screen, even if another one is the main one. `--benchmark` always does.
     #[arg(long)]
     own_screen: bool,
@@ -145,6 +151,7 @@ fn main() -> AppExit {
         play,
         record,
         replay,
+        sounds,
         own_screen,
     } = Args::parse();
     if upscaler == Upscaler::Metalfx {
@@ -196,6 +203,7 @@ fn main() -> AppExit {
                     own_screen,
                     capped,
                     through: None,
+                    ears: None,
                 })
             }
             Err(error) => {
@@ -216,10 +224,13 @@ fn main() -> AppExit {
         own_screen,
         capped,
         through: None,
+        ears: None,
     };
+    let sounds = sounds.as_deref();
     let done = match (play, replay) {
-        (Some(person), _) => steer(settings, person, record.as_deref()),
-        (None, Some(recording)) => again(settings, &recording),
+        (Some(person), _) => steer(settings, person, record.as_deref(), sounds),
+        (None, Some(recording)) => again(settings, &recording, sounds),
+        (None, None) if sounds.is_some() => look_on(settings, sounds),
         (None, None) => return open(settings),
     };
     done.unwrap_or_else(|problem| {
@@ -228,7 +239,32 @@ fn main() -> AppExit {
     })
 }
 
-fn steer(mut settings: ViewSettings, person: String, record: Option<&Path>) -> Result<AppExit, String> {
+/// Opens the window, with sound if there is a folder for it.
+fn show<S: Inside + Send + 'static>(
+    sim: S,
+    settings: ViewSettings,
+    sounds: Option<&Path>,
+    whose: Whose,
+) -> Result<AppExit, String> {
+    let Some(folder) = sounds else { return view(sim, settings) };
+    let sounds = Sounds::load(folder).map_err(|e| e.to_string())?;
+    let card = speakers(sounds, sim.scenario());
+    view(Aloud::new(sim, card, whose, |why| eprintln!("{why}"))?, settings)
+}
+
+fn look_on(mut settings: ViewSettings, sounds: Option<&Path>) -> Result<AppExit, String> {
+    let sim = Sim::load(&settings.scene.scenario).map_err(|e| e.to_string())?;
+    let ears = SeenFrom::default();
+    settings.ears = Some(ears.clone());
+    show(sim, settings, sounds, Whose::Picture(ears))
+}
+
+fn steer(
+    mut settings: ViewSettings,
+    person: String,
+    record: Option<&Path>,
+    sounds: Option<&Path>,
+) -> Result<AppExit, String> {
     let failed = |problem: SimError| problem.to_string();
     let (controls, player) = (Controls::default(), PlayerId(0));
     let ruled = Ruled::<NoRules>::plain(&settings.scene.scenario, &[person]).map_err(failed)?;
@@ -236,15 +272,17 @@ fn steer(mut settings: ViewSettings, person: String, record: Option<&Path>) -> R
     if let Some(file) = record {
         steered.record(file).map_err(failed)?;
     }
-    settings.through = Some(Through::Play(steered.eyes(player).map_err(failed)?, controls));
-    view(steered, settings)
+    let eyes = steered.eyes(player).map_err(failed)?;
+    settings.through = Some(Through::Play(eyes.clone(), controls));
+    show(steered, settings, sounds, Whose::Player(eyes))
 }
 
-fn again(mut settings: ViewSettings, recording: &Path) -> Result<AppExit, String> {
+fn again(mut settings: ViewSettings, recording: &Path, sounds: Option<&Path>) -> Result<AppExit, String> {
     let failed = |problem: SimError| problem.to_string();
     let replayed = Replayed::open(&settings.scene.scenario, recording).map_err(failed)?;
-    settings.through = Some(Through::Replay(replayed.eyes(PlayerId(0)).map_err(failed)?, replayed.seconds()));
-    view(replayed, settings)
+    let eyes = replayed.eyes(PlayerId(0)).map_err(failed)?;
+    settings.through = Some(Through::Replay(eyes.clone(), replayed.seconds()));
+    show(replayed, settings, sounds, Whose::Player(eyes))
 }
 
 fn measure_processor(scenario: &Path, report: &Path) -> AppExit {

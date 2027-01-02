@@ -17,6 +17,8 @@ workspace = true
 [features]
 # Tools for agents: Bevy Remote Protocol on localhost, snapshots. Never in a build people play.
 dev = ["bevy/bevy_remote", "dep:async-channel"]
+# Sound in the window. On Linux it needs the library of the sound card, `libasound2-dev`.
+speakers = ["eng-audio/speakers"]
 
 [dependencies]
 # What Bevy's remote protocol passes messages with.

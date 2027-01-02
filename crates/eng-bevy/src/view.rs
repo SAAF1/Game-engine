@@ -8,6 +8,7 @@ use crate::{
     controls::{Controls, ControlsPlugin},
     engine_plugins,
     eyes::Eyes,
+    heard::SeenFrom,
     look::Look,
     models::CameraCut,
     one_sky,
@@ -63,6 +64,8 @@ pub struct ViewSettings {
     pub capped: bool,
     /// Instead of looking on. Then it always plays in line.
     pub through: Option<Through>,
+    /// The ears are where the picture is seen from, see [`crate::heard::Aloud`]. Then it always plays in line.
+    pub ears: Option<SeenFrom>,
 }
 
 /// Seeing it as somebody in the scenario does.
@@ -137,8 +140,20 @@ fn go(
 
 /// Opens a window and plays `sim`, which was loaded from the scenario in `settings`.
 pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Result<AppExit, String> {
-    let ViewSettings { scene, start, from, camera, benchmark, around, tour, in_line, own_screen: own, capped, through } =
-        settings;
+    let ViewSettings {
+        scene,
+        start,
+        from,
+        camera,
+        benchmark,
+        around,
+        tour,
+        in_line,
+        own_screen: own,
+        capped,
+        through,
+        ears,
+    } = settings;
     let path = &scene.scenario;
     let mut data = SceneData::new(&sim, path, scene.allow_stand_ins())?;
     if let Some(name) = camera {
@@ -220,7 +235,11 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         }
         (None, None) => {}
     }
-    if in_line || through.is_some() {
+    let in_line = in_line || through.is_some() || ears.is_some();
+    if let Some(ears) = ears {
+        app.insert_resource(ears).add_systems(Update, listen.after(SceneSet::Camera));
+    }
+    if in_line {
         app.add_plugins(PlayPlugin::new(sim, time).map_err(|e| e.to_string())?);
     } else {
         app.add_plugins(PlayPlugin::of(Ahead::new(sim).player(), time).map_err(|e| e.to_string())?);
@@ -266,6 +285,10 @@ pub fn view<S: SimApi + Send + 'static>(sim: S, settings: ViewSettings) -> Resul
         Err(problem) => eprintln!("no remote access: {problem}"),
     }
     Ok(app.run())
+}
+
+fn listen(eye: Res<Eye>, ears: Res<SeenFrom>) {
+    ears.set(*eye);
 }
 
 fn leave(keys: Res<ButtonInput<KeyCode>>, mut exit: MessageWriter<AppExit>) {

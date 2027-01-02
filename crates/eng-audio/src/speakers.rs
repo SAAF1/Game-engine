@@ -100,10 +100,17 @@ fn start<T: SizedSample + FromSample<f32>>(
             }
         }
     };
+    let mut told = String::new();
     let problem = move |error: StreamError| match error {
         StreamError::DeviceNotAvailable | StreamError::StreamInvalidated => _ = lost.set(error.to_string()),
-        // A gap, or something only this system knows. The card may well go on.
-        error => eprintln!("sound: {error}"),
+        // A gap, or something only this system knows. The card may well go on. Linux says the same a hundred times over.
+        error => {
+            let error = error.to_string();
+            if told != error {
+                eprintln!("sound: {error}");
+                told = error;
+            }
+        }
     };
     device.build_output_stream(config, fill, problem, None).map_err(failed)
 }

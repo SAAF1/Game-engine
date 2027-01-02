@@ -16,6 +16,10 @@ pub struct Args {
     /// See such a recording again, through the same eyes.
     #[arg(long, conflicts_with_all = ["play", "fake"], value_parser = |file: &str| absolute(file).map(|full| full.display().to_string()))]
     replay: Option<String>,
+    /// Play sound through the computer's speakers. This folder says what things sound like: a `*.sounds.ron` and, if there
+    /// are any, a `*.surfaces.ron` and a `*.weather.ron`.
+    #[arg(long, conflicts_with = "fake", value_parser = |folder: &str| absolute(folder).map(|full| full.display().to_string()))]
+    sounds: Option<String>,
 }
 
 pub fn run(args: Args) -> Outcome {
@@ -23,10 +27,13 @@ pub fn run(args: Args) -> Outcome {
     if let Some(warning) = crate::sim::other_forces(&scenario) {
         eprintln!("{warning}");
     }
+    let features = if args.sounds.is_some() { "dev,speakers" } else { "dev" };
     let mut command =
-        cargo(&["run", "--locked", "--quiet", "-p", "eng-bevy", "--features", "dev", "--bin", "eng-view", "--"]);
+        cargo(&["run", "--locked", "--quiet", "-p", "eng-bevy", "--features", features, "--bin", "eng-view", "--"]);
     command.arg(scenario).args(args.scene.options());
-    for (option, value) in [("--play", &args.play), ("--record", &args.record), ("--replay", &args.replay)] {
+    let options =
+        [("--play", &args.play), ("--record", &args.record), ("--replay", &args.replay), ("--sounds", &args.sounds)];
+    for (option, value) in options {
         if let Some(value) = value {
             command.args([option, value]);
         }

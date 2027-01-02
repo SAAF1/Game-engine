@@ -6,7 +6,7 @@ use bevy::prelude::{EulerRot, Resource};
 use eng_audio::EARS;
 use eng_core::{DQuat, DVec3};
 use eng_input::{Look, Mapper, PlayerId};
-use eng_physics::PhysicsApi;
+use eng_physics::{CharacterId, PhysicsApi};
 use eng_sim::{Frame, Name, Sim, SimApi, SimError};
 use std::{
     collections::VecDeque,
@@ -53,12 +53,18 @@ struct Seer {
     look: Look,
 }
 
+/// Somebody who is there.
+fn character(sim: &Sim, who: Name) -> Option<CharacterId> {
+    let name = sim.frame().text(who)?;
+    let place = sim.frame().characters.iter().position(|person| person.name == name)?;
+    sim.characters().get(place).copied()
+}
+
 impl Seer {
     fn of(sim: &Sim, player: PlayerId) -> Option<Self> {
         let who = sim.moves(player)?;
         let name = sim.frame().text(who)?;
-        let place = sim.frame().characters.iter().position(|person| person.name == name)?;
-        let height = sim.physics().character(*sim.characters().get(place)?).ok()?.height;
+        let height = sim.physics().character(character(sim, who)?).ok()?.height;
         Some(Self { who, name: name.into(), height, ahead: sim.ahead(player)?, look: sim.wanted(player)?.look })
     }
 }
@@ -96,6 +102,11 @@ pub(crate) fn look_now(mapper: &Mapper, controls: &Controls, player: PlayerId) -
 }
 
 impl Eyes {
+    /// Whom the player moves, if that one is there.
+    pub(crate) fn whose(&self, sim: &Sim) -> Option<CharacterId> {
+        character(sim, sim.moves(self.player)?)
+    }
+
     /// For the picture that draws `frame`, which may be blended between two steps and up to 32 of them old. `None` while
     /// the player has nobody who is there.
     pub fn at(&self, frame: &Frame) -> Option<Eye> {

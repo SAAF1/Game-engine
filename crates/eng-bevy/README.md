@@ -28,7 +28,7 @@ For a first look, add `--quick` (640 x 360) and `--camera <name>` to `shot`. It 
 | `lamps` | Lights with a glass that glows, from the `lamps` of a scenario. [Below](#lamps) |
 | `cinema` | The new look: scanned skies, smoothing over frames, film. [Below](#the-new-look) |
 | `capture`, `stats`, `view` | Pictures without a window, what they cost, and a window |
-| `heard` | Listens to a simulation while it is filmed. [Below](#sound-in-videos) |
+| `heard` | Listens to a simulation while it is filmed, or plays it aloud. [Below](#sound-in-videos) |
 | `bench` | Frame times of every camera, as a text report. `pace` only tells how many steps of the screen each picture took |
 
 `water` belongs to the Ocean lane and `character` to the Characters lane.
@@ -74,6 +74,15 @@ The folder holds a `*.sounds.ron`, and maybe a `*.surfaces.ron` (what each objec
 - Not with `--fake`, which has no physics to hear.
 - While its last picture shows, a film is silent: nothing after that moment is played.
 - `cargo test -p eng-bevy --test heard` measures time, side and walls without drawing. With `-- --ignored` it does so again from finished videos, which takes a graphics card, `ffmpeg` and a few minutes.
+
+## Sound in the window
+```sh
+cargo xtask view sandboxes/land/scene/land.scenario.ron --stand-ins --sounds sandboxes/land/scene
+```
+- The same folder. It goes with `--play` and `--replay` too, where the ears are those of whoever is played. Otherwise they are where the picture is seen from, also while flying.
+- Speakers are the build feature `speakers`, which `xtask` turns on for `--sounds`. On Linux it needs `libasound2-dev`.
+- Without a sound card, or about a second after it goes away, one line says so and the window goes on in silence. It doesn't look for another card: open the window again. Linux itself may print more lines.
+- `Aloud` wraps what is played. It plays in line, not ahead of the picture, and the simulation ends with the same bits whatever the card does.
 
 ## Ropes
 Every rope among a scenario's `joints` is drawn in the curve it hangs in (`ropes.rs`), straight when it is tight, and gone in the step it breaks.

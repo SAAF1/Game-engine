@@ -62,7 +62,7 @@ cargo bench -p eng-audio
 ## Limits
 Worst first for a game:
 1. **Nobody has judged by ear yet.** The tests measure levels and places, not whether wood sounds like wood.
-2. **Speakers have never been tried.** `cargo xtask check --all` builds that code, but no machine here has a sound card. When a card goes away, `step` should return an error within about a second.
+2. **Nobody has listened to speakers yet.** They were tried with a made-up sound server on Linux: sound arrives, and when the server goes away, `step` returns an error after about a second. No machine here has a sound card, and on macOS and Windows nobody has tried it at all.
 3. **A sound stays where it began.** Things that keep sounding while they move, such as engines, a fire on a cart or a voice, aren't supported. Before you change how sounds start or end, read [LATER.md](../../docs/LATER.md), the wishes this must leave possible.
 4. **No long music.** WAV only, held in memory.
 5. **No echo.** A cave sounds like a field.
