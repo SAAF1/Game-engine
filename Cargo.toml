@@ -5,8 +5,8 @@ exclude = ["vendor"]
 # Plain `cargo build` and `cargo test` stay fast. Bevy crates are built with `-p` or `--workspace`.
 default-members = [
   "crates/eng-core", "crates/eng-audio", "crates/eng-env", "crates/eng-input", "crates/eng-ocean", "crates/eng-physics",
-  "crates/eng-assets", "crates/eng-cloth", "crates/eng-light", "crates/eng-sim", "sandboxes/land", "sandboxes/naval",
-  "sandboxes/skirmish", "tools/shader-check", "xtask",
+  "crates/eng-assets", "crates/eng-cloth", "crates/eng-light", "crates/eng-sim", "crates/eng-rules", "sandboxes/land",
+  "sandboxes/naval", "sandboxes/skirmish", "tools/shader-check", "xtask",
 ]
 
 [workspace.package]
@@ -26,6 +26,7 @@ eng-physics = { path = "crates/eng-physics" }
 eng-assets = { path = "crates/eng-assets" }
 eng-light = { path = "crates/eng-light" }
 eng-sim = { path = "crates/eng-sim" }
+eng-rules = { path = "crates/eng-rules" }
 eng-bevy = { path = "crates/eng-bevy" }
 
 bevy = { version = "=0.20.1", default-features = false, features = ["3d", "png", "webp", "ktx2", "zstd_rust", "tonemapping_luts"] }
