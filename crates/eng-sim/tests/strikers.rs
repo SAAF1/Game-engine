@@ -8,7 +8,7 @@ mod walls;
 use eng_core::{DVec3, Pose};
 use eng_physics::{BodyKind, BodyState, Shape};
 use eng_sim::{Object, Sim, SimApi};
-use std::fmt::Write;
+use std::{fmt::Write, path::PathBuf};
 use walls::*;
 
 /// A box that flies along -z.
@@ -48,18 +48,18 @@ fn sums(states: &[BodyState]) -> (f64, f64) {
 }
 
 struct Ends {
-    /// Of the striker, m/s.
+    /// Of the striker once it is through, m/s.
     speed: f64,
     out: usize,
     wrong: String,
 }
 
-/// Lets it strike, and looks at the whole sum after every step.
-fn run(test: &str, list: &str, loose: bool, by: Striker) -> Ends {
+/// What it strikes, and the striker on its way. With the scenario file.
+fn stand_before(test: &str, list: &str, loose: bool, by: Striker) -> (Sim, PathBuf) {
     let Striker { half, mass, speed, up, gap } = by;
     // What is loose is high up, so that no ground takes part.
     let place = Pose { position: PLACE.position + DVec3::Y * if loose { 20.0 } else { 0.0 }, ..PLACE };
-    let mut sim = stand_with(test, list, place, |scene| {
+    stand_at(test, list, place, |scene| {
         let mut runs = Object { name: "runs".into(), ..scene.objects[1].clone() };
         runs.body.shape = Shape::Box { half: half.as_vec3() };
         runs.body.mass = mass;
@@ -70,27 +70,41 @@ fn run(test: &str, list: &str, loose: bool, by: Striker) -> Ends {
             let it = scene.objects.iter_mut().find(|object| object.name == "it").unwrap();
             it.body.kind = BodyKind::Dynamic;
         }
-    });
+    })
+}
+
+/// Lets it strike, and looks at the whole sum after every step.
+fn run(test: &str, list: &str, loose: bool, by: Striker) -> Ends {
+    let Striker { mass, speed, .. } = by;
+    let (mut sim, _) = stand_before(test, list, loose, by);
     let all = |sim: &Sim| -> Vec<(String, BodyState)> {
         let more = if loose { vec!["it".to_string()] } else { vec![] };
-        let names = ["runs".to_string()].into_iter().chain(more).chain(self::loose(sim).into_iter().filter(|name| name != "runs"));
+        let names = ["runs".to_string()]
+            .into_iter()
+            .chain(more)
+            .chain(self::loose(sim).into_iter().filter(|name| name != "runs"));
         names.map(|name| (name.clone(), state(sim, &name))).collect()
     };
     let (had, brought) = (mass * speed, mass * speed * speed / 2.0);
-    let mut wrong = String::new();
+    let (mut wrong, mut through) = (String::new(), 0.0);
     for step in 0..40 {
         if let Err(error) = sim.step() {
             writeln!(wrong, "step {step}: {error}").unwrap();
             break;
         }
         let now = all(&sim);
+        // Later it drags what it broke over the ground.
+        if step == 12 {
+            through = -now[0].1.motion.linear.z;
+        }
         let states: Vec<_> = now.iter().map(|(_, state)| *state).collect();
         let (push, energy) = sums(&states);
         // Falling gives them some more.
         let falls = 9.81 * f64::from(step + 1) / 60.0;
         let weight = states.iter().map(|state| state.mass.unwrap_or(0.0)).sum::<f64>();
         let fell = weight * (9.81 * 2.0 + falls * falls / 2.0);
-        let fastest = now.iter().map(|(name, state)| (state.motion.linear.length(), name)).max_by(|a, b| a.0.total_cmp(&b.0));
+        let fastest =
+            now.iter().map(|(name, state)| (state.motion.linear.length(), name)).max_by(|a, b| a.0.total_cmp(&b.0));
         let (fastest, who) = fastest.unwrap();
         // Later a splinter can be caught between the car and the ground and jump out, as a pip between two fingers. That is
         // physics alone. From something far heavier nothing can bounce off faster than twice as fast.
@@ -105,8 +119,7 @@ fn run(test: &str, list: &str, loose: bool, by: Striker) -> Ends {
             writeln!(wrong, "step {step}: {energy:.0} J of {brought:.0}").unwrap();
         }
     }
-    let speed = -state(&sim, "runs").motion.linear.z;
-    Ends { speed, out: out(&sim).len(), wrong }
+    Ends { speed: through, out: out(&sim).len(), wrong }
 }
 
 fn check(what: &str, list: &str, loose: bool, all: impl IntoIterator<Item = Striker>) -> Vec<(Striker, Ends)> {
@@ -139,8 +152,41 @@ fn a_car_goes_through_a_fence() {
 
 #[test]
 fn a_car_goes_through_a_brick_wall() {
-    for (i, leaves) in [1, 2].into_iter().enumerate() {
-        check(&format!("wall{i}"), &Wall::brick(leaves).list(1.0), false, cars());
+    for leaves in [1, 2] {
+        let ends = check(&format!("wall{leaves}"), &Wall::brick(leaves).list(1.0), false, cars());
+        for (by, end) in ends {
+            // As `docs/research/breaking/expected-wall.ron` says for the thick wall.
+            if leaves == 2 && by.speed == 20.0 {
+                assert!((10.0..=15.8).contains(&end.speed), "{by:?}: {:.1} m/s left", end.speed);
+            }
+            assert!(end.speed > 0.0 && end.speed < by.speed && end.out > 0, "{by:?}: {:.1} m/s left", end.speed);
+        }
+    }
+}
+
+/// Also if it is saved just before the hit, in it and after it.
+#[test]
+fn a_car_ends_the_same_twice_and_after_a_save() {
+    for (name, list) in [("fence", fence()), ("wall", Wall::brick(2).list(1.0))] {
+        let run = || stand_before(&format!("strikers-same-{name}"), &list, false, car(20.0, 0.3, 1.0));
+        let ((mut one, path), (mut two, _)) = (run(), run());
+        let mut saves = Vec::new();
+        for step in 0..80 {
+            if [1, 2, 3, 4, 5, 6, 7, 20].contains(&step) {
+                saves.push((step, one.save().unwrap()));
+            }
+            one.step().unwrap();
+            two.step().unwrap();
+        }
+        assert!(!out(&one).is_empty());
+        let end = one.save().unwrap();
+        assert!(two.save().unwrap() == end, "{name}: twice isn't the same");
+        for (step, text) in saves {
+            let mut resumed = Sim::resume(&path, &text).unwrap();
+            assert!(resumed.exact, "{name}: saved at step {step}");
+            (step..80).for_each(|_| resumed.sim.step().unwrap());
+            assert!(resumed.sim.save().unwrap() == end, "{name}: saved at step {step}");
+        }
     }
 }
 
