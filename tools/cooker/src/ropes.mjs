@@ -44,6 +44,9 @@ export function ropeJoints(ropes, { name, stands, pieces, bodies, objects, home,
       return { k, object: ground ? GROUND : objects[k].name, at: ground ? at : flat(sub(at, objects[k].origin)) };
     });
     if (found[0].k === found[1].k) read.wrong(found[0].k < 0 ? 'both its ends are on the ground' : `both its ends are on one object, \`${found[0].object}\`. Not yet: a rope joins two. \`moves\` makes a piece an object of its own`);
+    // The first object is what stays when the rest moves.
+    const stays = stands === GROUND && found.every(({ k }) => k <= 0);
+    if (stays) read.wrong(`neither of its ends can move: \`${found.find(({ k }) => k === 0).object}\` stands on the ground for good. Leave the rope out, or give what it holds \`moves\``);
     return { name: `${name} ${called}`, kind: 'rope', a: found[0].object, b: found[1].object, at: found[0].at, to: found[1].at, ...rope };
   });
 }

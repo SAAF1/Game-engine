@@ -91,7 +91,9 @@ const flat = bodyOf(pieces.find((piece) => piece.name === gone)).parts.flatMap((
 function spread({ ring }) { return Math.hypot(...ring.slice(2).reduce((sum, p, i) => add(sum, cross(sub(ring[i + 1], ring[0]), sub(p, ring[0]))), [0, 0, 0])); }
 const front = flat.find((face) => dot(face.n, slant) > 0)?.n ?? flat[0].n, toHole = unit([front[0], 0.12, front[2]]);
 look('from 2.5 m', 0, toHole, 2.5, middle(seen));
-for (const metres of [10, 80, 300]) look(`hole at ${metres} m`, 4, toHole, metres, middle(seen), 50);
+// Half a dot aside of a picture 720 lines high: what is thin and upright would else lie right between two columns of dots.
+const aside = (metres) => add([0, 0, 0], unit(cross(toHole, [0, 1, 0])), (metres * Math.tan((25 * Math.PI) / 180)) / 720);
+for (const metres of [10, 80, 300]) look(`hole at ${metres} m`, 4, toHole, metres, add(middle(seen), aside(metres)), 50);
 writeFileSync(join(out, 'sheet.scenario.ron'), `#![enable(implicit_some)]
 // Written by tools/cooker/sheet.mjs.
 (seed: 1, duration: 1.0, sea: None, characters: [], events: [], light: Morning,

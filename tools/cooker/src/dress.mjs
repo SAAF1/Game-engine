@@ -48,7 +48,7 @@ function patches(places, count) {
 /** Reads the settings out of the whole `list` of a `.build.json`, and gives `{ load, shade, age, craft }` for each of `pieces`. */
 export function dressOf(list, pieces, read = new Reader('the list of pieces')) {
   const model = { craft: oneOf(CRAFTS, list, 'craft', read, PLAIN_DRESS.craft), age: oneOf(AGES, list, 'age', read, PLAIN_DRESS.age) };
-  const repairs = list.repairs ?? [];
+  const repairs = list.repairs === undefined ? [] : list.repairs;
   if (!Array.isArray(repairs)) read.wrong('`repairs` must be a list in [ ]');
   const middles = pieces.map(bodyOf).map(({ low, high }) => low.map((v, k) => (v + high[k]) / 2)), repaired = pieces.map(() => -1);
   repairs.forEach((repair, r) => {

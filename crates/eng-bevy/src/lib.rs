@@ -24,6 +24,7 @@ pub mod heard;
 pub mod holes;
 pub mod indoors;
 mod lamps;
+mod let_go;
 pub mod look;
 mod marks;
 pub mod models;
@@ -49,6 +50,7 @@ pub mod stats;
 #[cfg(feature = "dev")]
 pub mod studio;
 pub mod surface;
+pub mod torn;
 pub mod view;
 mod walls;
 pub mod water;
