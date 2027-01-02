@@ -1,0 +1,22 @@
+[package]
+name = "eng-rules"
+description = "Where a game's own rules plug in: asked before each step, recorded, and saved with the world"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+eng-assets.workspace = true
+eng-core.workspace = true
+eng-input.workspace = true
+eng-ocean.workspace = true
+eng-sim.workspace = true
+ron.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+eng-physics.workspace = true

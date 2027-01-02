@@ -22,6 +22,7 @@ Game-engine/
 │   ├── eng-physics/      # Facade over oxijolt: bodies, characters, queries, contacts, mass units
 │   ├── eng-ocean/        # OceanField (Gerstner first, FFT later), multi-point buoyancy
 │   ├── eng-sim/          # Runs text scenarios: ocean + physics together, no Bevy
+│   ├── eng-rules/        # Where a game's own rules plug in: asked before each step, recorded, saved
 │   ├── eng-env/          # Wind field, weather, wetness and shelter
 │   ├── eng-input/        # What players want: commands, keys to commands, recording and replay
 │   ├── eng-aero/         # Lift/drag for sails and wings
