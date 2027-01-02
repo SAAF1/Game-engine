@@ -225,7 +225,8 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
   warnings.push(...nameDrawnNodes(document).map((change) => `renamed for Bevy: ${change}`));
   const before = count(document), source = new Poser(document, turn), contents = snapshot(document);
 
-  await document.transform(dequantize());
+  // Colours of whole bytes are plain glTF, and four times as small.
+  await document.transform(dequantize({ pattern: /^(?!JOINTS_|COLOR_)/ }));
   for (const extension of document.getRoot().listExtensionsUsed()) {
     if (REMOVED.includes(extension.extensionName)) extension.dispose();
   }
