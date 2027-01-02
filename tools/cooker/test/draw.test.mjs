@@ -268,6 +268,8 @@ const halton = (i, base) => { let sum = 0, part = 1; for (; i; i = Math.floor(i 
  * Looks from outside at every place where the edges of two touching boxes cross or end, from 3 cm away, and gives the
  * lines that see nothing. What is right comes from the solids alone: grown by 2.5 mm they close their joints, and a line
  * that gets 7 mm deep into all of them together, past any rounded edge, has to meet something before it is out again.
+ * Farther away a covered side is drawn across the whole seam. A line that begins behind it, in that stone, sees nothing
+ * that anyone could see, so it doesn't count.
  */
 function light(solids, lists, rays, spots = solids) {
   const grown = solids.map(({ low, high }) => ({ low: low.map((v) => v - 0.0025), high: high.map((v) => v + 0.0025) })), places = [], found = [];
@@ -282,7 +284,7 @@ function light(solids, lists, rays, spots = solids) {
   }
   const holds = (p) => ({ low, high }) => p[0] > low[0] && p[0] < high[0] && p[1] > low[1] && p[1] < high[1] && p[2] > low[2] && p[2] < high[2];
   const near = (at, far) => ({ low, high }) => at.every((v, k) => low[k] < v + far && high[k] > v - far);
-  const fast = lists.map((list) => list.filter((t) => Math.hypot(...normal(t)) > 1e-12).map(({ p, both }) => ({ p, both, e: sub(p[1], p[0]), f: sub(p[2], p[0]), low: [0, 1, 2].map((k) => Math.min(p[0][k], p[1][k], p[2][k])), high: [0, 1, 2].map((k) => Math.max(p[0][k], p[1][k], p[2][k])) })));
+  const fast = lists.map((list) => list.filter((t) => Math.hypot(...normal(t)) > 1e-12).map(({ p, both, number }) => ({ p, both, number, e: sub(p[1], p[0]), f: sub(p[2], p[0]), low: [0, 1, 2].map((k) => Math.min(p[0][k], p[1][k], p[2][k])), high: [0, 1, 2].map((k) => Math.max(p[0][k], p[1][k], p[2][k])) })));
   // By the half metre they come near to, so that a place only has to look at its own.
   const cell = (v) => Math.floor(2 * v), cells = fast.map((list) => {
     const grid = new Map();
@@ -291,6 +293,12 @@ function light(solids, lists, rays, spots = solids) {
       if (grid.has(key)) grid.get(key).push(t); else grid.set(key, [t]);
     }
     return grid;
+  });
+  // In what is drawn of a stone within a seam's width: on its way there the line came in by a front of it, and not out again.
+  const buried = (list, from, way) => solids.some((solid) => {
+    if (!within(solid, from, 0.005)) return false;
+    const own = list.filter((t) => t.number === solid.number), before = along(from, way, -0.1);
+    return own.some((t) => reaches(t, before, way, 0.1)) && !own.some((t) => reaches(t, from, way.map((v) => -v), 0.1));
   });
   let asked = 0;
   const kinds = new Set();
@@ -320,7 +328,7 @@ function light(solids, lists, rays, spots = solids) {
         const p = along(from, way, far);
         if (inside(p) && !bare(p.map((v) => v - 0.0095), p.map((v) => v + 0.0095), boxes)) deep = far;
       }
-      const dim = deep ? open.filter((level) => !some[level].some((t) => reaches(t, from, way, deep))) : [];
+      const dim = deep ? open.filter((level) => !some[level].some((t) => reaches(t, from, way, deep)) && !buried(some[level], from, way)) : [];
       if (!dim.length) continue;
       // A notch in a corner is not light yet, as long as something lies behind it before the line is out of the stones again.
       let out = deep;
