@@ -22,6 +22,7 @@ mod sim;
 mod snapping;
 mod solid;
 mod splash;
+mod touched;
 
 pub use metrics::{
     CharacterReport, ContactReport, Depths, FellOff, FloatReport, PropReport, Recorder, Report, ShotReport,

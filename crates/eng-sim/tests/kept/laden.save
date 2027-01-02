@@ -1,0 +1,161 @@
+eng-sim save 2 acdc7700e2370362
+(
+    scenario_hash: "5f861ed192997026",
+    models: [],
+    tick: 120,
+    entries: (
+        sequence: [
+            0,
+            1,
+        ],
+        values: [
+            (name: 61516353023684086, text: "hull", state: Solid, since: 0, place: (position: (0.0, -1.3208, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), holder: None, source: None),
+            (name: 1013007195873374697, text: "load", state: Solid, since: 0, place: (position: (0.0, -0.5708, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), holder: None, source: None),
+        ],
+        away: {},
+    ),
+    next: 2,
+    born: 0,
+    bodies: (
+        sequence: [
+            0,
+            1,
+        ],
+        values: [
+            (1),
+            (2),
+        ],
+        away: {},
+    ),
+    ladders: (
+        sequence: [],
+        values: [],
+        away: {},
+    ),
+    joints: {},
+    characters: (
+        sequence: [],
+        values: [],
+        away: {},
+    ),
+    inputs: (
+        sequence: [],
+        values: [],
+        away: {},
+    ),
+    facings: (
+        sequence: [],
+        values: [],
+        away: {},
+    ),
+    players: [],
+    flights: (
+        sequence: [],
+        values: [],
+        away: {},
+    ),
+    lowest: Some(0.0),
+    lost: [],
+    meetings: (
+        sequence: [
+            0,
+            1,
+        ],
+        values: [
+            (meeting: (low: (-2.0, -0.25, -6.0), high: (2.0, 0.25, 6.0), round: false, mass: 77283.0, wet: true, clear: -6.9964209112649165, asked: 2.0, flooded: false), person: None, new: false),
+            (meeting: (low: (-1.0, -0.5, -1.0), high: (1.0, 0.5, 1.0), round: false, mass: 15456.6, wet: true, clear: -6.996420957210162, asked: 2.0, flooded: false), person: None, new: false),
+        ],
+        away: {},
+    ),
+    driven: (
+        sequence: [],
+        values: [],
+        away: {},
+    ),
+    turning: [],
+    people: 0,
+    traffic: (0, []),
+    orders: [],
+    answers: [],
+    frame: (
+        time: 2.0,
+        step: 120,
+        news: (
+            recent: [],
+            there: [],
+            gone: [],
+            away: [],
+        ),
+        objects: [
+            (name: "hull", value: (position: (5.758444130740078e-11, -2.3171785978816306, -7.082034001748436e-11), rotation: (0.0, 0.0, 0.0, 1.0))),
+            (name: "load", value: (position: (-5.786938912998878e-10, -1.5671785939398803, 7.686741458105085e-10), rotation: (0.0, 0.0, 0.0, 1.0))),
+        ],
+        names: [
+            61516353023684086,
+            1013007195873374697,
+        ],
+        characters: [],
+        strides: [],
+        projectiles: [],
+        impacts: [],
+        splashes: [],
+        blown: [],
+        lost: [],
+        gone: [],
+        joints: [],
+        strained: [],
+        broken: [],
+    ),
+)
+eng-physics save 2 692d974a0289e813
+(
+    next_id: 2,
+    merge_contacts: false,
+    places: [
+        8388608,
+        8388609,
+    ],
+    free: [],
+    bodies: [
+        (
+            id: (1),
+            raw: 8388608,
+            asleep: false,
+            ground: None,
+            desc: (kind: Dynamic, layer: Hull, shape: Box(half: (2.0, 0.25, 6.0)), pose: (position: (5.758444130740078e-11, -2.3171785978816306, -7.082034001748436e-11), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (-6.047889272720042e-11, -0.0067806001752614975, 1.38832653706622e-10), angular: (-1.3541792132087949e-9, -5.504528972771286e-17, 3.1710728487510664e-10)), mass: 77283.0, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false),
+        ),
+        (
+            id: (2),
+            raw: 8388609,
+            asleep: false,
+            ground: None,
+            desc: (kind: Dynamic, layer: Prop, shape: Box(half: (1.0, 0.5, 1.0)), pose: (position: (-5.786938912998878e-10, -1.5671785939398803, 7.686741458105085e-10), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (-8.780458998769447e-11, -0.0067806001752614975, -4.0344519391943834e-10), angular: (-4.074661164032989e-10, -5.504528641899041e-17, -1.0390224097767131e-10)), mass: 15456.6, center_of_mass: None, friction: 0.8, restitution: 0.0, continuous: false),
+        ),
+    ],
+    moving: [],
+    arrived: [],
+    targets: {},
+    ladders: [],
+    characters: [],
+    contacts: [
+        (
+            a: (1),
+            b: (2),
+            point: (5.80593628729531e-11, -2.0670446504177935, -7.34776406385862e-11),
+            normal: (0.0, 1.0, 0.0),
+            depth: 0.0,
+            impulse: 0.0,
+            started: false,
+        ),
+    ],
+    touching: [
+        ((8388608, 8388609), (4294967295, 4294967295)),
+    ],
+    sleeping: [],
+    jolt: Some((
+        made_by: "oxijolt 2.0.1, Jolt 5.7.0, double precision, linux, x86_64 by GenuineIntel",
+        world: "0f8988883b00000080c3f51cc100000080020000000000800001006cb6254aa8cf3d5424c7ee948902c00000e1d38977d3bd0000000000000000000000000000803f97fe84aecc2fdebbeba5182ff21dbab002da7da4e254ae2f000000000000000000000000000000000000000000000000006c26051bc6cf3d54d4801a268902c00000a1bfd08fd4bdfc86eea98da8ddb876230c2c8da8dd38000000408da8ddb876230c2c8da8dd38fc86eea98da8ddb80000c0408da8dd388988883b01010080000100a0eecb3ee203bea7687fdc2913f9bf00c05e4c54690a3e0000000000000000000000000000803f9715c1aecc2fdebbddcbddafc201e0af01da7da4c37be4ae0000000000000000000000000000000000000000000000000020a4c368ff01bea7885d08c8edf8bf00c016ba82330e3e365ea8ad518795bbbec125ae5187953b0000803f518795bbbec125ae5187953b365ea8ad518795bb0000803f5187953b8988083d01010000000000800001008000000000000000403f000000000000000000000000000000000100000000008000ffffffff01008000ffffffff0400000000000000803f00000000bd837fb5b81977b4a0e983aa000080bf0000803e000080bf000080bf000000bf000080bf3189a2410000803f0000803e000080bf0000803f000000bf000080bfd70465410000803f0000803e0000803f0000803f000000bf0000803f3089a241000080bf0000803e0000803f000080bf000000bf0000803fd70465410000000000000000",
+        renewed: [],
+        characters: [],
+    )),
+)

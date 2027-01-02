@@ -22,6 +22,7 @@ A wall, a cart, a shed and a boat are made of single pieces that know what holds
   - [ ] **6. A post held by ropes, and the mast on land.** *Built on `build/models-6`, on step 5: [ropes](../../tools/cooker/README.md#ropes) and things that are loose by themselves. The post and the mast stand when shoved and fall without their ropes. The mast is only text. Left: an agent's look at the pictures, then the pull request. For Breaking: a rope with both ends on one object*
 - [ ] **Coats 1 and 2,** on the wall, on planks and on a steel plate
 - [ ] **The rough cut**
+- [x] **What touches a floating hull moves her water too,** which the boat of Models 7 needs: [how](../../crates/eng-sim/README.md). *Branch `build/load-on-hulls`, on `main`. Left: things that float without a hull still rock themselves ([`LATER.md`](../../docs/LATER.md))*
 - [ ] **Models 7:** an open boat, and the check "too weak" with the sum from Breaking e
 - [ ] **From a finished model:** the open boat, then the house. Each is melted into a skin and read back, so the right answer is known
 - [ ] **Coats 3,** after Breaking part g: thick plaster [from a photo](../../docs/specs/COATS.md#how-a-thick-coat-is-drawn), not cut as real shape

@@ -187,6 +187,10 @@ fn lines(slices: &[Slice], dz: f64, body: &Afloat) -> Vec<Line> {
         WATER_DENSITY * (GRAVITY * height).powi(2) / rhythm.powi(3) * (1.0 - slice.under)
     };
 
+    // The lift is that of the beginning of the step. Held through all of it, it would rock her a little harder each time,
+    // so she gets what it is half a step on, when she has moved up or down.
+    let later = |span: f64, slice: &Slice| WATER_DENSITY * GRAVITY * span * (1.0 - slice.under) * DT / 2.0;
+
     let speed_at = |slice: &Slice, point: DVec3| body.motion.at(point, body.center_of_mass) - slice.water;
     let (mut lines, mut way, mut middle, mut skin) = (Vec::new(), 0.0, DVec3::ZERO, 0.0);
     // The biggest cross-section that the water has passed so far. Behind it, the flow has left the hull.
@@ -218,7 +222,7 @@ fn lines(slices: &[Slice], dz: f64, body: &Afloat) -> Vec<Line> {
             line.hold(0.5 * WATER_DENSITY * CROSS_FLOW * slice.depth * dz / 2.0 * speed.abs(), speed);
             rolls(&mut line, slice.depth * dz / 2.0);
             line.hold(along.abs() * grown[i] / 2.0, speed);
-            line.hold(right_up * waves(slice.depth, slice) * dz / 2.0, speed);
+            line.hold(right_up * (waves(slice.depth, slice) + later(slice.depth, slice)) * dz / 2.0, speed);
             lines.push(line);
         }
 
@@ -239,6 +243,7 @@ fn lines(slices: &[Slice], dz: f64, body: &Afloat) -> Vec<Line> {
             let mut line = Line { point, direction: up, mass: 0.0, drag: 0.0, push: 0.0 };
             line.hold(0.5 * WATER_DENSITY * CROSS_FLOW * slice.width * dz / 2.0 * speed.abs(), speed);
             rolls(&mut line, slice.width * dz / 2.0);
+            line.hold(up_up * later(slice.width, slice) * dz / 2.0, speed);
             lines.push(line);
         }
     }
