@@ -6,7 +6,9 @@ mod camera;
 mod facing;
 pub mod fake;
 mod flying;
+mod hanging;
 mod joints;
+pub mod letting_go;
 mod load;
 mod loose;
 mod metrics;
@@ -15,6 +17,7 @@ mod parts;
 mod pieces;
 mod players;
 mod register;
+mod remains;
 mod sim;
 mod snapping;
 mod solid;
@@ -31,12 +34,14 @@ pub use players::{Replay, replay};
 pub use register::{Entry, Name, Register, State};
 pub use sim::{Answer, Buoyancy, Flight, Resumed, Runner, Sim, Target};
 
-pub use snapping::{BreakKind, Opening, Scar, SnapReport, Snapped};
+pub use snapping::{BreakKind, Opening, Scar, SnapReport, Snapped, Worn};
 
 pub use eng_assets::Hole;
 pub use flying::Flying;
-pub use joints::{Break, Joint, Strained, Tie, Tied, Turns, Why};
+pub use hanging::curve;
+pub use joints::{Break, Joint, Made, Strained, Stuff, Tie, Tied, Turns, Why};
 pub use loose::{Came, Loose, Rise};
+pub use remains::{Bend, Bent, LetsGo, REMAINS, Remain, Swinging};
 
 pub(crate) use load::{Models, read_ron};
 pub(crate) use register::{Listed, Sequence};
@@ -479,6 +484,17 @@ pub enum Event {
         at: f64,
         joint: Joint,
     },
+    /// Parts a joint for good, such as an axe a rope. What it held springs back: see [`Frame::broken`].
+    Cut {
+        at: f64,
+        joint: Whom,
+        /// Where on a rope, in m from its first end. What is beyond the other end is that end. No other joint asks.
+        #[serde(default, skip_serializing_if = "joints::is_none")]
+        along: f64,
+        /// Who or what did it, if anybody knows.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<Name>,
+    },
     /// Changes what a hinge does, and only what this names. Both its things wake up.
     Work {
         at: f64,
@@ -600,6 +616,7 @@ impl Event {
             | Event::Strike { at, .. }
             | Event::Join { at, .. }
             | Event::Work { at, .. }
+            | Event::Cut { at, .. }
             | Event::Play { at, .. } => *at,
         }
     }
@@ -792,12 +809,30 @@ pub struct Frame {
     /// How they are doing, in the same order.
     #[serde(default)]
     pub strained: Vec<Strained>,
-    /// Joints that went in this step without anybody asking for it, once each.
+    /// Joints that went in this step without anybody asking for it, and those that were cut, once each.
     #[serde(default)]
     pub broken: Vec<Break>,
     /// Pieces that broke in this step. All there ever were: [`Runner::breaks`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub snapped: Vec<SnapReport>,
+    /// What is left of ropes and other joints that broke or were cut: both ends of each, the oldest first. At most
+    /// [`REMAINS`], and then the oldest goes. It is another `Arc` only if one came or went.
+    #[serde(default, skip_serializing_if = "none")]
+    pub remains: Arc<Vec<Remain>>,
+    /// Sticks that lost a load and swing now. Drawn only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub swinging: Vec<Swinging>,
+    /// Sticks that a joint can bend. No save keeps it, as it follows from the joints. See [`Self::bent`].
+    #[serde(skip)]
+    pub bends: Arc<Vec<Bend>>,
+    /// Of each thing, its pieces that have marks or broke, and how to draw them. It is another `Arc` only if one changed, and
+    /// so is each list in it. No save keeps it: it follows from the breaks and the scars.
+    #[serde(skip)]
+    pub worn: Arc<std::collections::BTreeMap<Name, Arc<Vec<Worn>>>>,
+}
+
+fn none(remains: &Arc<Vec<Remain>>) -> bool {
+    remains.is_empty()
 }
 
 impl Frame {

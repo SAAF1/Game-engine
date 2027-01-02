@@ -42,7 +42,7 @@
     "board over door": { "stick": [[0.0015, 1.99775, -1.01], [1.2, 1.99775, -1.01]], "wide": 0.02, "thick": 0.4025, "of": "pine", "look": "spar" },
 
     "door": { "stick": [[0.8485, 0.05, -1.01], [0.8485, 1.78, -1.01]], "wide": 0.197, "thick": 0.02, "of": "pine", "look": "spar",
-              "moves": { "hinge_on": "jamb right", "at": [[0.9485, 0.3, -1.022], [0.9485, 1.55, -1.022]], "axis": [0, 1, 0], "limits": [-100, 0], "grip": 2 } },
+              "moves": { "hinge_on": "board behind hinge", "at": [[0.9485, 0.3, -1.022], [0.9485, 1.55, -1.022]], "axis": [0, 1, 0], "limits": [-100, 0], "grip": 2 } },
     "door board": { "stick": [[0.2515, 0.05, -1.01], [0.2515, 1.78, -1.01]], "wide": 0.197, "thick": 0.02, "of": "pine", "look": "spar", "row": { "count": 3, "step": [0.199, 0, 0] } },
     "door ledge": { "stick": [[0.157, 0.3, -0.98], [0.943, 0.3, -0.98]], "wide": 0.04, "thick": 0.1, "of": "oak", "look": "spar", "row": { "count": 2, "step": [0, 1.25, 0] } }
   },

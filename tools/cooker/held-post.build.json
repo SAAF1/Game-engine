@@ -9,6 +9,6 @@
   },
   "ropes": {
     "side": { "ends": [["post", [0.075, 3.5, 0]], ["stone", [2, 0.5, 0]]], "pull": 8000, "mirror": "x" },
-    "front": { "ends": [["post", [0, 3.5, 0.075]], ["stone ahead", [0, 0.5, 2]]], "pull": 8000, "mirror": "z" }
+    "front": { "ends": [["post", [0, 3.5, 0.075]], ["stone ahead", [0, 0, 2]]], "pull": 8000, "mirror": "z" }
   }
 }
