@@ -1,5 +1,6 @@
 // A thing as a list of single pieces: `<name>.build.json` in, `<name>.pieces.ron` out. docs/specs/MODELS.md.
 // A plain function: no files, clock or network in here, so that one day a thing can be made while somebody plays.
+import { floatOf } from './floats.mjs';
 import { bodyOf, check, readExpected } from './checks.mjs';
 import { isBent, layBent, squared, toTheLeft } from './bent.mjs';
 import { layCourses, wallOpenings } from './courses.mjs';
@@ -200,10 +201,14 @@ function laidOut(source) {
   let list;
   try { list = JSON.parse(source); } catch (error) { read.wrong(error.message); }
   refuseTwice(source, read);
-  read.keys(list, ['name', 'stands', 'pieces'], ['held', 'ropes', 'expect', 'craft', 'age', 'repairs', 'coats']);
+  read.keys(list, ['name', 'stands', 'pieces'], ['held', 'ropes', 'expect', 'craft', 'age', 'repairs', 'coats', 'floats']);
   const { name, stands } = list;
   if (typeof name !== 'string' || !/^[\w-]+$/.test(name)) read.wrong('`name` must have only letters, digits, `_` and `-`, as the file is called so');
   if (!['ground', 'loose'].includes(stands)) read.wrong(`\`stands\` is ${JSON.stringify(stands)}; it must be "ground" or "loose"`);
+  if (Object.hasOwn(list, 'floats')) {
+    if (list.floats !== true) read.wrong(`\`floats\` is ${JSON.stringify(list.floats)}; it can only be true. Leave it out if it doesn't float`);
+    if (stands === 'ground') read.wrong('it `stands` on the "ground", so it can\'t have `floats`');
+  }
   if (!isObject(list.pieces) || !Object.keys(list.pieces).length) read.wrong('`pieces` must be a list in { } with at least one piece');
   const pieces = Object.entries(list.pieces).flatMap(([each, piece]) => laid(each, piece, list.pieces));
   if (pieces.length > MOST) read.wrong(`it has ${pieces.length} pieces; at most ${MOST} fit`);
@@ -245,5 +250,7 @@ export function build(source, tables = TABLES) {
   const wallsOpen = Object.entries(list.pieces).flatMap(([each, piece]) => (Object.hasOwn(piece, 'courses') ? wallOpenings(piece, new Reader(`piece \`${each}\``)) : []));
   const mass = masses.reduce((sum, each) => sum + each, 0);
   check({ pieces, bodies, masses, mass, stands, pairs, fastenings, wanted, wallOpenings: wallsOpen, objects, home }, read);
-  return { name, stands, pieces, fastenings, mass, said: [...told(pieces, fastenings), ...turns, ...ropes.map(({ name: called, a, b, longest }) => `${called}: a rope of ${longest.toFixed(2)} m from ${a} to ${b}`)], text: objects[0].text, wanted, objects, joints };
+  const float = list.floats && floatOf(bodies.filter((_, i) => home[i] === 0), mass, read);
+  const floats = float ? [`floats at y = ${float.level.toFixed(3)}${float.entry === null ? '' : `, and the sea comes in at y = ${float.entry.toFixed(3)}`}`] : [];
+  return { name, stands, pieces, fastenings, mass, ...(float && { float }), said: [...floats, ...told(pieces, fastenings), ...turns, ...ropes.map(({ name: called, a, b, longest }) => `${called}: a rope of ${longest.toFixed(2)} m from ${a} to ${b}`)], text: objects[0].text, wanted, objects, joints };
 }

@@ -35,14 +35,16 @@ ${fastenings.map(face).join('')}    ],
 `;
 }
 
-function shipText({ shapes, center, float, mask, holes, sockets }) {
-  const deep = '        ';
-  return `    colliders: Compound(parts: ${list(shapes.map((s) => hull(s.points)), '    ')}),
-    center_of_mass: ${vector(center)},
-    float: (
+/** What the sea needs to carry it, see `HullFloat` in crates/eng-assets. */
+const floatText = (float, deep = '        ') => `    float: (
         drag_vertical: ${number(float.drag_vertical)}, drag_horizontal: ${number(float.drag_horizontal)},
 ${float.slices ? `        slices: (bow: ${number(float.slices.bow)}, stern: ${number(float.slices.stern)}, count: ${float.slices.count}),\n` : ''}        columns: ${list(float.columns.map((c) => `(bottom: ${vector(c.bottom)}, height: ${number(c.height)}, area: ${number(c.area)})`), deep)},
-    ),
+    ),`;
+
+function shipText({ shapes, center, float, mask, holes, sockets }) {
+  return `    colliders: Compound(parts: ${list(shapes.map((s) => hull(s.points)), '    ')}),
+    center_of_mass: ${vector(center)},
+${floatText(float)}
     interior_mask: (
         vertices: [${mask.vertices.map(vector).join(', ')}],
         triangles: [${mask.triangles.map((t) => `(${t.join(', ')})`).join(', ')}],
@@ -52,19 +54,19 @@ ${float.slices ? `        slices: (bow: ${number(float.slices.bow)}, stern: ${nu
 }
 
 const stillText = (shapes) => (shapes ? `    colliders: Compound(parts: ${list(shapes.map((s) => hull(s.points)), '    ')}),` : '    colliders: None,');
-const NO_SHIP = `    center_of_mass: None,
-    float: None,
+const noShip = (float) => `    center_of_mass: None,
+${float ? floatText({ drag_vertical: 0, drag_horizontal: 0, ...float }) : '    float: None,'}
     interior_mask: None,
     sockets: [],`;
 
-export function manifestText({ gltf, astc, lods, ship, still, ground, pieces }) {
+export function manifestText({ gltf, astc, lods, ship, still, ground, pieces, float }) {
   return `#![enable(implicit_some)]
 // Written by tools/cooker. Change the recipe, not this file.
 (
     gltf_path: ${text(gltf)},
     gltf_path_astc: ${astc ? text(astc) : 'None'},
 ${pieces ? `    pieces: ${text(pieces)},\n` : ''}    lods: ${list(lods.map((l) => `(nodes: [${l.nodes.map(text).join(', ')}], min_screen_height: ${number(l.min_screen_height)})`), '    ')},
-${ground ? `    ground: (file: ${text(ground.file)}, spacing: ${number(ground.spacing)}, low: ${number(ground.low)}, high: ${number(ground.high)}, pose: (position: (${ground.at.map(number).join(', ')}), rotation: (0.0, 0.0, 0.0, 1.0))),\n` : ''}${ship ? shipText(ship) : `${stillText(still)}\n${NO_SHIP}`}
+${ground ? `    ground: (file: ${text(ground.file)}, spacing: ${number(ground.spacing)}, low: ${number(ground.low)}, high: ${number(ground.high)}, pose: (position: (${ground.at.map(number).join(', ')}), rotation: (0.0, 0.0, 0.0, 1.0))),\n` : ''}${ship ? shipText(ship) : `${stillText(still)}\n${noShip(float)}`}
 )
 `;
 }

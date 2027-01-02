@@ -1,6 +1,7 @@
 {
  "name": "boat",
  "stands": "loose",
+ "floats": true,
  "craft": "rough",
  "age": "weathered",
  "pieces": {

@@ -191,7 +191,7 @@ export async function cookPieces(path, out, link = '../surfaces') {
   const reports = [];
   for (const [k, { file, text }] of made.objects.entries()) {
     const each = pictures[k], lods = each.levels.map((nodes, i) => ({ nodes, min_screen_height: each.heights[i] }));
-    reports.push((await cook({ source: path, name: file, surfaces: { from: '.', link }, folder: LIBRARY, made: { ...each, lods, text, bytes: source.length } }, out)).report);
+    reports.push((await cook({ source: path, name: file, surfaces: { from: '.', link }, folder: LIBRARY, made: { ...each, lods, text, bytes: source.length, float: k ? undefined : made.float } }, out)).report);
   }
   if (made.joints.length || made.objects.length > 1) {
     const bodies = made.pieces.map(bodyOf), on = (pick, side) => [0, 1, 2].map((k) => pick(...bodies.map((each) => each[side][k])));
@@ -276,7 +276,7 @@ export async function cook(recipe, out, { poses: writePoses } = {}) {
     if (files) useTextures(document, files[format]);
     outputs.set(file, await io.writeBinary(document));
   }
-  outputs.set(`${name}.model.ron`, new TextEncoder().encode(manifestText({ gltf, astc, lods, ship, still, ground: recipe.ground, pieces: made && `${name}.pieces.ron` })));
+  outputs.set(`${name}.model.ron`, new TextEncoder().encode(manifestText({ gltf, astc, lods, ship, still, ground: recipe.ground, pieces: made && `${name}.pieces.ron`, float: made?.float })));
   if (made) outputs.set(`${name}.pieces.ron`, new TextEncoder().encode(made.text));
   if (ground) outputs.set(recipe.ground.file, ground);
 
