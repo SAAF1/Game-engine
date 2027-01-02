@@ -12,8 +12,8 @@
     joints: [
         (name: "held-post side/0", a: "held-post post", b: "held-post", at: (0.075, 3.5, 0.0), kind: Rope(to: (2.0, 0.5, 0.0), longest: 3.564495), strength: (pull: 8000.0)),
         (name: "held-post side/1", a: "held-post post", b: "held-post", at: (-0.075, 3.5, 0.0), kind: Rope(to: (-2.0, 0.5, 0.0), longest: 3.564495), strength: (pull: 8000.0)),
-        (name: "held-post front/0", a: "held-post post", b: "held-post", at: (0.0, 3.5, 0.075), kind: Rope(to: (0.0, 0.5, 2.0), longest: 3.564495), strength: (pull: 8000.0)),
-        (name: "held-post front/1", a: "held-post post", b: "held-post", at: (0.0, 3.5, -0.075), kind: Rope(to: (0.0, 0.5, -2.0), longest: 3.564495), strength: (pull: 8000.0)),
+        (name: "held-post front/0", a: "held-post post", b: "held-post", at: (0.0, 3.5, 0.075), kind: Rope(to: (0.0, 0.0, 2.0), longest: 3.994449), strength: (pull: 8000.0)),
+        (name: "held-post front/1", a: "held-post post", b: "held-post", at: (0.0, 3.5, -0.075), kind: Rope(to: (0.0, 0.0, -2.0), longest: 3.994449), strength: (pull: 8000.0)),
     ],
     characters: [],
     events: [],
