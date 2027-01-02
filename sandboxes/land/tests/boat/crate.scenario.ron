@@ -1,0 +1,16 @@
+#![enable(implicit_some)]
+// Written by hand, for tests/boat.rs. A crate 1 cm above the top of her keel, between the fore and the middle seat.
+(
+    seed: 1,
+    duration: 20.0,
+    sea: "../../../../scenarios/calm.sea.ron",
+    materials: "../../../../assets/materials",
+    objects: [
+        (name: "boat", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (0.0, -0.07, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, friction: 0.8, restitution: 0.0, continuous: false), model: "boat", pieces: "boat"),
+        (name: "crate", body: (kind: Dynamic, layer: Prop, shape: Box(half: (0.175, 0.175, 0.175)), pose: (position: (0.0, 0.157, -0.25), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 30.0, friction: 0.8, restitution: 0.0, continuous: false)),
+    ],
+    characters: [],
+    events: [],
+    cameras: [(name: "near", follow: World, position: (3.5, 2.5, -4.0), look_at: (0.0, 0.3, 0.0), fov_deg: 45.0)],
+    shots: [(at: 5.0, camera: "near")],
+)
