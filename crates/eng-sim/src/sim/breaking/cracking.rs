@@ -68,9 +68,15 @@ impl<P: PhysicsApi> Runner<P> {
             if first > last {
                 continue;
             }
-            let places = if part < TWICE { vec![along] } else { vec![along - sixth, along + sixth] };
-            let mut places: Vec<_> = places.into_iter().map(|place| place.clamp(first, last)).collect();
-            places.dedup();
+            // Twice lies around the blow, or as near to it as leaves room at both ends.
+            let (low, high) = (first + sixth, last - sixth);
+            let places = if part < TWICE || low > high {
+                vec![along.clamp(first, last)]
+            } else {
+                let middle = along.clamp(low, high);
+                // Rounding may put it a hair too near.
+                vec![(middle - sixth).max(first), (middle + sixth).min(last)]
+            };
             let name = whole.name(unit);
             let flies = met.blow.velocity.normalize_or_zero();
             let way = if flies.dot(stick.axes[1]).abs() > flies.dot(stick.axes[2]).abs() { 1 } else { 2 };
