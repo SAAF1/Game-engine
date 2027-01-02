@@ -2771,6 +2771,8 @@ name = "eng-cloth"
 version = "0.1.0"
 dependencies = [
  "eng-core",
+ "ron",
+ "serde",
  "thiserror 2.0.24",
 ]
 

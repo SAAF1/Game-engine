@@ -11,6 +11,8 @@ const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 const WORDS: &str = "assets/materials/words.ron";
 const MATERIAL: &str = ".material.ron";
 const PIECES: &str = ".pieces.ron";
+/// How a rope, a cable or a chain is made. Its weight and bend come from the numbers of its material.
+const LINE: &str = ".line.ron";
 
 /// The parts of a `*.sounds.ron` that name materials.
 #[derive(Deserialize)]
@@ -63,10 +65,10 @@ pub fn check() -> Outcome {
     let (known, mut problems) = known(materials, &read(WORDS)?)?;
     // Broken examples in tests are refused by the tests themselves.
     for name in files.iter().filter(|name| !name.split('/').any(|folder| folder == "test" || folder == "tests")) {
-        if [".sounds.ron", ".surfaces.ron", ".build.json", PIECES].iter().any(|end| name.ends_with(end)) {
+        if [".sounds.ron", ".surfaces.ron", ".build.json", PIECES, LINE].iter().any(|end| name.ends_with(end)) {
             let used = used(name, &read(name)?).map_err(|error| format!("{name}: {error}"))?;
-            // Pieces break, and only an exact material has the numbers for that.
-            let known = if name.ends_with(PIECES) { &exact } else { &known };
+            // Only an exact material has the numbers for how a piece breaks, or what a rope weighs.
+            let known = if [PIECES, LINE].iter().any(|end| name.ends_with(end)) { &exact } else { &known };
             problems.extend(
                 used.difference(known).map(|word| {
                     format!("{name}: nothing in assets/materials is called `{word}`. Known: {}", join(known))
@@ -103,7 +105,7 @@ fn known<'a>(materials: impl Iterator<Item = &'a str>, kinds: &str) -> Result<(B
     Ok((materials.into_iter().chain(kinds.into_keys()).collect(), problems))
 }
 
-/// The words for materials in a bank of sounds, a list of what things are made of, or a model made of pieces.
+/// The words for materials in a bank of sounds, a list of what things are made of, a model made of pieces, or a line.
 fn used(name: &str, text: &str) -> Result<BTreeSet<String>, String> {
     if name.ends_with(".sounds.ron") {
         // As `eng-audio` reads them.
@@ -117,6 +119,9 @@ fn used(name: &str, text: &str) -> Result<BTreeSet<String>, String> {
     } else if name.ends_with(PIECES) {
         let Pieces { pieces } = ron::from_str(text).map_err(|error| error.to_string())?;
         Ok(pieces.into_iter().map(|piece| piece.of).collect())
+    } else if name.ends_with(LINE) {
+        let Piece { of } = ron::from_str(text).map_err(|error| error.to_string())?;
+        Ok(BTreeSet::from([of]))
     } else {
         let model: serde_json::Value = serde_json::from_str(text).map_err(|error| error.to_string())?;
         let mut words = BTreeSet::new();
@@ -173,6 +178,7 @@ mod tests {
         assert_eq!(join(&used("a.pieces.ron", list).unwrap()), "oak, stone");
         // The engine's reader takes a file that begins with the name of the list too.
         assert_eq!(join(&used("a.pieces.ron", &format!("PieceList{list}")).unwrap()), "oak, stone");
+        assert_eq!(join(&used("a.line.ron", r#"(of: "hemp", thick: 0.03)"#).unwrap()), "hemp");
         assert!(used("a.surfaces.ron", "{").is_err());
     }
 }
