@@ -113,8 +113,8 @@ Metres, up is +Y, the front looks towards -Z. `stands` is `ground` or `loose`.
 ```
 
 - **The middle line** goes straight from point to point. At a point between two stretches the cut lies half-way between their two ways, so they share that end: no gap and no overlap. More points make a rounder bend.
-- **`wide` and `thick`** are one number, or a list with one for each point. In between they change evenly.
-- **`facing`** is the way the thickness goes, one direction or a list with one for each point, so a stick can twist. It is made square to the middle line there; one within 5° of that line is refused. Without it the rule of the straight stick holds for each point, and a stick that is upright anywhere between two that aren't needs `facing`. A straight stick may have it too.
+- **`wide` and `thick`** are one number, or a list with one for each point. In between they change evenly. They are measured square to each stretch, so a stick is as wide near a bend as elsewhere.
+- **`facing`** is the way the thickness goes, one direction or a list with one for each point, so a stick can twist. It is made square to the middle line there; one within 5° of that line is refused. Without it the rule of the straight stick holds for each point, and a stick that would twist by over 45° from one point to the next is refused, so one that bends out of upright needs `facing`. A straight stick may have it too.
 - **Grain** runs from the first point to the last.
 - **Refused:** a point that turns by over 45°; a stretch that leaves that way by over 60°, as its wood would be cut across (make it of pieces); and a bend so tight that the inside of the stick folds over itself. Each says at which point.
 
@@ -122,18 +122,19 @@ Metres, up is +Y, the front looks towards -Z. `stands` is `ground` or `loose`.
 One way for a boat, a ship's side, a plane's body or a barrel. They differ only in numbers and material.
 
 ```json
-"plank": { "skin": { "sections": [[[0, 0, -2], [0, 0.6, -2.3]], [[0, 0, 0], [0.5, 0.1, 0], [0.7, 0.6, 0]], [[0, 0.1, 2], [0.5, 0.6, 2]]],
+"plank": { "skin": { "sections": [[[0.05, 0, -2], [0.05, 0.6, -2.3]], [[0.05, 0, 0], [0.5, 0.1, 0], [0.7, 0.6, 0]], [[0.05, 0.1, 2], [0.5, 0.6, 2]]],
                      "strips": 8, "long": 2.2, "step": 0.2 }, "thick": 0.02, "mirror": "x", "of": "pine", "look": "spar" },
 "rib": { "ribs": { "under": "plank", "every": 0.4, "parts": 2 }, "wide": 0.04, "thick": 0.04, "mirror": "x", "of": "oak", "look": "spar" }
 ```
 
-- **`sections`** are two or more lines across the skin's inner side, each of two points or more and all running the same way, from keel to rail. The skin goes through all of them and bends smoothly in between, both along and across. How far a place is along its section counts in shares of that section's length, so strips get narrower where sections are shorter and all of them run from end to end.
+- **`sections`** are two or more lines across the skin's inner side, each of two points or more and all running the same way, from keel to rail. The skin goes through all of them and bends smoothly in between, both along and across. How far up its section a place is counts in shares of that section's length, and how far along the skin in shares of the length along its middle, so strips get narrower where sections are shorter and all of them run from end to end.
 - **Outside** is on the left of somebody who looks from the first section to the last and whose up is the way the sections run, as in the example, where it is +X. `thick` goes outwards from the sections.
-- **`strips`** is how many lie side by side. They share their edges, so nothing shows between them. **`long`** is how long a plank is at most; each strip is cut into as few equal planks as that allows, and joints of neighbouring strips are at least a fifth of a plank apart. **`step`** is the longest straight stretch, 0.25 m unless told.
+- **`strips`** is how many lie side by side. They share their edges, so nothing shows between them. **`long`** is how long a plank is at most. All strips are cut alike, into as few equal planks as the longest of them allows, and every second strip, from the second on, begins and ends with half a plank, so joints of neighbours lie half a plank apart. If one plank is long enough, every strip is one plank. **`step`** is the longest straight stretch, 0.25 m unless told.
 - Planks are counted strip by strip from the first point of the sections, and in a strip from the first section: `plank/0`, `plank/1` and so on, then the mirror's.
 - **`ribs`** lie on the inner side of the skin called `under`, across its strips. The first and the last are half a gap from the ends, and the gaps are even and at most `every`, measured along the middle of the skin. `wide` goes along the skin and `thick` inwards. `parts` cuts each rib into so many equal lengths that touch end to end, 1 unless told. They are counted rib by rib, each from the first point of the sections.
 - **Grain** runs along each plank and each rib's part.
-- **Refused:** fewer than two strips, sections that cross or meet in more than one end, a skin that bends tighter than it is thick, ribs under something that is no skin.
+- Both may have `mirror` and `grain`. Where a skin comes to the middle, leave room for the keel, or ribs run into their twins in the mirror.
+- **Refused:** fewer than two strips, sections that cross or meet in more than one end, a skin that bends tighter than it is thick, ribs under something that is no skin, and ribs wider than the gaps between them.
 
 ### Lumps
 The fallback for things without parts of their own. What is made of boards, staves or stones is better made from those.

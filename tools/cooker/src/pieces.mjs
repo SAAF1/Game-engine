@@ -1,8 +1,10 @@
 // A thing as a list of single pieces: `<name>.build.json` in, `<name>.pieces.ron` out. docs/specs/MODELS.md.
 // A plain function: no files, clock or network in here, so that one day a thing can be made while somebody plays.
 import { bodyOf, check, readExpected } from './checks.mjs';
+import { isBent, layBent, squared } from './bent.mjs';
 import { layCourses, wallOpenings } from './courses.mjs';
 import { layLump } from './lump.mjs';
+import { layRibs, laySkin } from './skin.mjs';
 import { coatsFrom } from './coats.mjs';
 import { add, cross, sub, unit } from './detail.mjs';
 import { dressOf } from './dress.mjs';
@@ -20,10 +22,12 @@ const MOST = 65536;
 const ALWAYS = ['of', 'look'], REPEATS = ['row', 'mirror', 'grain', 'trim', 'moves'], DRESS = ['craft', 'age', 'load', 'coats'];
 
 const SHAPES = {
-  stick: { needs: ['wide', 'thick'], may: REPEATS, lay: stick },
+  stick: { needs: ['wide', 'thick'], may: ['facing', ...REPEATS], lay: stick },
   block: { needs: ['thick', 'at'], may: ['along', ...REPEATS], lay: block },
   turned: { needs: ['at', 'along'], may: REPEATS, lay: turned },
   lump: { needs: [], may: REPEATS, lay: layLump },
+  skin: { needs: ['thick'], may: ['mirror', 'grain'], lay: laySkin },
+  ribs: { needs: ['wide', 'thick'], may: ['mirror', 'grain'], lay: layRibs },
   courses: { needs: ['thick'], may: ['grain'], lay: layCourses },
 };
 
@@ -51,10 +55,12 @@ function turnOf(x, y, z) {
 
 function stick(piece, read) {
   const path = read.points(piece.stick, 'stick', 3, 2);
-  if (path.length > 2) read.wrong("a `stick` with more than two points bends, and that isn't built yet; it comes with step 7 of docs/specs/MODELS.md");
+  if (isBent(piece, path)) return [layBent(piece, path, read, across)];
   const [from, to] = path, long = length(sub(to, from));
   if (long < 1e-5) read.wrong('the `stick` ends where it begins');
-  const along = unit(sub(to, from)), [right, up] = across(along);
+  const along = unit(sub(to, from)), told = Object.hasOwn(piece, 'facing') && squared(read.direction(piece.facing, 'facing'), along);
+  if (told === null) read.wrong('`facing` points along the `stick`');
+  const [right, up] = told ? [cross(told, along), told] : across(along);
   const half = [read.above0(piece.wide, 'wide') / 2, read.above0(piece.thick, 'thick') / 2, long / 2];
   return [{ grain: along, solid: [{ box: { at: scale(add(from, to), 0.5), half, turn: turnOf(right, up, along) } }] }];
 }
@@ -131,7 +137,7 @@ function trimOf(list, outer) {
   if (!Array.isArray(list)) outer.wrong('`trim` must be a list in [ ]');
   return list.flatMap((shape, i) => {
     const read = outer.within(`trim[${i}]`), { kind, needs, lay } = shapeOf(shape, read, ['stick', 'block', 'turned']);
-    read.keys(shape, [kind, ...needs, 'look'], ['row', ...(kind === 'block' ? ['along'] : [])]);
+    read.keys(shape, [kind, ...needs, 'look'], ['row', ...(kind === 'block' ? ['along'] : kind === 'stick' ? ['facing'] : [])]);
     const look = read.word(shape.look, 'look');
     return lay(shape, read).flatMap((one) => repeated({ ...one, look }, shape, read));
   });
@@ -146,7 +152,7 @@ function shapeOf(piece, read, kinds) {
 }
 
 /** All pieces of one entry of the file. */
-function laid(name, piece) {
+function laid(name, piece, entries) {
   const read = new Reader(`piece \`${name}\``);
   nameOf(name, read);
   const { kind, needs, may, lay } = shapeOf(piece, read, Object.keys(SHAPES));
@@ -154,7 +160,7 @@ function laid(name, piece) {
   const of = read.word(piece.of, 'of'), look = read.word(piece.look, 'look');
   const told = Object.hasOwn(piece, 'grain') && { grain: piece.grain === null ? null : read.direction(piece.grain, 'grain') };
   const trim = Object.hasOwn(piece, 'trim') && { trim: trimOf(piece.trim, read) };
-  const ones = lay(piece, read, name).map((one) => repeated({ ...one, ...told, ...trim, ...(Object.hasOwn(piece, 'moves') && { moves: readMoves(piece.moves, one.turned, read) }) }, piece, read));
+  const ones = lay(piece, read, name, entries).map((one) => repeated({ ...one, ...told, ...trim, ...(Object.hasOwn(piece, 'moves') && { moves: readMoves(piece.moves, one.turned, read) }) }, piece, read));
   // One whole lump after the other, each with its number: its chunks hold each other.
   const all = ones[0].flatMap((_, copy) => ones.map((copies) => ({ ...copies[copy], ...(kind === 'lump' && { lump: copy }) })));
   return numbered(name, all).map((one) => ({ name: one.name, entry: name, of, look, ...one }));
@@ -199,7 +205,7 @@ function laidOut(source) {
   if (typeof name !== 'string' || !/^[\w-]+$/.test(name)) read.wrong('`name` must have only letters, digits, `_` and `-`, as the file is called so');
   if (!['ground', 'loose'].includes(stands)) read.wrong(`\`stands\` is ${JSON.stringify(stands)}; it must be "ground" or "loose"`);
   if (!isObject(list.pieces) || !Object.keys(list.pieces).length) read.wrong('`pieces` must be a list in { } with at least one piece');
-  const pieces = Object.entries(list.pieces).flatMap(([each, piece]) => laid(each, piece));
+  const pieces = Object.entries(list.pieces).flatMap(([each, piece]) => laid(each, piece, list.pieces));
   if (pieces.length > MOST) read.wrong(`it has ${pieces.length} pieces; at most ${MOST} fit`);
   return { name, stands, pieces, list, read };
 }
