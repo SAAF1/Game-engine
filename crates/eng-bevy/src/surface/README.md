@@ -12,6 +12,9 @@ Scanned materials that vary, wear, gather dirt and get wet. The scans and their 
 - **Vertex colors with an alpha of 0** say how a [piece of a model](../../../../tools/cooker/README.md#craft-and-age) was made: red is the
   shade of its load, green its age, which scales wear, dirt and growth, and blue how uneven it is. Uneven faces have dents and bulges
   as wide as a hand, in the light only, and edges that have crumbled here and there. That costs three looks for each dot within about 20 m.
+- **Coats** ([what lies on a surface](../../../../assets/coats/README.md)) come with the material in `extras.coats`, at most four. They lie on the scan and
+  its wear, and dirt and wet come on top of them. Joints and free edges are told apart by the second texture coordinate. Each costs one
+  look for its patches and no picture. A material without coats skips them.
 - **Marks are placed in metres on the model**, so they don't slide, repeat or follow the scan's edges.
 - **The uneven marks** (wear, dirt, puddles) read their randomness from small stored blocks, made at start and repeated
   every 128 cells ([`noise.rs`](./noise.rs)). One read gives lumps of four sizes, and a blurred copy far away. `SurfaceNoise::OneBySize`
