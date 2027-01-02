@@ -56,6 +56,20 @@ function distance({ faces }, p) {
 }
 
 /**
+ * The piece of `members` that the engine takes a hinge to sit on, once something comes off: see `nearest` in
+ * crates/eng-sim/src/snapping.rs. By the boxes around the solids, then by their middles, then the first.
+ */
+function enginePick(bodies, members, p) {
+  let best;
+  for (const i of members) for (const { faces } of bodies[i].parts) {
+    const low = [0, 1, 2].map((k) => Math.min(...faces.flatMap(({ ring }) => ring.map((q) => q[k])))), high = [0, 1, 2].map((k) => Math.max(...faces.flatMap(({ ring }) => ring.map((q) => q[k]))));
+    const box = Math.hypot(...p.map((v, k) => v - Math.min(high[k], Math.max(low[k], v)))), middle = Math.hypot(...p.map((v, k) => v - (low[k] + high[k]) / 2));
+    if (!best || box < best.box - 1e-6 || (box < best.box + 1e-6 && middle < best.middle - 1e-6)) best = { i, box, middle };
+  }
+  return best.i;
+}
+
+/**
  * Takes the model apart into `objects`, each with the numbers of its `members`, and the `joints` between them. Drops from
  * `fastenings` what lies between a piece that moves and what carries it.
  */
@@ -106,6 +120,11 @@ export function partObjects({ name, stands, pieces, bodies, fastenings, outer })
   });
   const objects = [{ name, file: name, origin: [0, 0, 0], stands, members: pieces.flatMap((_, i) => (home[i] ? [] : [i])) },
     ...movers.map((i, k) => ({ name: `${name} ${pieces[i].name}`, file: `${name}_${pieces[i].name.replace(/[^\w-]/g, '_')}`, origin: pieces[i].moves.at[0], stands: 'loose', members: groups[k] }))];
+  // A joint in a scene names two things, not two pieces. So the engine goes by what is nearest when one of them breaks.
+  for (const i of movers) for (const [whose, should] of [[home[carrier.get(i)], carrier.get(i)], [home[i], i]]) for (const p of pieces[i].moves.at) {
+    const is = enginePick(bodies, objects[whose].members, p);
+    if (is !== should) wrong(i, `\`${pieces[is].name}\` is nearer to the hinge at [${p.map((v) => +v.toFixed(3)).join(', ')}] than \`${pieces[should].name}\`, which it is on. When something comes off, the hinge would go with \`${pieces[is].name}\`. Put \`at\` nearer to \`${pieces[should].name}\``);
+  }
   const files = new Map();
   for (const { name: called, file } of objects) {
     // Some disks don't tell capitals apart.
