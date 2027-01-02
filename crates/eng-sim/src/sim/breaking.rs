@@ -204,7 +204,7 @@ impl<P: PhysicsApi> Runner<P> {
             let wider = blow.high > 0.0 || met.len() > 1;
             met.iter_mut().for_each(|met| met.blow.mass *= blow.mass / of);
             // A ball bends only what no part of it gets through. What it breaks that way is still before it.
-            let scars: Vec<_> = met.iter().map(|met| (met.unit, whole.scars.get(&met.unit).cloned())).collect();
+            let scars: Vec<_> = met.iter().map(|met| (met.unit, whole.scars(met.unit).to_vec())).collect();
             let made_in = whole.name(first).made_in;
             let tries = if blow.is_ball() && met.len() > 1 { &[false, true][..] } else { &[true] };
             for bends in tries {
@@ -219,10 +219,7 @@ impl<P: PhysicsApi> Runner<P> {
                 struck.clear();
                 let Some(whole) = self.wholes.get_mut(&made_in) else { break };
                 for (unit, scars) in scars.clone() {
-                    match scars {
-                        Some(scars) => whole.scars.insert(unit, scars),
-                        None => whole.scars.remove(&unit),
-                    };
+                    whole.unmark(unit, scars);
                 }
             }
             if struck.is_empty() {
@@ -371,7 +368,7 @@ impl<P: PhysicsApi> Runner<P> {
                 deep[i] = if cut { ground[i] } else { (begin + outcome.depth).min(ground[i]) };
             }
             whole.mark(unit, Scar { along, face, deep });
-            self.wears.insert(made_in);
+            self.wears.insert(thing);
         }
         // What is as thick as a ball takes a piece out of it, a blade only parts it.
         let torn = Torn { material: &material, left, by_bending: bent };
@@ -462,7 +459,7 @@ impl<P: PhysicsApi> Runner<P> {
         if let Some(made_of) = self.made_of.get_mut(&thing) {
             made_of.lost.extend(holds);
         }
-        self.wears.insert(made_in);
+        self.wears.insert(thing);
         let pose = self.bodies.get(thing).map(|body| self.physics.body(*body)).transpose()?.map(|body| body.pose);
         let pose = pose.unwrap_or(Pose::IDENTITY);
         let (load, stored) = load_and_stored;
@@ -624,15 +621,20 @@ impl<P: PhysicsApi> Runner<P> {
         let mut all = std::mem::take(&mut self.frame.worn);
         let worn = Arc::make_mut(&mut all);
         worn.retain(|name, _| self.register.listed(&Whom::Named(*name)).is_some());
-        for (thing, MadeOf { made_in, .. }) in
-            self.made_of.iter().filter(|(_, made_of)| wears.contains(&made_of.made_in))
-        {
-            let Some((object, _)) = self.object_of(*thing) else { continue };
-            let (Some(whole), Shape::Parts(there)) = (self.wholes.get(made_in), &object.body.shape) else { continue };
-            let (name, now) = (self.register.at(*thing).name, whole.worn(there, &self.bent));
+        for thing in &wears {
+            let (Some(MadeOf { made_in, .. }), Some((object, _))) = (self.made_of.get(thing), self.object_of(*thing))
+            else {
+                continue;
+            };
+            let Shape::Parts(there) = object.body.shape.clone() else { continue };
+            let (name, made_in) = (self.register.at(*thing).name, *made_in);
+            let Some(now) = self.wholes.get_mut(&made_in).map(|whole| whole.worn(&there, &self.bent)) else { continue };
             if now.is_empty() {
                 worn.remove(&name);
-            } else if worn.get(&name).is_none_or(|before| **before != now) {
+            } else if worn
+                .get(&name)
+                .is_none_or(|before| !before.iter().map(Arc::as_ptr).eq(now.iter().map(Arc::as_ptr)))
+            {
                 worn.insert(name, Arc::new(now));
             }
         }
@@ -672,8 +674,7 @@ impl<P: PhysicsApi> Runner<P> {
 
     /// The marks that blows have left on a piece, four at most.
     pub fn scars(&self, piece: PieceName) -> Vec<Scar> {
-        let scars = self.whole_of(piece).and_then(|(whole, unit)| whole.scars.get(&unit).cloned());
-        scars.unwrap_or_default()
+        self.whole_of(piece).map_or_else(Vec::new, |(whole, unit)| whole.scars(unit).to_vec())
     }
 
     /// The share of its section that is left there, in m along the whole piece.
@@ -696,9 +697,13 @@ impl<P: PhysicsApi> Runner<P> {
 
     /// Which thing has this piece, or stretch of one, now. `None` if that is gone, or has broken.
     pub fn holder_of(&self, piece: PieceName) -> Option<Name> {
-        let (_, unit) = self.whole_of(piece)?;
+        let (whole, unit) = self.whole_of(piece)?;
+        let part = whole.told_by(unit)?;
         let mut made = self.made_of.iter().filter(|(_, made_of)| made_of.made_in == piece.made_in);
-        let has = |thing: Sequence| self.parts_of(thing).is_some_and(|(_, whole, there)| whole.has(&there, unit));
+        let has = |thing: Sequence| {
+            let shape = self.object_of(thing).map(|(object, _)| &object.body.shape);
+            matches!(shape, Some(Shape::Parts(there)) if there.has(part))
+        };
         let (holder, _) = made.find(|(thing, _)| has(**thing))?;
         Some(self.register.at(*holder).name)
     }
@@ -744,11 +749,12 @@ impl<P: PhysicsApi> Runner<P> {
         }
         let fixed = object.body.kind == BodyKind::Static;
         let Apart { mut stays, mut loose } = whole.fall_apart(&parts, lost, fixed);
-        let broke = !matches!(&object.body.shape, Shape::Parts(before) if *before == parts);
+        let Shape::Parts(before) = object.body.shape.clone() else { return Ok(true) };
+        let broke = before != parts;
         if loose.is_empty() && !broke {
             return Ok(true);
         }
-        let wears = !whole.breaks.is_empty() || !whole.scars.is_empty();
+        let wears = !whole.breaks.is_empty() || whole.has_scars();
         let all = loose.len() <= room;
         if !all {
             stays.extend(loose.drain(room..).flatten());
@@ -841,17 +847,23 @@ impl<P: PhysicsApi> Runner<P> {
         for (at, group) in remains {
             Arc::make_mut(&mut self.frame.remains)[at].thing = names[group];
         }
+        if let Some(whole) = self.wholes.get_mut(&made_in) {
+            whole.caught_up(&before);
+        }
         self.joints.bend_anew(thing);
         for (born, lost) in names.into_iter().zip(still) {
             let sequence = self.register.listed(&Whom::Named(born)).ok_or(PhysicsError::NotFound)?;
             self.made_of.insert(sequence, MadeOf { made_in, lost });
             self.parted.insert(sequence);
+            if wears {
+                self.wears.insert(sequence);
+            }
             // It is no whole of its own.
             self.wholes.remove(&born);
         }
         self.parted.insert(thing);
         if wears {
-            self.wears.insert(made_in);
+            self.wears.insert(thing);
         }
         if stays.is_empty() {
             self.vanish(&Whom::Named(name), true)?;
@@ -949,8 +961,16 @@ impl<P: PhysicsApi> Runner<P> {
             return Err("something waits to fall apart that can't".into());
         }
         self.waiting = waiting;
-        self.wears = self.wholes.keys().copied().collect();
-        self.parted = self.made_of.keys().copied().collect();
+        let mut wholes = std::mem::take(&mut self.wholes);
+        for (made_in, whole) in wholes.iter_mut().filter(|(_, whole)| whole.has_broken_any()) {
+            let things = self.made_of.iter().filter(|(_, made_of)| made_of.made_in == *made_in);
+            let shapes = things.filter_map(|(thing, _)| Some(&self.object_of(*thing)?.0.body.shape));
+            let shapes = shapes.filter_map(|shape| if let Shape::Parts(there) = shape { Some(there) } else { None });
+            whole.still_has(&shapes.collect::<Vec<_>>());
+        }
+        self.wholes = wholes;
+        self.wears = self.made_of.keys().copied().collect();
+        self.parted = self.wears.clone();
         self.show_wear();
         Ok(())
     }
@@ -1067,7 +1087,7 @@ fn bends(whole: &Whole, unit: u32, way: usize, along: f64, front: f64, hold: Vec
         most * if one.is_some() { 1.0 - near } else { near }
     };
     let weakest = |place: f64| (moment(place), whole.bears(unit, place, way).max(1e-6), place);
-    let places = whole.scars.get(&unit).into_iter().flatten().map(|scar| scar.along);
+    let places = whole.scars(unit).iter().map(|scar| scar.along);
     let all = [one.unwrap_or(along)].into_iter().chain(places).map(weakest);
     let worst = all.reduce(|a, b| if b.0 / b.1 > a.0 / a.1 { b } else { a });
     let (lever, bears, place) = worst.unwrap_or((0.0, 1.0, along));

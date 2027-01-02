@@ -729,7 +729,9 @@ impl<P: PhysicsApi> Runner<P> {
         // What swings back is still bent, though no joint holds it any more.
         let swinging = self.frame.swinging.iter().map(|one| &one.bend);
         let bent = bends.iter().chain(swinging).map(|bend| bend.piece).collect();
-        self.wears.extend(self.bent.symmetric_difference(&bent).map(|piece| piece.made_in));
+        let changed = self.bent.symmetric_difference(&bent).filter_map(|piece| self.holder_of(*piece));
+        let changed: Vec<_> = changed.filter_map(|thing| self.register.listed(&Whom::Named(thing))).collect();
+        self.wears.extend(changed);
         self.bent = bent;
         if *self.frame.bends != bends {
             self.frame.bends = Arc::new(bends);

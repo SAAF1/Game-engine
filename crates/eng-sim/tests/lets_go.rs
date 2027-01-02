@@ -276,7 +276,7 @@ fn a_stick_springs_back_when_its_rope_is_cut() {
         way.push(down(&sim));
         assert!(way.len() < 6000, "it never rests");
     }
-    assert_eq!(worn(&sim), Vec::<Vec<Worn>>::new(), "at rest it is drawn as before");
+    assert_eq!(worn(&sim), Vec::<Vec<std::sync::Arc<Worn>>>::new(), "at rest it is drawn as before");
     assert!(way.iter().copied().fold(0.0, f64::min) < -0.7 * bent, "it swings past");
     assert!(way[way.len() - 2].abs() < 1e-3 && way[way.len() - 1] == 0.0, "{:?}", &way[way.len() - 3..]);
     // From one pass through its middle to the next is half a swing.
@@ -368,7 +368,7 @@ fn what_is_left_of_a_rope_flies_off_with_its_piece() {
     };
     let before = stays(&sim);
     assert!(before.iter().any(|(on, _)| on == "hook") && before.len() == 2, "{before:?}");
-    let blow = Blow { velocity: DVec3::NEG_Y * 9.0, mass: 12.0, wide: 0.1, blunt: 0.05, edge: DVec3::Z };
+    let blow = Blow { velocity: DVec3::NEG_Y * 9.0, mass: 12.0, wide: 0.1, blunt: 0.05, edge: DVec3::Z, high: 0.0 };
     let (at, place) = (sim.time(), DVec3::new(0.6, 0.03, 0.0));
     order(&mut sim, vec![Event::Strike { at, object: "hook".into(), place, blow, by: None }]);
     assert!(!sim.frame().snapped.is_empty());

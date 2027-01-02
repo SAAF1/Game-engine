@@ -45,7 +45,13 @@ impl Whole {
             let far = (low + high) / 2.0 - place;
             far.reject_from_normalized(flies).length() <= reach + low.distance(high) / 2.0
         };
-        let units: BTreeSet<_> = there.numbers().filter(near).filter_map(|part| self.unit_of(part)).collect();
+        // Passes over only what holds none that is near.
+        let close = there.by_place().filter(|(all, _)| {
+            let (far, half) = ((all.low + all.high) / 2.0 - place, (all.high - all.low) / 2.0);
+            [along, up].iter().all(|way| far.dot(*way).abs() <= half.dot(way.abs()) + reach + all.biggest / 2.0 + 1e-9)
+        });
+        let close = close.flat_map(|(_, parts)| parts);
+        let units: BTreeSet<_> = close.filter(near).filter_map(|part| self.unit_of(part)).collect();
         let mut met: Vec<_> = units
             .into_iter()
             .filter_map(|unit| {

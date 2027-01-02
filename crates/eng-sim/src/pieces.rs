@@ -58,6 +58,8 @@ pub(crate) struct Kit {
     pub list: PieceList,
     /// The solids of all pieces, one after the other.
     pub parts: Parts,
+    /// The solids of each piece by itself.
+    pub solids: Vec<Arc<Vec<(Pose, Shape)>>>,
     /// Where the solids of each piece begin, and where the last ones end.
     first: Vec<u32>,
     /// Of each solid, its piece.
@@ -101,8 +103,9 @@ impl Kit {
     }
 
     fn new(list: PieceList, materials: BTreeMap<String, blows::Material>, hash: String) -> Result<Self, String> {
-        let solids: Vec<_> = list.pieces.iter().flat_map(|piece| piece.solid.clone()).collect();
-        let parts = Parts::new(solids).map_err(|error| error.to_string())?;
+        let solids = list.pieces.iter().map(|piece| Arc::new(piece.solid.clone())).collect();
+        let all = list.pieces.iter().flat_map(|piece| piece.solid.clone()).collect();
+        let parts = Parts::new(all).map_err(|error| error.to_string())?;
         let (mut first, mut of) = (vec![0], Vec::new());
         for (number, piece) in list.pieces.iter().enumerate() {
             of.resize(of.len() + piece.solid.len(), number as u32);
@@ -136,7 +139,22 @@ impl Kit {
         }
         let numbers = list.pieces.iter().enumerate().map(|(i, piece)| (piece.name.clone(), i as u32)).collect();
         let sticks = list.pieces.iter().map(Stick::of).collect();
-        Ok(Self { list, parts, first, of, numbers, weights, begin, holds, beside, grounded, sticks, materials, hash })
+        Ok(Self {
+            list,
+            parts,
+            solids,
+            first,
+            of,
+            numbers,
+            weights,
+            begin,
+            holds,
+            beside,
+            grounded,
+            sticks,
+            materials,
+            hash,
+        })
     }
 
     pub fn number(&self, name: &str) -> Option<u32> {

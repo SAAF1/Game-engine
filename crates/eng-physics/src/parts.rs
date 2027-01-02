@@ -35,6 +35,16 @@ pub struct Parts {
     len: usize,
 }
 
+/// Some parts that [`Parts::by_place`] gives together.
+#[derive(Clone, Copy, Debug)]
+pub struct Near {
+    /// The corners of a box around them.
+    pub low: DVec3,
+    pub high: DVec3,
+    /// From corner to corner of the box around the biggest of them, m.
+    pub biggest: f64,
+}
+
 /// The full list.
 struct Kept {
     /// Empty if it was only read from text.
@@ -69,6 +79,8 @@ struct Group {
     /// The corners of a box around them, and how far they reach from the origin.
     bounds: Option<(DVec3, DVec3)>,
     reach: f64,
+    /// From corner to corner of the box around the biggest of them.
+    biggest: f64,
     shape: OnceLock<Result<oxijolt::Shape, String>>,
 }
 
@@ -193,11 +205,12 @@ fn together<'a>(parts: impl Iterator<Item = &'a Arc<Built>>) -> Result<oxijolt::
 impl Group {
     /// `built` are those of the full group.
     fn known_by(there: u64, built: &[Arc<Built>]) -> Self {
-        let mut all = Self { there, bounds: None, reach: 0.0, shape: OnceLock::new() };
+        let mut all = Self { there, bounds: None, reach: 0.0, biggest: 0.0, shape: OnceLock::new() };
         for part in bits(there).filter_map(|place| built.get(place)) {
             let (low, high) = all.bounds.unwrap_or(part.bounds);
             all.bounds = Some((low.min(part.bounds.0), high.max(part.bounds.1)));
             all.reach = all.reach.max(part.reach);
+            all.biggest = all.biggest.max(part.bounds.0.distance(part.bounds.1));
         }
         all
     }
@@ -276,6 +289,21 @@ impl Parts {
         self.masked(&self.masks_of(these), |there, these| there & these)
     }
 
+    /// This without `gone`, and with `more` of a full list that has both. Groups in which nothing changes keep their shape.
+    pub fn swapped(&self, full: &Self, gone: &[u32], more: &[u32]) -> Self {
+        let (gone, more) = (full.masks_of(gone), full.masks_of(more));
+        let groups = full.groups.iter().enumerate().map(|(i, all)| {
+            let before = self.mask(i);
+            let there = (before & !gone[i] | more[i]) & all.there;
+            match self.groups.get(i) {
+                Some(group) if there == before => group.clone(),
+                _ if there == all.there => all.clone(),
+                _ => Arc::new(Group::known_by(there, full.built(i))),
+            }
+        });
+        Self::of(full.kept.clone(), full.cut.clone(), groups.collect())
+    }
+
     fn masks_of(&self, parts: &[u32]) -> Vec<u64> {
         let mut masks = vec![0; self.groups.len()];
         for part in parts {
@@ -321,6 +349,15 @@ impl Parts {
     /// Those that are there, in order.
     pub fn numbers(&self) -> impl Iterator<Item = u32> {
         self.groups.iter().enumerate().flat_map(|(i, group)| bits(group.there).map(move |at| (i * GROUP + at) as u32))
+    }
+
+    /// The same, some at a time. Whoever looks for something in a place can pass over most.
+    pub fn by_place(&self) -> impl Iterator<Item = (Near, impl Iterator<Item = u32>)> {
+        self.whole_groups().filter_map(|(i, group)| {
+            let (low, high) = group.bounds?;
+            let numbers = bits(group.there).map(move |at| (i * GROUP + at) as u32);
+            Some((Near { low, high, biggest: group.biggest }, numbers))
+        })
     }
 
     /// Those that are there, from which number to which.

@@ -73,14 +73,10 @@ pub struct Runner<P> {
     /// What those were made from, by the thing that they were made in.
     wholes: BTreeMap<Name, Whole>,
     /// Things whose pieces got marks, broke or went elsewhere in this step. See [`Self::show_wear`].
-    wears: BTreeSet<Name>,
-<<<<<<< HEAD
+    wears: BTreeSet<Sequence>,
     /// Things that hold other pieces than before this step. See [`Self::show_pieces`].
     parted: BTreeSet<Sequence>,
-    /// Pieces that something bends or has bent. Only how they are drawn hangs on it.
-=======
     /// Pieces that something bends, or that swing back. Only how they are drawn hangs on it.
->>>>>>> build/breaking-c2
     bent: BTreeSet<PieceName>,
     /// What blows gave to pieces that wait for a body of their own.
     shoves: Vec<Shove>,

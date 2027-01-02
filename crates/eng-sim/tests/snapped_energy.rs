@@ -112,7 +112,8 @@ fn a_snapped_stick_sets_free_what_was_worked_out() {
         let mut sim = stands(stick);
         steps(&mut sim, 10);
         let velocity = DVec3::NEG_Y * stick.speed;
-        let blow = Blow { velocity, mass: stick.mass_kg, wide: stick.strike_wide, blunt: 0.05, edge: DVec3::Z };
+        let blow =
+            Blow { velocity, mass: stick.mass_kg, wide: stick.strike_wide, blunt: 0.05, edge: DVec3::Z, high: 0.0 };
         let place = DVec3::new(stick.strike_at - stick.long / 2.0, stick.thick / 2.0, 0.0);
         let at = sim.time();
         order(&mut sim, vec![Event::Strike { at, object: "stick".into(), place, blow, by: None }]);

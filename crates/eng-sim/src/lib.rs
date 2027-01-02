@@ -829,7 +829,7 @@ pub struct Frame {
     /// Of each thing, its pieces that have marks or broke, and how to draw them. It is another `Arc` only if one changed, and
     /// so is each list in it. No save keeps it: it follows from the breaks and the scars.
     #[serde(skip)]
-    pub worn: Arc<std::collections::BTreeMap<Name, Arc<Vec<Worn>>>>,
+    pub worn: Arc<std::collections::BTreeMap<Name, Arc<Vec<Arc<Worn>>>>>,
     /// Which pieces a thing holds: of each that no longer holds all it was made of, and of each that came off one. Whole
     /// things aren't in it. Of a piece that broke, its stretches are. It is another `Arc` only if one changed, and so is
     /// each list in it. No save keeps it: it follows from the shapes, so it is right after loading too.
