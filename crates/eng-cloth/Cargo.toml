@@ -11,6 +11,8 @@ workspace = true
 
 [dependencies]
 eng-core.workspace = true
+ron.workspace = true
+serde.workspace = true
 thiserror.workspace = true
 
 # `cargo bench -p eng-cloth`
