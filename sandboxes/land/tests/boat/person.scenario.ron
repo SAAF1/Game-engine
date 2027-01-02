@@ -1,0 +1,15 @@
+#![enable(implicit_some)]
+// Written by hand, for tests/boat.rs. Someone at the aft end of her floor, in front of the aft seat. The test tells them where to walk.
+(
+    seed: 1,
+    duration: 40.0,
+    sea: "../../../../scenarios/calm.sea.ron",
+    materials: "../../../../assets/materials",
+    objects: [
+        (name: "boat", body: (kind: Dynamic, layer: Hull, shape: FromModel, pose: (position: (0.0, -0.08, 0.0), rotation: (0.0, 0.0, 0.0, 1.0)), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, friction: 0.8, restitution: 0.0, continuous: false), model: "boat", pieces: "boat"),
+    ],
+    characters: [(name: "walker", value: (height: 1.8, radius: 0.3, mass: 80.0, position: (0.0, 0.03, 0.85)))],
+    events: [],
+    cameras: [(name: "near", follow: World, position: (3.5, 2.5, -4.0), look_at: (0.0, 0.3, 0.0), fov_deg: 45.0)],
+    shots: [(at: 5.0, camera: "near")],
+)
