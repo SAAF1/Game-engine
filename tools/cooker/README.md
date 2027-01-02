@@ -165,7 +165,7 @@ Kinds such as wood are those of [`words.ron`](../../assets/materials/words.ron).
 **Loose by itself:** `"moves": "free"` makes a piece, with what is fastened only to it, an object without a hinge, such as a stone that lies there or a mast that only stands. The piece itself may stand on the ground: what the table finds there stays in its own list, and its object `stands` on `ground`, else it is `loose`. If it touches another piece that stands on the ground, that one stays, and the model is refused until `held` parts them with `nothing`. If nothing would be left that isn't free, the model is refused. Its `origin` is [0, 0, 0].
 
 ### Ropes
-`ropes`, beside `pieces`, lists what hangs between two objects, or between one and the ground:
+`ropes`, beside `pieces`, lists what hangs between two objects, or between one and the ground. One of the two has to be able to move:
 
 ```json
 "ropes": { "stay": { "ends": [["post", [0.05, 3, 0]], ["ground", [2, 0, 0]]], "longest": 3.6, "pull": 12000, "gives": 0.03, "mirror": "x" } }
@@ -319,7 +319,7 @@ cargo run -p cooker-load-check -- draw x.model.ron --eye 1,1.5,-3 --at 0,1,0 --l
 ```
 
 ## Test models
-- Made of pieces, as `.build.json`: `wall`, `cart`, `gate`, `shed`, `held-post` and `ship-mast`. The mast is the ship's main mast on land: [the same outline within a pixel of 2 cm, and the same 17 ropes](./test/ship-mast.test.mjs). Its ratlines and its foot inside the hull aren't there. Two things in it are only drawn: the topmast shrouds, as both ends are on the mast, and one cross-tree that touches nothing on the old mast either.
+- Made of pieces, as `.build.json`: `wall`, `cart`, `gate`, `shed`, `held-post` and `ship-mast`. The mast is the ship's main mast on land: [the same outline within a pixel of 2 cm, and the same 17 ropes](./test/ship-mast.test.mjs). Its ratlines and its foot inside the hull aren't there. Two things in it are only drawn: the topmast shrouds, as both ends are on the mast, and one cross-tree that touches nothing on the old mast either. The lower shrouds pass through plank 1 of the platform.
 - `make-character.mjs`: 32 joints, 2 animations, 30 face shapes, 3 detail levels, 5 textures, meshopt and quantization.
 - `make-ship.mjs`: a 30 m brig with gun ports, two decks, a hatch and a ladder.
 
