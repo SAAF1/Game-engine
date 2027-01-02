@@ -1,6 +1,6 @@
 # Build plan: a place for a game's own rules
 
-- **Status:** Approved by `@saaf1` on 2026-12-30 on condition that it survives a hard review. **Review passed the same day,** after three rounds by agents who didn't write it ([the first](../research/game-rules-review/README.md) tried it on six games). Built so far: step 1, and step 2 in [`eng-rules`](../../crates/eng-rules/README.md). Brick 6 of the [engine plan](./ENGINE-PLAN.md#the-bricks-in-order).
+- **Status:** Approved by `@saaf1` on 2026-12-30 on condition that it survives a hard review. **Review passed the same day,** after three rounds by agents who didn't write it ([the first](../research/game-rules-review/README.md) tried it on six games). Built so far: step 1, step 2 in [`eng-rules`](../../crates/eng-rules/README.md), and step 3 in [`sandboxes/gate`](../../sandboxes/gate/README.md). Brick 6 of the [engine plan](./ENGINE-PLAN.md#the-bricks-in-order).
 - **Built for:** agents working alone. A machine judges.
 
 ## The idea
@@ -39,7 +39,7 @@ Orders, recording and replay exist. Missing are a common wrapper, a save that al
   - `NoRules` comes with the crate, for a plain scenario. It starts from a scenario's path and the players' names, and the scenario may be short. [Playing in the window](./SOUND-AND-CONTROLS.md) always drives a `Ruled`, so there is one way in for commands.
   - Rules' orders go before those given through `order`. How many they are is in the save, and so is `missed`. So rules always get their own answers.
   - Players and models go to `Sim` only at a new start. After a load they come from the save.
-  - **Wrong orders:** `Refused`, or an error from `order`, ends the run and names the rules and the order. `Gone`, `NotNow`, `NotReady` and `Full` go into the list `missed`, with the order and the reason. A game's tests say what may be in it.
+  - **Wrong orders:** if an order of the rules is `Refused`, or `Sim` won't take it, the run ends with an error that names the rules and the order. One from outside never ends it: a senseless one is refused when it is given, and a `Refused` one goes into `missed`. `Gone`, `NotNow`, `NotReady` and `Full` go into the list `missed`, with the order and the reason. A game's tests say what may be in it.
   - `Sim` refuses orders after a scenario's `duration`. So `Ruled` refuses a scenario under one hour, unless the caller says it is a test. A game writes 1e6 s.
   - Finding things by text is slow (1 ms for 1,000). One map from name to place is made once in each step.
   - The save: a version, a checksum, the name and number of the rules, a hash of the files that `load` named, the rules' state, and the untouched text of `Sim::save`. If `Sim::resume` says it isn't exact, that is handed on, not refused.

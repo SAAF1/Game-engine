@@ -162,6 +162,40 @@ impl Turning {
         let position = self.about + turn * (self.start.position - self.about);
         Pose { position, rotation: (turn * self.start.rotation).normalize() }
     }
+
+    /// Why physics wouldn't take the thing all the way, if so. `center` is its centre of mass at the start.
+    fn too_much(&self, center: DVec3) -> Option<String> {
+        let share = 1.0 / self.takes as f64;
+        // In the fastest step, halfway. Of a huge angle only rounding would be left, which is a leap too.
+        let spin = self.angle.abs() * (share * (1.5 - 0.5 * share * share) + 8.0 * f64::EPSILON) / DT;
+        let from_line = (center - self.about).reject_from_normalized(self.axis).length();
+        let farthest = self.about.length() + (self.start.position - self.about).length();
+        // A little less than the limits, for rounding.
+        let most = |limit: f64| limit * 0.999;
+        if spin <= most(TOP_SPIN) && spin * from_line <= most(TOP_SPEED) && farthest <= most(FARTHEST) {
+            return None;
+        }
+        Some(format!(
+            "it would swing at {spin:.3e} radians and {:.3e} m a second, up to {farthest:.3e} m from the middle of the \
+             world, and physics takes {TOP_SPIN:.1}, {TOP_SPEED} and {FARTHEST:e}",
+            spin * from_line
+        ))
+    }
+}
+
+/// Why physics wouldn't take this push, if so: it alone would bring the thing to the highest speed there is in one step.
+fn too_hard(push: &Push, share: f64, state: &BodyState, inverse_inertia: DMat3) -> Option<String> {
+    let helm = push.helm.as_ref().map(|helm| (helm.most, helm.at));
+    let (mut force, mut torque) = (0.0, 0.0);
+    for (most, at) in std::iter::once((push.force.length(), push.at)).chain(helm) {
+        force += most * share.abs();
+        torque += most * share.abs() * (state.pose.point_to_world(at) - state.center_of_mass).length();
+    }
+    let easiest =
+        inverse_inertia.x_axis.length().max(inverse_inertia.y_axis.length()).max(inverse_inertia.z_axis.length());
+    let speed = state.mass.map_or(0.0, |mass| force / mass * DT);
+    let fine = force <= 1e30 && speed <= TOP_SPEED && torque * easiest * DT <= TOP_SPIN;
+    (!fine).then(|| format!("a push of {force:.3e} N is more than physics takes for this thing"))
 }
 
 /// Something that can fall into water.
@@ -470,16 +504,22 @@ impl<P: PhysicsApi> Runner<P> {
     /// An error is for what makes no sense at any time. Whatever it is about may have gone, so whether it could be done is
     /// only known after the step, from [`Self::answers`].
     pub fn order(&mut self, event: Event) -> Result<(), SimError> {
+        self.check_order(&event)?;
+        self.orders.push(event);
+        Ok(())
+    }
+
+    /// Whether [`Self::order`] would take it, without giving it.
+    pub fn check_order(&self, event: &Event) -> Result<(), SimError> {
         let mut problems = Vec::new();
         if event.step() != self.tick {
             problems.push(format!("an order for step {} can't be given in step {}", event.step(), self.tick));
         }
-        self.scenario.check_event(&event, &mut |_, message| problems.push(message));
-        if !problems.is_empty() {
-            return Err(SimError::Input(problems.join("; ")));
+        self.scenario.check_event(event, &mut |_, message| problems.push(message));
+        match problems.is_empty() {
+            true => Ok(()),
+            false => Err(SimError::Input(problems.join("; "))),
         }
-        self.orders.push(event);
-        Ok(())
     }
 
     /// What became of the orders for the last step, in the order in which they were given.
@@ -637,10 +677,14 @@ impl<P: PhysicsApi> Runner<P> {
                 helm.course.clone_from(course);
             }
             Event::Drive { object: name, share, .. } => {
-                let Some((object, _)) = self.object(name) else { return Ok(Answer::Gone) };
+                let Some((object, body)) = self.object(name) else { return Ok(Answer::Gone) };
                 let Some(driven) = self.driven.get_mut(object) else {
                     return Ok(Answer::Refused(load::no_push(name)));
                 };
+                let (state, inverse_inertia) = (self.physics.body(body)?, self.physics.inverse_inertia(body)?);
+                if let Some(why) = too_hard(&driven.push, *share, &state, inverse_inertia) {
+                    return Ok(Answer::Refused(format!("`{name}` can't be driven with a `share` of {share}: {why}")));
+                }
                 driven.share = *share;
             }
             Event::Turn { objects, about, axis, degrees, takes, .. } => {
@@ -651,17 +695,27 @@ impl<P: PhysicsApi> Runner<P> {
                 if there.iter().any(|(object, _)| self.swings.get(*object).is_none()) {
                     return Ok(Answer::Refused("only what is `Kinematic` can be turned".into()));
                 }
+                let mut turning = Vec::new();
                 for (object, body) in there {
-                    self.turning.retain(|other| other.object != object);
-                    self.turning.push(Turning {
+                    let state = self.physics.body(body)?;
+                    let new = Turning {
                         object,
-                        start: self.physics.body(body)?.pose,
+                        start: state.pose,
                         about: *about,
                         axis: axis.normalize(),
                         angle: degrees.to_radians(),
                         from: self.tick,
                         takes: ((takes / DT).round() as u64).max(1),
-                    });
+                    };
+                    if let Some(why) = new.too_much(state.center_of_mass) {
+                        let name = self.register.at(object).text.clone();
+                        return Ok(Answer::Refused(format!("`{name}` can't be turned like this: {why}")));
+                    }
+                    turning.push(new);
+                }
+                for new in turning {
+                    self.turning.retain(|other| other.object != new.object);
+                    self.turning.push(new);
                 }
             }
             Event::Play { player, person, .. } => return Ok(self.play(*player, person.as_ref(), changed)),
@@ -688,7 +742,7 @@ impl<P: PhysicsApi> Runner<P> {
             self.physics.move_kinematic(*body, turning.pose(next))?;
         }
         // One step longer, which tells it to stand still.
-        self.turning.retain(|turning| next <= turning.from + turning.takes);
+        self.turning.retain(|turning| next <= turning.from.saturating_add(turning.takes));
         Ok(())
     }
 

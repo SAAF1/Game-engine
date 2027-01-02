@@ -133,7 +133,8 @@ pub struct Missed {
     /// Whether it came from the rules, or from [`Ruled::order`].
     pub by_rules: bool,
     pub order: Event,
-    /// [`Answer::Gone`], [`Answer::NotNow`], [`Answer::NotReady`] or [`Answer::Full`].
+    /// [`Answer::Gone`], [`Answer::NotNow`], [`Answer::NotReady`] or [`Answer::Full`], and [`Answer::Refused`] if it came from
+    /// outside.
     pub answer: Answer,
 }
 

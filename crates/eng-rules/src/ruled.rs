@@ -8,7 +8,7 @@ use std::fmt::Display;
 use std::fs;
 
 /// Raise this whenever the meaning of anything in [`Saved`] changes.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 const HEAD: &str = "eng-rules save";
 /// Seconds. No game's scenario is shorter, see [`Rules::SHORT`].
 const HOUR: f64 = 3600.0;
@@ -43,6 +43,8 @@ struct Saved {
     rules: String,
     number: u32,
     files: u64,
+    /// The scenario's. Orders under way may reach up to it, and the simulation doesn't mind when it changes.
+    duration: f64,
     waiting: Vec<Event>,
     own: usize,
     missed: Vec<Missed>,
@@ -123,13 +125,18 @@ impl<R: Rules> Ruled<R> {
         self.sim.command(commands)
     }
 
-    /// An order for the coming step from somebody else than the rules. It comes after all of theirs. One for another step is
-    /// refused here and nothing else happens. Any other fault in it is an error of [`Self::step`].
+    /// An order for the coming step from somebody else than the rules. It comes after all of theirs.
+    ///
+    /// One that makes no sense at any time, or is for another step, is refused here with the reason, and nothing else
+    /// happens. Whether it fits the thing it is about only the step can say. If it doesn't, it is in [`Self::missed`] and
+    /// the thing is left alone: it turns what is fixed, or swings or drives something harder than physics takes.
+    /// Neither ends the run.
+    ///
+    /// What still can: a thing given by [`Event::Add`] with a [`eng_sim::Push`] that physics doesn't take, and an
+    /// [`Event::Change`] that makes a thing far lighter under its push, or moves its middle far out during a fast swing.
+    /// And the scenario's own events, if an order has made one of them impossible.
     pub fn order(&mut self, order: Event) -> Result<(), SimError> {
-        let (step, now) = (order.step(), self.sim.tick());
-        if step != now {
-            return Err(input(format!("an order for step {step} can't be given in step {now}")));
-        }
+        self.sim.check_order(&order)?;
         self.waiting.push(order);
         Ok(())
     }
@@ -176,7 +183,7 @@ impl<R: Rules> Ruled<R> {
 
     /// Asks the rules, gives their orders and then the others, records, steps and reads the answers.
     ///
-    /// An order that makes no sense, or is [`Answer::Refused`], is an error that names the rules and the order.
+    /// An order of theirs that makes no sense, or is [`Answer::Refused`], is an error that names the rules and the order.
     pub fn step(&mut self) -> Result<(), SimError> {
         if let Some(why) = &self.over {
             return Err(input(why));
@@ -194,13 +201,12 @@ impl<R: Rules> Ruled<R> {
         self.rules.step(&now, &mut orders, &mut self.told);
         self.own = orders.len();
         orders.append(&mut self.waiting);
-        let wrong = |number: usize, order: &Event, why: &dyn Display| {
+        let wrong = |order: &Event, why: &dyn Display| {
             let order = ron::to_string(order).unwrap_or_else(|_| format!("{order:?}"));
-            let from = if number < self.own { "an order of theirs" } else { "an order from outside" };
-            by::<R>(format!("{from} makes no sense: {why}; it is {order}"))
+            by::<R>(format!("an order makes no sense: {why}; it is {order}"))
         };
-        for (number, order) in orders.iter().enumerate() {
-            self.sim.order(order.clone()).map_err(|why| wrong(number, order, &why))?;
+        for order in &orders {
+            self.sim.order(order.clone()).map_err(|why| wrong(order, &why))?;
         }
         if let Some(recording) = &mut self.recording {
             self.sim.record(recording)?;
@@ -208,8 +214,8 @@ impl<R: Rules> Ruled<R> {
         self.sim.step()?;
         for (number, (order, answer)) in orders.into_iter().zip(self.sim.answers()).enumerate() {
             match answer {
-                Answer::Refused(why) => return Err(wrong(number, &order, why)),
-                Answer::Gone | Answer::NotNow(_) | Answer::NotReady(_) | Answer::Full => {
+                Answer::Refused(why) if number < self.own => return Err(wrong(&order, why)),
+                Answer::Refused(_) | Answer::Gone | Answer::NotNow(_) | Answer::NotReady(_) | Answer::Full => {
                     self.misses += 1;
                     if self.missed.len() < MISSED {
                         let (by_rules, answer) = (number < self.own, answer.clone());
@@ -246,6 +252,7 @@ impl<R: Rules> Ruled<R> {
             rules: R::NAME.into(),
             number: R::NUMBER,
             files: self.files,
+            duration: self.sim.scenario().duration,
             waiting: self.waiting.clone(),
             own: self.own,
             missed: self.missed.clone(),
@@ -261,7 +268,7 @@ impl<R: Rules> Ruled<R> {
     /// [`eng_sim::Resumed::exact`].
     ///
     /// Each of these has an error of its own: a text that isn't a save, another version, a damaged one, other rules, another
-    /// number of the same rules, and a game file that has changed.
+    /// number of the same rules, a game file that has changed, and a scenario that has become shorter.
     pub fn resume(file: &Path, save: &str) -> Result<(Self, bool), SimError> {
         let (head, body) = save.split_once('\n').ok_or_else(|| bad("it isn't a game's save"))?;
         let words = head.strip_prefix(HEAD).ok_or_else(|| bad("it isn't a game's save"))?;
@@ -273,7 +280,8 @@ impl<R: Rules> Ruled<R> {
             return Err(bad("it is damaged or cut off"));
         }
         let (own, world) = body.split_once('\n').ok_or_else(|| bad("it has no world"))?;
-        let Saved { rules, number, files, waiting, own, missed, misses, state } = ron::from_str(own).map_err(bad)?;
+        let Saved { rules, number, files, duration, waiting, own, missed, misses, state } =
+            ron::from_str(own).map_err(bad)?;
         if rules != R::NAME {
             return Err(bad(format!("it belongs to the rules `{rules}`, and these are `{}`", R::NAME)));
         }
@@ -285,6 +293,11 @@ impl<R: Rules> Ruled<R> {
             return Err(bad(format!("a file of the rules `{rules}` has changed since")));
         }
         let Resumed { sim, exact } = Sim::resume(&loaded.scenario, world)?;
+        let now = sim.scenario().duration;
+        if now < duration {
+            let scenario = loaded.scenario.display();
+            return Err(bad(format!("{scenario} lasts {now} s now, and lasted {duration} s when it was saved")));
+        }
         if own > sim.answers().len() {
             return Err(bad("its rules gave more orders than there are answers"));
         }

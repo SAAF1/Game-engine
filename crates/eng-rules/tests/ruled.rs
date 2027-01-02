@@ -275,13 +275,132 @@ fn an_order_that_makes_no_sense_ends_the_run() {
         go(&mut run, 4);
         ended(&mut run, &[name, object]);
     }
-    // The same from somebody else. Only the step says so.
-    let folder = Folder::new("fixed-by-others", LONG, |_| {});
-    for (object, degrees) in [("field", 90.0), ("gate", f64::NAN)] {
-        let mut run = Fine::load(&folder.game).unwrap();
-        run.order(turn(0.0, object, degrees)).unwrap();
-        ended(&mut run, &[object]);
+}
+
+#[test]
+fn a_senseless_order_from_outside_never_ends_the_run() {
+    let folder = Folder::new("by-others", 10.0, |_| {});
+    let new = || Fine::load_short(&folder.game).unwrap();
+    let (mut run, mut same) = (new(), new());
+    go(&mut run, 5);
+    go(&mut same, 5);
+    let at = 5.0 * DT;
+    // No number: refused at once, and nothing has happened.
+    assert!(error(run.order(turn(at, "gate", f64::NAN))).contains("degrees"));
+    go(&mut run, 60);
+    go(&mut same, 60);
+    assert_eq!(end(&run), end(&same));
+    // What is fixed can't be turned. That shows in the step, which goes on.
+    run.order(turn(60.0 * DT, "field", 90.0)).unwrap();
+    run.step().unwrap();
+    same.step().unwrap();
+    assert!(
+        matches!(run.missed(), [.., Missed { step: 60, by_rules: false, answer: Answer::Refused(_), .. }]),
+        "{:?}",
+        run.missed()
+    );
+    assert_eq!(run.sim().fingerprint().unwrap(), same.sim().fingerprint().unwrap());
+    // After the scene's end no order is taken any more.
+    let after = (10.0 / DT).round() as u64 + 3;
+    let steps = |run: &mut Fine, until| (run.sim().tick()..until).for_each(|_| run.step().unwrap());
+    go(&mut run, 500);
+    steps(&mut run, after);
+    assert!(error(run.order(turn(after as f64 * DT, "gate", 90.0))).contains("before the end"));
+    let mut copy = again(&folder.game, &run);
+    steps(&mut copy, after + 50);
+    steps(&mut run, after + 50);
+    assert_eq!(end(&copy), end(&run));
+}
+
+/// Each makes sense as numbers, and physics would refuse it later in the step or some steps on.
+#[test]
+fn an_order_from_outside_that_physics_would_not_take_never_ends_the_run() {
+    let guard = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../xtask/scenarios/guard.scenario.ron");
+    let new = || Ruled::plain(&guard, &[]).unwrap();
+    let (mut run, mut same) = (new(), new());
+    let steps = |run: &mut Ruled<NoRules>, until| (run.sim().tick()..until).for_each(|_| run.step().unwrap());
+    // The scene swings the door from 2 s to 5 s, and that goes on as if nobody had said anything.
+    steps(&mut run, 130);
+    steps(&mut same, 130);
+    let hinge = DVec3::new(-11.0, 4.0, 0.0);
+    let swing = |about, degrees, takes| {
+        move |at| Event::Turn { at, objects: vec!["door".into()], about, axis: DVec3::Y, degrees, takes }
+    };
+    let drive = |share| move |at| Event::Drive { at, object: "raft staying".into(), share };
+    let orders: [Box<dyn Fn(f64) -> Event>; 10] = [
+        Box::new(swing(hinge, 90.0, 0.01)),
+        // Slow enough in itself, but not so far from the line.
+        Box::new(swing(DVec3::X * 20.0, 30.0, 0.01)),
+        Box::new(swing(DVec3::X * 1e5, 90.0, 1.0)),
+        Box::new(swing(DVec3::X * 1e9, 90.0, 1e9)),
+        Box::new(swing(hinge, 1e9, 1.0)),
+        Box::new(swing(hinge, 1e300, 1e308)),
+        Box::new(swing(hinge, 90.0, 1e-300)),
+        Box::new(drive(1e30)),
+        Box::new(drive(-1e300)),
+        Box::new(drive(1e7)),
+    ];
+    for order in &orders {
+        let at = run.sim().time();
+        run.order(order(at)).unwrap();
+        run.step().unwrap();
+        same.step().unwrap();
+        assert!(
+            matches!(run.missed(), [.., Missed { by_rules: false, answer: Answer::Refused(_), .. }]),
+            "{:?}: {:?}",
+            order(at),
+            run.sim().answers()
+        );
+        assert_eq!(run.sim().fingerprint().unwrap(), same.sim().fingerprint().unwrap(), "{:?}", order(at));
     }
+    assert_eq!(run.misses(), orders.len() as u64);
+    // The same 30 degrees in one step close to the line, a swing so slow that it never ends, and nearly as hard a push
+    // as is taken.
+    for order in [swing(hinge, 30.0, 0.01), swing(hinge, 90.0, 1e308)] {
+        run.order(order(run.sim().time())).unwrap();
+        run.step().unwrap();
+        assert!(matches!(run.sim().answers(), [Answer::Done]), "{:?}", run.sim().answers());
+    }
+    // After the last of the scene's own orders, for a raft that fast can't be shot from.
+    steps(&mut run, 900);
+    run.order(drive(4e3)(run.sim().time())).unwrap();
+    run.step().unwrap();
+    assert!(matches!(run.sim().answers(), [Answer::Done]), "{:?}", run.sim().answers());
+    steps(&mut run, 1190);
+}
+
+#[test]
+fn the_same_order_in_a_scenario_ends_the_run_aloud() {
+    let folder = Folder::new("own-order", 10.0, |_| {});
+    let mut scene = Scenario::load(&folder.scene).unwrap();
+    let Event::Turn { at, objects, about, axis, degrees, .. } = turn(0.5, "gate", 90.0) else { panic!() };
+    scene.events.push(Event::Turn { at, objects, about, axis, degrees, takes: 0.01 });
+    std::fs::write(&folder.scene, ron::to_string(&scene).unwrap()).unwrap();
+    let mut run = Fine::load_short(&folder.game).unwrap();
+    let why = error((0..60).try_for_each(|_| run.step()));
+    assert!(why.contains("event 0") && why.contains("`gate` can't be turned"), "{why}");
+}
+
+#[test]
+fn a_scenario_shortened_since_the_save_is_refused_at_loading() {
+    let folder = Folder::new("shortened", 10.0, |_| {});
+    let mut run = Fine::load_short(&folder.game).unwrap();
+    go(&mut run, 30);
+    let save = run.save().unwrap();
+    let scene = std::fs::read_to_string(&folder.scene).unwrap();
+    let lasting = |seconds: &str| {
+        let new = scene.replacen("duration:10.0", &format!("duration:{seconds}"), 1).replacen(
+            "duration: 10.0",
+            &format!("duration: {seconds}"),
+            1,
+        );
+        assert_ne!(new, scene);
+        std::fs::write(&folder.scene, new).unwrap();
+        Fine::resume(&folder.game, &save)
+    };
+    let why = error(lasting("9.0"));
+    assert!(why.contains("9 s") && why.contains("10 s"), "{why}");
+    lasting("12.0").unwrap();
 }
 
 #[test]
