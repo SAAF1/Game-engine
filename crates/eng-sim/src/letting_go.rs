@@ -211,12 +211,12 @@ impl Swing {
             return self.to;
         }
         let turned = 2.0 * PI * self.swings * seconds;
-        self.to + (self.from - self.to) * turned.cos() * (-LOSS * turned).exp()
+        self.to + (self.from - self.to) * libm::cos(turned) * libm::exp(-LOSS * turned)
     }
 
     /// Whether nobody can see it move any more.
     pub fn rests(&self, seconds: f64) -> bool {
         let turned = 2.0 * PI * self.swings * seconds;
-        self.swings > SWINGS || (self.from - self.to).abs() * (-LOSS * turned).exp() < 1e-3
+        self.swings > SWINGS || (self.from - self.to).abs() * libm::exp(-LOSS * turned) < 1e-3
     }
 }

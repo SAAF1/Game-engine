@@ -1,0 +1,46 @@
+// Expected values worked out by expected.py, never read from the engine.
+// Metres, kilograms, newtons, joules. Places are measured from the left end.
+// stored_j: a slow push, less one torn face, never more than the blow gave.
+// tolerance: share, for stored_j only. load_n is good to 0.10.
+// flies_*: flight plus turning of what is loose, right after the break.
+[
+    // Bolts that clamp: 204.6 J. Bolts that let it turn: 266.5 J.
+    (
+        name: "A", long: 2.4, thick: 0.06, broad: 0.06,
+        bolts: [0.05, 0.40], strike_at: 1.80, strike_wide: 0.1,
+        mass_kg: 12.0, speed: 9.0, breaks: true,
+        load_n: 2571.0, stored_j: 236.0, tolerance: 0.20, tearing_j: 43.2,
+        breaks_at: 0.40, free_mass_kg: 5.184,
+        flies_at_most_j: 340.0, flies_at_least_j: 27.0,
+    ),
+    // Bolts that clamp: 50.3 J. Bolts that let it turn: 119.2 J.
+    (
+        name: "B", long: 2.4, thick: 0.05, broad: 0.08,
+        bolts: [0.05, 0.40], strike_at: 0.90, strike_wide: 0.1,
+        mass_kg: 20.0, speed: 8.0, breaks: true,
+        load_n: 6667.0, stored_j: 88.0, tolerance: 0.45, tearing_j: 48.0,
+        breaks_at: 0.40, free_mass_kg: 5.76,
+        flies_at_most_j: 445.0, flies_at_least_j: 44.0,
+    ),
+    // For bolts that let it turn: both halves stay hung on their bolts, so
+    // nothing comes free; flies_at_most_j is for the two swinging halves.
+    // If the bolts clamp: load 8333, same stored_j, breaks at 0.2 and 2.2
+    // (the middle is within 5 %), and 3.6 kg may come free.
+    (
+        name: "C", long: 2.4, thick: 0.05, broad: 0.05,
+        bolts: [0.20, 2.20], strike_at: 1.20, strike_wide: 0.1,
+        mass_kg: 15.0, speed: 10.0, breaks: true,
+        load_n: 4220.0, stored_j: 222.0, tolerance: 0.12, tearing_j: 30.0,
+        breaks_at: 1.20, free_mass_kg: 0.0,
+        flies_at_most_j: 290.0, flies_at_least_j: 0.0,
+    ),
+    // Must hold, so there is nothing to compare: zeros.
+    (
+        name: "D", long: 2.4, thick: 0.06, broad: 0.06,
+        bolts: [0.05, 0.40], strike_at: 1.80, strike_wide: 0.1,
+        mass_kg: 12.0, speed: 1.0, breaks: false,
+        load_n: 0.0, stored_j: 0.0, tolerance: 0.0, tearing_j: 0.0,
+        breaks_at: 0.0, free_mass_kg: 0.0,
+        flies_at_most_j: 0.0, flies_at_least_j: 0.0,
+    ),
+]
