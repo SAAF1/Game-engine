@@ -4,6 +4,6 @@
     strength: (crushing: 80, bending: 80), // MPa
     toughness: (along: 50000, across: 50000), // J/m2
     stiffness: 1.5, // GPa
-    fails: Splinters,
+    fails: Tears,
     inside: (color: (0.50, 0.40, 0.25), roughness: 0.95),
 )

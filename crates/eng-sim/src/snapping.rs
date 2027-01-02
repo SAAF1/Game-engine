@@ -2,11 +2,15 @@
 //! and 3. A break is a short note. What is left of the stick follows from it, and is cut again when a save is loaded.
 
 use crate::blows::LEAST;
+use crate::letting_go::Stored;
 use crate::pieces::{Kit, weigh};
 use crate::*;
 use eng_assets::{Fastening, HeldBy};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
+
+mod section;
+pub(crate) use section::Fill;
 
 /// Of which kind a break is. Others, such as for glass or sheet metal, get their own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,10 +39,42 @@ pub struct Snapped {
     /// How long they are, m.
     pub splinters: f64,
     pub seed: u64,
+    /// The notches that it broke at, from either side. What blows had cut through already is smooth, and only the rest is
+    /// torn.
+    #[serde(default, skip_serializing_if = "is_torn_only")]
+    pub notches: [Option<Scar>; 2],
+}
+
+fn is_torn_only(notches: &[Option<Scar>; 2]) -> bool {
+    *notches == [None; 2]
+}
+
+/// A piece, or a stretch of one, that blows have left marks on or torn: all that it takes to draw it. In the space of the
+/// thing it is in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Worn {
+    pub piece: PieceName,
+    /// Which solids of the thing's [`Parts`] it is.
+    pub parts: Range<u32>,
+    /// The solids of the whole piece, as it was made.
+    pub made: Arc<Vec<(Pose, Shape)>>,
+    /// Along the piece, then square to it, each with length 1.
+    pub axes: [DVec3; 3],
+    /// Where the whole piece begins on each of them, and how far it goes, m.
+    pub low: [f64; 3],
+    pub size: [f64; 3],
+    /// From where to where this goes, like [`Snapped::along`].
+    pub reach: [f64; 2],
+    /// How it broke at either end, if it did.
+    pub ends: [Option<Snapped>; 2],
+    pub scars: Vec<Scar>,
+    pub inside: blows::Inside,
+    /// Whether something bends it, so that it has to be drawn with a bend: see [`Frame::bent`].
+    pub bends: bool,
 }
 
 /// A break in the step in which it happened, see [`Frame::snapped`].
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SnapReport {
     pub snapped: Snapped,
     /// In the world.
@@ -48,6 +84,13 @@ pub struct SnapReport {
     /// Who or what did it, if anybody knows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<Name>,
+    /// Its material.
+    pub of: String,
+    /// The push at which it broke, N.
+    pub load: f64,
+    /// What the bend set free, without what tearing took.
+    #[serde(default, skip_serializing_if = "Stored::is_nothing")]
+    pub stored: Stored,
 }
 
 /// How many scars a piece keeps. One more goes into the nearest of them.
@@ -68,12 +111,12 @@ pub struct Scar {
 }
 
 impl Scar {
-    fn deepest(&self) -> f64 {
+    pub fn deepest(&self) -> f64 {
         self.deep.iter().copied().fold(0.0, f64::max)
     }
 
-    /// How far along the piece it is open to either side.
-    fn open(&self) -> f64 {
+    /// How far along the piece it is open to either side, m.
+    pub fn open(&self) -> f64 {
         0.01 + self.deepest() / 2.0
     }
 }
@@ -101,6 +144,8 @@ pub(crate) struct Stick {
     /// Where it begins on each of them, and how far it goes, m.
     pub low: [f64; 3],
     pub size: [f64; 3],
+    /// What of that box it fills, for a bend along each of the two axes square to it.
+    pub fills: [Fill; 2],
 }
 
 impl Stick {
@@ -124,7 +169,8 @@ impl Stick {
         let second = own[(most + 1) % 3].reject_from_normalized(first).normalize();
         let axes = [first, second, first.cross(second)];
         let ends = axes.map(around);
-        Self { axes, low: ends.map(|(low, _)| low), size: ends.map(|(low, high)| high - low) }
+        let (low, size) = (ends.map(|(low, _)| low), ends.map(|(low, high)| high - low));
+        Self { axes, low, size, fills: section::fills(piece, &axes, &low, &size) }
     }
 
     /// Long enough to break across.
@@ -216,9 +262,18 @@ fn cut(pose: &Pose, shape: &Shape, axis: DVec3, at: f64) -> Option<(Pose, Shape)
         let pose = Pose { position: pose.position + pose.rotation * middle, ..*pose };
         return Some((pose, Shape::Box { half: half.as_vec3() }));
     }
-    let (near, far): (Vec<_>, Vec<_>) = corners(shape).into_iter().partition(|corner| corner.dot(own) <= at);
-    // The outline of the cut is around all places where a line between two corners meets it.
     let (right, up) = own.any_orthonormal_pair();
+    let outline = outline(shape, [own, right, up], at).into_iter().map(|(x, y)| right * x + up * y + own * at);
+    let near = corners(shape).into_iter().filter(|corner| corner.dot(own) <= at);
+    let points = near.chain(outline).map(|point| point.as_vec3()).collect();
+    Some((*pose, Shape::Hull { points }))
+}
+
+/// Where a plane square to the first axis, at `at` on it, cuts a solid: the corners of that on the other two. All as seen from
+/// the solid.
+fn outline(shape: &Shape, [own, right, up]: [DVec3; 3], at: f64) -> Vec<(f64, f64)> {
+    let (near, far): (Vec<_>, Vec<_>) = corners(shape).into_iter().partition(|corner| corner.dot(own) <= at);
+    // It is around all places where a line between two corners meets the plane.
     let meets = near.iter().flat_map(|a| {
         far.iter().map(move |b| {
             let (from, to) = (a.dot(own), b.dot(own));
@@ -226,9 +281,7 @@ fn cut(pose: &Pose, shape: &Shape, axis: DVec3, at: f64) -> Option<(Pose, Shape)
             (place.dot(right), place.dot(up))
         })
     });
-    let outline = around(meets.collect()).into_iter().map(|(x, y)| right * x + up * y + own * at);
-    let points = near.iter().copied().chain(outline).map(|point| point.as_vec3()).collect();
-    Some((*pose, Shape::Hull { points }))
+    around(meets.collect())
 }
 
 /// The corners of the smallest outline around some places.
@@ -593,6 +646,13 @@ impl Whole {
         let begins = [first, first + counts[0]];
         let number = (self.first_stretch() + self.stretches.len()) as u32;
         let scars = self.scars.remove(&unit).unwrap_or_default();
+        let mut notches = scars.iter().filter(|scar| (scar.along - at).abs() <= scar.open()).copied();
+        let first_notch = notches.next();
+        let behind = notches.find(|scar| first_notch.is_some_and(|first| scar.face.dot(first.face) < -0.5));
+        // From a save it has them already.
+        if is_torn_only(&snapped.notches) {
+            snapped.notches = [first_notch, behind];
+        }
         for (i, holds) in [below, above].into_iter().enumerate() {
             let (holds, beside) = holds.into_iter().unzip();
             let solids = begins[i]..begins[i] + counts[i];
@@ -625,6 +685,42 @@ impl Whole {
         snapped.into = names;
         self.breaks.push(snapped);
         Ok(Some(names))
+    }
+
+    /// All in this thing that has marks or broke off something.
+    /// Also what is `bent` by something.
+    pub fn worn(&self, there: &Parts, bent: &BTreeSet<PieceName>) -> Vec<Worn> {
+        let stretches = (self.first_stretch() as u32..).zip(&self.stretches);
+        let left = stretches.filter(|(_, stretch)| stretch.into.is_none()).map(|(unit, _)| unit);
+        let bends = |unit: u32| bent.contains(&self.name(unit));
+        let from = PieceName { made_in: self.made_in, piece: 0, stretch: 0 };
+        let bent =
+            bent.range(from..).take_while(|name| name.made_in == self.made_in).filter_map(|name| self.unit(*name));
+        let whole = self.scars.keys().copied().chain(bent).filter(|unit| self.stretch(*unit).is_none());
+        let marked = whole.filter(|unit| !self.has_broken(*unit)).collect::<BTreeSet<_>>().into_iter();
+        let units = marked.chain(left).filter(|unit| self.has(there, *unit));
+        units
+            .map(|unit| {
+                let (piece, (from, to)) = (self.piece(unit), self.reach(unit));
+                let Stick { axes, low, size, .. } = *self.kit.stick(piece);
+                let broke = |at: f64| {
+                    self.breaks.iter().find(|snapped| snapped.piece.piece == piece && snapped.along == at).copied()
+                };
+                Worn {
+                    piece: self.name(unit),
+                    parts: self.solids_of(unit),
+                    made: Arc::new(self.kit.list.pieces[piece as usize].solid.clone()),
+                    axes,
+                    low,
+                    size,
+                    reach: [from, to],
+                    ends: [from, to].map(broke),
+                    scars: self.scars.get(&unit).cloned().unwrap_or_default(),
+                    inside: self.kit.material(piece).inside,
+                    bends: bends(unit),
+                }
+            })
+            .collect()
     }
 
     /// The shortest stretch that this breaks into, m.
