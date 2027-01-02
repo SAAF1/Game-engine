@@ -39,7 +39,8 @@ impl Fill {
 enum Cut<'a> {
     /// Its corners in the plane.
     Edged(Vec<(f64, f64)>),
-    Round(&'a Pose, f64, f64),
+    /// A pipe along its own Y from minus this to this, its radius, and whether it has a half ball at each end.
+    Round(&'a Pose, f64, f64, bool),
 }
 
 /// For a bend along each of the two axes square to a piece, in the middle of its length. Solids may overlap: nothing counts
@@ -54,8 +55,9 @@ pub(super) fn fills(piece: &eng_assets::Piece, axes: &[DVec3; 3], low: &[f64; 3]
             low < at && high > at
         })
         .map(|(pose, shape)| match shape {
-            Shape::Sphere { radius } => Cut::Round(pose, 0.0, f64::from(*radius)),
-            Shape::Capsule { half_height, radius } => Cut::Round(pose, f64::from(*half_height), f64::from(*radius)),
+            Shape::Sphere { radius } => Cut::Round(pose, 0.0, f64::from(*radius), true),
+            Shape::Capsule { half_height, radius } => Cut::Round(pose, (*half_height).into(), (*radius).into(), true),
+            Shape::Cylinder { half_height, radius } => Cut::Round(pose, (*half_height).into(), (*radius).into(), false),
             _ => {
                 let own = axes.map(|axis| pose.rotation.inverse() * axis);
                 let from = [0, 1, 2].map(|i| axes[i].dot(pose.position));
@@ -80,10 +82,10 @@ fn fill(cuts: &[Cut], axes: &[DVec3; 3], at: f64, i: usize, low: &[f64; 3], size
         spans.clear();
         spans.extend(cuts.iter().filter_map(|cut| match cut {
             Cut::Edged(corners) => between(corners, i == 2, level),
-            Cut::Round(pose, up, radius) => {
+            Cut::Round(pose, up, radius, balls) => {
                 let from = axes[0] * at + axes[i] * level + axes[across] * low[across] - pose.position;
                 let own = |way: DVec3| pose.rotation.inverse() * way;
-                round(own(from), own(axes[across]), *up, *radius)
+                round(own(from), own(axes[across]), *up, *radius, *balls)
             }
         }));
         spans.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -126,8 +128,9 @@ fn between(corners: &[(f64, f64)], second: bool, level: f64) -> Option<(f64, f64
     })
 }
 
-/// The same for a capsule along y, or a ball if `up` is 0. All as seen from it, and `way` has length 1.
-fn round(from: DVec3, way: DVec3, up: f64, radius: f64) -> Option<(f64, f64)> {
+/// The same for a cylinder along y, with `balls` a capsule, or a ball if `up` is 0. All as seen from it, and `way` has
+/// length 1.
+fn round(from: DVec3, way: DVec3, up: f64, radius: f64, balls: bool) -> Option<(f64, f64)> {
     let ball = |middle: f64| {
         let from = from - DVec3::Y * middle;
         let (near, rest) = (from.dot(way), from.length_squared() - radius * radius);
@@ -154,6 +157,7 @@ fn round(from: DVec3, way: DVec3, up: f64, radius: f64) -> Option<(f64, f64)> {
         let (low, high) = (low.max(begin), high.min(end));
         (low < high).then_some((low, high))
     };
+    let ball = |middle| balls.then(|| ball(middle)).flatten();
     let all = [ball(-up), ball(up), pipe()].into_iter().flatten();
     all.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
 }
@@ -188,11 +192,13 @@ mod tests {
     #[test]
     fn what_is_round_or_a_wedge_is_as_the_book_says() {
         let lies = Pose { rotation: DQuat::from_rotation_z(FRAC_PI_2), ..Default::default() };
-        let pole = stick(vec![(lies, Shape::Capsule { half_height: 1.0, radius: 0.02 })]);
-        for fill in pole.fills {
-            close(fill.area, PI / 4.0);
-            close(fill.stiff, 12.0 * PI / 64.0);
-            close(fill.half, 1.0);
+        let (half_height, radius) = (1.0, 0.02);
+        for pole in [Shape::Capsule { half_height, radius }, Shape::Cylinder { half_height, radius }] {
+            for fill in stick(vec![(lies, pole)]).fills {
+                close(fill.area, PI / 4.0);
+                close(fill.stiff, 12.0 * PI / 64.0);
+                close(fill.half, 1.0);
+            }
         }
         let ends = [-1.0, 1.0].into_iter();
         let points = ends.flat_map(|x| [[x, 0.0, -0.05], [x, 0.0, 0.05], [x, 0.06, 0.0]].map(Into::into)).collect();

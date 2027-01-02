@@ -154,7 +154,9 @@ pub(crate) fn check_shape(shape: &Shape, place: &str) -> Check {
             ["half.x", "half.y", "half.z"].iter().zip(half.to_array()).try_for_each(|(n, v)| size(n, v))
         }
         Shape::Sphere { radius } => size("radius", *radius),
-        Shape::Capsule { half_height, radius } => size("half_height", *half_height).and(size("radius", *radius)),
+        Shape::Capsule { half_height, radius } | Shape::Cylinder { half_height, radius } => {
+            size("half_height", *half_height).and(size("radius", *radius))
+        }
         Shape::Hull { points } => {
             ensure(points.iter().all(|p| p.is_finite()), || format!("{place}: a point isn't finite"))?;
             ensure(!flat(points), || format!("{place}: the hull's {} points don't enclose any space", points.len()))

@@ -45,7 +45,7 @@ function refused(text, words, names = []) {
   }, `${words}: not refused`);
 }
 
-/** Area of a round piece's end, for radius 1: 16 corners on the circle, so 16 / 2 * sin(22.5 deg). */
+/** Area of a round piece's end where it touches, for radius 1: 16 corners on the circle, so 16 / 2 * sin(22.5 deg). */
 const ROUND = 3.0614675;
 const UP = [0, 1, 0], DOWN = [0, -1, 0];
 
@@ -86,8 +86,8 @@ test('a small model: every fastening, nothing extra, nothing missing', () => {
   for (const expected of HOLDS) one(model, expected);
   const pairs = (list) => list.map(([a, b]) => [a, b].sort().join(' on ')).sort();
   assert.deepEqual(pairs(model.fastenings.map((f) => [f.a, f.b])), pairs(HOLDS));
-  // Slab 1000, rock 120, posts 14.4, beam 6.48, prop 7.92, floor 11.52, more 2.292, drum 6.245, wedge 30, tile 0.864.
-  assert.ok(about(model.mass, 1199.72, 1e-3), `${model.mass} kg`);
+  // Slab 1000, rock 120, posts 14.4, beam 6.48, prop 7.92, floor 11.52, more 2.292, drum 6.409 (pi * 0.1^2 * 0.4 * 510), wedge 30, tile 0.864.
+  assert.ok(about(model.mass, 1199.885, 1e-3), `${model.mass} kg`);
   // "2 floor, each on 1 beam, by iron nail", in whatever words.
   assert.ok(model.said.some((line) => ['2', 'floor', 'beam', 'iron nail'].every((word) => line.includes(word))), model.said.join('\n'));
 });
@@ -353,10 +353,10 @@ test('size, weight, count and cost: one number, or from least to most', () => {
 });
 
 test('weight, also of a turned piece', () => {
-  // A round stretch of 1 m with radius 0.2, then 1 m down to 0.1: (A + a + sqrt(A a)) / 3 of its length.
+  // A real cylinder of 1 m with radius 0.2. Then 1 m down to 0.1, with 16 sides: (A + a + sqrt(A a)) / 3 of its length.
   const spar = { turned: [[0, 0.2], [1, 0.2], [2, 0.1]], at: [0, 0, 0], along: UP, ...oak };
-  const kg = 720 * ROUND * (0.04 + (0.04 + 0.01 + 0.02) / 3);
-  assert.ok(Math.abs(kg - 139.6) < 0.01);
+  const kg = 720 * (Math.PI * 0.04 + ROUND * (0.04 + 0.01 + 0.02) / 3);
+  assert.ok(Math.abs(kg - 141.911) < 0.01);
   const { mass } = made({ spar, stone: box([2, 0, 0], [3, 1, 0.5]) });
   assert.ok(about(mass, 1250 + kg, 1e-3), `${mass} kg`);
 });

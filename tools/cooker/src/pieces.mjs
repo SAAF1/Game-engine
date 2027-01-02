@@ -10,7 +10,8 @@ import { readRope, ropeJoints, ropeMoves } from './ropes.mjs';
 import { Reader, isObject, quoted } from './reader.mjs';
 import { TABLES } from './tables.mjs';
 
-/** A turned piece has so many sides: at a radius of half a metre it is 1 cm flat. */
+/** A turned piece has so many sides for the cooker's own questions: at a radius of half a metre it is 1 cm flat. The simulation gets
+ * a real cylinder wherever it is as thick at both ends. */
 const SIDES = 16;
 /** Kept in 16 bits by the picture. */
 const MOST = 65536;
@@ -81,12 +82,15 @@ function turned(piece, read) {
     const start = profile[i];
     if (!(end[0] - start[0] > 1e-5)) read.wrong(`\`turned\`: the distances must grow, and ${end[0]} comes after ${start[0]}`);
     if (start[1] < 0 || end[1] < 0 || start[1] + end[1] < 1e-5) read.wrong('`turned`: a radius is below 0, or 0 twice in a row');
-    return { hull: [...ring(start), ...ring(end)] };
+    const hull = [...ring(start), ...ring(end)];
+    if (Math.abs(start[1] - end[1]) > 1e-6) return { hull };
+    return { hull, round: { at: add(at, along, (start[0] + end[0]) / 2), along, half: (end[0] - start[0]) / 2, radius: start[1] } };
   });
   return [{ grain: null, solid, turned: { at, along, right, up, profile } }];
 }
 
-const moved = (solid, by) => solid.map(({ box, hull }) => (box ? { box: { ...box, at: add(box.at, by) } } : { hull: hull.map((p) => add(p, by)) }));
+const moved = (solid, by) => solid.map(({ box, hull, round }) => (box ? { box: { ...box, at: add(box.at, by) } }
+  : { hull: hull.map((p) => add(p, by)), ...(round && { round: { ...round, at: add(round.at, by) } }) }));
 
 /** The same a step further: the solid, how it was turned, and its trim. */
 export const shifted = (one, by) => ({
@@ -98,7 +102,8 @@ export const shifted = (one, by) => ({
 function mirrored({ grain, solid, turned, trim, moves, ...rest }, axis) {
   const flip = (p) => p.map((v, k) => (k === axis ? -v : v)), turn = (q) => q.map((v, k) => (k === axis || k === 3 ? v : -v));
   return {
-    ...rest, grain: grain && flip(grain), solid: solid.map(({ box, hull }) => (box ? { box: { ...box, at: flip(box.at), turn: turn(box.turn) } } : { hull: hull.map(flip) })),
+    ...rest, grain: grain && flip(grain), solid: solid.map(({ box, hull, round }) => (box ? { box: { ...box, at: flip(box.at), turn: turn(box.turn) } }
+      : { hull: hull.map(flip), ...(round && { round: { ...round, at: flip(round.at), along: flip(round.along) } }) })),
     ...(turned && { turned: { ...turned, at: flip(turned.at), along: flip(turned.along), right: flip(turned.right), up: flip(turned.up) } }), ...(trim && { trim: trim.map((each) => mirrored(each, axis)) }),
     ...(moves && { moves: inMirror(moves, flip) }),
   };

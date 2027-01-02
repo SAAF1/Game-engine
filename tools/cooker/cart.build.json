@@ -21,6 +21,6 @@
   },
   "expect": {
     "count": { "beam": 2, "axle": 2, "floor": 9, "side": 2, "pole": 1, "wheel": 4 },
-    "mass": [171, 171.5], "size": [[1.55, 1.57], [0.72, 0.74], [3.34, 3.36]], "most": { "pieces": 20, "fastenings": 52 }
+    "mass": [172.75, 173.25], "size": [[1.55, 1.57], [0.72, 0.74], [3.34, 3.36]], "most": { "pieces": 20, "fastenings": 52 }
   }
 }

@@ -58,6 +58,10 @@ fn outline(piece: &Shape) -> (Vec<DVec3>, f64) {
             let end = DVec3::Y * f64::from(*half_height);
             (vec![-end, end], (*radius).into())
         }
+        // At 16 sides it is at most 2% of the radius too small.
+        Shape::Cylinder { half_height, radius } => {
+            (shape::rims(*half_height, *radius, 16).map(|point| point.as_dvec3()).collect(), 0.0)
+        }
         Shape::Hull { points } => (points.iter().map(|point| point.as_dvec3()).collect(), 0.0),
         // Not in one piece.
         Shape::Compound { .. } | Shape::Parts(_) | Shape::Mesh { .. } | Shape::Ground(_) | Shape::FromModel => {

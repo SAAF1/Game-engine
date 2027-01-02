@@ -22,7 +22,7 @@ mod world;
 pub use ground::HeightGround;
 pub use parts::Parts;
 pub use save::Loaded;
-pub use shape::center_of_mass;
+pub use shape::{center_of_mass, rims};
 pub use stride::{STEP_LENGTH, Stride, StrideCounter};
 pub use world::World;
 
@@ -47,6 +47,11 @@ pub enum Shape {
         radius: f32,
     },
     Capsule {
+        half_height: f32,
+        radius: f32,
+    },
+    /// Really round, so it rolls. Its axis is Y.
+    Cylinder {
         half_height: f32,
         radius: f32,
     },

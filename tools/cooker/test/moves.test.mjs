@@ -100,9 +100,9 @@ const ARM = {
 
 test('a carrier that moves itself, and a turned piece that turns about its own axis', () => {
   const model = made(ARM, LOOSE);
-  // The wheel: 3.0614675 * 0.3^2 * 0.1 * 560.
+  // The wheel is as thick at both ends, so a real cylinder: pi * 0.3^2 * 0.1 * 560.
   objects(model, [
-    ['try', 'try', 'loose', [0, 0, 0], ['beam'], 14.4], ['try wheel', 'try_wheel', 'loose', [0.95, 1, 0.1], ['wheel'], 15.43], ['try arm', 'try_arm', 'loose', [0.05, 1, 0], ['arm'], 7.2],
+    ['try', 'try', 'loose', [0, 0, 0], ['beam'], 14.4], ['try wheel', 'try_wheel', 'loose', [0.95, 1, 0.1], ['wheel'], 15.834], ['try arm', 'try_arm', 'loose', [0.05, 1, 0], ['arm'], 7.2],
   ]);
   joints(model, [['try wheel hinge', 'try arm', 'try wheel', [0.9, 0, 0.1], [0, 0, 1]], ['try arm hinge', 'try', 'try arm', [0.05, 1, 0], UP]]);
   for (const object of model.objects) assert.deepEqual(object.fastenings, [], object.name);
@@ -196,7 +196,8 @@ test('without `moves` there is one object, the whole model', () => {
 test('the cart: four wheels outside its beams, all about the same axis', () => {
   const model = build(read('cart')), wheels = [[0.74, -0.6], [0.74, 0.6], [-0.74, -0.6], [-0.74, 0.6]];
   const stays = ['beam/0', 'beam/1', 'axle/0', 'axle/1', ...Array.from({ length: 9 }, (_, i) => `floor/${i}`), 'side/0', 'side/1', 'pole'];
-  objects(model, [['cart', 'cart', 'loose', [0, 0, 0], stays, 104.05], ...wheels.map(([x, z], i) => [`cart wheel/${i}`, `cart_wheel_${i}`, 'loose', [x, 0.35, z], [`wheel/${i}`], 16.8])]);
+  // A wheel: pi * 0.35^2 * 0.08 * 560.
+  objects(model, [['cart', 'cart', 'loose', [0, 0, 0], stays, 104.05], ...wheels.map(([x, z], i) => [`cart wheel/${i}`, `cart_wheel_${i}`, 'loose', [x, 0.35, z], [`wheel/${i}`], 17.241])]);
   joints(model, wheels.map(([x, z], i) => [`cart wheel/${i} hinge`, 'cart', `cart wheel/${i}`, [x, 0.35, z], [1, 0, 0]]));
   // Nails: 4 of axles and beams, 18 under the floor, 18 on it, 4 at the pole. And 8 seams.
   assert.deepEqual(model.objects.map((o) => o.fastenings.length), [52, 0, 0, 0, 0]);
