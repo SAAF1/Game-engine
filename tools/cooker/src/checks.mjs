@@ -40,7 +40,7 @@ export function readExpected(expect, pieces, outer) {
     wanted.size = expect.size.map((value, k) => range(value, `size[${k}]`));
   }
   if (Object.hasOwn(expect, 'most')) {
-    const [at, most] = within('most', [], ['pieces', 'fastenings', 'bytes']);
+    const [at, most] = within('most', [], ['pieces', 'fastenings', 'bytes', 'triangles', 'draws']);
     wanted.most = Object.entries(most).map(([what, value]) => [what, at.whole(value, what, 0, Number.MAX_SAFE_INTEGER)]);
   }
   if (Object.hasOwn(expect, 'closed')) {
@@ -201,9 +201,17 @@ function edgesOf({ faces }) {
   return [...edges.values()];
 }
 
-function costly({ pieces, fastenings, text, wanted }) {
-  const has = { pieces: pieces.length, fastenings: fastenings.length, bytes: Buffer.byteLength(text) };
+/** What `expect.most` of the file forbids. */
+function over(has, wanted) {
   return (wanted.most ?? []).flatMap(([what, most]) => (has[what] > most ? [`it costs too much: ${has[what]} ${what}, and the file allows ${most}`] : []));
+}
+
+const costly = ({ pieces, fastenings, text, wanted }) => over({ pieces: pieces.length, fastenings: fastenings.length, bytes: Buffer.byteLength(text) }, wanted);
+
+/** The same for its picture, which is made after everything else. */
+export function checkCost({ draws, triangles }, wanted, outer) {
+  const faults = over({ triangles: triangles[0], draws: Math.max(...draws) }, wanted);
+  if (faults.length) outer.wrong(faults.join('\n  '));
 }
 
 /** Refuses a model for the first kind of fault in it. Others often only follow from that one. */

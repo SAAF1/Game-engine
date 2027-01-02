@@ -5,8 +5,8 @@ import { facing, groundUnder } from './solids.mjs';
 
 /** docs/specs/MODELS.md: pieces at most so far apart touch. Further than that and up to `GAP` is a fault. */
 export const TOUCHING = 0.005, GAP = 0.02;
-/** A smaller face is none, in m2: 5 by 5 mm. */
-const SMALLEST = TOUCHING ** 2;
+/** A smaller face is none, in m2: 5 by 5 mm, with room for rounding. */
+const SMALLEST = TOUCHING ** 2 * 0.999;
 export const GROUND = 'ground';
 const DOWN = [0, -1, 0];
 /** Grain that crosses by less than this runs alike. */
@@ -33,11 +33,11 @@ function* nearby(solids, reach) {
   }
 }
 
-/** The faces of two pieces at most `reach` apart. What several solids touch in one plane is one. */
-function facesOf(a, b, reach, way) {
+/** The faces of two pieces at most `reach` apart, without what `others` fill between them. What several solids touch in one plane is one. */
+function facesOf(a, b, reach, way, others) {
   const faces = [];
   for (const one of a.parts) for (const other of b.parts) {
-    const face = facing(one, other, reach, way);
+    const face = facing(one, other, reach, way, others);
     if (!face) continue;
     const same = faces.find((f) => dot(f.toward, face.toward) > 1 - 1e-6 && Math.abs(dot(f.toward, f.at) - dot(f.toward, face.at)) < 1e-3);
     if (!same) { faces.push(face); continue; }
@@ -45,6 +45,7 @@ function facesOf(a, b, reach, way) {
     same.at = same.at.map((v, k) => (v * same.area + face.at[k] * face.area) / area);
     same.area = area;
     same.apart = Math.min(same.apart, face.apart);
+    same.filled ||= face.filled;
   }
   return faces.filter((face) => face.area >= SMALLEST);
 }
@@ -54,13 +55,17 @@ function facesOf(a, b, reach, way) {
  * `bodies`: of each piece its `parts` as `solidOf` gives them, with `low` and `high` of them all.
  */
 export function pairsOf(bodies, stands) {
-  const pairs = [];
+  const pairs = [], close = [...nearby(bodies, GAP + 1e-6)], beside = bodies.map(() => new Set());
+  for (const [a, b] of close) { beside[a].add(b); beside[b].add(a); }
   const look = (a, b, other, way) => {
-    const faces = facesOf(bodies[a], other, TOUCHING, way);
-    const [gap] = faces.length ? [] : facesOf(bodies[a], other, GAP, way).filter((face) => face.apart > TOUCHING).sort((f, g) => f.apart - g.apart);
+    // What lies between the two is near both.
+    const others = [...beside[a]].filter((c) => (b === null ? bodies[c].low[1] <= GAP : beside[b].has(c))).flatMap((c) => bodies[c].parts);
+    const faces = facesOf(bodies[a], other, TOUCHING, way, others);
+    // With something in it a gap is meant. Whether that touches the two is asked of each pair by itself.
+    const [gap] = faces.length ? [] : facesOf(bodies[a], other, GAP, way, others).filter((face) => face.apart > TOUCHING && !face.filled).sort((f, g) => f.apart - g.apart);
     if (faces.length || gap) pairs.push({ a, b, faces, gap });
   };
-  for (const [a, b] of nearby(bodies, GAP + 1e-6)) look(a, b, bodies[b]);
+  for (const [a, b] of close) look(a, b, bodies[b]);
   if (stands === 'ground') bodies.forEach((body, a) => {
     if (body.low[1] <= GAP + 1e-6) look(a, null, { parts: [groundUnder(body.low, body.high)] }, DOWN);
   });

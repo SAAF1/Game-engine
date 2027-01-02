@@ -22,7 +22,9 @@
 - That all pieces hang together, and that two really touch where a fastening says so. The cooker [checks that](../../tools/cooker/README.md#what-is-refused) for the lists it writes, and nobody for one written by hand.
 - How wide a face is, only its area. What tips over needs that (Breaking, part e), or takes it from the solids.
 
-What moves is a model of its own on a [joint](../../docs/specs/JOINTS.md), and ropes are joints too, so neither is in the list. The manifest does not name the list yet: a model of pieces gets one with its picture ([step 3](../../docs/specs/MODELS.md#the-steps)).
+What moves is a model of its own on a [joint](../../docs/specs/JOINTS.md), and ropes are joints too, so neither is in the list.
+
+**In a manifest,** `pieces` names the list beside it. Without `colliders` of its own, such a model is as solid as its pieces: `load` takes `PieceList::shape()`. Every corner of its picture carries the number of its piece in `uv2.x`, written by `in_corner` and read by `number_at`, which gives every number back exactly. An [enlarged](../eng-sim/src/bigger.rs) model forgets its list, as that still has the old sizes, so it can't be broken.
 
 ## Examples of a manifest
 [`test_character`](../../assets/cooked/test_character/test_character.model.ron), and [`fake-hull`](../../scenarios/fake-hull.model.ron), written by hand.

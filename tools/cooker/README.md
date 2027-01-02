@@ -101,11 +101,15 @@ Metres, up is +Y, the front looks towards -Z. `stands` is `ground` or `loose`.
   - Upright joints are at least a quarter of a stone from those of the next course. At a corner that works best with a wall about half a stone thick; where joints come closer than that quarter, it is refused.
   - An opening goes `from` and `to` so many metres after the start of its `stretch` of the path, counted from 0, and from course `rows[0]` up to, not with, course `rows[1]`. The stone above it reaches a quarter of a stone past both sides or more.
 - **A mistake is refused with the piece's name,** never mended: an unknown word, a missing or bad number, an outline with a dent, an opening that leaves less than half a stone beside it.
-- **Not yet, and refused aloud:** sticks that bend, walls that close in a ring, `trim` and `moves`. There is no picture before [step 3](../../docs/specs/MODELS.md#the-steps).
+- **Not yet, and refused aloud:** sticks that bend, walls that close in a ring, and `moves`.
 - In [`src/pieces.mjs`](./src/pieces.mjs), `build(text)` does it all: text in, text out, no files. `lay(text)` stops once the pieces lie there: it neither looks for fastenings nor checks how pieces fit together.
 
 ### What holds them
 The cooker finds it. Two solids at most **5 mm** apart touch, and so does a piece and the ground (y = 0) if the model stands on it. Their face is all the area where they are that close, seen square to it. Where a flat side lies on another, only those two count, not what leans away beside them. Under 0.25 cm² it is none. `at` is its middle, half-way between the two, `a` is the piece that comes first in the file, and what several solids of one piece touch in one plane is one face.
+
+**What lies between two pieces parts them,** however thin it is. Where a third one fills some of the space, the two don't face each other there: a steel plate between two stones leaves mortar only beside it. A gap of 5 to 20 mm with something in it is meant, such as a board between joist and post, and each pair is still asked by itself.
+
+Two weak spots: where two directions are as good as each other, `toward` depends on the order in the file. And an outline with many corners is slow: 3.7 s for one with 100.
 
 [`fastenings.json`](./fastenings.json) says what a face means. Its strengths are round numbers, in newtons: mortar as [measured](../../docs/specs/BREAKING.md#what-to-hold-it-against), a nail 5 cm deep in pine, a peg of 2 cm, the seam a guess.
 
@@ -154,6 +158,52 @@ Never mended. A message names the kind of fault, each piece and its place. Only 
 
 - `count` is by entry of `pieces`, `[least, most]` or one number. `mass` in kg, `size` along x, y and z, `bytes` of the `.pieces.ron`.
 - `closed`: seen from each point of `from`, no line may leave but through an opening: a box from corner to corner, or an opening of a wall in `courses`. Gaps of up to 5 mm count as shut, and the ground is shut for what stands on it. The cooker looks past every edge of every solid, so it finds holes of a few centimetres, not each pinhole.
+
+### How it is drawn
+`cook.mjs` also writes `<name>.glb`, `<name>.astc.glb` and `<name>.model.ron`, whose `pieces` names the list. What one sees is made from the same solids. It is melted together by `look` and region, so a thousand pieces need no more draws than one.
+
+- **Each corner knows its piece:** `uv2.x` is (s + ½) ÷ 65,536, where s = number × 40,503 modulo 65,536, and the number is the piece's place in the list. Shuffled, because the surface takes its shade from it. [`PieceList::number_at`](../../crates/eng-assets/README.md#pieces-and-what-holds-them) turns it back.
+- **Regions:** up to 250 pieces are one. More are halved, across the longest side of the box round their middles, until each part is that small. A piece is never in two regions.
+- **Nodes** are called `<look>_<region>_LOD<level>`, with `/` in a look as `_`, and regions counted from 0.
+- **Nobody sees it, so it isn't drawn:** a side that other pieces, or the ground, cover whole at 5 mm or less. What pieces cover is kept in `<look>_<region>_hidden_LOD<level>`, which no level lists. There `uv2.y` is the number of the piece that covers it, written as in `uv2.x`. But if whatever covers it ends right at one of its edges, and nothing goes on past that edge on the other side of it either, one could see in there, so it is drawn. A side with several covers is there once for each. Take a piece out, and [the renderer adds what it covered](../../crates/eng-bevy/README.md#pieces-that-are-gone).
+- **Seams stay shut:** behind each seam, 6 mm deep where the rounding ends, lies a dark strip over to the neighbour. It belongs to one of the two, or to the one whose edge it is. Where seams cross, each stone also closes the corner that its own rounding cuts off (so nothing of it reaches out into a hole). Only what touches at that very spot counts, not whether a whole side is covered.
+- **Farther away less is drawn, by one rule:** a level leaves out or flattens only what is narrower than 2 dots of a picture 1,440 high, at the distance where the level begins. So a level that leaves out *w* metres begins where the whole model, *m* metres from corner to corner, is 2 *m* ÷ (1,440 *w*) pictures high (20 at most). That is the `min_screen_height` of the level before; the last one's is 0.
+
+| Step | Drawn | Leaves out what is narrower than |
+|---|---|---|
+| 0 | Rounded edges, seams, all `trim` | nothing |
+| 1 | Plain sides that meet in the middle of a seam, with worn edges and dark seams only coloured and lit as if they were round | 6 mm |
+| 2 | Plain sides alone | 4.4 cm |
+| 3 | The same | 11 cm |
+
+- **How wide something is** counts where it looks widest, across its narrow side. A bolt's head is as wide as the whole head, however flat; a spoke is as wide as it is thick, however long. `trim` goes by that alone, and turned pieces get fewer sides where that moves their edge by no more. Wider than about 1.8 m they have 16 at every level, like their solid.
+- **A step that isn't worth it is no level:** it is left out if it saves less than a tenth of the triangles of the level before. So [the wall](./wall.build.json) has three levels, which change 4.6 m and 34 m away with a lens of 50°, and `_LOD` counts those there are.
+
+`trim`, in a stick, block or turned piece, is a list of shapes that are only drawn: bolts, spokes, rings. They have no solid and no weight, hold nothing, and go where their piece goes, through its `row` and `mirror` too.
+
+```json
+"wheel": { "turned": [[0, 0.45], [0.08, 0.45]], "at": [0.7, 0.45, 0.8], "along": [1, 0, 0], "of": "elm", "look": "spar",
+           "trim": [{ "turned": [[0, 0.06], [0.03, 0.06]], "at": [0.78, 0.45, 0.8], "along": [1, 0, 0], "look": "iron" }] }
+```
+
+Each has one of `stick`, `block` and `turned` with its settings, its own `look`, and may have a `row`. No `of`, `grain` or `mirror`.
+
+After the faults in [the list above](#what-is-refused) come three of the picture:
+
+| Fault | The message says | When |
+|---|---|---|
+| Inside out, or not closed | `not a closed shape` | What is drawn of a piece, with its hidden sides, has an edge with one side only, or a volume below 0 |
+| Solid elsewhere | `isn't where its solid is` | What is drawn of a piece, without `trim`, reaches over 2 cm out of its solid, or stays over 2 cm inside it |
+| Cost | `costs` | Over `expect.most.triangles` at the finest level, or over `expect.most.draws`: nodes of one level |
+
+In [`src/draw.mjs`](./src/draw.mjs), `draw(pieces, { stands, library, melted = true })` gives `{ document, levels, draws, triangles }`, where `levels` has the node names of each level, and `draws` and `triangles` a number for each. `melted: false` makes a node for each piece, to compare. `library` is the folder of surfaces. `checkDrawn(mesh, solid, name)` refuses one piece, where `mesh` is `{ p, index }` with three numbers a corner and three corners a triangle.
+
+**One picture sheet** of a model, with the real renderer: whole, pulled apart, by material, what hangs on what, from 2.5 m, and with a piece missing from 10, 80 and 300 m. Look at it after every change of a `.build.json`.
+
+```sh
+node tools/cooker/cook-surfaces.mjs                                  # once
+node tools/cooker/sheet.mjs tools/cooker/wall.build.json [stone/57]  # out/sheet/wall/sheet.jpg
+```
 
 ## Surfaces
 Materials named `surface:<name>` share the scans of a library instead of carrying their own pictures: see [`assets/surfaces/`](../../assets/surfaces/README.md). A recipe names the library with `surfaces: { from, link }`, and `cook-surfaces.mjs` cooks it.
