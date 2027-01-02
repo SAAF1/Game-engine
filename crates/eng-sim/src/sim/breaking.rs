@@ -559,7 +559,10 @@ impl<P: PhysicsApi> Runner<P> {
             };
             let state = self.physics.body(body)?;
             let Some(mass) = state.mass else { continue };
-            let force = state.pose.rotation * shove.push.clamp_length_max(mass * shove.most);
+            // Nothing leaves faster than what struck it came, however often it was struck.
+            let way = state.pose.rotation * shove.push.normalize_or_zero();
+            let most = mass * (shove.most - state.motion.linear.dot(way)).max(0.0);
+            let force = way * shove.push.length().min(most);
             let point = state.pose.point_to_world(shove.place);
             match self.physics.add_impulse(body, ForceAt { force, point }) {
                 Ok(()) => {}
