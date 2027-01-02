@@ -136,3 +136,5 @@ scenarios/target.scenario.ron [goes on, physics]: only the feet and the count of
 scenarios/target_storm.scenario.ron [goes on, physics]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
 scenarios/yard.scenario.ron [goes on, physics]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
 xtask/scenarios/guard.scenario.ron [goes on, physics]: only the feet and the count of steps in the text of its save are new; where people go and everything else is the same
+scenarios/letting-go.scenario.ron [not compared]: a new scene, its ropes say what they are `made` of, which the older version can't read
+scenarios/chopped.scenario.ron [fingerprint, names and turns, physics, report]: both planks break in the same step and at the same place, but the piece that comes off gets its push now, where physics used to refuse it and it only dropped; the save also has the notches of a break

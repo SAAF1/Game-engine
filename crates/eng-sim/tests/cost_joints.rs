@@ -43,6 +43,7 @@ fn pairs(joined: bool) -> Sim {
             effort: 1.0,
             strength: Some(Strength { pull: 1e6, bend: Some(1e6) }),
             touch: None,
+            made: None,
         };
         orders.extend(joined.then_some(Event::Join { at: 0.0, joint: hinge }));
     }
