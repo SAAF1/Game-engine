@@ -50,6 +50,27 @@ function covered(face, touches, stands) {
   return { covers: [...new Set(touches.map(({ number }) => number))], gap: Math.max(0, ...touches.map(({ gap }) => gap)), by: touches.map(({ side }) => side), ground: false };
 }
 
+/**
+ * Marks as `bare` which covered sides of a solid can be seen past an edge all the same: where whatever covers the two sides that meet there
+ * ends at that edge or hardly beyond it, as its own edges are rounded off too. Found for both sides.
+ */
+function bared(faces, hides, touches) {
+  const bare = new Set(), { edges } = jointsOf(faces);
+  for (const { f, p, q, a, b, other } of edges.values()) {
+    const both = [f, other.f];
+    if (a > b || !both.some((g) => hides[g]) || both.some((g) => hides[g]?.ground || !touches[g].length)) continue;
+    const way = unit(sub(q, p)), [one, two] = both.map((g, k) => {
+      const out = cross(way, faces[g].n).map((v) => (k ? -v : v) * (ROUND + REACH)), beyond = [p, q, add(q, out), add(p, out)];
+      return touches[g].reduce((left, { side }) => without(left, side.ring, faces[g].n, SPREAD), [beyond]).map((ring) => {
+        const along = ring.map((c) => dot(sub(c, p), way));
+        return [Math.min(...along), Math.max(...along)];
+      });
+    });
+    if (one.some(([from, to]) => two.some(([low, high]) => Math.min(to, high) - Math.max(from, low) > INTO))) both.forEach((g) => bare.add(g));
+  }
+  return hides.map((hide, f) => (hide && bare.has(f) ? { ...hide, bare: true } : hide));
+}
+
 /** From where to where a line `p + way t` along a flat outline runs inside it. Empty if the second is less. */
 function inside({ n, ring }, p, way) {
   let [from, to] = [-Infinity, Infinity];
@@ -110,6 +131,7 @@ function layersOf(faces, grain, surface) {
 
 /** Nobody covers this. */
 const OPEN = null;
+const shown = (hide) => (hide?.bare ? OPEN : hide);
 /** What is drawn if any of these sides can be seen, or else with whoever covers one of them. */
 const together = (...hides) => (hides.includes(OPEN) ? OPEN : { covers: [...new Set(hides.flatMap((hide) => hide.covers))] });
 
@@ -231,11 +253,11 @@ function plain(faces, hides, layers, put, reach, lines = false) {
     const next = ring.map((p, i) => edges.get(`${key(p)};${key(ring[(i + 1) % ring.length])}`).other.f), beside = next.map((other) => hides[other]);
     const wide = beside.map((hide) => (hide ? ROUND + reach(hide) : WORN)), tries = lines && !hides[f] ? [1, 0.5, 0.25] : [];
     const inner = tries.reduce((found, part) => found ?? inset({ n, ring: outer }, wide.map((by) => by * part)), null);
-    put(hides[f], (inner ?? outer).map((p) => corner(p, PLAIN)));
+    put(shown(hides[f]), (inner ?? outer).map((p) => corner(p, PLAIN)));
     if (inner) beside.forEach((hide, i) => {
       // Lit as if it were rounded: a free edge less strongly, as its strip is wider than the rounding.
       const k = (i + 1) % ring.length, look = hide ? DARK : EDGE, turned = unit(add(n, faces[next[i]].n, hide ? 2 : 0.2));
-      put(hides[f], [corner(outer[i], look, turned), corner(outer[k], look, turned), corner(inner[k], PLAIN), corner(inner[i], PLAIN)]);
+      put(shown(hides[f]), [corner(outer[i], look, turned), corner(outer[k], look, turned), corner(inner[k], PLAIN), corner(inner[i], PLAIN)]);
     });
   });
 }
@@ -383,7 +405,8 @@ export function draw(pieces, { stands, library, melted = true }) {
   const faces = pieces.map(({ turned }, i) => (turned ? endsOf(turned) : bodies[i].parts.map((part) => part.faces)));
   const each = (all, what) => all.map((one, k) => (Array.isArray(one) ? one.map((face, f) => what(face, k, f)) : what(one, k)));
   const touches = faces.map((all, i) => { const others = close[i].map((k) => [k, sides[k]]); return each(all, (face) => face && touching(face, others)); });
-  const hides = faces.map((all, i) => each(all, (face, k, f) => face && covered(face, f === undefined ? touches[i][k] : touches[i][k][f], stands)));
+  const hides = faces.map((all, i) => each(all, (face, k, f) => face && covered(face, f === undefined ? touches[i][k] : touches[i][k][f], stands))
+    .map((hides, k) => (Array.isArray(hides) ? bared(all[k], hides, touches[i][k]) : hides)));
   const hidden = new Set(hides.flatMap((all, i) => all.flatMap((one, part) => (Array.isArray(one) ? one.flatMap((hide, f) => (hide ? [faces[i][part][f]] : [])) : []))));
   /** Whether one of the sides that cover a side is drawn itself. */
   const drawn = ({ by }) => by.some((side) => !hidden.has(side));
@@ -423,7 +446,7 @@ export function draw(pieces, { stands, library, melted = true }) {
       if (turned) round(turned, hides[number], level, surface, put);
       else faces[number].forEach((part, k) => {
         const layers = layersOf(part, grain, surface), own = hides[number][k];
-        if (level === 0) rounded(part, own, touches[number][k], layers, put);
+        if (level === 0) rounded(part, own.map(shown), touches[number][k], layers, put);
         else plain(part, own, layers, put, (hide) => (hide.ground ? 0 : drawn(hide) ? hide.gap : Math.max(0, hide.gap) / 2 + 0.00025), level === 1);
         // Two that each cover only a part of the other don't meet: a strip closes that too.
         if (level) seams(part, own, touches[number][k].map((all, f) => (own[f] ? [] : all.filter(({ side }) => !hidden.has(side)))), layers, put, jointsOf(part), ROUND, 0);
