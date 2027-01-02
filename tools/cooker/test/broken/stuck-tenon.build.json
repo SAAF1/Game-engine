@@ -1,0 +1,4 @@
+{ "name": "stuck-tenon", "stands": "ground", "pieces": {
+  "post": {"stick":[[0,0,0],[0,1,0]],"wide":0.2,"thick":0.2,"of":"oak","look":"spar"},
+  "rail": {"stick":[[0,0.5,0],[0.5,0.5,0]],"wide":0.05,"thick":0.05,"of":"oak","look":"spar"}
+} }

@@ -20,6 +20,9 @@ pub struct SceneOptions {
     /// Draw a collision shape where a model file is missing, instead of failing. `--fake` does this too.
     #[arg(long)]
     pub stand_ins: bool,
+    /// Draw models made of pieces without these: `stone/57`, or `wall:stone/57` for the object `wall` alone.
+    #[arg(long, value_delimiter = ',')]
+    pub without: Vec<String>,
     #[arg(long, value_enum, default_value_t)]
     pub quality: Quality,
     /// Instead of the scenario's own light.
