@@ -83,7 +83,7 @@ test('a block is one hull, its outline seen against `along`, in either order', (
   sameCorners(block({ along: [1, 0, 0] }).solid[0], [0.9, 1.1].flatMap((x) => [[x, 2, 3], [x, 2, 2.6], [x, 2.3, 3]]));
 });
 
-test('a turned piece has a hull of 16 sides for each stretch', () => {
+test('a turned piece has an outline of 16 sides for each stretch', () => {
   const [piece] = made({ mast: { turned: [[0, 0.5], [2, 0.5], [3, 0.2]], at: [1, 2, 3], along: [1, 0, 0], of: 'pine', look: 'spar' } });
   assert.equal(piece.solid.length, 2);
   for (const [i, ends] of [[[1, 0.5], [3, 0.5]], [[3, 0.5], [4, 0.2]]].entries()) {
@@ -96,6 +96,55 @@ test('a turned piece has a hull of 16 sides for each stretch', () => {
     }
   }
   assert.equal(piece.grain, null);
+});
+
+/** What the simulation gets for a stretch as thick at both ends. */
+function sameRound({ round }, at, along, half, radius) {
+  assert.ok(round, 'not round');
+  assert.ok(near(round.at, at), `middle ${round.at}, not ${at}`);
+  assert.ok(near(round.along, along), `along ${round.along}, not ${along}`);
+  assert.ok(near([round.half, round.radius], [half, radius]), `half ${round.half}, radius ${round.radius}`);
+}
+
+test('a stretch as thick at both ends is round, one that gets thinner is not', () => {
+  // `along` is 5 long here, and counts as [0.6, 0.8, 0].
+  const mast = { turned: [[1, 0.5], [3, 0.5], [4, 0.2]], at: [1, 2, 3], along: [3, 4, 0], of: 'pine', look: 'spar' };
+  const [one] = made({ mast });
+  assert.equal(one.solid.length, 2);
+  // Its middle is 2 m along.
+  sameRound(one.solid[0], [2.2, 3.6, 3], [0.6, 0.8, 0], 1, 0.5);
+  assert.ok(!one.solid[1].round);
+
+  const all = made({ mast: { ...mast, row: { count: 2, step: [0, 0, 1.5] }, mirror: 'x' } });
+  assert.equal(all.length, 4);
+  for (const [i, [side, z]] of [[1, 3], [1, 4.5], [-1, 3], [-1, 4.5]].entries()) {
+    sameRound(all[i].solid[0], [side * 2.2, 3.6, z], [side * 0.6, 0.8, 0], 1, 0.5);
+    assert.equal(all[i].solid[0].hull.length, 32);
+    assert.ok(!all[i].solid[1].round, all[i].name);
+  }
+});
+
+test('the text has a cylinder for what is round, turned from up to `along`', () => {
+  const number = '(-?[\\d.]+(?:e-?\\d+)?)', list = (n) => `\\(${Array(n).fill(number).join(', ')}\\)`;
+  const CYLINDER = new RegExp(`\\(\\(position: ${list(3)}, rotation: ${list(4)}\\), Cylinder\\(half_height: ${number}, radius: ${number}\\)\\)`, 'g');
+  // From 1 to 2 m along, so the middle is 1.5 m along from [1, 2, 3].
+  for (const [along, unit, at] of [
+    [[0, 1, 0], [0, 1, 0], [1, 3.5, 3]], [[0, -1, 0], [0, -1, 0], [1, 0.5, 3]], [[1, 0, 0], [1, 0, 0], [2.5, 2, 3]],
+    [[2, -1, 2], [2 / 3, -1 / 3, 2 / 3], [2, 1.5, 4]],
+  ]) {
+    const { text } = build(file({ mast: { turned: [[1, 0.2], [2, 0.2], [3, 0.1]], at: [1, 2, 3], along, of: 'pine', look: 'spar' } }, { stands: 'loose' }));
+    const found = [...text.matchAll(CYLINDER)].map((m) => m.slice(1).map(Number));
+    assert.equal(found.length, 1, text);
+    // The thinner stretch stays a hull.
+    assert.equal([...text.matchAll(/\bHull\(/g)].length, 1, text);
+    const [a, b, c, x, y, z, w, half, radius] = found[0];
+    assert.ok(near([a, b, c], at), `position ${[a, b, c]}, not ${at}`);
+    assert.ok(near([half, radius], [0.5, 0.2]), `half ${half}, radius ${radius}`);
+    assert.ok(Math.abs(Math.hypot(x, y, z, w) - 1) < 1e-4, `rotation ${[x, y, z, w]}`);
+    // Where that turn brings [0, 1, 0].
+    const up = [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)];
+    assert.ok(near(up, unit), `${along}: up goes to ${up}`);
+  }
 });
 
 test('grain says otherwise', () => {
