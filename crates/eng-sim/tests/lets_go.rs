@@ -142,6 +142,23 @@ fn a_jerk_stores_no_more_than_the_strength() {
 }
 
 #[test]
+fn a_rope_is_never_stronger_than_its_hemp() {
+    let (mut sim, _) = hung("thread", 10.0, LONG, rope(None));
+    let mut made = |name: &str, thick: f64, pull: f64| {
+        let mut joint = Joint { name: name.into(), ..rope(Some(pull)) };
+        joint.made.as_mut().unwrap().section = Section::Round(thick);
+        let at = sim.time();
+        order(&mut sim, vec![Event::Join { at, joint }]).remove(0)
+    };
+    // 24 mm part at about 40 kN.
+    assert!(matches!(made("real", 0.024, 40e3), Answer::Added(_)));
+    for (name, thick, pull) in [("thread", 1e-5, 1e4), ("a little too thin", 0.0237, 40e3)] {
+        let Answer::Refused(why) = made(name, thick, pull) else { panic!("{name} holds {pull} N") };
+        assert!(why.contains(name) && why.contains("hemp"), "{why}");
+    }
+}
+
+#[test]
 fn only_what_has_a_strength_is_measured() {
     let (mut sim, _) = hung("unmeasured", 50.0, LONG, rope(None));
     steps(&mut sim, 300);
@@ -220,7 +237,7 @@ fn held(test: &str, reach: f64, [wide, thick]: [f64; 2], mass: f64) -> (Sim, Pat
         load.body.mass = mass;
         scene.objects.extend([stick, load]);
     });
-    let joint = Joint { at: tip, ..rope(Some(1e5)) };
+    let joint = Joint { at: tip, ..rope(Some(2.8e4)) };
     let at = sim.time();
     assert!(matches!(order(&mut sim, vec![Event::Join { at, joint }])[..], [Answer::Added(_)]));
     (sim, path)
@@ -244,6 +261,8 @@ fn a_stick_springs_back_when_its_rope_is_cut() {
     cut(&mut sim, 1.0);
     assert_eq!((sim.frame().swinging.len(), sim.frame().snapped.len()), (1, 0));
     let mut copy = Sim::resume(&path, &sim.save().unwrap()).unwrap().sim;
+    let worn = |sim: &Sim| sim.frame().worn.values().map(|worn| worn.to_vec()).collect::<Vec<_>>();
+    assert!(worn(&sim).iter().flatten().any(|worn| worn.bends), "nothing would draw it bent");
     let mut way = vec![down(&sim)];
     near("where it began", way[0], bent, 0.05);
     while sim.frame().swinging.len() == 1 {
@@ -251,11 +270,13 @@ fn a_stick_springs_back_when_its_rope_is_cut() {
         copy.step().unwrap();
         assert_eq!(sim.save().unwrap(), copy.save().unwrap());
         assert_eq!(sim.frame().remains, copy.frame().remains);
+        assert_eq!(sim.frame().worn, copy.frame().worn);
         assert_eq!(down(&sim), down(&copy));
         assert_eq!(places(&sim), before, "only the picture bends");
         way.push(down(&sim));
         assert!(way.len() < 6000, "it never rests");
     }
+    assert_eq!(worn(&sim), Vec::<Vec<Worn>>::new(), "at rest it is drawn as before");
     assert!(way.iter().copied().fold(0.0, f64::min) < -0.7 * bent, "it swings past");
     assert!(way[way.len() - 2].abs() < 1e-3 && way[way.len() - 1] == 0.0, "{:?}", &way[way.len() - 3..]);
     // From one pass through its middle to the next is half a swing.
@@ -332,4 +353,33 @@ fn nothing_flies_out_of_nowhere() {
         println!("{test}: {all:?} {energy:.1} J fly, {stored:.1} J were stored, the blow had {struck:.1} J");
         assert!((0.0..=stored + struck).contains(&energy));
     }
+}
+
+/// The end of a rope stays on its stretch of the stick, which flies off when a blow breaks the stick.
+#[test]
+fn what_is_left_of_a_rope_flies_off_with_its_piece() {
+    let (mut sim, _) = held("remain", 2.0, [0.06, 0.06], 20.0);
+    steps(&mut sim, 300);
+    cut(&mut sim, 1.0);
+    let stays = |sim: &Sim| {
+        let frame = sim.frame();
+        let on = |remain: &Remain| frame.text(remain.thing).unwrap().to_owned();
+        frame.remains.iter().map(|remain| (on(remain), remain.place)).collect::<Vec<_>>()
+    };
+    let before = stays(&sim);
+    assert!(before.iter().any(|(on, _)| on == "hook") && before.len() == 2, "{before:?}");
+    let blow = Blow { velocity: DVec3::NEG_Y * 9.0, mass: 12.0, wide: 0.1, blunt: 0.05, edge: DVec3::Z };
+    let (at, place) = (sim.time(), DVec3::new(0.6, 0.03, 0.0));
+    order(&mut sim, vec![Event::Strike { at, object: "hook".into(), place, blow, by: None }]);
+    assert!(!sim.frame().snapped.is_empty());
+    let after = stays(&sim);
+    for ((was, before), (on, after)) in before.iter().zip(&after) {
+        assert_eq!(before, after);
+        assert_eq!(was == "load", on == "load");
+        assert_ne!(on, "hook", "it hangs in the air where the stick was");
+    }
+    let (on, place) = after.iter().find(|(on, _)| on != "load").unwrap();
+    steps(&mut sim, 20);
+    let pose = sim.frame().objects.iter().find(|one| one.name == *on).unwrap().value;
+    assert!(pose.point_to_world(*place).y < TOP.y - 0.1, "{on} should fall");
 }

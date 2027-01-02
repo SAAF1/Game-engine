@@ -63,7 +63,7 @@ Runs a text scenario (`*.scenario.ron`) and produces a `Frame` per step. No rend
 - Not yet: what is less than twice as long as it is wide never breaks, such as a square pane of glass. A blow on the end of a stick leaves no mark, and a load doesn't help to snap it.
 
 **Letting go:** whatever holds a load is stretched or bent like a spring, and letting go sets that free ([rule 10](../../docs/specs/BREAKING.md#10-when-something-lets-go)). [`letting_go`](./src/letting_go.rs) has the sums, one way for all.
-- The order `Cut` parts a joint where it says. A joint's `made` says what it is of and how thick. Then it gives by its own stiffness, and its break knows what was stored and how fast the ends spring back. Without `made` all is as before.
+- The order `Cut` parts a joint where it says. A joint's `made` says what it is of and how thick. Then it gives by its own stiffness, and its break knows what was stored and how fast the ends spring back. Without `made` all is as before. What is pulled can't have a `strength` above its material's: that is refused by name.
 - `Frame::let_go` lists what came apart in this step, joints and sticks alike. Sound, dust and bits only need to read that. A plain `Vanish` isn't in it.
 - `Frame::remains` has the ends that stay, at most 200, the oldest go first. A save holds them.
 - `Frame::bends` says how far each stick gives under what hangs on it now, and `Frame::swinging` which ones just lost that and swing back. `Frame::bent` puts both together for one moment. Only for drawing: nothing collides with a bent stick.

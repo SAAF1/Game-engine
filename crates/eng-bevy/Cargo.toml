@@ -48,6 +48,8 @@ serde_json.workspace = true
 wgpu = { version = "=30.0.2", default-features = false }
 
 [dev-dependencies]
+# What moves the nets in `examples/nets.rs`.
+eng-cloth.workspace = true
 # Reads the sound of a film back.
 hound.workspace = true
 
