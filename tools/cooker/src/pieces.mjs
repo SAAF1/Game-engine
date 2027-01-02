@@ -4,6 +4,7 @@ import { floatOf } from './floats.mjs';
 import { bodyOf, check, readExpected } from './checks.mjs';
 import { isBent, layBent, squared, toTheLeft } from './bent.mjs';
 import { layCourses, wallOpenings } from './courses.mjs';
+import { isReadSide, layBoards, readSide } from './boards.mjs';
 import { layLump } from './lump.mjs';
 import { isMoulded, moulded } from './mould.mjs';
 import { layRibs, laySkin } from './skin.mjs';
@@ -31,6 +32,7 @@ const SHAPES = {
   skin: { needs: ['thick'], may: ['mirror', 'grain'], lay: laySkin },
   ribs: { needs: ['wide', 'thick'], may: ['mirror', 'grain'], lay: layRibs },
   courses: { needs: ['thick'], may: ['grain'], lay: layCourses },
+  boards: { needs: ['thick'], may: ['grain'], lay: (piece, read) => layBoards(piece, read, turnOf) },
 };
 
 const length = (v) => Math.hypot(...v), scale = (v, k) => v.map((c) => c * k);
@@ -211,8 +213,8 @@ function laidOut(source, models) {
     if (stands === 'ground') read.wrong('it `stands` on the "ground", so it can\'t have `floats`');
   }
   if (!isObject(list.pieces) || !Object.keys(list.pieces).length) read.wrong('`pieces` must be a list in { } with at least one piece');
-  const readings = {}, shaped = Object.entries(list.pieces).filter(([, piece]) => isMoulded(piece)).map(([each, piece]) => {
-    const { piece: made, reading, said } = moulded(piece, models, new Reader(`piece \`${each}\``));
+  const readings = {}, shaped = Object.entries(list.pieces).filter(([, piece]) => isMoulded(piece) || isReadSide(piece)).map(([each, piece]) => {
+    const { piece: made, reading, said } = (isMoulded(piece) ? moulded : readSide)(piece, models, new Reader(`piece \`${each}\``));
     list.pieces[each] = made;
     readings[each] = reading;
     return `${each}: ${said}`;
@@ -224,7 +226,7 @@ function laidOut(source, models) {
 
 /** The finished models that the text reads from. None if it can't be read at all, which `build` says better. */
 export function modelsIn(source) {
-  try { return [...new Set(Object.values(JSON.parse(source).pieces).filter(isMoulded).map(({ skin }) => skin.sections.model))].filter((name) => typeof name === 'string'); } catch { return []; }
+  try { return [...new Set(Object.values(JSON.parse(source).pieces).flatMap((piece) => (isMoulded(piece) ? [piece.skin.sections.model] : isReadSide(piece) ? [piece.boards.model] : [])))].filter((name) => typeof name === 'string'); } catch { return []; }
 }
 
 /** Lays the pieces that the text of a `.build.json` lists, and doesn't ask whether they fit together. */
