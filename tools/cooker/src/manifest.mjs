@@ -68,3 +68,35 @@ ${ground ? `    ground: (file: ${text(ground.file)}, spacing: ${number(ground.sp
 )
 `;
 }
+
+/**
+ * `<name>.scenario.ron`, a `Scenario` of crates/eng-sim: `objects` with their `joints`, standing on flat ground as they are
+ * drawn. `low` and `high` are their corners, `materials` the way to the folder of materials.
+ */
+export function scenarioText({ objects, joints, low, high, materials }) {
+  const body = ({ kind, layer, shape, at }) => `(kind: ${kind}, layer: ${layer}, shape: ${shape}, pose: (position: ${vector(at)}, ${STILL}), motion: (linear: (0.0, 0.0, 0.0), angular: (0.0, 0.0, 0.0)), mass: 0.0, friction: 0.8, restitution: 0.0, continuous: false)`;
+  const stays = objects[0].stands === 'ground', floor = stays ? 0 : low[1], size = Math.hypot(...low.map((v, k) => high[k] - v)), middle = low.map((v, k) => (v + high[k]) / 2);
+  // Only the first can be fixed: the others move.
+  const fixed = (i) => i === 0 && stays;
+  const things = objects.map(({ name, file, origin }, i) => `(name: ${text(name)}, body: ${body({ kind: fixed(i) ? 'Static' : 'Dynamic', layer: fixed(i) ? 'World' : 'Prop', shape: 'FromModel', at: origin })}, model: ${text(file)}, pieces: ${text(file)})`);
+  const earth = [middle[0], floor - 1, middle[2]], field = `(name: "the field", body: ${body({ kind: 'Static', layer: 'World', shape: `Box(half: ${vector([60, 1, 60])})`, at: earth })}, paint: (color: (0.3, 0.33, 0.24)))`;
+  const rope = ({ name, at, to, longest, strength, gives, ...ends }) => {
+    const [a, b] = [[ends.a, at], [ends.b, to]].map(([object, place]) => (object === 'ground' ? ['the field', place.map((v, k) => v - earth[k])] : [object, place]));
+    return `(name: ${text(name)}, a: ${text(a[0])}, b: ${text(b[0])}, at: ${vector(a[1])}, kind: Rope(to: ${vector(b[1])}, longest: ${number(longest)}${gives === undefined ? '' : `, gives: ${number(gives)}`})${strength ? `, strength: (pull: ${number(strength.pull)})` : ''})`;
+  };
+  const hinge = ({ name, a, b, at, axis, limits, grip, strength }) => `(name: ${text(name)}, a: ${text(a)}, b: ${text(b)}, at: ${vector(at)}, kind: Hinge(axis: ${vector(axis)}${limits ? `, limits: (${limits.map(number).join(', ')})` : ''})${grip === undefined ? '' : `, grip: ${number(grip)}`}${strength ? `, strength: (pull: ${number(strength.pull)}${strength.bend === undefined ? '' : `, bend: ${number(strength.bend)}`})` : ''})`;
+  return `#![enable(implicit_some)]
+// Written by tools/cooker. Change the .build.json it comes from, not this file.
+(
+    seed: 1,
+    duration: 10.0,
+    materials: ${text(materials)},
+    objects: ${list([field, ...things], '    ')},
+    joints: ${list(joints.map((joint) => (joint.kind === 'rope' ? rope : hinge)(joint)), '    ')},
+    characters: [],
+    events: [],
+    cameras: [(name: "near", follow: World, position: ${vector(middle.map((v, k) => v + [0.55, 0.35, -1.1][k] * size * 1.2))}, look_at: ${vector(middle)}, fov_deg: 45.0)],
+    shots: [(at: 0.1, camera: "near"), (at: 10.0, camera: "near")],
+)
+`;
+}

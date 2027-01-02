@@ -62,6 +62,7 @@ impl SceneData {
                 let manifest_file = Scenario::beside(path, format!("{name}.model.ron"));
                 let file = Scenario::beside(&manifest_file, &manifest.gltf_path);
                 if file.is_file() {
+                    manifest.check_pieces(&manifest_file).map_err(|e| e.to_string())?;
                     files.insert(thing.clone(), manifest_file);
                 } else if allow_stand_ins {
                     stand_ins.push(thing.clone());
