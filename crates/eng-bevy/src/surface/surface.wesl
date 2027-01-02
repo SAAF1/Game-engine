@@ -386,11 +386,11 @@ fn fragment(given: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragm
         let uneven = craft * (1.0 - smoothstep(0.3 * EVEN_FACE, EVEN_FACE, pixel));
         if uneven > 0.0 {
             let apart = 0.02;
-            let from = at * 6.0 + 20.0 * piece;
+            let dot_at = at * 6.0 + 20.0 * piece;
             let fine = pixel * 6.0;
-            let here = rough_noise(from, fine);
-            let slope = vec3(rough_noise(from + vec3(6.0 * apart, 0.0, 0.0), fine), rough_noise(from + vec3(0.0, 6.0 * apart, 0.0), fine),
-                rough_noise(from + vec3(0.0, 0.0, 6.0 * apart), fine)) - here;
+            let here = rough_noise(dot_at, fine);
+            let slope = vec3(rough_noise(dot_at + vec3(6.0 * apart, 0.0, 0.0), fine), rough_noise(dot_at + vec3(0.0, 6.0 * apart, 0.0), fine),
+                rough_noise(dot_at + vec3(0.0, 0.0, 6.0 * apart), fine)) - here;
             let bend = mat3x3(normalize(place[0].xyz), normalize(place[1].xyz), normalize(place[2].xyz)) * slope;
             pbr.N = normalize(pbr.N - uneven * 1.6 * (bend - pbr.N * dot(bend, pbr.N)));
         }
