@@ -69,6 +69,10 @@ pub struct Runner<P> {
     made_of: BTreeMap<Sequence, MadeOf>,
     /// What those were made from, by the thing that they were made in.
     wholes: BTreeMap<Name, Whole>,
+    /// Things whose pieces got marks, broke or went elsewhere in this step. See [`Self::show_wear`].
+    wears: BTreeSet<Name>,
+    /// Pieces that something bends, or that swing back. Only how they are drawn hangs on it.
+    bent: BTreeSet<PieceName>,
     /// What blows gave to pieces that wait for a body of their own.
     shoves: Vec<Shove>,
     /// See [`Self::waiting`].
@@ -314,6 +318,8 @@ impl<P: PhysicsApi> Runner<P> {
             joints: Joints::default(),
             made_of: BTreeMap::new(),
             wholes: BTreeMap::new(),
+            wears: BTreeSet::new(),
+            bent: BTreeSet::new(),
             shoves: Vec::new(),
             waiting: Vec::new(),
             floats: Listed::default(),
@@ -507,6 +513,7 @@ impl<P: PhysicsApi> Runner<P> {
         self.answers = self.carry_out(orders, &mut changed)?;
         self.fall_apart()?;
         self.close_lists();
+        self.show_wear();
         // Physics has forgotten what people who were away were to do.
         changed.append(&mut self.traffic.risen);
         let (mut person, mut input) = (0, 0);
@@ -668,7 +675,8 @@ impl<P: PhysicsApi> Runner<P> {
             | Event::LetGo { .. }
             | Event::Strike { .. }
             | Event::Join { .. }
-            | Event::Work { .. } => {}
+            | Event::Work { .. }
+            | Event::Cut { .. } => {}
         }
         Ok(Answer::Done)
     }

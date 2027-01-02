@@ -1,17 +1,18 @@
 // A thing as a list of single pieces: `<name>.build.json` in, `<name>.pieces.ron` out. docs/specs/MODELS.md.
 // A plain function: no files, clock or network in here, so that one day a thing can be made while somebody plays.
-import { layCourses } from './courses.mjs';
+import { bodyOf, check, readExpected } from './checks.mjs';
+import { layCourses, wallOpenings } from './courses.mjs';
 import { add, cross, sub, unit } from './detail.mjs';
+import { GROUND, fasten, pairsOf, told } from './fastenings.mjs';
 import { piecesText } from './manifest.mjs';
-import { CookError } from './read.mjs';
+import { Reader, isObject, quoted } from './reader.mjs';
+import { TABLES } from './tables.mjs';
 
 /** A turned piece has so many sides: at a radius of half a metre it is 1 cm flat. */
 const SIDES = 16;
 /** Kept in 16 bits by the picture. */
 const MOST = 65536;
-/** Steps of docs/specs/MODELS.md that aren't built. Refused aloud, so that nobody thinks they work. */
-const LATER = { trim: 'step 3', moves: 'step 4', held: 'step 2' };
-const ALWAYS = ['of', 'look'], REPEATS = ['row', 'mirror', 'grain'];
+const ALWAYS = ['of', 'look'], REPEATS = ['row', 'mirror', 'grain', 'trim'];
 
 const SHAPES = {
   stick: { needs: ['wide', 'thick'], may: REPEATS, lay: stick },
@@ -21,51 +22,6 @@ const SHAPES = {
 };
 
 const length = (v) => Math.hypot(...v), scale = (v, k) => v.map((c) => c * k);
-const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const quoted = (words) => words.map((word) => `\`${word}\``).join(', ');
-
-/** Checks single values, and says in which piece one is wrong. */
-class Reader {
-  constructor(place) { this.place = place; }
-  wrong(message) { throw new CookError(`${this.place}: ${message}`); }
-  within(place) { return new Reader(`${this.place}, ${place}`); }
-  /** All of `needs`, and nothing that is in neither list. */
-  keys(value, needs, may = []) {
-    if (!isObject(value)) this.wrong('must be a list of settings in { }');
-    for (const key of Object.keys(value)) {
-      if (Object.hasOwn(LATER, key)) this.wrong(`\`${key}\` isn't built yet; it comes with ${LATER[key]} of docs/specs/MODELS.md`);
-      if (!needs.includes(key) && !may.includes(key)) this.wrong(`unknown setting \`${key}\`. Use ${quoted([...needs, ...may])}`);
-    }
-    const missing = needs.filter((key) => !Object.hasOwn(value, key));
-    if (missing.length) this.wrong(`${quoted(missing)} is missing`);
-  }
-  word(value, what) {
-    if (typeof value !== 'string' || !value.trim()) this.wrong(`\`${what}\` is ${JSON.stringify(value)}; it must be a word`);
-    return value;
-  }
-  above0(value, what) {
-    if (!Number.isFinite(value) || value < 1e-5) this.wrong(`\`${what}\` is ${JSON.stringify(value)}; it must be a number above 0`);
-    return value;
-  }
-  whole(value, what, least, most) {
-    if (!Number.isInteger(value) || value < least || value > most) this.wrong(`\`${what}\` is ${JSON.stringify(value)}; it must be a whole number from ${least} to ${most}`);
-    return value;
-  }
-  numbers(value, what, count) {
-    if (!Array.isArray(value) || value.length !== count || !value.every(Number.isFinite)) this.wrong(`\`${what}\` is ${JSON.stringify(value)}; it must be ${count} numbers in [ ]`);
-    return value;
-  }
-  /** A list of points, each of `count` numbers. */
-  points(value, what, count, least) {
-    if (!Array.isArray(value) || value.length < least) this.wrong(`\`${what}\` must be a list of ${least} or more points`);
-    return value.map((point, i) => this.numbers(point, `${what}[${i}]`, count));
-  }
-  direction(value, what) {
-    const way = this.numbers(value, what, 3);
-    if (length(way) < 1e-6) this.wrong(`\`${what}\` has no length, so it is no direction`);
-    return unit(way);
-  }
-}
 
 /** Right and up for somebody who looks against `along`. Where that is straight up or down, right is +X. */
 function across(along) {
@@ -125,15 +81,23 @@ function turned(piece, read) {
     if (start[1] < 0 || end[1] < 0 || start[1] + end[1] < 1e-5) read.wrong('`turned`: a radius is below 0, or 0 twice in a row');
     return { hull: [...ring(start), ...ring(end)] };
   });
-  return [{ grain: null, solid }];
+  return [{ grain: null, solid, turned: { at, along, right, up, profile } }];
 }
 
 const moved = (solid, by) => solid.map(({ box, hull }) => (box ? { box: { ...box, at: add(box.at, by) } } : { hull: hull.map((p) => add(p, by)) }));
 
+/** The same a step further: the solid, how it was turned, and its trim. */
+export const shifted = (one, by) => ({
+  ...one, solid: moved(one.solid, by), ...(one.turned && { turned: { ...one.turned, at: add(one.turned.at, by) } }), ...(one.trim && { trim: one.trim.map((each) => shifted(each, by)) }),
+});
+
 /** The other side of 0 on one axis. A box looks the same in the mirror, so only its turn changes. */
-function mirrored({ grain, solid }, axis) {
+function mirrored({ grain, solid, turned, trim, ...rest }, axis) {
   const flip = (p) => p.map((v, k) => (k === axis ? -v : v)), turn = (q) => q.map((v, k) => (k === axis || k === 3 ? v : -v));
-  return { grain: grain && flip(grain), solid: solid.map(({ box, hull }) => (box ? { box: { ...box, at: flip(box.at), turn: turn(box.turn) } } : { hull: hull.map(flip) })) };
+  return {
+    ...rest, grain: grain && flip(grain), solid: solid.map(({ box, hull }) => (box ? { box: { ...box, at: flip(box.at), turn: turn(box.turn) } } : { hull: hull.map(flip) })),
+    ...(turned && { turned: { ...turned, at: flip(turned.at), along: flip(turned.along), right: flip(turned.right), up: flip(turned.up) } }), ...(trim && { trim: trim.map((each) => mirrored(each, axis)) }),
+  };
 }
 
 /** First the row, then all of it again in the mirror. */
@@ -144,7 +108,7 @@ function repeated(one, piece, read) {
     row.keys(piece.row, ['count', 'step']);
     const count = row.whole(piece.row.count, 'count', 1, MOST), step = row.numbers(piece.row.step, 'step', 3);
     if (length(step) < 1e-5) row.wrong('`step` has no length, so all would lie in one place');
-    all = Array.from({ length: count }, (_, i) => ({ ...one, solid: moved(one.solid, scale(step, i)) }));
+    all = Array.from({ length: count }, (_, i) => shifted(one, scale(step, i)));
   }
   if (Object.hasOwn(piece, 'mirror')) {
     const axis = ['x', 'y', 'z'].indexOf(piece.mirror);
@@ -154,19 +118,36 @@ function repeated(one, piece, read) {
   return all;
 }
 
+/** What is only drawn: shapes of their own look, without solid or weight, that go where their piece goes. */
+function trimOf(list, outer) {
+  if (!Array.isArray(list)) outer.wrong('`trim` must be a list in [ ]');
+  return list.flatMap((shape, i) => {
+    const read = outer.within(`trim[${i}]`), { kind, needs, lay } = shapeOf(shape, read, ['stick', 'block', 'turned']);
+    read.keys(shape, [kind, ...needs, 'look'], ['row', ...(kind === 'block' ? ['along'] : [])]);
+    const look = read.word(shape.look, 'look');
+    return lay(shape, read).flatMap((one) => repeated({ ...one, look }, shape, read));
+  });
+}
+
+/** Which one of `kinds` it is, and what belongs to that. */
+function shapeOf(piece, read, kinds) {
+  if (!isObject(piece)) read.wrong('must be a list of settings in { }');
+  const has = Object.keys(SHAPES).filter((kind) => Object.hasOwn(piece, kind));
+  if (has.length !== 1 || !kinds.includes(has[0])) read.wrong(`needs exactly one shape out of ${quoted(kinds)}, and has ${has.length ? quoted(has) : 'none'}`);
+  return { kind: has[0], ...SHAPES[has[0]] };
+}
+
 /** All pieces of one entry of the file. */
 function laid(name, piece) {
   const read = new Reader(`piece \`${name}\``);
-  if (!/^[a-z][\w-]*( [\w-]+)*$/i.test(name) || name === 'ground') read.wrong("a name begins with a letter, goes on with letters, digits, `_`, `-` and single spaces, and isn't `ground`");
-  if (!isObject(piece)) read.wrong('must be a list of settings in { }');
-  const kinds = Object.keys(SHAPES).filter((kind) => Object.hasOwn(piece, kind));
-  if (kinds.length !== 1) read.wrong(`needs exactly one shape out of ${quoted(Object.keys(SHAPES))}, and has ${kinds.length ? quoted(kinds) : 'none'}`);
-  const [kind] = kinds, { needs, may, lay } = SHAPES[kind];
+  if (!/^[a-z][\w-]*( [\w-]+)*$/i.test(name) || name === GROUND) read.wrong("a name begins with a letter, goes on with letters, digits, `_`, `-` and single spaces, and isn't `ground`");
+  const { kind, needs, may, lay } = shapeOf(piece, read, Object.keys(SHAPES));
   read.keys(piece, [kind, ...needs, ...ALWAYS], may);
   const of = read.word(piece.of, 'of'), look = read.word(piece.look, 'look');
   const told = Object.hasOwn(piece, 'grain') && { grain: piece.grain === null ? null : read.direction(piece.grain, 'grain') };
-  const all = lay(piece, read).flatMap((one) => repeated({ ...one, ...told }, piece, read));
-  return all.map((one, i) => ({ name: all.length === 1 ? name : `${name}/${i}`, of, look, ...one }));
+  const trim = Object.hasOwn(piece, 'trim') && { trim: trimOf(piece.trim, read) };
+  const all = lay(piece, read).flatMap((one) => repeated({ ...one, ...told, ...trim }, piece, read));
+  return all.map((one, i) => ({ name: all.length === 1 ? name : `${name}/${i}`, entry: name, of, look, ...one }));
 }
 
 /** JSON keeps only the last of two settings with the same name, and would lose a piece in silence. */
@@ -183,18 +164,43 @@ function refuseTwice(text, read) {
   }
 }
 
-/** Makes the pieces that the text of a `.build.json` lists. `text` in the result is the `.pieces.ron`. */
-export function build(source) {
+/** The text, read and laid out. */
+function laidOut(source) {
   const read = new Reader('the list of pieces');
   let list;
   try { list = JSON.parse(source); } catch (error) { read.wrong(error.message); }
   refuseTwice(source, read);
-  read.keys(list, ['name', 'stands', 'pieces']);
+  read.keys(list, ['name', 'stands', 'pieces'], ['held', 'expect']);
   const { name, stands } = list;
   if (typeof name !== 'string' || !/^[\w-]+$/.test(name)) read.wrong('`name` must have only letters, digits, `_` and `-`, as the file is called so');
   if (!['ground', 'loose'].includes(stands)) read.wrong(`\`stands\` is ${JSON.stringify(stands)}; it must be "ground" or "loose"`);
   if (!isObject(list.pieces) || !Object.keys(list.pieces).length) read.wrong('`pieces` must be a list in { } with at least one piece');
   const pieces = Object.entries(list.pieces).flatMap(([each, piece]) => laid(each, piece));
   if (pieces.length > MOST) read.wrong(`it has ${pieces.length} pieces; at most ${MOST} fit`);
-  return { name, stands, pieces, text: piecesText(pieces) };
+  return { name, stands, pieces, list, read };
+}
+
+/** Lays the pieces that the text of a `.build.json` lists, and doesn't ask whether they fit together. */
+export function lay(source) {
+  const { name, stands, pieces } = laidOut(source);
+  return { name, stands, pieces };
+}
+
+/**
+ * Makes all of it: the pieces, what holds them, their `mass` in kg, and `said`, what was found in words. Refuses a model
+ * with a fault. `text` is the `.pieces.ron`. `tables`: strengths and materials, as in tables.mjs.
+ */
+export function build(source, tables = TABLES) {
+  const { name, stands, pieces, list, read } = laidOut(source), bodies = pieces.map(bodyOf);
+  const masses = pieces.map((piece, i) => {
+    const density = tables.density.get(piece.of);
+    if (!density) new Reader(`piece \`${piece.name}\``).wrong(`no material is called \`${piece.of}\`. Use ${quoted([...tables.density.keys()])}`);
+    return bodies[i].volume * density;
+  });
+  const wanted = readExpected(list.expect, pieces, read), pairs = pairsOf(bodies, stands);
+  const fastenings = fasten({ pieces, stands, pairs, held: list.held, tables, outer: read }), text = piecesText(pieces, fastenings);
+  const wallsOpen = Object.entries(list.pieces).flatMap(([each, piece]) => (Object.hasOwn(piece, 'courses') ? wallOpenings(piece, new Reader(`piece \`${each}\``)) : []));
+  const mass = masses.reduce((sum, each) => sum + each, 0);
+  check({ pieces, bodies, masses, mass, stands, pairs, fastenings, wanted, wallOpenings: wallsOpen, text }, read);
+  return { name, stands, pieces, fastenings, mass, said: told(pieces, fastenings), text, wanted };
 }

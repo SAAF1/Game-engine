@@ -160,6 +160,7 @@ fn play<S: SimApi + Send + Sync + 'static>(sim: S, seconds: f64, args: Args) -> 
         indoor_light: args.scene.indoor_light,
         last_steps: args.scene.last_steps,
         saving: args.scene.saving.clone(),
+        without: args.scene.without.clone(),
         camera: args.camera,
         eyes: args.eyes,
         allow_stand_ins: args.scene.allow_stand_ins(),
