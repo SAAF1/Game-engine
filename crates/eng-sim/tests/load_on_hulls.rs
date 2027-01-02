@@ -263,14 +263,51 @@ fn a_load_that_lands_or_goes_moves_the_water_too() {
             free += 1;
             assert!(free < 60, "{which}: it never lands");
         }
-        // The step that stopped it, and two more in case it touches late. Its weight goes on pulling. The waves take
-        // 2 * `dies` of her momentum per second: 1.2% a step for EVEN and 3.6% for LIGHT.
-        steps(&mut sim, 2);
-        let pulled = before + load * GRAVITY * 3.0 * DT;
-        within("momentum after the knock, of what came", momentum(&sim) / pulled, 0.87, 1.02);
-        // All of it at one speed: m u / (M + water + m). The load is m = 0.2 M, so for EVEN u / 11 and for LIGHT u / 76.
-        let speed = pulled / (mass + hull.carried() + load);
-        within("her speed then, m/s", -state(&sim, 0).motion.linear.y, 0.82 * speed, 1.05 * speed);
+        // What she should do from there: all at one speed m v / (M + water + m), and then the load's weight pulls, the lift
+        // grows as she gets deeper and the waves take 2 * `dies` of it per second: 1.2% a step for EVEN, 3.6% for LIGHT.
+        //
+        // One step's speed by itself is nothing that anyone aboard notices: where she is and the speed she keeps are.
+        // Physics shares a knock with her alone, and the water gets its part a step later. So her speed is asked for from
+        // 0.1 s on, as when the load goes, and in every step up to 0.25 s, so that no lucky moment will do. It may be off
+        // by what one step of weight and waves changes, for touching early or late in a step: 5 to 9%. The lift for it is
+        // taken where she really is.
+        //
+        // Her place is asked for in every step from the first. Each push J may move her as if without water for one step,
+        // which is J DT (1 / M - 1 / (M + water)) too far. All pushes together are the load's m v, and its weight for the
+        // two steps before anything can tell that it stays. That allows 5.4 mm for EVEN and 10.2 mm for LIGHT.
+        let (total, moves) = (mass + load, mass + hull.carried() + load);
+        let waves = 2.0 * hull.heaves(total).1;
+        let came = before + 2.0 * load * GRAVITY * DT;
+        let too_far = came * DT * (1.0 / mass - 1.0 / (mass + hull.carried()));
+        // How she should go from where she is, and where she should be if she had gone right all along.
+        let goes = |speed: f64, deep: f64| {
+            let lift = WATER_DENSITY * GRAVITY * hull.area() * deep;
+            speed + ((load * GRAVITY - lift) / moves - waves * speed) * DT
+        };
+        let sunk = |sim: &Sim| floating.position.y - state(sim, 0).pose.position.y;
+        let (mut speed, mut right, mut deep) = (before / moves, before / moves, 0.0);
+        let mut was = 0.0;
+        for n in 1..=15 {
+            if n > 1 {
+                sim.step().unwrap();
+            }
+            (speed, right) = (goes(speed, was), goes(right, deep));
+            deep += right * DT;
+            was = sunk(&sim);
+            within(&format!("too deep after step {n}, m"), was - deep, -right * DT, too_far);
+            if n >= 6 {
+                let off = (load * GRAVITY / moves + waves * speed) * DT;
+                let hers = -state(&sim, 0).motion.linear.y;
+                within(&format!("her speed after step {n}, m/s"), hers, speed - off, speed + off);
+                let all = momentum(&sim) / (moves * speed);
+                within(
+                    &format!("momentum after step {n}, of what it should be"),
+                    all,
+                    1.0 - off / speed,
+                    1.0 + off / speed,
+                );
+            }
+        }
 
         // 0.2 M / (rho B L): 0.314 m for EVEN and 0.045 m for LIGHT.
         let (level, sinks) = (floating.position.y, hull.draught(load));
