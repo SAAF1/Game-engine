@@ -73,7 +73,7 @@ pub(crate) fn lose(
 }
 
 /// How the look of a side that had been covered is written in its corners: a little dirt, and no wear.
-const BARE: f32 = 0.34;
+pub(crate) const BARE: f32 = 0.34;
 
 /// One mesh of a model, as the file has it.
 pub(crate) struct Whole {
@@ -93,6 +93,14 @@ impl Whole {
     pub fn new(mesh: Handle<Mesh>, shown: &[bool], under: Option<usize>) -> Self {
         let levels = shown.iter().enumerate().map(|(level, shown)| *shown || under == Some(level)).collect();
         Self { mesh, under: under.is_some(), levels, pieces: None, gone: Vec::new() }
+    }
+
+    pub fn mesh(&self) -> &Handle<Mesh> {
+        &self.mesh
+    }
+
+    pub fn under(&self) -> bool {
+        self.under
     }
 
     pub fn levels(&self) -> &[bool] {
@@ -127,7 +135,7 @@ impl Whole {
 }
 
 /// Of each corner: its own piece, and its look or the piece that covers it. None if the cooker didn't make it of pieces.
-fn numbers(mesh: &Mesh) -> &[[f32; 2]] {
+pub(crate) fn numbers(mesh: &Mesh) -> &[[f32; 2]] {
     match mesh.attribute(Mesh::ATTRIBUTE_UV_1) {
         Some(VertexAttributeValues::Float32x2(numbers)) => numbers,
         _ => &[],

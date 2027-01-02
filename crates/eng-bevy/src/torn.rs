@@ -7,6 +7,7 @@ use crate::holes::OfPieces;
 use crate::let_go::RINGS;
 use crate::scene::{CurrentFrame, Look, Solid, Thing};
 use crate::shapes::{convex_hull, corners};
+use crate::worn_look::Bare;
 use bevy::{
     asset::RenderAssetUsages, mesh::PrimitiveTopology, platform::collections::HashMap, platform::collections::HashSet,
     prelude::*,
@@ -20,7 +21,7 @@ const WIDE: usize = 16;
 const THICK: usize = 5;
 /// A piece has no more corners than this across it, so that what is round stays cheap.
 const MOST: usize = 28;
-/// How bright the outside of a worn piece of a model is, as a share of its inside.
+/// How bright the outside of a worn piece is until it gets the look of its model, as a share of its inside.
 const WEATHERED: f32 = 0.6;
 /// What a blow took less of isn't shown as a fresh face, m.
 const SHOWS: f64 = 5e-4;
@@ -463,7 +464,7 @@ pub(crate) fn tear(
         let one = things.iter().find(|(_, thing, ..)| matches!(thing, Thing::Object(name) if name == text));
         // It comes with a later picture then.
         let Some((thing, _, look, children)) = one else { continue };
-        // A model has no look of its own for a single piece, so that gets the colour of its inside, but darker.
+        // The outside of a model's piece gets its look in `worn_look.rs`, at once if the model has loaded.
         let modelled = children.into_iter().flatten().any(|child| models.get(*child).is_ok_and(|of| of.count > 0));
         let look = look.filter(|_| !modelled).map(|Look(look)| look.clone());
         clear(&mut commands, children);
@@ -489,12 +490,13 @@ pub(crate) fn tear(
                 insides.push((worn.inside.color, looks.clone()));
                 looks
             });
-            for (mesh, look) in self::meshes(worn).into_iter().zip([outside, inside]) {
+            for (mesh, (look, old)) in self::meshes(worn).into_iter().zip([(outside, true), (inside, false)]) {
                 if mesh.count_vertices() > 0 {
                     let places = mesh.attribute(Mesh::ATTRIBUTE_POSITION).and_then(|all| all.as_float3());
                     let straight = places.filter(|_| worn.bends).unwrap_or_default().to_vec();
                     let tear = Tear { thing: name, piece: worn.piece, straight, bent: Vec::new() };
-                    commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(look), tear, ChildOf(thing)));
+                    let part = (Mesh3d(meshes.add(mesh)), MeshMaterial3d(look), tear, ChildOf(thing));
+                    commands.spawn(part).insert_if(Bare, || old && modelled);
                 }
             }
         }

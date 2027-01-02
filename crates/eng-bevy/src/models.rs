@@ -133,6 +133,12 @@ impl Model {
         }
     }
 
+    /// Every mesh as the file has it, or `None` while the model is loading.
+    pub(crate) fn wholes(&self) -> Option<impl Iterator<Item = (Entity, &Whole)>> {
+        let parts = self.parts.as_ref()?;
+        Some(parts.meshes.iter().map(|(mesh, ..)| *mesh).zip(&parts.wholes))
+    }
+
     /// Of one mesh, on its only level.
     #[cfg(test)]
     pub(crate) fn of_mesh(mesh: Entity) -> Self {

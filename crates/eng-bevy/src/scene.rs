@@ -229,7 +229,7 @@ impl Plugin for ScenePlugin {
             .add_systems(Startup, spawn_scene.run_if(resource_exists::<SceneData>))
             .add_systems(
                 Update,
-                (come_and_go, crate::holes::lose, crate::torn::tear, relieve)
+                (come_and_go, crate::holes::lose, crate::torn::tear, crate::worn_look::dress, relieve)
                     .chain()
                     .run_if(resource_exists::<SceneData>)
                     .after(SceneSet::Camera)

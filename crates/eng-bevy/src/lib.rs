@@ -54,6 +54,7 @@ pub mod torn;
 pub mod view;
 mod walls;
 pub mod water;
+mod worn_look;
 
 use bevy::{
     DefaultPlugins,
